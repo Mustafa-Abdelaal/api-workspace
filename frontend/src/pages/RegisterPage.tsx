@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { ApiError } from '@/lib/api'
 import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
 import { useRegister } from '@/features/auth/queries/useAuthMutations'
@@ -66,9 +67,9 @@ export function RegisterPage() {
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {/* Name */}
           <div className="space-y-1.5">
-            <label htmlFor="name" className="text-xs font-medium text-muted-foreground">
+            <Label htmlFor="name" className="text-xs font-medium text-muted-foreground">
               Name
-            </label>
+            </Label>
             <Input
               id="name"
               type="text"
@@ -87,9 +88,9 @@ export function RegisterPage() {
 
           {/* Email */}
           <div className="space-y-1.5">
-            <label htmlFor="email" className="text-xs font-medium text-muted-foreground">
+            <Label htmlFor="email" className="text-xs font-medium text-muted-foreground">
               Email
-            </label>
+            </Label>
             <Input
               id="email"
               type="email"
@@ -107,9 +108,9 @@ export function RegisterPage() {
 
           {/* Password */}
           <div className="space-y-1.5">
-            <label htmlFor="password" className="text-xs font-medium text-muted-foreground">
+            <Label htmlFor="password" className="text-xs font-medium text-muted-foreground">
               Password
-            </label>
+            </Label>
             <Input
               id="password"
               type="password"
@@ -127,12 +128,12 @@ export function RegisterPage() {
 
           {/* Confirm password */}
           <div className="space-y-1.5">
-            <label
+            <Label
               htmlFor="password_confirmation"
               className="text-xs font-medium text-muted-foreground"
             >
               Confirm password
-            </label>
+            </Label>
             <Input
               id="password_confirmation"
               type="password"

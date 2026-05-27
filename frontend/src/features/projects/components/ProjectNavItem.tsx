@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/types/project'
 import { useUpdateProject, useDeleteProject } from '@/features/projects/queries/useProjectMutations'
+import { EndpointPanel } from '@/features/endpoints/components/EndpointPanel'
 import { ProjectNavItemRenameInput } from './ProjectNavItemRenameInput'
 import { ProjectNavItemDeleteConfirm } from './ProjectNavItemDeleteConfirm'
 
@@ -15,6 +16,18 @@ interface ProjectNavItemProps {
 export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: ProjectNavItemProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [isPendingDelete, setIsPendingDelete] = useState(false)
+  // Tracks whether the endpoint list is open. Auto-expands when this project
+  // becomes selected, so clicking a project immediately reveals its endpoints.
+  const [isExpanded, setIsExpanded] = useState(isSelected)
+
+  useEffect(() => {
+    // Auto-expand when this project becomes selected. Intentional setState in
+    // effect: isSelected comes from the parent, setIsExpanded is local — no
+    // infinite loop risk. The disable suppresses the react-hooks/set-state-in-effect
+    // lint rule which can't distinguish safe from unsafe patterns here.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (isSelected) setIsExpanded(true)
+  }, [isSelected])
 
   const updateProject = useUpdateProject()
   const deleteProject = useDeleteProject()
@@ -59,40 +72,68 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
   }
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      className={cn(
-        'h-7 px-2 flex items-center gap-1.5 rounded-sm text-sm cursor-pointer group',
-        'hover:bg-accent hover:text-accent-foreground',
-        isSelected && 'bg-accent text-accent-foreground',
+    <div>
+      {/* Project row */}
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label={`Select project ${project.name}`}
+        className={cn(
+          'h-7 px-2 flex items-center gap-1.5 rounded-sm text-sm cursor-pointer group',
+          'hover:bg-accent hover:text-accent-foreground',
+          isSelected && 'bg-accent text-accent-foreground',
+        )}
+        onClick={() => onSelect(project.id)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect(project.id)}
+      >
+        {/* Expand/collapse chevron — always rendered so any expanded project
+            can be collapsed independently of which project is selected */}
+        <button
+          className={cn(
+            'shrink-0 text-muted-foreground hover:text-foreground text-[10px] leading-none w-3 transition-opacity',
+            isExpanded ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+          )}
+          onClick={(e) => {
+            e.stopPropagation()
+            setIsExpanded((v) => !v)
+          }}
+          aria-label={isExpanded ? 'Collapse endpoints' : 'Expand endpoints'}
+          tabIndex={-1}
+        >
+          {isExpanded ? '▾' : '▸'}
+        </button>
+        <span className="flex-1 truncate">{project.name}</span>
+        <span className="shrink-0 hidden group-hover:flex gap-1">
+          <button
+            className="text-muted-foreground hover:text-foreground text-xs px-1"
+            onClick={(e) => {
+              e.stopPropagation()
+              setIsEditing(true)
+            }}
+            aria-label={`Rename ${project.name}`}
+          >
+            ✎
+          </button>
+          <button
+            className="text-muted-foreground hover:text-red-400 text-xs px-1"
+            onClick={(e) => {
+              e.stopPropagation()
+              setIsPendingDelete(true)
+            }}
+            aria-label={`Delete ${project.name}`}
+          >
+            ✕
+          </button>
+        </span>
+      </div>
+
+      {/* Inline endpoint list — expansion is independent of selection.
+          Both projects can be expanded simultaneously, just like VS Code / Postman. */}
+      {isExpanded && (
+        <div className="ml-3 border-l border-border/50 pl-1">
+          <EndpointPanel projectId={project.id} />
+        </div>
       )}
-      onClick={() => onSelect(project.id)}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect(project.id)}
-    >
-      <span className="flex-1 truncate">{project.name}</span>
-      <span className="shrink-0 hidden group-hover:flex gap-1">
-        <button
-          className="text-muted-foreground hover:text-foreground text-xs px-1"
-          onClick={(e) => {
-            e.stopPropagation()
-            setIsEditing(true)
-          }}
-          aria-label={`Rename ${project.name}`}
-        >
-          ✎
-        </button>
-        <button
-          className="text-muted-foreground hover:text-red-400 text-xs px-1"
-          onClick={(e) => {
-            e.stopPropagation()
-            setIsPendingDelete(true)
-          }}
-          aria-label={`Delete ${project.name}`}
-        >
-          ✕
-        </button>
-      </span>
     </div>
   )
 }

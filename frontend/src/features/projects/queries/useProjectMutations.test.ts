@@ -44,6 +44,7 @@ describe('useCreateProject — cache invalidation', () => {
       id: 'new-create-id',
       name: 'Brand New Project',
       description: null,
+      created_by: '01JRTEST000000USER00000001',
       created_at: '2026-05-27T00:00:00.000000Z',
       updated_at: '2026-05-27T00:00:00.000000Z',
     }

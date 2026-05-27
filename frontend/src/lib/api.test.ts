@@ -112,9 +112,10 @@ describe('apiFetch', () => {
       )
       const err = await apiFetch('/test-422', { method: 'POST', body: '{}' }).catch((e) => e)
       expect(err).toBeInstanceOf(ApiError)
-      expect(err.status).toBe(422)
-      expect(err.payload.message).toBe('Validation failed')
-      expect(err.payload.errors?.name[0]).toBe('Name is required.')
+      const apiErr422 = err as ApiError
+      expect(apiErr422.status).toBe(422)
+      expect(apiErr422.payload.message).toBe('Validation failed')
+      expect(apiErr422.payload.errors?.name[0]).toBe('Name is required.')
     })
 
     it('throws ApiError with status 401 for unauthenticated responses', async () => {
@@ -125,8 +126,9 @@ describe('apiFetch', () => {
       )
       const err = await apiFetch('/test-401').catch((e) => e)
       expect(err).toBeInstanceOf(ApiError)
-      expect(err.status).toBe(401)
-      expect(err.message).toBe('Unauthenticated.')
+      const apiErr401 = err as ApiError
+      expect(apiErr401.status).toBe(401)
+      expect(apiErr401.message).toBe('Unauthenticated.')
     })
 
     it('uses the fallback "Request failed" message when the error body is not JSON', async () => {
@@ -137,8 +139,9 @@ describe('apiFetch', () => {
       )
       const err = await apiFetch('/test-non-json-error').catch((e) => e)
       expect(err).toBeInstanceOf(ApiError)
-      expect(err.status).toBe(500)
-      expect(err.payload.message).toBe('Request failed')
+      const apiErr500 = err as ApiError
+      expect(apiErr500.status).toBe(500)
+      expect(apiErr500.payload.message).toBe('Request failed')
     })
   })
 

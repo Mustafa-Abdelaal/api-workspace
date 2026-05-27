@@ -1,0 +1,29 @@
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+export interface Endpoint {
+  id: string
+  project_id: string
+  resource_id: string | null
+  method: HttpMethod
+  path: string
+  description: string | null
+  auth_required: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface CreateEndpointPayload {
+  method: HttpMethod
+  path: string
+  description?: string | null
+  auth_required?: boolean
+  resource_id?: string | null
+}
+
+export interface UpdateEndpointPayload {
+  method?: HttpMethod
+  path?: string
+  description?: string | null
+  auth_required?: boolean
+  resource_id?: string | null
+}

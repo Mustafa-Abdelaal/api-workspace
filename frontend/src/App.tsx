@@ -30,7 +30,14 @@ function AppRoutes() {
 
       {/* Fallbacks */}
       <Route path="/" element={<Navigate to="/workspace" replace />} />
-      <Route path="*" element={<Navigate to="/workspace" replace />} />
+      {/*
+       * Unknown routes go to /login, not /workspace.
+       * /login has a GuestGuard that immediately redirects authenticated users
+       * to /workspace — so this is a single hop regardless of auth state.
+       * Sending to /workspace first would cause a double redirect when logged out
+       * (/workspace → ProtectedRoute → /login).
+       */}
+      <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   )
 }

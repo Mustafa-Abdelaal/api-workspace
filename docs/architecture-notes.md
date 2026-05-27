@@ -438,15 +438,15 @@ This applies to every controller and every service class. Never omit `readonly` 
 
 ## Naming Conventions
 
-| Concept | Convention | Example |
-| --- | --- | --- |
-| **Controller** | `[Domain]Controller` | `ProjectController` |
-| **Form Request** | `[Action][Domain]Request` | `StoreProjectRequest` |
-| **API Resource** | `[Domain]Resource` | `EndpointResource` |
-| **Action Service** | `[Action][Domain]Action` | `CreateProjectAction` |
-| **Model** | `PascalCase` (Singular) | `RequestDTO` |
-| **Migration** | `snake_case` (Plural Table) | `create_projects_table` (Primary keys use **ULIDs**) |
-| **Enum** | `PascalCase` | `HttpMethod`, `AuthType` |
+| Concept            | Convention                  | Example                                              |
+|--------------------|-----------------------------|------------------------------------------------------|
+| **Controller**     | `[Domain]Controller`        | `ProjectController`                                  |
+| **Form Request**   | `[Action][Domain]Request`   | `StoreProjectRequest`                                |
+| **API Resource**   | `[Domain]Resource`          | `EndpointResource`                                   |
+| **Action Service** | `[Action][Domain]Action`    | `CreateProjectAction`                                |
+| **Model**          | `PascalCase` (Singular)     | `RequestDTO`                                         |
+| **Migration**      | `snake_case` (Plural Table) | `create_projects_table` (Primary keys use **ULIDs**) |
+| **Enum**           | `PascalCase`                | `HttpMethod`, `AuthType`                             |
 
 ### Abbreviation Casing Rule
 
@@ -467,9 +467,224 @@ Applies to all abbreviations: `DTO`, `API`, `URL`, `ID`, `HTTP`, etc.
 
 ---
 
-## Testing Strategy
+## Testing Strategy — Backend (Laravel / PHPUnit)
 
 * **Feature Dominance:** Prioritize end-to-end Feature tests over abstract Unit tests. All tests must hit a real database instance.
 * **Isolation Reset:** Incorporate Laravel's native `RefreshDatabase` trait to wipe state between runs.
 * **Zero Service Mocking:** Do not mock core application service classes or internal business layers.
 * **Coverage Triad:** Every custom endpoint requires test coverage asserting: the Happy Path, Authentication Failure (401), Access Violation (403), and Input Validation Exceptions (422).
+
+---
+
+## Testing Strategy — Frontend (Vitest / MSW / Testing Library)
+
+### 1. One Test File Per Component — No Exceptions
+
+Every component file (`.tsx`) that contains logic, state, or user interaction **must have a matching `.test.tsx` file**. This includes small components like `EndpointDetailView` that are composed inside larger ones. A component tested only indirectly through a parent is not considered covered.
+
+**Rule:** If you create a new component file, create its test file in the same PR before marking the work done.
+
+### 2. Controlled-Promise Pattern for In-Flight State Tests
+
+**Never use `delay()` from MSW** in pending/in-flight state tests. `delay()` resolves on its own timer, which may fire after the test ends — writing to the auth store, triggering navigation, or mutating Zustand state while the next test is already running. Use a controlled promise instead:
+
+```tsx
+// ✅ Correct — test controls exactly when the request resolves
+let resolveRequest!: () => void
+server.use(
+  http.post(`${API}/auth/login`, () =>
+    new Promise<Response>((resolve) => {
+      resolveRequest = () => resolve(HttpResponse.json({ user, token }) as Response)
+    }),
+  ),
+)
+
+// ... assert in-flight state ...
+
+// Drain the request before the test ends
+resolveRequest()
+await waitFor(() => expect(useAuthStore.getState().token).not.toBeNull())
+```
+
+**Pattern:** Fire the click with `void user.click(...)` (non-awaited) → assert the pending state → call `resolveRequest()` → `await waitFor(...)` to confirm resolution.
+
+### 3. Test All Local-State Behaviors
+
+When a component introduces local `useState` with meaningful transitions (accordion expansion, delete confirmation, edit mode, collapse/expand), every state transition must have a dedicated test:
+
+* Initial state on mount (`isSelected=true` → starts expanded)
+* Triggered transition (clicking chevron → collapses)
+* Recovery path (collapse then re-expand; deselect then re-select auto-expands)
+
+Do not rely on smoke tests through parent components to exercise local state logic.
+
+### 4. Multi-State Regression Guards
+
+When two entities can be independently activated (two projects expanded, two tabs open, two rows in delete-confirm mode), write an explicit test verifying that activating the second does **not** affect the first. Name these tests clearly:
+
+```tsx
+it('keeps project 1 expanded when project 2 is selected — multi-expand regression guard', () => {})
+```
+
+These guard against the common mistake of gating rendering on `isSelected && isExpanded` instead of `isExpanded` alone.
+
+### 5. Cache Reactivity Tests (TanStack Query)
+
+Components that display server data must use `useQuery` (a live subscription), never `queryClient.getQueryData()` (a snapshot). Verify reactivity with an explicit test:
+
+```tsx
+// Seed the cache after initial render — component must react
+rendered.queryClient.setQueryData(queryKey, updatedData)
+await waitFor(() => expect(screen.getByText(updatedValue)).toBeInTheDocument())
+```
+
+If `getQueryData` is used instead of `useQuery`, this test fails — which is the intended regression signal.
+
+**Rule:** `queryClient.getQueryData()` is banned inside component render functions. It is permitted only inside event handlers and mutations (point-in-time reads outside the render cycle).
+
+### 6. Cache Seeding Race Condition
+
+When using `queryClient.setQueryData(key, data)` inside a test, the MSW-backed network fetch may still be in flight and can overwrite the seeded data when it resolves. To avoid this race:
+
+* **Option A (preferred):** Override the MSW handler with `server.use(...)` to return the exact data you need — the network fetch carries the right data and there is no race.
+* **Option B:** Block the fetch with `http.get(..., async () => { await delay('infinite') })` before calling `setQueryData`.
+
+Do not call `setQueryData` and then assume the data stays stable while an active network fetch is in flight.
+
+### 7. `useQueryClient()` Hook — Never Import the Singleton in Components or Hooks
+
+When a component or custom hook needs to interact with the TanStack Query cache (clear, invalidate, setQueryData), it must call **`useQueryClient()`** from `@tanstack/react-query` — not import the global `queryClient` singleton from `@/lib/queryClient`.
+
+**Why this matters in tests:** `renderWithProviders` creates a fresh `QueryClient` per test and injects it via `<QueryClientProvider>`. The singleton is a completely separate object. Importing and calling `queryClient.clear()` inside a mutation hook operates on the singleton (which has no test data) and leaves the test's actual cache untouched — meaning logout cache teardown is silently not exercised by any test.
+
+```ts
+// ✅ Correct — gets the contextual client from the provider (test or production)
+import { useQueryClient } from '@tanstack/react-query'
+
+export function useLogout() {
+  const qc = useQueryClient()
+  return useMutation({
+    onSettled: () => { qc.clear() }
+  })
+}
+
+// ❌ Wrong — uses the singleton; bypasses the provider in tests
+import { queryClient } from '@/lib/queryClient'
+queryClient.clear()
+```
+
+**Rule:** The global `queryClient` singleton exported from `@/lib/queryClient` is only for the root `<QueryClientProvider value={queryClient}>` mount in `main.tsx`. Every other call site must use `useQueryClient()`.
+
+### 8. TypeScript Types Must Mirror Backend Resources Exactly — Including Field Renames
+
+`src/types/[domain].ts` interfaces are **contracts**, not implementation details. They must stay in sync with the corresponding Laravel Resource response. When a backend field is renamed:
+
+1. Update the Resource's `toArray()` key.
+2. Update the TypeScript interface in `src/types/`.
+3. Update any MSW mock handlers that return that field.
+4. Search for all uses of the old field name in components and queries.
+
+**Specific history:** `projects.user_id` was renamed to `projects.created_by` in Phase 1. The `Project` interface in `src/types/project.ts` was missing `created_by` entirely for a period — a component that needed the project author had no type-safe access path. This is a silent contract drift: TypeScript would not error, but the field would be `undefined` at runtime.
+
+**Rule:** When the `CLAUDE.md` memory ledger notes a renamed or added field, the TypeScript interface update is not optional — it is part of the same atomic change.
+
+---
+
+## IDE False Positives — Known Noise to Ignore
+
+The following warnings appear in the IDE (PhpStorm / WebStorm / VS Code without specific plugins) and are **not real errors**. They are documented here so they don't waste future investigation time.
+
+### CSS: Unknown at-rules (`@tailwind`, `@layer`, `@apply`, `@source`)
+
+Tailwind v4 uses CSS-native directives. JetBrains IDEs and VS Code without the **Tailwind CSS IntelliSense** extension flag these as unknown.  
+**Fix:** Install the Tailwind CSS IntelliSense plugin / extension. Do not remove or modify `index.css`.
+
+### PHP: `'Mysql' is available starting with 8.4` (database.php)
+
+JetBrains IDE has the project PHP version set to a level that doesn't include the PHP 8.4 `Mysql` enum. The Docker container runs PHP 8.3 with the standard `mysql` PDO driver — no code change needed.  
+**Fix:** Set IDE PHP language level to 8.3 in *Preferences → PHP → Language level*.
+
+### PHP: `createToken` / `tokens()` undefined on `\Illuminate\Database\Eloquent\Model`
+
+`AuthService` resolves users through `BaseService::getQuery()` whose return type is `Model`. The IDE doesn't follow Sanctum's `HasApiTokens` trait through the generic type chain. The code is correct.  
+**Fix:** A `/** @var \App\Models\User $user */` docblock is already in place directly above the call site — this is the canonical way to narrow the type for static analysis without altering runtime behaviour.
+
+### HTML: "Cannot resolve directory 'src'" in `index.html`
+
+Vite handles module resolution from the project root; the IDE doesn't apply the same resolution rules. Not a runtime issue.
+
+### README.md: Obsolete HTML attributes
+
+The IDE HTML inspector runs on Markdown files and flags HTML embedded in them. Ignore.
+
+### JSON: Unresolved `$schema` in `composer.json`
+
+The IDE cannot fetch the remote Packagist schema URL. The file is valid JSON and `composer validate` passes cleanly.
+
+### markdown files: "Expression expected" annotations
+
+The annotator is running a language-level check (PHP or JS) on a `.md` file due to a misconfigured file-type mapping. Ignore.
+
+### Frontend: "Unused" shadcn/ui component symbols
+
+The IDE's unused-symbol checker doesn't always follow named imports across files. `Button`, `Checkbox`, `Dialog`, `Label`, `Select` etc. are all actively imported in `EndpointFormModal.tsx` and other components. Run the TypeScript build (`npx tsc -b`) to confirm — it reports zero unused-export errors.
+
+---
+
+## Migration Column Ordering: `after()` Must Precede `constrained()`
+
+`ColumnDefinition::after()` is a column modifier and only exists on `ColumnDefinition`, **not** on `ForeignKeyDefinition`. Calling `constrained()` turns the chain from `ColumnDefinition` into `ForeignKeyDefinition`; any `after()` call after that point is only handled at runtime via `Fluent::__call()` (magic attribute storage) and the IDE will flag it as undefined.
+
+```php
+// ✅ Correct — after() called while still on ColumnDefinition
+$table->foreignUlid('resource_id')
+    ->nullable()
+    ->after('previous_column')     // ColumnDefinition method
+    ->constrained('resources')     // → ForeignKeyDefinition from here
+    ->restrictOnDelete();
+
+// ❌ Wrong — after() called on ForeignKeyDefinition (IDE error, runtime lucky)
+$table->foreignUlid('resource_id')
+    ->nullable()
+    ->constrained('resources')
+    ->restrictOnDelete()
+    ->after('previous_column');    // undefined on ForeignKeyDefinition
+```
+
+**Rule:** Always put `->after()` (and other `ColumnDefinition`-only modifiers: `->first()`, `->comment()`, `->default()`, etc.) **before** `->constrained()`.
+
+---
+
+## shadcn/ui CLI Output Path
+
+The `shadcn` CLI can accidentally write generated component files to `frontend/@/components/ui/` (relative to the project root) instead of `frontend/src/components/ui/` if the components alias in `components.json` is misconfigured. If you see a `frontend/@/` directory appear in the repository, delete it — it is a stale duplicate of the files already in `src/components/ui/`.
+
+**Check:** `diff frontend/@/components/ui/<file>.tsx frontend/src/components/ui/<file>.tsx` — if they are identical, delete `frontend/@/` entirely.
+
+---
+
+## React: `setStateInEffect` and `immutability` ESLint Rules (react-hooks v7)
+
+`eslint-plugin-react-hooks` v7 adds two new rules:
+
+| Rule | What it catches |
+|---|---|
+| `react-hooks/set-state-in-effect` | Calling a state setter synchronously inside a `useEffect` body |
+| `react-hooks/immutability` | Accessing a `const` variable inside a `useEffect` before its lexical declaration |
+
+**`immutability`** is a real bug to fix: move all hook declarations (`useXxx()`) **above** the `useEffect` that references them.
+
+**`set-state-in-effect`** is often a false positive for the modal-reset pattern:
+
+```tsx
+// This is intentional and safe — setForm doesn't affect 'open' or 'endpoint',
+// so there is no infinite loop. Add an eslint-disable comment with a reason.
+useEffect(() => {
+  if (open) {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setForm(defaultForm(endpoint))   // reset controlled form on open
+  }
+}, [open, endpoint])
+```
+
+Only suppress this rule when you can confirm no circular dependency exists between the setState call and the effect's dependency array.

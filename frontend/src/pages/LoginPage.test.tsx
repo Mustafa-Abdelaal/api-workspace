@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse, delay } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
 import { LoginPage } from './LoginPage'
 import { server } from '@/test/server'
@@ -89,8 +89,9 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() => expect(capturedBody).not.toBeNull())
-    expect(typeof capturedBody?.device_name).toBe('string')
-    expect((capturedBody?.device_name as string).length).toBeGreaterThan(0)
+    const loginBody = capturedBody as unknown as Record<string, unknown>
+    expect(typeof loginBody.device_name).toBe('string')
+    expect((loginBody.device_name as string).length).toBeGreaterThan(0)
   })
 
   // ── 422 field-level errors ────────────────────────────────────────────────
@@ -152,11 +153,16 @@ describe('LoginPage', () => {
   // ── Pending state ─────────────────────────────────────────────────────────
 
   it('shows "Signing in…" and disables the button while the request is in flight', async () => {
+    // Use a controlled promise so the in-flight request always completes before teardown,
+    // preventing the resolved token from contaminating the next test's auth store state.
+    let resolveLogin!: () => void
     server.use(
-      http.post(`${API}/auth/login`, async () => {
-        await delay(300)
-        return HttpResponse.json({ user: mockUser, token: mockToken })
-      }),
+      http.post(`${API}/auth/login`, () =>
+        new Promise<Response>((resolve) => {
+          resolveLogin = () =>
+            resolve(HttpResponse.json({ user: mockUser, token: mockToken }) as Response)
+        }),
+      ),
     )
     const user = userEvent.setup()
     renderLoginPage()
@@ -169,6 +175,10 @@ describe('LoginPage', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /Signing in/i })).toBeDisabled(),
     )
+
+    // Resolve the pending request so it doesn't contaminate the next test
+    resolveLogin()
+    await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
   })
 
   // ── Error state reset ────────────────────────────────────────────────────

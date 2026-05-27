@@ -6,7 +6,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
-import { mockUser } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints } from '@/test/handlers'
 import { WorkspacePage } from './WorkspacePage'
 
 const API = 'http://localhost:8000/api'
@@ -14,7 +14,7 @@ const API = 'http://localhost:8000/api'
 describe('WorkspacePage', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    useUIStore.setState({ selectedProjectId: null })
+    useUIStore.setState({ selectedProjectId: null, openTabs: [], activeTabId: null })
     localStorage.setItem(
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
@@ -88,5 +88,42 @@ describe('WorkspacePage', () => {
     useAuthStore.setState({ token: 'valid-token', user: null })
     renderWithProviders(<WorkspacePage />)
     expect(screen.queryByText(mockUser.email)).not.toBeInTheDocument()
+  })
+
+  // ── Endpoint panel & placeholder ───────────────────────────────────────────
+
+  it('shows the Endpoints section header when a project is selected', async () => {
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Endpoints')).toBeInTheDocument())
+  })
+
+  it('shows "Select an endpoint to view its details." when a project is selected but no tab is open', () => {
+    useUIStore.setState({
+      selectedProjectId: mockProjects[0].id,
+      openTabs: [],
+      activeTabId: null,
+    })
+    renderWithProviders(<WorkspacePage />)
+    expect(
+      screen.getByText('Select an endpoint to view its details.'),
+    ).toBeInTheDocument()
+  })
+
+  it('shows "Select a project to get started." when no project is selected', () => {
+    useUIStore.setState({ selectedProjectId: null })
+    renderWithProviders(<WorkspacePage />)
+    expect(screen.getByText('Select a project to get started.')).toBeInTheDocument()
+  })
+
+  it('renders the TabBar when a tab is open', async () => {
+    useUIStore.setState({
+      selectedProjectId: mockProjects[0].id,
+      openTabs: [{ id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id }],
+      activeTabId: mockEndpoints[0].id,
+    })
+    renderWithProviders(<WorkspacePage />)
+    // TabBar renders a tablist when tabs are open
+    await waitFor(() => expect(screen.getByRole('tablist')).toBeInTheDocument())
   })
 })

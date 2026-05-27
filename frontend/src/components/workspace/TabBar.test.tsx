@@ -1,0 +1,142 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { useUIStore } from '@/lib/store'
+import { mockUser, mockEndpoints, mockProjects } from '@/test/handlers'
+import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
+import { TabBar } from './TabBar'
+
+const projectId = mockProjects[0].id
+const ep1 = mockEndpoints[0] // GET /users, auth_required: true
+const ep2 = mockEndpoints[1] // POST /users, auth_required: false
+
+function tab(endpoint: typeof ep1) {
+  return { id: endpoint.id, endpointId: endpoint.id, projectId }
+}
+
+function renderTabBar() {
+  return renderWithProviders(<TabBar />)
+}
+
+/**
+ * Renders the TabBar with openTabs already set, then seeds the TanStack QueryClient
+ * cache with the mock endpoint list and forces a re-render so the tabs show
+ * real method badges and paths instead of the "Loading…" fallback.
+ */
+function renderTabBarWithCache(tabs = [tab(ep1), tab(ep2)], activeTabId = ep1.id) {
+  useUIStore.setState({ openTabs: tabs, activeTabId })
+  const rendered = renderWithProviders(<TabBar />)
+  rendered.queryClient.setQueryData(endpointListQueryKey(projectId), mockEndpoints)
+  rendered.rerender(<TabBar />)
+  return rendered
+}
+
+describe('TabBar', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({ openTabs: [], activeTabId: null })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  // ── Empty state ────────────────────────────────────────────────────────────
+
+  it('renders nothing when there are no open tabs', () => {
+    const { container } = renderTabBar()
+    expect(container.firstChild).toBeNull()
+  })
+
+  // ── Structure ──────────────────────────────────────────────────────────────
+
+  it('renders a tab for each open endpoint', () => {
+    useUIStore.setState({
+      openTabs: [tab(ep1), tab(ep2)],
+      activeTabId: ep1.id,
+    })
+    renderTabBar()
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs).toHaveLength(2)
+  })
+
+  it('marks the active tab with aria-selected="true" and inactive tabs with "false"', () => {
+    useUIStore.setState({
+      openTabs: [tab(ep1), tab(ep2)],
+      activeTabId: ep1.id,
+    })
+    renderTabBar()
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'false')
+  })
+
+  // ── Content rendering from cache ───────────────────────────────────────────
+
+  it('shows "Loading…" for a tab whose endpoint is not yet in cache', () => {
+    useUIStore.setState({
+      openTabs: [{ id: 'unknown-id', endpointId: 'unknown-id', projectId }],
+      activeTabId: 'unknown-id',
+    })
+    renderTabBar()
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+  })
+
+  it('renders method badge and path from the TanStack cache when data is available', () => {
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+    // ep1 is GET /users — both should appear in the tab
+    expect(screen.getByText('GET')).toBeInTheDocument()
+    expect(screen.getByText('/users')).toBeInTheDocument()
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+  })
+
+  it('renders the correct method for each tab when multiple tabs are open', () => {
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    expect(screen.getByText('GET')).toBeInTheDocument()
+    expect(screen.getByText('POST')).toBeInTheDocument()
+  })
+
+  // ── Interaction ────────────────────────────────────────────────────────────
+
+  it('activates a tab when clicked', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      openTabs: [tab(ep1), tab(ep2)],
+      activeTabId: ep1.id,
+    })
+    renderTabBar()
+    const tabs = screen.getAllByRole('tab')
+    // Click the second tab
+    await user.click(tabs[1])
+    expect(useUIStore.getState().activeTabId).toBe(ep2.id)
+  })
+
+  it('closes a tab when the × button is clicked', async () => {
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    // Both endpoints have path '/users' so both close buttons are "Close /users"
+    const closeButtons = screen.getAllByRole('button', { name: 'Close /users' })
+    await user.click(closeButtons[0])
+    expect(useUIStore.getState().openTabs).toHaveLength(1)
+    expect(useUIStore.getState().openTabs[0].id).toBe(ep2.id)
+  })
+
+  it('activates the adjacent tab when the active tab is closed', async () => {
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    const closeButtons = screen.getAllByRole('button', { name: 'Close /users' })
+    await user.click(closeButtons[0])
+    // ep2 should now be active (right neighbour of closed ep1)
+    expect(useUIStore.getState().activeTabId).toBe(ep2.id)
+  })
+
+  it('sets activeTabId to null when the last tab is closed', async () => {
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+    await user.click(screen.getByRole('button', { name: 'Close /users' }))
+    expect(useUIStore.getState().activeTabId).toBeNull()
+    expect(useUIStore.getState().openTabs).toHaveLength(0)
+  })
+})

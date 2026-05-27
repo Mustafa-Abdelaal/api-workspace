@@ -87,6 +87,8 @@ See `docs/product-vision.md` for full vision.
 - No premature abstractions
 
 ## Testing Standards
+
+### Backend (PHP / PHPUnit)
 - Use PHPUnit exclusively (no Pest)
 - Prefer Feature tests over Unit tests
 - Run the minimal relevant test subset before broader suite execution
@@ -95,6 +97,22 @@ See `docs/product-vision.md` for full vision.
     - Unauthenticated (401)
     - Unauthorized (403)
     - Validation Failure (422)
+
+### Frontend (Vitest / MSW / Testing Library)
+- **One test file per component.** Every `.tsx` component with logic or interaction needs a `.test.tsx` alongside it. Indirect coverage through a parent is not sufficient.
+- **No `delay()` in pending-state tests.** Use a controlled promise: capture `resolveRequest`, assert the in-flight UI, then call `resolveRequest()` + `await waitFor(...)` to drain before teardown. `delay()` fires after the test ends and can contaminate the next test's store state.
+- **Test every local-state transition.** Accordion expand/collapse, delete confirmation, edit mode — every `useState` transition needs its own test case.
+- **Multi-state regression guard.** When two items can be independently active, explicitly test that activating the second does NOT affect the first (e.g., selecting project 2 must not collapse project 1).
+- **Verify cache reactivity.** Components that display server data must use `useQuery`. Prove it: `queryClient.setQueryData(key, newData)` → `await waitFor(() => screen.getByText(newValue))`. This test fails if `getQueryData` (snapshot read) is used instead.
+- **`queryClient.getQueryData()` is banned inside render functions.** Use it only inside event handlers or mutations. Use `useQuery` / a named hook for anything rendered to the screen.
+- **Cache-seed race.** Calling `setQueryData` while a fetch is active lets the network response overwrite it. Prefer overriding the MSW handler with `server.use(...)` to return the exact data you need instead of seeding manually mid-test.
+- **`useQueryClient()` hook — never import the singleton.** Any component or hook that needs to call `queryClient.clear()`, `invalidateQueries()`, etc. must obtain the client via `useQueryClient()` from `@tanstack/react-query`. The global singleton exported from `@/lib/queryClient` is only for the `<QueryClientProvider>` mount in `main.tsx`. Importing it anywhere else silently bypasses the per-test client that `renderWithProviders` injects.
+
+### Frontend — TypeScript Types
+- **Types mirror backend Resources exactly.** Every field in `src/types/[domain].ts` must match the corresponding Laravel Resource `toArray()` key — including nullability and field names. When a backend field is renamed, the TypeScript interface update is part of the same atomic change, not optional follow-up.
+- **shadcn/ui exclusively.** Use shadcn components for all interactive and form elements. Never use raw HTML `<button>`, `<label>`, `<input>` etc. where a shadcn equivalent exists (`Button`, `Label`, `Input`). The single exception is `<form>` (no shadcn equivalent).
+- **Guard queries on auth token.** Every `useQuery` that calls a protected API endpoint must include `enabled: !!token` (obtained from `useAuthStore`). Without the guard, the query fires before Zustand rehydrates from localStorage on cold mount, producing spurious 401s.
+- **Shared string constants go in `src/lib/constants.ts`.** Any string literal used in more than one file (e.g., Sanctum device name, API base URL) must be a named export from `constants.ts`, never inlined in a component or page file.
 
 ## Working Style
 

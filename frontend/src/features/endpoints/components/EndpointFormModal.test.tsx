@@ -1,0 +1,278 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { mockUser, mockEndpoints, mockProjects, mockCreatedEndpointId } from '@/test/handlers'
+import { EndpointFormModal } from './EndpointFormModal'
+
+const API = 'http://localhost:8000/api'
+const projectId = mockProjects[0].id
+
+function renderCreateModal(onSaved = vi.fn(), onOpenChange = vi.fn()) {
+  return renderWithProviders(
+    <EndpointFormModal
+      projectId={projectId}
+      open={true}
+      onOpenChange={onOpenChange}
+      onSaved={onSaved}
+    />,
+  )
+}
+
+function renderEditModal(
+  endpoint = mockEndpoints[0],
+  onSaved = vi.fn(),
+  onOpenChange = vi.fn(),
+) {
+  return renderWithProviders(
+    <EndpointFormModal
+      projectId={projectId}
+      endpoint={endpoint}
+      open={true}
+      onOpenChange={onOpenChange}
+      onSaved={onSaved}
+    />,
+  )
+}
+
+describe('EndpointFormModal — create mode', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('renders the "New Endpoint" title', () => {
+    renderCreateModal()
+    expect(screen.getByText('New Endpoint')).toBeInTheDocument()
+  })
+
+  it('has GET selected by default', () => {
+    renderCreateModal()
+    // The SelectTrigger shows the current value
+    expect(screen.getByText('GET')).toBeInTheDocument()
+  })
+
+  it('disables Create button when path is empty', () => {
+    renderCreateModal()
+    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+  })
+
+  it('enables Create button when path has a value', async () => {
+    const user = userEvent.setup()
+    renderCreateModal()
+    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/items')
+    expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled()
+  })
+
+  it('calls onSaved and closes modal on successful create', async () => {
+    const user = userEvent.setup()
+    const onSaved = vi.fn()
+    const onOpenChange = vi.fn()
+    renderCreateModal(onSaved, onOpenChange)
+
+    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/items')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(
+      expect.objectContaining({ id: mockCreatedEndpointId, path: '/items' }),
+    ))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('shows "Saving…" while the request is in flight', async () => {
+    const user = userEvent.setup()
+    let resolve!: () => void
+    server.use(
+      http.post(`${API}/projects/:projectId/endpoints`, () =>
+        new Promise<Response>((res) => {
+          resolve = () =>
+            res(
+              HttpResponse.json(
+                {
+                  data: {
+                    ...mockEndpoints[0],
+                    id: mockCreatedEndpointId,
+                    path: '/items',
+                  },
+                },
+                { status: 201 },
+              ) as unknown as Response,
+            )
+        }),
+      ),
+    )
+
+    renderCreateModal()
+    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/items')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    expect(screen.getByText('Saving…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+
+    // Resolve the pending request so it doesn't leave an open fetch after teardown
+    resolve()
+    await waitFor(() => expect(screen.queryByText('Saving…')).not.toBeInTheDocument())
+  })
+
+  it('keeps modal open and shows an error on API failure', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.post(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json(
+          { message: 'The path field is required.', errors: { path: ['The path field is required.'] } },
+          { status: 422 },
+        ),
+      ),
+    )
+    renderCreateModal()
+    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/bad')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('The path field is required.'),
+    )
+    expect(screen.getByText('New Endpoint')).toBeInTheDocument()
+  })
+
+  it('closes without saving when Cancel is clicked', async () => {
+    const user = userEvent.setup()
+    const onSaved = vi.fn()
+    const onOpenChange = vi.fn()
+    renderCreateModal(onSaved, onOpenChange)
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it('clears the previous error when the modal is closed and reopened after a failed create', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.post(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json(
+          { message: 'Server error', errors: { path: ['The path field is required.'] } },
+          { status: 422 },
+        ),
+      ),
+    )
+
+    const onOpenChange = vi.fn()
+    const { rerender } = renderWithProviders(
+      <EndpointFormModal
+        projectId={projectId}
+        open={true}
+        onOpenChange={onOpenChange}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    // Cause a 422 error
+    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/bad')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+
+    // Simulate the parent closing the modal (e.g., user pressed Cancel or Escape)
+    rerender(
+      <EndpointFormModal
+        projectId={projectId}
+        open={false}
+        onOpenChange={onOpenChange}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    // Simulate the parent reopening the modal for a new attempt
+    rerender(
+      <EndpointFormModal
+        projectId={projectId}
+        open={true}
+        onOpenChange={onOpenChange}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    // The stale error must be gone — mutation.reset() is called in the open useEffect
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('does not fire the create mutation when path is whitespace-only', async () => {
+    const user = userEvent.setup()
+    let callCount = 0
+    server.use(
+      http.post(`${API}/projects/:projectId/endpoints`, () => {
+        callCount++
+        return HttpResponse.json({ data: mockEndpoints[0] }, { status: 201 })
+      }),
+    )
+    renderCreateModal()
+    // Type only whitespace — trimmed path is empty, Create should stay disabled
+    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '   ')
+    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+    expect(callCount).toBe(0)
+  })
+})
+
+describe('EndpointFormModal — edit mode', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('renders the "Edit Endpoint" title', () => {
+    renderEditModal()
+    expect(screen.getByText('Edit Endpoint')).toBeInTheDocument()
+  })
+
+  it('pre-fills the path with the existing endpoint path', () => {
+    renderEditModal()
+    expect(screen.getByRole('textbox', { name: 'Endpoint path' })).toHaveValue(mockEndpoints[0].path)
+  })
+
+  it('pre-fills the description', () => {
+    renderEditModal()
+    expect(screen.getByRole('textbox', { name: 'Endpoint description' })).toHaveValue(
+      mockEndpoints[0].description,
+    )
+  })
+
+  it('pre-fills the method select with the existing endpoint method', () => {
+    renderEditModal(mockEndpoints[0]) // method: 'GET'
+    // The SelectTrigger renders as a combobox and shows the current value
+    expect(screen.getByRole('combobox')).toHaveTextContent('GET')
+  })
+
+  it('pre-fills auth_required as checked when endpoint.auth_required is true', () => {
+    renderEditModal(mockEndpoints[0]) // auth_required: true
+    expect(screen.getByRole('checkbox', { name: 'Auth required' })).toBeChecked()
+  })
+
+  it('pre-fills auth_required as unchecked when endpoint.auth_required is false', () => {
+    renderEditModal(mockEndpoints[1]) // auth_required: false
+    expect(screen.getByRole('checkbox', { name: 'Auth required' })).not.toBeChecked()
+  })
+
+  it('calls PATCH on submit and invokes onSaved', async () => {
+    const user = userEvent.setup()
+    const onSaved = vi.fn()
+    const onOpenChange = vi.fn()
+    renderEditModal(mockEndpoints[0], onSaved, onOpenChange)
+
+    const pathInput = screen.getByRole('textbox', { name: 'Endpoint path' })
+    await user.clear(pathInput)
+    await user.type(pathInput, '/users/v2')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/users/v2' }),
+    ))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+})

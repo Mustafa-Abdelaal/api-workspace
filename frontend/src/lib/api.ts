@@ -8,12 +8,14 @@ export interface ApiErrorPayload {
 }
 
 export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly payload: ApiErrorPayload,
-  ) {
+  readonly status: number
+  readonly payload: ApiErrorPayload
+
+  constructor(status: number, payload: ApiErrorPayload) {
     super(payload.message)
     this.name = 'ApiError'
+    this.status = status
+    this.payload = payload
   }
 }
 

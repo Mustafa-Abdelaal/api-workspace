@@ -1,0 +1,42 @@
+import { cn } from '@/lib/utils'
+
+interface EndpointRowDeleteConfirmProps {
+  endpointPath: string
+  isPending: boolean
+  onConfirm: () => void
+  onCancel: () => void
+}
+
+export function EndpointRowDeleteConfirm({
+  endpointPath,
+  isPending,
+  onConfirm,
+  onCancel,
+}: EndpointRowDeleteConfirmProps) {
+  return (
+    <div
+      className={cn(
+        'h-7 px-2 flex items-center gap-1.5 rounded-sm text-xs',
+        'bg-red-950/40 border border-red-800/50',
+      )}
+    >
+      <span className="flex-1 truncate text-red-300 font-mono">Delete "{endpointPath}"?</span>
+      <button
+        className="shrink-0 text-red-400 hover:text-red-300 font-medium"
+        onClick={onConfirm}
+        disabled={isPending}
+        aria-label="Confirm delete"
+      >
+        {isPending ? '…' : 'Yes'}
+      </button>
+      <button
+        className="shrink-0 text-muted-foreground hover:text-foreground"
+        onClick={onCancel}
+        disabled={isPending}
+        aria-label="Cancel delete"
+      >
+        No
+      </button>
+    </div>
+  )
+}

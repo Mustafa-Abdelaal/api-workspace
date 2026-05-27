@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('endpoints', function (Blueprint $table) {
-            $table->foreignUlid('resource_id')->nullable()->constrained('resources')->restrictOnDelete()->after('auth_required');
+            $table->foreignUlid('resource_id')->nullable()->after('auth_required')->constrained('resources')->restrictOnDelete();
         });
     }
 

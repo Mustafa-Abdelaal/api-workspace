@@ -20,6 +20,7 @@ class AuthService extends BaseService
 
     public function register(RegisterDTO $dto): array
     {
+        /** @var User $user */
         $user = $this->getQuery()->create($dto->toArray());
 
         return [
@@ -30,6 +31,7 @@ class AuthService extends BaseService
 
     public function login(LoginDTO $dto): array
     {
+        /** @var User|null $user */
         $user = $this->getQuery()->where('email', $dto->email)->first();
 
         if (! $user || ! Hash::check($dto->password, $user->password)) {

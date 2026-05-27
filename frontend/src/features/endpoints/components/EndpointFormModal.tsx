@@ -1,0 +1,248 @@
+import { useEffect, useState } from 'react'
+import { cn } from '@/lib/utils'
+import { ApiError } from '@/lib/api'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Checkbox } from '@/components/ui/checkbox'
+import { useCreateEndpoint, useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
+import { METHOD_COLORS } from '@/components/MethodBadge'
+import type { Endpoint, HttpMethod } from '@/types/endpoint'
+
+const HTTP_METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+
+interface EndpointFormModalProps {
+  projectId: string
+  /** Undefined = create mode; provided = edit mode. */
+  endpoint?: Endpoint
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSaved: (endpoint: Endpoint) => void
+}
+
+interface FormState {
+  method: HttpMethod
+  path: string
+  description: string
+  auth_required: boolean
+  resource_id: string
+}
+
+function defaultForm(endpoint?: Endpoint): FormState {
+  return {
+    method: endpoint?.method ?? 'GET',
+    path: endpoint?.path ?? '',
+    description: endpoint?.description ?? '',
+    auth_required: endpoint?.auth_required ?? false,
+    resource_id: endpoint?.resource_id ?? '',
+  }
+}
+
+export function EndpointFormModal({
+  projectId,
+  endpoint,
+  open,
+  onOpenChange,
+  onSaved,
+}: EndpointFormModalProps) {
+  const isEditMode = !!endpoint
+  const [form, setForm] = useState<FormState>(() => defaultForm(endpoint))
+
+  // Declared before the effect so they can be referenced inside without
+  // triggering react-hooks/immutability (accessed-before-declaration).
+  const createEndpoint = useCreateEndpoint(projectId)
+  const updateEndpoint = useUpdateEndpoint(projectId)
+
+  // Re-sync form and clear stale mutation errors when the modal opens.
+  // setForm is intentional here: resetting controlled-form state on open is the
+  // standard pattern for reusable modals and does not risk an infinite loop.
+  useEffect(() => {
+    if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setForm(defaultForm(endpoint))
+      createEndpoint.reset()
+      updateEndpoint.reset()
+    }
+    // createEndpoint and updateEndpoint are stable references from useMutation — safe to omit
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, endpoint])
+
+  const mutation = isEditMode ? updateEndpoint : createEndpoint
+
+  // Prefer field-level path error; fall back to top-level message
+  const errorMessage = mutation.isError
+    ? mutation.error instanceof ApiError
+      ? (mutation.error.payload.errors?.path?.[0] ??
+        mutation.error.payload.errors?.method?.[0] ??
+        mutation.error.payload.message)
+      : 'An unexpected error occurred'
+    : null
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    const trimmedPath = form.path.trim()
+    if (!trimmedPath) return
+
+    const payload = {
+      method: form.method,
+      path: trimmedPath,
+      description: form.description.trim() || null,
+      auth_required: form.auth_required,
+      resource_id: form.resource_id.trim() || null,
+    }
+
+    if (isEditMode && endpoint) {
+      updateEndpoint.mutate(
+        { id: endpoint.id, payload },
+        { onSuccess: (saved) => { onSaved(saved); onOpenChange(false) } },
+      )
+    } else {
+      createEndpoint.mutate(payload, {
+        onSuccess: (saved) => { onSaved(saved); onOpenChange(false) },
+      })
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-sm font-medium">
+            {isEditMode ? 'Edit Endpoint' : 'New Endpoint'}
+          </DialogTitle>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
+          {/* Method + Path row */}
+          <div className="flex gap-2 items-end">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="endpoint-method" className="text-xs text-muted-foreground">Method</Label>
+              <Select
+                value={form.method}
+                onValueChange={(v) => setForm((s) => ({ ...s, method: v as HttpMethod }))}
+              >
+                <SelectTrigger id="endpoint-method" className="h-8 w-28 font-mono text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {HTTP_METHODS.map((m) => (
+                    <SelectItem key={m} value={m} className={cn('font-mono text-xs', METHOD_COLORS[m])}>
+                      {m}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-1.5 flex-1">
+              <Label htmlFor="endpoint-path" className="text-xs text-muted-foreground">
+                Path
+              </Label>
+              <Input
+                id="endpoint-path"
+                className="h-8 font-mono text-xs"
+                placeholder="/users/{id}"
+                value={form.path}
+                onChange={(e) => setForm((s) => ({ ...s, path: e.target.value }))}
+                disabled={mutation.isPending}
+                aria-label="Endpoint path"
+              />
+            </div>
+          </div>
+
+          {/* Description */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="endpoint-description" className="text-xs text-muted-foreground">
+              Description
+              <span className="ml-1 text-muted-foreground/60">(optional)</span>
+            </Label>
+            <Input
+              id="endpoint-description"
+              className="h-8 text-xs"
+              placeholder="What does this endpoint do?"
+              value={form.description}
+              onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))}
+              disabled={mutation.isPending}
+              aria-label="Endpoint description"
+            />
+          </div>
+
+          {/* Resource ID */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="endpoint-resource-id" className="text-xs text-muted-foreground">
+              Resource ID
+              <span className="ml-1 text-muted-foreground/60">(optional)</span>
+            </Label>
+            <Input
+              id="endpoint-resource-id"
+              className="h-8 font-mono text-xs"
+              placeholder="01JR…"
+              value={form.resource_id}
+              onChange={(e) => setForm((s) => ({ ...s, resource_id: e.target.value }))}
+              disabled={mutation.isPending}
+              aria-label="Resource ID"
+            />
+          </div>
+
+          {/* Auth required */}
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="endpoint-auth-required"
+              checked={form.auth_required}
+              onCheckedChange={(checked) =>
+                setForm((s) => ({ ...s, auth_required: checked }))
+              }
+              disabled={mutation.isPending}
+              aria-label="Auth required"
+            />
+            <Label htmlFor="endpoint-auth-required" className="text-xs cursor-pointer">
+              Auth required
+            </Label>
+          </div>
+
+          {/* Error message */}
+          {errorMessage && (
+            <p className="text-xs text-red-400 leading-tight" role="alert">
+              {errorMessage}
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => onOpenChange(false)}
+              disabled={mutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              className="h-7 text-xs"
+              disabled={mutation.isPending || !form.path.trim()}
+            >
+              {mutation.isPending ? 'Saving…' : isEditMode ? 'Save' : 'Create'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

@@ -16,6 +16,6 @@ require __DIR__ . '/../vendor/autoload.php';
 
 // Also reset the static Env::$repository so it is rebuilt from the values above
 // rather than the stale snapshot from the Artisan bootstrap.
+// ReflectionProperty::setAccessible() is a no-op since PHP 8.1 — omitted.
 $ref = new ReflectionProperty(Illuminate\Support\Env::class, 'repository');
-$ref->setAccessible(true);
 $ref->setValue(null, null);

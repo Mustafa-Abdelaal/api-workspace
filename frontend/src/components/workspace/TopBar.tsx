@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/lib/authStore'
 import { useLogout } from '@/features/auth/queries/useAuthMutations'
 
@@ -14,14 +15,16 @@ export function TopBar() {
       {user && (
         <span className="text-xs text-muted-foreground truncate max-w-[180px]">{user.email}</span>
       )}
-      <button
-        className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
         onClick={() => logout()}
         disabled={isPending}
         aria-label="Log out"
       >
         {isPending ? 'Logging out…' : 'Log out'}
-      </button>
+      </Button>
     </header>
   )
 }

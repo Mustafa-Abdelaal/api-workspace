@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse, delay } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
 import { RegisterPage } from './RegisterPage'
 import { server } from '@/test/server'
@@ -97,8 +97,9 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText('Confirm password'), 'password123')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     await waitFor(() => expect(capturedBody).not.toBeNull())
-    expect(capturedBody?.name).toBe('Alice')
-    expect(capturedBody?.password_confirmation).toBe('password123')
+    const registerBody = capturedBody as unknown as Record<string, unknown>
+    expect(registerBody.name).toBe('Alice')
+    expect(registerBody.password_confirmation).toBe('password123')
   })
 
   // ── 422 field-level errors ─────────────────────────────────────────────────
@@ -193,12 +194,23 @@ describe('RegisterPage', () => {
   // ── Pending state ─────────────────────────────────────────────────────────
 
   it('shows "Creating account…" and disables the button while in flight', async () => {
+    // Use a controlled promise — not delay() — so the request always resolves before
+    // teardown and cannot leak a token write into subsequent tests' auth store state.
+    let resolveRegister!: () => void
     server.use(
-      http.post(`${API}/auth/register`, async () => {
-        await delay(300)
-        return HttpResponse.json({ user: mockUser, token: mockToken }, { status: 201 })
-      }),
+      http.post(`${API}/auth/register`, () =>
+        new Promise<Response>((resolve) => {
+          resolveRegister = () =>
+            resolve(
+              HttpResponse.json(
+                { user: mockUser, token: mockToken },
+                { status: 201 },
+              ) as Response,
+            )
+        }),
+      ),
     )
+
     const user = userEvent.setup()
     renderRegisterPage()
     await user.type(screen.getByLabelText('Name'), 'Alice')
@@ -206,10 +218,15 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.type(screen.getByLabelText('Confirm password'), 'password123')
 
+    // Fire without awaiting so we can observe the in-flight state
     void user.click(screen.getByRole('button', { name: 'Create account' }))
 
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /Creating account/i })).toBeDisabled(),
     )
+
+    // Resolve the pending request so it doesn't leave an open fetch after teardown
+    resolveRegister()
+    await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
   })
 })

@@ -3,11 +3,11 @@ import { Link, Navigate } from 'react-router-dom'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { ApiError } from '@/lib/api'
 import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
+import { SANCTUM_DEVICE_NAME } from '@/lib/constants'
 import { useLogin } from '@/features/auth/queries/useAuthMutations'
-
-const DEVICE_NAME = 'Web Browser'
 
 export function LoginPage() {
   const isAuthenticated = useAuthStore(selectIsAuthenticated)
@@ -27,7 +27,7 @@ export function LoginPage() {
     setFieldErrors({})
 
     login.mutate(
-      { email, password, device_name: DEVICE_NAME },
+      { email, password, device_name: SANCTUM_DEVICE_NAME },
       {
         onError: (err) => {
           if (err instanceof ApiError && err.status === 422) {
@@ -64,9 +64,9 @@ export function LoginPage() {
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {/* Email */}
           <div className="space-y-1.5">
-            <label htmlFor="email" className="text-xs font-medium text-muted-foreground">
+            <Label htmlFor="email" className="text-xs font-medium text-muted-foreground">
               Email
-            </label>
+            </Label>
             <Input
               id="email"
               type="email"
@@ -85,9 +85,9 @@ export function LoginPage() {
 
           {/* Password */}
           <div className="space-y-1.5">
-            <label htmlFor="password" className="text-xs font-medium text-muted-foreground">
+            <Label htmlFor="password" className="text-xs font-medium text-muted-foreground">
               Password
-            </label>
+            </Label>
             <Input
               id="password"
               type="password"

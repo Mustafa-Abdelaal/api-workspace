@@ -1,0 +1,158 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { mockUser, mockEndpoints } from '@/test/handlers'
+import { EndpointRow } from './EndpointRow'
+
+const API = 'http://localhost:8000/api'
+const endpoint = mockEndpoints[0] // GET /users
+
+function renderRow(overrides?: {
+  isActive?: boolean
+  onOpen?: (e: typeof endpoint) => void
+  onEdit?: (e: typeof endpoint) => void
+  onDeleted?: (id: string) => void
+}) {
+  return renderWithProviders(
+    <EndpointRow
+      endpoint={endpoint}
+      isActive={overrides?.isActive ?? false}
+      onOpen={overrides?.onOpen ?? vi.fn()}
+      onEdit={overrides?.onEdit ?? vi.fn()}
+      onDeleted={overrides?.onDeleted ?? vi.fn()}
+    />,
+  )
+}
+
+/** Get the outer row div (not the nested edit/delete buttons). */
+function getRowEl() {
+  const el = screen.getByText('/users').closest('[role="button"]')
+  if (!el) throw new Error('Could not find row element')
+  return el as HTMLElement
+}
+
+describe('EndpointRow', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  // ── Display ────────────────────────────────────────────────────────────────
+
+  it('renders the method badge and path', () => {
+    renderRow()
+    expect(screen.getByText('GET')).toBeInTheDocument()
+    expect(screen.getByText('/users')).toBeInTheDocument()
+  })
+
+  it('applies active highlight class when isActive is true', () => {
+    renderRow({ isActive: true })
+    expect(getRowEl()).toHaveClass('bg-accent')
+  })
+
+  // ── Interaction ────────────────────────────────────────────────────────────
+
+  it('calls onOpen when clicked', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    renderRow({ onOpen })
+    await user.click(screen.getByText('/users'))
+    expect(onOpen).toHaveBeenCalledWith(endpoint)
+  })
+
+  it('calls onOpen on Enter keypress', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    renderRow({ onOpen })
+    getRowEl().focus()
+    await user.keyboard('{Enter}')
+    expect(onOpen).toHaveBeenCalledWith(endpoint)
+  })
+
+  it('calls onOpen on Space keypress', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    renderRow({ onOpen })
+    getRowEl().focus()
+    await user.keyboard('{ }')
+    expect(onOpen).toHaveBeenCalledWith(endpoint)
+  })
+
+  it('calls onEdit when the edit button is clicked', async () => {
+    const user = userEvent.setup()
+    const onEdit = vi.fn()
+    renderRow({ onEdit })
+    await user.click(screen.getByRole('button', { name: `Edit ${endpoint.path}` }))
+    expect(onEdit).toHaveBeenCalledWith(endpoint)
+  })
+
+  it('does not call onOpen when the edit button is clicked', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    const onEdit = vi.fn()
+    renderRow({ onOpen, onEdit })
+    await user.click(screen.getByRole('button', { name: `Edit ${endpoint.path}` }))
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  // ── Delete flow ────────────────────────────────────────────────────────────
+
+  it('shows a delete confirmation when the delete button is clicked', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))
+    expect(screen.getByRole('button', { name: 'Confirm delete' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel delete' })).toBeInTheDocument()
+  })
+
+  it('reverts to normal row when cancel is clicked in delete confirm', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))
+    await user.click(screen.getByRole('button', { name: 'Cancel delete' }))
+    expect(screen.getByRole('button', { name: `Delete ${endpoint.path}` })).toBeInTheDocument()
+  })
+
+  it('calls onDeleted after confirming delete', async () => {
+    const user = userEvent.setup()
+    const onDeleted = vi.fn()
+    renderRow({ onDeleted })
+    await user.click(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(endpoint.id))
+  })
+
+  it('resets the delete confirmation state after a successful delete', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    // onSettled resets isPendingDelete — confirmation is dismissed
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('dismisses the confirmation prompt when the delete API call fails (onSettled fires regardless)', async () => {
+    server.use(
+      http.delete(`${API}/endpoints/${endpoint.id}`, () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    // onSettled fires on both success and error — confirmation should be gone
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument(),
+    )
+  })
+})

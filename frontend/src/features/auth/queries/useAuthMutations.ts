@@ -1,10 +1,9 @@
 import { useEffect } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { login, logout, me, register } from '../api'
 import { ApiError } from '@/lib/api'
 import { useAuthStore } from '@/lib/authStore'
-import { queryClient } from '@/lib/queryClient'
 
 // ─── Mutations ───────────────────────────────────────────────────────────────
 
@@ -37,6 +36,11 @@ export function useRegister() {
 export function useLogout() {
   const clearAuth = useAuthStore((s) => s.clearAuth)
   const navigate = useNavigate()
+  // Use useQueryClient() — the contextual client injected by QueryClientProvider —
+  // NOT the global singleton from queryClient.ts. In tests, renderWithProviders creates
+  // a fresh QueryClient per test; the singleton is a different instance and calling
+  // singleton.clear() in tests would clear the wrong cache.
+  const qc = useQueryClient()
 
   return useMutation({
     mutationFn: logout,
@@ -44,7 +48,7 @@ export function useLogout() {
       // Clear auth and all cached server state regardless of logout success/failure.
       // A failed logout (e.g., already-expired token) should still sign the user out locally.
       clearAuth()
-      queryClient.clear()
+      qc.clear()
       navigate('/login')
     },
   })

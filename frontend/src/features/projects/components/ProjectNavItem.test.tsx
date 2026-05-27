@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -15,13 +16,13 @@ const API = 'http://localhost:8000/api'
 function renderItem({
   project = mockProject,
   isSelected = false,
-  onSelect = vi.fn(),
-  onDeleted = vi.fn(),
+  onSelect = vi.fn() as (id: string) => void,
+  onDeleted = vi.fn() as (id: string) => void,
 }: {
   project?: Project
   isSelected?: boolean
-  onSelect?: ReturnType<typeof vi.fn>
-  onDeleted?: ReturnType<typeof vi.fn>
+  onSelect?: (id: string) => void
+  onDeleted?: (id: string) => void
 } = {}) {
   const result = renderWithProviders(
     <ProjectNavItem
@@ -298,5 +299,145 @@ describe('ProjectNavItem', () => {
       expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument(),
     )
     expect(screen.getByText(mockProject.name)).toBeInTheDocument()
+  })
+
+  // ── Accordion expand / collapse ───────────────────────────────────────────
+  //
+  // Each ProjectNavItem manages its own isExpanded state independently of which
+  // project is "selected". Expansion and selection are orthogonal — multiple
+  // projects may be expanded simultaneously (VS Code / Postman behaviour).
+
+  it('renders the endpoint list immediately when isSelected is true on mount', () => {
+    renderItem({ isSelected: true })
+    // EndpointPanel renders the "Endpoints" section header synchronously
+    expect(screen.getByText('Endpoints')).toBeInTheDocument()
+  })
+
+  it('does not render the endpoint list when isSelected is false on mount', () => {
+    renderItem({ isSelected: false })
+    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
+  })
+
+  it('expands the endpoint list when isSelected transitions from false to true', () => {
+    const { rerender } = renderItem({ isSelected: false })
+    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
+
+    rerender(
+      <ProjectNavItem
+        project={mockProject}
+        isSelected={true}
+        onSelect={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Endpoints')).toBeInTheDocument()
+  })
+
+  it('collapses the endpoint list when the chevron button is clicked', async () => {
+    const user = userEvent.setup()
+    renderItem({ isSelected: true })
+    expect(screen.getByText('Endpoints')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Collapse endpoints' }))
+
+    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
+  })
+
+  it('keeps the project row highlighted (selected) after the chevron collapses the list', async () => {
+    const user = userEvent.setup()
+    renderItem({ isSelected: true })
+    const row = screen.getByRole('button', { name: `Select project ${mockProject.name}` })
+
+    await user.click(screen.getByRole('button', { name: 'Collapse endpoints' }))
+
+    // Visual selection indicator must survive the collapse
+    expect(row).toHaveClass('bg-accent')
+    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
+  })
+
+  it('re-expands the endpoint list when the chevron is clicked a second time', async () => {
+    const user = userEvent.setup()
+    renderItem({ isSelected: true })
+
+    await user.click(screen.getByRole('button', { name: 'Collapse endpoints' }))
+    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Expand endpoints' }))
+    expect(screen.getByText('Endpoints')).toBeInTheDocument()
+  })
+
+  it('auto-expands when re-selected after being collapsed via the chevron', async () => {
+    const user = userEvent.setup()
+    const { rerender } = renderItem({ isSelected: true })
+
+    // Step 1: collapse with the chevron (sets isExpanded=false)
+    await user.click(screen.getByRole('button', { name: 'Collapse endpoints' }))
+    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
+
+    // Step 2: deselect (another project was selected)
+    rerender(
+      <ProjectNavItem
+        project={mockProject}
+        isSelected={false}
+        onSelect={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    )
+
+    // Step 3: re-select — isSelected transitions false→true, triggering the
+    // useEffect that calls setIsExpanded(true)
+    rerender(
+      <ProjectNavItem
+        project={mockProject}
+        isSelected={true}
+        onSelect={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Endpoints')).toBeInTheDocument()
+  })
+
+  // ── Multi-expand regression guard ─────────────────────────────────────────
+  //
+  // Selecting a second project must NOT collapse the first.
+  // This test was introduced after a bug where the endpoint list was gated on
+  // `isSelected && isExpanded` — causing project 1 to collapse as soon as
+  // project 2 was selected. Keep this test to prevent the regression.
+
+  it('keeps project 1 expanded when project 2 is selected — multi-expand regression guard', async () => {
+    const user = userEvent.setup()
+
+    function TwoProjects() {
+      const [selectedId, setSelectedId] = useState<string | null>(null)
+      return (
+        <>
+          <ProjectNavItem
+            project={mockProjects[0]}
+            isSelected={selectedId === mockProjects[0].id}
+            onSelect={setSelectedId}
+            onDeleted={vi.fn()}
+          />
+          <ProjectNavItem
+            project={mockProjects[1]}
+            isSelected={selectedId === mockProjects[1].id}
+            onSelect={setSelectedId}
+            onDeleted={vi.fn()}
+          />
+        </>
+      )
+    }
+    renderWithProviders(<TwoProjects />)
+
+    // Expand project 1
+    await user.click(screen.getByText(mockProjects[0].name))
+    await waitFor(() => expect(screen.getAllByText('Endpoints')).toHaveLength(1))
+
+    // Select project 2 — project 1 must remain expanded
+    await user.click(screen.getByText(mockProjects[1].name))
+
+    // Both panels are now expanded: project 1 (still expanded) + project 2 (auto-expanded)
+    await waitFor(() => expect(screen.getAllByText('Endpoints')).toHaveLength(2))
   })
 })
