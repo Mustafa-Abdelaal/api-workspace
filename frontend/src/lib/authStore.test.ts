@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { selectIsAuthenticated, useAuthStore } from './authStore'
+import type { User } from '@/types/auth'
+
+const mockUser: User = {
+  id: '01JRTEST000000USER00000001',
+  name: 'Test User',
+  email: 'test@example.com',
+  created_at: '2026-01-01T00:00:00.000000Z',
+}
+
+describe('authStore', () => {
+  beforeEach(() => {
+    // Reset in-memory state and wipe localStorage so persist state doesn't leak
+    useAuthStore.setState({ token: null, user: null })
+    localStorage.clear()
+  })
+
+  it('initializes with null token and null user', () => {
+    const { token, user } = useAuthStore.getState()
+    expect(token).toBeNull()
+    expect(user).toBeNull()
+  })
+
+  // ── setAuth ──────────────────────────────────────────────────────────────
+
+  describe('setAuth', () => {
+    it('stores both the token and user', () => {
+      useAuthStore.getState().setAuth('tok-abc123', mockUser)
+      const { token, user } = useAuthStore.getState()
+      expect(token).toBe('tok-abc123')
+      expect(user).toEqual(mockUser)
+    })
+
+    it('overwrites a previously stored token on re-login', () => {
+      useAuthStore.getState().setAuth('old-token', mockUser)
+      useAuthStore.getState().setAuth('new-token', { ...mockUser, name: 'New Name' })
+      expect(useAuthStore.getState().token).toBe('new-token')
+      expect(useAuthStore.getState().user?.name).toBe('New Name')
+    })
+  })
+
+  // ── setUser ───────────────────────────────────────────────────────────────
+
+  describe('setUser', () => {
+    it('updates the user without touching the token', () => {
+      useAuthStore.setState({ token: 'existing-token', user: mockUser })
+      const refreshed = { ...mockUser, name: 'Refreshed Name' }
+      useAuthStore.getState().setUser(refreshed)
+      expect(useAuthStore.getState().token).toBe('existing-token')
+      expect(useAuthStore.getState().user?.name).toBe('Refreshed Name')
+    })
+  })
+
+  // ── clearAuth ─────────────────────────────────────────────────────────────
+
+  describe('clearAuth', () => {
+    it('resets token and user to null', () => {
+      useAuthStore.setState({ token: 'some-token', user: mockUser })
+      useAuthStore.getState().clearAuth()
+      const { token, user } = useAuthStore.getState()
+      expect(token).toBeNull()
+      expect(user).toBeNull()
+    })
+  })
+
+  // ── selectIsAuthenticated ─────────────────────────────────────────────────
+
+  describe('selectIsAuthenticated', () => {
+    it('returns false when token is null', () => {
+      useAuthStore.setState({ token: null, user: null })
+      expect(selectIsAuthenticated(useAuthStore.getState())).toBe(false)
+    })
+
+    it('returns true when a token is present', () => {
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+      expect(selectIsAuthenticated(useAuthStore.getState())).toBe(true)
+    })
+
+    it('returns false after clearAuth', () => {
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+      useAuthStore.getState().clearAuth()
+      expect(selectIsAuthenticated(useAuthStore.getState())).toBe(false)
+    })
+  })
+})

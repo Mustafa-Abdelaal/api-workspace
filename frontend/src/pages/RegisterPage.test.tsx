@@ -1,0 +1,215 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse, delay } from 'msw'
+import { Route, Routes } from 'react-router-dom'
+import { RegisterPage } from './RegisterPage'
+import { server } from '@/test/server'
+import { mockToken, mockUser } from '@/test/handlers'
+import { useAuthStore } from '@/lib/authStore'
+import { renderWithProviders } from '@/test/renderWithProviders'
+
+const API = 'http://localhost:8000/api'
+
+function renderRegisterPage() {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/workspace" element={<div>Workspace</div>} />
+      <Route path="/login" element={<div>Login Page</div>} />
+    </Routes>,
+    { routerProps: { initialEntries: ['/register'] } },
+  )
+}
+
+describe('RegisterPage', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: null, user: null })
+    localStorage.clear()
+  })
+
+  // ── Rendering ─────────────────────────────────────────────────────────────
+
+  it('renders the create-account heading and all four form fields', () => {
+    renderRegisterPage()
+    expect(screen.getByRole('heading', { name: 'Create account' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toBeInTheDocument()
+    expect(screen.getByLabelText('Email')).toBeInTheDocument()
+    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+    expect(screen.getByLabelText('Confirm password')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create account' })).toBeInTheDocument()
+  })
+
+  it('shows a link to the login page', () => {
+    renderRegisterPage()
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+  })
+
+  // ── Already-authenticated redirect ────────────────────────────────────────
+
+  it('redirects to /workspace when already authenticated', () => {
+    useAuthStore.setState({ token: 'existing-token', user: mockUser })
+    renderRegisterPage()
+    expect(screen.getByText('Workspace')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Create account' })).not.toBeInTheDocument()
+  })
+
+  // ── Happy path ────────────────────────────────────────────────────────────
+
+  it('navigates to /workspace on successful registration', async () => {
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await user.type(screen.getByLabelText('Password'), 'password123')
+    await user.type(screen.getByLabelText('Confirm password'), 'password123')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
+  })
+
+  it('stores token and user in authStore after successful registration', async () => {
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await user.type(screen.getByLabelText('Password'), 'password123')
+    await user.type(screen.getByLabelText('Confirm password'), 'password123')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() => {
+      expect(useAuthStore.getState().token).toBe(mockToken)
+      expect(useAuthStore.getState().user?.email).toBe(mockUser.email)
+    })
+  })
+
+  it('sends password_confirmation in the registration request payload', async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/auth/register`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ user: mockUser, token: mockToken }, { status: 201 })
+      }),
+    )
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await user.type(screen.getByLabelText('Password'), 'password123')
+    await user.type(screen.getByLabelText('Confirm password'), 'password123')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    expect(capturedBody?.name).toBe('Alice')
+    expect(capturedBody?.password_confirmation).toBe('password123')
+  })
+
+  // ── 422 field-level errors ─────────────────────────────────────────────────
+
+  it('displays all required-field errors when the form is submitted empty', async () => {
+    server.use(
+      http.post(`${API}/auth/register`, () =>
+        HttpResponse.json(
+          {
+            message: 'The given data was invalid.',
+            errors: {
+              name: ['The name field is required.'],
+              email: ['The email field is required.'],
+              password: ['The password field is required.'],
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() => {
+      expect(screen.getByText('The name field is required.')).toBeInTheDocument()
+      expect(screen.getByText('The email field is required.')).toBeInTheDocument()
+      expect(screen.getByText('The password field is required.')).toBeInTheDocument()
+    })
+  })
+
+  it('marks fields as aria-invalid when they have 422 errors', async () => {
+    server.use(
+      http.post(`${API}/auth/register`, () =>
+        HttpResponse.json(
+          { message: 'Validation error', errors: { email: ['Email already taken.'] } },
+          { status: 422 },
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'taken@example.com')
+    await user.type(screen.getByLabelText('Password'), 'password123')
+    await user.type(screen.getByLabelText('Confirm password'), 'password123')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() =>
+      expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true'),
+    )
+  })
+
+  it('does not navigate away on 422 — form stays visible', async () => {
+    server.use(
+      http.post(`${API}/auth/register`, () =>
+        HttpResponse.json(
+          { message: 'Validation error', errors: { email: ['Email already taken.'] } },
+          { status: 422 },
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'taken@example.com')
+    await user.type(screen.getByLabelText('Password'), 'password123')
+    await user.type(screen.getByLabelText('Confirm password'), 'password123')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() => expect(screen.getByText('Email already taken.')).toBeInTheDocument())
+    expect(screen.getByRole('heading', { name: 'Create account' })).toBeInTheDocument()
+  })
+
+  // ── Generic error banner ──────────────────────────────────────────────────
+
+  it('shows a global error banner for non-422 server failures', async () => {
+    server.use(
+      http.post(`${API}/auth/register`, () =>
+        HttpResponse.json({ message: 'Registration temporarily unavailable' }, { status: 500 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await user.type(screen.getByLabelText('Password'), 'password123')
+    await user.type(screen.getByLabelText('Confirm password'), 'password123')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() =>
+      expect(screen.getByText('Registration temporarily unavailable')).toBeInTheDocument(),
+    )
+  })
+
+  // ── Pending state ─────────────────────────────────────────────────────────
+
+  it('shows "Creating account…" and disables the button while in flight', async () => {
+    server.use(
+      http.post(`${API}/auth/register`, async () => {
+        await delay(300)
+        return HttpResponse.json({ user: mockUser, token: mockToken }, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await user.type(screen.getByLabelText('Password'), 'password123')
+    await user.type(screen.getByLabelText('Confirm password'), 'password123')
+
+    void user.click(screen.getByRole('button', { name: 'Create account' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Creating account/i })).toBeDisabled(),
+    )
+  })
+})

@@ -1,0 +1,90 @@
+import { useEffect } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
+import { login, logout, me, register } from '../api'
+import { ApiError } from '@/lib/api'
+import { useAuthStore } from '@/lib/authStore'
+import { queryClient } from '@/lib/queryClient'
+
+// ─── Mutations ───────────────────────────────────────────────────────────────
+
+export function useLogin() {
+  const setAuth = useAuthStore((s) => s.setAuth)
+  const navigate = useNavigate()
+
+  return useMutation({
+    mutationFn: login,
+    onSuccess: (data) => {
+      setAuth(data.token, data.user)
+      navigate('/workspace')
+    },
+  })
+}
+
+export function useRegister() {
+  const setAuth = useAuthStore((s) => s.setAuth)
+  const navigate = useNavigate()
+
+  return useMutation({
+    mutationFn: register,
+    onSuccess: (data) => {
+      setAuth(data.token, data.user)
+      navigate('/workspace')
+    },
+  })
+}
+
+export function useLogout() {
+  const clearAuth = useAuthStore((s) => s.clearAuth)
+  const navigate = useNavigate()
+
+  return useMutation({
+    mutationFn: logout,
+    onSettled: () => {
+      // Clear auth and all cached server state regardless of logout success/failure.
+      // A failed logout (e.g., already-expired token) should still sign the user out locally.
+      clearAuth()
+      queryClient.clear()
+      navigate('/login')
+    },
+  })
+}
+
+// ─── Session Query ────────────────────────────────────────────────────────────
+
+/**
+ * Silently validates the stored token on cold start.
+ * Mount this once at the app root (inside <BrowserRouter> and <QueryClientProvider>).
+ * On 401 it calls clearAuth() so the ProtectedRoute redirects to /login.
+ * On success it refreshes the stored user object with the latest server data.
+ */
+export function useMe() {
+  const token = useAuthStore((s) => s.token)
+  const setUser = useAuthStore((s) => s.setUser)
+  const clearAuth = useAuthStore((s) => s.clearAuth)
+
+  const query = useQuery({
+    queryKey: ['auth', 'me'] as const,
+    queryFn: me,
+    enabled: !!token,
+    staleTime: 1000 * 60 * 10, // 10 minutes — avoid hammering /auth/me on every render
+    retry: false,              // Don't retry auth failures
+  })
+
+  // Sync fresh user data back to the store after a cold-start revalidation.
+  // This is a legitimate side-effect (not a fetch) — responding to query state changes.
+  useEffect(() => {
+    if (query.data) {
+      setUser(query.data.user)
+    }
+  }, [query.data, setUser])
+
+  // Clear auth on 401 so ProtectedRoute can redirect to /login.
+  useEffect(() => {
+    if (query.isError && query.error instanceof ApiError && query.error.status === 401) {
+      clearAuth()
+    }
+  }, [query.isError, query.error, clearAuth])
+
+  return query
+}
