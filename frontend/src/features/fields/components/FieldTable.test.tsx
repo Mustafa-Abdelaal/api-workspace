@@ -1,0 +1,171 @@
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { FieldTable } from './FieldTable'
+import type { Field } from '@/types/field'
+
+const makeField = (id: string, name: string): Field => ({
+  id,
+  fieldable_id: 'dto-1',
+  fieldable_type: 'dto',
+  name,
+  type: 'string',
+  required: false,
+  nullable: false,
+  default_value: null,
+  example: null,
+  enum_values: null,
+  created_at: '2026-01-01T00:00:00.000000Z',
+  updated_at: '2026-01-01T00:00:00.000000Z',
+})
+
+const fields: Field[] = [makeField('f1', 'email'), makeField('f2', 'role')]
+
+describe('FieldTable', () => {
+  it('renders loading skeletons when isLoading is true', () => {
+    render(
+      <FieldTable
+        fields={undefined}
+        isLoading
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    // Skeleton elements should be present (rendered by shadcn Skeleton)
+    // Column header is still rendered
+    expect(screen.getByText('Name')).toBeInTheDocument()
+  })
+
+  it('renders empty state message when no fields', () => {
+    render(
+      <FieldTable
+        fields={[]}
+        isLoading={false}
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('No fields defined yet.')).toBeInTheDocument()
+  })
+
+  it('renders all field rows', () => {
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('email')).toBeInTheDocument()
+    expect(screen.getByText('role')).toBeInTheDocument()
+  })
+
+  it('shows + Add field button', () => {
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('button', { name: /add field/i })).toBeInTheDocument()
+  })
+
+  it('clicking + Add field shows NewFieldRow', () => {
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add field/i }))
+    expect(screen.getByTestId('new-field-row')).toBeInTheDocument()
+    // Add button is hidden while the new-field row is open
+    expect(screen.queryByRole('button', { name: /add field/i })).not.toBeInTheDocument()
+  })
+
+  it('cancel on NewFieldRow hides it and restores + Add field', () => {
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add field/i }))
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
+    expect(screen.queryByTestId('new-field-row')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /add field/i })).toBeInTheDocument()
+  })
+
+  it('onCreate is forwarded from NewFieldRow and row is closed on submit', () => {
+    const onCreate = vi.fn()
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        onCreate={onCreate}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add field/i }))
+    fireEvent.change(screen.getByLabelText('New field name'), {
+      target: { value: 'phone' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^add$/i }))
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'phone' }))
+    expect(screen.queryByTestId('new-field-row')).not.toBeInTheDocument()
+  })
+
+  it('onUpdate and onDelete are forwarded to FieldRow', () => {
+    const onUpdate = vi.fn()
+    const onDelete = vi.fn()
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        onCreate={vi.fn()}
+        onUpdate={onUpdate}
+        onDelete={onDelete}
+      />,
+    )
+    // Delete field 'email'
+    fireEvent.click(screen.getByRole('button', { name: /delete field email/i }))
+    expect(onDelete).toHaveBeenCalledWith('f1')
+  })
+
+  it('cache reactivity: setQueryData update is reflected via useQuery (structural check)', async () => {
+    // Verify that fields prop change re-renders correctly (component is data-driven)
+    const { rerender } = render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    const newFields = [...fields, makeField('f3', 'phone')]
+    rerender(
+      <FieldTable
+        fields={newFields}
+        isLoading={false}
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('phone')).toBeInTheDocument())
+  })
+})

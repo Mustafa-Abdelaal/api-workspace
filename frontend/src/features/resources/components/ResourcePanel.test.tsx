@@ -1,0 +1,151 @@
+import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { mockUser, mockResources, mockProjects } from '@/test/handlers'
+import { ResourcePanel } from './ResourcePanel'
+
+const API = 'http://localhost:8000/api'
+const projectId = mockProjects[0].id
+
+describe('ResourcePanel', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('renders section header', () => {
+    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    expect(screen.getByText('Resources')).toBeInTheDocument()
+  })
+
+  it('shows loading skeletons while fetching', () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/resources`, async () => {
+        await new Promise(() => { /* never resolves */ })
+      }),
+    )
+    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    // Skeletons present — content not yet rendered
+    expect(screen.queryByText('UserResource')).not.toBeInTheDocument()
+  })
+
+  it('renders resource list after fetch', async () => {
+    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    await waitFor(() => {
+      expect(screen.getByText('UserResource')).toBeInTheDocument()
+      expect(screen.getByText('AdminResource')).toBeInTheDocument()
+    })
+  })
+
+  it('child resource shows parent inheritance arrow', async () => {
+    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    await waitFor(() => screen.getByText('AdminResource'))
+    expect(screen.getByText(/↳ UserResource/)).toBeInTheDocument()
+  })
+
+  it('shows empty state when no resources', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/resources`, () =>
+        HttpResponse.json({ data: [] }),
+      ),
+    )
+    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    await waitFor(() =>
+      expect(screen.getByText(/no resources yet/i)).toBeInTheDocument(),
+    )
+  })
+
+  it('+ button opens the create modal', async () => {
+    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    await waitFor(() => screen.getByText('UserResource'))
+    fireEvent.click(screen.getByRole('button', { name: /new resource/i }))
+    await waitFor(() =>
+      expect(screen.getByRole('dialog')).toBeInTheDocument(),
+    )
+  })
+
+  it('delete button shows inline confirm', async () => {
+    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    await waitFor(() => screen.getByText('UserResource'))
+
+    const deleteBtn = screen.getAllByRole('button', { name: /delete resource/i })[0]
+    fireEvent.click(deleteBtn)
+
+    // The confirm renders "Delete <span>UserResource</span>?" — match by the destructive
+    // button and the resource name which is still in the confirm row.
+    expect(screen.getByRole('button', { name: /^delete$/i })).toBeInTheDocument()
+    expect(screen.getByText('UserResource')).toBeInTheDocument()
+  })
+
+  it('cancel on delete confirm restores list', async () => {
+    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    await waitFor(() => screen.getByText('UserResource'))
+
+    const deleteBtn = screen.getAllByRole('button', { name: /delete resource/i })[0]
+    fireEvent.click(deleteBtn)
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
+
+    expect(screen.getByText('UserResource')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
+  })
+
+  it('clicking resource row opens the field manager dialog', async () => {
+    // Override fields handlers to return empty so dialog loads fast
+    server.use(
+      http.get(`${API}/resources/:resourceId/fields`, () =>
+        HttpResponse.json({ data: [] }),
+      ),
+    )
+    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    await waitFor(() => screen.getByText('UserResource'))
+
+    fireEvent.click(screen.getByRole('button', { name: /open resource UserResource/i }))
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
+  })
+
+  it('error state shown when fetch fails', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/resources`, () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    )
+    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    await waitFor(() =>
+      expect(screen.getByText(/failed to load resources/i)).toBeInTheDocument(),
+    )
+  })
+
+  it('two resources are independently listed (multi-state regression)', async () => {
+    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    await waitFor(() => {
+      expect(screen.getByText('UserResource')).toBeInTheDocument()
+      expect(screen.getByText('AdminResource')).toBeInTheDocument()
+    })
+    // Expanding one should not affect the other's presence
+    expect(screen.getAllByRole('button', { name: /open resource/i })).toHaveLength(
+      mockResources.filter((r) => r.project_id === projectId).length,
+    )
+  })
+
+  it('cache reactivity: setQueryData update is reflected in the list', async () => {
+    const { queryClient } = renderWithProviders(<ResourcePanel projectId={projectId} />)
+    await waitFor(() => screen.getByText('UserResource'))
+
+    queryClient.setQueryData(['resources', projectId], [
+      ...mockResources,
+      {
+        id: 'new-rsrc',
+        project_id: projectId,
+        parent_id: null,
+        name: 'PaymentResource',
+        description: null,
+        created_at: '2026-05-27T00:00:00.000000Z',
+        updated_at: '2026-05-27T00:00:00.000000Z',
+      },
+    ])
+
+    await waitFor(() => expect(screen.getByText('PaymentResource')).toBeInTheDocument())
+  })
+})

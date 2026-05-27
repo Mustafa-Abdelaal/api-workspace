@@ -2,6 +2,9 @@ import { http, HttpResponse } from 'msw'
 import type { User } from '@/types/auth'
 import type { Project } from '@/types/project'
 import type { Endpoint } from '@/types/endpoint'
+import type { RequestDTO } from '@/types/dto'
+import type { Resource } from '@/types/resource'
+import type { Field } from '@/types/field'
 
 export const mockUser: User = {
   id: '01JRTEST000000USER00000001',
@@ -36,6 +39,112 @@ export const mockProjects: Project[] = [
 
 /** Stable ID returned by the POST /projects/:id/endpoints MSW handler. */
 export const mockCreatedEndpointId = '01JRTEST000000ENDP9999999'
+
+// ── Resources ──────────────────────────────────────────────────────────────────
+
+/** Stable ID returned by POST /projects/:id/resources MSW handler. */
+export const mockCreatedResourceId = '01JRTEST000000RSRC9999999'
+
+export const mockResources: Resource[] = [
+  {
+    id: '01JRTEST000000RSRC0000001',
+    project_id: '01JRTEST000000PROJ0000001',
+    parent_id: null,
+    name: 'UserResource',
+    description: 'Represents a user in the system',
+    created_at: '2026-01-01T00:00:00.000000Z',
+    updated_at: '2026-01-01T00:00:00.000000Z',
+  },
+  {
+    id: '01JRTEST000000RSRC0000002',
+    project_id: '01JRTEST000000PROJ0000001',
+    parent_id: '01JRTEST000000RSRC0000001',
+    name: 'AdminResource',
+    description: 'Extends UserResource with admin privileges',
+    created_at: '2026-01-02T00:00:00.000000Z',
+    updated_at: '2026-01-02T00:00:00.000000Z',
+  },
+]
+
+// ── DTOs ────────────────────────────────────────────────────────────────────────
+
+/** Stable ID returned by POST /endpoints/:id/dto MSW handler. */
+export const mockCreatedDTOId = '01JRTEST000000DTOO9999999'
+
+export const mockDTO: RequestDTO = {
+  id: '01JRTEST000000DTOO0000001',
+  endpoint_id: '01JRTEST000000ENDP0000002',
+  description: 'Payload for creating a user',
+  created_at: '2026-01-01T00:00:00.000000Z',
+  updated_at: '2026-01-01T00:00:00.000000Z',
+}
+
+// ── Fields ──────────────────────────────────────────────────────────────────────
+
+/** Stable ID returned by POST /dtos/:id/fields MSW handler. */
+export const mockCreatedFieldId = '01JRTEST000000FILD9999999'
+
+export const mockDTOFields: Field[] = [
+  {
+    id: '01JRTEST000000FILD0000001',
+    fieldable_id: mockDTO.id,
+    fieldable_type: 'dto',
+    name: 'email',
+    type: 'string',
+    required: true,
+    nullable: false,
+    default_value: null,
+    example: 'user@example.com',
+    enum_values: null,
+    created_at: '2026-01-01T00:00:00.000000Z',
+    updated_at: '2026-01-01T00:00:00.000000Z',
+  },
+  {
+    id: '01JRTEST000000FILD0000002',
+    fieldable_id: mockDTO.id,
+    fieldable_type: 'dto',
+    name: 'role',
+    type: 'enum',
+    required: false,
+    nullable: true,
+    default_value: 'user',
+    example: 'admin',
+    enum_values: ['admin', 'user', 'moderator'],
+    created_at: '2026-01-02T00:00:00.000000Z',
+    updated_at: '2026-01-02T00:00:00.000000Z',
+  },
+]
+
+export const mockResourceFields: Field[] = [
+  {
+    id: '01JRTEST000000FILD0000003',
+    fieldable_id: mockResources[0].id,
+    fieldable_type: 'resource',
+    name: 'id',
+    type: 'string',
+    required: true,
+    nullable: false,
+    default_value: null,
+    example: '01JRTEST...',
+    enum_values: null,
+    created_at: '2026-01-01T00:00:00.000000Z',
+    updated_at: '2026-01-01T00:00:00.000000Z',
+  },
+  {
+    id: '01JRTEST000000FILD0000004',
+    fieldable_id: mockResources[0].id,
+    fieldable_type: 'resource',
+    name: 'name',
+    type: 'string',
+    required: true,
+    nullable: false,
+    default_value: null,
+    example: 'Alice',
+    enum_values: null,
+    created_at: '2026-01-01T00:00:00.000000Z',
+    updated_at: '2026-01-01T00:00:00.000000Z',
+  },
+]
 
 export const mockEndpoints: Endpoint[] = [
   {
@@ -220,6 +329,214 @@ export const handlers = [
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
     const target = mockEndpoints.find((e) => e.id === params.id)
+    if (!target) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  // ── DTOs ──────────────────────────────────────────────────────────────────────
+
+  http.get(`${API}/endpoints/:endpointId/dto`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    if (params.endpointId === mockDTO.endpoint_id) {
+      return HttpResponse.json({ data: mockDTO })
+    }
+    return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+  }),
+
+  http.post(`${API}/endpoints/:endpointId/dto`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as { description?: string | null }
+    const created: RequestDTO = {
+      id: mockCreatedDTOId,
+      endpoint_id: params.endpointId as string,
+      description: body.description ?? null,
+      created_at: '2026-05-27T00:00:00.000000Z',
+      updated_at: '2026-05-27T00:00:00.000000Z',
+    }
+    return HttpResponse.json({ data: created }, { status: 201 })
+  }),
+
+  http.put(`${API}/dtos/:dtoId`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as { description?: string | null }
+    if (params.dtoId !== mockDTO.id) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    const updated: RequestDTO = { ...mockDTO, ...body, updated_at: '2026-05-27T00:00:00.000000Z' }
+    return HttpResponse.json({ data: updated })
+  }),
+
+  http.delete(`${API}/dtos/:dtoId`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    if (params.dtoId !== mockDTO.id) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  // ── Resources ────────────────────────────────────────────────────────────────
+
+  http.get(`${API}/projects/:projectId/resources`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const projectResources = mockResources.filter((r) => r.project_id === params.projectId)
+    return HttpResponse.json({ data: projectResources })
+  }),
+
+  http.post(`${API}/projects/:projectId/resources`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as { name?: string; description?: string | null; parent_id?: string | null }
+    if (!body.name) {
+      return HttpResponse.json(
+        { message: 'The name field is required.', errors: { name: ['The name field is required.'] } },
+        { status: 422 },
+      )
+    }
+    const created: Resource = {
+      id: mockCreatedResourceId,
+      project_id: params.projectId as string,
+      parent_id: body.parent_id ?? null,
+      name: body.name,
+      description: body.description ?? null,
+      created_at: '2026-05-27T00:00:00.000000Z',
+      updated_at: '2026-05-27T00:00:00.000000Z',
+    }
+    return HttpResponse.json({ data: created }, { status: 201 })
+  }),
+
+  http.patch(`${API}/resources/:id`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as Partial<Resource>
+    const target = mockResources.find((r) => r.id === params.id)
+    if (!target) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    const updated: Resource = { ...target, ...body, updated_at: '2026-05-27T00:00:00.000000Z' }
+    return HttpResponse.json({ data: updated })
+  }),
+
+  http.delete(`${API}/resources/:id`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const target = mockResources.find((r) => r.id === params.id)
+    if (!target) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  // ── Fields ────────────────────────────────────────────────────────────────────
+
+  http.get(`${API}/dtos/:dtoId/fields`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const fields = mockDTOFields.filter((f) => f.fieldable_id === params.dtoId)
+    return HttpResponse.json({ data: fields })
+  }),
+
+  http.post(`${API}/dtos/:dtoId/fields`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as Partial<Field>
+    const created: Field = {
+      id: mockCreatedFieldId,
+      fieldable_id: params.dtoId as string,
+      fieldable_type: 'dto',
+      name: body.name ?? 'field',
+      type: body.type ?? 'string',
+      required: body.required ?? false,
+      nullable: body.nullable ?? false,
+      default_value: body.default_value ?? null,
+      example: body.example ?? null,
+      enum_values: body.enum_values ?? null,
+      created_at: '2026-05-27T00:00:00.000000Z',
+      updated_at: '2026-05-27T00:00:00.000000Z',
+    }
+    return HttpResponse.json({ data: created }, { status: 201 })
+  }),
+
+  http.get(`${API}/resources/:resourceId/fields`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const fields = mockResourceFields.filter((f) => f.fieldable_id === params.resourceId)
+    return HttpResponse.json({ data: fields })
+  }),
+
+  http.post(`${API}/resources/:resourceId/fields`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as Partial<Field>
+    const created: Field = {
+      id: mockCreatedFieldId,
+      fieldable_id: params.resourceId as string,
+      fieldable_type: 'resource',
+      name: body.name ?? 'field',
+      type: body.type ?? 'string',
+      required: body.required ?? false,
+      nullable: body.nullable ?? false,
+      default_value: body.default_value ?? null,
+      example: body.example ?? null,
+      enum_values: body.enum_values ?? null,
+      created_at: '2026-05-27T00:00:00.000000Z',
+      updated_at: '2026-05-27T00:00:00.000000Z',
+    }
+    return HttpResponse.json({ data: created }, { status: 201 })
+  }),
+
+  http.put(`${API}/fields/:fieldId`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as Partial<Field>
+    const allFields = [...mockDTOFields, ...mockResourceFields]
+    const target = allFields.find((f) => f.id === params.fieldId)
+    if (!target) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    const updated: Field = { ...target, ...body, updated_at: '2026-05-27T00:00:00.000000Z' }
+    return HttpResponse.json({ data: updated })
+  }),
+
+  http.delete(`${API}/fields/:fieldId`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const allFields = [...mockDTOFields, ...mockResourceFields]
+    const target = allFields.find((f) => f.id === params.fieldId)
     if (!target) {
       return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
     }

@@ -245,8 +245,9 @@ describe('EndpointFormModal — edit mode', () => {
 
   it('pre-fills the method select with the existing endpoint method', () => {
     renderEditModal(mockEndpoints[0]) // method: 'GET'
-    // The SelectTrigger renders as a combobox and shows the current value
-    expect(screen.getByRole('combobox')).toHaveTextContent('GET')
+    // The modal now has two selects (Method + Resource schema).
+    // Target the method combobox by its label association.
+    expect(screen.getByRole('combobox', { name: /method/i })).toHaveTextContent('GET')
   })
 
   it('pre-fills auth_required as checked when endpoint.auth_required is true', () => {

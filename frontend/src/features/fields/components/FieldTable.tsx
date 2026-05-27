@@ -1,0 +1,95 @@
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { FieldRow, NewFieldRow } from './FieldRow'
+import type { Field, CreateFieldPayload, UpdateFieldPayload } from '@/types/field'
+
+interface FieldTableProps {
+  fields: Field[] | undefined
+  isLoading: boolean
+  onCreate: (payload: CreateFieldPayload) => void
+  onUpdate: (id: string, payload: UpdateFieldPayload) => void
+  onDelete: (id: string) => void
+  isCreating?: boolean
+  isPending?: boolean
+}
+
+export function FieldTable({
+  fields,
+  isLoading,
+  onCreate,
+  onUpdate,
+  onDelete,
+  isCreating,
+  isPending,
+}: FieldTableProps) {
+  const [isAddingNew, setIsAddingNew] = useState(false)
+
+  function handleCreate(payload: CreateFieldPayload) {
+    onCreate(payload)
+    setIsAddingNew(false)
+  }
+
+  return (
+    <div className="flex flex-col gap-0.5">
+      {/* Column header */}
+      <div className="flex items-center gap-2 px-2 py-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide border-b border-border/50">
+        <span className="w-32 shrink-0">Name</span>
+        <span className="w-16 shrink-0">Type</span>
+        <span className="w-8 text-center shrink-0">Req</span>
+        <span className="w-8 text-center shrink-0">Null</span>
+        <span className="flex-1">Default</span>
+      </div>
+
+      {/* Loading */}
+      {isLoading && (
+        <div className="flex flex-col gap-1 px-2 py-1">
+          <Skeleton className="h-6 w-full" />
+          <Skeleton className="h-6 w-4/5" />
+          <Skeleton className="h-6 w-3/5" />
+        </div>
+      )}
+
+      {/* Empty state */}
+      {!isLoading && (!fields || fields.length === 0) && !isAddingNew && (
+        <p className="px-2 py-2 text-xs text-muted-foreground">No fields defined yet.</p>
+      )}
+
+      {/* Field rows */}
+      {!isLoading &&
+        fields?.map((field) => (
+          <FieldRow
+            key={field.id}
+            field={field}
+            onUpdate={onUpdate}
+            onDelete={onDelete}
+            isPending={isPending}
+          />
+        ))}
+
+      {/* New-field row */}
+      {isAddingNew && (
+        <NewFieldRow
+          onCreate={handleCreate}
+          onCancel={() => setIsAddingNew(false)}
+          isPending={isCreating}
+        />
+      )}
+
+      {/* Add button */}
+      {!isAddingNew && (
+        <div className="px-2 pt-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => setIsAddingNew(true)}
+            disabled={isLoading || isPending}
+          >
+            + Add field
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}

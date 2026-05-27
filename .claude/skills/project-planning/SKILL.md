@@ -1,98 +1,69 @@
 # Skill: project-planning
 
 ## Purpose
-
-Plan the technical implementation of a feature or a batch of work before touching a single line of code. Produces an ordered, scoped, bottom-up blueprint with risks identified and explicit tracking of deferred items.
+Determine the next logical feature slice from project docs and generate a strict, bottom-up technical blueprint. Designed for rapid, low-intervention chains (`plan` -> `execute` -> `review`).
 
 ## When to Use
+* When explicitly requested by the developer.
+* **[Autonomous Trigger]:** When the developer provides empty/minimal input (e.g., "next", "plan", "go"), or simply asks what to do next.
 
-* At the start of a milestone, feature branch, or coding session.
-* When a task touches multiple architectural layers (e.g., migrations, models, and controllers).
-* When sequencing dependencies across complex, intersecting feature logic.
+---
 
-## Steps & Architecture Rules
+## 🧭 Autonomy Protocol (If No Task Specified)
+If the developer provides no specific task, immediately execute these mental checks without writing them down:
+1. Open `CLAUDE.md` and look for the active phase file reference (e.g., `docs/phase-1.md`).
+2. Scan the Definition of Done (DOD) or task checklist in that phase file.
+3. Identify the **first uncompleted item** that has no broken dependencies.
+4. Extract the **smallest viable slice** of that item that can be built and tested atomically.
+5. Adopt this slice as the target task and proceed to the filters below.
 
-### 1. Phase Gate Check
+---
 
-Verify that the requested work perfectly aligns with the current milestone defined in `CLAUDE.md`. If it belongs to a future phase, halt and notify the developer.
+## 🛑 Pre-Flight Decision Filters
+Before generating the blueprint, evaluate the target task against these boundaries. **If a filter fails, STOP immediately and ask the developer for input.**
 
-### 2. Strict Bottom-Up Sequencing
+1. **Phase Alignment:** Does this task strictly belong to the current active phase? (Prevent future-phase leakage).
+2. **Architecture Guardrails:** Does this introduce forbidden elements? (No premature abstractions, unrequested runtime infrastructure, or speculative tools).
+3. **Scope Minimization:** Is this the absolute leanest version of this feature that satisfies the immediate DOD item? (Defer all non-essential edge cases).
 
-To prevent broken dependencies and premature abstractions, tasks must always be planned and executed from the database upward. Plans must strictly adhere to this exact sequence:
+---
 
-1. **Schema & Migrations** (Tables, indexes, constraints, ULID setup)
-2. **Enums & Value Objects** (Backed Enums, domain definitions)
-3. **Models & Relationships** (Eloquent settings, traits, casts, typed relationships)
-4. **Validation Layers** (Form Requests, rules, authorization overrides)
-5. **API Resources** (Explicit array serialization layouts, no contract drift)
-6. **Controllers & Core Actions** (Thin layer orchestration, business logic isolation)
-7. **Routing** (RESTful declarations inside `routes/api.php`)
-8. **Automated Tests** (Feature tests, response mapping, unauthorized 403 paths)
-9. **Documentation Sync** (DOD checklist tracking, targeted updates, ADR logging via `docs-sync`)
+## 🛠️ Execution Protocol (Strict Bottom-Up)
+If filters pass, immediately output a concise implementation plan following this exact database-upward sequence. Skip all conversational intro text.
 
-### 3. Delimiting Scope & Tracking Deferrals
-
-Isolate what is **not** being built right now. Explicitly separate edge cases or advanced features that could derail the immediate focus of the current development phase.
-
-### 4. Present for Approval
-
-Output the structured execution layout and pause. Wait for explicit developer verification before generating code artifacts.
+1. **Schema & Migrations:** Tables, foreign keys, ULIDs, indexes, constraints.
+2. **Enums & Value Objects:** Backed enums, domain definitions.
+3. **Models & Relationships:** Eloquent settings, fillable, casts, typed relations.
+4. **Validation Layers:** Form Requests, authorization/ownership overrides.
+5. **API Resources:** Hardcoded explicit array keys (Contract-First mapping).
+6. **Controllers & Actions:** Thin controllers, isolated core business logic.
+7. **Routing:** RESTful declarations in `routes/api.php`.
+8. **Automated Tests:** Feature tests (Happy path, 422 validation, 403 leaks).
+9. **Doc Sync:** Targeted updates to DOD checklists or ADR logs.
 
 ---
 
 ## Output Format
+Provide *only* the following Markdown block. Do not restate, classify, or summarize your reasoning steps.
 
 ```markdown
-## Plan: [Feature Name Implementation Blueprint]
+## Blueprint: [Feature Name]
+**Source:** Derived autonomously from `docs/phase-*.md` *(Omit line if user provided the task)*
+**Current Phase:** [Active Phase] | **Status:** Validated & In Scope
 
-**Goal Summary:** [One-sentence explanation of what is being built and why it matters to the core API workspace.]
-**Current Phase:** [e.g., Phase 1 — Backend Foundation] ✅ In Scope
+### 📋 Bottom-Up Task Sequence
+1. **Database Schema:** `database/migrations/xxxx_xx_xx_xxxxxx_...` -> [Tight summary of tables/keys]
+2. **Domain Enums:** `app/Enums/...` -> [List enums]
+3. **Eloquent Models:** `app/Models/...` -> [Traits, casts, relationships]
+4. **Validation Requests:** `app/Http/Requests/...` -> [Ownership checks to prevent cross-tenant leaks]
+5. **API Resources:** `app/Http/Resources/...` -> [Explicit contract mapping]
+6. **Controllers:** `app/Http/Controllers/...` -> [Action orchestration]
+7. **Routing:** `routes/api.php` -> [RESTful endpoints]
+8. **Automated Testing:** `tests/Feature/...` -> [List coverage: happy, 422, 403]
+9. **Doc Sync:** Update Phase checklist.
 
-### 🛠️ Strict Bottom-Up Task Sequence
+### 🛑 Boundary Tracking (Deferred Scope)
+* **Out of Scope Now:** [List 1-2 items intentionally postponed to protect the phase boundary]
 
-1. **Database Schema**
-   - **Create:** `database/migrations/xxxx_xx_xx_xxxxxx_create_endpoints_table.php`
-   - **Details:** Uses ULIDs as primary keys. Explicit foreign keys back to projects.
-
-2. **Domain Enums**
-   - **Create:** `app/Enums/HttpMethod.php` (Backed Enum for GET, POST, PUT, DELETE, PATCH).
-
-3. **Eloquent Models**
-   - **Create:** `app/Models/Endpoint.php`
-   - **Details:** Implements `HasUlids` trait, configures explicit `$fillable` array, sets up `$casts` for `HttpMethod`, and types the `: BelongsTo` relationship to Project.
-
-4. **Validation Requests**
-   - **Create:** `app/Http/Requests/StoreEndpointRequest.php`
-   - **Create:** `app/Http/Requests/UpdateEndpointRequest.php`
-   - **Details:** Overrides `authorize()` to validate project-level ownership (prevents 403 cross-tenant leaks).
-
-5. **API Presentation Resources**
-   - **Create:** `app/Http/Resources/EndpointResource.php`
-   - **Details:** Implements hardcoded explicit array keys mapping perfectly to the API contract.
-
-6. **Controllers & Actions**
-   - **Create:** `app/Http/Controllers/EndpointController.php`
-
-7. **Routing**
-   - **Modify:** `routes/api.php` (Registers targeted RESTful routes bound to Project scopes).
-
-8. **Automated Testing**
-   - **Create:** `tests/Feature/EndpointControllerTest.php`
-   - **Coverage:** Happy paths, validation exception structures (422), and cross-user theft attempts (403).
-
-### 🛑 Risks & Architectural Context
-- **Risk:** URL parameters require normalization. We must verify if paths are parsed with or without leading slashes.
-- **Dependency:** Must run migrations locally before executing controller logic tests.
-
-### ⏳ Deferred Scope & Boundary Tracking
-- **Intentionally Postponed:** Bulk configuration JSON imports are deferred until Phase 2.
-- **Edge Cases Excluded:** Automatic URL variable extraction using regex patterns is out of scope for this task.
-
-### 🎯 Milestone DOD Items Addressed
-- [ ] "Endpoints persist correctly in MySQL"
-- [ ] "APIs are stable for frontend integration"
-
-**Estimated Atomic Sub-tasks:** 8  
-*Awaiting developer verification. Reply with "Approved" or make modifications to begin.*
-
+*Awaiting verification. Reply with "Approved" or modifications to begin.*
 ```

@@ -1,4 +1,5 @@
 import type { HttpMethod } from '@/types/endpoint'
+import type { FieldType } from '@/types/field'
 
 /**
  * Sanctum device name sent with every login request.
@@ -20,3 +21,24 @@ export const SANCTUM_DEVICE_NAME = 'Web Browser'
  * Keeping the set here makes a future change (add HEAD, add OPTIONS) a single edit.
  */
 export const BODY_METHODS = new Set<HttpMethod>(['POST', 'PUT', 'PATCH'])
+
+/**
+ * All valid field types accepted by the backend FieldType enum.
+ * Single source of truth for the type <Select> in FieldRow.
+ */
+export const FIELD_TYPES: FieldType[] = [
+  'string',
+  'integer',
+  'number',
+  'boolean',
+  'array',
+  'object',
+  'enum',
+]
+
+/**
+ * Field types whose nested-reference assignment (nested_dto_id / nested_resource_id)
+ * is deferred to Phase 3. In Phase 2, the type selector renders these options as
+ * disabled with a "(Phase 3)" annotation.
+ */
+export const NESTED_FIELD_TYPES = new Set<FieldType>(['array', 'object'])

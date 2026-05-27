@@ -21,20 +21,20 @@ Phase 2 development **cannot initiate** until the Phase 1 Definition of Done (DO
 ### Workspace Architecture & State
 
 * [x] **Interface Core:** Bootstrap the web runtime layer utilizing Vite, TypeScript, Tailwind CSS, and shadcn/ui.
-* [ ] **Identity Flow:** Interface mapping for registration, login, logout, and client-side token persistence.
-* [ ] **Multi-Workspace Tab System:** An IDE-style reactive tab system allowing developers to keep multiple endpoints open concurrently without losing uncommitted request state.
+* [x] **Identity Flow:** Interface mapping for registration, login, logout, and client-side token persistence.
+* [x] **Multi-Workspace Tab System:** An IDE-style reactive tab system allowing developers to keep multiple endpoints open concurrently without losing uncommitted request state.
 
 ### Explorers & Builders
 
-* [ ] **Project Navigation Panel:** Left-hand workspace sidebar displaying project directories with reactive create, update, and deletion controls.
-* [ ] **Endpoint Directory Tree:** Nested list view filtering endpoints per selected project, with quick-action creation portals. Endpoint editor must include a selector for assigning or changing the linked Resource schema (`resource_id`).
-* [ ] **Interactive Request Panel:** Full HTTP request engine supporting real-time method manipulation (GET, POST, etc.), direct URL input, header arrays, and structural JSON payload builders.
+* [x] **Project Navigation Panel:** Left-hand workspace sidebar displaying project directories with reactive create, update, and deletion controls.
+* [x] **Endpoint Directory Tree:** Nested list view filtering endpoints per selected project, with quick-action creation portals. Endpoint editor includes a resource selector (`resource_id`) populated from the live resource list.
+* [x] **Interactive Request Panel:** Full HTTP request engine supporting real-time method manipulation (GET, POST, etc.), direct URL input, header arrays, and structural JSON payload builders.
 
 ### Visualizers & Editors
 
 * [ ] **Dual-Mode Response Viewer:** A fast response analyzer displaying real-time execution status codes, millisecond timing metrics, raw JSON blobs, and a typed interactive schema tree view.
-* [ ] **Form-Driven Schema Managers:** Specialized data entry suites to visually assign and modify Endpoint Request DTOs and Project Resource schema configurations.
-* [ ] **Inheritance Visibility Matrix:** Inline rendering within the resource schema panel displaying fields inherited from parent resources to ensure absolute contract visibility.
+* [x] **Form-Driven Schema Managers:** Specialized data entry suites to visually assign and modify Endpoint Request DTOs and Project Resource schema configurations.
+* [x] **Inheritance Visibility Matrix:** Inline rendering within the resource schema panel displaying fields inherited from parent resources to ensure absolute contract visibility.
 
 ---
 

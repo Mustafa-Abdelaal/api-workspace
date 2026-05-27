@@ -1,0 +1,54 @@
+import { apiFetch } from '@/lib/api'
+import type { Field, CreateFieldPayload, UpdateFieldPayload } from '@/types/field'
+
+interface FieldResponse {
+  data: Field
+}
+
+interface FieldListResponse {
+  data: Field[]
+}
+
+export async function listFieldsForDTO(dtoId: string): Promise<Field[]> {
+  const res = await apiFetch<FieldListResponse>(`/dtos/${dtoId}/fields`)
+  return res.data
+}
+
+export async function listFieldsForResource(resourceId: string): Promise<Field[]> {
+  const res = await apiFetch<FieldListResponse>(`/resources/${resourceId}/fields`)
+  return res.data
+}
+
+export async function createFieldForDTO(
+  dtoId: string,
+  payload: CreateFieldPayload,
+): Promise<Field> {
+  const res = await apiFetch<FieldResponse>(`/dtos/${dtoId}/fields`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function createFieldForResource(
+  resourceId: string,
+  payload: CreateFieldPayload,
+): Promise<Field> {
+  const res = await apiFetch<FieldResponse>(`/resources/${resourceId}/fields`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function updateField(id: string, payload: UpdateFieldPayload): Promise<Field> {
+  const res = await apiFetch<FieldResponse>(`/fields/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function deleteField(id: string): Promise<void> {
+  await apiFetch<void>(`/fields/${id}`, { method: 'DELETE' })
+}

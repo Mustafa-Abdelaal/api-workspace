@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useCreateEndpoint, useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
+import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { METHOD_COLORS } from '@/components/MethodBadge'
 import type { Endpoint, HttpMethod } from '@/types/endpoint'
 
@@ -61,6 +62,7 @@ export function EndpointFormModal({
 }: EndpointFormModalProps) {
   const isEditMode = !!endpoint
   const [form, setForm] = useState<FormState>(() => defaultForm(endpoint))
+  const { data: resources } = useResourceList(projectId)
 
   // Declared before the effect so they can be referenced inside without
   // triggering react-hooks/immutability (accessed-before-declaration).
@@ -181,21 +183,32 @@ export function EndpointFormModal({
             />
           </div>
 
-          {/* Resource ID */}
+          {/* Resource */}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="endpoint-resource-id" className="text-xs text-muted-foreground">
-              Resource ID
+            <Label htmlFor="endpoint-resource" className="text-xs text-muted-foreground">
+              Resource schema
               <span className="ml-1 text-muted-foreground/60">(optional)</span>
             </Label>
-            <Input
-              id="endpoint-resource-id"
-              className="h-8 font-mono text-xs"
-              placeholder="01JR…"
-              value={form.resource_id}
-              onChange={(e) => setForm((s) => ({ ...s, resource_id: e.target.value }))}
-              disabled={mutation.isPending}
-              aria-label="Resource ID"
-            />
+            <Select
+              value={form.resource_id || '__none__'}
+              onValueChange={(v) =>
+                setForm((s) => ({ ...s, resource_id: v === '__none__' ? '' : v }))
+              }
+            >
+              <SelectTrigger id="endpoint-resource" className="h-8 text-xs" aria-label="Resource schema">
+                <SelectValue placeholder="None" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__" className="text-xs text-muted-foreground">
+                  None
+                </SelectItem>
+                {(resources ?? []).map((r) => (
+                  <SelectItem key={r.id} value={r.id} className="text-xs font-mono">
+                    {r.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           {/* Auth required */}
