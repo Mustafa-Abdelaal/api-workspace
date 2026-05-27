@@ -19,17 +19,18 @@
 
 ## Available Slash Commands
 
-| Command | When to Use |
-|---------|-------------|
-| `/plan-feature` | Plan a feature before coding |
-| `/check-scope` | Validate scope before any implementation |
-| `/generate-slice` | Full vertical slice: migration→model→controller→test |
-| `/generate-schema` | Migration + model only |
-| `/design-contract` | Design DTO / Resource schemas |
-| `/verify-tests` | Audit test coverage after implementation |
-| `/audit-code` | Second-pass review before done |
-| `/patch-bug` | Structured bug investigation + minimal patch |
-| `/sync-docs` | Keep docs in sync after code changes |
+| Command              | When to Use                                                                          |
+|----------------------|--------------------------------------------------------------------------------------|
+| `/plan-feature`      | Plan a feature before coding                                                         |
+| `/check-scope`       | Validate scope before any implementation                                             |
+| `/generate-slice`    | Full vertical slice: migration→model→controller→test                                 |
+| `/generate-schema`   | Migration + model only                                                               |
+| `/design-contract`   | Design DTO / Resource schemas                                                        |
+| `/verify-tests`      | Audit test coverage after implementation                                             |
+| `/audit-code`        | Second-pass review before done                                                       |
+| `/frontend-scaffold` | Plan + scaffold a frontend feature slice (types → hooks → store → components → page) |
+| `/patch-bug`         | Structured bug investigation + minimal patch                                         |
+| `/sync-docs`         | Keep docs in sync after code changes                                                 |
 
 ## Product Summary
 
