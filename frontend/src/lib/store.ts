@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import type { HttpMethod } from '@/types/endpoint'
+import type { RequestDraft, RequestHeader, ResponseResult } from '@/types/request'
 
 // ── UI State ──────────────────────────────────────────────────────────────────
 
@@ -35,16 +37,58 @@ interface TabState {
    * Close a tab by its id.
    * When closing the active tab, the adjacent tab (right if available, else left) is activated.
    * When no tabs remain, activeTabId is set to null.
+   * Also removes the tab's request draft and response result from the store.
    */
   closeTab: (id: string) => void
 
   setActiveTab: (id: string) => void
 }
 
+// ── Request State ─────────────────────────────────────────────────────────────
+
+interface RequestState {
+  /** Per-tab request drafts, keyed by tabId. */
+  requestDrafts: Record<string, RequestDraft>
+
+  /** Per-tab execution results, keyed by tabId. null = not yet executed. */
+  responseResults: Record<string, ResponseResult | null>
+
+  /**
+   * Initialise a draft for `tabId` using the endpoint's defaults.
+   * Idempotent: if a draft already exists for this tab it is left untouched,
+   * so switching back to an existing tab never resets in-progress edits.
+   */
+  initDraft: (tabId: string, defaults: Pick<RequestDraft, 'method' | 'url'>) => void
+
+  setDraftMethod: (tabId: string, method: HttpMethod) => void
+  setDraftUrl: (tabId: string, url: string) => void
+
+  /** Append a new blank, enabled header row to the tab's draft. */
+  addHeader: (tabId: string) => void
+
+  /** Remove a header row by its stable id. */
+  removeHeader: (tabId: string, headerId: string) => void
+
+  /** Patch any subset of a header row's fields (key, value, enabled). */
+  updateHeader: (
+    tabId: string,
+    headerId: string,
+    patch: Partial<Omit<RequestHeader, 'id'>>,
+  ) => void
+
+  setDraftBody: (tabId: string, body: string) => void
+
+  /** Store the result of a fetch execution. Pass null to reset to idle. */
+  setResponseResult: (tabId: string, result: ResponseResult | null) => void
+
+  /** Remove all request/response state for this tab. Called by closeTab. */
+  clearDraft: (tabId: string) => void
+}
+
 // ── Combined store ────────────────────────────────────────────────────────────
 
-export const useUIStore = create<UIState & TabState>((set, get) => ({
-  // UI
+export const useUIStore = create<UIState & TabState & RequestState>((set, get) => ({
+  // ── UI ──────────────────────────────────────────────────────────────────────
   sidebarOpen: true,
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
@@ -52,7 +96,7 @@ export const useUIStore = create<UIState & TabState>((set, get) => ({
   selectedProjectId: null,
   setSelectedProject: (id) => set({ selectedProjectId: id }),
 
-  // Tabs
+  // ── Tabs ─────────────────────────────────────────────────────────────────────
   openTabs: [],
   activeTabId: null,
 
@@ -67,7 +111,7 @@ export const useUIStore = create<UIState & TabState>((set, get) => ({
   },
 
   closeTab: (id) => {
-    const { openTabs, activeTabId } = get()
+    const { openTabs, activeTabId, requestDrafts, responseResults } = get()
     const idx = openTabs.findIndex((t) => t.id === id)
     if (idx === -1) return
 
@@ -80,10 +124,142 @@ export const useUIStore = create<UIState & TabState>((set, get) => ({
       nextActiveId = successor?.id ?? null
     }
 
-    set({ openTabs: next, activeTabId: nextActiveId })
+    // Clean up per-tab request state atomically with the tab removal
+    const nextDrafts = { ...requestDrafts }
+    delete nextDrafts[id]
+    const nextResults = { ...responseResults }
+    delete nextResults[id]
+
+    set({
+      openTabs: next,
+      activeTabId: nextActiveId,
+      requestDrafts: nextDrafts,
+      responseResults: nextResults,
+    })
   },
 
   setActiveTab: (id) => set({ activeTabId: id }),
+
+  // ── Request State ─────────────────────────────────────────────────────────────
+  requestDrafts: {},
+  responseResults: {},
+
+  initDraft: (tabId, defaults) => {
+    const { requestDrafts } = get()
+    if (requestDrafts[tabId]) return // idempotent — preserve existing edits
+    set({
+      requestDrafts: {
+        ...requestDrafts,
+        [tabId]: {
+          method: defaults.method,
+          url: defaults.url,
+          headers: [],
+          body: '',
+        },
+      },
+    })
+  },
+
+  setDraftMethod: (tabId, method) => {
+    const { requestDrafts } = get()
+    const existing = requestDrafts[tabId]
+    if (!existing) return
+    set({
+      requestDrafts: {
+        ...requestDrafts,
+        [tabId]: { ...existing, method },
+      },
+    })
+  },
+
+  setDraftUrl: (tabId, url) => {
+    const { requestDrafts } = get()
+    const existing = requestDrafts[tabId]
+    if (!existing) return
+    set({
+      requestDrafts: {
+        ...requestDrafts,
+        [tabId]: { ...existing, url },
+      },
+    })
+  },
+
+  addHeader: (tabId) => {
+    const { requestDrafts } = get()
+    const existing = requestDrafts[tabId]
+    if (!existing) return
+    const newHeader: RequestHeader = {
+      id: crypto.randomUUID(),
+      key: '',
+      value: '',
+      enabled: true,
+    }
+    set({
+      requestDrafts: {
+        ...requestDrafts,
+        [tabId]: { ...existing, headers: [...existing.headers, newHeader] },
+      },
+    })
+  },
+
+  removeHeader: (tabId, headerId) => {
+    const { requestDrafts } = get()
+    const existing = requestDrafts[tabId]
+    if (!existing) return
+    set({
+      requestDrafts: {
+        ...requestDrafts,
+        [tabId]: {
+          ...existing,
+          headers: existing.headers.filter((h) => h.id !== headerId),
+        },
+      },
+    })
+  },
+
+  updateHeader: (tabId, headerId, patch) => {
+    const { requestDrafts } = get()
+    const existing = requestDrafts[tabId]
+    if (!existing) return
+    set({
+      requestDrafts: {
+        ...requestDrafts,
+        [tabId]: {
+          ...existing,
+          headers: existing.headers.map((h) =>
+            h.id === headerId ? { ...h, ...patch } : h,
+          ),
+        },
+      },
+    })
+  },
+
+  setDraftBody: (tabId, body) => {
+    const { requestDrafts } = get()
+    const existing = requestDrafts[tabId]
+    if (!existing) return
+    set({
+      requestDrafts: {
+        ...requestDrafts,
+        [tabId]: { ...existing, body },
+      },
+    })
+  },
+
+  setResponseResult: (tabId, result) => {
+    set((s) => ({
+      responseResults: { ...s.responseResults, [tabId]: result },
+    }))
+  },
+
+  clearDraft: (tabId) => {
+    const { requestDrafts, responseResults } = get()
+    const nextDrafts = { ...requestDrafts }
+    delete nextDrafts[tabId]
+    const nextResults = { ...responseResults }
+    delete nextResults[tabId]
+    set({ requestDrafts: nextDrafts, responseResults: nextResults })
+  },
 }))
 
 // ── Derived selectors ─────────────────────────────────────────────────────────

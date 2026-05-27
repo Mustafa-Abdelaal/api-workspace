@@ -1,7 +1,7 @@
 import { TopBar } from '@/components/workspace/TopBar'
 import { TabBar } from '@/components/workspace/TabBar'
 import { ProjectPanel } from '@/features/projects/components/ProjectPanel'
-import { EndpointDetailView } from '@/features/endpoints/components/EndpointDetailView'
+import { RequestPanel } from '@/features/request/components/RequestPanel'
 import { useUIStore, useActiveTab } from '@/lib/store'
 
 export function WorkspacePage() {
@@ -26,7 +26,7 @@ export function WorkspacePage() {
 
           <div className="flex-1 overflow-auto">
             {activeTab ? (
-              <EndpointDetailView tab={activeTab} />
+              <RequestPanel tab={activeTab} />
             ) : (
               <div className="flex-1 h-full flex items-center justify-center">
                 <span className="text-xs text-muted-foreground">

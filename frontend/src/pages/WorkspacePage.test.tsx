@@ -14,7 +14,13 @@ const API = 'http://localhost:8000/api'
 describe('WorkspacePage', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    useUIStore.setState({ selectedProjectId: null, openTabs: [], activeTabId: null })
+    useUIStore.setState({
+      selectedProjectId: null,
+      openTabs: [],
+      activeTabId: null,
+      requestDrafts: {},
+      responseResults: {},
+    })
     localStorage.setItem(
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
@@ -123,7 +129,9 @@ describe('WorkspacePage', () => {
       activeTabId: mockEndpoints[0].id,
     })
     renderWithProviders(<WorkspacePage />)
-    // TabBar renders a tablist when tabs are open
-    await waitFor(() => expect(screen.getByRole('tablist')).toBeInTheDocument())
+    // TabBar renders a tablist labelled "Open endpoints" when tabs are open
+    await waitFor(() =>
+      expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument(),
+    )
   })
 })

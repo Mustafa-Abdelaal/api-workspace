@@ -1,0 +1,49 @@
+import type { HttpMethod } from '@/types/endpoint'
+
+// ── Request Draft ─────────────────────────────────────────────────────────────
+
+/**
+ * A single HTTP header row in a per-tab request draft.
+ * `id` is a stable UUID used as the React list key and as the mutation target
+ * key for store actions — never mutate it.
+ */
+export interface RequestHeader {
+  id: string
+  key: string
+  value: string
+  enabled: boolean
+}
+
+/**
+ * The full mutable state of a request that a developer is building in a
+ * workspace tab before they hit Send. Keyed in the store by `tabId`.
+ *
+ * - `method`  overrides the endpoint's stored method for this execution.
+ * - `url`     starts as the endpoint path but may be prefixed with a base URL.
+ * - `headers` is the custom header list; only enabled rows with a non-empty key
+ *   are included in the outbound fetch.
+ * - `body`    is a raw string; callers are responsible for JSON validity checks.
+ */
+export interface RequestDraft {
+  method: HttpMethod
+  url: string
+  headers: RequestHeader[]
+  body: string
+}
+
+// ── Response Result ───────────────────────────────────────────────────────────
+
+/**
+ * The result of executing a request draft. Stored per-tab in the Zustand
+ * store so the response persists when switching between tabs.
+ *
+ * When `status` is 0, the request could not be sent (network error / CORS).
+ * `statusText` will hold the Error message in that case.
+ */
+export interface ResponseResult {
+  status: number
+  statusText: string
+  headers: Record<string, string>
+  body: string
+  durationMs: number
+}

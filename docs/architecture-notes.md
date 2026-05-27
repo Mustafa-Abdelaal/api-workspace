@@ -575,7 +575,94 @@ queryClient.clear()
 
 **Rule:** The global `queryClient` singleton exported from `@/lib/queryClient` is only for the root `<QueryClientProvider value={queryClient}>` mount in `main.tsx`. Every other call site must use `useQueryClient()`.
 
-### 8. TypeScript Types Must Mirror Backend Resources Exactly — Including Field Renames
+### 8. Zustand Live-Subscription Verification
+
+Components that display Zustand store state must subscribe via a selector — never read the store once with `getState()` inside the render function and cache the result. Verify live reactivity with an explicit test:
+
+```tsx
+// Component under test reads from Zustand — prove it updates when the store changes
+renderDisplay()
+expect(screen.getByText('Send a request to see the response.')).toBeInTheDocument()
+
+// Update the store externally — component must re-render without a remount
+useUIStore.setState({ responseResults: { [TAB_ID]: { status: 201, ... } } })
+
+await waitFor(() =>
+  expect(screen.getByLabelText('Response status')).toHaveTextContent('201 Created'),
+)
+```
+
+If the component uses a snapshot read (`const result = useUIStore.getState().responseResults[tabId]` evaluated once on mount), this test fails — which is the intended regression signal.
+
+**Rule:** Never read Zustand state via `getState()` in a render function. Always use a selector: `useUIStore((s) => s.responseResults[tabId])`.
+
+**Note:** This is the Zustand counterpart to rule #5 (TanStack Query cache reactivity). Both target the same anti-pattern — stale snapshot reads inside render — but in different state systems.
+
+### 9. Guard Condition Coverage — Test Both Branches
+
+When a hook or function contains an early-return guard (e.g., `if (!draft || isLoading) return`), both branches need dedicated test cases:
+
+* **The no-op branch:** Verify the guard actually fires — no network call, no state mutation, call count stays zero.
+* **The passing branch:** Verify normal execution proceeds when the guard conditions are met.
+
+```ts
+// ✅ Guards both branches of `if (!draft || isLoading) return`
+
+// Branch 1 — no draft: no-op guard fires
+it('does not execute when no draft exists for the tabId', async () => {
+  // No draft seeded
+  await result.current.execute()
+  expect(called).toBe(false)
+})
+
+// Branch 2 — isLoading guard fires while first request is in flight
+it('ignores a second execute() call while the first is still in flight', async () => {
+  act(() => { void result.current.execute() })
+  await waitFor(() => expect(result.current.isLoading).toBe(true))
+  await act(async () => { await result.current.execute() })
+  expect(callCount).toBe(1) // second call was swallowed
+})
+```
+
+Re-entrant guards (`isLoading`) require a controlled promise (see rule #2) to hold the first request in flight while the second execute() is fired.
+
+### 10. Shared-Set Variant Coverage — Test Every Member Explicitly
+
+When a set or list of values drives shared behavior (e.g., `BODY_METHODS = new Set(['POST', 'PUT', 'PATCH'])`), every value in the set needs at least one explicit test. This catches accidental set shrinkage (e.g., removing `PATCH` from `BODY_METHODS`) that a generic happy-path test would miss.
+
+```ts
+// ✅ All three BODY_METHODS verified — removing PATCH from the set breaks the third test
+it('sends Content-Type: application/json when method is POST and body is non-empty', () => {})
+it('sends Content-Type: application/json when method is PUT and body is non-empty', () => {})
+it('sends Content-Type: application/json when method is PATCH and body is non-empty', () => {})
+```
+
+**Rule:** When you define `const SET = new Set([...])` or an array of allowed values, the PR that introduces the set must also introduce one test per member. Use the set's constant name in the test description so reviewers know where the value comes from.
+
+### 11. Whitespace-Only Input Edge Cases
+
+When a component guards on `input.trim() === ''` to treat blank content as absent (e.g., `body.trim() === ''` before calling `JSON.parse`), add an explicit test for whitespace-only input alongside the empty-string test:
+
+```ts
+it('does NOT show the JSON warning when the body is empty', () => {
+  seedDraft('')
+  renderEditor()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('does NOT show the JSON warning when the body is whitespace-only', () => {
+  // Removing the trim() guard causes JSON.parse('   ') to throw → spurious warning
+  seedDraft('   ')
+  renderEditor()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+```
+
+The whitespace test acts as a regression guard: if the `trim()` call is removed, `JSON.parse('   ')` throws a SyntaxError and the warning appears incorrectly on an effectively blank body.
+
+**Rule:** Whenever you write `if (value.trim() === '')`, the test suite must include a test that passes `'   '` (spaces-only). This must be a sibling test next to the empty-string case, not a combined test.
+
+### 12. TypeScript Types Must Mirror Backend Resources Exactly — Including Field Renames
 
 `src/types/[domain].ts` interfaces are **contracts**, not implementation details. They must stay in sync with the corresponding Laravel Resource response. When a backend field is renamed:
 
@@ -587,6 +674,55 @@ queryClient.clear()
 **Specific history:** `projects.user_id` was renamed to `projects.created_by` in Phase 1. The `Project` interface in `src/types/project.ts` was missing `created_by` entirely for a period — a component that needed the project author had no type-safe access path. This is a silent contract drift: TypeScript would not error, but the field would be `undefined` at runtime.
 
 **Rule:** When the `CLAUDE.md` memory ledger notes a renamed or added field, the TypeScript interface update is not optional — it is part of the same atomic change.
+
+### 13. Multi-Consumer Constants Belong in `src/lib/constants.ts`
+
+When the same constant value (string, Set, array) is used in two or more source files, it must live in `src/lib/constants.ts` as a named export — never duplicated inline.
+
+**Why this matters:** Inline copies can silently diverge. A concrete example: `BODY_METHODS = new Set(['POST', 'PUT', 'PATCH'])` was initially defined separately in `RequestPanel.tsx` (controls the Body tab), `BodyEditor.tsx` (controls whether the textarea renders), and `useRequestExecution.ts` (controls whether the body is attached to the fetch and `Content-Type` is set). A future change adding `HEAD` to one file but missing the others would desync the UI from the actual request behaviour — the tab might be enabled but the body silently dropped, or vice versa.
+
+```ts
+// ✅ Correct — one source of truth in constants.ts
+export const BODY_METHODS = new Set<HttpMethod>(['POST', 'PUT', 'PATCH'])
+
+// In consumers:
+import { BODY_METHODS } from '@/lib/constants'
+```
+
+```ts
+// ❌ Wrong — same set copied to three files
+// RequestPanel.tsx:   const BODY_METHODS = new Set<HttpMethod>(['POST', 'PUT', 'PATCH'])
+// BodyEditor.tsx:     const BODY_METHODS = new Set<HttpMethod>(['POST', 'PUT', 'PATCH'])
+// useRequestExecution.ts: const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH'])
+```
+
+**Rule:** `src/lib/constants.ts` is the only place a shared constant may be defined. Apply this to sets, string literals, and arrays. The code review checklist must include a `grep` for identical inline literals appearing in more than one file.
+
+### 14. Use `globalThis` Instead of `global` in Tests and Source
+
+`global` is a Node.js-specific identifier. The frontend `tsconfig.app.json` compiles with `"lib": ["ES2023", "DOM"]` — no `@types/node` is included — so TypeScript does not know about `global` and will report a `TS2304: Cannot find name 'global'` error.
+
+The standard replacement is `globalThis`, which is defined by the ES2020 specification and available in every environment the app targets (browser, JSDOM, Node.js test runner):
+
+```ts
+// ✅ Correct — works in browser, JSDOM (Vitest), and Node.js; satisfies tsc
+const originalFetchGlobalThis = globalThis.fetch
+globalThis.fetch = vi.fn().mockRejectedValue(new Error('Network error'))
+
+try {
+  // ... test body ...
+} finally {
+  globalThis.fetch = originalFetchGlobalThis
+}
+```
+
+```ts
+// ❌ Wrong — tsc errors TS2304 "Cannot find name 'global'"
+const originalFetchGlobal = global.fetch
+global.fetch = vi.fn().mockRejectedValue(new Error('Network error'))
+```
+
+**Rule:** Never write `global.` in any file under `src/`. Use `globalThis.` instead. If an IDE or linter suggests `global`, the suggestion is wrong — `globalThis` is the correct, spec-compliant form.
 
 ---
 
