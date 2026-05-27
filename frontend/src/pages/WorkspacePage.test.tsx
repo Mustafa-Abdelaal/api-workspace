@@ -1,0 +1,92 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { useUIStore } from '@/lib/store'
+import { mockUser } from '@/test/handlers'
+import { WorkspacePage } from './WorkspacePage'
+
+const API = 'http://localhost:8000/api'
+
+describe('WorkspacePage', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({ selectedProjectId: null })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('renders the top bar with the app title', () => {
+    renderWithProviders(<WorkspacePage />)
+    expect(screen.getByText('API WORKSPACE')).toBeInTheDocument()
+  })
+
+  it('shows the user email in the top bar', () => {
+    renderWithProviders(<WorkspacePage />)
+    expect(screen.getByText(mockUser.email)).toBeInTheDocument()
+  })
+
+  it('renders the Projects section header in the sidebar', () => {
+    renderWithProviders(<WorkspacePage />)
+    expect(screen.getByText('Projects')).toBeInTheDocument()
+  })
+
+  it('renders the project list after loading', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Alpha API')).toBeInTheDocument())
+    expect(screen.getByText('Beta Service')).toBeInTheDocument()
+  })
+
+  it('shows the placeholder when no project is selected', () => {
+    renderWithProviders(<WorkspacePage />)
+    expect(screen.getByText('Select a project to get started.')).toBeInTheDocument()
+  })
+
+  it('clears auth and navigates on logout', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />, {
+      routerProps: { initialEntries: ['/workspace'] },
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Log out' }))
+
+    await waitFor(() => expect(useAuthStore.getState().token).toBeNull())
+  })
+
+  it('shows "Logging out…" on the button while the logout request is in flight', async () => {
+    const user = userEvent.setup()
+
+    // Use a controlled promise so we can verify the pending UI before resolving,
+    // and guarantee the request always completes before the test tears down.
+    let resolveLogout!: () => void
+    server.use(
+      http.post(`${API}/auth/logout`, () =>
+        new Promise<Response>((resolve) => {
+          resolveLogout = () => resolve(new HttpResponse(null, { status: 204 }) as Response)
+        }),
+      ),
+    )
+
+    renderWithProviders(<WorkspacePage />)
+    await user.click(screen.getByRole('button', { name: 'Log out' }))
+
+    // Request is still pending — button should reflect the in-flight state
+    expect(screen.getByText('Logging out…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeDisabled()
+
+    // Resolve the pending request so the test doesn't leave an open fetch
+    resolveLogout()
+    await waitFor(() => expect(useAuthStore.getState().token).toBeNull())
+  })
+
+  it('does not render the user email when the store has a token but no user object', () => {
+    useAuthStore.setState({ token: 'valid-token', user: null })
+    renderWithProviders(<WorkspacePage />)
+    expect(screen.queryByText(mockUser.email)).not.toBeInTheDocument()
+  })
+})

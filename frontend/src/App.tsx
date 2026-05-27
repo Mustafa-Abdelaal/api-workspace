@@ -4,6 +4,7 @@ import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { useMe } from '@/features/auth/queries/useAuthMutations'
 import { LoginPage } from '@/pages/LoginPage'
 import { RegisterPage } from '@/pages/RegisterPage'
+import { WorkspacePage } from '@/pages/WorkspacePage'
 
 /**
  * Root route tree — must live inside <BrowserRouter> so useNavigate works,
@@ -24,14 +25,7 @@ function AppRoutes() {
 
       {/* Protected — redirect unauthenticated users to login */}
       <Route element={<ProtectedRoute />}>
-        <Route
-          path="/workspace"
-          element={
-            <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">
-              Workspace — coming soon
-            </div>
-          }
-        />
+        <Route path="/workspace" element={<WorkspacePage />} />
       </Route>
 
       {/* Fallbacks */}

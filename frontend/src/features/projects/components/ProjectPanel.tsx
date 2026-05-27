@@ -1,0 +1,82 @@
+import { useState } from 'react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useUIStore } from '@/lib/store'
+import { ProjectNavItem } from './ProjectNavItem'
+import { ProjectCreateInline } from './ProjectCreateInline'
+
+export function ProjectPanel() {
+  const { data: projects, isLoading, isError } = useProjectList()
+  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const setSelectedProject = useUIStore((s) => s.setSelectedProject)
+  const [isCreating, setIsCreating] = useState(false)
+
+  function handleCreated(id: string) {
+    setIsCreating(false)
+    setSelectedProject(id)
+  }
+
+  function handleDeleted(id: string) {
+    if (selectedProjectId === id) {
+      setSelectedProject(null)
+    }
+  }
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* Section header */}
+      <div className="h-7 px-2 flex items-center justify-between shrink-0">
+        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+          Projects
+        </span>
+        <button
+          className="text-muted-foreground hover:text-foreground text-xs leading-none"
+          onClick={() => setIsCreating(true)}
+          disabled={isCreating}
+          aria-label="New project"
+          title="New project"
+        >
+          +
+        </button>
+      </div>
+
+      {/* List */}
+      <div className="flex-1 overflow-y-auto px-1 space-y-0.5">
+        {isLoading && (
+          <>
+            <Skeleton className="h-7 w-full" />
+            <Skeleton className="h-7 w-4/5" />
+            <Skeleton className="h-7 w-3/5" />
+          </>
+        )}
+
+        {isError && (
+          <p className="px-2 py-1 text-xs text-muted-foreground">Failed to load projects.</p>
+        )}
+
+        {!isLoading && !isError && projects?.length === 0 && !isCreating && (
+          <p className="px-2 py-1 text-xs text-muted-foreground">No projects yet.</p>
+        )}
+
+        {!isLoading &&
+          !isError &&
+          projects?.map((project) => (
+            <ProjectNavItem
+              key={project.id}
+              project={project}
+              isSelected={selectedProjectId === project.id}
+              onSelect={setSelectedProject}
+              onDeleted={handleDeleted}
+            />
+          ))}
+
+        {isCreating && (
+          <ProjectCreateInline
+            onCreated={handleCreated}
+            onCancel={() => setIsCreating(false)}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
