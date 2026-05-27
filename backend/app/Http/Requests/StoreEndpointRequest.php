@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Http\Requests;
+
+use App\Enums\HttpMethod;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreEndpointRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        return [
+            'method' => ['required', 'string', Rule::enum(HttpMethod::class)],
+            'path' => ['required', 'string', 'max:2048'],
+            'description' => ['nullable', 'string'],
+            'auth_required' => ['required', 'boolean'],
+            'resource_id' => ['nullable', 'string'],
+        ];
+    }
+}

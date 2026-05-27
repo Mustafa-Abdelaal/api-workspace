@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Services;
+
+use App\DataTransferObjects\ResourceDTO;
+use App\Models\Project;
+use App\Models\Resource;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class ResourceService extends BaseService
+{
+    public function __construct(private readonly Resource $resource) {}
+
+    public function getModel(): Model
+    {
+        return $this->resource;
+    }
+
+    public function list(Project $project): Collection
+    {
+        return $project->resources()->latest()->get();
+    }
+
+    public function create(Project $project, ResourceDTO $dto): Resource
+    {
+        $this->validateBeforeCreate($project, $dto);
+
+        return $project->resources()->create($dto->toArray());
+    }
+
+    public function findForUser(User $user, string $id): Resource
+    {
+        /** @var Resource */
+        return $this->getQuery()
+            ->whereHas('project', fn ($q) => $q->where('created_by', $user->id))
+            ->findOrFail($id);
+    }
+
+    public function update(Resource $resource, ResourceDTO $dto): Resource
+    {
+        $this->validateBeforeUpdate($resource, $dto);
+        $resource->update($dto->toArray());
+
+        return $resource;
+    }
+
+    public function delete(Resource $resource): void
+    {
+        if ($resource->children()->exists()) {
+            throw ValidationException::withMessages([
+                'resource' => ['This resource cannot be deleted because other resources extend it.'],
+            ]);
+        }
+
+        if ($resource->endpoints()->exists()) {
+            throw ValidationException::withMessages([
+                'resource' => ['This resource cannot be deleted because it is referenced by one or more endpoints.'],
+            ]);
+        }
+
+        $resource->delete();
+    }
+
+    protected function validateBeforeCreate(Project $project, ResourceDTO $dto): void
+    {
+        Validator::validate($dto->toArray(), [
+            'parent_id' => ['nullable', Rule::exists('resources', 'id')->where('project_id', $project->id)],
+        ]);
+
+        $parent = $dto->parentId ? $this->getQuery()->find($dto->parentId) : null;
+
+        if ($parent && $parent->parent_id !== null) {
+            throw ValidationException::withMessages([
+                'parent_id' => ['The parent resource already extends another resource. Inheritance depth is limited to one level.'],
+            ]);
+        }
+    }
+
+    protected function validateBeforeUpdate(Resource $resource, ResourceDTO $dto): void
+    {
+        $data = $dto->toArray();
+
+        if (! array_key_exists('parent_id', $data) || $dto->parentId === null) {
+            return;
+        }
+
+        if ($dto->parentId === $resource->id) {
+            throw ValidationException::withMessages([
+                'parent_id' => ['A resource cannot extend itself.'],
+            ]);
+        }
+
+        if ($resource->children()->exists()) {
+            throw ValidationException::withMessages([
+                'parent_id' => ['This resource has children that extend it and cannot itself be made a child.'],
+            ]);
+        }
+
+        Validator::validate($dto->toArray(), [
+            'parent_id' => ['nullable', Rule::exists('resources', 'id')->where('project_id', $resource->project_id)],
+        ]);
+
+        $parent = $this->getQuery()->find($dto->parentId);
+
+        if ($parent && $parent->parent_id !== null) {
+            throw ValidationException::withMessages([
+                'parent_id' => ['The parent resource already extends another resource. Inheritance depth is limited to one level.'],
+            ]);
+        }
+    }
+}

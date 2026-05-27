@@ -1,0 +1,279 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ProjectControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    // -------------------------------------------------------------------------
+    // GET /api/projects
+    // -------------------------------------------------------------------------
+
+    public function test_index_returns_only_authenticated_users_projects(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+
+        Project::factory()->count(2)->create(['created_by' => $user->id]);
+        Project::factory()->count(3)->create(['created_by' => $other->id]);
+
+        $response = $this->actingAs($user)->getJson('/api/projects');
+
+        $response->assertStatus(200)
+            ->assertJsonCount(2, 'data')
+            ->assertJsonStructure([
+                'data' => [['id', 'name', 'description', 'created_at', 'updated_at']],
+            ]);
+    }
+
+    public function test_index_returns_projects_newest_first(): void
+    {
+        $user = User::factory()->create();
+
+        $older = Project::factory()->create(['created_by' => $user->id, 'created_at' => now()->subMinutes(5)]);
+        $newer = Project::factory()->create(['created_by' => $user->id, 'created_at' => now()]);
+
+        $response = $this->actingAs($user)->getJson('/api/projects');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.0.id', $newer->id)
+            ->assertJsonPath('data.1.id', $older->id);
+    }
+
+    public function test_index_requires_authentication(): void
+    {
+        $this->getJson('/api/projects')->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/projects
+    // -------------------------------------------------------------------------
+
+    public function test_store_creates_project_and_returns_201(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/projects', [
+            'name' => 'Acme API',
+            'description' => 'Main workspace for Acme.',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.name', 'Acme API')
+            ->assertJsonPath('data.description', 'Main workspace for Acme.')
+            ->assertJsonStructure(['data' => ['id', 'name', 'description', 'created_at', 'updated_at']]);
+
+        $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
+        $this->assertDatabaseHas('projects', ['name' => 'Acme API', 'created_by' => $user->id]);
+    }
+
+    public function test_store_creates_project_without_description(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/projects', [
+            'name' => 'Minimal Project',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.description', null);
+    }
+
+    public function test_store_requires_authentication(): void
+    {
+        $this->postJson('/api/projects', ['name' => 'X'])->assertStatus(401);
+    }
+
+    public function test_store_rejects_missing_name(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->postJson('/api/projects', [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    public function test_store_rejects_name_exceeding_max_length(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->postJson('/api/projects', ['name' => str_repeat('a', 256)])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    public function test_store_rejects_non_string_name(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->postJson('/api/projects', ['name' => ['array', 'value']])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/projects/{project}
+    // -------------------------------------------------------------------------
+
+    public function test_show_returns_project_for_owner(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create([
+            'created_by' => $user->id,
+            'name' => 'My Project',
+            'description' => null,
+        ]);
+
+        $response = $this->actingAs($user)->getJson("/api/projects/{$project->id}");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.id', $project->id)
+            ->assertJsonPath('data.name', 'My Project')
+            ->assertJsonPath('data.description', null)
+            ->assertJsonStructure(['data' => ['id', 'name', 'description', 'created_at', 'updated_at']]);
+
+        $this->assertNotNull($response->json('data.created_at'));
+        $this->assertNotNull($response->json('data.updated_at'));
+    }
+
+    public function test_show_returns_404_for_another_users_project(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/projects/{$project->id}")
+            ->assertStatus(404);
+    }
+
+    public function test_show_requires_authentication(): void
+    {
+        $project = Project::factory()->create();
+
+        $this->getJson("/api/projects/{$project->id}")->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // PUT /api/projects/{project}
+    // -------------------------------------------------------------------------
+
+    public function test_update_modifies_project_for_owner(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id, 'name' => 'Old Name']);
+
+        $response = $this->actingAs($user)->putJson("/api/projects/{$project->id}", [
+            'name' => 'New Name',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.name', 'New Name');
+
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'name' => 'New Name']);
+    }
+
+    public function test_update_returns_404_for_another_users_project(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/projects/{$project->id}", ['name' => 'Hijack'])
+            ->assertStatus(404);
+    }
+
+    public function test_update_requires_authentication(): void
+    {
+        $project = Project::factory()->create();
+
+        $this->putJson("/api/projects/{$project->id}", ['name' => 'X'])->assertStatus(401);
+    }
+
+    public function test_update_rejects_empty_name(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/projects/{$project->id}", ['name' => ''])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    public function test_update_can_null_out_description(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create([
+            'created_by' => $user->id,
+            'description' => 'Some existing description.',
+        ]);
+
+        $response = $this->actingAs($user)->putJson("/api/projects/{$project->id}", [
+            'description' => null,
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.description', null);
+
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'description' => null]);
+    }
+
+    // -------------------------------------------------------------------------
+    // DELETE /api/projects/{project}
+    // -------------------------------------------------------------------------
+
+    public function test_destroy_deletes_project_for_owner(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/projects/{$project->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('projects', ['id' => $project->id]);
+    }
+
+    public function test_destroy_returns_404_for_another_users_project(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/projects/{$project->id}")
+            ->assertStatus(404);
+
+        $this->assertDatabaseHas('projects', ['id' => $project->id]);
+    }
+
+    public function test_destroy_requires_authentication(): void
+    {
+        $project = Project::factory()->create();
+
+        $this->deleteJson("/api/projects/{$project->id}")->assertStatus(401);
+    }
+
+    public function test_destroy_cascades_from_user_deletion(): void
+    {
+        $user = User::factory()->create();
+        Project::factory()->count(2)->create(['created_by' => $user->id]);
+
+        $this->assertDatabaseCount('projects', 2);
+
+        $user->delete();
+
+        $this->assertDatabaseCount('projects', 0);
+    }
+}

@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\RequestDTO;
+use App\Models\Resource;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class FieldResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'fieldable_id' => $this->fieldable_id,
+            'fieldable_type' => match ($this->fieldable_type) {
+                RequestDTO::class => 'dto',
+                Resource::class => 'resource',
+                default => $this->fieldable_type,
+            },
+            'name' => $this->name,
+            'type' => $this->type,
+            'required' => $this->required,
+            'nullable' => $this->nullable,
+            'default_value' => $this->default_value,
+            'example' => $this->example,
+            'enum_values' => $this->enum_values,
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
+        ];
+    }
+}

@@ -1,0 +1,39 @@
+<?php
+
+namespace App\DataTransferObjects;
+
+class LoginDTO extends BaseDTO
+{
+    public function __construct(
+        public readonly string $email,
+        public readonly string $password,
+        public readonly string $deviceName,
+    ) {}
+
+    public static function fromArray(array $data): static
+    {
+        return new self(
+            email: $data['email'],
+            password: $data['password'],
+            deviceName: $data['device_name'],
+        );
+    }
+
+    public function toArray(): array
+    {
+        return [
+            'email' => $this->email,
+            'password' => $this->password,
+            'device_name' => $this->deviceName,
+        ];
+    }
+
+    public static function rules(): array
+    {
+        return [
+            'email' => ['required', 'string', 'email'],
+            'password' => ['required', 'string'],
+            'device_name' => ['required', 'string', 'max:255'],
+        ];
+    }
+}

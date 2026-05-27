@@ -1,0 +1,249 @@
+<?php
+
+namespace Tests\Feature\Auth;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AuthControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    // -------------------------------------------------------------------------
+    // POST /api/auth/register
+    // -------------------------------------------------------------------------
+
+    public function test_register_creates_user_and_returns_token(): void
+    {
+        $response = $this->postJson('/api/auth/register', [
+            'name' => 'Ada Lovelace',
+            'email' => 'ada@example.com',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonStructure([
+                'user' => ['id', 'name', 'email', 'created_at'],
+                'token',
+            ])
+            ->assertJsonPath('user.email', 'ada@example.com')
+            ->assertJsonPath('user.name', 'Ada Lovelace');
+
+        $this->assertDatabaseHas('users', ['email' => 'ada@example.com']);
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+        $this->assertArrayNotHasKey('password', $response->json('user'));
+        $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('user.id'));
+        $this->assertNotEmpty($response->json('token'));
+    }
+
+    public function test_register_rejects_duplicate_email(): void
+    {
+        User::factory()->create(['email' => 'ada@example.com']);
+
+        $this->postJson('/api/auth/register', [
+            'name' => 'Ada Again',
+            'email' => 'ada@example.com',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
+    }
+
+    public function test_register_rejects_mismatched_password_confirmation(): void
+    {
+        $this->postJson('/api/auth/register', [
+            'name' => 'Ada Lovelace',
+            'email' => 'ada@example.com',
+            'password' => 'secret123',
+            'password_confirmation' => 'different',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['password']);
+    }
+
+    public function test_register_rejects_missing_fields(): void
+    {
+        $this->postJson('/api/auth/register', [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name', 'email', 'password']);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/auth/login
+    // -------------------------------------------------------------------------
+
+    public function test_login_returns_token_for_valid_credentials(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'ada@example.com',
+            'password' => bcrypt('secret123'),
+        ]);
+
+        $response = $this->postJson('/api/auth/login', [
+            'email' => 'ada@example.com',
+            'password' => 'secret123',
+            'device_name' => 'test-device',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonStructure([
+                'user' => ['id', 'name', 'email', 'created_at'],
+                'token',
+            ])
+            ->assertJsonPath('user.id', $user->id);
+
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+        $this->assertArrayNotHasKey('password', $response->json('user'));
+        $this->assertNotEmpty($response->json('token'));
+    }
+
+    public function test_login_replaces_existing_token_for_same_device(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'ada@example.com',
+            'password' => bcrypt('secret123'),
+        ]);
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'ada@example.com',
+            'password' => 'secret123',
+            'device_name' => 'iPhone 16',
+        ]);
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'ada@example.com',
+            'password' => 'secret123',
+            'device_name' => 'iPhone 16',
+        ]);
+
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+    }
+
+    public function test_login_preserves_other_device_tokens(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'ada@example.com',
+            'password' => bcrypt('secret123'),
+        ]);
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'ada@example.com',
+            'password' => 'secret123',
+            'device_name' => 'iPhone 16',
+        ]);
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'ada@example.com',
+            'password' => 'secret123',
+            'device_name' => 'Chrome on Mac',
+        ]);
+
+        $this->assertDatabaseCount('personal_access_tokens', 2);
+    }
+
+    public function test_login_rejects_wrong_password(): void
+    {
+        User::factory()->create(['email' => 'ada@example.com']);
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'ada@example.com',
+            'password' => 'wrong-password',
+            'device_name' => 'test-device',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
+    }
+
+    public function test_login_rejects_unknown_email(): void
+    {
+        $this->postJson('/api/auth/login', [
+            'email' => 'ghost@example.com',
+            'password' => 'secret123',
+            'device_name' => 'test-device',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
+    }
+
+    public function test_login_rejects_missing_fields(): void
+    {
+        $this->postJson('/api/auth/login', [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['email', 'password', 'device_name']);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/auth/logout
+    // -------------------------------------------------------------------------
+
+    public function test_logout_revokes_current_token(): void
+    {
+        $user = User::factory()->create();
+        $newToken = $user->createToken('api');
+        $plainTextToken = $newToken->plainTextToken;
+
+        $this->withToken($plainTextToken)
+            ->postJson('/api/auth/logout')
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $newToken->accessToken->id]);
+    }
+
+    public function test_logout_requires_authentication(): void
+    {
+        $this->postJson('/api/auth/logout')
+            ->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/auth/me
+    // -------------------------------------------------------------------------
+
+    public function test_me_returns_authenticated_user(): void
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('api')->plainTextToken;
+
+        $response = $this->withToken($token)
+            ->getJson('/api/auth/me');
+
+        $response->assertStatus(200)
+            ->assertJsonPath('user.id', $user->id)
+            ->assertJsonPath('user.email', $user->email)
+            ->assertJsonPath('user.name', $user->name)
+            ->assertJsonStructure(['user' => ['id', 'name', 'email', 'created_at']]);
+
+        $this->assertArrayNotHasKey('password', $response->json('user'));
+    }
+
+    public function test_me_requires_authentication(): void
+    {
+        $this->getJson('/api/auth/me')
+            ->assertStatus(401);
+    }
+
+    public function test_expired_token_is_rejected(): void
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('api', ['*'], now()->subMinute());
+
+        $this->withToken($token->plainTextToken)
+            ->getJson('/api/auth/me')
+            ->assertStatus(401);
+    }
+
+    public function test_login_sets_expires_at_on_token(): void
+    {
+        User::factory()->create([
+            'email' => 'ada@example.com',
+            'password' => bcrypt('secret123'),
+        ]);
+
+        $this->postJson('/api/auth/login', [
+            'email' => 'ada@example.com',
+            'password' => 'secret123',
+            'device_name' => 'test-device',
+        ])->assertStatus(200);
+
+        $this->assertDatabaseMissing('personal_access_tokens', ['expires_at' => null]);
+    }
+}

@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Services;
+
+use App\DataTransferObjects\LoginDTO;
+use App\DataTransferObjects\RegisterDTO;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+
+class AuthService extends BaseService
+{
+    public function __construct(private readonly User $user) {}
+
+    public function getModel(): Model
+    {
+        return $this->user;
+    }
+
+    public function register(RegisterDTO $dto): array
+    {
+        $user = $this->getQuery()->create($dto->toArray());
+
+        return [
+            'user' => $user,
+            'token' => $user->createToken('api', ['*'], now()->addMinutes((int) config('sanctum.expiration')))->plainTextToken,
+        ];
+    }
+
+    public function login(LoginDTO $dto): array
+    {
+        $user = $this->getQuery()->where('email', $dto->email)->first();
+
+        if (! $user || ! Hash::check($dto->password, $user->password)) {
+            throw ValidationException::withMessages([
+                'email' => ['The provided credentials are incorrect.'],
+            ]);
+        }
+
+        $user->tokens()->where('name', $dto->deviceName)->delete();
+
+        return [
+            'user' => $user,
+            'token' => $user->createToken($dto->deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')))->plainTextToken,
+        ];
+    }
+}

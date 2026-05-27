@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\DataTransferObjects\EndpointSchemaDTO;
+use App\Http\Requests\StoreRequestDTORequest;
+use App\Http\Requests\UpdateRequestDTORequest;
+use App\Http\Resources\RequestDTOResource;
+use App\Services\RequestDTOService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+
+class RequestDTOController extends BaseController
+{
+    public function __construct(private readonly RequestDTOService $requestDTOService) {}
+
+    public function show(Request $request, string $endpoint): RequestDTOResource
+    {
+        return new RequestDTOResource(
+            $this->requestDTOService->findForEndpoint($request->user(), $endpoint)
+        );
+    }
+
+    public function store(StoreRequestDTORequest $request, string $endpoint): JsonResponse
+    {
+        $dto = $this->requestDTOService->create(
+            $request->user(),
+            $endpoint,
+            EndpointSchemaDTO::fromArray($request->validated())
+        );
+        $resource = new RequestDTOResource($dto);
+
+        return $resource->response()->setStatusCode(201);
+    }
+
+    public function update(UpdateRequestDTORequest $request, string $dto): RequestDTOResource
+    {
+        $model = $this->requestDTOService->update(
+            $this->requestDTOService->findForUser($request->user(), $dto),
+            EndpointSchemaDTO::fromArray($request->validated())
+        );
+
+        return new RequestDTOResource($model);
+    }
+
+    public function destroy(Request $request, string $dto): Response
+    {
+        $this->requestDTOService->delete(
+            $this->requestDTOService->findForUser($request->user(), $dto)
+        );
+
+        return response()->noContent();
+    }
+}

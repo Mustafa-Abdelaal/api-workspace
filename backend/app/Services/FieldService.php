@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Services;
+
+use App\DataTransferObjects\FieldDTO;
+use App\Models\Field;
+use App\Models\RequestDTO;
+use App\Models\Resource;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+
+class FieldService extends BaseService
+{
+    public function __construct(
+        private readonly Field $field,
+        private readonly RequestDTOService $requestDTOService,
+        private readonly ResourceService $resourceService,
+    ) {}
+
+    public function getModel(): Model
+    {
+        return $this->field;
+    }
+
+    public function listForDTO(User $user, string $dtoId): Collection
+    {
+        $dto = $this->requestDTOService->findForUser($user, $dtoId);
+
+        return $dto->fields()->orderBy('created_at')->get();
+    }
+
+    public function listForResource(User $user, string $resourceId): Collection
+    {
+        $resource = $this->resourceService->findForUser($user, $resourceId);
+
+        return $resource->fields()->orderBy('created_at')->get();
+    }
+
+    public function createForDTO(User $user, string $dtoId, FieldDTO $fieldDTO): Field
+    {
+        $dto = $this->requestDTOService->findForUser($user, $dtoId);
+
+        return $dto->fields()->create($fieldDTO->toArray());
+    }
+
+    public function createForResource(User $user, string $resourceId, FieldDTO $fieldDTO): Field
+    {
+        $resource = $this->resourceService->findForUser($user, $resourceId);
+
+        return $resource->fields()->create($fieldDTO->toArray());
+    }
+
+    public function findForUser(User $user, string $id): Field
+    {
+        /** @var Field $field */
+        $field = $this->getQuery()->findOrFail($id);
+
+        $owned = match ($field->fieldable_type) {
+            RequestDTO::class => $this->requestDTOService->getQuery()
+                ->whereHas('endpoint.project', fn ($q) => $q->where('created_by', $user->id))
+                ->where('id', $field->fieldable_id)
+                ->exists(),
+
+            Resource::class => $this->resourceService->getQuery()
+                ->whereHas('project', fn ($q) => $q->where('created_by', $user->id))
+                ->where('id', $field->fieldable_id)
+                ->exists(),
+
+            default => false,
+        };
+
+        if (! $owned) {
+            throw new ModelNotFoundException();
+        }
+
+        return $field;
+    }
+
+    public function update(Field $field, FieldDTO $dto): Field
+    {
+        $field->update($dto->toArray());
+
+        return $field;
+    }
+
+    public function delete(Field $field): void
+    {
+        $field->delete();
+    }
+}

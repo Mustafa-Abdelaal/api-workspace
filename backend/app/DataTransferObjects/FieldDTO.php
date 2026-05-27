@@ -1,0 +1,61 @@
+<?php
+
+namespace App\DataTransferObjects;
+
+use App\Enums\FieldType;
+use Illuminate\Validation\Rule;
+
+class FieldDTO extends BaseDTO
+{
+    public function __construct(
+        public readonly ?string $name = null,
+        public readonly ?string $type = null,
+        public readonly ?bool $required = null,
+        public readonly ?bool $nullable = null,
+        public readonly ?string $defaultValue = null,
+        public readonly ?string $example = null,
+        public readonly ?array $enumValues = null,
+        private readonly array $provided = [],
+    ) {}
+
+    public static function fromArray(array $data): static
+    {
+        return new self(
+            name: $data['name'] ?? null,
+            type: $data['type'] ?? null,
+            required: $data['required'] ?? null,
+            nullable: $data['nullable'] ?? null,
+            defaultValue: $data['default_value'] ?? null,
+            example: $data['example'] ?? null,
+            enumValues: $data['enum_values'] ?? null,
+            provided: array_keys($data),
+        );
+    }
+
+    public function toArray(): array
+    {
+        return array_intersect_key([
+            'name' => $this->name,
+            'type' => $this->type,
+            'required' => $this->required,
+            'nullable' => $this->nullable,
+            'default_value' => $this->defaultValue,
+            'example' => $this->example,
+            'enum_values' => $this->enumValues,
+        ], array_flip($this->provided));
+    }
+
+    public static function rules(): array
+    {
+        return [
+            'name' => ['sometimes', 'filled', 'string', 'max:255'],
+            'type' => ['sometimes', 'string', Rule::enum(FieldType::class)],
+            'required' => ['sometimes', 'boolean'],
+            'nullable' => ['sometimes', 'boolean'],
+            'default_value' => ['nullable', 'string'],
+            'example' => ['nullable', 'string'],
+            'enum_values' => ['nullable', 'array'],
+            'enum_values.*' => ['string'],
+        ];
+    }
+}

@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\HttpMethod;
+use Database\Factories\EndpointFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+class Endpoint extends BaseULIDModel
+{
+    /** @use HasFactory<EndpointFactory> */
+    use HasFactory;
+
+    protected $fillable = [
+        'project_id',
+        'resource_id',
+        'method',
+        'path',
+        'description',
+        'auth_required',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'method' => HttpMethod::class,
+            'auth_required' => 'boolean',
+        ];
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    public function requestDTO(): HasOne
+    {
+        return $this->hasOne(RequestDTO::class);
+    }
+
+    public function resource(): BelongsTo
+    {
+        return $this->belongsTo(Resource::class);
+    }
+}

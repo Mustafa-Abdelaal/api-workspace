@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Services;
+
+use App\DataTransferObjects\ProjectDTO;
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Validator;
+
+class ProjectService extends BaseService
+{
+    public function __construct(private readonly Project $project) {}
+
+    public function getModel(): Model
+    {
+        return $this->project;
+    }
+
+    public function list(User $user): Collection
+    {
+        return $user->projects()->latest()->get();
+    }
+
+    public function create(User $user, ProjectDTO $dto): Project
+    {
+        $this->validateBeforeCreate($dto);
+
+        return $user->projects()->create($dto->toArray());
+    }
+
+    public function findForUser(User $user, string $id): Project
+    {
+        /** @var Project */
+        return $this->getQuery()
+            ->where('created_by', $user->id)
+            ->findOrFail($id);
+    }
+
+    public function update(Project $project, ProjectDTO $dto): Project
+    {
+        $this->validateBeforeUpdate($project, $dto);
+        $project->update($dto->toArray());
+
+        return $project;
+    }
+
+    public function delete(Project $project): void
+    {
+        $project->delete();
+    }
+
+    protected function validateBeforeCreate(ProjectDTO $dto): void
+    {
+        Validator::validate($dto->toArray(), [
+            'name' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string'],
+        ]);
+    }
+
+    protected function validateBeforeUpdate(Project $project, ProjectDTO $dto): void
+    {
+        Validator::validate($dto->toArray(), [
+            'name' => ['sometimes', 'string', 'max:255'],
+            'description' => ['nullable', 'string'],
+        ]);
+    }
+}

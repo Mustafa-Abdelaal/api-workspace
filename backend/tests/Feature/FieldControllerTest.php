@@ -1,0 +1,700 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\FieldType;
+use App\Models\Endpoint;
+use App\Models\Field;
+use App\Models\Project;
+use App\Models\RequestDTO;
+use App\Models\Resource;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class FieldControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    // -------------------------------------------------------------------------
+    // GET /api/dtos/{dto}/fields
+    // -------------------------------------------------------------------------
+
+    public function test_index_for_dto_returns_fields_in_ascending_order(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $first = Field::factory()->create([
+            'fieldable_id' => $dto->id,
+            'fieldable_type' => RequestDTO::class,
+            'name' => 'email',
+            'type' => FieldType::String->value,
+            'required' => true,
+            'nullable' => false,
+            'default_value' => null,
+            'example' => 'user@example.com',
+            'enum_values' => null,
+            'created_at' => now()->subMinutes(5),
+        ]);
+        $second = Field::factory()->create([
+            'fieldable_id' => $dto->id,
+            'fieldable_type' => RequestDTO::class,
+            'name' => 'password',
+            'type' => FieldType::String->value,
+            'created_at' => now(),
+        ]);
+
+        $response = $this->actingAs($user)->getJson("/api/dtos/{$dto->id}/fields");
+
+        $response->assertStatus(200)
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $first->id)
+            ->assertJsonPath('data.0.fieldable_id', $dto->id)
+            ->assertJsonPath('data.0.fieldable_type', 'dto')
+            ->assertJsonPath('data.0.name', 'email')
+            ->assertJsonPath('data.0.type', 'string')
+            ->assertJsonPath('data.0.required', true)
+            ->assertJsonPath('data.0.nullable', false)
+            ->assertJsonPath('data.0.default_value', null)
+            ->assertJsonPath('data.0.example', 'user@example.com')
+            ->assertJsonPath('data.0.enum_values', null)
+            ->assertJsonPath('data.1.id', $second->id)
+            ->assertJsonStructure(['data' => [['id', 'fieldable_id', 'fieldable_type', 'name', 'type', 'required', 'nullable', 'default_value', 'example', 'enum_values', 'created_at', 'updated_at']]]);
+    }
+
+    public function test_index_for_dto_returns_empty_collection_when_no_fields(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/dtos/{$dto->id}/fields")
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_index_for_dto_returns_404_for_another_users_dto(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/dtos/{$dto->id}/fields")
+            ->assertStatus(404);
+    }
+
+    public function test_index_for_dto_requires_authentication(): void
+    {
+        $project = Project::factory()->create();
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->getJson("/api/dtos/{$dto->id}/fields")->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/resources/{resource}/fields
+    // -------------------------------------------------------------------------
+
+    public function test_index_for_resource_returns_fields_in_ascending_order(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $first = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+            'name' => 'status',
+            'type' => FieldType::Enum->value,
+            'required' => true,
+            'nullable' => false,
+            'default_value' => 'active',
+            'example' => null,
+            'enum_values' => ['active', 'inactive'],
+            'created_at' => now()->subMinutes(5),
+        ]);
+        $second = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+            'name' => 'score',
+            'type' => FieldType::Number->value,
+            'created_at' => now(),
+        ]);
+
+        $response = $this->actingAs($user)->getJson("/api/resources/{$resource->id}/fields");
+
+        $response->assertStatus(200)
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $first->id)
+            ->assertJsonPath('data.0.fieldable_id', $resource->id)
+            ->assertJsonPath('data.0.fieldable_type', 'resource')
+            ->assertJsonPath('data.0.name', 'status')
+            ->assertJsonPath('data.0.type', 'enum')
+            ->assertJsonPath('data.0.required', true)
+            ->assertJsonPath('data.0.nullable', false)
+            ->assertJsonPath('data.0.default_value', 'active')
+            ->assertJsonPath('data.0.example', null)
+            ->assertJsonPath('data.0.enum_values', ['active', 'inactive'])
+            ->assertJsonPath('data.1.id', $second->id)
+            ->assertJsonStructure(['data' => [['id', 'fieldable_id', 'fieldable_type', 'name', 'type', 'required', 'nullable', 'default_value', 'example', 'enum_values', 'created_at', 'updated_at']]]);
+    }
+
+    public function test_index_for_resource_returns_empty_collection_when_no_fields(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/resources/{$resource->id}/fields")
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_index_for_resource_returns_404_for_another_users_resource(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/resources/{$resource->id}/fields")
+            ->assertStatus(404);
+    }
+
+    public function test_index_for_resource_requires_authentication(): void
+    {
+        $resource = Resource::factory()->create();
+
+        $this->getJson("/api/resources/{$resource->id}/fields")->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/dtos/{dto}/fields
+    // -------------------------------------------------------------------------
+
+    public function test_store_for_dto_creates_field_and_returns_201(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/dtos/{$dto->id}/fields", [
+            'name' => 'email',
+            'type' => 'string',
+            'required' => true,
+            'nullable' => false,
+            'example' => 'user@example.com',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.name', 'email')
+            ->assertJsonPath('data.type', 'string')
+            ->assertJsonPath('data.required', true)
+            ->assertJsonPath('data.nullable', false)
+            ->assertJsonPath('data.example', 'user@example.com')
+            ->assertJsonPath('data.fieldable_id', $dto->id)
+            ->assertJsonPath('data.fieldable_type', 'dto')
+            ->assertJsonStructure(['data' => [
+                'id', 'fieldable_id', 'fieldable_type', 'name', 'type',
+                'required', 'nullable', 'default_value', 'example', 'enum_values',
+                'created_at', 'updated_at',
+            ]]);
+
+        $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
+        $this->assertDatabaseHas('fields', ['name' => 'email', 'fieldable_id' => $dto->id]);
+    }
+
+    public function test_store_for_dto_creates_enum_field_with_values(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/dtos/{$dto->id}/fields", [
+            'name' => 'status',
+            'type' => 'enum',
+            'required' => true,
+            'enum_values' => ['active', 'inactive', 'pending'],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.type', 'enum')
+            ->assertJsonPath('data.enum_values', ['active', 'inactive', 'pending']);
+    }
+
+    public function test_store_for_dto_persists_default_value(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/dtos/{$dto->id}/fields", [
+            'name' => 'role',
+            'type' => 'string',
+            'required' => false,
+            'default_value' => 'viewer',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.default_value', 'viewer')
+            ->assertJsonPath('data.required', false);
+
+        $this->assertDatabaseHas('fields', ['fieldable_id' => $dto->id, 'default_value' => 'viewer']);
+    }
+
+    public function test_store_for_dto_returns_404_for_another_users_dto(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/dtos/{$dto->id}/fields", ['name' => 'hijack', 'type' => 'string'])
+            ->assertStatus(404);
+    }
+
+    public function test_store_for_dto_requires_authentication(): void
+    {
+        $project = Project::factory()->create();
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->postJson("/api/dtos/{$dto->id}/fields", [])->assertStatus(401);
+    }
+
+    public function test_store_for_dto_rejects_missing_name(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/dtos/{$dto->id}/fields", ['type' => 'string'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    public function test_store_for_dto_rejects_invalid_type(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/dtos/{$dto->id}/fields", ['name' => 'foo', 'type' => 'invalid_type'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['type']);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/resources/{resource}/fields
+    // -------------------------------------------------------------------------
+
+    public function test_store_for_resource_creates_field_and_returns_201(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/resources/{$resource->id}/fields", [
+            'name' => 'score',
+            'type' => 'number',
+            'required' => true,
+            'nullable' => false,
+            'example' => '9.5',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.name', 'score')
+            ->assertJsonPath('data.type', 'number')
+            ->assertJsonPath('data.required', true)
+            ->assertJsonPath('data.nullable', false)
+            ->assertJsonPath('data.example', '9.5')
+            ->assertJsonPath('data.default_value', null)
+            ->assertJsonPath('data.enum_values', null)
+            ->assertJsonPath('data.fieldable_id', $resource->id)
+            ->assertJsonPath('data.fieldable_type', 'resource')
+            ->assertJsonStructure(['data' => [
+                'id', 'fieldable_id', 'fieldable_type', 'name', 'type',
+                'required', 'nullable', 'default_value', 'example', 'enum_values',
+                'created_at', 'updated_at',
+            ]]);
+
+        $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
+        $this->assertDatabaseHas('fields', ['name' => 'score', 'fieldable_id' => $resource->id]);
+    }
+
+    public function test_store_for_resource_returns_404_for_another_users_resource(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields", ['name' => 'hijack', 'type' => 'string'])
+            ->assertStatus(404);
+    }
+
+    public function test_store_for_resource_requires_authentication(): void
+    {
+        $resource = Resource::factory()->create();
+
+        $this->postJson("/api/resources/{$resource->id}/fields", [])->assertStatus(401);
+    }
+
+    public function test_store_for_resource_rejects_invalid_type(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields", ['name' => 'foo', 'type' => 'invalid_type'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['type']);
+    }
+
+    public function test_store_for_resource_rejects_missing_name(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields", ['type' => 'integer'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/fields/{field}
+    // -------------------------------------------------------------------------
+
+    public function test_show_returns_dto_field_for_owner(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $dto->id,
+            'fieldable_type' => RequestDTO::class,
+            'name' => 'username',
+            'type' => FieldType::String->value,
+            'required' => true,
+            'nullable' => false,
+            'default_value' => null,
+            'example' => 'johndoe',
+            'enum_values' => null,
+        ]);
+
+        $response = $this->actingAs($user)->getJson("/api/fields/{$field->id}");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.id', $field->id)
+            ->assertJsonPath('data.name', 'username')
+            ->assertJsonPath('data.type', 'string')
+            ->assertJsonPath('data.required', true)
+            ->assertJsonPath('data.example', 'johndoe');
+    }
+
+    public function test_show_returns_resource_field_for_owner(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+            'name' => 'created_at',
+            'type' => FieldType::String->value,
+            'required' => false,
+            'nullable' => true,
+            'default_value' => null,
+            'example' => '2024-01-01T00:00:00Z',
+            'enum_values' => null,
+        ]);
+
+        $response = $this->actingAs($user)->getJson("/api/fields/{$field->id}");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.id', $field->id)
+            ->assertJsonPath('data.fieldable_id', $resource->id)
+            ->assertJsonPath('data.fieldable_type', 'resource')
+            ->assertJsonPath('data.name', 'created_at')
+            ->assertJsonPath('data.type', 'string')
+            ->assertJsonPath('data.required', false)
+            ->assertJsonPath('data.nullable', true)
+            ->assertJsonPath('data.default_value', null)
+            ->assertJsonPath('data.example', '2024-01-01T00:00:00Z')
+            ->assertJsonPath('data.enum_values', null);
+
+        $this->assertNotNull($response->json('data.created_at'));
+        $this->assertNotNull($response->json('data.updated_at'));
+    }
+
+    public function test_show_returns_404_for_another_users_field(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+        ]);
+
+        $this->actingAs($user)
+            ->getJson("/api/fields/{$field->id}")
+            ->assertStatus(404);
+    }
+
+    public function test_show_requires_authentication(): void
+    {
+        $resource = Resource::factory()->create();
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+        ]);
+
+        $this->getJson("/api/fields/{$field->id}")->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // PUT /api/fields/{field}
+    // -------------------------------------------------------------------------
+
+    public function test_update_modifies_field_for_owner(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+            'name' => 'old_name',
+            'type' => FieldType::String->value,
+            'required' => false,
+        ]);
+
+        $response = $this->actingAs($user)->putJson("/api/fields/{$field->id}", [
+            'name' => 'new_name',
+            'required' => true,
+            'example' => 'sample',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.name', 'new_name')
+            ->assertJsonPath('data.required', true)
+            ->assertJsonPath('data.example', 'sample');
+
+        $this->assertDatabaseHas('fields', ['id' => $field->id, 'name' => 'new_name']);
+    }
+
+    public function test_update_modifies_dto_owned_field_for_owner(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $dto->id,
+            'fieldable_type' => RequestDTO::class,
+            'name' => 'password',
+            'type' => FieldType::String->value,
+            'required' => true,
+        ]);
+
+        $response = $this->actingAs($user)->putJson("/api/fields/{$field->id}", [
+            'nullable' => true,
+            'example' => 'secret123',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.nullable', true)
+            ->assertJsonPath('data.example', 'secret123');
+
+        $this->assertDatabaseHas('fields', ['id' => $field->id, 'nullable' => true]);
+    }
+
+    public function test_update_rejects_empty_name(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/fields/{$field->id}", ['name' => ''])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    public function test_update_rejects_invalid_type(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/fields/{$field->id}", ['type' => 'not_a_type'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['type']);
+    }
+
+    public function test_update_returns_404_for_another_users_field(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/fields/{$field->id}", ['name' => 'hijack'])
+            ->assertStatus(404);
+    }
+
+    public function test_update_requires_authentication(): void
+    {
+        $resource = Resource::factory()->create();
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+        ]);
+
+        $this->putJson("/api/fields/{$field->id}", [])->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // DELETE /api/fields/{field}
+    // -------------------------------------------------------------------------
+
+    public function test_destroy_deletes_field_for_owner(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+        ]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/fields/{$field->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('fields', ['id' => $field->id]);
+    }
+
+    public function test_destroy_deletes_dto_owned_field_for_owner(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $dto->id,
+            'fieldable_type' => RequestDTO::class,
+        ]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/fields/{$field->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('fields', ['id' => $field->id]);
+    }
+
+    public function test_destroy_returns_404_for_another_users_field(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+        ]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/fields/{$field->id}")
+            ->assertStatus(404);
+
+        $this->assertDatabaseHas('fields', ['id' => $field->id]);
+    }
+
+    public function test_destroy_requires_authentication(): void
+    {
+        $resource = Resource::factory()->create();
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+        ]);
+
+        $this->deleteJson("/api/fields/{$field->id}")->assertStatus(401);
+    }
+
+    public function test_destroy_cascades_when_dto_is_deleted(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+        Field::factory()->count(3)->create([
+            'fieldable_id' => $dto->id,
+            'fieldable_type' => RequestDTO::class,
+        ]);
+
+        $this->assertDatabaseCount('fields', 3);
+
+        $dto->delete();
+
+        $this->assertDatabaseCount('fields', 0);
+    }
+
+    public function test_destroy_cascades_when_resource_is_deleted(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        Field::factory()->count(3)->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+        ]);
+
+        $this->assertDatabaseCount('fields', 3);
+
+        $resource->delete();
+
+        $this->assertDatabaseCount('fields', 0);
+    }
+}
