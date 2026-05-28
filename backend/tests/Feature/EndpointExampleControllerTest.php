@@ -20,7 +20,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_index_returns_examples_for_owned_endpoint(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         EndpointExample::factory()->count(3)->create(['endpoint_id' => $endpoint->id]);
 
@@ -46,7 +46,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_index_returns_examples_ordered_by_order_column(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         EndpointExample::factory()->create(['endpoint_id' => $endpoint->id, 'name' => 'Third', 'order' => 2]);
         EndpointExample::factory()->create(['endpoint_id' => $endpoint->id, 'name' => 'First', 'order' => 0]);
@@ -85,7 +85,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_store_creates_example_and_returns_201(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
 
         $payload = [
@@ -123,7 +123,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_store_creates_example_with_null_json_fields(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
 
         $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
@@ -162,7 +162,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_store_requires_name(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -174,7 +174,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_store_rejects_invalid_response_status_code(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -189,7 +189,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_store_rejects_non_array_json_fields(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -205,7 +205,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_store_defaults_order_to_zero_when_omitted(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
 
         $response = $this->actingAs($user)
@@ -222,7 +222,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_show_returns_owned_example(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id, 'name' => 'Auth Example']);
 
@@ -261,7 +261,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_update_renames_example(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id, 'name' => 'Old Name']);
 
@@ -277,7 +277,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_update_patches_json_fields(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $example = EndpointExample::factory()->create([
             'endpoint_id' => $endpoint->id,
@@ -319,7 +319,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_update_rejects_empty_name(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
 
@@ -336,7 +336,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_destroy_deletes_example_and_returns_204(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
 
@@ -350,7 +350,7 @@ class EndpointExampleControllerTest extends TestCase
     public function test_destroy_does_not_delete_parent_endpoint(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
 

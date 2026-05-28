@@ -6,8 +6,10 @@ use App\Http\Controllers\EndpointExampleController;
 use App\Http\Controllers\FieldController;
 use App\Http\Controllers\FolderController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectMemberController;
 use App\Http\Controllers\RequestDTOController;
 use App\Http\Controllers\ResourceController;
+use App\Http\Controllers\TeamController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function () {
@@ -21,7 +23,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('me', [AuthController::class, 'me']);
     });
 
+    Route::get('teams', [TeamController::class, 'index']);
+
     Route::apiResource('projects', ProjectController::class);
+
+    Route::apiResource('projects.members', ProjectMemberController::class)
+        ->shallow()
+        ->except(['show']);
 
     Route::apiResource('projects.folders', FolderController::class)
         ->shallow();

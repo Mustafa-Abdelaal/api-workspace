@@ -20,7 +20,7 @@ class RequestDTOControllerTest extends TestCase
     public function test_show_returns_dto_for_owned_endpoint(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create([
             'endpoint_id' => $endpoint->id,
@@ -43,7 +43,7 @@ class RequestDTOControllerTest extends TestCase
     public function test_show_returns_null_when_no_dto_exists(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -79,7 +79,7 @@ class RequestDTOControllerTest extends TestCase
     public function test_store_creates_dto_and_returns_201(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
 
         $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/dto", [
@@ -101,7 +101,7 @@ class RequestDTOControllerTest extends TestCase
     public function test_store_creates_dto_without_description(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
 
         $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/dto", []);
@@ -113,7 +113,7 @@ class RequestDTOControllerTest extends TestCase
     public function test_store_rejects_duplicate_dto(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
 
@@ -149,7 +149,7 @@ class RequestDTOControllerTest extends TestCase
     public function test_update_modifies_dto_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create([
             'endpoint_id' => $endpoint->id,
@@ -172,7 +172,7 @@ class RequestDTOControllerTest extends TestCase
     public function test_update_can_null_out_description(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create([
             'endpoint_id' => $endpoint->id,
@@ -214,7 +214,7 @@ class RequestDTOControllerTest extends TestCase
     public function test_destroy_deletes_dto_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
 

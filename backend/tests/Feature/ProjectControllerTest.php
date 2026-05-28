@@ -20,8 +20,11 @@ class ProjectControllerTest extends TestCase
         $user = User::factory()->create();
         $other = User::factory()->create();
 
-        Project::factory()->count(2)->create(['created_by' => $user->id]);
-        Project::factory()->count(3)->create(['created_by' => $other->id]);
+        $this->createOwnedProject($user);
+        $this->createOwnedProject($user);
+        $this->createOwnedProject($other);
+        $this->createOwnedProject($other);
+        $this->createOwnedProject($other);
 
         $response = $this->actingAs($user)->getJson('/api/projects');
 
@@ -36,8 +39,8 @@ class ProjectControllerTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $older = Project::factory()->create(['created_by' => $user->id, 'created_at' => now()->subMinutes(5)]);
-        $newer = Project::factory()->create(['created_by' => $user->id, 'created_at' => now()]);
+        $older = $this->createOwnedProject($user, ['created_at' => now()->subMinutes(5)]);
+        $newer = $this->createOwnedProject($user, ['created_at' => now()]);
 
         $response = $this->actingAs($user)->getJson('/api/projects');
 
@@ -71,6 +74,7 @@ class ProjectControllerTest extends TestCase
 
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
         $this->assertDatabaseHas('projects', ['name' => 'Acme API', 'created_by' => $user->id]);
+        $this->assertDatabaseHas('project_members', ['user_id' => $user->id, 'role' => 'owner']);
     }
 
     public function test_store_creates_project_without_description(): void
@@ -127,11 +131,7 @@ class ProjectControllerTest extends TestCase
     public function test_show_returns_project_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create([
-            'created_by' => $user->id,
-            'name' => 'My Project',
-            'description' => null,
-        ]);
+        $project = $this->createOwnedProject($user, ['name' => 'My Project', 'description' => null]);
 
         $response = $this->actingAs($user)->getJson("/api/projects/{$project->id}");
 
@@ -149,7 +149,7 @@ class ProjectControllerTest extends TestCase
     {
         $user = User::factory()->create();
         $other = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $other->id]);
+        $project = $this->createOwnedProject($other);
 
         $this->actingAs($user)
             ->getJson("/api/projects/{$project->id}")
@@ -170,7 +170,7 @@ class ProjectControllerTest extends TestCase
     public function test_update_modifies_project_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id, 'name' => 'Old Name']);
+        $project = $this->createOwnedProject($user, ['name' => 'Old Name']);
 
         $response = $this->actingAs($user)->putJson("/api/projects/{$project->id}", [
             'name' => 'New Name',
@@ -186,7 +186,7 @@ class ProjectControllerTest extends TestCase
     {
         $user = User::factory()->create();
         $other = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $other->id]);
+        $project = $this->createOwnedProject($other);
 
         $this->actingAs($user)
             ->putJson("/api/projects/{$project->id}", ['name' => 'Hijack'])
@@ -203,7 +203,7 @@ class ProjectControllerTest extends TestCase
     public function test_update_rejects_empty_name(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
 
         $this->actingAs($user)
             ->putJson("/api/projects/{$project->id}", ['name' => ''])
@@ -214,10 +214,7 @@ class ProjectControllerTest extends TestCase
     public function test_update_can_null_out_description(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create([
-            'created_by' => $user->id,
-            'description' => 'Some existing description.',
-        ]);
+        $project = $this->createOwnedProject($user, ['description' => 'Some existing description.']);
 
         $response = $this->actingAs($user)->putJson("/api/projects/{$project->id}", [
             'description' => null,
@@ -236,7 +233,7 @@ class ProjectControllerTest extends TestCase
     public function test_destroy_deletes_project_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
 
         $this->actingAs($user)
             ->deleteJson("/api/projects/{$project->id}")
@@ -249,9 +246,26 @@ class ProjectControllerTest extends TestCase
     {
         $user = User::factory()->create();
         $other = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $other->id]);
+        $project = $this->createOwnedProject($other);
 
         $this->actingAs($user)
+            ->deleteJson("/api/projects/{$project->id}")
+            ->assertStatus(404);
+
+        $this->assertDatabaseHas('projects', ['id' => $project->id]);
+    }
+
+    public function test_destroy_returns_404_for_non_owner_member(): void
+    {
+        $owner = User::factory()->create();
+        $member = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        \App\Models\ProjectMember::factory()->backend()->create([
+            'project_id' => $project->id,
+            'user_id' => $member->id,
+        ]);
+
+        $this->actingAs($member)
             ->deleteJson("/api/projects/{$project->id}")
             ->assertStatus(404);
 

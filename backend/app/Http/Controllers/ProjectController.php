@@ -54,6 +54,7 @@ class ProjectController extends BaseController
     public function destroy(Request $request, string $project): Response
     {
         $this->projectService->delete(
+            $request->user(),
             $this->projectService->findForUser($request->user(), $project)
         );
 

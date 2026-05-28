@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Project extends BaseULIDModel
@@ -36,5 +37,16 @@ class Project extends BaseULIDModel
     public function folders(): HasMany
     {
         return $this->hasMany(Folder::class);
+    }
+
+    /** @return HasMany<ProjectMember, $this> */
+    public function members(): HasMany
+    {
+        return $this->hasMany(ProjectMember::class);
+    }
+
+    public function memberUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'project_members')->withPivot('role')->withTimestamps();
     }
 }

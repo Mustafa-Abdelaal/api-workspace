@@ -7,11 +7,15 @@ use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Validator;
 
 class ProjectService extends BaseService
 {
-    public function __construct(private readonly Project $project) {}
+    public function __construct(
+        private readonly Project $project,
+        private readonly ProjectMemberService $projectMemberService,
+    ) {}
 
     public function getModel(): Model
     {
@@ -20,21 +24,28 @@ class ProjectService extends BaseService
 
     public function list(User $user): Collection
     {
-        return $user->projects()->latest()->get();
+        return $this->getQuery()
+            ->whereHas('members', fn ($q) => $q->where('user_id', $user->id))
+            ->latest()
+            ->get();
     }
 
     public function create(User $user, ProjectDTO $dto): Project
     {
         $this->validateBeforeCreate($dto);
 
-        return $user->projects()->create($dto->toArray());
+        $project = $user->projects()->create($dto->toArray());
+
+        $this->projectMemberService->createOwner($project, $user);
+
+        return $project;
     }
 
     public function findForUser(User $user, string $id): Project
     {
         /** @var Project */
         return $this->getQuery()
-            ->where('created_by', $user->id)
+            ->whereHas('members', fn ($q) => $q->where('user_id', $user->id))
             ->findOrFail($id);
     }
 
@@ -46,8 +57,12 @@ class ProjectService extends BaseService
         return $project;
     }
 
-    public function delete(Project $project): void
+    public function delete(User $user, Project $project): void
     {
+        if ($project->created_by !== $user->id) {
+            throw new ModelNotFoundException;
+        }
+
         $project->delete();
     }
 

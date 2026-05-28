@@ -23,7 +23,7 @@ class FieldControllerTest extends TestCase
     public function test_index_for_dto_returns_fields_in_ascending_order(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
 
@@ -68,7 +68,7 @@ class FieldControllerTest extends TestCase
     public function test_index_for_dto_returns_empty_collection_when_no_fields(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
 
@@ -107,7 +107,7 @@ class FieldControllerTest extends TestCase
     public function test_index_for_resource_returns_fields_in_ascending_order(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
 
         $first = Field::factory()->create([
@@ -151,7 +151,7 @@ class FieldControllerTest extends TestCase
     public function test_index_for_resource_returns_empty_collection_when_no_fields(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -186,7 +186,7 @@ class FieldControllerTest extends TestCase
     public function test_store_for_dto_creates_field_and_returns_201(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
 
@@ -219,7 +219,7 @@ class FieldControllerTest extends TestCase
     public function test_store_for_dto_creates_enum_field_with_values(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
 
@@ -238,7 +238,7 @@ class FieldControllerTest extends TestCase
     public function test_store_for_dto_persists_default_value(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
 
@@ -281,7 +281,7 @@ class FieldControllerTest extends TestCase
     public function test_store_for_dto_rejects_missing_name(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
 
@@ -294,7 +294,7 @@ class FieldControllerTest extends TestCase
     public function test_store_for_dto_rejects_invalid_type(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
 
@@ -307,7 +307,7 @@ class FieldControllerTest extends TestCase
     public function test_store_for_dto_rejects_missing_type(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
 
@@ -324,7 +324,7 @@ class FieldControllerTest extends TestCase
     public function test_store_for_resource_creates_field_and_returns_201(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
 
         $response = $this->actingAs($user)->postJson("/api/resources/{$resource->id}/fields", [
@@ -377,7 +377,7 @@ class FieldControllerTest extends TestCase
     public function test_store_for_resource_rejects_invalid_type(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -389,7 +389,7 @@ class FieldControllerTest extends TestCase
     public function test_store_for_resource_rejects_missing_type(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -401,7 +401,7 @@ class FieldControllerTest extends TestCase
     public function test_store_for_resource_rejects_missing_name(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -417,7 +417,7 @@ class FieldControllerTest extends TestCase
     public function test_show_returns_dto_field_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
         $field = Field::factory()->create([
@@ -445,7 +445,7 @@ class FieldControllerTest extends TestCase
     public function test_show_returns_resource_field_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
         $field = Field::factory()->create([
             'fieldable_id' => $resource->id,
@@ -511,7 +511,7 @@ class FieldControllerTest extends TestCase
     public function test_update_modifies_field_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
         $field = Field::factory()->create([
             'fieldable_id' => $resource->id,
@@ -538,7 +538,7 @@ class FieldControllerTest extends TestCase
     public function test_update_modifies_dto_owned_field_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
         $field = Field::factory()->create([
@@ -564,7 +564,7 @@ class FieldControllerTest extends TestCase
     public function test_update_rejects_empty_name(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
         $field = Field::factory()->create([
             'fieldable_id' => $resource->id,
@@ -580,7 +580,7 @@ class FieldControllerTest extends TestCase
     public function test_update_rejects_invalid_type(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
         $field = Field::factory()->create([
             'fieldable_id' => $resource->id,
@@ -627,7 +627,7 @@ class FieldControllerTest extends TestCase
     public function test_destroy_deletes_field_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
         $field = Field::factory()->create([
             'fieldable_id' => $resource->id,
@@ -644,7 +644,7 @@ class FieldControllerTest extends TestCase
     public function test_destroy_deletes_dto_owned_field_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
         $field = Field::factory()->create([

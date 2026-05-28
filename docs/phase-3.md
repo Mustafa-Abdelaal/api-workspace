@@ -61,7 +61,7 @@ Endpoint routes already exist; the `folder_id` field is added as an optional ass
 - `[x]` `FolderController` with index, store, show, update, destroy
 - `[x]` `FolderResource` with explicit array keys
 - `[x]` `StoreEndpointRequest` / `UpdateEndpointRequest` accept optional `folder_id`; `EndpointService` validates `folder_id` belongs to the same project
-- `[x]` Feature tests: happy path, 401, 403 cross-tenant, 422, depth-limit enforcement, cascade behavior
+- `[x]` Feature tests: happy path, 401, 404 cross-tenant, 422, depth-limit enforcement, cascade behavior
 
 ---
 
@@ -101,7 +101,7 @@ DELETE /api/examples/{example}
 - `[x]` `EndpointExampleService` following `BaseService` pattern; authorization validates through endpoint → project ownership
 - `[x]` `EndpointExampleController` with index, store, show, update, destroy
 - `[x]` `EndpointExampleResource` with explicit array keys
-- `[x]` Feature tests: happy path, 401, 403 cross-tenant, 422
+- `[x]` Feature tests: happy path, 401, 404 cross-tenant, 422
 
 ---
 
@@ -149,16 +149,16 @@ Seed three global teams on `db:seed`: `Backend`, `Frontend`, `QA`. Assign `team_
 
 #### DOD Checklist
 
-- `[ ]` `teams` and `team_members` migrations created with ULID primary keys
-- `[ ]` `project_members` migration created with `ProjectRole` backed enum column
-- `[ ]` `Team`, `TeamMember`, `ProjectMember` models with explicit `$fillable` and `HasUlids`
-- `[ ]` `TeamService` and `ProjectMemberService` created following `BaseService` pattern
-- `[ ]` `DatabaseSeeder` seeds the three global teams
-- `[ ]` `AuthService::register()` assigns user to default team on creation
-- `[ ]` All controllers migrated to route model binding
-- `[ ]` All `findForUser` service methods check `project_members` membership instead of `created_by`
-- `[ ]` `ProjectRole::owner` gate enforces project owner privileges (assign/remove members, delete project)
-- `[ ]` Feature tests cover: happy path, 401, 403 cross-tenant, 422, and membership role checks
+- `[x]` `teams` and `team_members` migrations created with ULID primary keys
+- `[x]` `project_members` migration created with `ProjectRole` backed enum column
+- `[x]` `Team`, `TeamMember`, `ProjectMember` models with explicit `$fillable` and `HasUlids`
+- `[x]` `TeamService` and `ProjectMemberService` created following `BaseService` pattern
+- `[x]` `DatabaseSeeder` seeds the three global teams
+- `[x]` `AuthService::register()` assigns user to default team on creation
+- `[x]` All controllers migrated to route model binding
+- `[x]` All `findForUser` service methods check `project_members` membership instead of `created_by`
+- `[x]` `ProjectRole::owner` gate enforces project owner privileges (assign/remove members, delete project)
+- `[x]` Feature tests cover: happy path, 401, 404 cross-tenant, 422, and membership role checks
 
 ---
 

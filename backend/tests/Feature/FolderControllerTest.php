@@ -20,11 +20,11 @@ class FolderControllerTest extends TestCase
     public function test_index_returns_folders_for_owned_project(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         Folder::factory()->count(3)->create(['project_id' => $project->id]);
 
         $other = User::factory()->create();
-        $otherProject = Project::factory()->create(['created_by' => $other->id]);
+        $otherProject = $this->createOwnedProject($other);
         Folder::factory()->count(2)->create(['project_id' => $otherProject->id]);
 
         $response = $this->actingAs($user)->getJson("/api/projects/{$project->id}/folders");
@@ -40,7 +40,7 @@ class FolderControllerTest extends TestCase
     {
         $user = User::factory()->create();
         $other = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $other->id]);
+        $project = $this->createOwnedProject($other);
 
         $this->actingAs($user)
             ->getJson("/api/projects/{$project->id}/folders")
@@ -61,7 +61,7 @@ class FolderControllerTest extends TestCase
     public function test_store_creates_root_folder_and_returns_201(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
 
         $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/folders", [
             'name' => 'Authentication',
@@ -86,7 +86,7 @@ class FolderControllerTest extends TestCase
     public function test_store_creates_sub_folder_under_root_folder(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $parent = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
 
         $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/folders", [
@@ -108,7 +108,7 @@ class FolderControllerTest extends TestCase
     public function test_store_rejects_depth_exceeding_two_levels(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $root = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
         $sub = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => $root->id]);
 
@@ -124,8 +124,8 @@ class FolderControllerTest extends TestCase
     public function test_store_rejects_parent_from_different_project(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
-        $otherProject = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
+        $otherProject = $this->createOwnedProject($user);
         $otherFolder = Folder::factory()->create(['project_id' => $otherProject->id]);
 
         $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/folders", [
@@ -149,7 +149,7 @@ class FolderControllerTest extends TestCase
     {
         $user = User::factory()->create();
         $other = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $other->id]);
+        $project = $this->createOwnedProject($other);
 
         $this->actingAs($user)
             ->postJson("/api/projects/{$project->id}/folders", ['name' => 'Test'])
@@ -159,7 +159,7 @@ class FolderControllerTest extends TestCase
     public function test_store_requires_name(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
 
         $this->actingAs($user)
             ->postJson("/api/projects/{$project->id}/folders", [])
@@ -174,7 +174,7 @@ class FolderControllerTest extends TestCase
     public function test_show_returns_owned_folder(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $folder = Folder::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -188,7 +188,7 @@ class FolderControllerTest extends TestCase
     {
         $user = User::factory()->create();
         $other = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $other->id]);
+        $project = $this->createOwnedProject($other);
         $folder = Folder::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -210,7 +210,7 @@ class FolderControllerTest extends TestCase
     public function test_update_renames_folder(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $folder = Folder::factory()->create(['project_id' => $project->id, 'name' => 'Old Name']);
 
         $response = $this->actingAs($user)
@@ -225,7 +225,7 @@ class FolderControllerTest extends TestCase
     public function test_update_rejects_depth_exceeding_two_levels(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $root = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
         $sub = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => $root->id]);
         $target = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
@@ -240,7 +240,7 @@ class FolderControllerTest extends TestCase
     {
         $user = User::factory()->create();
         $other = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $other->id]);
+        $project = $this->createOwnedProject($other);
         $folder = Folder::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -262,7 +262,7 @@ class FolderControllerTest extends TestCase
     public function test_destroy_deletes_folder_and_returns_204(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $folder = Folder::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -275,7 +275,7 @@ class FolderControllerTest extends TestCase
     public function test_destroy_cascades_child_folders_but_preserves_endpoints(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $parent = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
         $child = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => $parent->id]);
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id, 'folder_id' => $parent->id]);
@@ -293,7 +293,7 @@ class FolderControllerTest extends TestCase
     {
         $user = User::factory()->create();
         $other = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $other->id]);
+        $project = $this->createOwnedProject($other);
         $folder = Folder::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)

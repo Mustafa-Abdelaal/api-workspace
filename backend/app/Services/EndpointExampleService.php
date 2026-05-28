@@ -34,7 +34,7 @@ class EndpointExampleService extends BaseService
     {
         /** @var EndpointExample */
         return $this->getQuery()
-            ->whereHas('endpoint.project', fn ($q) => $q->where('created_by', $user->id))
+            ->whereHas('endpoint.project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
             ->findOrFail($id);
     }
 

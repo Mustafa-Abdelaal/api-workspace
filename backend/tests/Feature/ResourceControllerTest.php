@@ -20,7 +20,7 @@ class ResourceControllerTest extends TestCase
     public function test_index_returns_resources_for_owned_project(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         Resource::factory()->count(3)->create(['project_id' => $project->id]);
 
         $other = User::factory()->create();
@@ -39,7 +39,7 @@ class ResourceControllerTest extends TestCase
     public function test_index_returns_resources_newest_first(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
 
         $older = Resource::factory()->create(['project_id' => $project->id, 'created_at' => now()->subMinutes(5)]);
         $newer = Resource::factory()->create(['project_id' => $project->id, 'created_at' => now()]);
@@ -75,7 +75,7 @@ class ResourceControllerTest extends TestCase
     public function test_store_creates_resource_and_returns_201(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
 
         $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/resources", [
             'name' => 'UserResource',
@@ -100,7 +100,7 @@ class ResourceControllerTest extends TestCase
     public function test_store_creates_child_resource_with_valid_parent(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $parent = Resource::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
 
         $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/resources", [
@@ -117,7 +117,7 @@ class ResourceControllerTest extends TestCase
     public function test_store_rejects_parent_that_is_itself_a_child(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $grandparent = Resource::factory()->create(['project_id' => $project->id]);
         $parent = Resource::factory()->create(['project_id' => $project->id, 'parent_id' => $grandparent->id]);
 
@@ -133,7 +133,7 @@ class ResourceControllerTest extends TestCase
     public function test_store_rejects_parent_from_different_project(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $otherProject = Project::factory()->create(['created_by' => $user->id]);
         $foreignParent = Resource::factory()->create(['project_id' => $otherProject->id]);
 
@@ -167,7 +167,7 @@ class ResourceControllerTest extends TestCase
     public function test_store_rejects_missing_name(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
 
         $this->actingAs($user)
             ->postJson("/api/projects/{$project->id}/resources", [])
@@ -178,7 +178,7 @@ class ResourceControllerTest extends TestCase
     public function test_store_rejects_name_exceeding_max_length(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
 
         $this->actingAs($user)
             ->postJson("/api/projects/{$project->id}/resources", ['name' => str_repeat('a', 256)])
@@ -193,7 +193,7 @@ class ResourceControllerTest extends TestCase
     public function test_show_returns_resource_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $parent = Resource::factory()->create(['project_id' => $project->id]);
         $resource = Resource::factory()->create([
             'project_id' => $project->id,
@@ -235,13 +235,13 @@ class ResourceControllerTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // PATCH /api/resources/{resource}  (frontend sends PATCH; PUT is also wired)
+    // PATCH /api/resources/{resource}
     // -------------------------------------------------------------------------
 
     public function test_update_modifies_resource_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id, 'name' => 'OldName', 'parent_id' => null]);
 
         $response = $this->actingAs($user)->patchJson("/api/resources/{$resource->id}", [
@@ -260,7 +260,7 @@ class ResourceControllerTest extends TestCase
     public function test_update_can_set_parent(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $parent = Resource::factory()->create(['project_id' => $project->id]);
         $child = Resource::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
 
@@ -280,7 +280,7 @@ class ResourceControllerTest extends TestCase
     public function test_update_rejects_self_as_parent(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -292,7 +292,7 @@ class ResourceControllerTest extends TestCase
     public function test_update_rejects_parent_assignment_when_resource_has_children(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $parent = Resource::factory()->create(['project_id' => $project->id]);
         $anotherParent = Resource::factory()->create(['project_id' => $project->id]);
         Resource::factory()->create(['project_id' => $project->id, 'parent_id' => $parent->id]);
@@ -329,7 +329,7 @@ class ResourceControllerTest extends TestCase
     public function test_destroy_deletes_resource_for_owner(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
@@ -342,7 +342,7 @@ class ResourceControllerTest extends TestCase
     public function test_destroy_blocked_when_resource_has_children(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $parent = Resource::factory()->create(['project_id' => $project->id]);
         Resource::factory()->create(['project_id' => $project->id, 'parent_id' => $parent->id]);
 
@@ -357,7 +357,7 @@ class ResourceControllerTest extends TestCase
     public function test_destroy_blocked_when_resource_referenced_by_endpoint(): void
     {
         $user = User::factory()->create();
-        $project = Project::factory()->create(['created_by' => $user->id]);
+        $project = $this->createOwnedProject($user);
         $resource = Resource::factory()->create(['project_id' => $project->id]);
         Endpoint::factory()->create(['project_id' => $project->id, 'resource_id' => $resource->id]);
 

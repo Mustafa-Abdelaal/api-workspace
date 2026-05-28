@@ -11,7 +11,10 @@ use Illuminate\Validation\ValidationException;
 
 class AuthService extends BaseService
 {
-    public function __construct(private readonly User $user) {}
+    public function __construct(
+        private readonly User $user,
+        private readonly TeamService $teamService,
+    ) {}
 
     public function getModel(): Model
     {
@@ -22,6 +25,12 @@ class AuthService extends BaseService
     {
         /** @var User $user */
         $user = $this->getQuery()->create($dto->toArray());
+
+        $defaultTeam = $this->teamService->getDefault();
+
+        if ($defaultTeam) {
+            $user->teams()->attach($defaultTeam->id);
+        }
 
         return [
             'user' => $user,

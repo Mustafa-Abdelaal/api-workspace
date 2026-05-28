@@ -1,0 +1,119 @@
+<?php
+
+namespace App\Services;
+
+use App\DataTransferObjects\ProjectMemberDTO;
+use App\Enums\ProjectRole;
+use App\Models\Project;
+use App\Models\ProjectMember;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class ProjectMemberService extends BaseService
+{
+    public function __construct(private readonly ProjectMember $projectMember) {}
+
+    public function getModel(): Model
+    {
+        return $this->projectMember;
+    }
+
+    public function list(Project $project): Collection
+    {
+        return $project->members()->with('user')->get();
+    }
+
+    public function createOwner(Project $project, User $user): ProjectMember
+    {
+        /** @var ProjectMember $member */
+        $member = $project->members()->create([
+            'user_id' => $user->id,
+            'role' => ProjectRole::Owner,
+        ]);
+
+        return $member;
+    }
+
+    public function create(Project $project, User $actor, ProjectMemberDTO $dto): ProjectMember
+    {
+        $this->enforceOwner($project, $actor);
+        $this->validateBeforeCreate($project, $dto);
+
+        /** @var ProjectMember $member */
+        $member = $project->members()->create([
+            'user_id' => $dto->userId,
+            'role' => $dto->role,
+        ]);
+
+        $member->load('user');
+
+        return $member;
+    }
+
+    public function findWithOwnerCheck(User $actor, string $id): ProjectMember
+    {
+        /** @var ProjectMember $member */
+        $member = $this->getQuery()->with(['user', 'project'])->findOrFail($id);
+
+        if ($member->project->created_by !== $actor->id) {
+            throw new ModelNotFoundException;
+        }
+
+        return $member;
+    }
+
+    public function update(ProjectMember $member, User $actor, ProjectMemberDTO $dto): ProjectMember
+    {
+        $this->enforceOwner($member->project, $actor);
+        $this->validateBeforeUpdate($member, $dto);
+
+        $member->update(['role' => $dto->role]);
+
+        return $member;
+    }
+
+    public function delete(ProjectMember $member, User $actor): void
+    {
+        $this->enforceOwner($member->project, $actor);
+
+        if ($member->role === ProjectRole::Owner) {
+            throw ValidationException::withMessages([
+                'member' => ['The project owner cannot be removed from the project.'],
+            ]);
+        }
+
+        $member->delete();
+    }
+
+    protected function validateBeforeCreate(Project $project, ProjectMemberDTO $dto): void
+    {
+        Validator::validate(['user_id' => $dto->userId], [
+            'user_id' => [
+                Rule::unique('project_members')->where('project_id', $project->id),
+            ],
+        ], [
+            'user_id.unique' => 'This user is already a member of the project.',
+        ]);
+    }
+
+    protected function validateBeforeUpdate(ProjectMember $member, ProjectMemberDTO $dto): void
+    {
+        if ($member->role === ProjectRole::Owner) {
+            throw ValidationException::withMessages([
+                'role' => ['The owner role cannot be changed.'],
+            ]);
+        }
+    }
+
+    private function enforceOwner(Project $project, User $actor): void
+    {
+        if ($project->created_by !== $actor->id) {
+            throw new ModelNotFoundException;
+        }
+    }
+}
