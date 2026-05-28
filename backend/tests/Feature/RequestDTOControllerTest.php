@@ -40,7 +40,7 @@ class RequestDTOControllerTest extends TestCase
         $this->assertNotNull($response->json('data.updated_at'));
     }
 
-    public function test_show_returns_404_when_no_dto_exists(): void
+    public function test_show_returns_null_when_no_dto_exists(): void
     {
         $user = User::factory()->create();
         $project = Project::factory()->create(['created_by' => $user->id]);
@@ -48,7 +48,8 @@ class RequestDTOControllerTest extends TestCase
 
         $this->actingAs($user)
             ->getJson("/api/endpoints/{$endpoint->id}/dto")
-            ->assertStatus(404);
+            ->assertOk()
+            ->assertJsonPath('data', null);
     }
 
     public function test_show_returns_404_for_another_users_endpoint(): void

@@ -37,7 +37,11 @@ function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       {endpoint ? (
         <>
           <MethodBadge method={endpoint.method} className="w-auto" />
-          <span className="font-mono max-w-32 truncate">{endpoint.path}</span>
+          {endpoint.name ? (
+            <span className="max-w-32 truncate">{endpoint.name}</span>
+          ) : (
+            <span className="font-mono max-w-32 truncate">{endpoint.path}</span>
+          )}
         </>
       ) : (
         <span className="text-muted-foreground/60 italic">Loading…</span>
@@ -53,7 +57,7 @@ function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
           e.stopPropagation()
           onClose(tab.id)
         }}
-        aria-label={`Close ${endpoint?.path ?? 'tab'}`}
+        aria-label={`Close ${endpoint?.name ?? endpoint?.path ?? 'tab'}`}
       >
         ×
       </button>

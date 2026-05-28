@@ -1,29 +1,30 @@
-import { useState, useCallback } from 'react'
+import { useCallback } from 'react'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
 
 /**
  * Fires a native browser `fetch()` using the current request draft for `tabId`.
- * The response is written back to `responseResults[tabId]` in the Zustand store
- * so it persists when the user switches to another tab and returns.
+ * Requests go directly from the browser to the target URL — never proxied through
+ * Laravel. Servers that don't send CORS headers will be blocked by the browser;
+ * the error is captured and surfaced in the response panel as status 0.
  *
- * The request is **never** proxied through Laravel — it goes directly to the URL
- * the developer has typed in the URL bar.
+ * `isLoading` is stored in Zustand (not local state) so the in-flight indicator
+ * survives tab switches — switching away from a loading tab and back shows the
+ * spinner correctly on return.
  */
 export function useRequestExecution(tabId: string) {
   const draft = useUIStore((s) => s.requestDrafts[tabId])
+  const isLoading = useUIStore((s) => s.requestLoading[tabId] ?? false)
   const setResponseResult = useUIStore((s) => s.setResponseResult)
-  const [isLoading, setIsLoading] = useState(false)
+  const setRequestLoading = useUIStore((s) => s.setRequestLoading)
 
   const execute = useCallback(async () => {
     if (!draft || isLoading) return
 
-    setIsLoading(true)
+    setRequestLoading(tabId, true)
     const start = performance.now()
 
     try {
-      // Build the outbound headers map.
-      // Content-Type is set first so a custom header can override it if needed.
       const headers: Record<string, string> = {}
 
       if (BODY_METHODS.has(draft.method) && draft.body.trim()) {
@@ -60,17 +61,22 @@ export function useRequestExecution(tabId: string) {
       })
     } catch (err) {
       const durationMs = Math.round(performance.now() - start)
+      const message = err instanceof Error ? err.message : 'Network Error'
+      const isCorsLikely = message === 'Failed to fetch' || message === 'Load failed'
+
       setResponseResult(tabId, {
         status: 0,
-        statusText: err instanceof Error ? err.message : 'Network Error',
+        statusText: isCorsLikely
+          ? 'Could not connect — the server may be unreachable or blocking cross-origin requests (CORS)'
+          : message,
         headers: {},
         body: '',
         durationMs,
       })
     } finally {
-      setIsLoading(false)
+      setRequestLoading(tabId, false)
     }
-  }, [draft, isLoading, tabId, setResponseResult])
+  }, [draft, isLoading, tabId, setResponseResult, setRequestLoading])
 
   return { execute, isLoading }
 }

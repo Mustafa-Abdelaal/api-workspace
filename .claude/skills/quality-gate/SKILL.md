@@ -1,87 +1,116 @@
 # Skill: quality-gate
 
 ## When to Use
-After implementation is complete. Before marking a DOD item done or merging.
-Replaces running test-audit and code-review as separate steps.
+Run after implementation and before marking a DOD item complete or merging.
 
 ## Load
-- `docs/rules/testing.md` — 4-tier backend coverage, 5-state frontend, cache reactivity
-- `docs/rules/backend.md` — pipeline rules to check against
-- `docs/rules/architecture.md` — contract stability rules
-- `docs/phase-2.md` — active DOD items
+* `docs/rules/testing.md`
+* `docs/rules/backend.md`
+* `docs/rules/architecture.md`
+* active phase doc (`docs/phase-*.md`)
 
-## Minimum Rules (fallback if files unavailable)
-- Tests must verify JSON structure, field types, and nullability — not status codes alone
-- No DB mocking; `RefreshDatabase` only; `assertDatabaseHas()` for all state writes
-- Every endpoint: 2xx, 401, 403 (cross-tenant), 422 coverage
-- Controllers must not contain DB access or business logic
-- No breaking changes to field names, types, nullability, or resource structure
+---
 
-## Pass 1: Test Quality
+## Pass 1 — Test Quality
 
-**Happy Path**
-- Full loop verified: Request → Response shape → DB state (`assertDatabaseHas()`)?
-- Contract fields asserted: names, types, nullability, enum serialization, nested resources?
+### Happy Path
 
-**Auth & Access**
-- `[ ]` 401: unauthenticated request rejected?
-- `[ ]` 403: cross-tenant access rejected (authenticated user cannot reach another user's data)?
-- `[ ]` 2xx: verified owner succeeds?
+* Request → response contract → DB persistence fully verified?
+* Assertions cover field names, types, nullability, enums, nested resources?
 
-**Validation Surface**
-- `[ ]` Missing required fields → 422?
-- `[ ]` Type violation (int where string expected) → 422?
-- `[ ]` Enum breach (unrecognized value) → 422?
+### Access Control
 
-**Regression Risk**
-- Untested `if/else`, switch, or null-coalescing branches?
-- Tests dependent on seed ordering (flaky CI risk)?
-- Hidden side effects (listeners, cross-model events)?
+* `[ ]` 401 unauthenticated
+* `[ ]` cross-tenant isolation
+* `[ ]` owner success path
 
-**Test Smells**
-- `[ ]` No DB mocking — `RefreshDatabase` confirmed?
-- `[ ]` Assertions check values, not just structural shape?
+### Validation
 
-## Pass 2: Architecture & Contract
+* `[ ]` required field → 422
+* `[ ]` invalid type → 422
+* `[ ]` invalid enum/state → 422
 
-**Correctness & Security**
-- All routes behind auth middleware?
-- `authorize()` checks ownership in Form Requests (no cross-user leakage)?
-- All user input validated? No unsafe raw queries?
+### Regression Risk
 
-**Contract Integrity**
-- Resources use explicit hardcoded array keys? No `$this->resource->toArray()`?
-- Response fields, types, and nullability match the documented contract?
-- No field renames, removals, or nullability changes on existing public endpoints?
+* Untested branches/null paths?
+* Flaky ordering assumptions?
+* Hidden listeners/events/side effects?
 
-**Architecture**
-- Controllers: Authorize → Validate → DTO → Service → Response only?
-- No premature abstractions, repositories, or speculative layers introduced?
+### Test Smells
+
+* `[ ]` `RefreshDatabase` used
+* `[ ]` no DB mocking
+* `[ ]` assertions verify values, not status/shape only
+
+---
+
+## Pass 2 — Architecture & Contracts
+
+### Security & Correctness
+
+* Auth middleware enforced?
+* Ownership checks enforced?
+* All input validated?
+
+### Contract Integrity
+
+* Explicit resource keys only
+* No undocumented field/type/nullability changes
+
+### Architecture
+
+* Controllers: authorize → validate → DTO → service → response only
+* No business logic in controllers
+* No speculative abstractions/repositories
+
+---
+
+## Pass 3 — Lint & Static Checks
+
+```bash
+# Backend
+docker compose exec app ./vendor/bin/pint --test
+
+# Frontend
+cd frontend && npm run lint
+```
+
+* ESLint/Pint errors = `[IMPORTANT]`
+* Warnings = `[SUGGESTION]` unless correctness-related
+
+---
 
 ## Severity
-- `[CRITICAL]` — Security, data leak, contract break, missing auth, missing 403. **Fix before continuing.**
-- `[IMPORTANT]` — Architecture violation, fat controller, shallow assertions, missing 422. **Fix before merge.**
-- `[SUGGESTION]` — Minor structure or style. Non-blocking.
 
-## Output Format
+* `[CRITICAL]` security issue, data leak, auth failure, contract break
+* `[IMPORTANT]` architecture violation, missing coverage, failing lint
+* `[SUGGESTION]` non-blocking structure/style improvement
 
-**Quality Gate: [Feature]**
+---
 
-**Test Coverage**
-| Check | Status |
-|:------|:-------|
-| 401 coverage | present / missing |
-| 403 cross-tenant | present / missing |
-| 422 validation | present / missing |
-| Contract fields asserted | yes / no |
-| DB persistence verified | yes / no |
+## Output
 
-**Findings**
-- Critical: [items or "None"]
-- Important: [items or "None"]
-- Suggestions: [items or omit]
+### Quality Gate: [Feature]
 
-**DOD Status:** Satisfies / Partially Satisfies / Fails — [reason]
-**Verdict:** APPROVED / CHANGES REQUESTED
+| Check                   | Status            |
+|-------------------------|-------------------|
+| Auth coverage           | present / missing |
+| Cross-tenant isolation  | present / missing |
+| Validation coverage     | present / missing |
+| Contract assertions     | yes / no          |
+| DB persistence verified | yes / no          |
+| Lint clean              | yes / no          |
 
-*If CHANGES REQUESTED: fix all CRITICAL and IMPORTANT items, then confirm inline or re-run.*
+### Findings
+
+* Critical:
+* Important:
+* Suggestions:
+
+### DOD Status
+
+Satisfies / Partial / Fails — reason
+
+### Verdict
+
+APPROVED / CHANGES REQUESTED

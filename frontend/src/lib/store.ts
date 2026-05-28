@@ -53,6 +53,13 @@ interface RequestState {
   /** Per-tab execution results, keyed by tabId. null = not yet executed. */
   responseResults: Record<string, ResponseResult | null>
 
+  /** Per-tab in-flight indicator, keyed by tabId. Stored in Zustand so the
+   *  loading state survives tab switches — the spinner stays visible when you
+   *  leave a tab mid-request and come back after it completes. */
+  requestLoading: Record<string, boolean>
+
+  setRequestLoading: (tabId: string, loading: boolean) => void
+
   /**
    * Initialise a draft for `tabId` using the endpoint's defaults.
    * Idempotent: if a draft already exists for this tab it is left untouched,
@@ -111,7 +118,7 @@ export const useUIStore = create<UIState & TabState & RequestState>((set, get) =
   },
 
   closeTab: (id) => {
-    const { openTabs, activeTabId, requestDrafts, responseResults } = get()
+    const { openTabs, activeTabId, requestDrafts, responseResults, requestLoading } = get()
     const idx = openTabs.findIndex((t) => t.id === id)
     if (idx === -1) return
 
@@ -129,12 +136,15 @@ export const useUIStore = create<UIState & TabState & RequestState>((set, get) =
     delete nextDrafts[id]
     const nextResults = { ...responseResults }
     delete nextResults[id]
+    const nextLoading = { ...requestLoading }
+    delete nextLoading[id]
 
     set({
       openTabs: next,
       activeTabId: nextActiveId,
       requestDrafts: nextDrafts,
       responseResults: nextResults,
+      requestLoading: nextLoading,
     })
   },
 
@@ -143,6 +153,11 @@ export const useUIStore = create<UIState & TabState & RequestState>((set, get) =
   // ── Request State ─────────────────────────────────────────────────────────────
   requestDrafts: {},
   responseResults: {},
+  requestLoading: {},
+
+  setRequestLoading: (tabId, loading) => {
+    set((s) => ({ requestLoading: { ...s.requestLoading, [tabId]: loading } }))
+  },
 
   initDraft: (tabId, defaults) => {
     const { requestDrafts } = get()
@@ -253,12 +268,14 @@ export const useUIStore = create<UIState & TabState & RequestState>((set, get) =
   },
 
   clearDraft: (tabId) => {
-    const { requestDrafts, responseResults } = get()
+    const { requestDrafts, responseResults, requestLoading } = get()
     const nextDrafts = { ...requestDrafts }
     delete nextDrafts[tabId]
     const nextResults = { ...responseResults }
     delete nextResults[tabId]
-    set({ requestDrafts: nextDrafts, responseResults: nextResults })
+    const nextLoading = { ...requestLoading }
+    delete nextLoading[tabId]
+    set({ requestDrafts: nextDrafts, responseResults: nextResults, requestLoading: nextLoading })
   },
 }))
 
@@ -267,4 +284,17 @@ export const useUIStore = create<UIState & TabState & RequestState>((set, get) =
 /** Returns the active WorkspaceTab, or null when no tab is active. */
 export function useActiveTab(): WorkspaceTab | null {
   return useUIStore((s) => s.openTabs.find((t) => t.id === s.activeTabId) ?? null)
+}
+
+// ── Test helpers ──────────────────────────────────────────────────────────────
+
+/** Reset all mutable per-session UI state. Call in beforeEach to prevent cross-test pollution. */
+export function resetUIStore() {
+  useUIStore.setState({
+    openTabs: [],
+    activeTabId: null,
+    requestDrafts: {},
+    responseResults: {},
+    requestLoading: {},
+  })
 }

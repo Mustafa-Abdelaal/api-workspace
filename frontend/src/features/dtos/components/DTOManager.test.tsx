@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -33,6 +33,19 @@ describe('DTOManager — no DTO (empty state)', () => {
       expect(screen.getByText(/no request schema defined/i)).toBeInTheDocument(),
     )
     expect(screen.getByRole('button', { name: /create schema/i })).toBeInTheDocument()
+  })
+
+  it('renders "No request schema defined" without logging any console errors', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} />)
+      await waitFor(() =>
+        expect(screen.getByText(/no request schema defined/i)).toBeInTheDocument(),
+      )
+      expect(errorSpy).not.toHaveBeenCalled()
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 
   it('clicking Create Schema fires POST and shows field editor', async () => {

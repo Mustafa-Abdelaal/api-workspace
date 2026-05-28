@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockUser, mockEndpoints, mockProjects } from '@/test/handlers'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { RequestPanel } from './RequestPanel'
@@ -34,7 +34,7 @@ async function waitForEndpointLoaded() {
 describe('RequestPanel', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    useUIStore.setState({ requestDrafts: {}, responseResults: {} })
+    resetUIStore()
     localStorage.setItem(
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
@@ -269,11 +269,12 @@ describe('RequestPanel', () => {
 
   // ── Store cleanup on tab close ────────────────────────────────────────────
 
-  it('removes the draft from the store when the tab is closed', async () => {
+  it('removes the draft, response result, and loading state from the store when the tab is closed', async () => {
     // Add the tab to openTabs — closeTab returns early when the id is not in the list
     useUIStore.setState({
       openTabs: [tab(ep1)],
       activeTabId: ep1.id,
+      requestLoading: { [ep1.id]: true }, // simulate an in-flight request
     })
 
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
@@ -287,6 +288,7 @@ describe('RequestPanel', () => {
 
     expect(useUIStore.getState().requestDrafts[ep1.id]).toBeUndefined()
     expect(useUIStore.getState().responseResults[ep1.id]).toBeUndefined()
+    expect(useUIStore.getState().requestLoading[ep1.id]).toBeUndefined()
   })
 
   // ── Response section ───────────────────────────────────────────────────────

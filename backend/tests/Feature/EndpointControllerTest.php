@@ -33,7 +33,7 @@ class EndpointControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonCount(3, 'data')
             ->assertJsonStructure([
-                'data' => [['id', 'project_id', 'resource_id', 'method', 'path', 'description', 'auth_required', 'created_at', 'updated_at']],
+                'data' => [['id', 'project_id', 'resource_id', 'method', 'path', 'name', 'description', 'auth_required', 'created_at', 'updated_at']],
             ]);
     }
 
@@ -90,9 +90,10 @@ class EndpointControllerTest extends TestCase
             ->assertJsonPath('data.resource_id', null)
             ->assertJsonPath('data.method', 'POST')
             ->assertJsonPath('data.path', '/api/users')
+            ->assertJsonPath('data.name', null)
             ->assertJsonPath('data.description', 'Create a new user.')
             ->assertJsonPath('data.auth_required', true)
-            ->assertJsonStructure(['data' => ['id', 'project_id', 'resource_id', 'method', 'path', 'description', 'auth_required', 'created_at', 'updated_at']]);
+            ->assertJsonStructure(['data' => ['id', 'project_id', 'resource_id', 'method', 'path', 'name', 'description', 'auth_required', 'created_at', 'updated_at']]);
 
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
         $this->assertDatabaseHas('endpoints', [
@@ -101,6 +102,24 @@ class EndpointControllerTest extends TestCase
             'path' => '/api/users',
             'auth_required' => true,
         ]);
+    }
+
+    public function test_store_persists_name_field(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/users',
+            'name' => 'List Users',
+            'auth_required' => false,
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.name', 'List Users');
+
+        $this->assertDatabaseHas('endpoints', ['path' => '/api/users', 'name' => 'List Users']);
     }
 
     public function test_store_creates_endpoint_without_description(): void
@@ -263,6 +282,27 @@ class EndpointControllerTest extends TestCase
             'path' => '/api/items/{id}',
             'auth_required' => true,
         ]);
+    }
+
+    public function test_update_sets_and_clears_name(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id, 'name' => null]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['name' => 'Get Item'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.name', 'Get Item');
+
+        $this->assertDatabaseHas('endpoints', ['id' => $endpoint->id, 'name' => 'Get Item']);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['name' => null])
+            ->assertStatus(200)
+            ->assertJsonPath('data.name', null);
+
+        $this->assertDatabaseHas('endpoints', ['id' => $endpoint->id, 'name' => null]);
     }
 
     public function test_update_can_null_out_description(): void

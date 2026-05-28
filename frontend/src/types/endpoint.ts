@@ -6,6 +6,7 @@ export interface Endpoint {
   resource_id: string | null
   method: HttpMethod
   path: string
+  name: string | null
   description: string | null
   auth_required: boolean
   created_at: string
@@ -15,6 +16,7 @@ export interface Endpoint {
 export interface CreateEndpointPayload {
   method: HttpMethod
   path: string
+  name?: string | null
   description?: string | null
   auth_required?: boolean
   resource_id?: string | null
@@ -23,6 +25,7 @@ export interface CreateEndpointPayload {
 export interface UpdateEndpointPayload {
   method?: HttpMethod
   path?: string
+  name?: string | null
   description?: string | null
   auth_required?: boolean
   resource_id?: string | null

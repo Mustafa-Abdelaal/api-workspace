@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { EndpointFormModal } from './EndpointFormModal'
 import type { WorkspaceTab } from '@/lib/store'
 
 interface EndpointDetailViewProps {
@@ -10,6 +12,7 @@ interface EndpointDetailViewProps {
 export function EndpointDetailView({ tab }: EndpointDetailViewProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
+  const [isEditOpen, setIsEditOpen] = useState(false)
 
   if (!endpoint) {
     return (
@@ -21,15 +24,30 @@ export function EndpointDetailView({ tab }: EndpointDetailViewProps) {
 
   return (
     <div className="flex flex-col gap-4 p-4">
-      {/* Path + method */}
-      <div className="flex items-center gap-3">
-        <MethodBadge method={endpoint.method} className="text-sm w-16" />
-        <span className="font-mono text-sm text-foreground">{endpoint.path}</span>
-        {endpoint.auth_required && (
-          <span className="text-xs text-yellow-400 font-mono border border-yellow-400/30 rounded px-1.5 py-0.5">
-            auth
-          </span>
-        )}
+      {/* Name + edit */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-col gap-1 min-w-0">
+          {endpoint.name && (
+            <span className="text-sm font-medium text-foreground truncate">{endpoint.name}</span>
+          )}
+          <div className="flex items-center gap-2">
+            <MethodBadge method={endpoint.method} className="text-sm w-16" />
+            <span className="font-mono text-sm text-foreground">{endpoint.path}</span>
+            {endpoint.auth_required && (
+              <span className="text-xs text-yellow-400 font-mono border border-yellow-400/30 rounded px-1.5 py-0.5">
+                auth
+              </span>
+            )}
+          </div>
+        </div>
+        <button
+          className="shrink-0 h-7 px-2 text-xs text-muted-foreground hover:text-foreground border border-border rounded hover:border-muted-foreground transition-colors"
+          onClick={() => setIsEditOpen(true)}
+          aria-label="Edit endpoint"
+          title="Edit endpoint"
+        >
+          Edit
+        </button>
       </div>
 
       {/* Description */}
@@ -60,6 +78,14 @@ export function EndpointDetailView({ tab }: EndpointDetailViewProps) {
           </span>
         </div>
       </div>
+
+      <EndpointFormModal
+        projectId={tab.projectId}
+        endpoint={endpoint}
+        open={isEditOpen}
+        onOpenChange={setIsEditOpen}
+        onSaved={() => setIsEditOpen(false)}
+      />
     </div>
   )
 }

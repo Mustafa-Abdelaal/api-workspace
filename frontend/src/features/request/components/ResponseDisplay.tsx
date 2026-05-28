@@ -1,5 +1,9 @@
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { JsonTreeNode } from './JsonTreeNode'
+
+type ViewMode = 'raw' | 'pretty'
 
 interface ResponseDisplayProps {
   tabId: string
@@ -13,8 +17,17 @@ function statusColorClass(status: number): string {
   return 'text-red-400'
 }
 
+function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(body) }
+  } catch {
+    return { ok: false }
+  }
+}
+
 export function ResponseDisplay({ tabId }: ResponseDisplayProps) {
   const result = useUIStore((s) => s.responseResults[tabId] ?? null)
+  const [mode, setMode] = useState<ViewMode>('raw')
 
   if (!result) {
     return (
@@ -23,6 +36,8 @@ export function ResponseDisplay({ tabId }: ResponseDisplayProps) {
       </div>
     )
   }
+
+  const parsed = mode === 'pretty' ? parseJSON(result.body) : null
 
   return (
     <div className="flex flex-col gap-2 p-2">
@@ -39,10 +54,50 @@ export function ResponseDisplay({ tabId }: ResponseDisplayProps) {
         </span>
       </div>
 
+      {/* Mode toggle strip */}
+      <div
+        className="flex items-stretch h-8 border-b border-border gap-0"
+        role="tablist"
+        aria-label="Response view mode"
+      >
+        {(['raw', 'pretty'] as ViewMode[]).map((m) => (
+          <button
+            key={m}
+            role="tab"
+            aria-selected={mode === m}
+            onClick={() => setMode(m)}
+            className={cn(
+              'px-3 text-xs font-medium border-b-2 capitalize transition-colors',
+              mode === m
+                ? 'border-foreground text-foreground'
+                : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {m}
+          </button>
+        ))}
+      </div>
+
       {/* Body */}
-      <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto max-h-72 whitespace-pre-wrap break-all">
-        {result.body || '(empty response)'}
-      </pre>
+      {mode === 'raw' || !result.body ? (
+        <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto max-h-72 whitespace-pre-wrap break-all">
+          {result.body || '(empty response)'}
+        </pre>
+      ) : parsed && parsed.ok ? (
+        <div
+          className="bg-muted/30 rounded p-2 overflow-auto max-h-72"
+          aria-label="Response tree"
+        >
+          <JsonTreeNode value={parsed.value} />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-yellow-400">Could not parse response as JSON</span>
+          <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto max-h-72 whitespace-pre-wrap break-all">
+            {result.body}
+          </pre>
+        </div>
+      )}
     </div>
   )
 }

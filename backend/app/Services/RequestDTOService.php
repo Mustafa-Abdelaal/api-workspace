@@ -7,7 +7,6 @@ use App\Models\Endpoint;
 use App\Models\RequestDTO;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\ValidationException;
 
 class RequestDTOService extends BaseService
@@ -22,11 +21,11 @@ class RequestDTOService extends BaseService
         return $this->requestDTO;
     }
 
-    public function findForEndpoint(User $user, string $endpointId): RequestDTO
+    public function findForEndpoint(User $user, string $endpointId): ?RequestDTO
     {
         $endpoint = $this->endpointService->findForUser($user, $endpointId);
 
-        return $endpoint->requestDTO ?? throw new ModelNotFoundException;
+        return $endpoint->requestDTO;
     }
 
     public function create(User $user, string $endpointId, EndpointSchemaDTO $dto): RequestDTO

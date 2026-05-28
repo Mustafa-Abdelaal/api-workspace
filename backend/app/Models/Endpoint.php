@@ -18,6 +18,7 @@ class Endpoint extends BaseULIDModel
         'resource_id',
         'method',
         'path',
+        'name',
         'description',
         'auth_required',
     ];

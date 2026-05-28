@@ -49,15 +49,20 @@ export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: E
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpen(endpoint)}
     >
       <MethodBadge method={endpoint.method} />
-      <span className="flex-1 truncate font-mono text-xs">{endpoint.path}</span>
-      <span className="shrink-0 hidden group-hover:flex gap-1">
+      {endpoint.name ? (
+        <span className="flex-1 truncate text-xs">{endpoint.name}</span>
+      ) : (
+        <span className="flex-1 truncate font-mono text-xs text-muted-foreground">{endpoint.path}</span>
+      )}
+      <span className="shrink-0 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
         <button
           className="text-muted-foreground hover:text-foreground text-xs px-1"
           onClick={(e) => {
             e.stopPropagation()
             onEdit(endpoint)
           }}
-          aria-label={`Edit ${endpoint.path}`}
+          aria-label={`Edit ${endpoint.name ?? endpoint.path}`}
+          title="Edit"
         >
           ✎
         </button>
@@ -67,7 +72,8 @@ export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: E
             e.stopPropagation()
             setIsPendingDelete(true)
           }}
-          aria-label={`Delete ${endpoint.path}`}
+          aria-label={`Delete ${endpoint.name ?? endpoint.path}`}
+          title="Delete"
         >
           ✕
         </button>

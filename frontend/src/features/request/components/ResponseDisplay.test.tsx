@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { ResponseDisplay } from './ResponseDisplay'
 import type { ResponseResult } from '@/types/request'
 
@@ -17,7 +18,7 @@ function renderDisplay() {
 
 describe('ResponseDisplay', () => {
   beforeEach(() => {
-    useUIStore.setState({ requestDrafts: {}, responseResults: {} })
+    resetUIStore()
   })
 
   // ── Idle / no result ───────────────────────────────────────────────────────
@@ -134,5 +135,99 @@ describe('ResponseDisplay', () => {
       expect(screen.getByLabelText('Response status')).toHaveTextContent('201 Created'),
     )
     expect(screen.queryByText('Send a request to see the response.')).not.toBeInTheDocument()
+  })
+})
+
+// ── Dual-mode viewer ───────────────────────────────────────────────────────────
+
+describe('ResponseDisplay — dual-mode viewer', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('defaults to Raw mode and shows the body in a pre block', () => {
+    seedResult({ status: 200, statusText: 'OK', headers: {}, body: '{"ok":true}', durationMs: 10 })
+    renderDisplay()
+    expect(screen.getByRole('tab', { name: 'raw' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'pretty' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByText('{"ok":true}')).toBeInTheDocument()
+  })
+
+  it('switches to Pretty mode and renders the JSON tree', async () => {
+    const user = userEvent.setup()
+    seedResult({ status: 200, statusText: 'OK', headers: {}, body: '{"name":"Alice","age":30}', durationMs: 12 })
+    renderDisplay()
+
+    await user.click(screen.getByRole('tab', { name: 'pretty' }))
+
+    expect(screen.getByRole('tab', { name: 'pretty' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText('Response tree')).toBeInTheDocument()
+    expect(screen.getByText('"Alice"')).toBeInTheDocument()
+    expect(screen.getByText('30')).toBeInTheDocument()
+  })
+
+  it('switches back from Pretty to Raw mode', async () => {
+    const user = userEvent.setup()
+    seedResult({ status: 200, statusText: 'OK', headers: {}, body: '{"x":1}', durationMs: 5 })
+    renderDisplay()
+
+    await user.click(screen.getByRole('tab', { name: 'pretty' }))
+    expect(screen.getByLabelText('Response tree')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'raw' }))
+    expect(screen.queryByLabelText('Response tree')).not.toBeInTheDocument()
+    expect(screen.getByText('{"x":1}')).toBeInTheDocument()
+  })
+
+  it('shows parse-error label and raw block in Pretty mode for non-JSON body', async () => {
+    const user = userEvent.setup()
+    seedResult({ status: 200, statusText: 'OK', headers: {}, body: 'not valid json', durationMs: 8 })
+    renderDisplay()
+
+    await user.click(screen.getByRole('tab', { name: 'pretty' }))
+
+    expect(screen.getByText('Could not parse response as JSON')).toBeInTheDocument()
+    expect(screen.getByText('not valid json')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Response tree')).not.toBeInTheDocument()
+  })
+
+  it('shows "(empty response)" in Pretty mode when body is empty', async () => {
+    const user = userEvent.setup()
+    seedResult({ status: 204, statusText: 'No Content', headers: {}, body: '', durationMs: 6 })
+    renderDisplay()
+
+    await user.click(screen.getByRole('tab', { name: 'pretty' }))
+
+    expect(screen.getByText('(empty response)')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Response tree')).not.toBeInTheDocument()
+  })
+
+  it('expands and collapses a nested object node in the tree', async () => {
+    const user = userEvent.setup()
+    seedResult({
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      body: '{"user":{"id":1,"name":"Bob"}}',
+      durationMs: 15,
+    })
+    renderDisplay()
+
+    await user.click(screen.getByRole('tab', { name: 'pretty' }))
+
+    // The nested "user" object starts expanded (depth 1 < 2)
+    expect(screen.getByText('"Bob"')).toBeInTheDocument()
+
+    // Collapse the "user" subtree — find the collapse button for the nested node
+    const collapseButtons = screen.getAllByRole('button', { name: 'Collapse' })
+    // The second collapse button is the "user" object node (first is the root)
+    await user.click(collapseButtons[1])
+
+    expect(screen.queryByText('"Bob"')).not.toBeInTheDocument()
+    expect(screen.getByText('{2 keys}')).toBeInTheDocument()
+
+    // Expand again
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+    expect(screen.getByText('"Bob"')).toBeInTheDocument()
   })
 })

@@ -10,6 +10,7 @@ class EndpointDTO extends BaseDTO
     public function __construct(
         public readonly ?string $method = null,
         public readonly ?string $path = null,
+        public readonly ?string $name = null,
         public readonly ?string $description = null,
         public readonly ?bool $authRequired = null,
         public readonly ?string $resourceId = null,
@@ -21,6 +22,7 @@ class EndpointDTO extends BaseDTO
         return new self(
             method: $data['method'] ?? null,
             path: $data['path'] ?? null,
+            name: $data['name'] ?? null,
             description: $data['description'] ?? null,
             authRequired: $data['auth_required'] ?? null,
             resourceId: $data['resource_id'] ?? null,
@@ -33,6 +35,7 @@ class EndpointDTO extends BaseDTO
         return array_intersect_key([
             'method' => $this->method,
             'path' => $this->path,
+            'name' => $this->name,
             'description' => $this->description,
             'auth_required' => $this->authRequired,
             'resource_id' => $this->resourceId,

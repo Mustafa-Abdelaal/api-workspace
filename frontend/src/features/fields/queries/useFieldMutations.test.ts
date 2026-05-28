@@ -10,7 +10,7 @@ import {
   useUpdateField,
   useDeleteField,
 } from './useFieldMutations'
-import { fieldListForDTOQueryKey, fieldListForResourceQueryKey } from './useFieldList'
+import { fieldListForDTOQueryKey } from './useFieldList'
 
 function makeWrapper() {
   const queryClient = new QueryClient({

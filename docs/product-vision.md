@@ -25,12 +25,12 @@ These four pillars drive every implementation decision:
 
 **Interface:** Postman-like execution workspace, not static Swagger UI. IDE-style layout: workspace tabs, dense sidebars, schema/code panels. Developer-centric, low friction, optimized for Laravel/React engineers.
 
-| Role | Key Need |
-|:-----|:---------|
-| **Backend Developer** | Define a contract once; eliminate repetitive verbal API explanations |
-| **Frontend Developer** | Inspect contracts, understand field shapes, run live tests |
-| **Mobile Developer** | Predictable type-safe structures and transparent nested object trees |
-| **QA Engineer** | Trigger requests, validate against schema definitions, run concurrency scenarios |
+| Role                   | Key Need                                                                         |
+|:-----------------------|:---------------------------------------------------------------------------------|
+| **Backend Developer**  | Define a contract once; eliminate repetitive verbal API explanations             |
+| **Frontend Developer** | Inspect contracts, understand field shapes, run live tests                       |
+| **Mobile Developer**   | Predictable type-safe structures and transparent nested object trees             |
+| **QA Engineer**        | Trigger requests, validate against schema definitions, run concurrency scenarios |
 
 ---
 
@@ -71,11 +71,11 @@ Do **NOT** install packages or write code paths preparing for:
 
 ## Foundation Technology Stack
 
-| Layer | Technologies |
-|:------|:-------------|
-| **Backend** | Laravel 12 · Thin controllers · Service/Action separation · MySQL |
-| **Identifiers** | ULIDs exclusively — all PKs and FKs. No UUIDs, no auto-increments. |
-| **Frontend** | React 18 · TypeScript · Vite · Tailwind CSS · shadcn/ui · Zustand · TanStack Query |
-| **Desktop** | Electron wrapping the React SPA (deferred to a later phase) |
+| Layer           | Technologies                                                                       |
+|:----------------|:-----------------------------------------------------------------------------------|
+| **Backend**     | Laravel 12 · Thin controllers · Service/Action separation · MySQL                  |
+| **Identifiers** | ULIDs exclusively — all PKs and FKs. No UUIDs, no auto-increments.                 |
+| **Frontend**    | React 18 · TypeScript · Vite · Tailwind CSS · shadcn/ui · Zustand · TanStack Query |
+| **Desktop**     | Electron wrapping the React SPA (deferred to a later phase)                        |
 
 **Runtime Rule:** API requests execute directly from the client browser or desktop socket layer. They are never proxied through the Laravel backend. Laravel is strictly a schema storage and persistence layer.

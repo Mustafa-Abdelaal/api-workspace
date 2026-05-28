@@ -15,11 +15,13 @@ class RequestDTOController extends BaseController
 {
     public function __construct(private readonly RequestDTOService $requestDTOService) {}
 
-    public function show(Request $request, string $endpoint): RequestDTOResource
+    public function show(Request $request, string $endpoint): JsonResponse
     {
-        return new RequestDTOResource(
-            $this->requestDTOService->findForEndpoint($request->user(), $endpoint)
-        );
+        $dto = $this->requestDTOService->findForEndpoint($request->user(), $endpoint);
+
+        return $dto
+            ? (new RequestDTOResource($dto))->response()
+            : response()->json(['data' => null]);
     }
 
     public function store(StoreRequestDTORequest $request, string $endpoint): JsonResponse

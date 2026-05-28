@@ -37,17 +37,17 @@ Tests must verify beyond HTTP status codes:
 
 ### Scaffold Plan: [Domain]
 
-| Layer | File | Notes |
-|:------|:-----|:------|
-| Migration | `database/migrations/...` | ULID PK + FKs, no destructive drops |
-| Model | `app/Models/[Name].php` | Extends BaseULIDModel, HasUlids, explicit $fillable |
-| DTO | `app/DTOs/[Name]DTO.php` | fromArray / toArray / validate |
-| Requests | `app/Http/Requests/Store[Name]Request.php` | Ownership in authorize() |
-| Resource | `app/Http/Resources/[Name]Resource.php` | Explicit array keys only |
-| Service | `app/Services/[Name]Service.php` | All DB access here |
-| Controller | `app/Http/Controllers/[Name]Controller.php` | Authorize → Validate → DTO → Service → Response |
-| Routes | `routes/api.php` | Sanctum middleware group |
-| Tests | `tests/Feature/[Name]ControllerTest.php` | 4-tier: 2xx, 401, 403, 422 |
+| Layer      | File                                        | Notes                                               |
+|:-----------|:--------------------------------------------|:----------------------------------------------------|
+| Migration  | `database/migrations/...`                   | ULID PK + FKs, no destructive drops                 |
+| Model      | `app/Models/[Name].php`                     | Extends BaseULIDModel, HasUlids, explicit $fillable |
+| DTO        | `app/DTOs/[Name]DTO.php`                    | fromArray / toArray / validate                      |
+| Requests   | `app/Http/Requests/Store[Name]Request.php`  | Ownership in authorize()                            |
+| Resource   | `app/Http/Resources/[Name]Resource.php`     | Explicit array keys only                            |
+| Service    | `app/Services/[Name]Service.php`            | All DB access here                                  |
+| Controller | `app/Http/Controllers/[Name]Controller.php` | Authorize → Validate → DTO → Service → Response     |
+| Routes     | `routes/api.php`                            | Sanctum middleware group                            |
+| Tests      | `tests/Feature/[Name]ControllerTest.php`    | 4-tier: 2xx, 401, 403, 422                          |
 
 **Deferred:** [Phase 3+ items intentionally excluded]
 

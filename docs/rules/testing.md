@@ -6,7 +6,8 @@
 * *Collapses:* Backend prefers Feature tests against a real database using `RefreshDatabase`. No service mocking.
 
 
-* **The 4-Fold Response Mandate:** Every API endpoint must explicitly verify four fundamental outcomes: Happy Path ($2xx$), Unauthorized ($401$), Forbidden ($403$), and Validation Failure ($422$).
+* **The 4-Fold Response Mandate:** Every API endpoint must explicitly verify four fundamental outcomes: Happy Path ($2xx$), Unauthorized ($401$), Cross-Tenant Isolation ($404$), and Validation Failure ($422$).
+* *Cross-Tenant returns 404, not 403.* The architecture uses a hide-existence pattern: `findForUser → whereHas(project.created_by) → findOrFail`. An authenticated user who requests a resource they do not own gets a 404 (as if the resource doesn't exist), not a 403 (which would confirm existence). Tests must assert `assertStatus(404)` for cross-tenant cases, never `assertStatus(403)`.
 * **Strict Component Isolation:** Every logical component must have an adjacent, dedicated `.test.tsx` file—no exceptions.
 
 ---

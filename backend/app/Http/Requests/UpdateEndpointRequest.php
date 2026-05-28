@@ -18,6 +18,7 @@ class UpdateEndpointRequest extends FormRequest
         return [
             'method' => ['sometimes', 'required', 'string', Rule::enum(HttpMethod::class)],
             'path' => ['sometimes', 'required', 'string', 'max:2048'],
+            'name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'auth_required' => ['sometimes', 'required', 'boolean'],
             'resource_id' => ['sometimes', 'nullable', 'string'],

@@ -15,6 +15,7 @@ class EndpointResource extends JsonResource
             'resource_id' => $this->resource_id,
             'method' => $this->method->value,
             'path' => $this->path,
+            'name' => $this->name,
             'description' => $this->description,
             'auth_required' => $this->auth_required,
             'created_at' => $this->created_at,

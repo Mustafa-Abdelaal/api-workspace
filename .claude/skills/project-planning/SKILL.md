@@ -48,16 +48,16 @@ Alternative: [smallest valid in-scope slice, or "none at this time"]
 **DOD Items Advanced:** [which items this satisfies]
 **Deferred:** [items intentionally excluded + reason]
 
-| Step | Layer | File | Summary |
-|:-----|:------|:-----|:--------|
-| 1 | Migration | `database/migrations/...` | [tables/keys] |
-| 2 | Enums | `app/Enums/...` | [list or "none"] |
-| 3 | Models | `app/Models/...` | [traits, casts, relations] |
-| 4 | Requests | `app/Http/Requests/...` | [ownership checks] |
-| 5 | Resources | `app/Http/Resources/...` | [contract mapping] |
-| 6 | Controllers | `app/Http/Controllers/...` | [orchestration] |
-| 7 | Routes | `routes/api.php` | [endpoints] |
-| 8 | Tests | `tests/Feature/...` | [2xx, 401, 403, 422] |
-| 9 | Docs | [phase file] | [DOD item + ADR if needed] |
+| Step | Layer       | File                       | Summary                    |
+|:-----|:------------|:---------------------------|:---------------------------|
+| 1    | Migration   | `database/migrations/...`  | [tables/keys]              |
+| 2    | Enums       | `app/Enums/...`            | [list or "none"]           |
+| 3    | Models      | `app/Models/...`           | [traits, casts, relations] |
+| 4    | Requests    | `app/Http/Requests/...`    | [ownership checks]         |
+| 5    | Resources   | `app/Http/Resources/...`   | [contract mapping]         |
+| 6    | Controllers | `app/Http/Controllers/...` | [orchestration]            |
+| 7    | Routes      | `routes/api.php`           | [endpoints]                |
+| 8    | Tests       | `tests/Feature/...`        | [2xx, 401, 403, 422]       |
+| 9    | Docs        | [phase file]               | [DOD item + ADR if needed] |
 
 *Reply "Approved" or with modifications to begin.*

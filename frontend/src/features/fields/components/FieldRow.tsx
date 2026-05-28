@@ -65,7 +65,7 @@ export function FieldRow({ field, onUpdate, onDelete, isPending }: FieldRowProps
         </span>
         {field.default_value && (
           <span className="font-mono text-muted-foreground text-[10px] truncate max-w-24">
-            ={field.default_value}
+            {field.default_value}
           </span>
         )}
         <span className="flex-1" />

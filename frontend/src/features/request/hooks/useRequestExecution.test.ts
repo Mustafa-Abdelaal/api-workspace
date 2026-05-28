@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { useRequestExecution } from './useRequestExecution'
 
 const TAB_ID = 'tab-exec-test'
@@ -24,7 +24,7 @@ function seedDraft(overrides: Partial<{ method: string; url: string; body: strin
 
 describe('useRequestExecution', () => {
   beforeEach(() => {
-    useUIStore.setState({ requestDrafts: {}, responseResults: {} })
+    resetUIStore()
   })
 
   // ── Initial state ──────────────────────────────────────────────────────────

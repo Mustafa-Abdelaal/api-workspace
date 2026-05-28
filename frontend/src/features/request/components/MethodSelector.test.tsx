@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { MethodSelector } from './MethodSelector'
 
 const TAB_ID = 'method-selector-test-tab'
@@ -21,7 +21,7 @@ function seedDraft(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET') 
 
 describe('MethodSelector', () => {
   beforeEach(() => {
-    useUIStore.setState({ requestDrafts: {}, responseResults: {} })
+    resetUIStore()
   })
 
   // ── Display ────────────────────────────────────────────────────────────────

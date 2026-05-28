@@ -6,6 +6,19 @@
                 "artisan",
                 "boost:mcp"
             ]
+        },
+        "playwright": {
+            "command": "npx",
+            "args": [
+                "-y",
+                "@playwright/mcp@0.0.75",
+                "--browser",
+                "chromium",
+                "--executable-path",
+                "/home/mustafa/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome",
+                "--headless",
+                "--no-sandbox"
+            ]
         }
     }
 }

@@ -1,0 +1,9 @@
+# Playwright MCP runtime artifacts
+.playwright-mcp/
+
+# Node modules (root-level)
+node_modules/
+
+# Environment files
+.env
+.env.local

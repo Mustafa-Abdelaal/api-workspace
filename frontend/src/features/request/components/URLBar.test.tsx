@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { URLBar } from './URLBar'
 
 const TAB_ID = 'url-bar-test-tab'
@@ -21,7 +21,7 @@ function renderBar(isLoading = false, onSend = vi.fn()) {
 
 describe('URLBar', () => {
   beforeEach(() => {
-    useUIStore.setState({ requestDrafts: {}, responseResults: {} })
+    resetUIStore()
   })
 
   // ── Display ────────────────────────────────────────────────────────────────

@@ -38,6 +38,7 @@ interface EndpointFormModalProps {
 interface FormState {
   method: HttpMethod
   path: string
+  name: string
   description: string
   auth_required: boolean
   resource_id: string
@@ -47,9 +48,10 @@ function defaultForm(endpoint?: Endpoint): FormState {
   return {
     method: endpoint?.method ?? 'GET',
     path: endpoint?.path ?? '',
-    description: endpoint?.description ?? '',
+    name: endpoint?.name || '',
+    description: endpoint?.description || '',
     auth_required: endpoint?.auth_required ?? false,
-    resource_id: endpoint?.resource_id ?? '',
+    resource_id: endpoint?.resource_id || '',
   }
 }
 
@@ -102,6 +104,7 @@ export function EndpointFormModal({
     const payload = {
       method: form.method,
       path: trimmedPath,
+      name: form.name.trim() || null,
       description: form.description.trim() || null,
       auth_required: form.auth_required,
       resource_id: form.resource_id.trim() || null,
@@ -129,6 +132,23 @@ export function EndpointFormModal({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
+          {/* Name */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="endpoint-name" className="text-xs text-muted-foreground">
+              Name
+              <span className="ml-1 text-muted-foreground/60">(optional)</span>
+            </Label>
+            <Input
+              id="endpoint-name"
+              className="h-8 text-xs"
+              placeholder="e.g. List Users"
+              value={form.name}
+              onChange={(e) => setForm((s): FormState => ({ ...s, name: e.target.value }))}
+              disabled={mutation.isPending}
+              aria-label="Endpoint name"
+            />
+          </div>
+
           {/* Method + Path row */}
           <div className="flex gap-2 items-end">
             <div className="flex flex-col gap-1.5">
@@ -192,7 +212,7 @@ export function EndpointFormModal({
             <Select
               value={form.resource_id || '__none__'}
               onValueChange={(v) =>
-                setForm((s) => ({ ...s, resource_id: v === '__none__' ? '' : v }))
+                setForm((s): FormState => ({ ...s, resource_id: v && v !== '__none__' ? v : '' }))
               }
             >
               <SelectTrigger id="endpoint-resource" className="h-8 text-xs" aria-label="Resource schema">

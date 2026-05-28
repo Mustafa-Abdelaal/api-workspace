@@ -18,6 +18,7 @@ class StoreEndpointRequest extends FormRequest
         return [
             'method' => ['required', 'string', Rule::enum(HttpMethod::class)],
             'path' => ['required', 'string', 'max:2048'],
+            'name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'auth_required' => ['required', 'boolean'],
             'resource_id' => ['nullable', 'string'],
