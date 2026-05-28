@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -133,5 +133,98 @@ describe('WorkspacePage', () => {
     await waitFor(() =>
       expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument(),
     )
+  })
+})
+
+// ── Schema View Mode ───────────────────────────────────────────────────────────
+
+describe('WorkspacePage — Schema view mode', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({
+      selectedProjectId: mockProjects[0].id,
+      openTabs: [{ id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id }],
+      activeTabId: mockEndpoints[0].id,
+      requestDrafts: {},
+      responseResults: {},
+    })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('shows "Run" and "Schema" tabs in the view mode toggle when an endpoint tab is active', () => {
+    renderWithProviders(<WorkspacePage />)
+    const viewModeBar = screen.getByRole('tablist', { name: 'Endpoint view mode' })
+    expect(viewModeBar).toBeInTheDocument()
+    // Both mode tabs present
+    expect(screen.getByRole('tab', { name: 'Run' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Schema' })).toBeInTheDocument()
+  })
+
+  it('"Run" tab is selected by default', () => {
+    renderWithProviders(<WorkspacePage />)
+    expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Schema' })).toHaveAttribute('aria-selected', 'false')
+  })
+
+  it('clicking "Schema" tab switches to DTOManager view', async () => {
+    const user = userEvent.setup()
+    // Ensure endpoint 0 returns 404 for DTO (no schema defined)
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/dto`, () =>
+        HttpResponse.json({ message: 'Not Found.' }, { status: 404 }),
+      ),
+    )
+    renderWithProviders(<WorkspacePage />)
+
+    await user.click(screen.getByRole('tab', { name: 'Schema' }))
+
+    expect(screen.getByRole('tab', { name: 'Schema' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'false')
+
+    // DTOManager empty state is visible
+    await waitFor(() =>
+      expect(screen.getByText(/no request schema defined/i)).toBeInTheDocument(),
+    )
+  })
+
+  it('view mode resets to "Run" when the active endpoint tab changes', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      selectedProjectId: mockProjects[0].id,
+      openTabs: [
+        { id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id },
+        { id: mockEndpoints[1].id, endpointId: mockEndpoints[1].id, projectId: mockProjects[0].id },
+      ],
+      activeTabId: mockEndpoints[0].id,
+      requestDrafts: {},
+      responseResults: {},
+    })
+
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/dto`, () =>
+        HttpResponse.json({ message: 'Not Found.' }, { status: 404 }),
+      ),
+    )
+    renderWithProviders(<WorkspacePage />)
+
+    // Switch to Schema
+    await user.click(screen.getByRole('tab', { name: 'Schema' }))
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Schema' })).toHaveAttribute('aria-selected', 'true'),
+    )
+
+    // Change the active tab via the store (simulates clicking a tab)
+    act(() => {
+      useUIStore.getState().setActiveTab(mockEndpoints[1].id)
+    })
+
+    // The useEffect in WorkspacePage resets viewMode to 'run'
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true'),
+    )
+    expect(screen.getByRole('tab', { name: 'Schema' })).toHaveAttribute('aria-selected', 'false')
   })
 })

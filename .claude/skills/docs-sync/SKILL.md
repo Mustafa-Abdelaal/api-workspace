@@ -1,78 +1,42 @@
 # Skill: docs-sync
 
-## Purpose
-
-Maintain accurate, lean project documentation that mirrors actual codebase realities. Enforces strict content minimalism to prevent text churn, records completed deliverables, and captures structural engineering choices.
-
 ## When to Use
+- Completing a phase DOD item
+- Implementation departed from documented rules
+- A permanent workspace rule needs to be committed to `CLAUDE.md`
 
-* Immediately upon completing or satisfying a phase Definition of Done (DOD) item.
-* When an implemented solution structurally departs from or expands upon documented rules.
-* When a permanent global workflow rule needs to be committed to `CLAUDE.md`.
+## Minimum Rules (fallback if files unavailable)
+- Documentation changes require the same precision as a code patch
+- Only correct factual errors, check off completed items, or record permanent constraints
+- No rewriting stable philosophy sections or cosmetic rewording
+- No speculative documentation for unstarted features
+- Apply one targeted patch; do not modify neighboring text
 
-## Core Guardrail: Documentation Minimalism
+## Active Documents
 
-Claude must treat documentation changes with the same precision as a code patch.
+| File | Update Condition |
+|:-----|:-----------------|
+| `CLAUDE.md` | Append permanent global directives or workspace quirks only |
+| `docs/phase-2.md` | Toggle DOD checkboxes `[ ]` → `[x]`; update route inventory if modified |
+| `docs/decisions/NNN-title.md` | Create when an architecture decision is detected (see below) |
 
-**Strictly Avoid:**
-
-* Rewriting or reorganizing entire paragraphs or stable philosophy sections.
-* Cosmetic adjustments, formatting churn, or re-wording active guidelines.
-* Speculative documentation for features or phases that have not been started yet.
-* **Rule:** If a documentation change does not correct a factual error, check off a completed item, or record an absolute constraint, **do not make it.**
-
-## Active Documents Mapping
-
-| Target File | Explicit Update Conditions |
-| --- | --- |
-| `CLAUDE.md` | **Project Memory Ledger only.** Append explicit, permanent global directives or project-wide system quirks. |
-| `docs/phase-1.md` | Toggle DOD checkboxes from `[ ]` to `[x]`; update actual route endpoints list if modified. |
-| `docs/decisions/*.md` | Create or append a minimal ADR when an **Architecture Decision** is detected. |
-
-## Architectural Decision Record (ADR) Detection
-
-If a completed change impacts any of the following boundaries, do not bury it in a general text file. Recommend creating or appending a short, dated file inside `docs/decisions/NNN-title.md` mapping:
-
-1. **Persistence Strategy:** Changes to MySQL schema definitions, data indexing, or transaction isolation styles.
-2. **Inheritance Strategy:** How DTOs or Resources map structurally (e.g., handling the `UserResource` vs. `BuyerResource` paradigm).
-3. **ID Strategy:** Switching, transforming, or validating database primary/foreign keys (e.g., UUIDs vs. ULIDs vs. Autoincrement).
-4. **Relationship Strategy:** Mapping Eloquent relationships or Polymorphic structures.
-5. **Runtime Boundaries:** How network connections execute (e.g., keeping client-side execution separate from Laravel).
+## ADR Detection — Create `docs/decisions/` entry when:
+1. MySQL schema definition changes (new table, index, isolation change)
+2. DTO/Resource inheritance strategy changes
+3. ID strategy changes (ULID, UUID, autoincrement)
+4. Eloquent relationship or polymorphism structure changes
+5. Runtime boundary changes (client ↔ backend execution model)
 
 ## Execution Steps
-
-### 1. Inventory Changes
-
-Isolate exactly what changed in the codebase: What files were touched? Were any new models, endpoints, or DB relationships generated?
-
-### 2. Isolate the Delta
-
-Cross-reference the codebase changes against your documentation directory. Identify the absolute minimum number of characters or checklist items required to reflect the new state.
-
-### 3. Check for ADR or Memory Entry Eligibility
-
-* Did the user issue a permanent command ("From now on, always use X")? If yes -> Update `CLAUDE.md` Ledger.
-* Did you make a significant structural choice regarding IDs, tables, or networking bounds? If yes -> Generate/update a `docs/decisions/` file.
-
-### 4. Execute Targeted Patch
-
-Apply targeted, single-line or precise block insertions. Do not modify neighboring text.
+1. List every file touched in the implementation.
+2. Identify the minimum characters/checkboxes needed to reflect new state.
+3. Check ADR eligibility and CLAUDE.md ledger eligibility.
+4. Apply targeted patch only.
 
 ## Output Format
 
-```markdown
-## Docs Sync Report
-
-### Structural Changes Detected
-- Implemented Endpoint CRUD routes and migrations.
-- Set up explicit field meta columns utilizing an isolated schema definition layer.
-
-### Documentation Minimalism Actions
-- [x] **docs/phase-1.md**: Checked off the "Endpoints CRUD APIs" DOD line item.
-- [x] **docs/phase-1.md**: Appended the 5 new explicit REST endpoints to the active route inventory.
-- [x] **docs/decisions/002-endpoint-schema-storage.md**: Generated a minimal ADR detailing the exact structure of JSON column schema persistence in MySQL.
-
-### Skipped (No Material Change)
-- **CLAUDE.md**: No new global preferences or codebase quirks introduced. Text left untouched.
-
-```
+**Docs Sync Report**
+- Changes Detected: [structural changes list]
+- Doc Updates: [file → what changed]
+- ADR: [path or "None"]
+- Skipped: [files unchanged + reason]

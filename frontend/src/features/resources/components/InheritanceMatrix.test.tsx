@@ -68,4 +68,31 @@ describe('InheritanceMatrix', () => {
       expect(screen.getByText(/parent has no fields defined/i)).toBeInTheDocument(),
     )
   })
+
+  it('shows loading skeleton while parent fields are being fetched', async () => {
+    const { server } = await import('@/test/server')
+    const { http } = await import('msw')
+    server.use(
+      http.get('http://localhost:8000/api/resources/:resourceId/fields', async () => {
+        await new Promise(() => { /* never resolves */ })
+      }),
+    )
+
+    renderWithProviders(
+      <InheritanceMatrix
+        resource={mockResources[1]} // AdminResource — has parent_id
+        allResources={mockResources}
+      />,
+    )
+
+    // The "Inherited from" header is immediately visible
+    expect(screen.getByText(/inherited from/i)).toBeInTheDocument()
+    expect(screen.getByText('UserResource')).toBeInTheDocument()
+
+    // But no field data is rendered yet (still fetching)
+    expect(screen.queryByText('id')).not.toBeInTheDocument()
+    expect(screen.queryByText('name')).not.toBeInTheDocument()
+    // The empty-state message must also be absent (that only appears after fetch completes)
+    expect(screen.queryByText(/parent has no fields defined/i)).not.toBeInTheDocument()
+  })
 })

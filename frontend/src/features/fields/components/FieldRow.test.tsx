@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
-import { FieldRow, NewFieldRow } from './FieldRow'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { FieldRow } from './FieldRow'
+import { NewFieldRow } from './NewFieldRow'
 import type { Field } from '@/types/field'
 
 const mockField: Field = {
@@ -53,7 +55,7 @@ describe('FieldRow — edit mode', () => {
         onDelete={vi.fn()}
       />,
     )
-    const row = container.querySelector('[data-testid="field-row-field-1"]')!
+    container.querySelector('[data-testid="field-row-field-1"]')
     // Make hover buttons visible (unhide by changing opacity via DOM)
     const editBtn = screen.getByRole('button', { name: /edit field email/i })
     fireEvent.click(editBtn)
@@ -107,13 +109,59 @@ describe('FieldRow — edit mode', () => {
 })
 
 describe('FieldRow — array/object phase-3 constraint', () => {
-  it('array and object Select options are present but disabled', () => {
+  it('clicking a Phase 3 type option (array) does not change the selected type', async () => {
+    const user = userEvent.setup()
     render(<FieldRow field={mockField} onUpdate={vi.fn()} onDelete={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
 
-    // Type select should be present
-    const typeSelect = screen.getByLabelText('Field type')
-    expect(typeSelect).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /edit field email/i }))
+
+    const typeTrigger = screen.getByRole('combobox', { name: 'Field type' })
+    // Initial value is 'string' (from mockField)
+    expect(typeTrigger).toHaveTextContent('string')
+
+    // Open the select and click on 'array'
+    await user.click(typeTrigger)
+    const arrayOption = await screen.findByRole('option', { name: /array/i })
+    await user.click(arrayOption)
+
+    // The trigger must still display 'string' — disabled option must not commit a selection
+    expect(typeTrigger).toHaveTextContent('string')
+  })
+
+  it('clicking a Phase 3 type option (object) does not change the selected type', async () => {
+    const user = userEvent.setup()
+    render(<FieldRow field={mockField} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: /edit field email/i }))
+
+    const typeTrigger = screen.getByRole('combobox', { name: 'Field type' })
+    await user.click(typeTrigger)
+
+    const objectOption = await screen.findByRole('option', { name: /object/i })
+    await user.click(objectOption)
+
+    expect(typeTrigger).toHaveTextContent('string')
+  })
+
+  it('current-phase types CAN be selected from the type Select', async () => {
+    const user = userEvent.setup()
+    render(<FieldRow field={mockField} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: /edit field email/i }))
+
+    const typeTrigger = screen.getByRole('combobox', { name: 'Field type' })
+    await user.click(typeTrigger)
+
+    const integerOption = await screen.findByRole('option', { name: /^integer$/i })
+    await user.click(integerOption)
+
+    await waitFor(() => expect(typeTrigger).toHaveTextContent('integer'))
+  })
+
+  it('nullable indicator is visible in view mode when field.nullable is true', () => {
+    const nullableField: Field = { ...mockField, nullable: true }
+    render(<FieldRow field={nullableField} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.getByText('null')).toBeInTheDocument()
   })
 })
 

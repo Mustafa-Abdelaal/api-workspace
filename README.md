@@ -16,13 +16,13 @@ A unified API contract workspace where every endpoint explicitly declares its re
 
 ## Stack
 
-| Layer | Technology |
-|-------|-----------|
-| Backend | Laravel 12, MySQL 8, Sanctum (token-only) |
-| Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui, Zustand, TanStack Query |
-| Cache & Queue | Redis |
-| Identifiers | ULID — project-wide, no auto-increment integers or UUIDs |
-| Auth | Bearer token only — no sessions, no cookies |
+| Layer         | Technology                                                                |
+|---------------|---------------------------------------------------------------------------|
+| Backend       | Laravel 12, MySQL 8, Sanctum (token-only)                                 |
+| Frontend      | React, TypeScript, Vite, Tailwind CSS, shadcn/ui, Zustand, TanStack Query |
+| Cache & Queue | Redis                                                                     |
+| Identifiers   | ULID — project-wide, no auto-increment integers or UUIDs                  |
+| Auth          | Bearer token only — no sessions, no cookies                               |
 
 > API requests execute **directly from the client** — never proxied through Laravel. Laravel is a persistence and schema storage layer only.
 
@@ -78,9 +78,9 @@ The API is available at `http://localhost:8010/api`.
 
 | Service | Host Port |
 |---------|-----------|
-| App | 8010 |
-| MySQL | 3310 |
-| Redis | 6390 |
+| App     | 8010      |
+| MySQL   | 3310      |
+| Redis   | 6390      |
 
 ---
 
@@ -108,14 +108,14 @@ $table->foreignUlid('project_id')->constrained()->cascadeOnDelete();
 
 ## Naming Conventions
 
-| Concept | Pattern | Example |
-|---------|---------|---------|
-| Controller | `[Domain]Controller` | `ProjectController` |
+| Concept      | Pattern                   | Example               |
+|--------------|---------------------------|-----------------------|
+| Controller   | `[Domain]Controller`      | `ProjectController`   |
 | Form Request | `[Action][Domain]Request` | `StoreProjectRequest` |
-| API Resource | `[Domain]Resource` | `EndpointResource` |
-| Action class | `[Action][Domain]Action` | `CreateProjectAction` |
-| Model | Singular PascalCase | `RequestDto` |
-| Enum | PascalCase, string-backed | `HttpMethod` |
+| API Resource | `[Domain]Resource`        | `EndpointResource`    |
+| Action class | `[Action][Domain]Action`  | `CreateProjectAction` |
+| Model        | Singular PascalCase       | `RequestDto`          |
+| Enum         | PascalCase, string-backed | `HttpMethod`          |
 
 ---
 
@@ -128,4 +128,4 @@ $table->foreignUlid('project_id')->constrained()->cascadeOnDelete();
 - Resources (project-scoped, reusable, single-inheritance)
 - Fields (flat metadata: type, required, nullable, default, example, enum values)
 
-See [`docs/phase-1.md`](docs/phase-1.md) for the full definition of done.
+See [`docs/phase-1.md`](docs/archive/phase-1.md) for the full definition of done.

@@ -31,7 +31,8 @@ interface ResourceFormModalProps {
   allResources: Resource[]
   open: boolean
   onOpenChange: (open: boolean) => void
-  onSaved: (resource: Resource) => void
+  /** Called with the saved resource after a successful create or update. Optional — cache invalidation keeps the list fresh regardless. */
+  onSaved?: (resource: Resource) => void
 }
 
 interface FormState {
@@ -95,11 +96,11 @@ export function ResourceFormModal({
     if (isEditMode && resource) {
       updateResource.mutate(
         { id: resource.id, payload },
-        { onSuccess: (saved) => { onSaved(saved); onOpenChange(false) } },
+        { onSuccess: (saved) => { onSaved?.(saved); onOpenChange(false) } },
       )
     } else {
       createResource.mutate(payload, {
-        onSuccess: (saved) => { onSaved(saved); onOpenChange(false) },
+        onSuccess: (saved) => { onSaved?.(saved); onOpenChange(false) },
       })
     }
   }
@@ -118,7 +119,9 @@ export function ResourceFormModal({
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="resource-name" className="text-xs text-muted-foreground">Name</Label>
+            <Label htmlFor="resource-name" className="text-xs text-muted-foreground">
+              Resource name
+            </Label>
             <Input
               id="resource-name"
               className="h-8 text-xs"
@@ -126,7 +129,6 @@ export function ResourceFormModal({
               value={form.name}
               onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
               disabled={mutation.isPending}
-              aria-label="Resource name"
             />
           </div>
 
@@ -142,20 +144,19 @@ export function ResourceFormModal({
               value={form.description}
               onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))}
               disabled={mutation.isPending}
-              aria-label="Resource description"
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="resource-parent" className="text-xs text-muted-foreground">
-              Extends (parent)
+            <Label className="text-xs text-muted-foreground">
+              Parent resource
               <span className="ml-1 text-muted-foreground/60">(optional)</span>
             </Label>
             <Select
               value={form.parent_id || '__none__'}
               onValueChange={(v) => setForm((s) => ({ ...s, parent_id: v === '__none__' ? '' : v }))}
             >
-              <SelectTrigger id="resource-parent" className="h-8 text-xs" aria-label="Parent resource">
+              <SelectTrigger className="h-8 text-xs" aria-label="Parent resource">
                 <SelectValue placeholder="None" />
               </SelectTrigger>
               <SelectContent>

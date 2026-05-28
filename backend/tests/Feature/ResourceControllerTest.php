@@ -235,7 +235,7 @@ class ResourceControllerTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // PUT /api/resources/{resource}
+    // PATCH /api/resources/{resource}  (frontend sends PATCH; PUT is also wired)
     // -------------------------------------------------------------------------
 
     public function test_update_modifies_resource_for_owner(): void
@@ -244,7 +244,7 @@ class ResourceControllerTest extends TestCase
         $project = Project::factory()->create(['created_by' => $user->id]);
         $resource = Resource::factory()->create(['project_id' => $project->id, 'name' => 'OldName', 'parent_id' => null]);
 
-        $response = $this->actingAs($user)->putJson("/api/resources/{$resource->id}", [
+        $response = $this->actingAs($user)->patchJson("/api/resources/{$resource->id}", [
             'name' => 'NewName',
             'description' => 'Updated description.',
         ]);
@@ -264,12 +264,17 @@ class ResourceControllerTest extends TestCase
         $parent = Resource::factory()->create(['project_id' => $project->id]);
         $child = Resource::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
 
-        $response = $this->actingAs($user)->putJson("/api/resources/{$child->id}", [
+        $response = $this->actingAs($user)->patchJson("/api/resources/{$child->id}", [
             'parent_id' => $parent->id,
         ]);
 
         $response->assertStatus(200)
             ->assertJsonPath('data.parent_id', $parent->id);
+
+        $this->assertDatabaseHas('resources', [
+            'id'        => $child->id,
+            'parent_id' => $parent->id,
+        ]);
     }
 
     public function test_update_rejects_self_as_parent(): void
@@ -279,7 +284,7 @@ class ResourceControllerTest extends TestCase
         $resource = Resource::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
-            ->putJson("/api/resources/{$resource->id}", ['parent_id' => $resource->id])
+            ->patchJson("/api/resources/{$resource->id}", ['parent_id' => $resource->id])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['parent_id']);
     }
@@ -293,7 +298,7 @@ class ResourceControllerTest extends TestCase
         Resource::factory()->create(['project_id' => $project->id, 'parent_id' => $parent->id]);
 
         $this->actingAs($user)
-            ->putJson("/api/resources/{$parent->id}", ['parent_id' => $anotherParent->id])
+            ->patchJson("/api/resources/{$parent->id}", ['parent_id' => $anotherParent->id])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['parent_id']);
     }
@@ -306,7 +311,7 @@ class ResourceControllerTest extends TestCase
         $resource = Resource::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
-            ->putJson("/api/resources/{$resource->id}", ['name' => 'Hijack'])
+            ->patchJson("/api/resources/{$resource->id}", ['name' => 'Hijack'])
             ->assertStatus(404);
     }
 
@@ -314,7 +319,7 @@ class ResourceControllerTest extends TestCase
     {
         $resource = Resource::factory()->create();
 
-        $this->putJson("/api/resources/{$resource->id}", [])->assertStatus(401);
+        $this->patchJson("/api/resources/{$resource->id}", [])->assertStatus(401);
     }
 
     // -------------------------------------------------------------------------

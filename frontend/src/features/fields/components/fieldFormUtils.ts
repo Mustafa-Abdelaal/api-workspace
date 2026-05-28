@@ -1,0 +1,38 @@
+import type { Field, FieldType } from '@/types/field'
+
+// ── Field type badge ──────────────────────────────────────────────────────────
+
+export const TYPE_COLORS: Record<FieldType, string> = {
+  string:  'text-blue-400',
+  integer: 'text-orange-400',
+  number:  'text-orange-400',
+  boolean: 'text-yellow-400',
+  array:   'text-purple-400',
+  object:  'text-purple-400',
+  enum:    'text-green-400',
+}
+
+// ── Local form state (shared by FieldRow and NewFieldRow) ─────────────────────
+
+export interface FieldForm {
+  name: string
+  type: FieldType
+  required: boolean
+  nullable: boolean
+  default_value: string
+  example: string
+  /** Comma-separated string; split on save when type === 'enum'. */
+  enum_values_text: string
+}
+
+export function defaultForm(field?: Field): FieldForm {
+  return {
+    name:             field?.name ?? '',
+    type:             field?.type ?? 'string',
+    required:         field?.required ?? false,
+    nullable:         field?.nullable ?? false,
+    default_value:    field?.default_value ?? '',
+    example:          field?.example ?? '',
+    enum_values_text: field?.enum_values?.join(', ') ?? '',
+  }
+}

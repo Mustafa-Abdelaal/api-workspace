@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { FieldRow, NewFieldRow } from './FieldRow'
+import { FieldRow } from './FieldRow'
+import { NewFieldRow } from './NewFieldRow'
 import type { Field, CreateFieldPayload, UpdateFieldPayload } from '@/types/field'
 
 interface FieldTableProps {

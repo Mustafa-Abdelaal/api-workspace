@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -144,5 +145,76 @@ describe('ResourceFieldManager', () => {
       target: { value: 'UpdatedName' },
     })
     expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled()
+  })
+
+  it('clicking Save fires PATCH /resources/:id with the updated name', async () => {
+    let callCount = 0
+    let capturedBody: unknown
+    server.use(
+      http.patch(`${API}/resources/:id`, async ({ request }) => {
+        callCount++
+        capturedBody = await request.json()
+        return HttpResponse.json({
+          data: { ...mockResources[0], name: 'UpdatedResource' },
+        })
+      }),
+    )
+
+    renderWithProviders(
+      <ResourceFieldManager
+        resource={mockResources[0]}
+        allResources={mockResources}
+        projectId={projectId}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    )
+
+    await waitFor(() => screen.getByLabelText('Resource name'))
+
+    fireEvent.change(screen.getByLabelText('Resource name'), {
+      target: { value: 'UpdatedResource' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await waitFor(() => expect(callCount).toBe(1))
+    expect(capturedBody).toMatchObject({ name: 'UpdatedResource' })
+  })
+
+  it('Save button shows "Saving…" while the PATCH is in flight', async () => {
+    const user = userEvent.setup()
+    let resolve!: () => void
+    server.use(
+      http.patch(`${API}/resources/:id`, () =>
+        new Promise<Response>((res) => {
+          resolve = () =>
+            res(
+              HttpResponse.json({ data: mockResources[0] }) as unknown as Response,
+            )
+        }),
+      ),
+    )
+
+    renderWithProviders(
+      <ResourceFieldManager
+        resource={mockResources[0]}
+        allResources={mockResources}
+        projectId={projectId}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    )
+
+    await waitFor(() => screen.getByLabelText('Resource name'))
+    fireEvent.change(screen.getByLabelText('Resource name'), {
+      target: { value: 'PendingName' },
+    })
+    await user.click(screen.getByRole('button', { name: /^save$/i }))
+
+    expect(screen.getByText('Saving…')).toBeInTheDocument()
+
+    // Resolve so the test does not leave an open fetch
+    resolve()
+    await waitFor(() => expect(screen.queryByText('Saving…')).not.toBeInTheDocument())
   })
 })

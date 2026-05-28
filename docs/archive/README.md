@@ -1,0 +1,25 @@
+# docs/archive/
+
+Completed phase documentation. These files are read-only historical records.
+
+## Convention
+
+| Rule                | Detail                                                                                                   |
+|:--------------------|:---------------------------------------------------------------------------------------------------------|
+| **When to archive** | When all DOD items are verified and the project moves to the next phase                                  |
+| **Naming**          | Keep original filename: `phase-N.md`                                                                     |
+| **Content**         | Never modify archived files — they are a permanent record                                                |
+| **Loading**         | Never load these files during active development — they contain completed work and no active constraints |
+
+## Contents
+
+| File         | Phase              | Archived      | Notes                      |
+|:-------------|:-------------------|:--------------|:---------------------------|
+| `phase-1.md` | Backend Foundation | Phase 2 start | 146 tests / 558 assertions |
+
+## When Transitioning Phases
+
+When Phase 2 completes, run `phase-complete`, then:
+1. Move `docs/phase-2.md` → `docs/archive/phase-2.md`
+2. Update the table above
+3. Update all 8 phase references in the instruction system (see CLAUDE.md Section 7)

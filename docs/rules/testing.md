@@ -1,121 +1,76 @@
 # Testing Rules
 
-# Backend Testing
+## Environment & Strategy Heuristics
 
-- Prefer Feature tests
-- Real database only
-- Use RefreshDatabase
-- No service mocking
+* **High-Fidelity Integration:** Test against actual infrastructure boundaries, never simulated internals.
+* *Collapses:* Backend prefers Feature tests against a real database using `RefreshDatabase`. No service mocking.
 
-Every endpoint requires:
-- happy path
-- 401
-- 403
-- 422
+
+* **The 4-Fold Response Mandate:** Every API endpoint must explicitly verify four fundamental outcomes: Happy Path ($2xx$), Unauthorized ($401$), Forbidden ($403$), and Validation Failure ($422$).
+* **Strict Component Isolation:** Every logical component must have an adjacent, dedicated `.test.tsx` file—no exceptions.
 
 ---
 
-# Frontend Testing
+## State & Cache Reactivity Heuristics
 
-# One Test File Per Component
+* **Deterministic In-Flight Assertions:** Use controlled, manually-resolved promises to evaluate temporary UI states. Never use arbitrary timers like MSW `delay()`.
+* *Lifecyle:* Trigger request $\rightarrow$ Assert loading state $\rightarrow$ Manually resolve promise $\rightarrow$ Wait for final UI completion.
 
-Every logical component requires:
-- matching `.test.tsx`
 
-No exceptions.
-
----
-
-# Controlled Promise Pattern
-
-Never use MSW `delay()` for in-flight state testing.
-
-Use controlled promises.
-
-Pattern:
-1. trigger request
-2. assert loading state
-3. manually resolve
-4. wait for completion
+* **Reactive Cache Verification:** Validate live state subscriptions explicitly by directly mutating the source of truth (`setQueryData()` for TanStack Query, store mutation for Zustand) and asserting the UI reacts accurately.
+* **Multi-State Isolation Guards:** Regression tests must explicitly prove that mutating one entity (activation, selection, expansion) does not cross-contaminate or reset adjacent entities.
 
 ---
 
-# State Transition Coverage
+## Edge-Case & Code Guard Heuristics
 
-Every local state transition requires tests.
-
-Examples:
-- expand/collapse
-- modal open/close
-- selection changes
+* **Symmetrical Guard Coverage:** Every code guard (loading, null, or re-entrant protection) requires a two-pronged test suite: one blocked-path test and one allowed-path test.
+* **Exhaustive Iterative Coverage:** Every member of a shared Set, array, or method mapping (e.g., testing `POST`, `PUT`, and `PATCH` variations) requires explicit, independent test coverage.
+* **String Sanitization Triggers:** Any string logic implementing `.trim()` must be explicitly tested against both an empty string (`""`) and whitespace-only strings (`"   "`).
 
 ---
 
-# Multi-State Regression Guards
+## Contract Synchronization Heuristics
 
-Explicit tests required ensuring:
-- one entity activation does not collapse/reset another
-
----
-
-# Cache Reactivity Tests
-
-Verify live cache subscriptions via:
-- `setQueryData()`
-- Zustand state mutation
+* **Atomic Lifecycle Updates:** Any modification to a backend resource shape demands an atomic, multi-layered update across the ecosystem.
+* *The Sync Chain:*
+  $$\text{Backend Resource Update} \longrightarrow \text{TypeScript Interface Update} \longrightarrow \text{MSW Mock Update} \longrightarrow \text{Consumer UI Update}$$
 
 ---
 
-# Guard Condition Coverage
+## Frontend Testing
 
-Every guard requires:
-- blocked-path test
-- allowed-path test
+### Testing Strategy Heuristics
 
-Especially:
-- loading guards
-- null guards
-- re-entrant protection
+* **Behavior Over Implementation:** Assert against user-visible outcomes and actual integration boundaries, never internal code structures.
+* *Collapses:* Test loading, empty, error, and conditional UI states, along with user interactions that trigger mutations. Do not test internal hook implementation details, private helpers, styling minutiae, or meaningless snapshot noise.
 
----
 
-# Shared-Set Coverage
+* **The Scale-to-Impact Strategy:** Choose the leanest testing tool that fits the logic:
+* *Pure Helpers / Logic:* Unit Tests.
+* *Meaningful UI Behavior:* Component Tests.
+* *Feature Slices with Server Data:* Integration Tests.
+* *Cross-Layer Workflows:* E2E Tests (reserved strictly for multi-layer journeys).
 
-Every member of a shared Set/array requires explicit tests.
 
-Example:
-- POST
-- PUT
-- PATCH
-
-all individually tested.
 
 ---
 
-# Whitespace Edge Cases
+### Mocking & Data Heuristics
 
-Whenever code uses:
+* **Network-Level Mocking:** Mock the network layer (server responses), never the state manager's internals.
+* *Collapses:* Mock server responses instead of TanStack Query internals. Use small, realistic fixtures that mirror the explicit shapes of backend resources.
 
-```ts
-value.trim() === ''
-````
 
-tests must include:
-
-* empty string
-* whitespace-only string
 
 ---
 
-# Type Contract Synchronization
+### Execution & Writing Priorities
 
-Backend resource changes require:
-
-1. Resource update
-2. TS interface update
-3. MSW mock update
-4. consumer update
-
-All atomic together.
-
-````
+* **Scenario-Driven Specs:** Write focused, single-behavior tests with descriptive names that read like user scenarios. Use accessible, robust queries (e.g., testing library accessible roles) instead of brittle DOM selectors.
+* **The 5-State Coverage Blueprint:** Every critical component flow must provide explicit, non-negotiable test coverage for the following lifecycle states:
+1. Core user flows (Happy path)
+2. Error handling
+3. Empty states
+4. Disabled / Loading states
+5. Boundary edge cases

@@ -31,9 +31,11 @@ Exceptions:
 
 # Sanctum Rules
 
-* explicit `expires_at`
-* token pruning scheduled daily
-* one token per device per user
+* Bearer tokens exclusively — no sessions or cookies
+* Explicit, non-null `expires_at` on every token
+* Token pruning scheduled daily
+* One token per device per user; `device_name` required on login
+* On new token: revoke existing tokens for *that device only*; preserve sessions on other devices
 
 ---
 

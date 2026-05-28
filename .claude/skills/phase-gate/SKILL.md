@@ -1,134 +1,37 @@
 # Skill: phase-gate
 
-## Purpose
-
-Run before implementing any feature.
-
-Ensures:
-
-* phase alignment
-* DOD alignment
-* scope validation
-* minimal implementation planning
-* deferred-work awareness
-
-Prevents:
-
-* scope creep
-* future-phase leakage
-* premature architecture
-
----
-
 ## When to Use
+Before implementing any feature, introducing a new model/pattern, or when scope feels unclear.
 
-* Before starting a feature
-* Before introducing a new model or pattern
-* When scope feels unclear
-* Before adding dependencies
-* Before architectural changes
+## Load
+- `CLAUDE.md` — active phase, scope boundaries
+- `docs/phase-2.md` — current DOD and deliverables
 
----
+## Minimum Rules (fallback if files unavailable)
+- Current phase is Phase 2. Phase 3 entities (Folder, EndpointExample, Teams, ProjectMember) are out of scope.
+- No speculative abstractions (repositories, CQRS, plugin systems, websockets, realtime).
+- Implement the smallest viable slice that satisfies the DOD item.
+- Irreversible decisions (schema drops, public contract changes) require explicit confirmation.
+- Do not partially implement deferred systems.
 
-## Steps
+## Execution Steps
+1. **Identify phase** — State the active phase from CLAUDE.md.
+2. **Classify task** — Belongs to current phase? If primarily future-phase, STOP and explain.
+3. **Scope check** — Does it introduce: runtime execution systems · realtime/websocket · plugin systems · speculative abstractions · unrelated features? If yes, STOP or defer the offending part.
+4. **Minimal slice** — Smallest implementation satisfying the DOD item without blocking future phases.
+5. **File list** — List only files likely to change.
+6. **Risk flags** — Architectural risks, unclear domain assumptions, irreversible decisions requiring confirmation.
+7. **DOD mapping** — Which DOD items does this advance? Which are intentionally untouched?
+8. **Verdict** — State one: APPROVED / APPROVED WITH RESTRICTIONS / NEEDS CLARIFICATION / REJECTED. Wait for approval before coding.
 
-### 1. Identify the Current Phase
+## Output Format
 
-Read:
-
-* `CLAUDE.md`
-* relevant `docs/phase-*.md`
-
-State the active phase explicitly.
-
----
-
-### 2. Classify the Task
-
-Determine:
-
-* whether the task belongs to the current phase
-* whether it introduces future-phase concerns
-* whether any part should be deferred
-
-Stop if the task primarily belongs to a future phase.
-
----
-
-### 3. Check Scope Boundaries
-
-Confirm the task does NOT introduce:
-
-* runtime execution systems
-* concurrency tooling
-* realtime/websocket infrastructure
-* plugin/extensibility systems
-* speculative abstractions
-* unrelated adjacent features
-
----
-
-### 4. Recommend the Smallest Viable Slice
-
-Recommend the smallest implementation that:
-
-* satisfies the relevant DOD item
-* is maintainable
-* is testable
-* does not block future phases
-
-Do not partially implement deferred systems.
-
----
-
-### 5. List Likely Files
-
-List:
-
-* migrations
-* models
-* requests
-* controllers
-* resources
-* routes
-* tests
-* docs
-
-Only include files likely to change.
-
----
-
-### 6. Identify Risks and Assumptions
-
-State:
-
-* architectural risks
-* unclear domain assumptions
-* irreversible decisions
-* dependency concerns
-
-Flag anything requiring confirmation before coding.
-
----
-
-### 7. Check DOD Alignment
-
-List:
-
-* DOD items this task advances
-* DOD items intentionally untouched
-
----
-
-### 8. Final Verdict
-
-State one:
-
-* APPROVED
-* APPROVED WITH RESTRICTIONS
-* NEEDS CLARIFICATION
-* REJECTED
-
-Explain briefly.
-
-Wait for approval before coding.
+**Phase Gate: [Task]**
+- Phase: [active phase]
+- Classification: [In scope / Out of scope / Partial — deferred items listed]
+- Scope risks: [list or "None"]
+- Minimal slice: [description]
+- Files affected: [list]
+- DOD items advanced: [list]
+- Verdict: [APPROVED / APPROVED WITH RESTRICTIONS / NEEDS CLARIFICATION / REJECTED]
+- [Brief justification if not APPROVED]

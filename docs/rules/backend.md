@@ -1,246 +1,39 @@
 # Backend Rules
 
-# Controller Philosophy
+## Architecture & Lifecycles Heuristics
 
-Controllers orchestrate only.
+* **The Immutable Data Flow:** All HTTP requests must follow a strict, typed pipeline: `Controller → DTO → Service → Model`.
+* *Collapses:* Controllers must *only* orchestrate (auth, validation, DTO creation, calling services). No inline queries, model access, state branching, or passing raw arrays. All controllers must extend `BaseController`.
 
-Allowed:
-- authorization
-- validation interception
-- DTO creation
-- service invocation
-- resource return
 
-Forbidden:
-- inline queries
-- model access
-- business logic
-- state branching
+* **The Eloquent Monopoly:** Services are the **only** layer allowed to touch database models.
+* *Collapses:* No static model access (e.g., `User::where()`). Internal queries must use `$this->getQuery()`. Cross-domain queries must go through injected services. All services must extend `BaseService` and implement `getModel()`. Services never call `auth()` — the authenticated user is always passed in from the controller.
 
-All controllers extend:
 
-```text
-BaseController
-````
+* **The Lean Backend:** Limit the backend to storing contracts, metadata, auth, and orchestration. It must never proxy runtime API requests or handle speculative, future-phase features (like websockets, runtime engines, or collaboration syncing).
+
+
+* **No Speculative Abstractions:** Implement only what the active phase requires. Strictly forbidden: repositories, query interfaces, abstract factories, CQRS, event sourcing, plugin systems, and future-phase extensibility hooks.
 
 ---
 
-# DTO Rules
+## DTO & Validation Heuristics
 
-DTOs are the typed boundary between HTTP and services.
+* **Unified Domain Mapping:** Every domain has exactly one DTO using standard naming conventions (`[Domain]DTO`, or `EndpointSchemaDTO` for request models).
+* *Collapses:* Use the same DTO for create/update. Track provided keys while preserving explicit nulls and excluding missing keys. Must implement `fromArray()`, `toArray()`, `toFilteredArray()`, `toArrayExcept()`, and `validate()`.
 
-Path:
 
-```text
-Controller → DTO → Service → Model
-```
-
-Forbidden:
-
-```text
-Controller → Model
-FormRequest → Model
-Controller → Service(raw array)
-```
+* **Service-Layer Guarding:** Business and database validation lives inside services via `validateBeforeCreate()` and `validateBeforeUpdate()`. Use native `Validator` and `Rule` objects (`exists`, `unique`) instead of writing manual selection queries.
 
 ---
 
-# DTO Naming
+## Dependency & Routing Heuristics
 
-| Domain           | DTO               |
-|------------------|-------------------|
-| Project          | ProjectDTO        |
-| Endpoint         | EndpointDTO       |
-| Resource         | ResourceDTO       |
-| RequestDTO model | EndpointSchemaDTO |
-| Field            | FieldDTO          |
+* **Explicit Dependency Injection:** Inject all dependencies via `private readonly` using their full, descriptive class names. No short aliasing (e.g., use `$projectService`, never `$projects`).
+* **Shallow API Routing:** Default to `Route::apiResource()` with `.shallow()` nesting for multi-entity structures. Explicit routes are reserved exclusively for singleton resources.
 
 ---
 
-# DTO Behavior
+## Refactoring Thresholds
 
-* One DTO per domain
-* Same DTO for create/update
-* DTO tracks provided keys
-* Explicit null preserved
-* Missing keys excluded
-
-Core methods:
-
-* `fromArray()`
-* `toArray()`
-* `toFilteredArray()`
-* `toArrayExcept()`
-* `validate()`
-
----
-
-# Service Layer
-
-Services are the only layer allowed to touch Eloquent.
-
-Every domain has exactly one service.
-
-All services extend:
-
-```text
-BaseService
-```
-
----
-
-# BaseService Contract
-
-Required:
-
-```php
-public function getModel(): Model
-```
-
-Shared helpers:
-
-* `getQuery()`
-* `find()`
-
----
-
-# Service Rules
-
-Validation lives in services.
-
-Methods:
-
-* `validateBeforeCreate()`
-* `validateBeforeUpdate()`
-
-Use:
-
-* `Validator`
-* `Rule::exists`
-* `Rule::unique`
-
-Avoid manual existence queries unless impossible with Rule objects.
-
----
-
-# No Static Model Access
-
-Forbidden:
-
-```php
-User::where(...)
-Project::create(...)
-```
-
-Required:
-
-```php
-$this->getQuery()->where(...)
-$this->getQuery()->create(...)
-```
-
-Cross-domain queries must go through injected services.
-
----
-
-# Constructor Injection
-
-All injected dependencies:
-
-* `private readonly`
-* full descriptive names
-* no aliases
-
-Correct:
-
-```php
-private readonly ProjectService $projectService
-```
-
-Wrong:
-
-```php
-private readonly ProjectService $projects
-```
-
----
-
-# Routing Rules
-
-Use `Route::apiResource()` whenever possible.
-
-Use shallow nesting:
-
-```php
-Route::apiResource('projects.endpoints', EndpointController::class)
-    ->shallow();
-```
-
-Singleton resources remain explicit routes.
-
----
-
-# Authentication
-
-* Sanctum only
-* Bearer token only
-* No cookies/sessions
-
-Login requires:
-
-* `device_name`
-
-Behavior:
-
-* revoke token for same device
-* preserve other devices
-
-Tokens:
-
-* explicit `expires_at`
-* never null
-
----
-
-# Thin Backend Philosophy
-
-Backend stores:
-
-* contracts
-* metadata
-* auth
-* orchestration
-
-Backend does NOT proxy runtime API requests.
-
----
-
-# Action Extraction Threshold
-
-Keep logic in services unless:
-
-* multi-model transactions
-* complex orchestration
-* large business workflows
-
-Then extract:
-
-```text
-CreateXAction
-```
-
----
-
-# Phase Discipline
-
-Do not implement future-phase systems early.
-
-Forbidden early:
-
-* runtime execution engine
-* websocket sync
-* collaboration
-* concurrency orchestration
-* environment interpolation
-
-````
+* **Action Extraction:** Keep business code inside domain services by default. Extract logic out into standalone Action classes (`CreateXAction`) **only** when managing multi-model database transactions, complex cross-domain orchestration, or large business workflows.

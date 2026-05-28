@@ -1,193 +1,117 @@
-# Contract-First API Workspace
+# API Workspace — AI Operating Kernel
 
-## Kernel
+## 1. Active Workspace State
 
-This file is the **hot path** for the workspace. Keep it short, stable, and strict.
-Detailed conventions live in the reference docs listed below.
+| Key                | Value                                                                                                                  |
+|:-------------------|:-----------------------------------------------------------------------------------------------------------------------|
+| **Phase**          | 2 — Web Application Foundation                                                                                         |
+| **Phase DOD**      | `docs/phase-2.md`                                                                                                      |
+| **Backend**        | Laravel 12 · PHP · Sanctum · MySQL (Dockerized)                                                                        |
+| **Frontend**       | React 18 · TypeScript · Vite · TanStack Query · Zustand · shadcn/ui · Tailwind CSS                                     |
+| **Schema Alert**   | `projects.created_by` — not `user_id`. Use `created_by` everywhere.                                                    |
+| **Container**      | All PHP/Composer/Artisan: `docker compose exec app <command>`                                                          |
+| **Scope Boundary** | Phase 3 entities (Folder, EndpointExample, Teams, ProjectMember) are out of scope. Do not implement or reference them. |
 
-## Current Phase
+---
 
-**Phase 2 — Web Application Foundation**
+## 2. Non-Negotiable Rules
 
-Phase 1 is complete: 146 tests / 558 assertions, all DOD items verified. ✅
+1. **API contract is source of truth.** Resources and DTOs are semantic contracts — decoupled from ORM models. Never mechanically mirror DB schemas.
+2. **Controller pipeline is fixed:** `Authorize → Validate (Form Request) → DTO → Service → Return Resource`. No DB access, no business logic, no raw arrays in controllers.
+3. **Services own all DB access.** All queries route through `BaseService::getQuery()`. Services never call `auth()` — the authenticated user is passed in from the controller.
+4. **ULIDs only.** All PKs and FKs use ULIDs. Auto-increments and UUIDs are forbidden.
+5. **Server state → TanStack Query exclusively.** No `useEffect` fetching, no server data in Zustand. UI state → Zustand exclusively. Component state → `useState` only.
+6. **Tailwind + shadcn/ui exclusively.** No CSS files, no inline styles, no competing UI libraries.
+7. **PHPUnit only** (no Pest). Use `RefreshDatabase`. Never mock services. Never modify `tests/bootstrap.php`.
+8. **4-tier endpoint coverage required:** `2xx Happy`, `401 Unauth`, `403 Forbidden`, `422 Validation`.
+9. **No speculative abstractions.** Forbidden: repositories, query interfaces, abstract factories, CQRS, event sourcing, plugin systems, extensibility hooks.
+10. **Additive contracts only.** No field renames, removals, or nullability changes on existing public API resources.
 
-**Important schema note:** `projects.user_id` was renamed to `projects.created_by`. Use `created_by` in new code, factories, and tests.
+---
 
-## Where to Look Next
+## 3. Task Loading Matrix
 
-* `docs/product-vision.md` — product goals and contract-first philosophy
-* `docs/phase-2.md` — current phase DOD and deliverables
-* `docs/architecture-notes.md` — conventions, decisions, and anti-patterns
-* `docs/rules/backend.md` — backend-specific implementation rules
-* `docs/rules/frontend.md` — frontend-specific implementation rules
+| Task Type                                   | Load These Files                                                                                             |
+|:--------------------------------------------|:-------------------------------------------------------------------------------------------------------------|
+| Backend scaffold (controller/service/model) | `docs/rules/backend.md` · `docs/rules/architecture.md` · `docs/rules/laravel-12.md` · `docs/rules/naming.md` |
+| Migration or Model                          | `docs/rules/laravel-12.md` · `docs/rules/architecture.md`                                                    |
+| API contract (DTO / Resource design)        | `docs/rules/architecture.md` · `docs/rules/naming.md`                                                        |
+| Frontend scaffold (panel/page/hook)         | `docs/rules/frontend.md` · `docs/rules/postman-ui.md` · `docs/rules/testing.md` · `docs/rules/naming.md`     |
+| Writing or reviewing tests                  | `docs/rules/testing.md`                                                                                      |
+| UI / visual design / styling                | `docs/rules/postman-ui.md` · `docs/rules/frontend.md`                                                        |
+| Phase or DOD alignment                      | `docs/phase-2.md`                                                                                            |
+| Naming a class, hook, or file               | `docs/rules/naming.md`                                                                                       |
 
-## Workspace Map
+---
 
-```text
-/
-├─ CLAUDE.md
-├─ docs/
-│  ├─ product-vision.md
-│  ├─ phase-1.md
-│  ├─ phase-2.md
-│  ├─ architecture-notes.md
-│  ├─ rules/
-│  │  ├─ backend.md
-│  │  └─ frontend.md
-│  └─ phases/
-│     └─ current.md
-├─ backend/        ← Laravel app
-├─ frontend/       ← React app
-└─ .claude/
-   ├─ skills/
-   └─ commands/
+## 4. Execution Workflow
+
+```
+UNDERSTAND   → Read task. Identify domain, layer, and affected files.
+LOAD         → Apply the Task Loading Matrix. Load relevant rule files.
+ALIGN        → Verify the task is in scope for Phase 2 (docs/phase-2.md).
+PLAN         → State affected files. Note dependency risks. Confirm approach.
+IMPLEMENT    → Bottom-up: migration → model → service → controller → resource → tests.
+TEST         → Run targeted test subset: docker compose exec app php artisan test --filter=...
+VERIFY       → State which DOD items are satisfied. Update docs if contracts shifted.
 ```
 
-## Core Rules
+---
 
-* Contract-first API workspace: the API contract is the source of truth.
-* Backend: Laravel + MySQL, REST only.
-* Frontend: React + TypeScript + Vite + Tailwind + shadcn/ui + Zustand + TanStack Query.
-* The client calls the API directly — never proxy requests through Laravel.
-* Resources and DTOs are semantic contracts, not ORM models.
-* No GraphQL, gRPC, Kafka, AI features, plugin marketplace, or realtime collaboration.
-* Use Docker for all PHP / Composer / Artisan work.
+## 5. Canonical Rule Index
 
-## Commands
+| File                         | Owns                                                                                                                                                                         |
+|:-----------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `docs/rules/architecture.md` | ULID strategy · domain model · response shape philosophy · contract stability · runtime boundary                                                                             |
+| `docs/rules/backend.md`      | Controller pipeline · service DB monopoly · `auth()` ban in services · DTO contract · routing · action extraction thresholds · no speculative abstractions                   |
+| `docs/rules/laravel-12.md`   | BaseController · BaseULIDModel (exceptions: User, PersonalAccessToken) · Sanctum device isolation · migration `after()`/`constrained()` ordering · `new`-expression chaining |
+| `docs/rules/frontend.md`     | State ownership tiers · component architecture · Tailwind/shadcn constraint · asset location (`frontend/src/` only)                                                          |
+| `docs/rules/testing.md`      | 4-tier backend coverage · 5-state frontend coverage · MSW network mocking · cache reactivity verification · multi-entity isolation                                           |
+| `docs/rules/postman-ui.md`   | Dark mode · density sizing (h-9/h-7/h-8) · color semantics (GET→blue, POST→green…) · typography (monospace for URLs/JSON/headers) · layout shell                             |
+| `docs/rules/naming.md`       | Class names · DTO names · abbreviation casing (DTO/API/URL uppercase) · injected variable naming                                                                             |
 
-Use slash commands before coding and before major changes.
+---
 
-| Command              | Purpose                                                    |
-| -------------------- | ---------------------------------------------------------- |
-| `/plan-feature`      | Plan a feature before coding                               |
-| `/check-scope`       | Validate scope before implementation                       |
-| `/generate-slice`    | Full vertical slice: migration → model → controller → test |
-| `/generate-schema`   | Migration + model only                                     |
-| `/design-contract`   | Design DTO / Resource schemas                              |
-| `/verify-tests`      | Audit test coverage after implementation                   |
-| `/audit-code`        | Second-pass review before done                             |
-| `/frontend-scaffold` | Plan + scaffold a frontend slice                           |
-| `/patch-bug`         | Structured bug investigation + minimal patch               |
-| `/sync-docs`         | Keep docs in sync after code changes                       |
+## 6. Do Not Load
 
-## Backend Rules
+These files must never be loaded during active Phase 2 development. Loading them introduces out-of-scope constraints, completed history, or future-phase entities.
 
-* Controllers stay thin: authorize → validate → service → resource.
-* Use DTOs between controller and service. Controllers should call `XDTO::fromArray($request->validated())`.
-* Services accept typed DTOs, not raw arrays.
-* Form Requests validate HTTP shape only. No database queries there.
-* All DB validation lives in service-level `validateBeforeCreate` / `validateBeforeUpdate`.
-* Use `Rule::exists()` / `Rule::unique()` through validation, not manual model-query checks.
-* Do not access models directly in application code. Use `$this->getQuery()` from `BaseService` or another service method.
-* Every model must define `$fillable`; never use `$guarded = []`.
-* Prefer enums for finite value sets.
-* One service class per domain in `app/Services/`.
-* Multi-letter abbreviations stay uppercase in class and method names: `RequestDTO`, `requestDTO()`, not `RequestDto`.
-* Constructor injection must use `private readonly` with the property name matching the class name in camelCase.
-* Do not chain methods directly off `new`; assign first, then call methods on the next line.
-* Laravel 12 conventions apply:
+| File | Reason |
+|:-----|:-------|
+| `docs/archive/phase-1.md` | Completed phase — historical record only |
+| `docs/phase-3.md` | Future phase — contains out-of-scope entities (Folder, Teams, EndpointExample) |
+| `docs/phase-4.md` | Future phase |
+| `docs/phase-5.md` | Future phase |
+| `docs/product-vision.md` | Product planning reference — load only for phase scoping, never for implementation |
 
-    * middleware registration lives in `bootstrap/app.php`
-    * providers live in `bootstrap/providers.php`
-    * do not recreate old Kernel patterns
+---
 
-## Frontend Rules
+## 7. Phase Reference Index — Update When Transitioning Phases
 
-* Use shadcn/ui for interactive and form elements.
-* Use TanStack Query for server state.
-* Use Zustand for UI state.
-* Do not read query snapshots in render; use `useQuery`.
-* Do not import the global query client outside `main.tsx`; use `useQueryClient()` in components and hooks.
-* Guard protected queries with `enabled: !!token`.
-* Shared constants belong in `src/lib/constants.ts`.
-* Use `globalThis`, not `global`.
-* Types must mirror backend Resources exactly, including nullability and field names.
-* One test file per component with logic or interaction.
-* Prefer controlled promises over `delay()` in pending-state tests.
-* Every local-state transition needs explicit coverage.
-* Validate live reactivity for both TanStack Query and Zustand.
+All 8 locations that must be updated when Phase 2 completes and Phase 3 begins:
 
-## Testing Standards
+| File | Line(s) | What to Change |
+|:-----|:--------|:---------------|
+| `CLAUDE.md` | Section 1 Phase row | `2` → `3` |
+| `CLAUDE.md` | Section 1 Phase DOD row | `phase-2.md` → `phase-3.md` |
+| `CLAUDE.md` | Section 1 Scope Boundary row | Update out-of-scope entities |
+| `CLAUDE.md` | Section 3 Task Matrix | `phase-2.md` → `phase-3.md` |
+| `CLAUDE.md` | Section 4 Workflow ALIGN step | `Phase 2` → `Phase 3` |
+| `CLAUDE.md` | Section 6 Do Not Load table | Move `phase-2.md` to archive row; remove `phase-3.md` |
+| `.claude/skills/project-planning/SKILL.md` | Load section + Phase Validation | `phase-2.md` → `phase-3.md`; update hard-stop entity list |
+| `.claude/skills/quality-gate/SKILL.md` | Load section | `phase-2.md` → `phase-3.md` |
+| `.claude/skills/phase-gate/SKILL.md` | Load section + Minimum Rules | `phase-2.md` → `phase-3.md`; update entity list |
+| `.claude/skills/phase-complete/SKILL.md` | Load section | `phase-2.md` → `phase-3.md` |
+| `.claude/skills/docs-sync/SKILL.md` | Active Documents table | `phase-2.md` → `phase-3.md` |
+| `docs/archive/README.md` | Contents table | Add `phase-2.md` row |
 
-### Backend
+---
 
-* Use PHPUnit only; no Pest.
-* Prefer Feature tests over Unit tests.
-* Every endpoint test should cover:
+## 8. Known False Positives — Ignore
 
-    * happy path (2xx)
-    * unauthenticated (401)
-    * unauthorized (403)
-    * validation failure (422)
-
-### Frontend
-
-* Keep component tests adjacent to their `.tsx` files.
-* Verify cache reactivity with `setQueryData()` followed by `waitFor(...)`.
-* Verify Zustand subscriptions by mutating store state after render and asserting the UI updates.
-* Cover guard branches, set membership behavior, and whitespace-only edge cases where relevant.
-
-## Working Protocol
-
-Before coding:
-
-1. Restate the current phase.
-2. Confirm the task fits the current DOD.
-3. Identify files likely to change.
-4. Note any risks or dependencies.
-
-Before changing Laravel framework behavior:
-
-1. Check Laravel 12 documentation first.
-2. Prefer framework-native solutions.
-3. Avoid unnecessary package installs.
-4. Avoid custom framework rewrites.
-
-Before finishing:
-
-1. Verify the implementation.
-2. Run the smallest relevant test subset first.
-3. Run formatting.
-4. Update docs if routes, models, or conventions changed.
-5. State whether DOD is satisfied.
-
-## Execution Rules
-
-* Always run PHP, Composer, and Artisan commands inside the `backend/` container.
-* Use this prefix for all such commands:
-
-```bash
-docker compose exec app <command>
-```
-
-Examples:
-
-```bash
-docker compose exec app php artisan test
-docker compose exec app composer install
-docker compose exec app vendor/bin/pint --dirty --format agent
-```
-
-## Reference Notes
-
-### Docker / Test Isolation
-
-The container injects `APP_ENV=local` and `DB_DATABASE=api_workspace` as real OS-level env vars. Laravel reads those before `.env.testing`, so `tests/bootstrap.php` resets all relevant env sources and the env repository before tests run. Do not remove or simplify `tests/bootstrap.php`; otherwise tests may silently hit the primary database.
-
-### Framework-Aware Tooling
-
-When available, prefer Laravel Boost tools for:
-
-* documentation lookup
-* database schema inspection
-* browser logs
-* application-aware debugging
-
-## Permanent Preferences
-
-* Prefer explicit code over clever abstractions.
-* Prefer simple, maintainable implementations.
-* Ask before major architecture changes.
-* No premature abstractions.
-* Keep docs aligned with code changes.
-* Preserve the contract-first boundary at all times.
+- Tailwind CSS unknown at-rules
+- `createToken()` undefined (Tailwind/PostCSS config)
+- Vite path resolution warnings
+- README HTML validation errors
+- Composer schema warnings
+- Markdown annotator noise

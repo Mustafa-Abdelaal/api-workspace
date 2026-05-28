@@ -1,7 +1,3 @@
-Here is the refactored, high-impact `docs/phase-1.md`. It locks down your exact architectural boundaries, implements the cleaner project-level Resource ownership design, establishes explicit deferred decisions to eliminate scope creep, and enforces the mandatory project-wide **ULID strategy**.
-
----
-
 # Phase 1 — Backend Foundation
 
 ## Milestone Goal

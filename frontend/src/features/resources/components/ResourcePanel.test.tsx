@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -89,6 +89,39 @@ describe('ResourcePanel', () => {
 
     expect(screen.getByText('UserResource')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
+  })
+
+  it('confirming delete fires the mutation and removes the resource from the list', async () => {
+    let deleteCallCount = 0
+    server.use(
+      http.delete(`${API}/resources/:id`, () => {
+        deleteCallCount++
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+
+    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    // Wait for the initial list to render
+    await waitFor(() => screen.getByText('UserResource'))
+
+    // Now set up the GET override so the re-fetch after deletion returns the trimmed list
+    server.use(
+      http.get(`${API}/projects/:projectId/resources`, () =>
+        HttpResponse.json({
+          data: mockResources.filter((r) => r.id !== mockResources[0].id),
+        }),
+      ),
+    )
+
+    // Click delete on the first resource (UserResource)
+    const deleteBtn = screen.getAllByRole('button', { name: /delete resource/i })[0]
+    fireEvent.click(deleteBtn)
+
+    // Confirm the deletion
+    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+
+    await waitFor(() => expect(screen.queryByText('UserResource')).not.toBeInTheDocument())
+    expect(deleteCallCount).toBe(1)
   })
 
   it('clicking resource row opens the field manager dialog', async () => {

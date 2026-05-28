@@ -8,6 +8,19 @@ metadata:
 
 # Laravel Best Practices
 
+## Workspace Overrides — These supersede the rules below
+
+This workspace deviates from standard Laravel best practices in the following areas. **Workspace rules win in all cases.**
+
+| Rule | Standard (below) | Workspace Override | Canonical Source |
+|:-----|:-----------------|:-------------------|:-----------------|
+| Testing database | `LazilyRefreshDatabase` (§8) | `RefreshDatabase` — full reset required for test isolation | `docs/rules/testing.md` |
+| Controller thickness | Methods under 10 lines (§10) | Controllers **always** delegate to a Service — regardless of complexity | `docs/rules/backend.md` |
+| Service vs. Action | Single-purpose Action classes (§15) | Default to Service; extract Action only for multi-model transactions | `docs/rules/backend.md` |
+| Repository pattern | Interfaces / repositories (§15) | Forbidden — all DB access via `BaseService::getQuery()` | `docs/rules/backend.md` |
+
+---
+
 Best practices for Laravel, prioritized by impact. Each rule teaches what to do and why. For exact API syntax, verify with `search-docs`.
 
 ## Consistency First
@@ -25,9 +38,8 @@ Check sibling files, related controllers, models, or tests for established patte
 - Select only needed columns, avoid `SELECT *`
 - `chunk()` / `chunkById()` for large datasets
 - Index columns used in `WHERE`, `ORDER BY`, `JOIN`
-- `withCount()` instead of loading relations to [count]()
+- `withCount()` instead of loading relations to count
 - `cursor()` for memory-efficient read-only iteration
-- Never query in Blade templates
 
 ### 2. Advanced Query Patterns → `rules/advanced-queries.md`
 
@@ -42,11 +54,11 @@ Check sibling files, related controllers, models, or tests for established patte
 
 ### 3. Security → `rules/security.md`
 
-- Define `$fillable` or `$guarded` on every model, authorize every action via policies or gates
+- Define `$fillable` on every model; authorize every action via policies or gates
 - No raw SQL with user input — use Eloquent or query builder
-- `{{ }}` for output escaping, `@csrf` on all POST/PUT/DELETE forms, `throttle` on auth and API routes
+- `throttle` middleware on auth and API routes
 - Validate MIME type, extension, and size for file uploads
-- Never commit `.env`, use `config()` for secrets, `encrypted` cast for sensitive DB fields
+- Never commit `.env`; use `config()` for secrets; `encrypted` cast for sensitive DB fields
 
 ### 4. Caching → `rules/caching.md`
 
@@ -65,7 +77,7 @@ Check sibling files, related controllers, models, or tests for established patte
 - Local scopes for reusable query constraints
 - Global scopes sparingly — document their existence
 - Attribute casts in the `casts()` method
-- Cast date columns, use Carbon instances in templates
+- Cast date columns, use Carbon instances
 - `whereBelongsTo($model)` for cleaner queries
 - Never hardcode table names — use `(new Model)->getTable()` or Eloquent queries
 
@@ -81,14 +93,14 @@ Check sibling files, related controllers, models, or tests for established patte
 
 - `env()` only inside config files
 - `App::environment()` or `app()->isProduction()`
-- Config, lang files, and constants over hardcoded text
+- Config files and constants over hardcoded text
 
 ### 8. Testing Patterns → `rules/testing.md`
 
-- `LazilyRefreshDatabase` over `RefreshDatabase` for speed
+- ~~`LazilyRefreshDatabase`~~ → **Use `RefreshDatabase`** (workspace override)
 - `assertModelExists()` over raw `assertDatabaseHas()`
 - Factory states and sequences over manual overrides
-- Use fakes (`Event::fake()`, `Exceptions::fake()`, etc.) — but always after factory setup, not before
+- Use fakes (`Event::fake()`, `Exceptions::fake()`, etc.) — always after factory setup, not before
 - `recycle()` to share relationship instances across factories
 
 ### 9. Queue & Job Patterns → `rules/queue-jobs.md`
@@ -104,7 +116,7 @@ Check sibling files, related controllers, models, or tests for established patte
 - Implicit route model binding
 - Scoped bindings for nested resources
 - `Route::resource()` or `apiResource()`
-- Methods under 10 lines — extract to actions/services
+- ~~Methods under 10 lines~~ → **Controllers always delegate to a Service** (workspace override)
 - Type-hint Form Requests for auto-validation
 
 ### 11. HTTP Client → `rules/http-client.md`
@@ -115,15 +127,13 @@ Check sibling files, related controllers, models, or tests for established patte
 - `Http::pool()` for concurrent independent requests
 - `Http::fake()` and `preventStrayRequests()` in tests
 
-### 12. Events, Notifications & Mail → `rules/events-notifications.md`, `rules/mail.md`
+### 12. Events & Notifications → `rules/events-notifications.md`
 
 - Event discovery over manual registration; `event:cache` in production
 - `ShouldDispatchAfterCommit` / `afterCommit()` inside transactions
-- Queue notifications and mailables with `ShouldQueue`
+- Queue notifications with `ShouldQueue`
 - On-demand notifications for non-user recipients
 - `HasLocalePreference` on notifiable models
-- `assertQueued()` not `assertSent()` for queued mailables
-- Markdown mailables for transactional emails
 
 ### 13. Error Handling → `rules/error-handling.md`
 
@@ -145,15 +155,17 @@ Check sibling files, related controllers, models, or tests for established patte
 
 ### 15. Architecture → `rules/architecture.md`
 
-- Single-purpose Action classes; dependency injection over `app()` helper
-- Prefer official Laravel packages and follow conventions, don't override defaults
+- ~~Single-purpose Action classes~~ → **Default to Service; Action only for multi-model transactions** (workspace override)
+- ~~Repositories / Query Interfaces~~ → **Forbidden** (workspace override)
+- Dependency injection over `app()` helper
+- Prefer official Laravel packages and follow conventions
 - Default to `ORDER BY id DESC` or `created_at DESC`; `mb_*` for UTF-8 safety
 - `defer()` for post-response work; `Context` for request-scoped data; `Concurrency::run()` for parallel execution
 
 ### 16. Migrations → `rules/migrations.md`
 
 - Generate migrations with `php artisan make:migration`
-- `constrained()` for foreign keys
+- `constrained()` for foreign keys; `after()` must come before `constrained()` (workspace requirement)
 - Never modify migrations that have run in production
 - Add indexes in the migration, not as an afterthought
 - Mirror column defaults in model `$attributes`
@@ -167,24 +179,17 @@ Check sibling files, related controllers, models, or tests for established patte
 - `lazyById()` when updating records while iterating
 - `toQuery()` for bulk operations on collections
 
-### 18. Blade & Views → `rules/blade-views.md`
-
-- `$attributes->merge()` in component templates
-- Blade components over `@include`; `@pushOnce` for per-component scripts
-- View Composers for shared view data
-- `@aware` for deeply nested component props
-
-### 19. Conventions & Style → `rules/style.md`
+### 18. Conventions & Style → `rules/style.md`
 
 - Follow Laravel naming conventions for all entities
 - Prefer Laravel helpers (`Str`, `Arr`, `Number`, `Uri`, `Str::of()`, `$request->string()`) over raw PHP functions
-- No JS/CSS in Blade, no HTML in PHP classes
-- Code should be readable; comments only for config files
+- No HTML in PHP classes
+- **Comments:** Write no comments by default. Add a comment only when the WHY is non-obvious — a hidden constraint, a subtle invariant, or a specific bug workaround. Never describe what the code does; well-named identifiers already do that.
 
 ## How to Apply
 
 Always use a sub-agent to read rule files and explore this skill's content.
 
-1. Identify the file type and select relevant sections (e.g., migration → §16, controller → §1, §3, §5, §6, §10)
+1. Identify the file type and select relevant sections (e.g., migration → §16, controller → §3, §5, §6, §10)
 2. Check sibling files for existing patterns — follow those first per Consistency First
 3. Verify API syntax with `search-docs` for the installed Laravel version

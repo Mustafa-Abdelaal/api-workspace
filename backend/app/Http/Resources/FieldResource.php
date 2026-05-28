@@ -17,7 +17,7 @@ class FieldResource extends JsonResource
             'fieldable_type' => match ($this->fieldable_type) {
                 RequestDTO::class => 'dto',
                 Resource::class => 'resource',
-                default => $this->fieldable_type,
+                default => throw new \UnexpectedValueException("Unknown fieldable_type: {$this->fieldable_type}"),
             },
             'name' => $this->name,
             'type' => $this->type,

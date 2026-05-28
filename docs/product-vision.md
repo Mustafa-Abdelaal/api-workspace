@@ -1,105 +1,81 @@
 # Product Vision — Contract-First API Workspace
 
-## Core Problem: Contract Drift
+## The Problem
 
-Teams building against REST APIs constantly suffer from **contract drift**. Backend, frontend, mobile, and QA engineers each maintain a completely disjointed, isolated mental model of the exact same API endpoint:
-
-* **Backend** ships a database-driven `UserResource`.
-* **Frontend** assumes and names it a `BuyerResource`.
-* **Mobile** expects a flat `Customer` object structure.
-* **QA** documents arbitrary, undocumented fields by trial and error.
-
-The resulting downstream fallout includes inconsistent field naming across repositories, missing handling for nullable data types, broken integration assumptions, fragile frontend test suites, and ambiguous API ownership.
-
----
+Teams building REST APIs suffer from contract drift: backend, frontend, mobile, and QA engineers each maintain a separate mental model of the same endpoint. The result is inconsistent field naming, broken nullable assumptions, fragile test suites, and no single authoritative source of truth.
 
 ## The Solution
 
-A unified, **shared executable API contract** that every single team reads from, runs against, and universally trusts.
-
-Every registered endpoint explicitly declares its:
-
-* **Request DTO Structure:** Fields, strict types, required states, nullable parameters, default fallbacks, and realistic example values.
-* **Response Resource Structure:** Fields, explicit data types, single inheritance relationships, and clear computed fields.
-* **Authentication Requirements:** Hard constraints for token validation.
-* **Expected Validation Behavior:** Predictable error responses for schema violations.
-
-This contract definition is explicitly designed to be **human-readable, machine-executable, testable, and shareable**.
+A unified, shared, executable API contract. Every endpoint explicitly declares its Request DTO structure, Response Resource structure, authentication requirements, and validation behavior. Human-readable, machine-executable, testable, shareable.
 
 ---
 
 ## Design Philosophy
 
-The technical and functional architecture of this platform adheres strictly to these four pillars:
+These four pillars drive every implementation decision:
 
-1. **Explicitness Over Magic:** Prefer explicit, readable code arrays and hardcoded schemas over dynamic reflection or magic methods.
-2. **Maintainability Over Abstraction:** Build direct, visible data pipelines. Reject premature abstractions or speculative wrappers.
-3. **Iteration Speed Over Extensibility:** Deliver absolute stability for the immediate feature scope before designing hooks for future expansion.
-4. **Semantic Clarity Over ORM-Centric Modeling:** Contracts model how information is communicated, completely decoupled from how data is physically persisted in MySQL tables.
-
-The simplest, most direct code implementation that satisfies the active development phase is always preferred.
+1. **Explicitness Over Magic** — Explicit arrays and hardcoded schemas over dynamic reflection or magic methods.
+2. **Maintainability Over Abstraction** — Direct, visible data pipelines. No premature abstractions or speculative wrappers.
+3. **Iteration Speed Over Extensibility** — Stability for the immediate phase scope before extensibility hooks.
+4. **Semantic Clarity Over ORM Modeling** — Contracts model how information is communicated, not how it's persisted.
 
 ---
 
-## Product Feel & Target User Matrix
+## Product Feel & Target Users
 
-### Interface & Experience Look
+**Interface:** Postman-like execution workspace, not static Swagger UI. IDE-style layout: workspace tabs, dense sidebars, schema/code panels. Developer-centric, low friction, optimized for Laravel/React engineers.
 
-* Feels significantly closer to an active **Postman** execution workspace than to a static Swagger UI document.
-* Utilizes an **IDE-like** structural layout: responsive workspace tabs, dense navigation sidebars, and dedicated code/schema validation panels.
-* Developer-centric: optimized for speed, ultra-low execution friction, explicit typing, and completely familiar to Laravel/React engineers.
-
-### Primary User Needs
-
-| Role | Key Operational Need |
-| --- | --- |
-| **Backend Developer** | Define a contract once; eliminate repetitive verbal API structure explanations forever. |
-| **Frontend Developer** | Swiftly inspect contracts, understand precise component field shapes, and execute live tests. |
-| **Mobile Developer** | Rely on completely predictable, type-safe structures and transparent nested object trees. |
-| **QA Engineer** | Instantly trigger requests, validate outputs against schema definitions, and run heavy concurrency stress scenarios. |
+| Role | Key Need |
+|:-----|:---------|
+| **Backend Developer** | Define a contract once; eliminate repetitive verbal API explanations |
+| **Frontend Developer** | Inspect contracts, understand field shapes, run live tests |
+| **Mobile Developer** | Predictable type-safe structures and transparent nested object trees |
+| **QA Engineer** | Trigger requests, validate against schema definitions, run concurrency scenarios |
 
 ---
 
-## Core Targeted Features
+## Full Feature Roadmap
 
-1. **Project Workspaces:** Centralized spaces to catalog and isolate API endpoints by project boundaries.
-2. **Endpoint Definitions:** Explicit routing mappings containing methods, paths, auth states, request DTOs, and resource schemas.
-3. **Folder Organization:** A lightweight, purely organizational folder tree (up to two levels deep) within each project that lets developers group related endpoints — mirroring Postman's collection folder structure. Endpoints may also exist at the project root level with no folder assigned.
-4. **Request Examples:** Named, saved snapshots of a specific request (headers, query params, body) paired with the expected response (HTTP status code and raw JSON body). Multiple examples can be attached to a single endpoint to document happy paths, error cases, and edge scenarios.
-5. **Request DTO System:** Laravel-style validation signatures mapping explicit incoming client payloads.
-6. **Response Resource System:** Semantic, client-facing serialization layouts modeling strict outbound data.
-7. **Resource Inheritance:** Single inheritance support allowing child resources to transparently extend base contracts.
-8. **Computed / Virtual Fields:** Explicitly declared, runtime-derived metadata values that are fully visible to clients.
-9. **Structured Response Viewer:** An interactive interface layout displaying a typed visual schema tree right alongside raw JSON.
-10. **Variable Environment Engine:** Project-level, environment-level, and global environment state variables.
-11. **Authentication Presets:** Rapid, out-of-the-box configurations for Bearer tokens, Basic Auth, and custom API Keys.
-12. **Request Chaining Operations:** The ability to extract variable strings from a response, store them, and auto-inject them into subsequent requests.
-13. **Runtime Response Validation:** Automated validation engines that catch contract drift by checking real API payloads against saved definitions.
-14. **Concurrency Load Testing:** Local, deterministic background workers built to run simultaneous race-condition simulation tests.
+These 14 features drive the multi-phase build plan. Features are not phase-assigned here — consult `docs/phase-N.md` files for phase-specific breakdowns.
+
+1. **Project Workspaces** — Centralized spaces to catalog and isolate API endpoints by project.
+2. **Endpoint Definitions** — Method, path, auth state, request DTO, and response Resource schema.
+3. **Folder Organization** — Up to 2-level folder tree within projects for grouping endpoints (mirrors Postman collections). Endpoints may exist at project root with no folder.
+4. **Request Examples** — Named snapshots of a request (headers, params, body) paired with expected response (status + raw JSON). Multiple per endpoint for happy paths, errors, and edge cases.
+5. **Request DTO System** — Laravel-style validation signatures mapping explicit incoming payloads.
+6. **Response Resource System** — Semantic, client-facing serialization layouts for outbound data.
+7. **Resource Inheritance** — Single inheritance: child resources transparently extend base contracts.
+8. **Computed / Virtual Fields** — Runtime-derived metadata values explicitly declared and visible to clients.
+9. **Structured Response Viewer** — Typed visual schema tree alongside raw JSON, with real-time status codes and timing.
+10. **Variable Environment Engine** — Project-level, environment-level, and global variable state for request substitution.
+11. **Authentication Presets** — Bearer tokens, Basic Auth, and custom API Keys configured rapidly per request.
+12. **Request Chaining** — Extract variables from responses and auto-inject into subsequent requests.
+13. **Runtime Response Validation** — Automated engine that catches contract drift by checking live API payloads against saved definitions.
+14. **Concurrency Load Testing** — Local, deterministic background workers for race-condition simulation.
 
 ---
 
 ## Strict Non-Goals (Version 1)
 
-The following architectures and systems are explicitly out of scope. Do **NOT** install packages or draft code paths preparing for:
+Do **NOT** install packages or write code paths preparing for:
 
-* GraphQL, gRPC, Kafka, or SOAP protocols.
-* Realtime WebSocket multi-user collaboration or live state synchronization.
-* Third-party developer plugin marketplaces or extension hooks.
-* AI integration features, copilot assistants, or automated description generation.
-* Complex enterprise governance matrices or multi-tenant distributed cloud infrastructure platforms.
-* Automated client SDK code generation engines.
-* Local-first offline state databases or distributed request-execution background agents.
+- GraphQL, gRPC, Kafka, or SOAP protocols
+- Realtime WebSocket multi-user collaboration or live state synchronization
+- Third-party developer plugin marketplaces or extension hooks
+- AI integration, copilot assistants, or automated description generation
+- Complex enterprise governance or multi-tenant distributed cloud infrastructure
+- Automated client SDK code generation
+- Local-first offline state databases or distributed request-execution background agents
 
 ---
 
 ## Foundation Technology Stack
 
-| Layer | Core Architecture Technologies |
-| --- | --- |
-| **Backend Engine** | Laravel (Thin controllers, Service/Action separation) + MySQL. |
-| **Identifier Strategy** | **Strictly utilize the ULID pattern.** Primary and foreign keys must exclusively configure and resolve as ULIDs project-wide. No UUIDs or auto-incrementing integers. |
-| **Frontend Interface** | React + TypeScript + Vite + Tailwind CSS + shadcn/ui + Zustand + TanStack Query. |
-| **Desktop Client** | Electron wrapping the unified React single-page application (Deferred to a later phase). |
+| Layer | Technologies |
+|:------|:-------------|
+| **Backend** | Laravel 12 · Thin controllers · Service/Action separation · MySQL |
+| **Identifiers** | ULIDs exclusively — all PKs and FKs. No UUIDs, no auto-increments. |
+| **Frontend** | React 18 · TypeScript · Vite · Tailwind CSS · shadcn/ui · Zustand · TanStack Query |
+| **Desktop** | Electron wrapping the React SPA (deferred to a later phase) |
 
-> **Absolute Runtime Execution Rule:** API requests execute **directly from the client browser or desktop native socket layer**—they are never proxied or relayed through the Laravel backend instance. Laravel acts strictly as the secure repository for schema configuration storage and persistence.
+**Runtime Rule:** API requests execute directly from the client browser or desktop socket layer. They are never proxied through the Laravel backend. Laravel is strictly a schema storage and persistence layer.

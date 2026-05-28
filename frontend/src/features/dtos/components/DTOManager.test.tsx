@@ -103,6 +103,69 @@ describe('DTOManager — DTO exists', () => {
     expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
   })
 
+  it('Save description button is disabled when the description has not changed', async () => {
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} />)
+    await waitFor(() => screen.getByLabelText('DTO description'))
+    // descInput initialises to mockDTO.description — no change → disabled
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled()
+  })
+
+  it('Save description button enables after editing the description', async () => {
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} />)
+    await waitFor(() => screen.getByLabelText('DTO description'))
+
+    fireEvent.change(screen.getByLabelText('DTO description'), {
+      target: { value: 'Updated payload description' },
+    })
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled()
+  })
+
+  it('clicking Save description fires PUT /dtos/:id with the new description', async () => {
+    let callCount = 0
+    let capturedBody: unknown
+    server.use(
+      http.put(`${API}/dtos/:dtoId`, async ({ request }) => {
+        callCount++
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: { ...mockDTO, description: 'Updated payload description' } })
+      }),
+    )
+
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} />)
+    await waitFor(() => screen.getByLabelText('DTO description'))
+
+    fireEvent.change(screen.getByLabelText('DTO description'), {
+      target: { value: 'Updated payload description' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await waitFor(() => expect(callCount).toBe(1))
+    expect(capturedBody).toMatchObject({ description: 'Updated payload description' })
+  })
+
+  it('Create Schema error state is shown when the POST fails', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/dto`, ({ params }) => {
+        if (params.endpointId === endpointWithoutDTO.id) {
+          return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+        }
+        return HttpResponse.json({ data: mockDTO })
+      }),
+      http.post(`${API}/endpoints/:endpointId/dto`, () =>
+        HttpResponse.json({ message: 'Server error' }, { status: 500 }),
+      ),
+    )
+
+    renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} />)
+    await waitFor(() => screen.getByRole('button', { name: /create schema/i }))
+
+    fireEvent.click(screen.getByRole('button', { name: /create schema/i }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(/failed to create schema/i),
+    )
+  })
+
   it('cache reactivity: setQueryData with DTO fields triggers re-render', async () => {
     const { queryClient } = renderWithProviders(
       <DTOManager endpointId={endpointWithDTO.id} />,

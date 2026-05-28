@@ -98,14 +98,13 @@ export function ResourcePanel({ projectId }: ResourcePanelProps) {
           })}
       </div>
 
-      {/* Create / Edit modal */}
+      {/* Create / Edit modal — list auto-updates via TanStack Query cache invalidation */}
       <ResourceFormModal
         projectId={projectId}
         resource={editingResource}
         allResources={resources ?? []}
         open={isFormOpen}
         onOpenChange={setIsFormOpen}
-        onSaved={() => {/* list auto-updates via cache invalidation */}}
       />
 
       {/* Field manager dialog */}

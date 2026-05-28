@@ -12,44 +12,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FIELD_TYPES, NESTED_FIELD_TYPES } from '@/lib/constants'
-import type { Field, FieldType, CreateFieldPayload, UpdateFieldPayload } from '@/types/field'
-
-// ── Field type badge ──────────────────────────────────────────────────────────
-
-const TYPE_COLORS: Record<FieldType, string> = {
-  string:  'text-blue-400',
-  integer: 'text-orange-400',
-  number:  'text-orange-400',
-  boolean: 'text-yellow-400',
-  array:   'text-purple-400',
-  object:  'text-purple-400',
-  enum:    'text-green-400',
-}
-
-// ── Local form state ──────────────────────────────────────────────────────────
-
-interface FieldForm {
-  name: string
-  type: FieldType
-  required: boolean
-  nullable: boolean
-  default_value: string
-  example: string
-  /** Comma-separated string; split on save when type === 'enum'. */
-  enum_values_text: string
-}
-
-function defaultForm(field?: Field): FieldForm {
-  return {
-    name:            field?.name ?? '',
-    type:            field?.type ?? 'string',
-    required:        field?.required ?? false,
-    nullable:        field?.nullable ?? false,
-    default_value:   field?.default_value ?? '',
-    example:         field?.example ?? '',
-    enum_values_text: field?.enum_values?.join(', ') ?? '',
-  }
-}
+import type { Field, FieldType, UpdateFieldPayload } from '@/types/field'
+import { TYPE_COLORS, defaultForm, type FieldForm } from './fieldFormUtils'
 
 // ── Existing field row (view + edit) ─────────────────────────────────────────
 
@@ -172,7 +136,7 @@ export function FieldRow({ field, onUpdate, onDelete, isPending }: FieldRowProps
           <Checkbox
             id={`req-${field.id}`}
             checked={form.required}
-            onCheckedChange={(v) => setForm((s) => ({ ...s, required: !!v }))}
+            onCheckedChange={(v) => setForm((s) => ({ ...s, required: v as boolean }))}
             disabled={isPending}
           />
           <Label htmlFor={`req-${field.id}`} className="text-xs cursor-pointer">req</Label>
@@ -181,7 +145,7 @@ export function FieldRow({ field, onUpdate, onDelete, isPending }: FieldRowProps
           <Checkbox
             id={`null-${field.id}`}
             checked={form.nullable}
-            onCheckedChange={(v) => setForm((s) => ({ ...s, nullable: !!v }))}
+            onCheckedChange={(v) => setForm((s) => ({ ...s, nullable: v as boolean }))}
             disabled={isPending}
           />
           <Label htmlFor={`null-${field.id}`} className="text-xs cursor-pointer">null</Label>
@@ -228,123 +192,3 @@ export function FieldRow({ field, onUpdate, onDelete, isPending }: FieldRowProps
   )
 }
 
-// ── New field row (always starts in edit mode) ────────────────────────────────
-
-interface NewFieldRowProps {
-  onCreate: (payload: CreateFieldPayload) => void
-  onCancel: () => void
-  isPending?: boolean
-}
-
-export function NewFieldRow({ onCreate, onCancel, isPending }: NewFieldRowProps) {
-  const [form, setForm] = useState<FieldForm>(() => defaultForm())
-
-  function handleSave() {
-    if (!form.name.trim()) return
-    const payload: CreateFieldPayload = {
-      name:          form.name.trim(),
-      type:          form.type,
-      required:      form.required,
-      nullable:      form.nullable,
-      default_value: form.default_value.trim() || null,
-      example:       form.example.trim() || null,
-      enum_values:   form.type === 'enum'
-        ? form.enum_values_text.split(',').map((v) => v.trim()).filter(Boolean)
-        : null,
-    }
-    onCreate(payload)
-  }
-
-  return (
-    <div
-      className="flex flex-col gap-2 px-2 py-2 rounded-sm bg-muted/20 border border-dashed border-border text-xs"
-      data-testid="new-field-row"
-    >
-      <div className="flex items-center gap-2 flex-wrap">
-        <Input
-          className="h-7 text-xs font-mono w-32"
-          value={form.name}
-          onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
-          placeholder="field_name"
-          aria-label="New field name"
-          disabled={isPending}
-          autoFocus
-        />
-        <Select
-          value={form.type}
-          onValueChange={(v) => setForm((s) => ({ ...s, type: v as FieldType }))}
-        >
-          <SelectTrigger size="sm" className="h-7 w-28 text-xs font-mono" aria-label="New field type">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {FIELD_TYPES.map((t) => (
-              <SelectItem
-                key={t}
-                value={t}
-                disabled={NESTED_FIELD_TYPES.has(t)}
-                title={NESTED_FIELD_TYPES.has(t) ? 'Nested references available in Phase 3' : undefined}
-                className={cn('font-mono text-xs', TYPE_COLORS[t], NESTED_FIELD_TYPES.has(t) && 'opacity-40')}
-              >
-                {t}{NESTED_FIELD_TYPES.has(t) ? ' (Phase 3)' : ''}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <div className="flex items-center gap-1">
-          <Checkbox
-            id="new-field-req"
-            checked={form.required}
-            onCheckedChange={(v) => setForm((s) => ({ ...s, required: !!v }))}
-            disabled={isPending}
-          />
-          <Label htmlFor="new-field-req" className="text-xs cursor-pointer">req</Label>
-        </div>
-        <div className="flex items-center gap-1">
-          <Checkbox
-            id="new-field-null"
-            checked={form.nullable}
-            onCheckedChange={(v) => setForm((s) => ({ ...s, nullable: !!v }))}
-            disabled={isPending}
-          />
-          <Label htmlFor="new-field-null" className="text-xs cursor-pointer">null</Label>
-        </div>
-        <span className="flex-1" />
-        <Button size="sm" className="h-7 px-3 text-xs" onClick={handleSave} disabled={isPending || !form.name.trim()}>
-          Add
-        </Button>
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={onCancel} disabled={isPending}>
-          Cancel
-        </Button>
-      </div>
-      <div className="flex items-center gap-2 flex-wrap">
-        <Input
-          className="h-7 text-xs w-32"
-          value={form.default_value}
-          onChange={(e) => setForm((s) => ({ ...s, default_value: e.target.value }))}
-          placeholder="default"
-          aria-label="New field default value"
-          disabled={isPending}
-        />
-        <Input
-          className="h-7 text-xs w-32"
-          value={form.example}
-          onChange={(e) => setForm((s) => ({ ...s, example: e.target.value }))}
-          placeholder="example"
-          aria-label="New field example"
-          disabled={isPending}
-        />
-        {form.type === 'enum' && (
-          <Input
-            className="h-7 text-xs flex-1 min-w-40 font-mono"
-            value={form.enum_values_text}
-            onChange={(e) => setForm((s) => ({ ...s, enum_values_text: e.target.value }))}
-            placeholder="admin, user, moderator"
-            aria-label="New field enum values (comma-separated)"
-            disabled={isPending}
-          />
-        )}
-      </div>
-    </div>
-  )
-}

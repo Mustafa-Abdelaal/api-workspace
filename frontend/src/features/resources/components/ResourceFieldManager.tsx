@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { ApiError } from '@/lib/api'
 import {
   Dialog,
   DialogContent,
@@ -82,11 +83,18 @@ export function ResourceFieldManager({
     meta.description !== (resource.description ?? '') ||
     meta.parent_id !== (resource.parent_id ?? '')
 
+  const saveMetaError = updateResource.isError
+    ? updateResource.error instanceof ApiError
+      ? (updateResource.error.payload.errors?.name?.[0] ?? updateResource.error.payload.message)
+      : 'An unexpected error occurred'
+    : null
+
   function handleSaveMeta() {
+    if (!meta.name.trim()) return
     updateResource.mutate({
       id: resource.id,
       payload: {
-        name:        meta.name.trim() || resource.name,
+        name:        meta.name.trim(),
         description: meta.description.trim() || null,
         parent_id:   meta.parent_id || null,
       },
@@ -110,14 +118,15 @@ export function ResourceFieldManager({
           <div className="flex flex-col gap-3">
             <div className="flex gap-2 items-end">
               <div className="flex flex-col gap-1.5 flex-1">
-                <Label htmlFor="res-name" className="text-xs text-muted-foreground">Name</Label>
+                <Label htmlFor="res-name" className="text-xs text-muted-foreground">
+                  Resource name
+                </Label>
                 <Input
                   id="res-name"
                   className="h-7 text-xs"
                   value={meta.name}
                   onChange={(e) => setMeta((s) => ({ ...s, name: e.target.value }))}
                   disabled={updateResource.isPending}
-                  aria-label="Resource name"
                 />
               </div>
               <div className="flex flex-col gap-1.5 flex-1">
@@ -130,21 +139,20 @@ export function ResourceFieldManager({
                   value={meta.description}
                   onChange={(e) => setMeta((s) => ({ ...s, description: e.target.value }))}
                   disabled={updateResource.isPending}
-                  aria-label="Resource description"
                 />
               </div>
             </div>
 
             <div className="flex gap-2 items-end">
               <div className="flex flex-col gap-1.5 w-48">
-                <Label htmlFor="res-parent" className="text-xs text-muted-foreground">
-                  Extends (parent)
+                <Label className="text-xs text-muted-foreground">
+                  Parent resource
                 </Label>
                 <Select
                   value={meta.parent_id}
                   onValueChange={(v) => setMeta((s) => ({ ...s, parent_id: v === '__none__' ? '' : v }))}
                 >
-                  <SelectTrigger id="res-parent" size="sm" className="h-7 text-xs" aria-label="Parent resource">
+                  <SelectTrigger size="sm" className="h-7 text-xs" aria-label="Parent resource">
                     <SelectValue placeholder="None" />
                   </SelectTrigger>
                   <SelectContent>
@@ -163,11 +171,17 @@ export function ResourceFieldManager({
                 size="sm"
                 className="h-7 px-3 text-xs"
                 onClick={handleSaveMeta}
-                disabled={updateResource.isPending || !metaIsDirty}
+                disabled={updateResource.isPending || !metaIsDirty || !meta.name.trim()}
               >
                 {updateResource.isPending ? 'Saving…' : 'Save'}
               </Button>
             </div>
+
+            {saveMetaError && (
+              <p className="text-xs text-red-400 leading-tight" role="alert">
+                {saveMetaError}
+              </p>
+            )}
           </div>
 
           {/* ── Own fields ────────────────────────────────────────────────── */}

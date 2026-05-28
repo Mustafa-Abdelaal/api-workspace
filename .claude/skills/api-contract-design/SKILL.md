@@ -1,112 +1,47 @@
 # Skill: api-contract-design
 
-## Purpose
-
-Design, analyze, and audit request DTO and response Resource schemas. Enforces the platform's core differentiator: preventing schema drift, establishing a common team vocabulary, ensuring frontend/mobile readiness, and treating contracts as semantic specifications rather than raw ORM/database reflections.
-
 ## When to Use
+Defining or auditing request DTO / response Resource schemas. Establishing single-inheritance between Resources. Modifying a public API interface.
 
-* When defining a new API request validation signature (DTO) or response layout (Resource).
-* When establishing single-inheritance relationships between Resource schemas.
-* When performing structural modifications to an existing public API interface.
+## Load
+- `docs/rules/architecture.md` — ULID strategy, response shape, contract stability, domain model
+- `docs/rules/naming.md` — DTO and Resource naming conventions
 
----
-
-## Contract Core Guardrails
-
-### 1. ID Strategy (Strictly ULIDs)
-
-* All identifier fields (`id`, `project_id`, `user_id`, etc.) must utilize the **ulid** data type.
-* Do **NOT** use `uuid` or `integer` types for database-backed identifiers.
-
-### 2. Response Shape Philosophy
-
-* **Decouple from DB:** Response resources model API semantics, not MySQL table schemas. Do not leak internal persistence, pivot structures, or optimization quirks to the client.
-* **First-Class Computations:** Computed, runtime-derived fields are highly encouraged for clarity and must be explicitly declared.
-
-### 3. Contract Stability & Evolution Guidance
-
-* **Additive Over Breaking:** Prefer adding new optional keys over modifying or renaming existing fields.
-* **Immutable Meanings:** Never silently repurpose or change the underlying data type or semantic meaning of an active field.
-* **Breaking Actions:** Renaming keys, converting a required field to optional (or vice versa), and changing Enum options are breaking changes—flag these explicitly.
-* **Avoid Ambiguity:** Completely ban generic field names like `data`, `info`, `payload`, or `metadata` unless paired with a strict sub-schema.
-
-### 4. Semantic Consistency & Frontend Consumption Checks
-
-* **Universal Naming:** Ensure identical data concepts use identical naming across the entire system (e.g., if a user ID is `user_id` in one resource, do not call it `owner_id` or `buyer_id` in another without strict structural justification).
-* **Consumer Empathy:** Evaluate if the structure is annoying to map to a TypeScript interface or Swift struct. Keep nested arrays uniformly typed, minimize excessive nullability chains, and ensure Enum values are readable strings.
-
----
+## Minimum Rules (fallback if files unavailable)
+- Contracts are semantic specifications, not ORM reflections
+- Resource inheritance: single-level only; max depth = 1
+- No breaking renames, removals, or nullability changes on existing fields
+- All PKs/FKs are ULIDs; examples must use ULID format, not plain strings
+- Identical data concepts use identical naming across the entire system
 
 ## Execution Steps
+1. State the target endpoint and whether it inherits from a parent contract.
+2. Draft/evaluate fields using the schema tables below.
+3. Verify stability (additive only) and frontend consumption (nesting ≤ 2, readable enums, consistent naming).
+4. Issue a verdict with bullet justifications.
 
-### 1. Document the Context
-
-State the targeted endpoint action (e.g., `PUT /api/endpoints/{id}`), the current implementation layer being evaluated, and whether it inherits properties from an upstream parent contract.
-
-### 2. Formulate the Schema Layouts
-
-Draft or evaluate the fields using the precise, scannable markdown tables detailed below.
-
-### 3. Run Guardrail Cross-Checks
-
-Verify the fields against the Stability, Evolution, and Frontend Consumption constraints.
-
-### 4. Render a Binding Verdict
-
-Conclude the process by asserting an absolute governance judgment (**APPROVED**, **APPROVED WITH CONCERNS**, or **REQUIRES REVISION**) accompanied by bulleted structural justifications.
-
----
+## Gotchas
+- `parent_id` and FK examples must be ULID-formatted, not plain strings
+- Array payload fields require an explicit child object sub-schema layout
+- Computed fields require a `Computation Note` stating the derivation expression
+- No loose `data` wrappers around response payloads
 
 ## Output Format
 
-```markdown
-## API Contract Design: [Endpoint Name/Action]
+### API Contract: [Endpoint Action]
 
-### 🌐 Context & Intent
-- **Endpoint:** `POST /api/projects/{project}/resources`
-- **Focus:** `StoreResourceRequest` (DTO) & `ResourceDetailResponse` (Resource)
-- **Inheritance Pattern:** `ResourceDetailResponse` extends `BaseSchemaResource`
+**Context:** `[METHOD] /api/[path]` · DTO: `[Name]` · Resource: `[Name]` · Inherits: `[Parent or none]`
 
-### 📥 Request DTO Schema: StoreResourceRequest
+**Request DTO**
+| Field | Type | Required | Nullable | Example |
+|:------|:-----|:---------|:---------|:--------|
 
-| Field | Type | Required | Nullable | Default | Example | Description |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `name` | string | true | false | — | `"BuyerResource"` | Unique semantic designation of the schema. |
-| `parent_id` | ulid | false | true | `null` | `"01H7X1N...` | Parent resource ID if establishing an inheritance chain. |
-| `fields` | array | true | false | — | `[...]` | Collection of field sub-objects defining the contract. |
+**Response Resource**
+| Field | Type | Nullable | Computed | Inherited From | Example |
+|:------|:-----|:---------|:---------|:---------------|:--------|
 
-### 📤 Response Resource Schema: ResourceDetailResponse
+- **Stability:** [Pass/Fail — additive only, no ambiguous wrappers]
+- **Frontend:** [Pass/Fail — nesting ≤ 2 levels, readable enum strings, consistent naming]
 
-| Field | Type | Nullable | Computed | Inherited From | Example | Description |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `id` | ulid | false | false | `BaseSchemaResource` | `"01H7X1M...` | System identifier. |
-| `name` | string | false | false | `BaseSchemaResource` | `"BuyerResource"` | Semantic designation. |
-| `is_extended` | boolean | false | true | — | `true` | Evaluates true if `parent_id` is present. |
-
-* **Computation Note (`is_extended`):** Derived dynamically at runtime by evaluating `!is_null($this->parent_id)`.
-
----
-
-### 🔍 Architectural Consistency Reviews
-
-#### Contract Stability & Evolution Review
-- **Stability Pass:** ✅ Confirmed. No existing fields were renamed or deleted. The structure introduces additive fields only.
-- **Ambiguity Guard:** ✅ Checked. No loose `data` wrappers are utilized.
-
-#### Semantic & Frontend Review
-- **Consistency Match:** ✅ `parent_id` and `id` adhere strictly to project-wide `ulid` type configurations.
-- **Consumption Score:** ✅ High compatibility. Avoids structural type nesting deeper than 2 layers, providing clean conversion to TypeScript.
-
----
-
-## Final Governance Decision
-
-### ❌ REQUIRES REVISION
-
-#### Core Justifications:
-- 🛑 **ID Strategy Violation:** The `parent_id` field in the draft documentation used a standard string representation example instead of a strict `ulid` formatting example.
-- 🛑 **Missing Semantic Type Validation:** The `fields` payload array lacks an explicit child object sub-schema layout specification.
-- 🛑 **Contract Drift Risk:** The field `is_extended` lacks a corresponding automated test-coverage mapping requirement in the tracking index.
-
-```
+**Verdict:** APPROVED / APPROVED WITH CONCERNS / REQUIRES REVISION
+- [Bullet justifications]

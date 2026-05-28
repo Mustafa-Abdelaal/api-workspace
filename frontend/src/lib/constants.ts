@@ -42,3 +42,10 @@ export const FIELD_TYPES: FieldType[] = [
  * disabled with a "(Phase 3)" annotation.
  */
 export const NESTED_FIELD_TYPES = new Set<FieldType>(['array', 'object'])
+
+/**
+ * How long (ms) field lists are considered fresh in the TanStack Query cache.
+ * Fields change infrequently — 30 s avoids redundant refetches when the user
+ * reopens the same resource/DTO dialog without modifying anything.
+ */
+export const FIELD_STALE_TIME_MS = 30_000

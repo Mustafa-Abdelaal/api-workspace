@@ -1,69 +1,63 @@
 # Skill: project-planning
 
-## Purpose
-Determine the next logical feature slice from project docs and generate a strict, bottom-up technical blueprint. Designed for rapid, low-intervention chains (`plan` -> `execute` -> `review`).
-
 ## When to Use
-* When explicitly requested by the developer.
-* **[Autonomous Trigger]:** When the developer provides empty/minimal input (e.g., "next", "plan", "go"), or simply asks what to do next.
+Explicitly requested, or when developer input is empty/minimal ("next", "plan", "go").
+Performs phase validation inline — replaces running phase-gate before every feature.
 
----
+## Load
+- `CLAUDE.md` — active phase, scope boundaries
+- `docs/phase-2.md` — current DOD and deliverables
 
-## 🧭 Autonomy Protocol (If No Task Specified)
-If the developer provides no specific task, immediately execute these mental checks without writing them down:
-1. Open `CLAUDE.md` and look for the active phase file reference (e.g., `docs/phase-1.md`).
-2. Scan the Definition of Done (DOD) or task checklist in that phase file.
-3. Identify the **first uncompleted item** that has no broken dependencies.
-4. Extract the **smallest viable slice** of that item that can be built and tested atomically.
-5. Adopt this slice as the target task and proceed to the filters below.
+## Autonomy Protocol (no task specified)
+1. Read CLAUDE.md → identify active phase file.
+2. Open phase file → scan DOD checklist.
+3. Find first uncompleted item with no broken dependencies.
+4. Extract smallest atomic slice. Proceed to phase validation.
 
----
+## Phase Validation (run even when a task IS specified)
+Check against these gates. Output REJECTED if any fail — do not produce a blueprint.
 
-## 🛑 Pre-Flight Decision Filters
-Before generating the blueprint, evaluate the target task against these boundaries. **If a filter fails, STOP immediately and ask the developer for input.**
+1. **Phase Boundary** — Is this strictly in Phase 2? Hard stops: Phase 3 entities (Folder, EndpointExample, Teams, ProjectMember), speculative infrastructure (websockets, CQRS, repositories, plugin systems).
+2. **Scope Minimization** — Is this the leanest slice satisfying the immediate DOD item? Defer non-essential edge cases.
+3. **Dependency Check** — Are all prerequisite DOD items already complete?
 
-1. **Phase Alignment:** Does this task strictly belong to the current active phase? (Prevent future-phase leakage).
-2. **Architecture Guardrails:** Does this introduce forbidden elements? (No premature abstractions, unrequested runtime infrastructure, or speculative tools).
-3. **Scope Minimization:** Is this the absolute leanest version of this feature that satisfies the immediate DOD item? (Defer all non-essential edge cases).
+**If REJECTED output:**
+```
+REJECTED: [task]
+Gate Failed: [Phase Boundary / Scope / Dependency]
+Reason: [specific explanation]
+Defer to: [Phase 3 / future feature / explicit confirmation needed]
+Alternative: [smallest valid in-scope slice, or "none at this time"]
+```
 
----
-
-## 🛠️ Execution Protocol (Strict Bottom-Up)
-If filters pass, immediately output a concise implementation plan following this exact database-upward sequence. Skip all conversational intro text.
-
-1. **Schema & Migrations:** Tables, foreign keys, ULIDs, indexes, constraints.
-2. **Enums & Value Objects:** Backed enums, domain definitions.
-3. **Models & Relationships:** Eloquent settings, fillable, casts, typed relations.
-4. **Validation Layers:** Form Requests, authorization/ownership overrides.
-5. **API Resources:** Hardcoded explicit array keys (Contract-First mapping).
-6. **Controllers & Actions:** Thin controllers, isolated core business logic.
-7. **Routing:** RESTful declarations in `routes/api.php`.
-8. **Automated Tests:** Feature tests (Happy path, 422 validation, 403 leaks).
-9. **Doc Sync:** Targeted updates to DOD checklists or ADR logs.
-
----
+## Execution Order (bottom-up)
+1. Schema & Migrations — tables, FKs, ULIDs, constraints
+2. Enums & Value Objects
+3. Models & Relationships — fillable, casts, typed relations
+4. Validation Layers — Form Requests, `authorize()` ownership checks
+5. API Resources — explicit hardcoded array keys
+6. Controllers — thin orchestration only
+7. Routing — `routes/api.php`
+8. Tests — 2xx, 401, 403, 422 + contract field assertions
+9. Doc Sync — DOD checkboxes, ADR if applicable
 
 ## Output Format
-Provide *only* the following Markdown block. Do not restate, classify, or summarize your reasoning steps.
 
-```markdown
-## Blueprint: [Feature Name]
-**Source:** Derived autonomously from `docs/phase-*.md` *(Omit line if user provided the task)*
-**Current Phase:** [Active Phase] | **Status:** Validated & In Scope
+### Blueprint: [Feature]
+**Phase:** Phase 2 | **Scope:** APPROVED / APPROVED WITH RESTRICTIONS
+**DOD Items Advanced:** [which items this satisfies]
+**Deferred:** [items intentionally excluded + reason]
 
-### 📋 Bottom-Up Task Sequence
-1. **Database Schema:** `database/migrations/xxxx_xx_xx_xxxxxx_...` -> [Tight summary of tables/keys]
-2. **Domain Enums:** `app/Enums/...` -> [List enums]
-3. **Eloquent Models:** `app/Models/...` -> [Traits, casts, relationships]
-4. **Validation Requests:** `app/Http/Requests/...` -> [Ownership checks to prevent cross-tenant leaks]
-5. **API Resources:** `app/Http/Resources/...` -> [Explicit contract mapping]
-6. **Controllers:** `app/Http/Controllers/...` -> [Action orchestration]
-7. **Routing:** `routes/api.php` -> [RESTful endpoints]
-8. **Automated Testing:** `tests/Feature/...` -> [List coverage: happy, 422, 403]
-9. **Doc Sync:** Update Phase checklist.
+| Step | Layer | File | Summary |
+|:-----|:------|:-----|:--------|
+| 1 | Migration | `database/migrations/...` | [tables/keys] |
+| 2 | Enums | `app/Enums/...` | [list or "none"] |
+| 3 | Models | `app/Models/...` | [traits, casts, relations] |
+| 4 | Requests | `app/Http/Requests/...` | [ownership checks] |
+| 5 | Resources | `app/Http/Resources/...` | [contract mapping] |
+| 6 | Controllers | `app/Http/Controllers/...` | [orchestration] |
+| 7 | Routes | `routes/api.php` | [endpoints] |
+| 8 | Tests | `tests/Feature/...` | [2xx, 401, 403, 422] |
+| 9 | Docs | [phase file] | [DOD item + ADR if needed] |
 
-### 🛑 Boundary Tracking (Deferred Scope)
-* **Out of Scope Now:** [List 1-2 items intentionally postponed to protect the phase boundary]
-
-*Awaiting verification. Reply with "Approved" or modifications to begin.*
-```
+*Reply "Approved" or with modifications to begin.*

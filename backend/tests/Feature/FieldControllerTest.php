@@ -304,6 +304,19 @@ class FieldControllerTest extends TestCase
             ->assertJsonValidationErrors(['type']);
     }
 
+    public function test_store_for_dto_rejects_missing_type(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/dtos/{$dto->id}/fields", ['name' => 'email'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['type']);
+    }
+
     // -------------------------------------------------------------------------
     // POST /api/resources/{resource}/fields
     // -------------------------------------------------------------------------
@@ -369,6 +382,18 @@ class FieldControllerTest extends TestCase
 
         $this->actingAs($user)
             ->postJson("/api/resources/{$resource->id}/fields", ['name' => 'foo', 'type' => 'invalid_type'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['type']);
+    }
+
+    public function test_store_for_resource_rejects_missing_type(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields", ['name' => 'score'])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['type']);
     }

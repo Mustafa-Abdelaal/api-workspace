@@ -87,22 +87,6 @@ No traits/interfaces/mixins at contract level.
 
 # Domain Entity Rules
 
-## Folder Rules
-
-* Display-only grouping
-* No inherited behavior
-* Max depth = 2 levels
-* Enforced in service layer
-* Endpoint `folder_id` nullable
-* Folder deletion never deletes endpoints
-
-## Endpoint Examples
-
-* Multiple examples per endpoint
-* Raw JSON snapshots
-* No schema validation
-* Ordered via integer `order`
-
 ## Request DTO Cardinality
 
 * Exactly one RequestDTO per endpoint
@@ -135,28 +119,7 @@ projects.created_by
 
 Authorization currently scoped through ownership.
 
-## Phase 3 Target
-
-Tables:
-
-* teams
-* team_members
-* project_members
-
-Project roles:
-
-* owner
-* backend
-* frontend
-* qa
-
-Constraints:
-
-* No Spatie
-* No nested teams
-* No permission inheritance
-* Owner non-transferable
-* Services never call `auth()`
+Phase 3 introduces teams, project membership, and role-based access. See `docs/phase-3.md`.
 
 ---
 
@@ -181,20 +144,7 @@ Forbidden:
 * auto increments
 * UUIDs
 
-## BaseULIDModel
-
-All models extend:
-
-```text
-App\Models\BaseULIDModel
-```
-
-Exceptions:
-
-* User
-* PersonalAccessToken
-
-These use `HasUlids` directly.
+See `docs/rules/laravel-12.md` for `BaseULIDModel` and `HasUlids` implementation details.
 
 ---
 
