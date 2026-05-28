@@ -5,10 +5,10 @@ Before implementing any feature, introducing a new model/pattern, or when scope 
 
 ## Load
 - `CLAUDE.md` — active phase, scope boundaries
-- `docs/phase-2.md` — current DOD and deliverables
+- `docs/phase-3.md` — current DOD and deliverables
 
 ## Minimum Rules (fallback if files unavailable)
-- Current phase is Phase 2. Phase 3 entities (Folder, EndpointExample, Teams, ProjectMember) are out of scope.
+- Current phase is Phase 3. Phase 4+ entities (distributed cron agents, CI/CD binaries, multi-user real-time sync) are out of scope.
 - No speculative abstractions (repositories, CQRS, plugin systems, websockets, realtime).
 - Implement the smallest viable slice that satisfies the DOD item.
 - Irreversible decisions (schema drops, public contract changes) require explicit confirmation.

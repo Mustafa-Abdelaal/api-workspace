@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EndpointController;
 use App\Http\Controllers\FieldController;
+use App\Http\Controllers\FolderController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\RequestDTOController;
 use App\Http\Controllers\ResourceController;
@@ -20,6 +21,9 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::apiResource('projects', ProjectController::class);
+
+    Route::apiResource('projects.folders', FolderController::class)
+        ->shallow();
 
     Route::apiResource('projects.endpoints', EndpointController::class)
         ->shallow();

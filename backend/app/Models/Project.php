@@ -32,4 +32,9 @@ class Project extends BaseULIDModel
     {
         return $this->hasMany(Resource::class);
     }
+
+    public function folders(): HasMany
+    {
+        return $this->hasMany(Folder::class);
+    }
 }

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\HttpMethod;
 use App\Models\Endpoint;
+use App\Models\Folder;
 use App\Models\Project;
 use App\Models\Resource;
 use App\Models\User;
@@ -491,5 +492,87 @@ class EndpointControllerTest extends TestCase
             ->putJson("/api/endpoints/{$endpoint->id}", ['resource_id' => $foreignResource->id])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['resource_id']);
+    }
+
+    // folder_id assignment
+
+    public function test_store_with_folder_id_assigns_folder(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $folder = Folder::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/items',
+            'auth_required' => false,
+            'folder_id' => $folder->id,
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.folder_id', $folder->id);
+
+        $this->assertDatabaseHas('endpoints', ['folder_id' => $folder->id]);
+    }
+
+    public function test_store_rejects_folder_id_from_different_project(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $otherProject = Project::factory()->create(['created_by' => $user->id]);
+        $foreignFolder = Folder::factory()->create(['project_id' => $otherProject->id]);
+
+        $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/items',
+            'auth_required' => false,
+            'folder_id' => $foreignFolder->id,
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['folder_id']);
+    }
+
+    public function test_update_assigns_folder_to_endpoint(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $folder = Folder::factory()->create(['project_id' => $project->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id, 'folder_id' => null]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['folder_id' => $folder->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.folder_id', $folder->id);
+
+        $this->assertDatabaseHas('endpoints', ['id' => $endpoint->id, 'folder_id' => $folder->id]);
+    }
+
+    public function test_update_can_clear_folder_id(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $folder = Folder::factory()->create(['project_id' => $project->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id, 'folder_id' => $folder->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['folder_id' => null])
+            ->assertStatus(200)
+            ->assertJsonPath('data.folder_id', null);
+
+        $this->assertDatabaseHas('endpoints', ['id' => $endpoint->id, 'folder_id' => null]);
+    }
+
+    public function test_update_rejects_folder_id_from_different_project(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $otherProject = Project::factory()->create(['created_by' => $user->id]);
+        $foreignFolder = Folder::factory()->create(['project_id' => $otherProject->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['folder_id' => $foreignFolder->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['folder_id']);
     }
 }

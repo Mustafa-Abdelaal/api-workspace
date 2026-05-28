@@ -2,15 +2,15 @@
 
 ## 1. Active Workspace State
 
-| Key                | Value                                                                                                                  |
-|:-------------------|:-----------------------------------------------------------------------------------------------------------------------|
-| **Phase**          | 2 — Web Application Foundation                                                                                         |
-| **Phase DOD**      | `docs/phase-2.md`                                                                                                      |
-| **Backend**        | Laravel 12 · PHP · Sanctum · MySQL (Dockerized)                                                                        |
-| **Frontend**       | React 18 · TypeScript · Vite · TanStack Query · Zustand · shadcn/ui · Tailwind CSS                                     |
-| **Schema Alert**   | `projects.created_by` — not `user_id`. Use `created_by` everywhere.                                                    |
-| **Container**      | All PHP/Composer/Artisan: `docker compose exec app <command>`                                                          |
-| **Scope Boundary** | Phase 3 entities (Folder, EndpointExample, Teams, ProjectMember) are out of scope. Do not implement or reference them. |
+| Key                | Value                                                                                                                                  |
+|:-------------------|:---------------------------------------------------------------------------------------------------------------------------------------|
+| **Phase**          | 3 — Runtime Execution & Automation                                                                                                     |
+| **Phase DOD**      | `docs/phase-3.md`                                                                                                                      |
+| **Backend**        | Laravel 12 · PHP · Sanctum · MySQL (Dockerized)                                                                                        |
+| **Frontend**       | React 18 · TypeScript · Vite · TanStack Query · Zustand · shadcn/ui · Tailwind CSS                                                     |
+| **Schema Alert**   | `projects.created_by` — not `user_id`. Use `created_by` everywhere.                                                                    |
+| **Container**      | All PHP/Composer/Artisan: `docker compose exec app <command>`                                                                          |
+| **Scope Boundary** | Phase 4+ entities are out of scope. Do not implement distributed cron agents, CI/CD binaries, or multi-user real-time sync (Phase 4+). |
 
 ---
 
@@ -39,7 +39,7 @@
 | Frontend scaffold (panel/page/hook)         | `docs/rules/frontend.md` · `docs/rules/postman-ui.md` · `docs/rules/testing.md` · `docs/rules/naming.md`     |
 | Writing or reviewing tests                  | `docs/rules/testing.md`                                                                                      |
 | UI / visual design / styling                | `docs/rules/postman-ui.md` · `docs/rules/frontend.md`                                                        |
-| Phase or DOD alignment                      | `docs/phase-2.md`                                                                                            |
+| Phase or DOD alignment                      | `docs/phase-3.md`                                                                                            |
 | Naming a class, hook, or file               | `docs/rules/naming.md`                                                                                       |
 
 ---
@@ -49,7 +49,7 @@
 ```
 UNDERSTAND   → Read task. Identify domain, layer, and affected files.
 LOAD         → Apply the Task Loading Matrix. Load relevant rule files.
-ALIGN        → Verify the task is in scope for Phase 2 (docs/phase-2.md).
+ALIGN        → Verify the task is in scope for Phase 3 (docs/phase-3.md).
 PLAN         → State affected files. Note dependency risks. Confirm approach.
 IMPLEMENT    → Bottom-up: migration → model → service → controller → resource → tests.
 TEST         → Run targeted test subset: docker compose exec app php artisan test --filter=...
@@ -74,15 +74,15 @@ VERIFY       → State which DOD items are satisfied. Update docs if contracts s
 
 ## 6. Do Not Load
 
-These files must never be loaded during active Phase 2 development. Loading them introduces out-of-scope constraints, completed history, or future-phase entities.
+These files must never be loaded during active Phase 3 development. Loading them introduces out-of-scope constraints, completed history, or future-phase entities.
 
-| File | Reason |
-|:-----|:-------|
-| `docs/archive/phase-1.md` | Completed phase — historical record only |
-| `docs/phase-3.md` | Future phase — contains out-of-scope entities (Folder, Teams, EndpointExample) |
-| `docs/phase-4.md` | Future phase |
-| `docs/phase-5.md` | Future phase |
-| `docs/product-vision.md` | Product planning reference — load only for phase scoping, never for implementation |
+| File                      | Reason                                                                             |
+|:--------------------------|:-----------------------------------------------------------------------------------|
+| `docs/archive/phase-1.md` | Completed phase — historical record only                                           |
+| `docs/archive/phase-2.md` | Completed phase — historical record only                                           |
+| `docs/phase-4.md`         | Future phase                                                                       |
+| `docs/phase-5.md`         | Future phase                                                                       |
+| `docs/product-vision.md`  | Product planning reference — load only for phase scoping, never for implementation |
 
 ---
 
@@ -90,20 +90,20 @@ These files must never be loaded during active Phase 2 development. Loading them
 
 All 8 locations that must be updated when Phase 2 completes and Phase 3 begins:
 
-| File | Line(s) | What to Change |
-|:-----|:--------|:---------------|
-| `CLAUDE.md` | Section 1 Phase row | `2` → `3` |
-| `CLAUDE.md` | Section 1 Phase DOD row | `phase-2.md` → `phase-3.md` |
-| `CLAUDE.md` | Section 1 Scope Boundary row | Update out-of-scope entities |
-| `CLAUDE.md` | Section 3 Task Matrix | `phase-2.md` → `phase-3.md` |
-| `CLAUDE.md` | Section 4 Workflow ALIGN step | `Phase 2` → `Phase 3` |
-| `CLAUDE.md` | Section 6 Do Not Load table | Move `phase-2.md` to archive row; remove `phase-3.md` |
+| File                                       | Line(s)                         | What to Change                                            |
+|:-------------------------------------------|:--------------------------------|:----------------------------------------------------------|
+| `CLAUDE.md`                                | Section 1 Phase row             | `2` → `3`                                                 |
+| `CLAUDE.md`                                | Section 1 Phase DOD row         | `phase-2.md` → `phase-3.md`                               |
+| `CLAUDE.md`                                | Section 1 Scope Boundary row    | Update out-of-scope entities                              |
+| `CLAUDE.md`                                | Section 3 Task Matrix           | `phase-2.md` → `phase-3.md`                               |
+| `CLAUDE.md`                                | Section 4 Workflow ALIGN step   | `Phase 2` → `Phase 3`                                     |
+| `CLAUDE.md`                                | Section 6 Do Not Load table     | Move `phase-2.md` to archive row; remove `phase-3.md`     |
 | `.claude/skills/project-planning/SKILL.md` | Load section + Phase Validation | `phase-2.md` → `phase-3.md`; update hard-stop entity list |
-| `.claude/skills/quality-gate/SKILL.md` | Load section | `phase-2.md` → `phase-3.md` |
-| `.claude/skills/phase-gate/SKILL.md` | Load section + Minimum Rules | `phase-2.md` → `phase-3.md`; update entity list |
-| `.claude/skills/phase-complete/SKILL.md` | Load section | `phase-2.md` → `phase-3.md` |
-| `.claude/skills/docs-sync/SKILL.md` | Active Documents table | `phase-2.md` → `phase-3.md` |
-| `docs/archive/README.md` | Contents table | Add `phase-2.md` row |
+| `.claude/skills/quality-gate/SKILL.md`     | Load section                    | `phase-2.md` → `phase-3.md`                               |
+| `.claude/skills/phase-gate/SKILL.md`       | Load section + Minimum Rules    | `phase-2.md` → `phase-3.md`; update entity list           |
+| `.claude/skills/phase-complete/SKILL.md`   | Load section                    | `phase-2.md` → `phase-3.md`                               |
+| `.claude/skills/docs-sync/SKILL.md`        | Active Documents table          | `phase-2.md` → `phase-3.md`                               |
+| `docs/archive/README.md`                   | Contents table                  | Add `phase-2.md` row                                      |
 
 ---
 

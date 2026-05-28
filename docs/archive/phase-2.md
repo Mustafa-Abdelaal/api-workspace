@@ -75,8 +75,8 @@ Phase 2 development **cannot initiate** until the Phase 1 Definition of Done (DO
 
 Do not mark Phase 2 complete or transition the project to Phase 3 until all of the following functional requirements pass user evaluation:
 
-* `[ ]` **Zero-Proxy Network Loop:** The network tab demonstrates that outbound HTTP execution payloads bypass the Laravel instance entirely, pinging target external endpoints directly from the browser window.
-* `[ ]` **Tab State Persistence:** Switching between independent endpoint tabs preserves uncommitted header fields, body texts, and URL parameter mutations without flushing or redrawing data destructively.
-* `[ ]` **State Separation Sanity:** Server responses and database resource lists are successfully cached by TanStack Query, leaving Zustand to handle UI structural state changes exclusively.
-* `[ ]` **Visual Fields Mutator:** Developers can fully populate and alter field rows, select backed Enums via forms, and successfully commit schema definitions to the database.
-* `[ ]` **Daily Driver Stability:** The interface operates fluidly without memory leaks, crash cycles on empty/null responses, or breaking rendering states, proving itself reliable enough for daily developer usage as a Postman replacement.
+* `[x]` **Zero-Proxy Network Loop:** The network tab demonstrates that outbound HTTP execution payloads bypass the Laravel instance entirely, pinging target external endpoints directly from the browser window.
+* `[x]` **Tab State Persistence:** Switching between independent endpoint tabs preserves uncommitted header fields, body texts, and URL parameter mutations without flushing or redrawing data destructively.
+* `[x]` **State Separation Sanity:** Server responses and database resource lists are successfully cached by TanStack Query, leaving Zustand to handle UI structural state changes exclusively.
+* `[x]` **Visual Fields Mutator:** Developers can fully populate and alter field rows, select backed Enums via forms, and successfully commit schema definitions to the database.
+* `[x]` **Daily Driver Stability:** The interface operates fluidly without memory leaks, crash cycles on empty/null responses, or breaking rendering states, proving itself reliable enough for daily developer usage as a Postman replacement.

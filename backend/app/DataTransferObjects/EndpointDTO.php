@@ -14,6 +14,7 @@ class EndpointDTO extends BaseDTO
         public readonly ?string $description = null,
         public readonly ?bool $authRequired = null,
         public readonly ?string $resourceId = null,
+        public readonly ?string $folderId = null,
         private readonly array $provided = [],
     ) {}
 
@@ -26,6 +27,7 @@ class EndpointDTO extends BaseDTO
             description: $data['description'] ?? null,
             authRequired: $data['auth_required'] ?? null,
             resourceId: $data['resource_id'] ?? null,
+            folderId: $data['folder_id'] ?? null,
             provided: array_keys($data),
         );
     }
@@ -39,6 +41,7 @@ class EndpointDTO extends BaseDTO
             'description' => $this->description,
             'auth_required' => $this->authRequired,
             'resource_id' => $this->resourceId,
+            'folder_id' => $this->folderId,
         ], array_flip($this->provided));
     }
 
@@ -50,6 +53,7 @@ class EndpointDTO extends BaseDTO
             'description' => ['nullable', 'string'],
             'auth_required' => ['sometimes', 'boolean'],
             'resource_id' => ['sometimes', 'nullable', 'string'],
+            'folder_id' => ['sometimes', 'nullable', 'string'],
         ];
     }
 }

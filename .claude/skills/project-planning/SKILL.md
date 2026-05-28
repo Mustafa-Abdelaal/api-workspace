@@ -6,7 +6,7 @@ Performs phase validation inline — replaces running phase-gate before every fe
 
 ## Load
 - `CLAUDE.md` — active phase, scope boundaries
-- `docs/phase-2.md` — current DOD and deliverables
+- `docs/phase-3.md` — current DOD and deliverables
 
 ## Autonomy Protocol (no task specified)
 1. Read CLAUDE.md → identify active phase file.
@@ -17,7 +17,7 @@ Performs phase validation inline — replaces running phase-gate before every fe
 ## Phase Validation (run even when a task IS specified)
 Check against these gates. Output REJECTED if any fail — do not produce a blueprint.
 
-1. **Phase Boundary** — Is this strictly in Phase 2? Hard stops: Phase 3 entities (Folder, EndpointExample, Teams, ProjectMember), speculative infrastructure (websockets, CQRS, repositories, plugin systems).
+1. **Phase Boundary** — Is this strictly in Phase 3? Hard stops: Phase 4+ entities (distributed cron agents, CI/CD binaries, multi-user real-time sync), speculative infrastructure (CQRS, repositories, plugin systems).
 2. **Scope Minimization** — Is this the leanest slice satisfying the immediate DOD item? Defer non-essential edge cases.
 3. **Dependency Check** — Are all prerequisite DOD items already complete?
 
@@ -44,7 +44,7 @@ Alternative: [smallest valid in-scope slice, or "none at this time"]
 ## Output Format
 
 ### Blueprint: [Feature]
-**Phase:** Phase 2 | **Scope:** APPROVED / APPROVED WITH RESTRICTIONS
+**Phase:** Phase 3 | **Scope:** APPROVED / APPROVED WITH RESTRICTIONS
 **DOD Items Advanced:** [which items this satisfies]
 **Deferred:** [items intentionally excluded + reason]
 

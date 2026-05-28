@@ -1,0 +1,310 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Endpoint;
+use App\Models\Folder;
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class FolderControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    // -------------------------------------------------------------------------
+    // GET /api/projects/{project}/folders
+    // -------------------------------------------------------------------------
+
+    public function test_index_returns_folders_for_owned_project(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        Folder::factory()->count(3)->create(['project_id' => $project->id]);
+
+        $other = User::factory()->create();
+        $otherProject = Project::factory()->create(['created_by' => $other->id]);
+        Folder::factory()->count(2)->create(['project_id' => $otherProject->id]);
+
+        $response = $this->actingAs($user)->getJson("/api/projects/{$project->id}/folders");
+
+        $response->assertStatus(200)
+            ->assertJsonCount(3, 'data')
+            ->assertJsonStructure([
+                'data' => [['id', 'project_id', 'parent_id', 'name', 'order', 'created_at', 'updated_at']],
+            ]);
+    }
+
+    public function test_index_returns_404_for_another_users_project(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/projects/{$project->id}/folders")
+            ->assertStatus(404);
+    }
+
+    public function test_index_requires_authentication(): void
+    {
+        $project = Project::factory()->create();
+
+        $this->getJson("/api/projects/{$project->id}/folders")->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/projects/{project}/folders
+    // -------------------------------------------------------------------------
+
+    public function test_store_creates_root_folder_and_returns_201(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/folders", [
+            'name' => 'Authentication',
+            'order' => 0,
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.project_id', $project->id)
+            ->assertJsonPath('data.parent_id', null)
+            ->assertJsonPath('data.name', 'Authentication')
+            ->assertJsonPath('data.order', 0)
+            ->assertJsonStructure(['data' => ['id', 'project_id', 'parent_id', 'name', 'order', 'created_at', 'updated_at']]);
+
+        $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
+        $this->assertDatabaseHas('folders', [
+            'project_id' => $project->id,
+            'parent_id' => null,
+            'name' => 'Authentication',
+        ]);
+    }
+
+    public function test_store_creates_sub_folder_under_root_folder(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $parent = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/folders", [
+            'name' => 'OAuth',
+            'parent_id' => $parent->id,
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.parent_id', $parent->id)
+            ->assertJsonPath('data.name', 'OAuth');
+
+        $this->assertDatabaseHas('folders', [
+            'project_id' => $project->id,
+            'parent_id' => $parent->id,
+            'name' => 'OAuth',
+        ]);
+    }
+
+    public function test_store_rejects_depth_exceeding_two_levels(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $root = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
+        $sub = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => $root->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/folders", [
+            'name' => 'Too Deep',
+            'parent_id' => $sub->id,
+        ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['parent_id']);
+    }
+
+    public function test_store_rejects_parent_from_different_project(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $otherProject = Project::factory()->create(['created_by' => $user->id]);
+        $otherFolder = Folder::factory()->create(['project_id' => $otherProject->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/folders", [
+            'name' => 'Cross-project',
+            'parent_id' => $otherFolder->id,
+        ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['parent_id']);
+    }
+
+    public function test_store_requires_authentication(): void
+    {
+        $project = Project::factory()->create();
+
+        $this->postJson("/api/projects/{$project->id}/folders", ['name' => 'Test'])
+            ->assertStatus(401);
+    }
+
+    public function test_store_returns_404_for_another_users_project(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/folders", ['name' => 'Test'])
+            ->assertStatus(404);
+    }
+
+    public function test_store_requires_name(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/folders", [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/folders/{folder}
+    // -------------------------------------------------------------------------
+
+    public function test_show_returns_owned_folder(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $folder = Folder::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/folders/{$folder->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.id', $folder->id)
+            ->assertJsonPath('data.project_id', $project->id);
+    }
+
+    public function test_show_returns_404_for_another_users_folder(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $folder = Folder::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/folders/{$folder->id}")
+            ->assertStatus(404);
+    }
+
+    public function test_show_requires_authentication(): void
+    {
+        $folder = Folder::factory()->create();
+
+        $this->getJson("/api/folders/{$folder->id}")->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // PUT /api/folders/{folder}
+    // -------------------------------------------------------------------------
+
+    public function test_update_renames_folder(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $folder = Folder::factory()->create(['project_id' => $project->id, 'name' => 'Old Name']);
+
+        $response = $this->actingAs($user)
+            ->putJson("/api/folders/{$folder->id}", ['name' => 'New Name']);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.name', 'New Name');
+
+        $this->assertDatabaseHas('folders', ['id' => $folder->id, 'name' => 'New Name']);
+    }
+
+    public function test_update_rejects_depth_exceeding_two_levels(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $root = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
+        $sub = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => $root->id]);
+        $target = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
+
+        $this->actingAs($user)
+            ->putJson("/api/folders/{$target->id}", ['parent_id' => $sub->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['parent_id']);
+    }
+
+    public function test_update_returns_404_for_another_users_folder(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $folder = Folder::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/folders/{$folder->id}", ['name' => 'Hack'])
+            ->assertStatus(404);
+    }
+
+    public function test_update_requires_authentication(): void
+    {
+        $folder = Folder::factory()->create();
+
+        $this->putJson("/api/folders/{$folder->id}", ['name' => 'Test'])->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // DELETE /api/folders/{folder}
+    // -------------------------------------------------------------------------
+
+    public function test_destroy_deletes_folder_and_returns_204(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $folder = Folder::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/folders/{$folder->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('folders', ['id' => $folder->id]);
+    }
+
+    public function test_destroy_cascades_child_folders_but_preserves_endpoints(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $parent = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
+        $child = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => $parent->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id, 'folder_id' => $parent->id]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/folders/{$parent->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('folders', ['id' => $parent->id]);
+        $this->assertDatabaseMissing('folders', ['id' => $child->id]);
+        $this->assertDatabaseHas('endpoints', ['id' => $endpoint->id, 'folder_id' => null]);
+    }
+
+    public function test_destroy_returns_404_for_another_users_folder(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $folder = Folder::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/folders/{$folder->id}")
+            ->assertStatus(404);
+    }
+
+    public function test_destroy_requires_authentication(): void
+    {
+        $folder = Folder::factory()->create();
+
+        $this->deleteJson("/api/folders/{$folder->id}")->assertStatus(401);
+    }
+}

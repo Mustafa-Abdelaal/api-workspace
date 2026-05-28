@@ -22,6 +22,7 @@ class StoreEndpointRequest extends FormRequest
             'description' => ['nullable', 'string'],
             'auth_required' => ['required', 'boolean'],
             'resource_id' => ['nullable', 'string'],
+            'folder_id' => ['nullable', 'string'],
         ];
     }
 }

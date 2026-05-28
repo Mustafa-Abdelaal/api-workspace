@@ -57,6 +57,7 @@ class EndpointService extends BaseService
     {
         Validator::validate($dto->toArray(), [
             'resource_id' => ['nullable', Rule::exists('resources', 'id')->where('project_id', $project->id)],
+            'folder_id' => ['nullable', Rule::exists('folders', 'id')->where('project_id', $project->id)],
         ]);
     }
 
@@ -64,6 +65,7 @@ class EndpointService extends BaseService
     {
         Validator::validate($dto->toArray(), [
             'resource_id' => ['nullable', Rule::exists('resources', 'id')->where('project_id', $endpoint->project_id)],
+            'folder_id' => ['nullable', Rule::exists('folders', 'id')->where('project_id', $endpoint->project_id)],
         ]);
     }
 }

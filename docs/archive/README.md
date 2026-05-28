@@ -13,9 +13,10 @@ Completed phase documentation. These files are read-only historical records.
 
 ## Contents
 
-| File         | Phase              | Archived      | Notes                      |
-|:-------------|:-------------------|:--------------|:---------------------------|
-| `phase-1.md` | Backend Foundation | Phase 2 start | 146 tests / 558 assertions |
+| File         | Phase                      | Archived      | Notes                      |
+|:-------------|:---------------------------|:--------------|:---------------------------|
+| `phase-1.md` | Backend Foundation         | Phase 2 start | 146 tests / 558 assertions |
+| `phase-2.md` | Web Application Foundation | Phase 3 start | 150 tests / 578 assertions |
 
 ## When Transitioning Phases
 

@@ -6,7 +6,7 @@ Run once at the end of a phase — not per feature.
 
 ## Load
 - `CLAUDE.md` — active phase reference
-- `docs/phase-2.md` — DOD checklist and deliverables
+- `docs/phase-3.md` — DOD checklist and deliverables
 
 ## Minimum Rules
 - 100% test suite pass is mandatory for PHASE CLOSED

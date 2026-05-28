@@ -24,10 +24,10 @@ These backend features must be implemented and verified before Phase 3 frontend 
 
 #### Database Schema
 
-| Table | Columns |
-|---|---|
-| `folders` | `id` (ULID), `project_id` (FK → `projects.id`, cascade delete), `parent_id` (nullable FK → `folders.id`, cascade delete), `name`, `order` (integer), `timestamps` |
-| `endpoints` | Add nullable `folder_id` (FK → `folders.id`, set null on delete) |
+| Table       | Columns                                                                                                                                                           |
+|-------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `folders`   | `id` (ULID), `project_id` (FK → `projects.id`, cascade delete), `parent_id` (nullable FK → `folders.id`, cascade delete), `name`, `order` (integer), `timestamps` |
+| `endpoints` | Add nullable `folder_id` (FK → `folders.id`, set null on delete)                                                                                                  |
 
 **Depth constraint:** `parent_id` is only allowed when the referenced folder has `parent_id = NULL`. Maximum tree depth = 2 levels (Project → Folder → Sub-folder → Endpoint). This invariant is enforced in `FolderService::validateBeforeCreate` / `validateBeforeUpdate`, not at the DB level.
 
@@ -53,15 +53,15 @@ Endpoint routes already exist; the `folder_id` field is added as an optional ass
 
 #### DOD Checklist
 
-- `[ ]` `folders` migration with ULID PK, `project_id` FK cascade, `parent_id` nullable FK cascade, `order` integer
-- `[ ]` `endpoints` migration adds nullable `folder_id` FK with `ON DELETE SET NULL`
-- `[ ]` `Folder` model with `HasUlids`, explicit `$fillable`, `belongsTo Project`, `belongsTo Folder (parent)`, `hasMany Folder (children)`, `hasMany Endpoint`
-- `[ ]` `FolderDTO` with `name`, `parent_id`, `order` fields
-- `[ ]` `FolderService` following `BaseService` pattern; `validateBeforeCreate` enforces max depth = 2
-- `[ ]` `FolderController` with index, store, show, update, destroy
-- `[ ]` `FolderResource` with explicit array keys
-- `[ ]` `StoreEndpointRequest` / `UpdateEndpointRequest` accept optional `folder_id`; `EndpointService` validates `folder_id` belongs to the same project
-- `[ ]` Feature tests: happy path, 401, 403 cross-tenant, 422, depth-limit enforcement, cascade behavior
+- `[x]` `folders` migration with ULID PK, `project_id` FK cascade, `parent_id` nullable FK cascade, `order` integer
+- `[x]` `endpoints` migration adds nullable `folder_id` FK with `ON DELETE SET NULL`
+- `[x]` `Folder` model with `HasUlids`, explicit `$fillable`, `belongsTo Project`, `belongsTo Folder (parent)`, `hasMany Folder (children)`, `hasMany Endpoint`
+- `[x]` `FolderDTO` with `name`, `parent_id`, `order` fields
+- `[x]` `FolderService` following `BaseService` pattern; `validateBeforeCreate` enforces max depth = 2
+- `[x]` `FolderController` with index, store, show, update, destroy
+- `[x]` `FolderResource` with explicit array keys
+- `[x]` `StoreEndpointRequest` / `UpdateEndpointRequest` accept optional `folder_id`; `EndpointService` validates `folder_id` belongs to the same project
+- `[x]` Feature tests: happy path, 401, 403 cross-tenant, 422, depth-limit enforcement, cascade behavior
 
 ---
 
@@ -71,8 +71,8 @@ Endpoint routes already exist; the `folder_id` field is added as an optional ass
 
 #### Database Schema
 
-| Table | Columns |
-|---|---|
+| Table               | Columns                                                                                                                                                                                                                                                                                          |
+|---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `endpoint_examples` | `id` (ULID), `endpoint_id` (FK → `endpoints.id`, cascade delete), `name`, `request_headers` (JSON nullable), `request_query_params` (JSON nullable), `request_body` (JSON nullable), `response_status_code` (integer nullable), `response_body` (JSON nullable), `order` (integer), `timestamps` |
 
 #### Domain Rules

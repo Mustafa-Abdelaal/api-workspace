@@ -14,11 +14,11 @@
 
 ## Active Documents
 
-| File | Update Condition |
-|:-----|:-----------------|
-| `CLAUDE.md` | Append permanent global directives or workspace quirks only |
-| `docs/phase-2.md` | Toggle DOD checkboxes `[ ]` → `[x]`; update route inventory if modified |
-| `docs/decisions/NNN-title.md` | Create when an architecture decision is detected (see below) |
+| File                          | Update Condition                                                        |
+|:------------------------------|:------------------------------------------------------------------------|
+| `CLAUDE.md`                   | Append permanent global directives or workspace quirks only             |
+| `docs/phase-3.md`             | Toggle DOD checkboxes `[ ]` → `[x]`; update route inventory if modified |
+| `docs/decisions/NNN-title.md` | Create when an architecture decision is detected (see below)            |
 
 ## ADR Detection — Create `docs/decisions/` entry when:
 1. MySQL schema definition changes (new table, index, isolation change)

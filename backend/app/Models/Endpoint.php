@@ -15,6 +15,7 @@ class Endpoint extends BaseULIDModel
 
     protected $fillable = [
         'project_id',
+        'folder_id',
         'resource_id',
         'method',
         'path',
@@ -44,5 +45,10 @@ class Endpoint extends BaseULIDModel
     public function resource(): BelongsTo
     {
         return $this->belongsTo(Resource::class);
+    }
+
+    public function folder(): BelongsTo
+    {
+        return $this->belongsTo(Folder::class);
     }
 }

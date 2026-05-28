@@ -1,0 +1,28 @@
+<?php
+
+use App\Models\Folder;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('endpoints', function (Blueprint $table) {
+            $table->foreignUlid('folder_id')
+                ->after('project_id')
+                ->nullable()
+                ->constrained('folders')
+                ->nullOnDelete();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('endpoints', function (Blueprint $table) {
+            $table->dropForeignIdFor(Folder::class);
+            $table->dropColumn('folder_id');
+        });
+    }
+};
