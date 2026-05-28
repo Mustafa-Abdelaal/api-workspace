@@ -1,0 +1,383 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Endpoint;
+use App\Models\EndpointExample;
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class EndpointExampleControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    // -------------------------------------------------------------------------
+    // GET /api/endpoints/{endpoint}/examples
+    // -------------------------------------------------------------------------
+
+    public function test_index_returns_examples_for_owned_endpoint(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        EndpointExample::factory()->count(3)->create(['endpoint_id' => $endpoint->id]);
+
+        $other = User::factory()->create();
+        $otherProject = Project::factory()->create(['created_by' => $other->id]);
+        $otherEndpoint = Endpoint::factory()->create(['project_id' => $otherProject->id]);
+        EndpointExample::factory()->count(2)->create(['endpoint_id' => $otherEndpoint->id]);
+
+        $response = $this->actingAs($user)->getJson("/api/endpoints/{$endpoint->id}/examples");
+
+        $response->assertStatus(200)
+            ->assertJsonCount(3, 'data')
+            ->assertJsonStructure([
+                'data' => [[
+                    'id', 'endpoint_id', 'name',
+                    'request_headers', 'request_query_params', 'request_body',
+                    'response_status_code', 'response_body', 'order',
+                    'created_at', 'updated_at',
+                ]],
+            ]);
+    }
+
+    public function test_index_returns_examples_ordered_by_order_column(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        EndpointExample::factory()->create(['endpoint_id' => $endpoint->id, 'name' => 'Third', 'order' => 2]);
+        EndpointExample::factory()->create(['endpoint_id' => $endpoint->id, 'name' => 'First', 'order' => 0]);
+        EndpointExample::factory()->create(['endpoint_id' => $endpoint->id, 'name' => 'Second', 'order' => 1]);
+
+        $response = $this->actingAs($user)->getJson("/api/endpoints/{$endpoint->id}/examples");
+
+        $response->assertStatus(200);
+        $names = collect($response->json('data'))->pluck('name')->all();
+        $this->assertSame(['First', 'Second', 'Third'], $names);
+    }
+
+    public function test_index_returns_404_for_another_users_endpoint(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/endpoints/{$endpoint->id}/examples")
+            ->assertStatus(404);
+    }
+
+    public function test_index_requires_authentication(): void
+    {
+        $endpoint = Endpoint::factory()->create();
+
+        $this->getJson("/api/endpoints/{$endpoint->id}/examples")->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/endpoints/{endpoint}/examples
+    // -------------------------------------------------------------------------
+
+    public function test_store_creates_example_and_returns_201(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $payload = [
+            'name' => 'Happy Path',
+            'request_headers' => ['Authorization' => 'Bearer token123'],
+            'request_query_params' => ['page' => '1'],
+            'request_body' => ['email' => 'user@example.com'],
+            'response_status_code' => 200,
+            'response_body' => ['id' => 1, 'email' => 'user@example.com'],
+            'order' => 0,
+        ];
+
+        $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", $payload);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.endpoint_id', $endpoint->id)
+            ->assertJsonPath('data.name', 'Happy Path')
+            ->assertJsonPath('data.response_status_code', 200)
+            ->assertJsonPath('data.order', 0)
+            ->assertJsonStructure(['data' => [
+                'id', 'endpoint_id', 'name',
+                'request_headers', 'request_query_params', 'request_body',
+                'response_status_code', 'response_body', 'order',
+                'created_at', 'updated_at',
+            ]]);
+
+        $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
+        $this->assertDatabaseHas('endpoint_examples', [
+            'endpoint_id' => $endpoint->id,
+            'name' => 'Happy Path',
+            'response_status_code' => 200,
+        ]);
+    }
+
+    public function test_store_creates_example_with_null_json_fields(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'Minimal Example',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.name', 'Minimal Example')
+            ->assertJsonPath('data.request_headers', null)
+            ->assertJsonPath('data.request_query_params', null)
+            ->assertJsonPath('data.request_body', null)
+            ->assertJsonPath('data.response_status_code', null)
+            ->assertJsonPath('data.response_body', null);
+    }
+
+    public function test_store_returns_404_for_another_users_endpoint(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/endpoints/{$endpoint->id}/examples", ['name' => 'Test'])
+            ->assertStatus(404);
+    }
+
+    public function test_store_requires_authentication(): void
+    {
+        $endpoint = Endpoint::factory()->create();
+
+        $this->postJson("/api/endpoints/{$endpoint->id}/examples", ['name' => 'Test'])
+            ->assertStatus(401);
+    }
+
+    public function test_store_requires_name(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/endpoints/{$endpoint->id}/examples", [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    public function test_store_rejects_invalid_response_status_code(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/endpoints/{$endpoint->id}/examples", [
+                'name' => 'Bad Status',
+                'response_status_code' => 999,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['response_status_code']);
+    }
+
+    public function test_store_rejects_non_array_json_fields(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/endpoints/{$endpoint->id}/examples", [
+                'name' => 'Bad Fields',
+                'request_headers' => 'not-an-array',
+                'request_body' => 'not-an-array',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['request_headers', 'request_body']);
+    }
+
+    public function test_store_defaults_order_to_zero_when_omitted(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)
+            ->postJson("/api/endpoints/{$endpoint->id}/examples", ['name' => 'No Order']);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.order', 0);
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/examples/{example}
+    // -------------------------------------------------------------------------
+
+    public function test_show_returns_owned_example(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id, 'name' => 'Auth Example']);
+
+        $this->actingAs($user)
+            ->getJson("/api/examples/{$example->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.id', $example->id)
+            ->assertJsonPath('data.endpoint_id', $endpoint->id)
+            ->assertJsonPath('data.name', 'Auth Example');
+    }
+
+    public function test_show_returns_404_for_another_users_example(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/examples/{$example->id}")
+            ->assertStatus(404);
+    }
+
+    public function test_show_requires_authentication(): void
+    {
+        $example = EndpointExample::factory()->create();
+
+        $this->getJson("/api/examples/{$example->id}")->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // PUT /api/examples/{example}
+    // -------------------------------------------------------------------------
+
+    public function test_update_renames_example(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id, 'name' => 'Old Name']);
+
+        $response = $this->actingAs($user)
+            ->putJson("/api/examples/{$example->id}", ['name' => 'New Name']);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.name', 'New Name');
+
+        $this->assertDatabaseHas('endpoint_examples', ['id' => $example->id, 'name' => 'New Name']);
+    }
+
+    public function test_update_patches_json_fields(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create([
+            'endpoint_id' => $endpoint->id,
+            'response_status_code' => 200,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->putJson("/api/examples/{$example->id}", [
+                'response_status_code' => 422,
+                'response_body' => ['errors' => ['name' => ['required']]],
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.response_status_code', 422);
+
+        $this->assertDatabaseHas('endpoint_examples', ['id' => $example->id, 'response_status_code' => 422]);
+    }
+
+    public function test_update_returns_404_for_another_users_example(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/examples/{$example->id}", ['name' => 'Hack'])
+            ->assertStatus(404);
+    }
+
+    public function test_update_requires_authentication(): void
+    {
+        $example = EndpointExample::factory()->create();
+
+        $this->putJson("/api/examples/{$example->id}", ['name' => 'Test'])->assertStatus(401);
+    }
+
+    public function test_update_rejects_empty_name(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/examples/{$example->id}", ['name' => ''])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    // -------------------------------------------------------------------------
+    // DELETE /api/examples/{example}
+    // -------------------------------------------------------------------------
+
+    public function test_destroy_deletes_example_and_returns_204(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/examples/{$example->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('endpoint_examples', ['id' => $example->id]);
+    }
+
+    public function test_destroy_does_not_delete_parent_endpoint(): void
+    {
+        $user = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/examples/{$example->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseHas('endpoints', ['id' => $endpoint->id]);
+    }
+
+    public function test_destroy_returns_404_for_another_users_example(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/examples/{$example->id}")
+            ->assertStatus(404);
+    }
+
+    public function test_destroy_requires_authentication(): void
+    {
+        $example = EndpointExample::factory()->create();
+
+        $this->deleteJson("/api/examples/{$example->id}")->assertStatus(401);
+    }
+}

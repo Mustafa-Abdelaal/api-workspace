@@ -6,6 +6,7 @@ use App\Enums\HttpMethod;
 use Database\Factories\EndpointFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Endpoint extends BaseULIDModel
@@ -50,5 +51,10 @@ class Endpoint extends BaseULIDModel
     public function folder(): BelongsTo
     {
         return $this->belongsTo(Folder::class);
+    }
+
+    public function examples(): HasMany
+    {
+        return $this->hasMany(EndpointExample::class);
     }
 }

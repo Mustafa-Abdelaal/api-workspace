@@ -95,13 +95,13 @@ DELETE /api/examples/{example}
 
 #### DOD Checklist
 
-- `[ ]` `endpoint_examples` migration with ULID PK, `endpoint_id` FK cascade, JSON columns, `order` integer
-- `[ ]` `EndpointExample` model with `HasUlids`, explicit `$fillable`, `belongsTo Endpoint`, JSON casts on all four JSON columns
-- `[ ]` `EndpointExampleDTO` with all seven payload fields
-- `[ ]` `EndpointExampleService` following `BaseService` pattern; authorization validates through endpoint → project ownership
-- `[ ]` `EndpointExampleController` with index, store, show, update, destroy
-- `[ ]` `EndpointExampleResource` with explicit array keys
-- `[ ]` Feature tests: happy path, 401, 403 cross-tenant, 422
+- `[x]` `endpoint_examples` migration with ULID PK, `endpoint_id` FK cascade, JSON columns, `order` integer
+- `[x]` `EndpointExample` model with `HasUlids`, explicit `$fillable`, `belongsTo Endpoint`, JSON casts on all four JSON columns
+- `[x]` `EndpointExampleDTO` with all seven payload fields
+- `[x]` `EndpointExampleService` following `BaseService` pattern; authorization validates through endpoint → project ownership
+- `[x]` `EndpointExampleController` with index, store, show, update, destroy
+- `[x]` `EndpointExampleResource` with explicit array keys
+- `[x]` Feature tests: happy path, 401, 403 cross-tenant, 422
 
 ---
 
@@ -113,10 +113,10 @@ DELETE /api/examples/{example}
 
 #### Database Schema
 
-| Table | Columns |
-|---|---|
-| `teams` | `id` (ULID), `name`, `timestamps` |
-| `team_members` | `team_id` (FK), `user_id` (FK) |
+| Table             | Columns                                                        |
+|-------------------|----------------------------------------------------------------|
+| `teams`           | `id` (ULID), `name`, `timestamps`                              |
+| `team_members`    | `team_id` (FK), `user_id` (FK)                                 |
 | `project_members` | `project_id` (FK), `user_id` (FK), `role` (enum), `timestamps` |
 
 - `projects` table already has `created_by` (FK → `users.id`) — the project creator/owner.

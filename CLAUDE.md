@@ -23,7 +23,7 @@
 5. **Server state → TanStack Query exclusively.** No `useEffect` fetching, no server data in Zustand. UI state → Zustand exclusively. Component state → `useState` only.
 6. **Tailwind + shadcn/ui exclusively.** No CSS files, no inline styles, no competing UI libraries.
 7. **PHPUnit only** (no Pest). Use `RefreshDatabase`. Never mock services. Never modify `tests/bootstrap.php`.
-8. **4-tier endpoint coverage required:** `2xx Happy`, `401 Unauth`, `403 Forbidden`, `422 Validation`.
+8. **4-tier endpoint coverage required:** `2xx Happy`, `401 Unauth`, `404 Cross-Tenant` (not 403 — hide-existence pattern: `findForUser → findOrFail` returns 404 to authenticated users who don't own the resource), `422 Validation`.
 9. **No speculative abstractions.** Forbidden: repositories, query interfaces, abstract factories, CQRS, event sourcing, plugin systems, extensibility hooks.
 10. **Additive contracts only.** No field renames, removals, or nullability changes on existing public API resources.
 

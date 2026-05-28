@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\EndpointExampleFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class EndpointExample extends BaseULIDModel
+{
+    /** @use HasFactory<EndpointExampleFactory> */
+    use HasFactory;
+
+    protected $attributes = [
+        'order' => 0,
+    ];
+
+    protected $fillable = [
+        'endpoint_id',
+        'name',
+        'request_headers',
+        'request_query_params',
+        'request_body',
+        'response_status_code',
+        'response_body',
+        'order',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'request_headers' => 'array',
+            'request_query_params' => 'array',
+            'request_body' => 'array',
+            'response_body' => 'array',
+        ];
+    }
+
+    public function endpoint(): BelongsTo
+    {
+        return $this->belongsTo(Endpoint::class);
+    }
+}

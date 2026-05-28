@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EndpointController;
+use App\Http\Controllers\EndpointExampleController;
 use App\Http\Controllers\FieldController;
 use App\Http\Controllers\FolderController;
 use App\Http\Controllers\ProjectController;
@@ -32,6 +33,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('endpoints/{endpoint}/dto', [RequestDTOController::class, 'store']);
     Route::put('dtos/{dto}', [RequestDTOController::class, 'update']);
     Route::delete('dtos/{dto}', [RequestDTOController::class, 'destroy']);
+
+    Route::apiResource('endpoints.examples', EndpointExampleController::class)
+        ->shallow();
 
     Route::apiResource('projects.resources', ResourceController::class)
         ->shallow();
