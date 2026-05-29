@@ -6,6 +6,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockUser, mockEndpoints, mockProjects } from '@/test/handlers'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { RequestPanel } from './RequestPanel'
@@ -35,6 +36,7 @@ describe('RequestPanel', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     resetUIStore()
+    resetExecutionStore()
     localStorage.setItem(
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
@@ -269,13 +271,14 @@ describe('RequestPanel', () => {
 
   // ── Store cleanup on tab close ────────────────────────────────────────────
 
-  it('removes the draft, response result, and loading state from the store when the tab is closed', async () => {
+  it('removes the draft and execution state from the store when the tab is closed', async () => {
     // Add the tab to openTabs — closeTab returns early when the id is not in the list
     useUIStore.setState({
       openTabs: [tab(ep1)],
       activeTabId: ep1.id,
-      requestLoading: { [ep1.id]: true }, // simulate an in-flight request
     })
+    // Simulate an in-flight execution state
+    useExecutionStore.setState({ tabs: { [ep1.id]: { status: 'loading', response: null, error: null } } })
 
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
 
@@ -287,8 +290,7 @@ describe('RequestPanel', () => {
     useUIStore.getState().closeTab(ep1.id)
 
     expect(useUIStore.getState().requestDrafts[ep1.id]).toBeUndefined()
-    expect(useUIStore.getState().responseResults[ep1.id]).toBeUndefined()
-    expect(useUIStore.getState().requestLoading[ep1.id]).toBeUndefined()
+    expect(useExecutionStore.getState().tabs[ep1.id]).toBeUndefined()
   })
 
   // ── Response section ───────────────────────────────────────────────────────

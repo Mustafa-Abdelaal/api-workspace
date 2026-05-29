@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useUIStore } from '@/lib/store'
+import { useExecutionStore } from '@/stores/executionStore'
 import { useCreateExample } from '@/features/examples/queries/useExampleMutations'
 import {
   Dialog,
@@ -22,7 +23,7 @@ interface SaveAsExampleModalProps {
 export function SaveAsExampleModal({ open, onClose, endpointId, tabId }: SaveAsExampleModalProps) {
   const [name, setName] = useState('')
   const draft = useUIStore((s) => s.requestDrafts[tabId])
-  const result = useUIStore((s) => s.responseResults[tabId] ?? null)
+  const result = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
   const { mutate: createExample, isPending } = useCreateExample(endpointId)
 
   function handleSubmit(e: React.FormEvent) {

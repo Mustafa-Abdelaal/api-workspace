@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
-import { useUIStore } from '@/lib/store'
+import { useExecutionStore } from '@/stores/executionStore'
 import { JsonTreeNode } from './JsonTreeNode'
 
 type ViewMode = 'raw' | 'pretty'
@@ -26,7 +26,7 @@ function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
 }
 
 export function ResponseDisplay({ tabId }: ResponseDisplayProps) {
-  const result = useUIStore((s) => s.responseResults[tabId] ?? null)
+  const result = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
   const [mode, setMode] = useState<ViewMode>('raw')
 
   if (!result) {

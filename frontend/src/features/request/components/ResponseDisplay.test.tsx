@@ -2,14 +2,17 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { useUIStore, resetUIStore } from '@/lib/store'
+import { resetUIStore } from '@/lib/store'
+import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { ResponseDisplay } from './ResponseDisplay'
-import type { ResponseResult } from '@/types/request'
+import type { ExecutionResponse } from '@/types/execution'
 
 const TAB_ID = 'response-display-test-tab'
 
-function seedResult(result: ResponseResult | null) {
-  useUIStore.setState({ responseResults: { [TAB_ID]: result } })
+function seedResult(result: ExecutionResponse | null) {
+  if (result) {
+    useExecutionStore.setState({ tabs: { [TAB_ID]: { status: 'success', response: result, error: null } } })
+  }
 }
 
 function renderDisplay() {
@@ -19,6 +22,7 @@ function renderDisplay() {
 describe('ResponseDisplay', () => {
   beforeEach(() => {
     resetUIStore()
+    resetExecutionStore()
   })
 
   // ── Idle / no result ───────────────────────────────────────────────────────
@@ -116,17 +120,15 @@ describe('ResponseDisplay', () => {
     renderDisplay()
     expect(screen.getByText('Send a request to see the response.')).toBeInTheDocument()
 
-    // Simulate a completed request by updating the Zustand store directly.
+    // Simulate a completed request by updating the execution store directly.
     // If the component used a snapshot read instead of a live subscription,
     // the idle placeholder would remain and this assertion would fail.
-    useUIStore.setState({
-      responseResults: {
+    useExecutionStore.setState({
+      tabs: {
         [TAB_ID]: {
-          status: 201,
-          statusText: 'Created',
-          headers: {},
-          body: '{"id":"new-resource"}',
-          durationMs: 55,
+          status: 'success',
+          response: { status: 201, statusText: 'Created', headers: {}, body: '{"id":"new-resource"}', durationMs: 55 },
+          error: null,
         },
       },
     })
@@ -143,6 +145,7 @@ describe('ResponseDisplay', () => {
 describe('ResponseDisplay — dual-mode viewer', () => {
   beforeEach(() => {
     resetUIStore()
+    resetExecutionStore()
   })
 
   it('defaults to Raw mode and shows the body in a pre block', () => {

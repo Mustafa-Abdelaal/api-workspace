@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { useExecutionStore } from '@/stores/executionStore'
 import { BODY_METHODS } from '@/lib/constants'
 import type { WorkspaceTab } from '@/lib/store'
 import { MethodBadge } from '@/components/MethodBadge'
@@ -33,7 +34,7 @@ export function RequestPanel({ tab }: RequestPanelProps) {
     endpointName: endpoint?.name,
   })
 
-  const responseResult = useUIStore((s) => s.responseResults[tab.id] ?? null)
+  const responseResult = useExecutionStore((s) => s.tabs[tab.id]?.response ?? null)
 
   const [subTab, setSubTab] = useState<SubTab>('headers')
   const [saveModalOpen, setSaveModalOpen] = useState(false)

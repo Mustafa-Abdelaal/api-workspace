@@ -261,4 +261,4 @@ Do not check off Phase 3 or declare the automation systems complete until the fo
 * `[x]` **Interpolation Reliability:** Payloads containing spaces, numbers, and special characters inside `{{variable}}` string markers resolve correctly prior to network dispatch.
 * `[x]` **Chaining Lifecycle Test:** A login endpoint execution cleanly captures an authentication token, saves it directly into an active environment state, and automatically passes it into subsequent endpoint headers.
 * `[x]` **Drift Detection Accuracy:** Altering a dummy API response payload to omit a mandatory column or return an unexpected type instantly registers a clear visual warning in the frontend Response Viewer tree panel.
-* `[ ]` **State Layer Sanity:** Volatile execution states reside entirely inside Zustand; persistence and collection layouts sync via TanStack Query without mutating background configurations or blocking interface responsiveness.
+* `[x]` **State Layer Sanity:** Volatile execution states reside entirely inside Zustand; persistence and collection layouts sync via TanStack Query without mutating background configurations or blocking interface responsiveness.

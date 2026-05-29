@@ -22,8 +22,6 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
   const draft = useUIStore((s) => s.requestDrafts[tabId])
   const globalVariables = useUIStore((s) => s.globalVariables)
-  const setResponseResult = useUIStore((s) => s.setResponseResult)
-  const setRequestLoading = useUIStore((s) => s.setRequestLoading)
   const chainRules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_CHAIN_RULES)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
   const upsertProjectVariable = useUIStore((s) => s.upsertProjectVariable)
@@ -48,7 +46,6 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     if (!draft || isLoading) return
 
     setLoading(tabId)
-    setRequestLoading(tabId, true)
 
     // Scope resolution order: Active Environment → Project → Global
     const activeEnv = environments.find((e) => e.id === activeEnvironmentId)
@@ -96,9 +93,6 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     }
 
     const result = await dispatch(request)
-
-    setResponseResult(tabId, result.response)
-    setRequestLoading(tabId, false)
 
     if (result.response.status === 0) {
       setError(tabId, result.response.statusText)
@@ -156,8 +150,6 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     authRequired,
     endpointName,
     chainRules,
-    setResponseResult,
-    setRequestLoading,
     setLoading,
     setSuccess,
     setError,

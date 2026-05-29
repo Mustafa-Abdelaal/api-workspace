@@ -3,7 +3,7 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { resetExecutionStore } from '@/stores/executionStore'
+import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { useRequestExecution } from './useRequestExecution'
 
@@ -20,7 +20,6 @@ function seedDraft(overrides: Partial<{ method: string; url: string; body: strin
         body: overrides.body ?? '',
       },
     },
-    responseResults: {},
   })
 }
 
@@ -41,7 +40,7 @@ describe('useRequestExecution', () => {
 
   // ── Happy path — successful 200 ────────────────────────────────────────────
 
-  it('writes a ResponseResult to the store on a successful GET', async () => {
+  it('writes a response to the execution store on a successful GET', async () => {
     server.use(
       http.get(TEST_URL, () => HttpResponse.json({ message: 'hello' })),
     )
@@ -53,7 +52,7 @@ describe('useRequestExecution', () => {
       await result.current.execute()
     })
 
-    const stored = useUIStore.getState().responseResults[TAB_ID]
+    const stored = useExecutionStore.getState().tabs[TAB_ID]?.response
     expect(stored).not.toBeNull()
     expect(stored!.status).toBe(200)
     expect(stored!.body).toContain('hello')
@@ -74,7 +73,7 @@ describe('useRequestExecution', () => {
       await result.current.execute()
     })
 
-    const stored = useUIStore.getState().responseResults[TAB_ID]
+    const stored = useExecutionStore.getState().tabs[TAB_ID]?.response
     expect(stored!.status).toBe(404)
   })
 
@@ -129,9 +128,9 @@ describe('useRequestExecution', () => {
         await result.current.execute()
       })
 
-      const stored = useUIStore.getState().responseResults[TAB_ID]
-      expect(stored!.status).toBe(0)
-      expect(stored!.statusText).toBe('Network connection failed')
+      const tab = useExecutionStore.getState().tabs[TAB_ID]
+      expect(tab?.status).toBe('error')
+      expect(tab?.error).toBe('Network connection failed')
     } finally {
       globalThis.fetch = originalFetch
     }
@@ -274,7 +273,6 @@ describe('useRequestExecution', () => {
           body: '',
         },
       },
-      responseResults: {},
     })
 
     const { result } = renderHook(() => useRequestExecution(TAB_ID))
@@ -297,14 +295,13 @@ describe('useRequestExecution', () => {
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: '{{base_url}}/exec-test', headers: [], body: '' },
       },
-      responseResults: {},
       globalVariables: [{ id: 'v1', key: 'base_url', value: 'https://api.example.com' }],
     })
 
     const { result } = renderHook(() => useRequestExecution(TAB_ID))
     await act(async () => { await result.current.execute() })
 
-    const stored = useUIStore.getState().responseResults[TAB_ID]
+    const stored = useExecutionStore.getState().tabs[TAB_ID]?.response
     expect(stored!.status).toBe(200)
     expect(stored!.body).toContain('resolved')
   })
@@ -327,7 +324,6 @@ describe('useRequestExecution', () => {
           body: '',
         },
       },
-      responseResults: {},
       globalVariables: [{ id: 'v1', key: 'token', value: 'my-secret-token' }],
     })
 
@@ -355,7 +351,6 @@ describe('useRequestExecution', () => {
           body: '{"userId":"{{user_id}}"}',
         },
       },
-      responseResults: {},
       globalVariables: [{ id: 'v1', key: 'user_id', value: '42' }],
     })
 
@@ -383,7 +378,6 @@ describe('useRequestExecution', () => {
           body: '',
         },
       },
-      responseResults: {},
       // globalVariables defaults to [] from resetUIStore — no scope to resolve from
     })
 
@@ -443,6 +437,6 @@ describe('useRequestExecution', () => {
     })
 
     expect(called).toBe(false)
-    expect(useUIStore.getState().responseResults[TAB_ID]).toBeUndefined()
+    expect(useExecutionStore.getState().tabs[TAB_ID]).toBeUndefined()
   })
 })

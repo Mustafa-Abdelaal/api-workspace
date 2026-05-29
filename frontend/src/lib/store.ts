@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import type { HttpMethod } from '@/types/endpoint'
-import type { RequestDraft, RequestHeader, ResponseResult } from '@/types/request'
+import type { RequestDraft, RequestHeader } from '@/types/request'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
+import { useExecutionStore } from '@/stores/executionStore'
 
 // ── UI State ──────────────────────────────────────────────────────────────────
 
@@ -51,16 +52,6 @@ interface RequestState {
   /** Per-tab request drafts, keyed by tabId. */
   requestDrafts: Record<string, RequestDraft>
 
-  /** Per-tab execution results, keyed by tabId. null = not yet executed. */
-  responseResults: Record<string, ResponseResult | null>
-
-  /** Per-tab in-flight indicator, keyed by tabId. Stored in Zustand so the
-   *  loading state survives tab switches — the spinner stays visible when you
-   *  leave a tab mid-request and come back after it completes. */
-  requestLoading: Record<string, boolean>
-
-  setRequestLoading: (tabId: string, loading: boolean) => void
-
   /**
    * Initialise a draft for `tabId` using the endpoint's defaults.
    * Idempotent: if a draft already exists for this tab it is left untouched,
@@ -91,9 +82,6 @@ interface RequestState {
    * No-ops if the draft for tabId does not exist yet.
    */
   loadExampleIntoDraft: (tabId: string, headers: RequestHeader[], body: string) => void
-
-  /** Store the result of a fetch execution. Pass null to reset to idle. */
-  setResponseResult: (tabId: string, result: ResponseResult | null) => void
 
   /** Remove all request/response state for this tab. Called by closeTab. */
   clearDraft: (tabId: string) => void
@@ -186,7 +174,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   closeTab: (id) => {
-    const { openTabs, activeTabId, requestDrafts, responseResults, requestLoading } = get()
+    const { openTabs, activeTabId, requestDrafts } = get()
     const idx = openTabs.findIndex((t) => t.id === id)
     if (idx === -1) return
 
@@ -202,19 +190,15 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     // Clean up per-tab request state atomically with the tab removal
     const nextDrafts = { ...requestDrafts }
     delete nextDrafts[id]
-    const nextResults = { ...responseResults }
-    delete nextResults[id]
-    const nextLoading = { ...requestLoading }
-    delete nextLoading[id]
     const nextChainRules = { ...get().chainRules }
     delete nextChainRules[id]
+
+    useExecutionStore.getState().clearTab(id)
 
     set({
       openTabs: next,
       activeTabId: nextActiveId,
       requestDrafts: nextDrafts,
-      responseResults: nextResults,
-      requestLoading: nextLoading,
       chainRules: nextChainRules,
     })
   },
@@ -223,12 +207,6 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   // ── Request State ─────────────────────────────────────────────────────────────
   requestDrafts: {},
-  responseResults: {},
-  requestLoading: {},
-
-  setRequestLoading: (tabId, loading) => {
-    set((s) => ({ requestLoading: { ...s.requestLoading, [tabId]: loading } }))
-  },
 
   initDraft: (tabId, defaults) => {
     const { requestDrafts } = get()
@@ -344,23 +322,14 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     })
   },
 
-  setResponseResult: (tabId, result) => {
-    set((s) => ({
-      responseResults: { ...s.responseResults, [tabId]: result },
-    }))
-  },
-
   clearDraft: (tabId) => {
-    const { requestDrafts, responseResults, requestLoading, chainRules } = get()
+    const { requestDrafts, chainRules } = get()
     const nextDrafts = { ...requestDrafts }
     delete nextDrafts[tabId]
-    const nextResults = { ...responseResults }
-    delete nextResults[tabId]
-    const nextLoading = { ...requestLoading }
-    delete nextLoading[tabId]
     const nextChainRules = { ...chainRules }
     delete nextChainRules[tabId]
-    set({ requestDrafts: nextDrafts, responseResults: nextResults, requestLoading: nextLoading, chainRules: nextChainRules })
+    useExecutionStore.getState().clearTab(tabId)
+    set({ requestDrafts: nextDrafts, chainRules: nextChainRules })
   },
 
   // ── Variable State ──────────────────────────────────────────────────────────
@@ -563,8 +532,6 @@ export function resetUIStore() {
     openTabs: [],
     activeTabId: null,
     requestDrafts: {},
-    responseResults: {},
-    requestLoading: {},
     globalVariables: [],
     globalVariablesPanelOpen: false,
     environments: [],

@@ -20,7 +20,6 @@ function seedDraft(overrides: Partial<{ method: string; url: string; body: strin
         body: overrides.body ?? '',
       },
     },
-    responseResults: {},
   })
 }
 
@@ -160,7 +159,6 @@ describe('useExecuteRequest', () => {
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
       },
-      responseResults: {},
       globalVariables: [{ id: 'v1', key: 'token', value: 'my-secret-token' }],
     })
 
@@ -185,7 +183,6 @@ describe('useExecuteRequest', () => {
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
       },
-      responseResults: {},
       globalVariables: [{ id: 'v1', key: 'token', value: 'should-not-appear' }],
     })
 
@@ -215,7 +212,6 @@ describe('useExecuteRequest', () => {
           body: '',
         },
       },
-      responseResults: {},
       globalVariables: [{ id: 'v1', key: 'token', value: 'injected-token' }],
     })
 
@@ -226,20 +222,6 @@ describe('useExecuteRequest', () => {
 
     // Draft header wins; injected-token must NOT appear
     expect(capturedAuth).toBe('Bearer draft-token')
-  })
-
-  // ── Backward-compat: main store writes ────────────────────────────────────
-
-  it('writes the response result to the main UIStore for backward compatibility', async () => {
-    server.use(http.get(TEST_URL, () => HttpResponse.json({ legacy: true })))
-    seedDraft()
-
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
-    await act(async () => { await result.current.execute() })
-
-    const stored = useUIStore.getState().responseResults[TAB_ID]
-    expect(stored).not.toBeNull()
-    expect(stored!.status).toBe(200)
   })
 
   // ── Re-entrant guard ──────────────────────────────────────────────────────
@@ -295,7 +277,6 @@ describe('useExecuteRequest', () => {
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
       },
-      responseResults: {},
       globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
       environments: [
         { id: 'env-1', name: 'Local', variables: [{ id: 'ev1', key: 'base_url', value: 'https://env.example.com' }] },
@@ -322,7 +303,6 @@ describe('useExecuteRequest', () => {
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
       },
-      responseResults: {},
       selectedProjectId: 'proj-1',
       globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
       projectVariables: { 'proj-1': [{ id: 'pv1', key: 'base_url', value: 'https://proj.example.com' }] },
@@ -351,7 +331,6 @@ describe('useExecuteRequest', () => {
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
       },
-      responseResults: {},
       selectedProjectId: 'proj-1',
       globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
       projectVariables: { 'proj-1': [] },
@@ -385,7 +364,6 @@ describe('useExecuteRequest', () => {
           body: '',
         },
       },
-      responseResults: {},
       selectedProjectId: 'proj-1',
       globalVariables: [{ id: 'gv1', key: 'region', value: 'global-us' }],
       projectVariables: { 'proj-1': [{ id: 'pv1', key: 'region', value: 'proj-eu' }] },
@@ -407,7 +385,6 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ data: { token: 'abc123' } })))
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      responseResults: {},
       chainRules: {
         [TAB_ID]: [{ id: 'r1', jsonPath: 'data.token', variableKey: 'auth_token', scope: 'global' }],
       },
@@ -425,7 +402,6 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ token: 'new-value' })))
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      responseResults: {},
       globalVariables: [{ id: 'existing', key: 'auth_token', value: 'old-value' }],
       chainRules: {
         [TAB_ID]: [{ id: 'r1', jsonPath: 'token', variableKey: 'auth_token', scope: 'global' }],
@@ -444,7 +420,6 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ access_token: 'env-token' })))
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      responseResults: {},
       environments: [{ id: 'env-1', name: 'Local', variables: [] }],
       activeEnvironmentId: 'env-1',
       chainRules: {
@@ -464,7 +439,6 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ key: 'proj-val' })))
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      responseResults: {},
       selectedProjectId: 'proj-1',
       projectVariables: { 'proj-1': [] },
       chainRules: {
@@ -484,7 +458,6 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ other: 'value' })))
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      responseResults: {},
       chainRules: {
         [TAB_ID]: [{ id: 'r1', jsonPath: 'missing.path', variableKey: 'x', scope: 'global' }],
       },
@@ -500,7 +473,6 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => new HttpResponse('not json', { status: 200 })))
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      responseResults: {},
       chainRules: {
         [TAB_ID]: [{ id: 'r1', jsonPath: 'a', variableKey: 'x', scope: 'global' }],
       },
@@ -516,7 +488,6 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ a: 'v' })))
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      responseResults: {},
       chainRules: {
         [TAB_ID]: [{ id: 'r1', jsonPath: '   ', variableKey: 'x', scope: 'global' }],
       },
@@ -532,7 +503,6 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ a: 'v' })))
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      responseResults: {},
       chainRules: {
         [TAB_ID]: [{ id: 'r1', jsonPath: 'a', variableKey: '', scope: 'global' }],
       },
@@ -548,7 +518,6 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ t: 'val' })))
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      responseResults: {},
       selectedProjectId: null,
       projectVariables: {},
       chainRules: {
@@ -566,7 +535,6 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ t: 'val' })))
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      responseResults: {},
       environments: [],
       activeEnvironmentId: null,
       chainRules: {
@@ -593,7 +561,6 @@ describe('useExecuteRequest', () => {
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
       },
-      responseResults: {},
       globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
       activeEnvironmentId: null,
     })

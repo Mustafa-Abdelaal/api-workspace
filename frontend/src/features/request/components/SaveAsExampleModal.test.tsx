@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockEndpoints, mockCreatedExampleId } from '@/test/handlers'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
 
@@ -27,13 +28,19 @@ function seedState(opts: {
         body: opts.body ?? '',
       },
     },
-    responseResults: {
+  })
+  useExecutionStore.setState({
+    tabs: {
       [TAB_ID]: {
-        status: opts.responseStatus ?? 200,
-        statusText: 'OK',
-        headers: {},
-        body: opts.responseBody ?? '{"data":[]}',
-        durationMs: 55,
+        status: 'success',
+        response: {
+          status: opts.responseStatus ?? 200,
+          statusText: 'OK',
+          headers: {},
+          body: opts.responseBody ?? '{"data":[]}',
+          durationMs: 55,
+        },
+        error: null,
       },
     },
   })
@@ -56,6 +63,7 @@ function renderModal(onClose = vi.fn()) {
 describe('SaveAsExampleModal', () => {
   beforeEach(() => {
     resetUIStore()
+    resetExecutionStore()
   })
 
   // ── Happy path ────────────────────────────────────────────────────────────
@@ -142,7 +150,7 @@ describe('SaveAsExampleModal', () => {
     await user.click(screen.getByRole('button', { name: 'Save example' }))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
-    expect(capturedBody?.request_headers).toEqual({ Authorization: 'Bearer token' })
+    expect(capturedBody).toMatchObject({ request_headers: { Authorization: 'Bearer token' } })
   })
 
   it('parses a valid JSON body as request_body', async () => {
@@ -177,8 +185,7 @@ describe('SaveAsExampleModal', () => {
     await user.click(screen.getByRole('button', { name: 'Save example' }))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
-    expect(capturedBody?.request_body).toEqual({ email: 'test@example.com' })
-    expect(capturedBody?.response_status_code).toBe(201)
+    expect(capturedBody).toMatchObject({ request_body: { email: 'test@example.com' }, response_status_code: 201 })
   })
 
   it('sends response_status_code: null when status is 0 (network error)', async () => {
@@ -208,8 +215,10 @@ describe('SaveAsExampleModal', () => {
 
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: '/users', headers: [], body: '' } },
-      responseResults: {
-        [TAB_ID]: { status: 0, statusText: 'Failed to fetch', headers: {}, body: '', durationMs: 5 },
+    })
+    useExecutionStore.setState({
+      tabs: {
+        [TAB_ID]: { status: 'error', response: { status: 0, statusText: 'Failed to fetch', headers: {}, body: '', durationMs: 5 }, error: 'Failed to fetch' },
       },
     })
     const { onClose } = renderModal()
@@ -218,7 +227,7 @@ describe('SaveAsExampleModal', () => {
     await user.click(screen.getByRole('button', { name: 'Save example' }))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
-    expect(capturedBody?.response_status_code).toBeNull()
+    expect(capturedBody).toMatchObject({ response_status_code: null })
   })
 
   // ── Loading / pending state ───────────────────────────────────────────────
