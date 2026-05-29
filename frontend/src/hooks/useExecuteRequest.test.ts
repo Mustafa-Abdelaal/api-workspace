@@ -279,4 +279,149 @@ describe('useExecuteRequest', () => {
     expect(called).toBe(false)
     expect(useJournalStore.getState().entries).toHaveLength(0)
   })
+
+  // ── Scope resolution: env → project → global ──────────────────────────────
+
+  it('resolves a URL variable from the active environment scope', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get('https://env.example.com/items', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
+      },
+      responseResults: {},
+      globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
+      environments: [
+        { id: 'env-1', name: 'Local', variables: [{ id: 'ev1', key: 'base_url', value: 'https://env.example.com' }] },
+      ],
+      activeEnvironmentId: 'env-1',
+    })
+
+    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://env.example.com/items')
+  })
+
+  it('falls through to project scope when env does not define the variable', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get('https://proj.example.com/items', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
+      },
+      responseResults: {},
+      selectedProjectId: 'proj-1',
+      globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
+      projectVariables: { 'proj-1': [{ id: 'pv1', key: 'base_url', value: 'https://proj.example.com' }] },
+      environments: [
+        { id: 'env-1', name: 'Local', variables: [] },
+      ],
+      activeEnvironmentId: 'env-1',
+    })
+
+    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://proj.example.com/items')
+  })
+
+  it('falls through to global scope when env and project do not define the variable', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get('https://global.example.com/items', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
+      },
+      responseResults: {},
+      selectedProjectId: 'proj-1',
+      globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
+      projectVariables: { 'proj-1': [] },
+      environments: [
+        { id: 'env-1', name: 'Local', variables: [] },
+      ],
+      activeEnvironmentId: 'env-1',
+    })
+
+    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://global.example.com/items')
+  })
+
+  it('env variable masks the same key at project and global scope', async () => {
+    let capturedHeader: string | null = null
+    server.use(
+      http.get(TEST_URL, ({ request }) => {
+        capturedHeader = request.headers.get('X-Region')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'GET',
+          url: TEST_URL,
+          headers: [{ id: 'h1', key: 'X-Region', value: '{{region}}', enabled: true }],
+          body: '',
+        },
+      },
+      responseResults: {},
+      selectedProjectId: 'proj-1',
+      globalVariables: [{ id: 'gv1', key: 'region', value: 'global-us' }],
+      projectVariables: { 'proj-1': [{ id: 'pv1', key: 'region', value: 'proj-eu' }] },
+      environments: [
+        { id: 'env-1', name: 'Staging', variables: [{ id: 'ev1', key: 'region', value: 'env-ap' }] },
+      ],
+      activeEnvironmentId: 'env-1',
+    })
+
+    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedHeader).toBe('env-ap')
+  })
+
+  it('uses global scope when no active environment is set', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get('https://global.example.com/items', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
+      },
+      responseResults: {},
+      globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
+      activeEnvironmentId: null,
+    })
+
+    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://global.example.com/items')
+  })
 })

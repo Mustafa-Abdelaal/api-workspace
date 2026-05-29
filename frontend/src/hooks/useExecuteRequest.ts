@@ -21,6 +21,11 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const setResponseResult = useUIStore((s) => s.setResponseResult)
   const setRequestLoading = useUIStore((s) => s.setRequestLoading)
 
+  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const allProjectVariables = useUIStore((s) => s.projectVariables)
+  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  const environments = useUIStore((s) => s.environments)
+
   const setLoading = useExecutionStore((s) => s.setLoading)
   const setSuccess = useExecutionStore((s) => s.setSuccess)
   const setError = useExecutionStore((s) => s.setError)
@@ -37,8 +42,17 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     setLoading(tabId)
     setRequestLoading(tabId, true)
 
-    const scopes = [buildVariableMap(globalVariables)]
-    const variableMap = scopes[0]
+    // Scope resolution order: Active Environment → Project → Global
+    const activeEnv = environments.find((e) => e.id === activeEnvironmentId)
+    const envScope = buildVariableMap(activeEnv?.variables ?? [])
+    const projectScope = buildVariableMap(
+      selectedProjectId ? (allProjectVariables[selectedProjectId] ?? []) : [],
+    )
+    const globalScope = buildVariableMap(globalVariables)
+    const scopes = [envScope, projectScope, globalScope]
+
+    // globalScope is used for auth injection (highest-priority key wins at runtime)
+    const flatVariableMap = { ...globalScope, ...projectScope, ...envScope }
 
     const headers: Record<string, string> = {}
 
@@ -46,7 +60,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       (h) => h.enabled && h.key.trim().toLowerCase() === 'authorization',
     )
     if (authRequired && !hasAuthHeader) {
-      const injected = buildAuthHeaders({ type: 'bearer' }, variableMap)
+      const injected = buildAuthHeaders({ type: 'bearer' }, flatVariableMap)
       Object.assign(headers, injected)
     }
 
@@ -100,6 +114,10 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     isLoading,
     tabId,
     globalVariables,
+    selectedProjectId,
+    allProjectVariables,
+    activeEnvironmentId,
+    environments,
     authRequired,
     endpointName,
     setResponseResult,

@@ -173,8 +173,8 @@ Seed three global teams on `db:seed`: `Backend`, `Frontend`, `QA`. Assign `team_
 
 ### Variable Systems & Interpolation
 
-* [ ] **Multi-Scoped Environments:** Workspace configuration layer to create, toggle, and store environment variable buckets (e.g., Local, Staging, Production).
-* [ ] **Hierarchical Value Storage:** State structures to capture and resolve Global, Project, and Environment-level variable keys.
+* [x] **Multi-Scoped Environments:** Workspace configuration layer to create, toggle, and store environment variable buckets (e.g., Local, Staging, Production).
+* [x] **Hierarchical Value Storage:** State structures to capture and resolve Global, Project, and Environment-level variable keys.
 * [x] **Client-Side Interpolation Engine:** A fast text-parsing utility that scans request paths, headers, and JSON body blocks to replace variable place-markers at runtime.
 
 ### Client Runtime & Authorization
@@ -256,8 +256,8 @@ Do not check off Phase 3 or declare the automation systems complete until the fo
 * `[x]` **Examples Persist:** Creating, editing, and deleting examples round-trips correctly through the API; the example list reloads via TanStack Query without a full page refresh.
 * `[x]` **Example Populates Panel:** Selecting a saved example fills the Request Panel headers, query params, and body — without triggering a request execution.
 * `[x]` **Save as Example Flow:** Clicking "Save as Example" after a live response execution creates a new example pre-filled with the actual request and response data.
-* `[ ]` **Hierarchical Overrides Pass:** Changing an environment value correctly masks identical keys configured at the project or global layer without corrupting the underlying records.
-* `[ ]` **Zero-Leak Execution:** Browser developer tools confirm that trigger requests hit target destination domains cleanly without routing telemetry data or raw API keys through the local Laravel server.
+* `[x]` **Hierarchical Overrides Pass:** Changing an environment value correctly masks identical keys configured at the project or global layer without corrupting the underlying records.
+* `[x]` **Zero-Leak Execution:** Browser developer tools confirm that trigger requests hit target destination domains cleanly without routing telemetry data or raw API keys through the local Laravel server.
 * `[x]` **Interpolation Reliability:** Payloads containing spaces, numbers, and special characters inside `{{variable}}` string markers resolve correctly prior to network dispatch.
 * `[ ]` **Chaining Lifecycle Test:** A login endpoint execution cleanly captures an authentication token, saves it directly into an active environment state, and automatically passes it into subsequent endpoint headers.
 * `[ ]` **Drift Detection Accuracy:** Altering a dummy API response payload to omit a mandatory column or return an unexpected type instantly registers a clear visual warning in the frontend Response Viewer tree panel.

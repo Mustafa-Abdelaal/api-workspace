@@ -100,24 +100,52 @@ interface RequestState {
 
 // ── Variable State ────────────────────────────────────────────────────────────
 
-export interface GlobalVariableRow {
+export interface VariableRow {
   id: string
   key: string
   value: string
 }
 
+/** @deprecated Use VariableRow */
+export type GlobalVariableRow = VariableRow
+
+export interface EnvironmentRecord {
+  id: string
+  name: string
+  variables: VariableRow[]
+}
+
 interface VariableState {
-  globalVariables: GlobalVariableRow[]
+  globalVariables: VariableRow[]
   addGlobalVariable: () => void
-  updateGlobalVariable: (id: string, patch: Partial<Omit<GlobalVariableRow, 'id'>>) => void
+  updateGlobalVariable: (id: string, patch: Partial<Omit<VariableRow, 'id'>>) => void
   removeGlobalVariable: (id: string) => void
   globalVariablesPanelOpen: boolean
   toggleGlobalVariablesPanel: () => void
 }
 
+interface EnvironmentState {
+  environments: EnvironmentRecord[]
+  activeEnvironmentId: string | null
+  addEnvironment: () => void
+  removeEnvironment: (id: string) => void
+  renameEnvironment: (id: string, name: string) => void
+  setActiveEnvironment: (id: string | null) => void
+  addEnvVariable: (envId: string) => void
+  updateEnvVariable: (envId: string, varId: string, patch: Partial<Omit<VariableRow, 'id'>>) => void
+  removeEnvVariable: (envId: string, varId: string) => void
+}
+
+interface ProjectVariableState {
+  projectVariables: Record<string, VariableRow[]>
+  addProjectVariable: (projectId: string) => void
+  updateProjectVariable: (projectId: string, varId: string, patch: Partial<Omit<VariableRow, 'id'>>) => void
+  removeProjectVariable: (projectId: string, varId: string) => void
+}
+
 // ── Combined store ────────────────────────────────────────────────────────────
 
-export const useUIStore = create<UIState & TabState & RequestState & VariableState>((set, get) => ({
+export const useUIStore = create<UIState & TabState & RequestState & VariableState & EnvironmentState & ProjectVariableState>((set, get) => ({
   // ── UI ──────────────────────────────────────────────────────────────────────
   sidebarOpen: true,
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
@@ -337,6 +365,95 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   toggleGlobalVariablesPanel: () => {
     set((s) => ({ globalVariablesPanelOpen: !s.globalVariablesPanelOpen }))
   },
+
+  // ── Environment State ───────────────────────────────────────────────────────
+  environments: [],
+  activeEnvironmentId: null,
+
+  addEnvironment: () => {
+    const { environments } = get()
+    const record: EnvironmentRecord = {
+      id: crypto.randomUUID(),
+      name: `Environment ${environments.length + 1}`,
+      variables: [],
+    }
+    set({ environments: [...environments, record] })
+  },
+
+  removeEnvironment: (id) => {
+    set((s) => ({
+      environments: s.environments.filter((e) => e.id !== id),
+      activeEnvironmentId: s.activeEnvironmentId === id ? null : s.activeEnvironmentId,
+    }))
+  },
+
+  renameEnvironment: (id, name) => {
+    set((s) => ({
+      environments: s.environments.map((e) => (e.id === id ? { ...e, name } : e)),
+    }))
+  },
+
+  setActiveEnvironment: (id) => set({ activeEnvironmentId: id }),
+
+  addEnvVariable: (envId) => {
+    const row: VariableRow = { id: crypto.randomUUID(), key: '', value: '' }
+    set((s) => ({
+      environments: s.environments.map((e) =>
+        e.id === envId ? { ...e, variables: [...e.variables, row] } : e,
+      ),
+    }))
+  },
+
+  updateEnvVariable: (envId, varId, patch) => {
+    set((s) => ({
+      environments: s.environments.map((e) =>
+        e.id === envId
+          ? { ...e, variables: e.variables.map((v) => (v.id === varId ? { ...v, ...patch } : v)) }
+          : e,
+      ),
+    }))
+  },
+
+  removeEnvVariable: (envId, varId) => {
+    set((s) => ({
+      environments: s.environments.map((e) =>
+        e.id === envId ? { ...e, variables: e.variables.filter((v) => v.id !== varId) } : e,
+      ),
+    }))
+  },
+
+  // ── Project Variable State ──────────────────────────────────────────────────
+  projectVariables: {},
+
+  addProjectVariable: (projectId) => {
+    const row: VariableRow = { id: crypto.randomUUID(), key: '', value: '' }
+    set((s) => ({
+      projectVariables: {
+        ...s.projectVariables,
+        [projectId]: [...(s.projectVariables[projectId] ?? []), row],
+      },
+    }))
+  },
+
+  updateProjectVariable: (projectId, varId, patch) => {
+    set((s) => ({
+      projectVariables: {
+        ...s.projectVariables,
+        [projectId]: (s.projectVariables[projectId] ?? []).map((v) =>
+          v.id === varId ? { ...v, ...patch } : v,
+        ),
+      },
+    }))
+  },
+
+  removeProjectVariable: (projectId, varId) => {
+    set((s) => ({
+      projectVariables: {
+        ...s.projectVariables,
+        [projectId]: (s.projectVariables[projectId] ?? []).filter((v) => v.id !== varId),
+      },
+    }))
+  },
 }))
 
 // ── Derived selectors ─────────────────────────────────────────────────────────
@@ -358,5 +475,8 @@ export function resetUIStore() {
     requestLoading: {},
     globalVariables: [],
     globalVariablesPanelOpen: false,
+    environments: [],
+    activeEnvironmentId: null,
+    projectVariables: {},
   })
 }

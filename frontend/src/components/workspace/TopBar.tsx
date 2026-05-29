@@ -1,13 +1,35 @@
 import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from '@/components/ui/select'
 import { useAuthStore } from '@/lib/authStore'
 import { useLogout } from '@/features/auth/queries/useAuthMutations'
 import { useUIStore } from '@/lib/store'
 
+const NO_ENV_VALUE = '__none__'
+
 export function TopBar() {
   const user = useAuthStore((s) => s.user)
   const { mutate: logout, isPending } = useLogout()
+
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen)
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
+
+  const environments = useUIStore((s) => s.environments)
+  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
+
+  const activeEnvName =
+    activeEnvironmentId != null
+      ? (environments.find((e) => e.id === activeEnvironmentId)?.name ?? 'No Environment')
+      : 'No Environment'
+
+  function handleEnvChange(value: string | null) {
+    setActiveEnvironment(value == null || value === NO_ENV_VALUE ? null : value)
+  }
 
   return (
     <header className="h-9 shrink-0 border-b border-border bg-background flex items-center px-3 gap-3">
@@ -15,16 +37,42 @@ export function TopBar() {
         API WORKSPACE
       </span>
       <div className="flex-1" />
+
+      {/* Environment selector */}
+      <Select
+        value={activeEnvironmentId ?? NO_ENV_VALUE}
+        onValueChange={handleEnvChange}
+      >
+        <SelectTrigger
+          className="h-6 px-2 text-xs font-mono w-36 border-border"
+          aria-label="Active environment"
+        >
+          <span className="truncate">{activeEnvName}</span>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NO_ENV_VALUE} className="text-xs font-mono">
+            No Environment
+          </SelectItem>
+          {environments.map((env) => (
+            <SelectItem key={env.id} value={env.id} className="text-xs font-mono">
+              {env.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      {/* Variables panel toggle */}
       <Button
         variant="ghost"
         size="sm"
         className="h-6 px-2 text-xs font-mono text-muted-foreground hover:text-foreground"
         onClick={toggleGlobalVariablesPanel}
-        aria-label="Toggle global variables panel"
+        aria-label="Toggle variables panel"
         aria-pressed={globalVariablesPanelOpen}
       >
         {'{…}'}
       </Button>
+
       {user && (
         <span className="text-xs text-muted-foreground truncate max-w-[180px]">{user.email}</span>
       )}
