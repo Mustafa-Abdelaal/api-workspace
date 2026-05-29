@@ -49,4 +49,14 @@ class Project extends BaseULIDModel
     {
         return $this->belongsToMany(User::class, 'project_members')->withPivot('role')->withTimestamps();
     }
+
+    public function environments(): HasMany
+    {
+        return $this->hasMany(Environment::class);
+    }
+
+    public function variables(): HasMany
+    {
+        return $this->hasMany(ProjectVariable::class);
+    }
 }

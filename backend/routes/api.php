@@ -3,10 +3,13 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EndpointController;
 use App\Http\Controllers\EndpointExampleController;
+use App\Http\Controllers\EnvironmentController;
+use App\Http\Controllers\EnvironmentVariableController;
 use App\Http\Controllers\FieldController;
 use App\Http\Controllers\FolderController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectMemberController;
+use App\Http\Controllers\ProjectVariableController;
 use App\Http\Controllers\RequestDTOController;
 use App\Http\Controllers\ResourceController;
 use App\Http\Controllers\TeamController;
@@ -47,6 +50,22 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::apiResource('projects.resources', ResourceController::class)
         ->shallow();
+
+    Route::apiResource('projects.environments', EnvironmentController::class)
+        ->shallow();
+    Route::post('environments/{environment}/activate', [EnvironmentController::class, 'activate']);
+
+    Route::get('environments/{environment}/variables', [EnvironmentVariableController::class, 'index']);
+    Route::post('environments/{environment}/variables', [EnvironmentVariableController::class, 'store']);
+    Route::get('environment-variables/{variable}', [EnvironmentVariableController::class, 'show']);
+    Route::put('environment-variables/{variable}', [EnvironmentVariableController::class, 'update']);
+    Route::delete('environment-variables/{variable}', [EnvironmentVariableController::class, 'destroy']);
+
+    Route::get('projects/{project}/variables', [ProjectVariableController::class, 'index']);
+    Route::post('projects/{project}/variables', [ProjectVariableController::class, 'store']);
+    Route::get('project-variables/{variable}', [ProjectVariableController::class, 'show']);
+    Route::put('project-variables/{variable}', [ProjectVariableController::class, 'update']);
+    Route::delete('project-variables/{variable}', [ProjectVariableController::class, 'destroy']);
 
     Route::get('dtos/{dto}/fields', [FieldController::class, 'indexForDTO']);
     Route::post('dtos/{dto}/fields', [FieldController::class, 'storeForDTO']);
