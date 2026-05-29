@@ -150,7 +150,7 @@ export function RequestPanel({ tab }: RequestPanelProps) {
             </button>
           )}
         </div>
-        <ResponseViewer tabId={tab.id} />
+        <ResponseViewer tabId={tab.id} resourceId={endpoint.resource_id} />
       </div>
 
       {/* ── Request journal ───────────────────────────────────────────────── */}

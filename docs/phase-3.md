@@ -190,8 +190,8 @@ Seed three global teams on `db:seed`: `Backend`, `Frontend`, `QA`. Assign `team_
 
 ### Drift Detection & Schema Validation
 
-* [ ] **Contract Drift Validation Engine:** Real-time client-side structural matching that evaluates actual server response JSON bodies against the saved Project Resource schema rules.
-* [ ] **Visual Drift Analyzer:** In-context UI indicators alerting developers to structural anomalies, missing keys, type mismatches, enum breaches, or unexpected nullable properties.
+* [x] **Contract Drift Validation Engine:** Real-time client-side structural matching that evaluates actual server response JSON bodies against the saved Project Resource schema rules.
+* [x] **Visual Drift Analyzer:** In-context UI indicators alerting developers to structural anomalies, missing keys, type mismatches, enum breaches, or unexpected nullable properties.
 
 ---
 
@@ -260,5 +260,5 @@ Do not check off Phase 3 or declare the automation systems complete until the fo
 * `[x]` **Zero-Leak Execution:** Browser developer tools confirm that trigger requests hit target destination domains cleanly without routing telemetry data or raw API keys through the local Laravel server.
 * `[x]` **Interpolation Reliability:** Payloads containing spaces, numbers, and special characters inside `{{variable}}` string markers resolve correctly prior to network dispatch.
 * `[x]` **Chaining Lifecycle Test:** A login endpoint execution cleanly captures an authentication token, saves it directly into an active environment state, and automatically passes it into subsequent endpoint headers.
-* `[ ]` **Drift Detection Accuracy:** Altering a dummy API response payload to omit a mandatory column or return an unexpected type instantly registers a clear visual warning in the frontend Response Viewer tree panel.
+* `[x]` **Drift Detection Accuracy:** Altering a dummy API response payload to omit a mandatory column or return an unexpected type instantly registers a clear visual warning in the frontend Response Viewer tree panel.
 * `[ ]` **State Layer Sanity:** Volatile execution states reside entirely inside Zustand; persistence and collection layouts sync via TanStack Query without mutating background configurations or blocking interface responsiveness.

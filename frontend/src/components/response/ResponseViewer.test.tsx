@@ -1,10 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
+import { mockUser, mockResources } from '@/test/handlers'
 import { ResponseViewer } from './ResponseViewer'
 import type { ExecutionResponse } from '@/types/execution'
+
+const API = 'http://localhost:8000/api'
+const RESOURCE_ID = mockResources[0].id
 
 const TAB_ID = 'rv-test-tab'
 
@@ -30,6 +37,7 @@ function render() {
 describe('ResponseViewer', () => {
   beforeEach(() => {
     resetExecutionStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
   })
 
   // ── Idle / no result ───────────────────────────────────────────────────────
@@ -184,11 +192,85 @@ describe('ResponseViewer', () => {
     render()
     expect(screen.getByText('Send a request to see the response.')).toBeInTheDocument()
 
-    useExecutionStore.getState().setSuccess(TAB_ID, ok({ status: 201, statusText: 'Created' }))
+    act(() => {
+      useExecutionStore.getState().setSuccess(TAB_ID, ok({ status: 201, statusText: 'Created' }))
+    })
 
     await waitFor(() =>
       expect(screen.getByLabelText('Response status')).toHaveTextContent('201 Created'),
     )
     expect(screen.queryByText('Send a request to see the response.')).not.toBeInTheDocument()
+  })
+
+  // ── Drift detection ────────────────────────────────────────────────────────
+
+  it('shows no drift badge when resourceId is not provided', () => {
+    seedResponse(ok({ body: '{}' }))
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} />)
+    expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument()
+  })
+
+  it('shows no drift badge when response matches the schema', async () => {
+    // mockResourceFields: id (string, required), name (string, required)
+    seedResponse(ok({ body: '{"id":"abc","name":"Alice"}' }))
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+
+    await waitFor(() =>
+      expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument(),
+    )
+  })
+
+  it('shows a drift count badge in the Body tab when violations exist', async () => {
+    seedResponse(ok({ body: '{"id":"abc"}' })) // missing required "name"
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('1 drift violations')).toBeInTheDocument(),
+    )
+  })
+
+  it('shows the DriftReport in the body view when violations exist', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ body: '{"id":"abc"}' }))
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+
+    // switch to pretty mode to see the drift report alongside the tree
+    await user.click(screen.getByRole('tab', { name: 'pretty' }))
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Drift violations')).toBeInTheDocument(),
+    )
+    expect(screen.getByText('Missing Required')).toBeInTheDocument()
+  })
+
+  it('hides the DriftReport when a schema-matching response replaces a violating one', async () => {
+    seedResponse(ok({ body: '{"id":"abc"}' }))
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('1 drift violations')).toBeInTheDocument(),
+    )
+
+    act(() => {
+      useExecutionStore.getState().setSuccess(TAB_ID, ok({ body: '{"id":"abc","name":"Alice"}' }))
+    })
+
+    await waitFor(() =>
+      expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument(),
+    )
+  })
+
+  it('shows no drift badge when resource fields endpoint returns empty list', async () => {
+    server.use(
+      http.get(`${API}/resources/:resourceId/fields`, () =>
+        HttpResponse.json({ data: [] }),
+      ),
+    )
+    seedResponse(ok({ body: '{}' }))
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+
+    await waitFor(() =>
+      expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument(),
+    )
   })
 })

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
+import { useDriftValidation } from '@/hooks/useDriftValidation'
 import { ResponseBodyView } from './ResponseBodyView'
 import { ResponseHeadersView } from './ResponseHeadersView'
 import type { BodyMode } from './ResponseBodyView'
@@ -9,6 +10,7 @@ type ViewTab = 'body' | 'headers'
 
 interface ResponseViewerProps {
   tabId: string
+  resourceId?: string | null
 }
 
 function statusColorClass(status: number): string {
@@ -25,8 +27,9 @@ function latencyColorClass(ms: number): string {
   return 'text-red-400'
 }
 
-export function ResponseViewer({ tabId }: ResponseViewerProps) {
+export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
+  const violations = useDriftValidation(tabId, resourceId)
   const [viewTab, setViewTab] = useState<ViewTab>('body')
   const [bodyMode, setBodyMode] = useState<BodyMode>('raw')
 
@@ -77,13 +80,32 @@ export function ResponseViewer({ tabId }: ResponseViewerProps) {
                 : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
           >
-            {t === 'headers' ? `Headers (${headerCount})` : 'Body'}
+            {t === 'headers' ? (
+              `Headers (${headerCount})`
+            ) : (
+              <span className="flex items-center gap-1">
+                Body
+                {violations.length > 0 && (
+                  <span
+                    className="px-1 rounded text-[10px] bg-red-500/20 text-red-400"
+                    aria-label={`${violations.length} drift violations`}
+                  >
+                    {violations.length}
+                  </span>
+                )}
+              </span>
+            )}
           </button>
         ))}
       </div>
 
       {viewTab === 'body' && (
-        <ResponseBodyView body={response.body} bodyMode={bodyMode} setBodyMode={setBodyMode} />
+        <ResponseBodyView
+          body={response.body}
+          bodyMode={bodyMode}
+          setBodyMode={setBodyMode}
+          violations={violations}
+        />
       )}
       {viewTab === 'headers' && <ResponseHeadersView headers={response.headers} />}
     </div>
