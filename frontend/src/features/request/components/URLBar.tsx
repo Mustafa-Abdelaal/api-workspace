@@ -1,6 +1,6 @@
 import { useUIStore } from '@/lib/store'
 import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
+import { SendButton } from '@/components/request/SendButton'
 
 interface URLBarProps {
   tabId: string
@@ -22,15 +22,7 @@ export function URLBar({ tabId, onSend, isLoading }: URLBarProps) {
         aria-label="Request URL"
         spellCheck={false}
       />
-      <Button
-        size="sm"
-        className="h-7 px-3 text-xs shrink-0"
-        onClick={onSend}
-        disabled={isLoading}
-        aria-label={isLoading ? 'Sending request' : 'Send request'}
-      >
-        {isLoading ? 'Sending…' : 'Send'}
-      </Button>
+      <SendButton onSend={onSend} isLoading={isLoading} />
     </div>
   )
 }

@@ -3,6 +3,8 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { resetExecutionStore } from '@/stores/executionStore'
+import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { useRequestExecution } from './useRequestExecution'
 
 const TAB_ID = 'tab-exec-test'
@@ -25,6 +27,8 @@ function seedDraft(overrides: Partial<{ method: string; url: string; body: strin
 describe('useRequestExecution', () => {
   beforeEach(() => {
     resetUIStore()
+    resetExecutionStore()
+    resetJournalStore()
   })
 
   // ── Initial state ──────────────────────────────────────────────────────────
@@ -387,6 +391,42 @@ describe('useRequestExecution', () => {
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBe('Bearer {{token}}')
+  })
+
+  // ── Journal side-effect ───────────────────────────────────────────────────
+  //
+  // useRequestExecution delegates to useExecuteRequest, which writes a
+  // JournalEntry to useJournalStore after each completed execution.
+
+  it('writes a journal entry to journalStore after a successful request', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({ ok: true })))
+    seedDraft()
+
+    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    const entries = useJournalStore.getState().entries
+    expect(entries).toHaveLength(1)
+    expect(entries[0].method).toBe('GET')
+    expect(entries[0].url).toBe(TEST_URL)
+    expect(entries[0].status).toBe(200)
+  })
+
+  it('writes a journal entry even when fetch rejects (status 0)', async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('Network error'))
+
+    try {
+      seedDraft()
+      const { result } = renderHook(() => useRequestExecution(TAB_ID))
+      await act(async () => { await result.current.execute() })
+
+      const entries = useJournalStore.getState().entries
+      expect(entries).toHaveLength(1)
+      expect(entries[0].status).toBe(0)
+    } finally {
+      globalThis.fetch = original
+    }
   })
 
   // ── No-op guards ──────────────────────────────────────────────────────────

@@ -1,0 +1,194 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
+import { ResponseViewer } from './ResponseViewer'
+import type { ExecutionResponse } from '@/types/execution'
+
+const TAB_ID = 'rv-test-tab'
+
+function seedResponse(response: ExecutionResponse) {
+  useExecutionStore.getState().setSuccess(TAB_ID, response)
+}
+
+function ok(overrides: Partial<ExecutionResponse> = {}): ExecutionResponse {
+  return {
+    status: 200,
+    statusText: 'OK',
+    headers: { 'content-type': 'application/json' },
+    body: '{"hello":"world"}',
+    durationMs: 120,
+    ...overrides,
+  }
+}
+
+function render() {
+  return renderWithProviders(<ResponseViewer tabId={TAB_ID} />)
+}
+
+describe('ResponseViewer', () => {
+  beforeEach(() => {
+    resetExecutionStore()
+  })
+
+  // ── Idle / no result ───────────────────────────────────────────────────────
+
+  it('shows the idle placeholder when no execution exists', () => {
+    render()
+    expect(screen.getByText('Send a request to see the response.')).toBeInTheDocument()
+  })
+
+  // ── Status display ─────────────────────────────────────────────────────────
+
+  it('renders the status code and text', () => {
+    seedResponse(ok({ status: 201, statusText: 'Created' }))
+    render()
+    expect(screen.getByLabelText('Response status')).toHaveTextContent('201 Created')
+  })
+
+  it('renders "Error <message>" for status 0', () => {
+    seedResponse(ok({ status: 0, statusText: 'Failed to fetch', body: '', durationMs: 5 }))
+    render()
+    expect(screen.getByLabelText('Response status')).toHaveTextContent('Error Failed to fetch')
+  })
+
+  // ── Status colour semantics ────────────────────────────────────────────────
+
+  it('applies green class for 2xx status', () => {
+    seedResponse(ok({ status: 200 }))
+    render()
+    expect(screen.getByLabelText('Response status')).toHaveClass('text-green-400')
+  })
+
+  it('applies blue class for 3xx status', () => {
+    seedResponse(ok({ status: 301, statusText: 'Moved Permanently' }))
+    render()
+    expect(screen.getByLabelText('Response status')).toHaveClass('text-blue-400')
+  })
+
+  it('applies yellow class for 4xx status', () => {
+    seedResponse(ok({ status: 422, statusText: 'Unprocessable' }))
+    render()
+    expect(screen.getByLabelText('Response status')).toHaveClass('text-yellow-400')
+  })
+
+  it('applies red class for 5xx status', () => {
+    seedResponse(ok({ status: 500, statusText: 'Server Error' }))
+    render()
+    expect(screen.getByLabelText('Response status')).toHaveClass('text-red-400')
+  })
+
+  it('applies muted class for status 0', () => {
+    seedResponse(ok({ status: 0, statusText: 'Network error', body: '', durationMs: 1 }))
+    render()
+    expect(screen.getByLabelText('Response status')).toHaveClass('text-muted-foreground')
+  })
+
+  // ── Latency display ────────────────────────────────────────────────────────
+
+  it('renders the latency in ms', () => {
+    seedResponse(ok({ durationMs: 137 }))
+    render()
+    expect(screen.getByLabelText('Response time')).toHaveTextContent('137 ms')
+  })
+
+  it('applies green latency class for < 200 ms', () => {
+    seedResponse(ok({ durationMs: 100 }))
+    render()
+    expect(screen.getByLabelText('Response time')).toHaveClass('text-green-400')
+  })
+
+  it('applies yellow latency class for 200–800 ms', () => {
+    seedResponse(ok({ durationMs: 500 }))
+    render()
+    expect(screen.getByLabelText('Response time')).toHaveClass('text-yellow-400')
+  })
+
+  it('applies red latency class for > 800 ms', () => {
+    seedResponse(ok({ durationMs: 1200 }))
+    render()
+    expect(screen.getByLabelText('Response time')).toHaveClass('text-red-400')
+  })
+
+  // ── Body tab (default) ─────────────────────────────────────────────────────
+
+  it('defaults to the Body tab with Raw mode', () => {
+    seedResponse(ok())
+    render()
+    expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'raw' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText('{"hello":"world"}')).toBeInTheDocument()
+  })
+
+  it('shows "(empty response)" in raw mode when body is empty', () => {
+    seedResponse(ok({ body: '' }))
+    render()
+    expect(screen.getByText('(empty response)')).toBeInTheDocument()
+  })
+
+  it('switches to Pretty mode and renders the JSON tree', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ body: '{"name":"Alice"}' }))
+    render()
+
+    await user.click(screen.getByRole('tab', { name: 'pretty' }))
+
+    expect(screen.getByLabelText('Response tree')).toBeInTheDocument()
+    expect(screen.getByText('"Alice"')).toBeInTheDocument()
+  })
+
+  it('shows a parse-error warning in Pretty mode for non-JSON body', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ body: 'not json at all' }))
+    render()
+
+    await user.click(screen.getByRole('tab', { name: 'pretty' }))
+
+    expect(screen.getByText('Could not parse response as JSON')).toBeInTheDocument()
+    expect(screen.getByText('not json at all')).toBeInTheDocument()
+  })
+
+  // ── Headers tab ────────────────────────────────────────────────────────────
+
+  it('shows the header count in the Headers tab label', () => {
+    seedResponse(ok({ headers: { 'content-type': 'application/json', 'x-id': '42' } }))
+    render()
+    expect(screen.getByRole('tab', { name: 'Headers (2)' })).toBeInTheDocument()
+  })
+
+  it('switches to Headers tab and renders header entries', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ headers: { 'x-request-id': 'abc-123' } }))
+    render()
+
+    await user.click(screen.getByRole('tab', { name: /Headers/ }))
+
+    expect(screen.getByText('x-request-id')).toBeInTheDocument()
+    expect(screen.getByText('abc-123')).toBeInTheDocument()
+  })
+
+  it('shows the empty-headers message when no response headers were captured', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ headers: {} }))
+    render()
+
+    await user.click(screen.getByRole('tab', { name: 'Headers (0)' }))
+
+    expect(screen.getByText('No response headers captured.')).toBeInTheDocument()
+  })
+
+  // ── Reactive update ────────────────────────────────────────────────────────
+
+  it('updates reactively when the executionStore response changes', async () => {
+    render()
+    expect(screen.getByText('Send a request to see the response.')).toBeInTheDocument()
+
+    useExecutionStore.getState().setSuccess(TAB_ID, ok({ status: 201, statusText: 'Created' }))
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Response status')).toHaveTextContent('201 Created'),
+    )
+    expect(screen.queryByText('Send a request to see the response.')).not.toBeInTheDocument()
+  })
+})

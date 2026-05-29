@@ -179,9 +179,9 @@ Seed three global teams on `db:seed`: `Backend`, `Frontend`, `QA`. Assign `team_
 
 ### Client Runtime & Authorization
 
-* [ ] **Direct Request Dispatcher:** Outbound browser-level fetch/axios execution blocks mapping methods, dynamic headers, and validation payloads.
-* [ ] **Automated Auth Injection:** Middleware-style hooks to format and attach Bearer Tokens, Basic Auth combinations, and custom API Keys based on the endpoint contract's auth preset.
-* [ ] **Persistent Request Journal:** Local chronological logging of sent requests, tracking timestamps, latency metrics, payloads, and execution success.
+* [x] **Direct Request Dispatcher:** Outbound browser-level fetch/axios execution blocks mapping methods, dynamic headers, and validation payloads.
+* [x] **Automated Auth Injection:** Middleware-style hooks to format and attach Bearer Tokens, Basic Auth combinations, and custom API Keys based on the endpoint contract's auth preset.
+* [x] **Persistent Request Journal:** Local chronological logging of sent requests, tracking timestamps, latency metrics, payloads, and execution success.
 
 ### Chaining & Script Automation
 

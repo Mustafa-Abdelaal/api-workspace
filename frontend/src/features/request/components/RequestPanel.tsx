@@ -5,16 +5,16 @@ import { BODY_METHODS } from '@/lib/constants'
 import type { WorkspaceTab } from '@/lib/store'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
-import { useRequestExecution } from '@/features/request/hooks/useRequestExecution'
+import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { MethodSelector } from './MethodSelector'
 import { URLBar } from './URLBar'
 import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
-import { ResponseDisplay } from './ResponseDisplay'
+import { ResponseViewer } from '@/components/response/ResponseViewer'
+import { RequestJournal } from '@/components/journal/RequestJournal'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
 
 type SubTab = 'headers' | 'body'
-
 
 interface RequestPanelProps {
   tab: WorkspaceTab
@@ -25,20 +25,18 @@ export function RequestPanel({ tab }: RequestPanelProps) {
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
 
   const initDraft = useUIStore((s) => s.initDraft)
-  // Read the active draft method so the Body tab tracks method-selector changes.
-  // Also used as a draft-exists guard: undefined means the draft has not yet been
-  // initialised (or was removed when the tab was closed).
   const draftMethod = useUIStore((s) => s.requestDrafts[tab.id]?.method)
 
-  const { execute, isLoading } = useRequestExecution(tab.id)
+  const { execute, isLoading } = useExecuteRequest(tab.id, {
+    authRequired: endpoint?.auth_required,
+    endpointName: endpoint?.name,
+  })
+
   const responseResult = useUIStore((s) => s.responseResults[tab.id] ?? null)
 
   const [subTab, setSubTab] = useState<SubTab>('headers')
   const [saveModalOpen, setSaveModalOpen] = useState(false)
 
-  // Initialise the draft once the endpoint is available. Idempotent — returns
-  // immediately if a draft for this tabId already exists (switching back to a
-  // previously opened tab never resets in-progress edits).
   useEffect(() => {
     if (!endpoint) return
     initDraft(tab.id, { method: endpoint.method, url: endpoint.path })
@@ -52,9 +50,6 @@ export function RequestPanel({ tab }: RequestPanelProps) {
     )
   }
 
-  // Draft is absent during the brief window between endpoint load and initDraft
-  // firing, or after closeTab clears it. Render nothing in either case — the
-  // sub-components rely on a present draft and must not mount without one.
   if (draftMethod === undefined) return null
 
   const activeMethod = draftMethod
@@ -143,8 +138,11 @@ export function RequestPanel({ tab }: RequestPanelProps) {
             </button>
           )}
         </div>
-        <ResponseDisplay tabId={tab.id} />
+        <ResponseViewer tabId={tab.id} />
       </div>
+
+      {/* ── Request journal ───────────────────────────────────────────────── */}
+      <RequestJournal />
 
       <SaveAsExampleModal
         open={saveModalOpen}

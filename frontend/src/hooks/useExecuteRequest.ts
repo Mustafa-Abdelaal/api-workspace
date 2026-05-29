@@ -1,0 +1,114 @@
+import { useCallback } from 'react'
+import { useUIStore } from '@/lib/store'
+import { BODY_METHODS } from '@/lib/constants'
+import { interpolate, buildVariableMap } from '@/lib/interpolation'
+import { buildAuthHeaders } from '@/lib/authInjector'
+import { dispatch } from '@/lib/requestDispatcher'
+import { useExecutionStore } from '@/stores/executionStore'
+import { useJournalStore } from '@/stores/journalStore'
+import type { ExecutionRequest } from '@/types/execution'
+
+interface UseExecuteRequestOptions {
+  authRequired?: boolean
+  endpointName?: string | null
+}
+
+export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptions = {}) {
+  const { authRequired, endpointName } = options
+
+  const draft = useUIStore((s) => s.requestDrafts[tabId])
+  const globalVariables = useUIStore((s) => s.globalVariables)
+  const setResponseResult = useUIStore((s) => s.setResponseResult)
+  const setRequestLoading = useUIStore((s) => s.setRequestLoading)
+
+  const setLoading = useExecutionStore((s) => s.setLoading)
+  const setSuccess = useExecutionStore((s) => s.setSuccess)
+  const setError = useExecutionStore((s) => s.setError)
+  const tabExecution = useExecutionStore((s) => s.tabs[tabId])
+
+  const addEntry = useJournalStore((s) => s.addEntry)
+
+  const isLoading = tabExecution?.status === 'loading'
+  const status = tabExecution?.status ?? 'idle'
+
+  const execute = useCallback(async () => {
+    if (!draft || isLoading) return
+
+    setLoading(tabId)
+    setRequestLoading(tabId, true)
+
+    const scopes = [buildVariableMap(globalVariables)]
+    const variableMap = scopes[0]
+
+    const headers: Record<string, string> = {}
+
+    const hasAuthHeader = draft.headers.some(
+      (h) => h.enabled && h.key.trim().toLowerCase() === 'authorization',
+    )
+    if (authRequired && !hasAuthHeader) {
+      const injected = buildAuthHeaders({ type: 'bearer' }, variableMap)
+      Object.assign(headers, injected)
+    }
+
+    if (BODY_METHODS.has(draft.method) && draft.body.trim()) {
+      headers['Content-Type'] = 'application/json'
+    }
+
+    for (const h of draft.headers) {
+      if (h.enabled && h.key.trim()) {
+        headers[h.key.trim()] = interpolate(h.value, scopes)
+      }
+    }
+
+    const resolvedUrl = interpolate(draft.url, scopes)
+    const resolvedBody =
+      BODY_METHODS.has(draft.method) && draft.body.trim()
+        ? interpolate(draft.body, scopes)
+        : null
+
+    const request: ExecutionRequest = {
+      method: draft.method,
+      url: resolvedUrl,
+      headers,
+      body: resolvedBody,
+    }
+
+    const result = await dispatch(request)
+
+    setResponseResult(tabId, result.response)
+    setRequestLoading(tabId, false)
+
+    if (result.response.status === 0) {
+      setError(tabId, result.response.statusText)
+    } else {
+      setSuccess(tabId, result.response)
+    }
+
+    addEntry({
+      id: crypto.randomUUID(),
+      endpointName: endpointName ?? null,
+      method: draft.method,
+      url: resolvedUrl,
+      status: result.response.status,
+      durationMs: result.response.durationMs,
+      timestamp: new Date().toISOString(),
+      request,
+      response: result.response,
+    })
+  }, [
+    draft,
+    isLoading,
+    tabId,
+    globalVariables,
+    authRequired,
+    endpointName,
+    setResponseResult,
+    setRequestLoading,
+    setLoading,
+    setSuccess,
+    setError,
+    addEntry,
+  ])
+
+  return { execute, isLoading, status }
+}
