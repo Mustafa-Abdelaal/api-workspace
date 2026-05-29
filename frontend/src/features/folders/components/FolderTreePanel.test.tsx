@@ -1,0 +1,204 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { useUIStore } from '@/lib/store'
+import { mockFolders, mockEndpoints, mockProjects, mockUser, mockCreatedFolderId } from '@/test/handlers'
+import { FolderTreePanel } from './FolderTreePanel'
+
+const API = 'http://localhost:8000/api'
+const PROJECT_ID = mockProjects[0].id
+
+function renderPanel() {
+  return renderWithProviders(<FolderTreePanel projectId={PROJECT_ID} />)
+}
+
+describe('FolderTreePanel', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({ openTabs: [], activeTabId: null, requestDrafts: {}, responseResults: {}, requestLoading: {} })
+  })
+
+  // ── Loading ────────────────────────────────────────────────────────────────
+
+  it('shows skeleton while loading', () => {
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () => new Promise(() => undefined)),
+    )
+    renderPanel()
+    expect(screen.getAllByRole('status').length).toBeGreaterThan(0)
+  })
+
+  // ── Empty state ────────────────────────────────────────────────────────────
+
+  it('shows empty message when no folders or endpoints', async () => {
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () =>
+        HttpResponse.json({ data: [] }),
+      ),
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({ data: [] }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => expect(screen.getByText('No endpoints yet.')).toBeInTheDocument())
+  })
+
+  // ── Folder tree renders ───────────────────────────────────────────────────
+
+  it('renders root folder names', async () => {
+    renderPanel()
+    await waitFor(() => expect(screen.getByText('Users')).toBeInTheDocument())
+  })
+
+  it('renders ungrouped endpoints at the root level', async () => {
+    renderPanel()
+    await waitFor(() => expect(screen.getAllByText('/users').length).toBeGreaterThan(0))
+  })
+
+  it('expands a folder and shows its sub-folder', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.getByText('Admin')).toBeInTheDocument()
+  })
+
+  it('shows endpoints inside their folder when expanded', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({
+          data: [{ ...mockEndpoints[0], folder_id: mockFolders[0].id }],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.getByText('/users')).toBeInTheDocument()
+  })
+
+  // ── Create root folder ────────────────────────────────────────────────────
+
+  it('shows folder name input when +dir is clicked', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /new folder/i }))
+    expect(screen.getByRole('textbox', { name: /new folder name/i })).toBeInTheDocument()
+  })
+
+  it('creates a root folder on Enter', async () => {
+    const user = userEvent.setup()
+    let capturedBody: unknown = null
+    server.use(
+      http.post(`${API}/projects/${PROJECT_ID}/folders`, async ({ request }) => {
+        capturedBody = await request.json()
+        const folder = { id: mockCreatedFolderId, project_id: PROJECT_ID, parent_id: null, name: 'Payments', order: 1, created_at: '', updated_at: '' }
+        return HttpResponse.json({ data: folder }, { status: 201 })
+      }),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /new folder/i }))
+    await user.type(screen.getByRole('textbox', { name: /new folder name/i }), 'Payments')
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(capturedBody).toMatchObject({ name: 'Payments', parent_id: null }))
+  })
+
+  it('cancels folder creation on Escape', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /new folder/i }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('textbox', { name: /new folder name/i })).not.toBeInTheDocument()
+  })
+
+  it('does not fire mutation when root folder name is empty', async () => {
+    const user = userEvent.setup()
+    let mutationCalled = false
+    server.use(
+      http.post(`${API}/projects/${PROJECT_ID}/folders`, () => {
+        mutationCalled = true
+        return HttpResponse.json({ data: {} }, { status: 201 })
+      }),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /new folder/i }))
+    // Submit with no text typed
+    await user.keyboard('{Enter}')
+    expect(mutationCalled).toBe(false)
+  })
+
+  it('does not fire mutation when root folder name is whitespace-only', async () => {
+    const user = userEvent.setup()
+    let mutationCalled = false
+    server.use(
+      http.post(`${API}/projects/${PROJECT_ID}/folders`, () => {
+        mutationCalled = true
+        return HttpResponse.json({ data: {} }, { status: 201 })
+      }),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /new folder/i }))
+    await user.type(screen.getByRole('textbox', { name: /new folder name/i }), '   ')
+    await user.keyboard('{Enter}')
+    expect(mutationCalled).toBe(false)
+  })
+
+  // ── Error states ────────────────────────────────────────────────────────────
+
+  it('shows error message on endpoint fetch failure', async () => {
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => expect(screen.getByText('Failed to load endpoints.')).toBeInTheDocument())
+  })
+
+  it('shows error message on folder fetch failure', async () => {
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => expect(screen.getByText('Failed to load endpoints.')).toBeInTheDocument())
+  })
+
+  // ── Open endpoint tab ─────────────────────────────────────────────────────
+
+  it('opens a tab when an ungrouped endpoint is clicked', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () => HttpResponse.json({ data: [] })),
+    )
+    renderPanel()
+    await waitFor(() => screen.getAllByText('/users'))
+    await user.click(screen.getByRole('button', { name: /open get \/users/i }))
+    expect(useUIStore.getState().activeTabId).toBe(mockEndpoints[0].id)
+  })
+
+  // ── Cache reactivity ──────────────────────────────────────────────────────
+
+  it('reacts to query cache updates — new folder appears without remount', async () => {
+    const { queryClient } = renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+
+    queryClient.setQueryData(['folders', PROJECT_ID], [
+      ...mockFolders,
+      { id: 'new-fold', project_id: PROJECT_ID, parent_id: null, name: 'LiveAdded', order: 2, created_at: '', updated_at: '' },
+    ])
+
+    await waitFor(() => expect(screen.getByText('LiveAdded')).toBeInTheDocument())
+  })
+})

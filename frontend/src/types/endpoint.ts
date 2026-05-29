@@ -3,6 +3,7 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 export interface Endpoint {
   id: string
   project_id: string
+  folder_id: string | null
   resource_id: string | null
   method: HttpMethod
   path: string
@@ -20,6 +21,7 @@ export interface CreateEndpointPayload {
   description?: string | null
   auth_required?: boolean
   resource_id?: string | null
+  folder_id?: string | null
 }
 
 export interface UpdateEndpointPayload {
@@ -29,4 +31,5 @@ export interface UpdateEndpointPayload {
   description?: string | null
   auth_required?: boolean
   resource_id?: string | null
+  folder_id?: string | null
 }

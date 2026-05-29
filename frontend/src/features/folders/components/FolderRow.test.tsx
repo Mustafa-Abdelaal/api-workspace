@@ -1,0 +1,364 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { mockFolders, mockEndpoints, mockUser } from '@/test/handlers'
+import { FolderRow } from './FolderRow'
+
+const API = 'http://localhost:8000/api'
+const PROJECT_ID = mockFolders[0].project_id
+const rootFolder = mockFolders[0]
+const subFolder = mockFolders[1]
+
+function renderRow(overrides?: Partial<Parameters<typeof FolderRow>[0]>) {
+  return renderWithProviders(
+    <FolderRow
+      folder={rootFolder}
+      endpoints={[]}
+      subFolders={[subFolder]}
+      endpointsInSubFolder={() => []}
+      activeTabId={null}
+      projectId={PROJECT_ID}
+      onOpenEndpoint={vi.fn()}
+      onEditEndpoint={vi.fn()}
+      onEndpointDeleted={vi.fn()}
+      onAddEndpoint={vi.fn()}
+      {...overrides}
+    />,
+  )
+}
+
+describe('FolderRow', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  // ── Rendering ─────────────────────────────────────────────────────────────
+
+  it('renders the folder name', () => {
+    renderRow()
+    expect(screen.getByText('Users')).toBeInTheDocument()
+  })
+
+  it('is collapsed by default — child content is hidden', () => {
+    renderRow()
+    expect(screen.queryByText('Admin')).not.toBeInTheDocument()
+  })
+
+  // ── Expand / Collapse ─────────────────────────────────────────────────────
+
+  it('expands to show sub-folders on click', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.getByText('Admin')).toBeInTheDocument()
+  })
+
+  it('collapses on second click', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.queryByText('Admin')).not.toBeInTheDocument()
+  })
+
+  it('shows endpoint rows when expanded with endpoints', async () => {
+    const user = userEvent.setup()
+    const ep = { ...mockEndpoints[0], folder_id: rootFolder.id }
+    renderRow({ endpoints: [ep] })
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.getByText('/users')).toBeInTheDocument()
+  })
+
+  // ── Inline rename ─────────────────────────────────────────────────────────
+
+  it('shows rename input on ✎ click', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    expect(screen.getByRole('textbox', { name: /rename folder/i })).toBeInTheDocument()
+  })
+
+  it('commits rename on Enter', async () => {
+    const user = userEvent.setup()
+    let capturedBody: unknown = null
+    server.use(
+      http.put(`${API}/folders/${rootFolder.id}`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: { ...rootFolder, name: 'Renamed' } })
+      }),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    const input = screen.getByRole('textbox', { name: /rename folder/i })
+    await user.clear(input)
+    await user.type(input, 'Renamed')
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(capturedBody).toMatchObject({ name: 'Renamed' }))
+  })
+
+  it('cancels rename on Escape', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('textbox', { name: /rename folder/i })).not.toBeInTheDocument()
+    expect(screen.getByText('Users')).toBeInTheDocument()
+  })
+
+  it('does not fire mutation when rename is submitted with the same name', async () => {
+    const user = userEvent.setup()
+    let mutationCalled = false
+    server.use(
+      http.put(`${API}/folders/${rootFolder.id}`, () => {
+        mutationCalled = true
+        return HttpResponse.json({ data: rootFolder })
+      }),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    // Submit without changing the value — folder.name is 'Users'
+    await user.keyboard('{Enter}')
+    expect(mutationCalled).toBe(false)
+    expect(screen.getByText('Users')).toBeInTheDocument()
+  })
+
+  it('does not fire mutation when rename input is empty', async () => {
+    const user = userEvent.setup()
+    let mutationCalled = false
+    server.use(
+      http.put(`${API}/folders/${rootFolder.id}`, () => {
+        mutationCalled = true
+        return HttpResponse.json({ data: rootFolder })
+      }),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    const input = screen.getByRole('textbox', { name: /rename folder/i })
+    await user.clear(input)
+    await user.keyboard('{Enter}')
+    expect(mutationCalled).toBe(false)
+  })
+
+  it('does not fire mutation when rename input is whitespace-only', async () => {
+    const user = userEvent.setup()
+    let mutationCalled = false
+    server.use(
+      http.put(`${API}/folders/${rootFolder.id}`, () => {
+        mutationCalled = true
+        return HttpResponse.json({ data: rootFolder })
+      }),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    const input = screen.getByRole('textbox', { name: /rename folder/i })
+    await user.clear(input)
+    await user.type(input, '   ')
+    await user.keyboard('{Enter}')
+    expect(mutationCalled).toBe(false)
+  })
+
+  it('closes rename input after mutation error', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.put(`${API}/folders/${rootFolder.id}`, () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    const input = screen.getByRole('textbox', { name: /rename folder/i })
+    await user.clear(input)
+    await user.type(input, 'NewName')
+    await user.keyboard('{Enter}')
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: /rename folder/i })).not.toBeInTheDocument(),
+    )
+  })
+
+  // ── Delete confirmation ────────────────────────────────────────────────────
+
+  it('shows delete confirmation on ✕ click', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /delete users/i }))
+    expect(screen.getByRole('button', { name: /confirm delete/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /cancel delete/i })).toBeInTheDocument()
+  })
+
+  it('cancels delete on No click', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /delete users/i }))
+    await user.click(screen.getByRole('button', { name: /cancel delete/i }))
+    expect(screen.getByText('Users')).toBeInTheDocument()
+  })
+
+  it('fires DELETE request on confirm', async () => {
+    const user = userEvent.setup()
+    let deleteCalled = false
+    server.use(
+      http.delete(`${API}/folders/${rootFolder.id}`, () => {
+        deleteCalled = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /delete users/i }))
+    await user.click(screen.getByRole('button', { name: /confirm delete/i }))
+    await waitFor(() => expect(deleteCalled).toBe(true))
+  })
+
+  // ── Add subfolder ─────────────────────────────────────────────────────────
+
+  it('shows subfolder input on +dir click', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /add subfolder to users/i }))
+    expect(screen.getByRole('textbox', { name: /new subfolder name/i })).toBeInTheDocument()
+  })
+
+  it('creates subfolder on Enter', async () => {
+    const user = userEvent.setup()
+    let capturedBody: unknown = null
+    server.use(
+      http.post(`${API}/projects/${PROJECT_ID}/folders`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json(
+          { data: { id: 'new-id', project_id: PROJECT_ID, parent_id: rootFolder.id, name: 'Auth', order: 1, created_at: '', updated_at: '' } },
+          { status: 201 },
+        )
+      }),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /add subfolder to users/i }))
+    await user.type(screen.getByRole('textbox', { name: /new subfolder name/i }), 'Auth')
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(capturedBody).toMatchObject({ name: 'Auth', parent_id: rootFolder.id }))
+  })
+
+  it('does not fire mutation when subfolder name is empty', async () => {
+    const user = userEvent.setup()
+    let mutationCalled = false
+    server.use(
+      http.post(`${API}/projects/${PROJECT_ID}/folders`, () => {
+        mutationCalled = true
+        return HttpResponse.json({ data: {} }, { status: 201 })
+      }),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /add subfolder to users/i }))
+    // Submit without typing anything
+    await user.keyboard('{Enter}')
+    expect(mutationCalled).toBe(false)
+  })
+
+  it('does not fire mutation when subfolder name is whitespace-only', async () => {
+    const user = userEvent.setup()
+    let mutationCalled = false
+    server.use(
+      http.post(`${API}/projects/${PROJECT_ID}/folders`, () => {
+        mutationCalled = true
+        return HttpResponse.json({ data: {} }, { status: 201 })
+      }),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /add subfolder to users/i }))
+    await user.type(screen.getByRole('textbox', { name: /new subfolder name/i }), '   ')
+    await user.keyboard('{Enter}')
+    expect(mutationCalled).toBe(false)
+  })
+
+  it('closes subfolder input after mutation error', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.post(`${API}/projects/${PROJECT_ID}/folders`, () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /add subfolder to users/i }))
+    await user.type(screen.getByRole('textbox', { name: /new subfolder name/i }), 'Auth')
+    await user.keyboard('{Enter}')
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: /new subfolder name/i })).not.toBeInTheDocument(),
+    )
+  })
+
+  // ── SubFolderRow mutations ─────────────────────────────────────────────────
+
+  it('renames a subfolder via its inline rename input', async () => {
+    const user = userEvent.setup()
+    let capturedBody: unknown = null
+    server.use(
+      http.put(`${API}/folders/${subFolder.id}`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: { ...subFolder, name: 'RenamedSub' } })
+      }),
+    )
+    renderRow()
+    // Expand root to reveal subfolder
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('button', { name: /rename admin/i }))
+    const input = screen.getByRole('textbox', { name: /rename folder/i })
+    await user.clear(input)
+    await user.type(input, 'RenamedSub')
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(capturedBody).toMatchObject({ name: 'RenamedSub' }))
+  })
+
+  it('does not fire mutation when subfolder renamed with the same name', async () => {
+    const user = userEvent.setup()
+    let mutationCalled = false
+    server.use(
+      http.put(`${API}/folders/${subFolder.id}`, () => {
+        mutationCalled = true
+        return HttpResponse.json({ data: subFolder })
+      }),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('button', { name: /rename admin/i }))
+    // Submit without changing 'Admin'
+    await user.keyboard('{Enter}')
+    expect(mutationCalled).toBe(false)
+  })
+
+  it('deletes a subfolder after confirmation', async () => {
+    const user = userEvent.setup()
+    let deleteCalled = false
+    server.use(
+      http.delete(`${API}/folders/${subFolder.id}`, () => {
+        deleteCalled = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('button', { name: /delete admin/i }))
+    await user.click(screen.getByRole('button', { name: /confirm delete/i }))
+    await waitFor(() => expect(deleteCalled).toBe(true))
+  })
+
+  it('cancels subfolder delete on No click', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('button', { name: /delete admin/i }))
+    await user.click(screen.getByRole('button', { name: /cancel delete/i }))
+    expect(screen.getByText('Admin')).toBeInTheDocument()
+  })
+
+  // ── onAddEndpoint callback ─────────────────────────────────────────────────
+
+  it('calls onAddEndpoint with folder id when +ep is clicked', async () => {
+    const user = userEvent.setup()
+    const onAddEndpoint = vi.fn()
+    renderRow({ onAddEndpoint })
+    await user.click(screen.getByRole('button', { name: /add endpoint to users/i }))
+    expect(onAddEndpoint).toHaveBeenCalledWith(rootFolder.id)
+  })
+})

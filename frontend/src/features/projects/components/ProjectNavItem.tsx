@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/types/project'
 import { useUpdateProject, useDeleteProject } from '@/features/projects/queries/useProjectMutations'
-import { EndpointPanel } from '@/features/endpoints/components/EndpointPanel'
+import { FolderTreePanel } from '@/features/folders/components/FolderTreePanel'
 import { ProjectNavItemRenameInput } from './ProjectNavItemRenameInput'
 import { ProjectNavItemDeleteConfirm } from './ProjectNavItemDeleteConfirm'
 
@@ -131,7 +131,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
           Both projects can be expanded simultaneously, just like VS Code / Postman. */}
       {isExpanded && (
         <div className="ml-3 border-l border-border/50 pl-1">
-          <EndpointPanel projectId={project.id} />
+          <FolderTreePanel projectId={project.id} />
         </div>
       )}
     </div>

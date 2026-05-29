@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 import type { User } from '@/types/auth'
 import type { Project } from '@/types/project'
 import type { Endpoint } from '@/types/endpoint'
+import type { Folder } from '@/types/folder'
 import type { RequestDTO } from '@/types/dto'
 import type { Resource } from '@/types/resource'
 import type { Field } from '@/types/field'
@@ -150,9 +151,11 @@ export const mockEndpoints: Endpoint[] = [
   {
     id: '01JRTEST000000ENDP0000001',
     project_id: mockProjects[0].id,
+    folder_id: null,
     resource_id: null,
     method: 'GET',
     path: '/users',
+    name: null,
     description: 'List all users',
     auth_required: true,
     created_at: '2026-01-01T00:00:00.000000Z',
@@ -161,11 +164,36 @@ export const mockEndpoints: Endpoint[] = [
   {
     id: '01JRTEST000000ENDP0000002',
     project_id: mockProjects[0].id,
+    folder_id: null,
     resource_id: null,
     method: 'POST',
     path: '/users',
+    name: null,
     description: null,
     auth_required: false,
+    created_at: '2026-01-02T00:00:00.000000Z',
+    updated_at: '2026-01-02T00:00:00.000000Z',
+  },
+]
+
+export const mockCreatedFolderId = '01JRTEST000000FOLD9999999'
+
+export const mockFolders: Folder[] = [
+  {
+    id: '01JRTEST000000FOLD0000001',
+    project_id: mockProjects[0].id,
+    parent_id: null,
+    name: 'Users',
+    order: 0,
+    created_at: '2026-01-01T00:00:00.000000Z',
+    updated_at: '2026-01-01T00:00:00.000000Z',
+  },
+  {
+    id: '01JRTEST000000FOLD0000002',
+    project_id: mockProjects[0].id,
+    parent_id: '01JRTEST000000FOLD0000001',
+    name: 'Admin',
+    order: 0,
     created_at: '2026-01-02T00:00:00.000000Z',
     updated_at: '2026-01-02T00:00:00.000000Z',
   },
@@ -285,9 +313,11 @@ export const handlers = [
     const body = (await request.json()) as {
       method?: string
       path?: string
+      name?: string | null
       description?: string | null
       auth_required?: boolean
       resource_id?: string | null
+      folder_id?: string | null
     }
     if (!body.path) {
       return HttpResponse.json(
@@ -298,9 +328,11 @@ export const handlers = [
     const created: Endpoint = {
       id: mockCreatedEndpointId,
       project_id: params.projectId as string,
+      folder_id: body.folder_id ?? null,
       resource_id: body.resource_id ?? null,
       method: (body.method as Endpoint['method']) ?? 'GET',
       path: body.path,
+      name: body.name ?? null,
       description: body.description ?? null,
       auth_required: body.auth_required ?? false,
       created_at: '2026-05-27T00:00:00.000000Z',
@@ -537,6 +569,67 @@ export const handlers = [
     }
     const allFields = [...mockDTOFields, ...mockResourceFields]
     const target = allFields.find((f) => f.id === params.fieldId)
+    if (!target) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  // ── Folders ───────────────────────────────────────────────────────────────────
+
+  http.get(`${API}/projects/:projectId/folders`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const projectFolders = mockFolders.filter((f) => f.project_id === params.projectId)
+    return HttpResponse.json({ data: projectFolders })
+  }),
+
+  http.post(`${API}/projects/:projectId/folders`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as { name?: string; parent_id?: string | null; order?: number }
+    if (!body.name) {
+      return HttpResponse.json(
+        { message: 'The name field is required.', errors: { name: ['The name field is required.'] } },
+        { status: 422 },
+      )
+    }
+    const created: Folder = {
+      id: mockCreatedFolderId,
+      project_id: params.projectId as string,
+      parent_id: body.parent_id ?? null,
+      name: body.name,
+      order: body.order ?? 0,
+      created_at: '2026-05-27T00:00:00.000000Z',
+      updated_at: '2026-05-27T00:00:00.000000Z',
+    }
+    return HttpResponse.json({ data: created }, { status: 201 })
+  }),
+
+  http.put(`${API}/folders/:id`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as { name?: string; order?: number }
+    const target = mockFolders.find((f) => f.id === params.id)
+    if (!target) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    const updated: Folder = { ...target, ...body, updated_at: '2026-05-27T00:00:00.000000Z' }
+    return HttpResponse.json({ data: updated })
+  }),
+
+  http.delete(`${API}/folders/:id`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const target = mockFolders.find((f) => f.id === params.id)
     if (!target) {
       return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
     }

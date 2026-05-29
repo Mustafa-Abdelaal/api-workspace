@@ -21,6 +21,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox'
 import { useCreateEndpoint, useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
+import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { METHOD_COLORS } from '@/components/MethodBadge'
 import type { Endpoint, HttpMethod } from '@/types/endpoint'
 
@@ -30,6 +31,8 @@ interface EndpointFormModalProps {
   projectId: string
   /** Undefined = create mode; provided = edit mode. */
   endpoint?: Endpoint
+  /** Pre-select a folder when opening in create mode. */
+  defaultFolderId?: string | null
   open: boolean
   onOpenChange: (open: boolean) => void
   onSaved: (endpoint: Endpoint) => void
@@ -42,9 +45,10 @@ interface FormState {
   description: string
   auth_required: boolean
   resource_id: string
+  folder_id: string | null
 }
 
-function defaultForm(endpoint?: Endpoint): FormState {
+function defaultForm(endpoint?: Endpoint, defaultFolderId?: string | null): FormState {
   return {
     method: endpoint?.method ?? 'GET',
     path: endpoint?.path ?? '',
@@ -52,19 +56,22 @@ function defaultForm(endpoint?: Endpoint): FormState {
     description: endpoint?.description || '',
     auth_required: endpoint?.auth_required ?? false,
     resource_id: endpoint?.resource_id || '',
+    folder_id: endpoint?.folder_id ?? defaultFolderId ?? null,
   }
 }
 
 export function EndpointFormModal({
   projectId,
   endpoint,
+  defaultFolderId,
   open,
   onOpenChange,
   onSaved,
 }: EndpointFormModalProps) {
   const isEditMode = !!endpoint
-  const [form, setForm] = useState<FormState>(() => defaultForm(endpoint))
+  const [form, setForm] = useState<FormState>(() => defaultForm(endpoint, defaultFolderId))
   const { data: resources } = useResourceList(projectId)
+  const { data: folders } = useFolderList(projectId)
 
   // Declared before the effect so they can be referenced inside without
   // triggering react-hooks/immutability (accessed-before-declaration).
@@ -77,13 +84,13 @@ export function EndpointFormModal({
   useEffect(() => {
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setForm(defaultForm(endpoint))
+      setForm(defaultForm(endpoint, defaultFolderId))
       createEndpoint.reset()
       updateEndpoint.reset()
     }
     // createEndpoint and updateEndpoint are stable references from useMutation — safe to omit
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, endpoint])
+  }, [open, endpoint, defaultFolderId])
 
   const mutation = isEditMode ? updateEndpoint : createEndpoint
 
@@ -108,6 +115,7 @@ export function EndpointFormModal({
       description: form.description.trim() || null,
       auth_required: form.auth_required,
       resource_id: form.resource_id.trim() || null,
+      folder_id: form.folder_id || null,
     }
 
     if (isEditMode && endpoint) {
@@ -225,6 +233,34 @@ export function EndpointFormModal({
                 {(resources ?? []).map((r) => (
                   <SelectItem key={r.id} value={r.id} className="text-xs font-mono">
                     {r.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Folder */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="endpoint-folder" className="text-xs text-muted-foreground">
+              Folder
+              <span className="ml-1 text-muted-foreground/60">(optional)</span>
+            </Label>
+            <Select
+              value={form.folder_id || '__none__'}
+              onValueChange={(v) =>
+                setForm((s): FormState => ({ ...s, folder_id: v !== '__none__' ? v : null }))
+              }
+            >
+              <SelectTrigger id="endpoint-folder" className="h-8 text-xs" aria-label="Folder">
+                <SelectValue placeholder="None (root)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__" className="text-xs text-muted-foreground">
+                  None (root)
+                </SelectItem>
+                {(folders ?? []).map((f) => (
+                  <SelectItem key={f.id} value={f.id} className="text-xs">
+                    {f.parent_id ? `  ${f.name}` : f.name}
                   </SelectItem>
                 ))}
               </SelectContent>
