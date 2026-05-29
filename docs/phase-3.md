@@ -166,9 +166,9 @@ Seed three global teams on `db:seed`: `Backend`, `Frontend`, `QA`. Assign `team_
 
 ### Folder & Example UI
 
-* [ ] **Folder Tree Panel:** Sidebar tree component within the Project Navigation Panel rendering a two-level folder hierarchy. Supports inline create, rename, and delete for folders and sub-folders. Endpoints appear under their assigned folder or in an ungrouped root section.
-* [ ] **Folder Assignment Controls:** Endpoint editor includes a folder selector (dropdown of available folders in the project) to assign or reassign an endpoint's folder at any time.
-* [ ] **Example Manager:** Per-endpoint panel listing saved examples. Supports creating, renaming, editing, reordering, and deleting examples. Selecting an example populates the Request Panel with the saved headers, params, and body — without executing the request.
+* [x] **Folder Tree Panel:** Sidebar tree component within the Project Navigation Panel rendering a two-level folder hierarchy. Supports inline create, rename, and delete for folders and sub-folders. Endpoints appear under their assigned folder or in an ungrouped root section.
+* [x] **Folder Assignment Controls:** Endpoint editor includes a folder selector (dropdown of available folders in the project) to assign or reassign an endpoint's folder at any time.
+* [x] **Example Manager:** Per-endpoint panel listing saved examples. Supports creating, renaming, editing, reordering, and deleting examples. Selecting an example populates the Request Panel with the saved headers, params, and body — without executing the request.
 * [ ] **Save as Example:** Quick-action button in the Response Viewer to snapshot the current request state and received response into a new named example.
 
 ### Variable Systems & Interpolation
@@ -250,11 +250,11 @@ Validation utilities are configured to surface structural divergence, not enforc
 
 Do not check off Phase 3 or declare the automation systems complete until the following criteria are validated:
 
-* `[ ]` **Folder Tree Renders:** The sidebar correctly displays a project's two-level folder tree, with endpoints grouped under their folder and ungrouped endpoints visible at the root level.
-* `[ ]` **Depth Guard Enforced:** Attempting to create a sub-folder inside a sub-folder returns a `422` from the API and the UI disables that action.
-* `[ ]` **Folder Cascade Safe:** Deleting a folder with child folders and assigned endpoints removes the folder tree but leaves the endpoints intact (folder_id set to null).
-* `[ ]` **Examples Persist:** Creating, editing, and deleting examples round-trips correctly through the API; the example list reloads via TanStack Query without a full page refresh.
-* `[ ]` **Example Populates Panel:** Selecting a saved example fills the Request Panel headers, query params, and body — without triggering a request execution.
+* `[x]` **Folder Tree Renders:** The sidebar correctly displays a project's two-level folder tree, with endpoints grouped under their folder and ungrouped endpoints visible at the root level.
+* `[x]` **Depth Guard Enforced:** Attempting to create a sub-folder inside a sub-folder returns a `422` from the API and the UI disables that action.
+* `[x]` **Folder Cascade Safe:** Deleting a folder with child folders and assigned endpoints removes the folder tree but leaves the endpoints intact (folder_id set to null).
+* `[x]` **Examples Persist:** Creating, editing, and deleting examples round-trips correctly through the API; the example list reloads via TanStack Query without a full page refresh.
+* `[x]` **Example Populates Panel:** Selecting a saved example fills the Request Panel headers, query params, and body — without triggering a request execution.
 * `[ ]` **Save as Example Flow:** Clicking "Save as Example" after a live response execution creates a new example pre-filled with the actual request and response data.
 * `[ ]` **Hierarchical Overrides Pass:** Changing an environment value correctly masks identical keys configured at the project or global layer without corrupting the underlying records.
 * `[ ]` **Zero-Leak Execution:** Browser developer tools confirm that trigger requests hit target destination domains cleanly without routing telemetry data or raw API keys through the local Laravel server.

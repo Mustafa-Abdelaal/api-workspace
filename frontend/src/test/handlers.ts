@@ -6,6 +6,7 @@ import type { Folder } from '@/types/folder'
 import type { RequestDTO } from '@/types/dto'
 import type { Resource } from '@/types/resource'
 import type { Field } from '@/types/field'
+import type { EndpointExample } from '@/types/example'
 
 export const mockUser: User = {
   id: '01JRTEST000000USER00000001',
@@ -171,6 +172,37 @@ export const mockEndpoints: Endpoint[] = [
     name: null,
     description: null,
     auth_required: false,
+    created_at: '2026-01-02T00:00:00.000000Z',
+    updated_at: '2026-01-02T00:00:00.000000Z',
+  },
+]
+
+export const mockCreatedExampleId = '01JRTEST000000EXMP9999999'
+
+export const mockExamples: EndpointExample[] = [
+  {
+    id: '01JRTEST000000EXMP0000001',
+    endpoint_id: '01JRTEST000000ENDP0000001',
+    name: 'Happy Path',
+    request_headers: { Authorization: 'Bearer token' },
+    request_query_params: null,
+    request_body: null,
+    response_status_code: 200,
+    response_body: { data: [{ id: '01J...' }] },
+    order: 0,
+    created_at: '2026-01-01T00:00:00.000000Z',
+    updated_at: '2026-01-01T00:00:00.000000Z',
+  },
+  {
+    id: '01JRTEST000000EXMP0000002',
+    endpoint_id: '01JRTEST000000ENDP0000001',
+    name: 'Unauthenticated',
+    request_headers: null,
+    request_query_params: null,
+    request_body: null,
+    response_status_code: 401,
+    response_body: { message: 'Unauthenticated.' },
+    order: 1,
     created_at: '2026-01-02T00:00:00.000000Z',
     updated_at: '2026-01-02T00:00:00.000000Z',
   },
@@ -630,6 +662,71 @@ export const handlers = [
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
     const target = mockFolders.find((f) => f.id === params.id)
+    if (!target) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  // ── Examples ───────────────────────────────────────────────────────────────────
+
+  http.get(`${API}/endpoints/:endpointId/examples`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const endpointExamples = mockExamples.filter((e) => e.endpoint_id === params.endpointId)
+    return HttpResponse.json({ data: endpointExamples })
+  }),
+
+  http.post(`${API}/endpoints/:endpointId/examples`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as Partial<EndpointExample>
+    if (!body.name) {
+      return HttpResponse.json(
+        { message: 'The name field is required.', errors: { name: ['The name field is required.'] } },
+        { status: 422 },
+      )
+    }
+    const created: EndpointExample = {
+      id: mockCreatedExampleId,
+      endpoint_id: params.endpointId as string,
+      name: body.name,
+      request_headers: body.request_headers ?? null,
+      request_query_params: body.request_query_params ?? null,
+      request_body: body.request_body ?? null,
+      response_status_code: body.response_status_code ?? null,
+      response_body: body.response_body ?? null,
+      order: body.order ?? 0,
+      created_at: '2026-05-27T00:00:00.000000Z',
+      updated_at: '2026-05-27T00:00:00.000000Z',
+    }
+    return HttpResponse.json({ data: created }, { status: 201 })
+  }),
+
+  http.put(`${API}/examples/:id`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as Partial<EndpointExample>
+    const target = mockExamples.find((e) => e.id === params.id)
+    if (!target) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    const updated: EndpointExample = { ...target, ...body, updated_at: '2026-05-27T00:00:00.000000Z' }
+    return HttpResponse.json({ data: updated })
+  }),
+
+  http.delete(`${API}/examples/:id`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const target = mockExamples.find((e) => e.id === params.id)
     if (!target) {
       return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
     }

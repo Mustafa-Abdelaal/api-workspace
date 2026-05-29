@@ -6,9 +6,10 @@ import { ProjectPanel } from '@/features/projects/components/ProjectPanel'
 import { ResourcePanel } from '@/features/resources/components/ResourcePanel'
 import { RequestPanel } from '@/features/request/components/RequestPanel'
 import { DTOManager } from '@/features/dtos/components/DTOManager'
+import { ExampleManager } from '@/features/examples/components/ExampleManager'
 import { useUIStore, useActiveTab } from '@/lib/store'
 
-type ViewMode = 'run' | 'schema'
+type ViewMode = 'run' | 'schema' | 'examples'
 
 export function WorkspacePage() {
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
@@ -74,13 +75,29 @@ export function WorkspacePage() {
                 >
                   Schema
                 </button>
+                <button
+                  role="tab"
+                  aria-selected={viewMode === 'examples'}
+                  className={cn(
+                    'px-3 h-full text-xs font-medium border-b-2 transition-colors',
+                    viewMode === 'examples'
+                      ? 'border-foreground text-foreground'
+                      : 'border-transparent text-muted-foreground hover:text-foreground',
+                  )}
+                  onClick={() => setViewMode('examples')}
+                >
+                  Examples
+                </button>
               </div>
 
               <div className="flex-1 overflow-auto">
-                {viewMode === 'run' ? (
-                  <RequestPanel tab={activeTab} />
-                ) : (
-                  <DTOManager endpointId={activeTab.endpointId} />
+                {viewMode === 'run' && <RequestPanel tab={activeTab} />}
+                {viewMode === 'schema' && <DTOManager endpointId={activeTab.endpointId} />}
+                {viewMode === 'examples' && (
+                  <ExampleManager
+                    tab={activeTab}
+                    onExampleLoaded={() => setViewMode('run')}
+                  />
                 )}
               </div>
             </>

@@ -85,6 +85,12 @@ interface RequestState {
 
   setDraftBody: (tabId: string, body: string) => void
 
+  /**
+   * Replace the tab's headers and body from a saved example snapshot.
+   * No-ops if the draft for tabId does not exist yet.
+   */
+  loadExampleIntoDraft: (tabId: string, headers: RequestHeader[], body: string) => void
+
   /** Store the result of a fetch execution. Pass null to reset to idle. */
   setResponseResult: (tabId: string, result: ResponseResult | null) => void
 
@@ -257,6 +263,18 @@ export const useUIStore = create<UIState & TabState & RequestState>((set, get) =
       requestDrafts: {
         ...requestDrafts,
         [tabId]: { ...existing, body },
+      },
+    })
+  },
+
+  loadExampleIntoDraft: (tabId, headers, body) => {
+    const { requestDrafts } = get()
+    const existing = requestDrafts[tabId]
+    if (!existing) return
+    set({
+      requestDrafts: {
+        ...requestDrafts,
+        [tabId]: { ...existing, headers, body },
       },
     })
   },
