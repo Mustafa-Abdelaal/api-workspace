@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest'
+import { interpolate, buildVariableMap } from './interpolation'
+
+// ── Core substitution ─────────────────────────────────────────────────────────
+
+describe('interpolate', () => {
+  it('replaces a single variable marker with its value', () => {
+    expect(interpolate('{{base_url}}/users', [{ base_url: 'https://api.example.com' }])).toBe(
+      'https://api.example.com/users',
+    )
+  })
+
+  it('replaces multiple distinct markers in one string', () => {
+    const result = interpolate('{{scheme}}://{{host}}/{{path}}', [
+      { scheme: 'https', host: 'api.example.com', path: 'v1/users' },
+    ])
+    expect(result).toBe('https://api.example.com/v1/users')
+  })
+
+  it('replaces the same marker appearing more than once', () => {
+    expect(interpolate('{{x}} and {{x}}', [{ x: 'foo' }])).toBe('foo and foo')
+  })
+
+  it('returns the template unchanged when no markers are present', () => {
+    expect(interpolate('https://api.example.com/users', [{ base_url: 'x' }])).toBe(
+      'https://api.example.com/users',
+    )
+  })
+
+  it('returns an empty string unchanged', () => {
+    expect(interpolate('', [{ base_url: 'x' }])).toBe('')
+  })
+
+  // ── Passthrough for unresolved markers ─────────────────────────────────────
+
+  it('leaves an unresolved marker in place when no scope has the key', () => {
+    expect(interpolate('{{unknown}}/path', [{ other: 'value' }])).toBe('{{unknown}}/path')
+  })
+
+  it('resolves known markers and leaves unknown markers in place in the same string', () => {
+    expect(interpolate('{{host}}/{{missing}}', [{ host: 'api.example.com' }])).toBe(
+      'api.example.com/{{missing}}',
+    )
+  })
+
+  it('leaves markers in place when scopes array is empty', () => {
+    expect(interpolate('{{base_url}}/users', [])).toBe('{{base_url}}/users')
+  })
+
+  // ── Value edge cases ───────────────────────────────────────────────────────
+
+  it('substitutes a value containing spaces', () => {
+    expect(interpolate('{{token}}', [{ token: 'Bearer my secret token' }])).toBe(
+      'Bearer my secret token',
+    )
+  })
+
+  it('substitutes a value that is a number string', () => {
+    expect(interpolate('page={{page}}', [{ page: '42' }])).toBe('page=42')
+  })
+
+  it('substitutes a value containing special characters (URL chars)', () => {
+    expect(interpolate('{{url}}', [{ url: 'https://a.com/b?c=1&d=2#e' }])).toBe(
+      'https://a.com/b?c=1&d=2#e',
+    )
+  })
+
+  it('substitutes an empty-string value', () => {
+    expect(interpolate('prefix-{{suffix}}', [{ suffix: '' }])).toBe('prefix-')
+  })
+
+  // ── Key trimming ──────────────────────────────────────────────────────────
+
+  it('trims whitespace from marker keys so {{ base_url }} resolves as "base_url"', () => {
+    expect(interpolate('{{ base_url }}', [{ base_url: 'https://api.example.com' }])).toBe(
+      'https://api.example.com',
+    )
+  })
+
+  // ── Scope priority ────────────────────────────────────────────────────────
+
+  it('uses the first scope that contains the key (highest priority wins)', () => {
+    const result = interpolate('{{token}}', [
+      { token: 'env-token' },
+      { token: 'global-token' },
+    ])
+    expect(result).toBe('env-token')
+  })
+
+  it('falls through to the second scope when the first does not contain the key', () => {
+    const result = interpolate('{{token}}', [
+      { other: 'value' },
+      { token: 'global-token' },
+    ])
+    expect(result).toBe('global-token')
+  })
+
+  it('falls through to the third scope correctly', () => {
+    const result = interpolate('{{token}}', [{}, {}, { token: 'deep-token' }])
+    expect(result).toBe('deep-token')
+  })
+})
+
+// ── buildVariableMap ──────────────────────────────────────────────────────────
+
+describe('buildVariableMap', () => {
+  it('converts rows into a key→value map', () => {
+    const map = buildVariableMap([
+      { key: 'host', value: 'api.example.com' },
+      { key: 'token', value: 'abc123' },
+    ])
+    expect(map).toEqual({ host: 'api.example.com', token: 'abc123' })
+  })
+
+  it('trims whitespace from keys', () => {
+    const map = buildVariableMap([{ key: '  host  ', value: 'api.example.com' }])
+    expect(map).toHaveProperty('host', 'api.example.com')
+    expect(map).not.toHaveProperty('  host  ')
+  })
+
+  it('omits rows with empty or whitespace-only keys', () => {
+    const map = buildVariableMap([
+      { key: '', value: 'orphan' },
+      { key: '   ', value: 'also orphan' },
+      { key: 'valid', value: 'kept' },
+    ])
+    expect(Object.keys(map)).toEqual(['valid'])
+  })
+
+  it('returns an empty map for an empty array', () => {
+    expect(buildVariableMap([])).toEqual({})
+  })
+
+  it('last-writer-wins when duplicate keys exist', () => {
+    const map = buildVariableMap([
+      { key: 'x', value: 'first' },
+      { key: 'x', value: 'second' },
+    ])
+    expect(map['x']).toBe('second')
+  })
+})

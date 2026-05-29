@@ -283,6 +283,112 @@ describe('useRequestExecution', () => {
     expect(capturedSkipped).toBeNull()
   })
 
+  // ── Interpolation ─────────────────────────────────────────────────────────
+
+  it('interpolates {{markers}} in the URL using global variables before fetch', async () => {
+    const RESOLVED_URL = 'https://api.example.com/exec-test'
+    server.use(http.get(RESOLVED_URL, () => HttpResponse.json({ resolved: true })))
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'GET', url: '{{base_url}}/exec-test', headers: [], body: '' },
+      },
+      responseResults: {},
+      globalVariables: [{ id: 'v1', key: 'base_url', value: 'https://api.example.com' }],
+    })
+
+    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    const stored = useUIStore.getState().responseResults[TAB_ID]
+    expect(stored!.status).toBe(200)
+    expect(stored!.body).toContain('resolved')
+  })
+
+  it('interpolates {{markers}} in header values using global variables before fetch', async () => {
+    let capturedAuth: string | null = null
+    server.use(
+      http.get(TEST_URL, ({ request }) => {
+        capturedAuth = request.headers.get('Authorization')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'GET',
+          url: TEST_URL,
+          headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer {{token}}', enabled: true }],
+          body: '',
+        },
+      },
+      responseResults: {},
+      globalVariables: [{ id: 'v1', key: 'token', value: 'my-secret-token' }],
+    })
+
+    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedAuth).toBe('Bearer my-secret-token')
+  })
+
+  it('interpolates {{markers}} in the request body using global variables before fetch', async () => {
+    let capturedBody: unknown = null
+    server.use(
+      http.post(TEST_URL, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ created: true }, { status: 201 })
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'POST',
+          url: TEST_URL,
+          headers: [],
+          body: '{"userId":"{{user_id}}"}',
+        },
+      },
+      responseResults: {},
+      globalVariables: [{ id: 'v1', key: 'user_id', value: '42' }],
+    })
+
+    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedBody).toEqual({ userId: '42' })
+  })
+
+  it('leaves unresolved {{markers}} in header values in place when globalVariables is empty', async () => {
+    let capturedAuth: string | null = null
+    server.use(
+      http.get(TEST_URL, ({ request }) => {
+        capturedAuth = request.headers.get('Authorization')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'GET',
+          url: TEST_URL,
+          headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer {{token}}', enabled: true }],
+          body: '',
+        },
+      },
+      responseResults: {},
+      // globalVariables defaults to [] from resetUIStore — no scope to resolve from
+    })
+
+    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedAuth).toBe('Bearer {{token}}')
+  })
+
   // ── No-op guards ──────────────────────────────────────────────────────────
 
   it('does not execute when no draft exists for the tabId', async () => {

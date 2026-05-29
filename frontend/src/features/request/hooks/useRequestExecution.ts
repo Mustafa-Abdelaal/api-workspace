@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
+import { interpolate, buildVariableMap } from '@/lib/interpolation'
 
 /**
  * Fires a native browser `fetch()` using the current request draft for `tabId`.
@@ -17,12 +18,15 @@ export function useRequestExecution(tabId: string) {
   const isLoading = useUIStore((s) => s.requestLoading[tabId] ?? false)
   const setResponseResult = useUIStore((s) => s.setResponseResult)
   const setRequestLoading = useUIStore((s) => s.setRequestLoading)
+  const globalVariables = useUIStore((s) => s.globalVariables)
 
   const execute = useCallback(async () => {
     if (!draft || isLoading) return
 
     setRequestLoading(tabId, true)
     const start = performance.now()
+
+    const scopes = [buildVariableMap(globalVariables)]
 
     try {
       const headers: Record<string, string> = {}
@@ -33,17 +37,17 @@ export function useRequestExecution(tabId: string) {
 
       for (const h of draft.headers) {
         if (h.enabled && h.key.trim()) {
-          headers[h.key.trim()] = h.value
+          headers[h.key.trim()] = interpolate(h.value, scopes)
         }
       }
 
       const init: RequestInit = { method: draft.method, headers }
 
       if (BODY_METHODS.has(draft.method) && draft.body.trim()) {
-        init.body = draft.body
+        init.body = interpolate(draft.body, scopes)
       }
 
-      const response = await fetch(draft.url, init)
+      const response = await fetch(interpolate(draft.url, scopes), init)
       const body = await response.text()
       const durationMs = Math.round(performance.now() - start)
 
@@ -76,7 +80,7 @@ export function useRequestExecution(tabId: string) {
     } finally {
       setRequestLoading(tabId, false)
     }
-  }, [draft, isLoading, tabId, setResponseResult, setRequestLoading])
+  }, [draft, isLoading, tabId, setResponseResult, setRequestLoading, globalVariables])
 
   return { execute, isLoading }
 }

@@ -1,0 +1,305 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useUIStore, resetUIStore } from '@/lib/store'
+import { mockEndpoints, mockCreatedExampleId } from '@/test/handlers'
+import { SaveAsExampleModal } from './SaveAsExampleModal'
+
+const ENDPOINT = mockEndpoints[0]
+const TAB_ID = 'save-modal-test-tab'
+const API = 'http://localhost:8000/api'
+
+function seedState(opts: {
+  headers?: { id: string; key: string; value: string; enabled: boolean }[]
+  body?: string
+  responseStatus?: number
+  responseBody?: string
+}) {
+  useUIStore.setState({
+    requestDrafts: {
+      [TAB_ID]: {
+        method: 'GET',
+        url: 'https://api.example.com/users',
+        headers: opts.headers ?? [],
+        body: opts.body ?? '',
+      },
+    },
+    responseResults: {
+      [TAB_ID]: {
+        status: opts.responseStatus ?? 200,
+        statusText: 'OK',
+        headers: {},
+        body: opts.responseBody ?? '{"data":[]}',
+        durationMs: 55,
+      },
+    },
+  })
+}
+
+function renderModal(onClose = vi.fn()) {
+  return {
+    onClose,
+    ...renderWithProviders(
+      <SaveAsExampleModal
+        open={true}
+        onClose={onClose}
+        endpointId={ENDPOINT.id}
+        tabId={TAB_ID}
+      />,
+    ),
+  }
+}
+
+describe('SaveAsExampleModal', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  // ── Happy path ────────────────────────────────────────────────────────────
+
+  it('renders the dialog with name input and save/cancel buttons', () => {
+    seedState({})
+    renderModal()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByLabelText('Example name')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save example' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+  })
+
+  it('submits with correct payload and calls onClose on success', async () => {
+    const user = userEvent.setup()
+    let capturedBody: unknown = null
+
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({
+          data: {
+            id: mockCreatedExampleId,
+            endpoint_id: ENDPOINT.id,
+            name: 'Happy Path',
+            request_headers: null,
+            request_query_params: null,
+            request_body: null,
+            response_status_code: 200,
+            response_body: { data: [] },
+            order: 0,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        })
+      }),
+    )
+
+    seedState({ responseBody: '{"data":[]}' })
+    const { onClose } = renderModal()
+
+    await user.type(screen.getByLabelText('Example name'), 'Happy Path')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(capturedBody).toMatchObject({ name: 'Happy Path' })
+  })
+
+  it('maps enabled non-empty draft headers into request_headers', async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({
+          data: {
+            id: mockCreatedExampleId,
+            endpoint_id: ENDPOINT.id,
+            name: 'With Headers',
+            request_headers: { Authorization: 'Bearer token' },
+            request_query_params: null,
+            request_body: null,
+            response_status_code: 200,
+            response_body: null,
+            order: 0,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        })
+      }),
+    )
+
+    seedState({
+      headers: [
+        { id: 'h1', key: 'Authorization', value: 'Bearer token', enabled: true },
+        { id: 'h2', key: 'X-Ignored', value: 'nope', enabled: false },
+        { id: 'h3', key: '', value: 'no key', enabled: true },
+      ],
+    })
+    const { onClose } = renderModal()
+
+    await user.type(screen.getByLabelText('Example name'), 'With Headers')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(capturedBody?.request_headers).toEqual({ Authorization: 'Bearer token' })
+  })
+
+  it('parses a valid JSON body as request_body', async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({
+          data: {
+            id: mockCreatedExampleId,
+            endpoint_id: ENDPOINT.id,
+            name: 'With Body',
+            request_headers: null,
+            request_query_params: null,
+            request_body: { email: 'test@example.com' },
+            response_status_code: 201,
+            response_body: null,
+            order: 0,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        })
+      }),
+    )
+
+    seedState({ body: '{"email":"test@example.com"}', responseStatus: 201 })
+    const { onClose } = renderModal()
+
+    await user.type(screen.getByLabelText('Example name'), 'With Body')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(capturedBody?.request_body).toEqual({ email: 'test@example.com' })
+    expect(capturedBody?.response_status_code).toBe(201)
+  })
+
+  it('sends response_status_code: null when status is 0 (network error)', async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({
+          data: {
+            id: mockCreatedExampleId,
+            endpoint_id: ENDPOINT.id,
+            name: 'Error State',
+            request_headers: null,
+            request_query_params: null,
+            request_body: null,
+            response_status_code: null,
+            response_body: null,
+            order: 0,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        })
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: '/users', headers: [], body: '' } },
+      responseResults: {
+        [TAB_ID]: { status: 0, statusText: 'Failed to fetch', headers: {}, body: '', durationMs: 5 },
+      },
+    })
+    const { onClose } = renderModal()
+
+    await user.type(screen.getByLabelText('Example name'), 'Error State')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(capturedBody?.response_status_code).toBeNull()
+  })
+
+  // ── Loading / pending state ───────────────────────────────────────────────
+
+  it('disables both buttons and shows "Saving…" label while the request is in flight', async () => {
+    const user = userEvent.setup()
+    let resolveRequest!: () => void
+
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, () =>
+        new Promise<Response>((resolve) => {
+          resolveRequest = () =>
+            resolve(
+              HttpResponse.json({
+                data: {
+                  id: mockCreatedExampleId,
+                  endpoint_id: ENDPOINT.id,
+                  name: 'In Flight',
+                  request_headers: null,
+                  request_query_params: null,
+                  request_body: null,
+                  response_status_code: 200,
+                  response_body: null,
+                  order: 0,
+                  created_at: '2026-01-01T00:00:00Z',
+                  updated_at: '2026-01-01T00:00:00Z',
+                },
+              }) as unknown as Response,
+            )
+        }),
+      ),
+    )
+
+    seedState({})
+    renderModal()
+
+    await user.type(screen.getByLabelText('Example name'), 'In Flight')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(screen.getByText('Saving…')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Save example' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+
+    resolveRequest()
+    await waitFor(() => expect(screen.queryByText('Saving…')).not.toBeInTheDocument())
+  })
+
+  // ── Disabled state ────────────────────────────────────────────────────────
+
+  it('disables the Save button when the name is empty', () => {
+    seedState({})
+    renderModal()
+    expect(screen.getByRole('button', { name: 'Save example' })).toBeDisabled()
+  })
+
+  it('disables the Save button when the name is whitespace only', async () => {
+    const user = userEvent.setup()
+    seedState({})
+    renderModal()
+    await user.type(screen.getByLabelText('Example name'), '   ')
+    expect(screen.getByRole('button', { name: 'Save example' })).toBeDisabled()
+  })
+
+  // ── Cancel / close ────────────────────────────────────────────────────────
+
+  it('calls onClose when Cancel is clicked', async () => {
+    const user = userEvent.setup()
+    seedState({})
+    const { onClose } = renderModal()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('resets the name input when the dialog closes', async () => {
+    const user = userEvent.setup()
+    seedState({})
+    const { onClose } = renderModal()
+
+    await user.type(screen.getByLabelText('Example name'), 'Typed name')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+})

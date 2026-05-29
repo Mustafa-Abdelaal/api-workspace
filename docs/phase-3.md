@@ -169,13 +169,13 @@ Seed three global teams on `db:seed`: `Backend`, `Frontend`, `QA`. Assign `team_
 * [x] **Folder Tree Panel:** Sidebar tree component within the Project Navigation Panel rendering a two-level folder hierarchy. Supports inline create, rename, and delete for folders and sub-folders. Endpoints appear under their assigned folder or in an ungrouped root section.
 * [x] **Folder Assignment Controls:** Endpoint editor includes a folder selector (dropdown of available folders in the project) to assign or reassign an endpoint's folder at any time.
 * [x] **Example Manager:** Per-endpoint panel listing saved examples. Supports creating, renaming, editing, reordering, and deleting examples. Selecting an example populates the Request Panel with the saved headers, params, and body — without executing the request.
-* [ ] **Save as Example:** Quick-action button in the Response Viewer to snapshot the current request state and received response into a new named example.
+* [x] **Save as Example:** Quick-action button in the Response Viewer to snapshot the current request state and received response into a new named example.
 
 ### Variable Systems & Interpolation
 
 * [ ] **Multi-Scoped Environments:** Workspace configuration layer to create, toggle, and store environment variable buckets (e.g., Local, Staging, Production).
 * [ ] **Hierarchical Value Storage:** State structures to capture and resolve Global, Project, and Environment-level variable keys.
-* [ ] **Client-Side Interpolation Engine:** A fast text-parsing utility that scans request paths, headers, and JSON body blocks to replace variable place-markers at runtime.
+* [x] **Client-Side Interpolation Engine:** A fast text-parsing utility that scans request paths, headers, and JSON body blocks to replace variable place-markers at runtime.
 
 ### Client Runtime & Authorization
 
@@ -255,10 +255,10 @@ Do not check off Phase 3 or declare the automation systems complete until the fo
 * `[x]` **Folder Cascade Safe:** Deleting a folder with child folders and assigned endpoints removes the folder tree but leaves the endpoints intact (folder_id set to null).
 * `[x]` **Examples Persist:** Creating, editing, and deleting examples round-trips correctly through the API; the example list reloads via TanStack Query without a full page refresh.
 * `[x]` **Example Populates Panel:** Selecting a saved example fills the Request Panel headers, query params, and body — without triggering a request execution.
-* `[ ]` **Save as Example Flow:** Clicking "Save as Example" after a live response execution creates a new example pre-filled with the actual request and response data.
+* `[x]` **Save as Example Flow:** Clicking "Save as Example" after a live response execution creates a new example pre-filled with the actual request and response data.
 * `[ ]` **Hierarchical Overrides Pass:** Changing an environment value correctly masks identical keys configured at the project or global layer without corrupting the underlying records.
 * `[ ]` **Zero-Leak Execution:** Browser developer tools confirm that trigger requests hit target destination domains cleanly without routing telemetry data or raw API keys through the local Laravel server.
-* `[ ]` **Interpolation Reliability:** Payloads containing spaces, numbers, and special characters inside `{{variable}}` string markers resolve correctly prior to network dispatch.
+* `[x]` **Interpolation Reliability:** Payloads containing spaces, numbers, and special characters inside `{{variable}}` string markers resolve correctly prior to network dispatch.
 * `[ ]` **Chaining Lifecycle Test:** A login endpoint execution cleanly captures an authentication token, saves it directly into an active environment state, and automatically passes it into subsequent endpoint headers.
 * `[ ]` **Drift Detection Accuracy:** Altering a dummy API response payload to omit a mandatory column or return an unexpected type instantly registers a clear visual warning in the frontend Response Viewer tree panel.
 * `[ ]` **State Layer Sanity:** Volatile execution states reside entirely inside Zustand; persistence and collection layouts sync via TanStack Query without mutating background configurations or blocking interface responsiveness.

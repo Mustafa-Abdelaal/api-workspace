@@ -11,8 +11,10 @@ import { URLBar } from './URLBar'
 import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ResponseDisplay } from './ResponseDisplay'
+import { SaveAsExampleModal } from './SaveAsExampleModal'
 
 type SubTab = 'headers' | 'body'
+
 
 interface RequestPanelProps {
   tab: WorkspaceTab
@@ -29,8 +31,10 @@ export function RequestPanel({ tab }: RequestPanelProps) {
   const draftMethod = useUIStore((s) => s.requestDrafts[tab.id]?.method)
 
   const { execute, isLoading } = useRequestExecution(tab.id)
+  const responseResult = useUIStore((s) => s.responseResults[tab.id] ?? null)
 
   const [subTab, setSubTab] = useState<SubTab>('headers')
+  const [saveModalOpen, setSaveModalOpen] = useState(false)
 
   // Initialise the draft once the endpoint is available. Idempotent — returns
   // immediately if a draft for this tabId already exists (switching back to a
@@ -125,11 +129,29 @@ export function RequestPanel({ tab }: RequestPanelProps) {
 
       {/* ── Response section ─────────────────────────────────────────────── */}
       <div className="border-t border-border mt-2">
-        <div className="px-3 py-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide border-b border-border/50">
-          Response
+        <div className="flex items-center px-3 py-1 border-b border-border/50">
+          <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">
+            Response
+          </span>
+          {responseResult && responseResult.status > 0 && (
+            <button
+              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+              onClick={() => setSaveModalOpen(true)}
+              aria-label="Save as example"
+            >
+              Save as Example
+            </button>
+          )}
         </div>
         <ResponseDisplay tabId={tab.id} />
       </div>
+
+      <SaveAsExampleModal
+        open={saveModalOpen}
+        onClose={() => setSaveModalOpen(false)}
+        endpointId={tab.endpointId}
+        tabId={tab.id}
+      />
     </div>
   )
 }

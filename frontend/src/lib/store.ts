@@ -98,9 +98,26 @@ interface RequestState {
   clearDraft: (tabId: string) => void
 }
 
+// ── Variable State ────────────────────────────────────────────────────────────
+
+export interface GlobalVariableRow {
+  id: string
+  key: string
+  value: string
+}
+
+interface VariableState {
+  globalVariables: GlobalVariableRow[]
+  addGlobalVariable: () => void
+  updateGlobalVariable: (id: string, patch: Partial<Omit<GlobalVariableRow, 'id'>>) => void
+  removeGlobalVariable: (id: string) => void
+  globalVariablesPanelOpen: boolean
+  toggleGlobalVariablesPanel: () => void
+}
+
 // ── Combined store ────────────────────────────────────────────────────────────
 
-export const useUIStore = create<UIState & TabState & RequestState>((set, get) => ({
+export const useUIStore = create<UIState & TabState & RequestState & VariableState>((set, get) => ({
   // ── UI ──────────────────────────────────────────────────────────────────────
   sidebarOpen: true,
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
@@ -295,6 +312,31 @@ export const useUIStore = create<UIState & TabState & RequestState>((set, get) =
     delete nextLoading[tabId]
     set({ requestDrafts: nextDrafts, responseResults: nextResults, requestLoading: nextLoading })
   },
+
+  // ── Variable State ──────────────────────────────────────────────────────────
+  globalVariables: [],
+  globalVariablesPanelOpen: false,
+
+  addGlobalVariable: () => {
+    const row: GlobalVariableRow = { id: crypto.randomUUID(), key: '', value: '' }
+    set((s) => ({ globalVariables: [...s.globalVariables, row] }))
+  },
+
+  updateGlobalVariable: (id, patch) => {
+    set((s) => ({
+      globalVariables: s.globalVariables.map((r) =>
+        r.id === id ? { ...r, ...patch } : r,
+      ),
+    }))
+  },
+
+  removeGlobalVariable: (id) => {
+    set((s) => ({ globalVariables: s.globalVariables.filter((r) => r.id !== id) }))
+  },
+
+  toggleGlobalVariablesPanel: () => {
+    set((s) => ({ globalVariablesPanelOpen: !s.globalVariablesPanelOpen }))
+  },
 }))
 
 // ── Derived selectors ─────────────────────────────────────────────────────────
@@ -314,5 +356,7 @@ export function resetUIStore() {
     requestDrafts: {},
     responseResults: {},
     requestLoading: {},
+    globalVariables: [],
+    globalVariablesPanelOpen: false,
   })
 }
