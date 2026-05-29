@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useUIStore, resetUIStore } from '@/lib/store'
+import { ScriptsEditor } from './ScriptsEditor'
+import type { ChainRule } from '@/types/chain'
+
+const TAB_ID = 'scripts-editor-test'
+
+function seedRules(rules: ChainRule[]) {
+  useUIStore.setState({ chainRules: { [TAB_ID]: rules } })
+}
+
+function render() {
+  return renderWithProviders(<ScriptsEditor tabId={TAB_ID} />)
+}
+
+function makeRule(overrides: Partial<ChainRule> = {}): ChainRule {
+  return {
+    id: crypto.randomUUID(),
+    jsonPath: '',
+    variableKey: '',
+    scope: 'env',
+    ...overrides,
+  }
+}
+
+describe('ScriptsEditor', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  // ── Empty state ────────────────────────────────────────────────────────────
+
+  it('shows the empty state message when no rules exist', () => {
+    render()
+    expect(screen.getByText(/no extraction rules/i)).toBeInTheDocument()
+  })
+
+  it('does not render any rule rows when no rules exist', () => {
+    render()
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+  })
+
+  // ── Adding rules ───────────────────────────────────────────────────────────
+
+  it('adds a new rule row when "Add Rule" is clicked', async () => {
+    const user = userEvent.setup()
+    render()
+
+    await user.click(screen.getByRole('button', { name: /add extraction rule/i }))
+
+    expect(screen.queryAllByRole('listitem')).toHaveLength(1)
+  })
+
+  it('hides the empty state message after adding a rule', async () => {
+    const user = userEvent.setup()
+    render()
+
+    await user.click(screen.getByRole('button', { name: /add extraction rule/i }))
+
+    expect(screen.queryByText(/no extraction rules/i)).not.toBeInTheDocument()
+  })
+
+  it('renders multiple existing rules', () => {
+    seedRules([makeRule({ id: 'r1' }), makeRule({ id: 'r2' })])
+    render()
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  // ── Editing rule fields ────────────────────────────────────────────────────
+
+  it('updates the JSON path when the user types in the path input', async () => {
+    const user = userEvent.setup()
+    seedRules([makeRule({ id: 'r1' })])
+    render()
+
+    const pathInput = screen.getByRole('textbox', { name: /json path/i })
+    await user.clear(pathInput)
+    await user.type(pathInput, 'data.token')
+
+    expect(useUIStore.getState().chainRules[TAB_ID][0].jsonPath).toBe('data.token')
+  })
+
+  it('updates the variable key when the user types in the key input', async () => {
+    const user = userEvent.setup()
+    seedRules([makeRule({ id: 'r1' })])
+    render()
+
+    const keyInput = screen.getByRole('textbox', { name: /variable key/i })
+    await user.clear(keyInput)
+    await user.type(keyInput, 'auth_token')
+
+    expect(useUIStore.getState().chainRules[TAB_ID][0].variableKey).toBe('auth_token')
+  })
+
+  // ── Removing rules ─────────────────────────────────────────────────────────
+
+  it('removes the rule when its remove button is clicked', async () => {
+    const user = userEvent.setup()
+    seedRules([makeRule({ id: 'r1' })])
+    render()
+
+    await user.click(screen.getByRole('button', { name: /remove rule/i }))
+
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+  })
+
+  it('removes only the targeted rule when multiple rules exist', async () => {
+    const user = userEvent.setup()
+    const rule1 = makeRule({ id: 'r1', jsonPath: 'a.b' })
+    const rule2 = makeRule({ id: 'r2', jsonPath: 'c.d' })
+    seedRules([rule1, rule2])
+    render()
+
+    const rows = screen.getAllByRole('listitem')
+    const firstRemove = within(rows[0]).getByRole('button', { name: /remove rule/i })
+    await user.click(firstRemove)
+
+    const remaining = useUIStore.getState().chainRules[TAB_ID]
+    expect(remaining).toHaveLength(1)
+    expect(remaining[0].id).toBe('r2')
+  })
+
+  // ── Scope selector ─────────────────────────────────────────────────────────
+
+  it('updates the scope when the user changes the scope selector', async () => {
+    const user = userEvent.setup()
+    seedRules([makeRule({ id: 'r1', scope: 'env' })])
+    render()
+
+    await user.click(screen.getByRole('combobox', { name: /variable scope/i }))
+    await user.click(await screen.findByRole('option', { name: 'Global' }))
+
+    expect(useUIStore.getState().chainRules[TAB_ID][0].scope).toBe('global')
+  })
+
+  // ── Boundary edge cases ────────────────────────────────────────────────────
+
+  it('shows the hint text when at least one rule exists', () => {
+    seedRules([makeRule({ id: 'r1' })])
+    render()
+    expect(screen.getByText(/values are extracted after each request/i)).toBeInTheDocument()
+  })
+
+  it('does not show the hint text when no rules exist', () => {
+    render()
+    expect(screen.queryByText(/values are extracted after each request/i)).not.toBeInTheDocument()
+  })
+})

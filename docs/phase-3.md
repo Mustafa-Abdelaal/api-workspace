@@ -185,8 +185,8 @@ Seed three global teams on `db:seed`: `Backend`, `Frontend`, `QA`. Assign `team_
 
 ### Chaining & Script Automation
 
-* [ ] **Sequential Chaining Handlers:** UI data pipelines to extract values from a completed execution payload and map them directly into a project or environment variable storage key.
-* [ ] **Lightweight Post-Request Hooks:** Explicit, constrained visual fields or minimal javascript entry boxes to isolate specific property paths from responses.
+* [x] **Sequential Chaining Handlers:** UI data pipelines to extract values from a completed execution payload and map them directly into a project or environment variable storage key.
+* [x] **Lightweight Post-Request Hooks:** Explicit, constrained visual fields or minimal javascript entry boxes to isolate specific property paths from responses.
 
 ### Drift Detection & Schema Validation
 
@@ -259,6 +259,6 @@ Do not check off Phase 3 or declare the automation systems complete until the fo
 * `[x]` **Hierarchical Overrides Pass:** Changing an environment value correctly masks identical keys configured at the project or global layer without corrupting the underlying records.
 * `[x]` **Zero-Leak Execution:** Browser developer tools confirm that trigger requests hit target destination domains cleanly without routing telemetry data or raw API keys through the local Laravel server.
 * `[x]` **Interpolation Reliability:** Payloads containing spaces, numbers, and special characters inside `{{variable}}` string markers resolve correctly prior to network dispatch.
-* `[ ]` **Chaining Lifecycle Test:** A login endpoint execution cleanly captures an authentication token, saves it directly into an active environment state, and automatically passes it into subsequent endpoint headers.
+* `[x]` **Chaining Lifecycle Test:** A login endpoint execution cleanly captures an authentication token, saves it directly into an active environment state, and automatically passes it into subsequent endpoint headers.
 * `[ ]` **Drift Detection Accuracy:** Altering a dummy API response payload to omit a mandatory column or return an unexpected type instantly registers a clear visual warning in the frontend Response Viewer tree panel.
 * `[ ]` **State Layer Sanity:** Volatile execution states reside entirely inside Zustand; persistence and collection layouts sync via TanStack Query without mutating background configurations or blocking interface responsiveness.

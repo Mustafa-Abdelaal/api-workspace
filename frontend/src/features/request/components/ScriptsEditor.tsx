@@ -1,0 +1,133 @@
+import { useUIStore } from '@/lib/store'
+import { cn } from '@/lib/utils'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import type { ChainRule, ChainRuleScope } from '@/types/chain'
+
+const EMPTY_RULES: ChainRule[] = []
+
+interface ScriptsEditorProps {
+  tabId: string
+}
+
+const SCOPE_LABELS: Record<ChainRuleScope, string> = {
+  env: 'Env',
+  project: 'Project',
+  global: 'Global',
+}
+
+export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
+  const rules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_RULES)
+  const addChainRule = useUIStore((s) => s.addChainRule)
+  const updateChainRule = useUIStore((s) => s.updateChainRule)
+  const removeChainRule = useUIStore((s) => s.removeChainRule)
+
+  return (
+    <div className="flex flex-col gap-2 p-3">
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          Post-Request Extractions
+        </span>
+        <button
+          onClick={() => addChainRule(tabId)}
+          className={cn(
+            'h-7 px-3 text-xs font-medium rounded border border-border',
+            'text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors',
+          )}
+          aria-label="Add extraction rule"
+        >
+          + Add Rule
+        </button>
+      </div>
+
+      {rules.length === 0 ? (
+        <p className="py-4 text-center text-xs text-muted-foreground">
+          No extraction rules. Add a rule to capture a response value into a variable after each
+          request.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-1" role="list" aria-label="Extraction rules">
+          {rules.map((rule) => (
+            <div
+              key={rule.id}
+              role="listitem"
+              className="flex items-center gap-2"
+              aria-label="Extraction rule"
+            >
+              <input
+                type="text"
+                value={rule.jsonPath}
+                onChange={(e) => updateChainRule(tabId, rule.id, { jsonPath: e.target.value })}
+                placeholder="JSON path  (e.g. data.token)"
+                aria-label="JSON path"
+                className={cn(
+                  'h-7 min-w-0 flex-1 rounded border border-border bg-muted/40 px-2',
+                  'font-mono text-xs text-foreground placeholder:text-muted-foreground/50',
+                  'focus:outline-none focus:ring-1 focus:ring-ring',
+                )}
+              />
+
+              <span className="shrink-0 text-xs text-muted-foreground" aria-hidden>
+                →
+              </span>
+
+              <input
+                type="text"
+                value={rule.variableKey}
+                onChange={(e) => updateChainRule(tabId, rule.id, { variableKey: e.target.value })}
+                placeholder="Variable key"
+                aria-label="Variable key"
+                className={cn(
+                  'h-7 min-w-0 flex-1 rounded border border-border bg-muted/40 px-2',
+                  'font-mono text-xs text-foreground placeholder:text-muted-foreground/50',
+                  'focus:outline-none focus:ring-1 focus:ring-ring',
+                )}
+              />
+
+              <Select
+                value={rule.scope}
+                onValueChange={(v) =>
+                  updateChainRule(tabId, rule.id, { scope: v as ChainRuleScope })
+                }
+              >
+                <SelectTrigger
+                  className="h-7 w-24 shrink-0 text-xs"
+                  aria-label="Variable scope"
+                >
+                  <SelectValue>{SCOPE_LABELS[rule.scope]}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="env">Env</SelectItem>
+                  <SelectItem value="project">Project</SelectItem>
+                  <SelectItem value="global">Global</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <button
+                onClick={() => removeChainRule(tabId, rule.id)}
+                aria-label="Remove rule"
+                className={cn(
+                  'h-7 w-7 shrink-0 rounded text-xs text-muted-foreground',
+                  'hover:text-destructive hover:bg-destructive/10 transition-colors',
+                )}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {rules.length > 0 && (
+        <p className="text-[10px] text-muted-foreground/60">
+          Values are extracted after each request and written to the selected variable scope.
+        </p>
+      )}
+    </div>
+  )
+}

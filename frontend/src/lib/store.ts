@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestDraft, RequestHeader, ResponseResult } from '@/types/request'
+import type { ChainRule, ChainRuleScope } from '@/types/chain'
 
 // ── UI State ──────────────────────────────────────────────────────────────────
 
@@ -143,9 +144,25 @@ interface ProjectVariableState {
   removeProjectVariable: (projectId: string, varId: string) => void
 }
 
+// ── Chain Rule State ──────────────────────────────────────────────────────────
+
+interface ChainRuleState {
+  /** Per-tab extraction rules, keyed by tabId. */
+  chainRules: Record<string, ChainRule[]>
+
+  addChainRule: (tabId: string) => void
+  updateChainRule: (tabId: string, id: string, patch: Partial<Omit<ChainRule, 'id'>>) => void
+  removeChainRule: (tabId: string, id: string) => void
+
+  /** Upsert a variable by key; creates a new row if the key does not exist. */
+  upsertGlobalVariable: (key: string, value: string) => void
+  upsertProjectVariable: (projectId: string, key: string, value: string) => void
+  upsertEnvVariable: (envId: string, key: string, value: string) => void
+}
+
 // ── Combined store ────────────────────────────────────────────────────────────
 
-export const useUIStore = create<UIState & TabState & RequestState & VariableState & EnvironmentState & ProjectVariableState>((set, get) => ({
+export const useUIStore = create<UIState & TabState & RequestState & VariableState & EnvironmentState & ProjectVariableState & ChainRuleState>((set, get) => ({
   // ── UI ──────────────────────────────────────────────────────────────────────
   sidebarOpen: true,
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
@@ -189,6 +206,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     delete nextResults[id]
     const nextLoading = { ...requestLoading }
     delete nextLoading[id]
+    const nextChainRules = { ...get().chainRules }
+    delete nextChainRules[id]
 
     set({
       openTabs: next,
@@ -196,6 +215,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       requestDrafts: nextDrafts,
       responseResults: nextResults,
       requestLoading: nextLoading,
+      chainRules: nextChainRules,
     })
   },
 
@@ -331,14 +351,16 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   clearDraft: (tabId) => {
-    const { requestDrafts, responseResults, requestLoading } = get()
+    const { requestDrafts, responseResults, requestLoading, chainRules } = get()
     const nextDrafts = { ...requestDrafts }
     delete nextDrafts[tabId]
     const nextResults = { ...responseResults }
     delete nextResults[tabId]
     const nextLoading = { ...requestLoading }
     delete nextLoading[tabId]
-    set({ requestDrafts: nextDrafts, responseResults: nextResults, requestLoading: nextLoading })
+    const nextChainRules = { ...chainRules }
+    delete nextChainRules[tabId]
+    set({ requestDrafts: nextDrafts, responseResults: nextResults, requestLoading: nextLoading, chainRules: nextChainRules })
   },
 
   // ── Variable State ──────────────────────────────────────────────────────────
@@ -454,6 +476,76 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       },
     }))
   },
+
+  // ── Chain Rule State ──────────────────────────────────────────────────────────
+  chainRules: {},
+
+  addChainRule: (tabId) => {
+    const rule: ChainRule = {
+      id: crypto.randomUUID(),
+      jsonPath: '',
+      variableKey: '',
+      scope: 'env' as ChainRuleScope,
+    }
+    set((s) => ({
+      chainRules: {
+        ...s.chainRules,
+        [tabId]: [...(s.chainRules[tabId] ?? []), rule],
+      },
+    }))
+  },
+
+  updateChainRule: (tabId, id, patch) => {
+    set((s) => ({
+      chainRules: {
+        ...s.chainRules,
+        [tabId]: (s.chainRules[tabId] ?? []).map((r) => (r.id === id ? { ...r, ...patch } : r)),
+      },
+    }))
+  },
+
+  removeChainRule: (tabId, id) => {
+    set((s) => ({
+      chainRules: {
+        ...s.chainRules,
+        [tabId]: (s.chainRules[tabId] ?? []).filter((r) => r.id !== id),
+      },
+    }))
+  },
+
+  upsertGlobalVariable: (key, value) => {
+    set((s) => {
+      const existing = s.globalVariables.find((v) => v.key === key)
+      if (existing) {
+        return { globalVariables: s.globalVariables.map((v) => (v.key === key ? { ...v, value } : v)) }
+      }
+      return { globalVariables: [...s.globalVariables, { id: crypto.randomUUID(), key, value }] }
+    })
+  },
+
+  upsertProjectVariable: (projectId, key, value) => {
+    set((s) => {
+      const vars = s.projectVariables[projectId] ?? []
+      const existing = vars.find((v) => v.key === key)
+      const next = existing
+        ? vars.map((v) => (v.key === key ? { ...v, value } : v))
+        : [...vars, { id: crypto.randomUUID(), key, value }]
+      return { projectVariables: { ...s.projectVariables, [projectId]: next } }
+    })
+  },
+
+  upsertEnvVariable: (envId, key, value) => {
+    set((s) => ({
+      environments: s.environments.map((e) => {
+        if (e.id !== envId) return e
+        const existing = e.variables.find((v) => v.key === key)
+        const next = existing
+          ? e.variables.map((v) => (v.key === key ? { ...v, value } : v))
+          : [...e.variables, { id: crypto.randomUUID(), key, value }]
+        return { ...e, variables: next }
+      }),
+    }))
+  },
 }))
 
 // ── Derived selectors ─────────────────────────────────────────────────────────
@@ -478,5 +570,6 @@ export function resetUIStore() {
     environments: [],
     activeEnvironmentId: null,
     projectVariables: {},
+    chainRules: {},
   })
 }

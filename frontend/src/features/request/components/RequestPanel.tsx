@@ -10,11 +10,12 @@ import { MethodSelector } from './MethodSelector'
 import { URLBar } from './URLBar'
 import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
+import { ScriptsEditor } from './ScriptsEditor'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
 
-type SubTab = 'headers' | 'body'
+type SubTab = 'headers' | 'body' | 'scripts'
 
 interface RequestPanelProps {
   tab: WorkspaceTab
@@ -113,14 +114,25 @@ export function RequestPanel({ tab }: RequestPanelProps) {
         >
           Body
         </button>
+        <button
+          role="tab"
+          aria-selected={subTab === 'scripts'}
+          className={cn(
+            'px-3 text-xs font-medium border-b-2 transition-colors',
+            subTab === 'scripts'
+              ? 'border-foreground text-foreground'
+              : 'border-transparent text-muted-foreground hover:text-foreground',
+          )}
+          onClick={() => setSubTab('scripts')}
+        >
+          Scripts
+        </button>
       </div>
 
       {/* ── Sub-tab content ───────────────────────────────────────────────── */}
-      {subTab === 'headers' ? (
-        <HeadersEditor tabId={tab.id} />
-      ) : (
-        <BodyEditor tabId={tab.id} method={activeMethod} />
-      )}
+      {subTab === 'headers' && <HeadersEditor tabId={tab.id} />}
+      {subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} />}
+      {subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}
 
       {/* ── Response section ─────────────────────────────────────────────── */}
       <div className="border-t border-border mt-2">

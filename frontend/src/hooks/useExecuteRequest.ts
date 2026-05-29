@@ -4,9 +4,13 @@ import { BODY_METHODS } from '@/lib/constants'
 import { interpolate, buildVariableMap } from '@/lib/interpolation'
 import { buildAuthHeaders } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
+import { resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore } from '@/stores/journalStore'
 import type { ExecutionRequest } from '@/types/execution'
+import type { ChainRule } from '@/types/chain'
+
+const EMPTY_CHAIN_RULES: ChainRule[] = []
 
 interface UseExecuteRequestOptions {
   authRequired?: boolean
@@ -20,6 +24,10 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const globalVariables = useUIStore((s) => s.globalVariables)
   const setResponseResult = useUIStore((s) => s.setResponseResult)
   const setRequestLoading = useUIStore((s) => s.setRequestLoading)
+  const chainRules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_CHAIN_RULES)
+  const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
+  const upsertProjectVariable = useUIStore((s) => s.upsertProjectVariable)
+  const upsertEnvVariable = useUIStore((s) => s.upsertEnvVariable)
 
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const allProjectVariables = useUIStore((s) => s.projectVariables)
@@ -109,6 +117,33 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       request,
       response: result.response,
     })
+
+    // Apply post-request chain rules: extract JSON path values into variables
+    if (chainRules.length > 0 && result.response.body) {
+      let parsed: unknown = null
+      try {
+        parsed = JSON.parse(result.response.body)
+      } catch {
+        // Response is not JSON — skip all extraction rules
+      }
+
+      if (parsed !== null) {
+        for (const rule of chainRules) {
+          if (!rule.jsonPath.trim() || !rule.variableKey.trim()) continue
+          const extracted = resolveJsonPath(parsed, rule.jsonPath)
+          if (extracted === null) continue
+
+          const key = rule.variableKey.trim()
+          if (rule.scope === 'global') {
+            upsertGlobalVariable(key, extracted)
+          } else if (rule.scope === 'project' && selectedProjectId) {
+            upsertProjectVariable(selectedProjectId, key, extracted)
+          } else if (rule.scope === 'env' && activeEnvironmentId) {
+            upsertEnvVariable(activeEnvironmentId, key, extracted)
+          }
+        }
+      }
+    }
   }, [
     draft,
     isLoading,
@@ -120,12 +155,16 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     environments,
     authRequired,
     endpointName,
+    chainRules,
     setResponseResult,
     setRequestLoading,
     setLoading,
     setSuccess,
     setError,
     addEntry,
+    upsertGlobalVariable,
+    upsertProjectVariable,
+    upsertEnvVariable,
   ])
 
   return { execute, isLoading, status }
