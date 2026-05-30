@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Http\Resources;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class ScenarioStepResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'scenario_suite_id' => $this->scenario_suite_id,
+            'sort_order' => $this->sort_order,
+            'label' => $this->label,
+            'method' => $this->method,
+            'url' => $this->url,
+            'headers' => $this->headers,
+            'body' => $this->body,
+            'assertions' => $this->assertions,
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
+        ];
+    }
+}

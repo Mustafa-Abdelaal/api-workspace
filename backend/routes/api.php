@@ -12,6 +12,7 @@ use App\Http\Controllers\ProjectMemberController;
 use App\Http\Controllers\ProjectVariableController;
 use App\Http\Controllers\RequestDTOController;
 use App\Http\Controllers\ResourceController;
+use App\Http\Controllers\ScenarioSuiteController;
 use App\Http\Controllers\TeamController;
 use Illuminate\Support\Facades\Route;
 
@@ -60,6 +61,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('environment-variables/{variable}', [EnvironmentVariableController::class, 'show']);
     Route::put('environment-variables/{variable}', [EnvironmentVariableController::class, 'update']);
     Route::delete('environment-variables/{variable}', [EnvironmentVariableController::class, 'destroy']);
+
+    Route::apiResource('projects.scenario-suites', ScenarioSuiteController::class)
+        ->shallow()
+        ->parameters(['scenario-suites' => 'suite']);
 
     Route::get('projects/{project}/variables', [ProjectVariableController::class, 'index']);
     Route::post('projects/{project}/variables', [ProjectVariableController::class, 'store']);

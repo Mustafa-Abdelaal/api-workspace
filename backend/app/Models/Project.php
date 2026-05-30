@@ -59,4 +59,9 @@ class Project extends BaseULIDModel
     {
         return $this->hasMany(ProjectVariable::class);
     }
+
+    public function scenarioSuites(): HasMany
+    {
+        return $this->hasMany(ScenarioSuite::class);
+    }
 }

@@ -1,0 +1,420 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Project;
+use App\Models\ScenarioStep;
+use App\Models\ScenarioSuite;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ScenarioSuiteControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    // -------------------------------------------------------------------------
+    // GET /api/projects/{project}/scenario-suites
+    // -------------------------------------------------------------------------
+
+    public function test_index_returns_suites_for_owned_project(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        ScenarioSuite::factory()->count(3)->create(['project_id' => $project->id, 'created_by' => $user->id]);
+
+        $other = User::factory()->create();
+        $otherProject = $this->createOwnedProject($other);
+        ScenarioSuite::factory()->count(2)->create(['project_id' => $otherProject->id, 'created_by' => $other->id]);
+
+        $response = $this->actingAs($user)->getJson("/api/projects/{$project->id}/scenario-suites");
+
+        $response->assertStatus(200)
+            ->assertJsonCount(3, 'data')
+            ->assertJsonStructure([
+                'data' => [['id', 'project_id', 'created_by', 'name', 'description', 'thread_count', 'delay_ms', 'steps', 'created_at', 'updated_at']],
+            ]);
+    }
+
+    public function test_index_returns_404_for_another_users_project(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = $this->createOwnedProject($other);
+
+        $this->actingAs($user)
+            ->getJson("/api/projects/{$project->id}/scenario-suites")
+            ->assertStatus(404);
+    }
+
+    public function test_index_requires_authentication(): void
+    {
+        $project = Project::factory()->create();
+
+        $this->getJson("/api/projects/{$project->id}/scenario-suites")->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/projects/{project}/scenario-suites
+    // -------------------------------------------------------------------------
+
+    public function test_store_creates_suite_without_steps_and_returns_201(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Coupon Race',
+            'description' => 'Tests duplicate coupon redemption',
+            'thread_count' => 50,
+            'delay_ms' => 0,
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.project_id', $project->id)
+            ->assertJsonPath('data.created_by', $user->id)
+            ->assertJsonPath('data.name', 'Coupon Race')
+            ->assertJsonPath('data.description', 'Tests duplicate coupon redemption')
+            ->assertJsonPath('data.thread_count', 50)
+            ->assertJsonPath('data.delay_ms', 0)
+            ->assertJsonPath('data.steps', [])
+            ->assertJsonStructure(['data' => ['id', 'project_id', 'created_by', 'name', 'description', 'thread_count', 'delay_ms', 'steps', 'created_at', 'updated_at']]);
+
+        $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
+        $this->assertDatabaseHas('scenario_suites', [
+            'project_id' => $project->id,
+            'created_by' => $user->id,
+            'name' => 'Coupon Race',
+            'thread_count' => 50,
+        ]);
+    }
+
+    public function test_store_creates_suite_with_inline_steps(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Registration Flood',
+            'thread_count' => 10,
+            'steps' => [
+                [
+                    'label' => 'Register User',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/register',
+                    'body' => ['email' => 'test@example.com', 'password' => 'secret'],
+                    'sort_order' => 0,
+                ],
+                [
+                    'label' => 'Login User',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/login',
+                    'sort_order' => 1,
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.name', 'Registration Flood')
+            ->assertJsonCount(2, 'data.steps')
+            ->assertJsonPath('data.steps.0.label', 'Register User')
+            ->assertJsonPath('data.steps.0.method', 'POST')
+            ->assertJsonPath('data.steps.1.label', 'Login User')
+            ->assertJsonPath('data.steps.1.sort_order', 1);
+
+        $suiteId = $response->json('data.id');
+        $this->assertDatabaseHas('scenario_steps', [
+            'scenario_suite_id' => $suiteId,
+            'label' => 'Register User',
+            'method' => 'POST',
+        ]);
+        $this->assertDatabaseHas('scenario_steps', [
+            'scenario_suite_id' => $suiteId,
+            'label' => 'Login User',
+        ]);
+    }
+
+    public function test_store_applies_default_thread_count_and_delay(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Minimal Suite',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.thread_count', 1)
+            ->assertJsonPath('data.delay_ms', 0);
+    }
+
+    public function test_store_requires_authentication(): void
+    {
+        $project = Project::factory()->create();
+
+        $this->postJson("/api/projects/{$project->id}/scenario-suites", ['name' => 'Test'])
+            ->assertStatus(401);
+    }
+
+    public function test_store_returns_404_for_another_users_project(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = $this->createOwnedProject($other);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", ['name' => 'Hack'])
+            ->assertStatus(404);
+    }
+
+    public function test_store_requires_name(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name']);
+    }
+
+    public function test_store_rejects_thread_count_above_50(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Too Many Threads',
+                'thread_count' => 51,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['thread_count']);
+    }
+
+    public function test_store_rejects_step_with_invalid_method(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Bad Method',
+                'steps' => [
+                    ['label' => 'Step', 'method' => 'INVALID', 'url' => 'https://example.com'],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.method']);
+    }
+
+    public function test_store_rejects_step_missing_required_fields(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Missing Fields',
+                'steps' => [
+                    ['label' => 'Step'],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.method', 'steps.0.url']);
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/scenario-suites/{suite}
+    // -------------------------------------------------------------------------
+
+    public function test_show_returns_suite_with_steps(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        ScenarioStep::factory()->count(2)->create(['scenario_suite_id' => $suite->id]);
+
+        $response = $this->actingAs($user)->getJson("/api/scenario-suites/{$suite->id}");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.id', $suite->id)
+            ->assertJsonPath('data.project_id', $project->id)
+            ->assertJsonCount(2, 'data.steps');
+    }
+
+    public function test_show_returns_404_for_another_users_suite(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = $this->createOwnedProject($other);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $other->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/scenario-suites/{$suite->id}")
+            ->assertStatus(404);
+    }
+
+    public function test_show_requires_authentication(): void
+    {
+        $suite = ScenarioSuite::factory()->create();
+
+        $this->getJson("/api/scenario-suites/{$suite->id}")->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // PUT /api/scenario-suites/{suite}
+    // -------------------------------------------------------------------------
+
+    public function test_update_renames_suite(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create([
+            'project_id' => $project->id,
+            'created_by' => $user->id,
+            'name' => 'Old Name',
+        ]);
+
+        $response = $this->actingAs($user)
+            ->putJson("/api/scenario-suites/{$suite->id}", ['name' => 'New Name']);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.name', 'New Name');
+
+        $this->assertDatabaseHas('scenario_suites', ['id' => $suite->id, 'name' => 'New Name']);
+    }
+
+    public function test_update_updates_thread_count(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create([
+            'project_id' => $project->id,
+            'created_by' => $user->id,
+            'thread_count' => 5,
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/scenario-suites/{$suite->id}", ['thread_count' => 20])
+            ->assertStatus(200)
+            ->assertJsonPath('data.thread_count', 20);
+
+        $this->assertDatabaseHas('scenario_suites', ['id' => $suite->id, 'thread_count' => 20]);
+    }
+
+    public function test_update_syncs_steps_when_provided(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        ScenarioStep::factory()->count(3)->create(['scenario_suite_id' => $suite->id]);
+
+        $response = $this->actingAs($user)->putJson("/api/scenario-suites/{$suite->id}", [
+            'steps' => [
+                ['label' => 'Only Step', 'method' => 'GET', 'url' => 'https://example.com/health'],
+            ],
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonCount(1, 'data.steps')
+            ->assertJsonPath('data.steps.0.label', 'Only Step');
+
+        $this->assertDatabaseCount('scenario_steps', 1);
+    }
+
+    public function test_update_preserves_steps_when_not_provided(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        ScenarioStep::factory()->count(2)->create(['scenario_suite_id' => $suite->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/scenario-suites/{$suite->id}", ['name' => 'Updated Name'])
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'data.steps');
+    }
+
+    public function test_update_returns_404_for_another_users_suite(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = $this->createOwnedProject($other);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $other->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/scenario-suites/{$suite->id}", ['name' => 'Hack'])
+            ->assertStatus(404);
+    }
+
+    public function test_update_requires_authentication(): void
+    {
+        $suite = ScenarioSuite::factory()->create();
+
+        $this->putJson("/api/scenario-suites/{$suite->id}", ['name' => 'Test'])->assertStatus(401);
+    }
+
+    public function test_update_rejects_thread_count_above_50(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/scenario-suites/{$suite->id}", ['thread_count' => 99])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['thread_count']);
+    }
+
+    // -------------------------------------------------------------------------
+    // DELETE /api/scenario-suites/{suite}
+    // -------------------------------------------------------------------------
+
+    public function test_destroy_deletes_suite_and_returns_204(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/scenario-suites/{$suite->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('scenario_suites', ['id' => $suite->id]);
+    }
+
+    public function test_destroy_cascades_steps(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        $step = ScenarioStep::factory()->create(['scenario_suite_id' => $suite->id]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/scenario-suites/{$suite->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('scenario_suites', ['id' => $suite->id]);
+        $this->assertDatabaseMissing('scenario_steps', ['id' => $step->id]);
+    }
+
+    public function test_destroy_returns_404_for_another_users_suite(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = $this->createOwnedProject($other);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $other->id]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/scenario-suites/{$suite->id}")
+            ->assertStatus(404);
+    }
+
+    public function test_destroy_requires_authentication(): void
+    {
+        $suite = ScenarioSuite::factory()->create();
+
+        $this->deleteJson("/api/scenario-suites/{$suite->id}")->assertStatus(401);
+    }
+}
