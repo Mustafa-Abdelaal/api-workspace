@@ -48,6 +48,47 @@ describe('TopBar', () => {
     expect(screen.getByRole('button', { name: 'Toggle variables panel' })).toBeInTheDocument()
   })
 
+  it('renders the theme toggle button', () => {
+    renderTopBar()
+    expect(screen.getByRole('button', { name: 'Toggle theme' })).toBeInTheDocument()
+  })
+
+  // ── Theme toggle ───────────────────────────────────────────────────────────
+
+  it('switches from dark to light when toggled in dark mode', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ theme: 'dark' })
+    document.documentElement.classList.add('dark')
+    renderTopBar()
+
+    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+
+    expect(useUIStore.getState().theme).toBe('light')
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+  })
+
+  it('switches from light to dark when toggled in light mode', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ theme: 'light' })
+    document.documentElement.classList.remove('dark')
+    renderTopBar()
+
+    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+
+    expect(useUIStore.getState().theme).toBe('dark')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+  })
+
+  it('persists theme preference to localStorage', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ theme: 'dark' })
+    renderTopBar()
+
+    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+
+    expect(localStorage.getItem('theme')).toBe('light')
+  })
+
   // ── Variables panel toggle ─────────────────────────────────────────────────
 
   it('toggles the variables panel open when the {…} button is clicked', async () => {

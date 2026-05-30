@@ -102,28 +102,29 @@ Keep semantic meaning stable. Do not invent new meanings for these colors.
 
 **Library:** `lucide-react` exclusively. No other icon libraries. No UTF-8 character buttons.
 
-| Context | Icon |
-|:---|:---|
-| Edit action | `<Pencil size={11} />` |
-| Delete action | `<Trash2 size={11} />` |
-| Close / remove | `<X size={10} />` (tabs), `<X size={12} />` (panels) |
-| Add / create | `<Plus size={11–13} />` |
-| New folder | `<FolderPlus size={12} />` |
-| Variables panel | `<Braces size={14} />` |
-| Expand / collapse | `<ChevronDown />` / `<ChevronRight />` |
-| Projects section | `<FolderKanban size={11} />` |
-| Endpoints section | `<Globe size={11} />` |
-| Resources section | `<Layers size={11} />` |
-| Run tab | `<Play size={11} />` |
-| Contract tab | `<FileCode2 size={11} />` |
-| Examples tab | `<BookOpen size={11} />` |
-| History tab | `<Clock size={11} />` |
-| DTO / Request Schema | `<FileCode2 size={10–12} />` |
-| Response Resource | `<Layers size={10–12} />` |
-| Authentication | `<Lock size={10} />` (required) / `<Unlock size={10} />` (public) |
-| Contract valid | `<ShieldCheck size={11–14} />` (green) |
-| Drift violations | `<AlertTriangle size={11–14} />` (yellow) |
-| No resource linked | `<Shield size={11–14} />` (muted) |
+| Context              | Icon                                                              |
+|:---------------------|:------------------------------------------------------------------|
+| Edit action          | `<Pencil size={11} />`                                            |
+| Delete action        | `<Trash2 size={11} />`                                            |
+| Close / remove       | `<X size={10} />` (tabs), `<X size={12} />` (panels)              |
+| Add / create         | `<Plus size={11–13} />`                                           |
+| New folder           | `<FolderPlus size={12} />`                                        |
+| Variables panel      | `<Braces size={14} />`                                            |
+| Expand / collapse    | `<ChevronDown />` / `<ChevronRight />`                            |
+| Projects section     | `<FolderKanban size={11} />`                                      |
+| Endpoints section    | `<Globe size={11} />`                                             |
+| Resources section    | `<Layers size={11} />`                                            |
+| Run tab              | `<Play size={11} />`                                              |
+| Contract tab         | `<FileCode2 size={11} />`                                         |
+| Examples tab         | `<BookOpen size={11} />`                                          |
+| History tab          | `<Clock size={11} />`                                             |
+| DTO / Request Schema | `<FileCode2 size={10–12} />`                                      |
+| Response Resource    | `<Layers size={10–12} />`                                         |
+| Authentication       | `<Lock size={10} />` (required) / `<Unlock size={10} />` (public) |
+| Contract valid       | `<ShieldCheck size={11–14} />` (green)                            |
+| Drift violations     | `<AlertTriangle size={11–14} />` (yellow)                         |
+| No resource linked   | `<Shield size={11–14} />` (muted)                                 |
+| Import collection    | `<Upload size={14} />` (TopBar)                                   |
 
 ---
 
@@ -180,7 +181,7 @@ Three sub-tabs: `Body | Headers (N) | Validation`
 
 ```
 ┌─ TopBar (h-9) ─────────────────────────────────────────────────┐
-│  API WORKSPACE  Contract-First    [env]  [⚙]  user  Log out    │
+│  API WORKSPACE  Contract-First    [env]  [↑Import]  [⚙]  user  Log out    │
 ├─ TabBar (h-9) ─────────────────────────────────────────────────┤
 │  [GET Users ●]  [POST Login]  [DELETE /items/{id}]             │
 ├─ View Mode Strip (h-8) ─────────────────────────────────────────┤

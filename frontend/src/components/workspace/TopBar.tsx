@@ -1,4 +1,4 @@
-import { Braces } from 'lucide-react'
+import { Braces, Moon, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -16,6 +16,9 @@ const NO_ENV_VALUE = '__none__'
 export function TopBar() {
   const user = useAuthStore((s) => s.user)
   const { mutate: logout, isPending } = useLogout()
+
+  const theme = useUIStore((s) => s.theme)
+  const toggleTheme = useUIStore((s) => s.toggleTheme)
 
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen)
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
@@ -61,6 +64,14 @@ export function TopBar() {
           ))}
         </SelectContent>
       </Select>
+
+      {/* Theme toggle */}
+      <Button variant="ghost" size="sm"
+        className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
+        onClick={toggleTheme}
+        aria-label="Toggle theme">
+        {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+      </Button>
 
       {/* Variables panel toggle */}
       <Button variant="ghost" size="sm"

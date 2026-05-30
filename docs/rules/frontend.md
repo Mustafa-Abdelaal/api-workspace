@@ -81,6 +81,21 @@ The request body editor supports two modes: **Form** (key-value rows) and **Raw*
 
 ---
 
+## Postman Import Orchestrator
+
+The importer (`src/lib/importPostman.ts`) is a pure TypeScript module with no React dependencies.
+
+- Accepts a Postman Collection v2.1 JSON (and optionally an Environment JSON) — identified by `info.schema` vs. `values` shape.
+- Parses the file into an `ImportPlan` intermediate representation before making any API calls.
+- Drives existing CRUD endpoints sequentially in dependency order (project → folders → endpoints → DTOs → examples → variables). No new backend endpoints required.
+- Emits progress via an `onStep(label, done, total)` callback — the React component (`ImportPreviewDialog`) subscribes to render a live step log in the modal.
+- Returns an `ImportResult` summary. Never rolls back partially-created resources on failure.
+- URL template variables (`{{varName}}`) are preserved as literal strings in endpoint URLs.
+
+The React layer (`ImportPreviewDialog`) handles file selection, preview (counts before any calls), progress display, and the success/error toast. It does not contain parsing or sequencing logic.
+
+---
+
 ## Testing
 
 See `docs/rules/testing.md` for all frontend testing doctrine (5-state coverage, network-level mocking, cache reactivity verification, multi-entity isolation).

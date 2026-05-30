@@ -4,6 +4,11 @@ import type { RequestDraft, RequestHeader } from '@/types/request'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import { useExecutionStore } from '@/stores/executionStore'
 
+// ── Theme initialisation (runs at module load, before first render) ───────────
+
+const _storedTheme = (localStorage.getItem('theme') as 'dark' | 'light') ?? 'dark'
+document.documentElement.classList.toggle('dark', _storedTheme === 'dark')
+
 // ── UI State ──────────────────────────────────────────────────────────────────
 
 interface UIState {
@@ -13,6 +18,9 @@ interface UIState {
 
   selectedProjectId: string | null
   setSelectedProject: (id: string | null) => void
+
+  theme: 'dark' | 'light'
+  toggleTheme: () => void
 }
 
 // ── Tab State ─────────────────────────────────────────────────────────────────
@@ -137,6 +145,16 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   selectedProjectId: null,
   setSelectedProject: (id) => set({ selectedProjectId: id }),
+
+  theme: _storedTheme,
+  toggleTheme: () => {
+    set((s) => {
+      const next: 'dark' | 'light' = s.theme === 'dark' ? 'light' : 'dark'
+      localStorage.setItem('theme', next)
+      document.documentElement.classList.toggle('dark', next === 'dark')
+      return { theme: next }
+    })
+  },
 
   // ── Tabs ─────────────────────────────────────────────────────────────────────
   openTabs: [],
@@ -406,6 +424,8 @@ export function useActiveTab(): WorkspaceTab | null {
 /** Reset all mutable per-session UI state. Call in beforeEach to prevent cross-test pollution. */
 export function resetUIStore() {
   localStorage.removeItem('activeEnvironmentId')
+  localStorage.removeItem('theme')
+  document.documentElement.classList.add('dark')
   useUIStore.setState({
     openTabs: [],
     activeTabId: null,
@@ -415,5 +435,6 @@ export function resetUIStore() {
     globalVariablesPanelOpen: false,
     activeEnvironmentId: null,
     chainRules: {},
+    theme: 'dark',
   })
 }
