@@ -65,6 +65,14 @@ Run after implementation and before marking a DOD item complete or merging.
 * No business logic in controllers
 * No speculative abstractions/repositories
 
+### Frontend (when applicable)
+
+* Server state in TanStack Query only (no Zustand/useState for server data)?
+* UI state in Zustand (no server calls in Zustand)?
+* Icons use `lucide-react` only (no UTF-8 character buttons)?
+* Dark/light theme: `dark:` variants present on all new color classes?
+* Body mode (form/raw): PUT requests send correct verb (no `_method` override)?
+
 ---
 
 ## Pass 3 — Lint & Static Checks

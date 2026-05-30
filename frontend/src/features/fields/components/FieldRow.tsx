@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -83,12 +84,12 @@ export function FieldRow({ field, onUpdate, onDelete, isPending }: FieldRowProps
           <Button
             variant="ghost"
             size="sm"
-            className="h-6 px-2 text-xs text-muted-foreground hover:text-red-400"
+            className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-red-400"
             onClick={() => onDelete(field.id)}
             disabled={isPending}
             aria-label={`Delete field ${field.name}`}
           >
-            ✕
+            <Trash2 size={12} />
           </Button>
         </span>
       </div>

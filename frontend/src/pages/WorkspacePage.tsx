@@ -1,24 +1,99 @@
 import { useState, useEffect } from 'react'
+import { Play, FileCode2, BookOpen, Clock, Globe, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { TopBar } from '@/components/workspace/TopBar'
 import { TabBar } from '@/components/workspace/TabBar'
+import { EndpointSummaryCard } from '@/components/workspace/EndpointSummaryCard'
 import { ProjectPanel } from '@/features/projects/components/ProjectPanel'
 import { ResourcePanel } from '@/features/resources/components/ResourcePanel'
 import { RequestPanel } from '@/features/request/components/RequestPanel'
-import { DTOManager } from '@/features/dtos/components/DTOManager'
+import { ContractView } from '@/features/dtos/components/ContractView'
 import { ExampleManager } from '@/features/examples/components/ExampleManager'
+import { RequestJournal } from '@/components/journal/RequestJournal'
 import { GlobalVariablesPanel } from '@/features/variables/components/GlobalVariablesPanel'
 import { useUIStore, useActiveTab } from '@/lib/store'
+import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 
-type ViewMode = 'run' | 'schema' | 'examples'
+type ViewMode = 'run' | 'contract' | 'examples' | 'history'
+
+const VIEW_TABS: { id: ViewMode; label: string; Icon: React.ElementType }[] = [
+  { id: 'run',      label: 'Run',      Icon: Play      },
+  { id: 'contract', label: 'Contract', Icon: FileCode2  },
+  { id: 'examples', label: 'Examples', Icon: BookOpen   },
+  { id: 'history',  label: 'History',  Icon: Clock      },
+]
+
+// ── Empty state shown when no project/endpoint is selected ────────────────────
+
+function EmptyState({ hasProject }: { hasProject: boolean }) {
+  if (hasProject) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 h-full text-center">
+        <Globe size={20} className="text-muted-foreground/40" />
+        <p className="text-xs text-muted-foreground">Select an endpoint or create one with +</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col items-center justify-center gap-6 h-full px-8">
+      <div className="text-center">
+        <p className="text-sm font-medium text-foreground mb-1">Contract-First API Workspace</p>
+        <p className="text-xs text-muted-foreground">Select a project to get started</p>
+      </div>
+      <div className="grid grid-cols-3 gap-3 max-w-lg w-full">
+        <FeatureCard
+          icon={<FileCode2 size={16} className="text-blue-400" />}
+          title="Request Schemas"
+          body="Define DTOs for request payloads and validate inputs before they hit your API."
+        />
+        <FeatureCard
+          icon={<ShieldCheck size={16} className="text-green-400" />}
+          title="Drift Detection"
+          body="Validate live responses against your resource contract automatically on every run."
+        />
+        <FeatureCard
+          icon={<BookOpen size={16} className="text-purple-400" />}
+          title="Examples"
+          body="Save and replay documented request/response pairs for every endpoint scenario."
+        />
+      </div>
+    </div>
+  )
+}
+
+function FeatureCard({
+  icon,
+  title,
+  body,
+}: {
+  icon: React.ReactNode
+  title: string
+  body: string
+}) {
+  return (
+    <div className="border border-border rounded p-3 flex flex-col gap-2 bg-muted/10">
+      {icon}
+      <p className="text-xs font-medium text-foreground">{title}</p>
+      <p className="text-[11px] text-muted-foreground leading-relaxed">{body}</p>
+    </div>
+  )
+}
+
+// ── WorkspacePage ─────────────────────────────────────────────────────────────
 
 export function WorkspacePage() {
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen)
   const activeTab = useActiveTab()
 
-  // View mode resets to 'run' whenever the active tab changes.
+  // Fetch the full endpoint object for the active tab (data is cached from TabBar/sidebar)
+  const { data: endpoints } = useEndpointList(activeTab?.projectId ?? '')
+  const activeEndpoint = endpoints?.find((e) => e.id === activeTab?.endpointId)
+
   const [viewMode, setViewMode] = useState<ViewMode>('run')
+
+  // Reset view to Run whenever the active tab changes
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setViewMode('run')
@@ -53,66 +128,52 @@ export function WorkspacePage() {
                   role="tablist"
                   aria-label="Endpoint view mode"
                 >
-                  <button
-                    role="tab"
-                    aria-selected={viewMode === 'run'}
-                    className={cn(
-                      'px-3 h-full text-xs font-medium border-b-2 transition-colors',
-                      viewMode === 'run'
-                        ? 'border-foreground text-foreground'
-                        : 'border-transparent text-muted-foreground hover:text-foreground',
-                    )}
-                    onClick={() => setViewMode('run')}
-                  >
-                    Run
-                  </button>
-                  <button
-                    role="tab"
-                    aria-selected={viewMode === 'schema'}
-                    className={cn(
-                      'px-3 h-full text-xs font-medium border-b-2 transition-colors',
-                      viewMode === 'schema'
-                        ? 'border-foreground text-foreground'
-                        : 'border-transparent text-muted-foreground hover:text-foreground',
-                    )}
-                    onClick={() => setViewMode('schema')}
-                  >
-                    Schema
-                  </button>
-                  <button
-                    role="tab"
-                    aria-selected={viewMode === 'examples'}
-                    className={cn(
-                      'px-3 h-full text-xs font-medium border-b-2 transition-colors',
-                      viewMode === 'examples'
-                        ? 'border-foreground text-foreground'
-                        : 'border-transparent text-muted-foreground hover:text-foreground',
-                    )}
-                    onClick={() => setViewMode('examples')}
-                  >
-                    Examples
-                  </button>
+                  {VIEW_TABS.map(({ id, label, Icon }) => (
+                    <button
+                      key={id}
+                      role="tab"
+                      aria-selected={viewMode === id}
+                      className={cn(
+                        'flex items-center gap-1.5 px-3 h-full text-xs font-medium border-b-2 transition-colors',
+                        viewMode === id
+                          ? 'border-foreground text-foreground'
+                          : 'border-transparent text-muted-foreground hover:text-foreground',
+                      )}
+                      onClick={() => setViewMode(id)}
+                    >
+                      <Icon size={11} />
+                      {label}
+                    </button>
+                  ))}
                 </div>
+
+                {/* Contract summary card — visible in Run mode only */}
+                {viewMode === 'run' && activeEndpoint && (
+                  <EndpointSummaryCard
+                    endpoint={activeEndpoint}
+                    tabId={activeTab.id}
+                    onNavigateToContract={() => setViewMode('contract')}
+                  />
+                )}
 
                 <div className="flex-1 overflow-auto">
                   {viewMode === 'run' && <RequestPanel tab={activeTab} />}
-                  {viewMode === 'schema' && <DTOManager endpointId={activeTab.endpointId} />}
+                  {viewMode === 'contract' && activeEndpoint && (
+                    <ContractView endpoint={activeEndpoint} />
+                  )}
                   {viewMode === 'examples' && (
                     <ExampleManager
                       tab={activeTab}
                       onExampleLoaded={() => setViewMode('run')}
                     />
                   )}
+                  {viewMode === 'history' && (
+                    <RequestJournal standalone />
+                  )}
                 </div>
               </>
             ) : (
-              <div className="flex-1 flex items-center justify-center">
-                <span className="text-xs text-muted-foreground">
-                  {selectedProjectId
-                    ? 'Select an endpoint to view its details.'
-                    : 'Select a project to get started.'}
-                </span>
-              </div>
+              <EmptyState hasProject={!!selectedProjectId} />
             )}
           </div>
 

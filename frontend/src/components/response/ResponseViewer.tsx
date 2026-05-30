@@ -1,12 +1,14 @@
 import { useState } from 'react'
+import { ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
+import { DriftReport } from './DriftReport'
 import { ResponseBodyView } from './ResponseBodyView'
 import { ResponseHeadersView } from './ResponseHeadersView'
 import type { BodyMode } from './ResponseBodyView'
 
-type ViewTab = 'body' | 'headers'
+type ViewTab = 'body' | 'headers' | 'validation'
 
 interface ResponseViewerProps {
   tabId: string
@@ -54,6 +56,7 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
   }
 
   const headerCount = Object.keys(response.headers).length
+  const hasResource = !!resourceId
 
   return (
     <div className="flex flex-col gap-2 p-2">
@@ -77,36 +80,54 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
         role="tablist"
         aria-label="Response sections"
       >
-        {(['body', 'headers'] as ViewTab[]).map((t) => (
+        <button
+          role="tab"
+          aria-selected={viewTab === 'body'}
+          onClick={() => setViewTab('body')}
+          className={cn(
+            'px-3 text-xs font-medium border-b-2 transition-colors',
+            viewTab === 'body'
+              ? 'border-foreground text-foreground'
+              : 'border-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          Body
+        </button>
+        <button
+          role="tab"
+          aria-selected={viewTab === 'headers'}
+          onClick={() => setViewTab('headers')}
+          className={cn(
+            'px-3 text-xs font-medium border-b-2 transition-colors',
+            viewTab === 'headers'
+              ? 'border-foreground text-foreground'
+              : 'border-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          Headers ({headerCount})
+        </button>
+        {hasResource && (
           <button
-            key={t}
             role="tab"
-            aria-selected={viewTab === t}
-            onClick={() => setViewTab(t)}
+            aria-selected={viewTab === 'validation'}
+            onClick={() => setViewTab('validation')}
             className={cn(
-              'px-3 text-xs font-medium border-b-2 capitalize transition-colors',
-              viewTab === t
+              'px-3 text-xs font-medium border-b-2 transition-colors flex items-center gap-1',
+              viewTab === 'validation'
                 ? 'border-foreground text-foreground'
                 : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
           >
-            {t === 'headers' ? (
-              `Headers (${headerCount})`
-            ) : (
-              <span className="flex items-center gap-1">
-                Body
-                {violations.length > 0 && (
-                  <span
-                    className="px-1 rounded text-[10px] bg-red-500/20 text-red-400"
-                    aria-label={`${violations.length} drift violations`}
-                  >
-                    {violations.length}
-                  </span>
-                )}
+            Validation
+            {violations.length > 0 ? (
+              <span className="px-1 rounded text-[10px] bg-yellow-500/20 text-yellow-400" aria-label={`${violations.length} drift violations`}>
+                {violations.length}
               </span>
+            ) : (
+              <ShieldCheck size={11} className="text-green-400" />
             )}
           </button>
-        ))}
+        )}
       </div>
 
       {viewTab === 'body' && (
@@ -114,10 +135,19 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
           body={response.body}
           bodyMode={bodyMode}
           setBodyMode={setBodyMode}
-          violations={violations}
         />
       )}
       {viewTab === 'headers' && <ResponseHeadersView headers={response.headers} />}
+      {viewTab === 'validation' && hasResource && (
+        violations.length > 0 ? (
+          <DriftReport violations={violations} />
+        ) : (
+          <div className="flex items-center gap-2 px-2 py-4 text-xs text-green-400">
+            <ShieldCheck size={14} />
+            <span>No contract violations — response matches the linked resource schema.</span>
+          </div>
+        )
+      )}
     </div>
   )
 }

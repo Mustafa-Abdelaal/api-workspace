@@ -13,7 +13,6 @@ import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ScriptsEditor } from './ScriptsEditor'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
-import { RequestJournal } from '@/components/journal/RequestJournal'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
 
 type SubTab = 'headers' | 'body' | 'scripts'
@@ -153,9 +152,6 @@ export function RequestPanel({ tab }: RequestPanelProps) {
         </div>
         <ResponseViewer tabId={tab.id} resourceId={endpoint.resource_id} />
       </div>
-
-      {/* ── Request journal ───────────────────────────────────────────────── */}
-      <RequestJournal />
 
       <SaveAsExampleModal
         open={saveModalOpen}

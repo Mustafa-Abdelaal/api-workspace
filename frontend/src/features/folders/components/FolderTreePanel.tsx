@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Globe, FolderPlus, Plus } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { useCreateFolder } from '@/features/folders/queries/useFolderMutations'
@@ -87,26 +88,27 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
     <div className="flex flex-col">
       {/* Header */}
       <div className="h-7 px-2 flex items-center justify-between shrink-0">
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+        <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+          <Globe size={11} />
           Endpoints
         </span>
-        <span className="flex gap-1">
+        <span className="flex gap-0.5">
           <button
-            className="text-muted-foreground hover:text-foreground text-[10px] px-1 leading-none"
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={() => { setIsCreatingRootFolder(true) }}
             aria-label="New folder"
             title="New folder"
             disabled={isCreatingRootFolder}
           >
-            +dir
+            <FolderPlus size={12} />
           </button>
           <button
-            className="text-muted-foreground hover:text-foreground text-xs leading-none"
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={() => handleAddEndpoint(null)}
             aria-label="New endpoint"
             title="New endpoint"
           >
-            +
+            <Plus size={13} />
           </button>
         </span>
       </div>

@@ -1,5 +1,7 @@
+import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { useExecutionStore } from '@/stores/executionStore'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import type { WorkspaceTab } from '@/lib/store'
@@ -13,6 +15,24 @@ interface TabItemProps {
   isActive: boolean
   onActivate: (id: string) => void
   onClose: (id: string) => void
+}
+
+function StatusDot({ tabId }: { tabId: string }) {
+  const exec = useExecutionStore((s) => s.tabs[tabId])
+  if (!exec) return null
+
+  if (exec.status === 'loading') {
+    return <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground animate-pulse shrink-0" />
+  }
+  if (exec.status === 'error') {
+    return <span className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" />
+  }
+  if (exec.response) {
+    const s = exec.response.status
+    const color = s < 300 ? 'bg-green-500' : s < 400 ? 'bg-blue-400' : s < 500 ? 'bg-yellow-400' : 'bg-red-500'
+    return <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', color)} />
+  }
+  return null
 }
 
 function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
@@ -42,6 +62,7 @@ function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
           ) : (
             <span className="font-mono max-w-32 truncate">{endpoint.path}</span>
           )}
+          <StatusDot tabId={tab.id} />
         </>
       ) : (
         <span className="text-muted-foreground/60 italic">Loading…</span>
@@ -59,7 +80,7 @@ function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         }}
         aria-label={`Close ${endpoint?.name ?? endpoint?.path ?? 'tab'}`}
       >
-        ×
+        <X size={10} />
       </button>
     </div>
   )

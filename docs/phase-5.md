@@ -1,145 +1,83 @@
-# Phase 5 — Desktop Application
+# Phase 5 — QA & Concurrency Tooling
 
-## Goal
+## Milestone Goal
 
-Provide a native desktop runtime for local API execution, localhost development, and internal network access.
+Introduce deterministic concurrency testing, execution grouping, and multi-request assertion tooling into the developer workspace. This phase transforms the platform into an advanced QA validation engine built specifically to expose race conditions, database transaction leakage, lock contentions, and endpoint duplicate-prevention flaws.
 
-The desktop application extends the existing web application — it does not replace or fork it.
-
----
-
-## Prerequisites
-
-Phases 1–4 must be fully completed before beginning desktop support.
+The focus is strictly on **system correctness validation**, NOT massive-scale distributed infrastructure performance benchmarking.
 
 ---
 
-## Deliverables
+## 🛑 Critical Phase Gate Rule
 
-- [ ] Electron application wrapper
-- [ ] Shared React frontend
-- [ ] Native runtime packaging
-- [ ] Localhost API access
-- [ ] VPN/internal network support
-- [ ] Persistent desktop sessions
-- [ ] Cross-platform builds
+Phase 4 must be fully completed before Phase 5 development begins.
 
 ---
 
-## Desktop Philosophy
+## 🎯 Phase 5 Deliverables
 
-The desktop application exists to solve runtime accessibility limitations that browsers cannot solve easily.
+### Scenario Orchestration & Configuration
 
-Primary goals:
-- localhost access
-- internal network access
-- VPN compatibility
-- native execution stability
+- [x] **Scenario Suite CRUD** — Backend models, API endpoints, and frontend list/create/edit/delete for scenario suites. A scenario suite groups an ordered sequence of endpoint requests for batch execution.
+- [ ] **Scenario Suite Runner** — A control layer to define, bundle, and trigger ordered batches of API requests under specific execution conditions.
+- [ ] **Concurrency Control Panels** — Form-driven interface settings to configure simultaneous thread counts, explicit execution timing delays, and runtime worker limits.
+- [ ] **Shared Thread Variables** — A runtime state coordinator that synchronizes environment variables across simultaneously executing request threads.
 
-NOT goals:
-- native UI rewrite
-- offline-first sync
-- local database replication
-- separate desktop feature divergence
+### Execution Engine & Interface
 
----
+- [ ] **Simultaneous Batch Dispatcher** — A high-speed client-side execution loop optimized to fire multi-thread HTTP payloads instantly.
+- [ ] **Concurrency Log Analyzer** — A dense, millisecond-accurate timeline viewer visualizing thread execution order, response timing overlapping, and precise status codes.
+- [ ] **Historical Audit Log** — Persistent, inspectable scenario execution histories detailing previous run metrics, failed assertion steps, and raw payload footprints.
 
-## Architecture Rules
+### Assertion & Validation Systems
 
-### Shared Frontend
-
-The desktop application must reuse:
-- React frontend
-- Zustand state layer
-- TanStack Query integration
-- shared UI system
-
-Avoid:
-- maintaining separate frontend codebases
-- desktop-only business logic forks
+- [ ] **Multi-Thread Assertion Engine** — A declarative validation matrix evaluating outcomes across an entire batch run (e.g., asserting that exactly one request succeeds out of fifty attempts).
+- [ ] **Structural & Value Assertions** — UI configuration rules to verify status codes, field values, array count limits, and contract schema compliance simultaneously.
 
 ---
 
-### Runtime Execution
+## 🚧 Scope Boundaries & Guardrails
 
-Requests continue executing directly from the desktop runtime.
+**Strictly IN Scope:**
+- Client-side batch orchestration, simultaneous multi-request firing, and localized concurrency reporting
+- Cross-thread assertion tracking (e.g., validating transaction behavior across grouped endpoints)
+- Zustand management for real-time runner states (e.g., volatile millisecond logs, active thread status loops)
 
-Correct:
-
-Desktop Client → External API
-
-Forbidden:
-
-Desktop Client → Laravel → External API
-
----
-
-## Native Access Goals
-
-Desktop runtime should support:
-- localhost APIs
-- Docker container APIs
-- VPN-only endpoints
-- self-signed development certificates
+**Strictly OUT of Scope:**
+- Distributed cloud worker fleets, remote cluster coordination, or Kubernetes container provisioning
+- Enterprise performance benchmarking, high-volume server stress testing, or DDoS-style volume generation
+- Real-time multi-user collaborative execution sync loops
 
 ---
 
-## Packaging Constraints
+## ⚙️ Concurrency & Architecture Guardrails
 
-Initial target platforms:
-- macOS
-- Windows
+### 1. Correctness Validation vs. Benchmarking
 
-Linux support is optional initially.
+The single target of this feature layer is checking transactional integrity — not infrastructure limits.
 
----
+- **Core Target Scenarios:** Inventory count double-allocations, coupon multi-redemptions, or account registration duplicates under load.
+- **Example Case:** 50 users redeem the exact same coupon code at the same millisecond.
+- **Expected Assertions:** Exactly 1 thread yields `201 Created`; 49 threads yield `422/409 Error`; database inventory states match contract constraints.
 
-## Deferred Features
+### 2. Client-Side Deterministic Execution (No Backend Nodes)
 
-The following remain intentionally deferred:
+- Batch requests run natively from the client browser window or desktop socket manager directly to the target servers.
+- The Laravel backend must **NOT** route requests, orchestrate distributed execution nodes, manage external socket workers, or act as a load-testing relay proxy.
+- Laravel stores scenario blueprints; the client handles the network flight.
+- The orchestration pipeline must prioritize deterministic reproducibility. Hidden retry logic, variable timing smoothing, or opaque worker scheduling layers are completely prohibited.
 
-- local-first synchronization
-- offline workspace merging
-- realtime collaborative editing
-- distributed execution agents
-- desktop plugin systems
+### 3. Flat Assertion Constraints (Anti-Overengineering Guard)
 
----
-
-## Definition of Done
-
-Phase 5 is complete when:
-
-- [ ] Desktop application matches core web functionality
-- [ ] Local APIs are reachable reliably
-- [ ] VPN/internal services work correctly
-- [ ] Builds are stable on supported platforms
-- [ ] Runtime behavior matches browser execution expectations
+- **Allowed Assertions:** Status code matches, explicit key-value equalities, payload length boundaries, and strict Project Resource schema drift validation.
+- **Absolutely Forbidden:** Programmable assertion DSLs, customized scripting execution environments, or third-party assertion evaluation plugin engines.
 
 ---
 
-## Scope Boundaries
+## 🎯 Phase 5 Definition of Done
 
-### In Scope
-
-- Electron wrapper
-- Native runtime networking
-- Cross-platform packaging
-- Shared frontend reuse
-
-### Out of Scope
-
-- Native UI rewrite
-- Offline-first architecture
-- Local sync engines
-- Realtime desktop collaboration
-- Plugin marketplaces
-
----
-
-## Technical Constraints
-
-- Electron wraps the existing React application
-- Runtime architecture remains client-direct
-- Avoid desktop-specific divergence
-- Keep desktop runtime thin and maintainable
+- `[ ]` **True Simultaneous Firing** — Client-side network telemetry confirms batch threads are dispatched synchronously inside the same millisecond window.
+- `[ ]` **Assertion Accuracy** — The assertion processor accurately evaluates collective run conditions (e.g., verifying a rule expecting 49 × `422` and 1 × `200` passes or fails correctly).
+- `[ ]` **Race Condition Detection** — The tool successfully uncovers backend transactional race conditions on intentional local test endpoints.
+- `[ ]` **Audit Timeline Clarity** — The Concurrency Log Analyzer accurately traces overlapping thread lifecycles with high-resolution timestamp reporting.
+- `[ ]` **Zero Astronautics Check** — Orchestration uses simple, explicit execution loops. No background queuing systems or distributed engine abstractions.

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { X } from 'lucide-react'
+import { X, Plus } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -55,8 +55,9 @@ function LocalVariableList({ rows, onAdd, onUpdate, onRemove, emptyMessage }: Lo
         ))}
       </div>
       <div className="px-2 pb-2 shrink-0">
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground w-full justify-start" onClick={onAdd}>
-          + Add Variable
+        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground w-full justify-start flex items-center gap-1" onClick={onAdd}>
+          <Plus size={11} />
+          Add Variable
         </Button>
       </div>
     </>
@@ -244,9 +245,10 @@ function EnvironmentsTab() {
             </Button>
           </div>
         ))}
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground w-full justify-start"
+        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground w-full justify-start flex items-center gap-1"
           onClick={() => create.mutate({ name: `Environment ${environments.length + 1}` })} disabled={create.isPending}>
-          + Add Environment
+          <Plus size={11} />
+          Add Environment
         </Button>
       </div>
 

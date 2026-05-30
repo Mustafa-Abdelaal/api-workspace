@@ -2,15 +2,15 @@
 
 ## 1. Active Workspace State
 
-| Key                | Value                                                                                                                                                                               |
-|:-------------------|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Phase**          | 4 — QA & Concurrency Tooling                                                                                                                                                        |
-| **Phase DOD**      | `docs/phase-4.md`                                                                                                                                                                   |
-| **Backend**        | Laravel 12 · PHP · Sanctum · MySQL (Dockerized)                                                                                                                                     |
-| **Frontend**       | React 18 · TypeScript · Vite · TanStack Query · Zustand · shadcn/ui · Tailwind CSS                                                                                                  |
-| **Schema Alert**   | `projects.created_by` — not `user_id`. Use `created_by` everywhere.                                                                                                                 |
-| **Container**      | All PHP/Composer/Artisan: `docker compose exec app <command>`                                                                                                                       |
-| **Scope Boundary** | Phase 5+ entities are out of scope. Do not implement distributed cloud worker fleets, remote cluster coordination, or real-time multi-user collaborative execution sync (Phase 5+). |
+| Key                | Value                                                                                                                                                                                                                                            |
+|:-------------------|:-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Phase**          | 4 — UX/UI Hardening & Developer Experience                                                                                                                                                                                                       |
+| **Phase DOD**      | `docs/phase-4.md`                                                                                                                                                                                                                                |
+| **Backend**        | Laravel 12 · PHP · Sanctum · MySQL (Dockerized)                                                                                                                                                                                                  |
+| **Frontend**       | React 18 · TypeScript · Vite · TanStack Query · Zustand · shadcn/ui · Tailwind CSS · lucide-react                                                                                                                                                |
+| **Schema Alert**   | `projects.created_by` — not `user_id`. Use `created_by` everywhere.                                                                                                                                                                              |
+| **Container**      | All PHP/Composer/Artisan: `docker compose exec app <command>`                                                                                                                                                                                    |
+| **Scope Boundary** | Phase 5+ entities are out of scope. Do not implement concurrency batch dispatchers, scenario suite execution engine, multi-thread assertion engine (Phase 5), or Electron/desktop packaging (Phase 6). No realtime/WebSocket, no plugin systems. |
 
 ---
 
@@ -21,7 +21,7 @@
 3. **Services own all DB access.** All queries route through `BaseService::getQuery()`. Services never call `auth()` — the authenticated user is passed in from the controller.
 4. **ULIDs only.** All PKs and FKs use ULIDs. Auto-increments and UUIDs are forbidden.
 5. **Server state → TanStack Query exclusively.** No `useEffect` fetching, no server data in Zustand. UI state → Zustand exclusively. Component state → `useState` only.
-6. **Tailwind + shadcn/ui exclusively.** No CSS files, no inline styles, no competing UI libraries.
+6. **Tailwind + shadcn/ui exclusively.** No CSS files, no inline styles, no competing UI libraries. **lucide-react for all icons** — no UTF-8 character buttons (`✎`, `✕`, `▾`, etc.).
 7. **PHPUnit only** (no Pest). Use `RefreshDatabase`. Never mock services. Never modify `tests/bootstrap.php`.
 8. **4-tier endpoint coverage required:** `2xx Happy`, `401 Unauth`, `404 Cross-Tenant` (not 403 — hide-existence pattern: `findForUser → findOrFail` returns 404 to authenticated users who don't own the resource), `422 Validation`.
 9. **No speculative abstractions.** Forbidden: repositories, query interfaces, abstract factories, CQRS, event sourcing, plugin systems, extensibility hooks.
@@ -65,9 +65,9 @@ VERIFY       → State which DOD items are satisfied. Update docs if contracts s
 | `docs/rules/architecture.md` | ULID strategy · domain model · response shape philosophy · contract stability · runtime boundary                                                                             |
 | `docs/rules/backend.md`      | Controller pipeline · service DB monopoly · `auth()` ban in services · DTO contract · routing · action extraction thresholds · no speculative abstractions                   |
 | `docs/rules/laravel-12.md`   | BaseController · BaseULIDModel (exceptions: User, PersonalAccessToken) · Sanctum device isolation · migration `after()`/`constrained()` ordering · `new`-expression chaining |
-| `docs/rules/frontend.md`     | State ownership tiers · component architecture · Tailwind/shadcn constraint · asset location (`frontend/src/` only)                                                          |
+| `docs/rules/frontend.md`     | State ownership tiers · component architecture · Tailwind/shadcn constraint · theme system · body form mode · EndpointSummaryCard/ContractView rules · asset location        |
 | `docs/rules/testing.md`      | 4-tier backend coverage · 5-state frontend coverage · MSW network mocking · cache reactivity verification · multi-entity isolation                                           |
-| `docs/rules/postman-ui.md`   | Dark mode · density sizing (h-9/h-7/h-8) · color semantics (GET→blue, POST→green…) · typography (monospace for URLs/JSON/headers) · layout shell                             |
+| `docs/rules/postman-ui.md`   | Dark/light theme · density sizing (h-9/h-7/h-8) · color semantics (GET→blue, POST→green…) · icon system (lucide-react) · EndpointSummaryCard pattern · layout shell          |
 | `docs/rules/naming.md`       | Class names · DTO names · abbreviation casing (DTO/API/URL uppercase) · injected variable naming                                                                             |
 
 ---
@@ -81,29 +81,30 @@ These files must never be loaded during active Phase 4 development. Loading them
 | `docs/archive/phase-1.md` | Completed phase — historical record only                                           |
 | `docs/archive/phase-2.md` | Completed phase — historical record only                                           |
 | `docs/archive/phase-3.md` | Completed phase — historical record only                                           |
-| `docs/phase-5.md`         | Future phase                                                                       |
+| `docs/phase-5.md`         | Future phase (QA & Concurrency Tooling)                                            |
+| `docs/phase-6.md`         | Future phase (Desktop Application)                                                 |
 | `docs/product-vision.md`  | Product planning reference — load only for phase scoping, never for implementation |
 
 ---
 
 ## 7. Phase Reference Index — Update When Transitioning Phases
 
-All 8 locations that must be updated when Phase 3 completes and Phase 4 begins:
+All locations that must be updated when Phase 4 completes and Phase 5 begins:
 
-| File                                       | Line(s)                         | What to Change                                            |
-|:-------------------------------------------|:--------------------------------|:----------------------------------------------------------|
-| `CLAUDE.md`                                | Section 1 Phase row             | `3` → `4`                                                 |
-| `CLAUDE.md`                                | Section 1 Phase DOD row         | `phase-3.md` → `phase-4.md`                               |
-| `CLAUDE.md`                                | Section 1 Scope Boundary row    | Update out-of-scope entities                              |
-| `CLAUDE.md`                                | Section 3 Task Matrix           | `phase-3.md` → `phase-4.md`                               |
-| `CLAUDE.md`                                | Section 4 Workflow ALIGN step   | `Phase 3` → `Phase 4`                                     |
-| `CLAUDE.md`                                | Section 6 Do Not Load table     | Move `phase-3.md` to archive row; remove `phase-4.md`     |
-| `.claude/skills/project-planning/SKILL.md` | Load section + Phase Validation | `phase-3.md` → `phase-4.md`; update hard-stop entity list |
-| `.claude/skills/quality-gate/SKILL.md`     | Load section                    | `phase-3.md` → `phase-4.md`                               |
-| `.claude/skills/phase-gate/SKILL.md`       | Load section + Minimum Rules    | `phase-3.md` → `phase-4.md`; update entity list           |
-| `.claude/skills/phase-complete/SKILL.md`   | Load section                    | `phase-3.md` → `phase-4.md`                               |
-| `.claude/skills/docs-sync/SKILL.md`        | Active Documents table          | `phase-3.md` → `phase-4.md`                               |
-| `docs/archive/README.md`                   | Contents table                  | Add `phase-3.md` row                                      |
+| File                                       | What to Change                                                                 |
+|:-------------------------------------------|:-------------------------------------------------------------------------------|
+| `CLAUDE.md` Section 1 Phase row            | `4 — UX/UI Hardening` → `5 — QA & Concurrency Tooling`                         |
+| `CLAUDE.md` Section 1 Phase DOD row        | `phase-4.md` → `phase-5.md`                                                    |
+| `CLAUDE.md` Section 1 Scope Boundary row   | Update out-of-scope entities (Phase 6+ = Desktop)                              |
+| `CLAUDE.md` Section 3 Task Matrix          | `phase-4.md` → `phase-5.md`                                                    |
+| `CLAUDE.md` Section 4 Workflow ALIGN step  | `Phase 4` → `Phase 5`                                                          |
+| `CLAUDE.md` Section 6 Do Not Load table    | Move `phase-4.md` to archive row; remove `phase-5.md` from future list         |
+| `.claude/skills/project-planning/SKILL.md` | Load section + Phase Validation: update phase number and hard-stop entity list |
+| `.claude/skills/quality-gate/SKILL.md`     | Load section: `phase-4.md` → `phase-5.md`                                      |
+| `.claude/skills/phase-gate/SKILL.md`       | Load section + Minimum Rules: update phase number and entity list              |
+| `.claude/skills/phase-complete/SKILL.md`   | Load section: update phase reference                                           |
+| `.claude/skills/docs-sync/SKILL.md`        | Active Documents table: `phase-4.md` → `phase-5.md`                            |
+| `docs/archive/README.md`                   | Contents table: add `phase-4.md` row                                           |
 
 ---
 

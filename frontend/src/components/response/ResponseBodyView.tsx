@@ -1,7 +1,5 @@
 import { cn } from '@/lib/utils'
 import { JsonTreeNode } from '@/features/request/components/JsonTreeNode'
-import { DriftReport } from './DriftReport'
-import type { DriftViolation } from '@/types/drift'
 
 export type BodyMode = 'raw' | 'pretty'
 
@@ -9,7 +7,6 @@ interface ResponseBodyViewProps {
   body: string
   bodyMode: BodyMode
   setBodyMode: (m: BodyMode) => void
-  violations?: DriftViolation[]
 }
 
 function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
@@ -20,7 +17,7 @@ function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
   }
 }
 
-export function ResponseBodyView({ body, bodyMode, setBodyMode, violations = [] }: ResponseBodyViewProps) {
+export function ResponseBodyView({ body, bodyMode, setBodyMode }: ResponseBodyViewProps) {
   const parsed = bodyMode === 'pretty' ? parseJSON(body) : null
 
   return (
@@ -43,8 +40,6 @@ export function ResponseBodyView({ body, bodyMode, setBodyMode, violations = [] 
           </button>
         ))}
       </div>
-
-      <DriftReport violations={violations} />
 
       {bodyMode === 'raw' || !body ? (
         <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto max-h-72 whitespace-pre-wrap break-all">

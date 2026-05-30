@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { X, Plus } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -60,10 +60,11 @@ export function HeadersEditor({ tabId }: HeadersEditorProps) {
       <Button
         variant="ghost"
         size="sm"
-        className="h-7 px-2 text-xs text-muted-foreground self-start mt-1"
+        className="h-7 px-2 text-xs text-muted-foreground self-start mt-1 flex items-center gap-1"
         onClick={() => addHeader(tabId)}
       >
-        + Add Header
+        <Plus size={11} />
+        Add Header
       </Button>
     </div>
   )

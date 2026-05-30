@@ -1,89 +1,100 @@
-# Phase 4 — QA & Concurrency Tooling
+# Phase 4 — UX/UI Hardening & Developer Experience
 
 ## Milestone Goal
 
-Introduce deterministic concurrency testing, execution grouping, and multi-request assertion tooling into the developer workspace. This phase transforms the platform into an advanced QA validation engine built specifically to expose race conditions, database transaction leakage, lock contentions, and endpoint duplicate-prevention flaws.
-
-The focus is strictly on **system correctness validation**, NOT massive-scale distributed infrastructure performance benchmarking.
+Transform the functional workspace into an identity-clear, ergonomically polished tool that immediately communicates **"Contract-First API Workspace"** — not a generic API client. Every screen should surface the contract layer (DTOs, Resources, Inheritance, Drift) as first-class citizens, not afterthoughts buried in secondary tabs.
 
 ---
 
 ## 🛑 Critical Phase Gate Rule
 
-Phase 4 development **cannot initiate** until the Definition of Done (DOD) parameters for Phases 1, 2, and 3 are fully satisfied, verified, and committed to the main branch repository.
+Phase 3 must be fully completed before Phase 4 development begins.
+
+---
+
+## Design Principles (established this phase)
+
+- **Run = Discovery.** The Run view permanently shows the endpoint's full contract (DTO, Resource, Auth, Health) via the EndpointSummaryCard. No navigation required to understand what an endpoint expects and returns.
+- **Contract = Editing.** The Contract tab is for modifying schemas — not for discovering them.
+- **Explicitness over hiding.** Drift violations, required fields, auth status — all visible at a glance without drilling into sub-panels.
+- **Icons, not symbols.** All action buttons use `lucide-react` icons. No UTF-8 character hacks (`✎`, `✕`, `▾`).
 
 ---
 
 ## 🎯 Phase 4 Deliverables
 
-### Scenario Orchestration & Configuration
+### ✅ Contract Identity Layer (Completed)
 
-* [ ] **Scenario Suite Runner:** A control layer to define, bundle, and trigger ordered batches of API requests under specific execution conditions.
-* [ ] **Concurrency Control Panels:** Form-driven interface settings to configure simultaneous thread counts, explicit execution timing delays, and runtime worker limits.
-* [ ] **Shared Thread Variables:** A runtime state coordinator that synchronizes environment variables across simultaneously executing request threads.
+- [x] **Icon system** — All UTF-8 symbols replaced with `lucide-react` icons throughout sidebar, fields, folders, resources, variables, and response panels
+- [x] **TopBar tagline** — "Contract-First" subtitle visible alongside "API WORKSPACE" branding
+- [x] **View mode tabs with icons** — `Run (▶) | Contract (</>) | Examples (📖) | History (🕐)` — "Schema" renamed to "Contract"
+- [x] **EndpointSummaryCard** — Persistent strip in Run view showing all three contract pillars:
+  - Request Schema (DTO name + field count, or "None defined" → link to Contract tab)
+  - Response Resource (resource name + inheritance chain + field count, or "None linked")
+  - Authentication (Bearer Token / None / Public)
+  - Contract Health status (✓ Valid / ⚠ N Drift Violations / — Not yet run)
+- [x] **Response Validation sub-tab** — Body | Headers (N) | Validation — DriftReport moved from inline-in-Body to dedicated Validation tab; Validation tab only appears when a resource is linked
+- [x] **Tab bar execution status dot** — 6px colored dot per open tab (green 2xx / yellow 4xx / red 5xx / pulsing loading)
+- [x] **Empty state feature cards** — "Contract-First API Workspace" with three feature cards (Request Schemas / Drift Detection / Examples) when no project selected
+- [x] **History tab** — Standalone request journal extracted from Run view into its own tab
+- [x] **Contract inheritance tree** — `ResourceContractTree` in Contract view shows full ancestor chain with own fields per resource level, making inheritance visually explicit
 
-### Execution Engine & Interface
+### UI Polish & Theme
 
-* [ ] **Simultaneous Batch Dispatcher:** A high-speed client-side execution loop optimized to fire multi-thread HTTP payloads instantly.
-* [ ] **Concurrency Log Analyzer:** A dense, millisecond-accurate timeline viewer visualizing thread execution order, response timing overlapping, and precise status codes.
-* [ ] **Historical Audit Log:** Persistent, inspectable scenario execution histories detailing previous run metrics, failed assertion steps, and raw payload footprints.
+- [ ] **Dark/light mode toggle** — User-accessible theme switcher in TopBar. Must use Tailwind's `dark:` variant system with a class applied to `<html>`. Persist preference to localStorage. Both themes must meet the density and contrast requirements from `docs/rules/postman-ui.md`.
 
-### Assertion & Validation Systems
+- [ ] **Sidebar focus follows tab** — When an endpoint tab is activated (by clicking a tab or opening an endpoint), its parent folder(s) in the sidebar auto-expand to reveal it. If the endpoint is inside a subfolder, both the root folder and subfolder expand. The active endpoint row scrolls into view. Collapsing remains user-controlled.
 
-* [ ] **Multi-Thread Assertion Engine:** A declarative validation matrix evaluating outcomes across an entire batch run (e.g., asserting that exactly one request succeeds out of fifty attempts).
-* [ ] **Structural & Value Assertions:** UI configuration rules to verify status codes, field values, array count limits, and contract schema compliance simultaneously.
+### Body Input Modes
 
----
+- [ ] **Form-based body input** — Toggle between **Form** mode (key-value rows) and **Raw** (JSON editor) in the Body tab of the request panel.
+  - Form mode renders one row per DTO field (if a DTO exists) with type-appropriate inputs
+  - Additional rows can be added manually beyond the DTO definition
+  - On toggle to Raw, form state serializes to JSON; on toggle to Form, JSON deserializes to rows
+  - Works correctly with `PUT` requests — does **not** use `_method` override or body spoofing; sends the body as-is with the correct HTTP verb
+  - If no DTO is defined, Form mode shows an empty add-row interface identical to Postman's params table
 
-## 🚧 Scope Boundaries & Guardrails
+### Examples
 
-**Strictly IN Scope:**
+- [ ] **Fix example playback** — Loading an example into the request draft must correctly populate: URL, method, headers, and body (both Form and Raw modes). Currently broken. Root cause: investigate whether `initDraft` overwrites the loaded example state or whether the `onExampleLoaded` callback fires before state settles.
+- [ ] **Example response preview** — When viewing the Examples list, clicking an example shows its saved response body and status inline (without sending a request) — a read-only response preview panel inside ExampleManager.
 
-* Client-side batch orchestration, simultaneous multi-request firing, and localized concurrency reporting.
-* Cross-thread assertion tracking (e.g., validating transaction behavior across grouped endpoints).
-* Zustand management for real-time runner states (e.g., volatile millisecond logs, active thread status loops).
+### DTO Validation on Body
 
-**Strictly OUT of Scope:**
-
-* Distributed cloud worker fleets, remote cluster coordination, or Kubernetes container provisioning.
-* Enterprise performance benchmarking, high-volume server stress testing, or DDoS-style volume generation.
-* Real-time multi-user collaborative execution sync loops.
-
----
-
-## ⚙️ Concurrency & Architecture Guardrails
-
-### 1. Correctness Validation vs. Benchmarking Philosophy
-
-The single target of this feature layer is checking transactional integrity. It is designed to catch code-level race conditions—not profile infrastructure limits.
-
-* **Core Target Scenarios:** Inventory count double-allocations, coupon multi-redemptions, or account registration duplicates under load.
-* **Example Case:** 50 users redeem the exact same coupon code at the same millisecond.
-* *Expected Assertions:* Exactly 1 thread yields `201 Created`; 49 threads yield `422/409 Error`; database inventory states match contract constraints perfectly.
-
-
-
-### 2. Client-Side Deterministic Execution (No Backend Nodes)
-
-* **Direct Flight Constraint:** Batch requests run natively from the client browser window or desktop socket manager directly to the target servers.
-* **Banned Architecture:** The Laravel backend must **NOT** route requests, orchestrate distributed execution nodes, manage external socket workers, or act as a load-testing relay proxy. Laravel stores the scenario blueprints; the client handles the network flight.
-* **Predictability Rule:** The orchestration pipeline must prioritize deterministic reproducibility. Hidden retry logic, variable timing smoothing, or opaque worker scheduling layers are completely prohibited. Everything must remain explicit, visible, and inspectable.
-
-### 3. Flat Assertion Constraints (Anti-Overengineering Guard)
-
-Keep the tool lightweight and form-driven.
-
-* **Allowed Assertions:** Status code matches, explicit key-value equalities, payload length boundaries, and strict Project Resource schema drift validation.
-* **Absolutely Forbidden:** Do **NOT** create or implement programmable assertion Domain Specific Languages (DSLs), customized scripting execution environments, or third-party assertion evaluation plugin engines.
+- [ ] **Required field indicators in Form mode** — When a DTO exists for the endpoint, form rows that map to required DTO fields display a `req` badge. Non-required fields display nothing. This is informational only.
+- [ ] **Missing required field warning in Raw mode** — When the body JSON editor contains a payload that is missing one or more DTO-required fields, show a soft warning banner above the body: "⚠ N required fields missing: `field_a`, `field_b`". Non-blocking — QA testers frequently test what happens when required fields are absent. The warning must never prevent sending.
+- [ ] **DTO field type hints** — In Form mode, the type of each field (string / integer / boolean / enum) is shown as a label next to the input to guide value entry.
 
 ---
 
-## 🎯 Phase 4 Definition of Done (DOD)
+## 🚧 Scope Boundaries
 
-Do not check off Phase 4 or declare the concurrency platform complete until the following criteria are validated:
+**In Scope:**
+- Frontend-only UI/UX changes
+- Zustand store additions for theme and body form state
+- TanStack Query hooks already in place (no new backend endpoints needed for this phase)
+- Fixing broken example playback (frontend state management bug)
 
-* `[ ]` **True Simultaneous Firing:** Client-side network telemetry confirms that batch threads are dispatched synchronously inside the same millisecond window.
-* `[ ]` **Assertion Accuracy:** The assertion processor accurately evaluates collective run conditions (e.g., verifying a rule expecting forty-nine `422` statuses and exactly one `200` status passes or fails correctly).
-* `[ ]` **Race Condition Detection:** The tool successfully uncovers and exposes backend transactional race conditions on intentional local test endpoints.
-* `[ ]` **Audit Timeline Clarity:** The Concurrency Log Analyzer accurately traces, maps, and displays overlapping thread life cycles with high-resolution timestamp reporting.
-* `[ ]` **Zero Astronautics Check:** The orchestration pipeline uses simple, explicit execution loops. No background queuing systems or distributed engine abstractions were introduced to clutter the codebase layout.
+**Out of Scope (Phase 5+):**
+- Concurrency testing, scenario suites, batch dispatchers
+- Any new Laravel backend endpoints or schema changes
+- Desktop/Electron packaging
+- Authentication preset management beyond bearer token (Phase 5+ feature)
+
+---
+
+## 🎯 Phase 4 Definition of Done
+
+Do not close Phase 4 until all items are checked:
+
+- `[x]` Contract Identity Layer — all items completed and visually verified via Playwright
+- `[ ]` Dark/light mode toggle persists across page reloads
+- `[ ]` Sidebar auto-expands to active endpoint on tab switch
+- `[ ]` Form body mode renders DTO fields and serializes correctly to JSON
+- `[ ]` PUT requests work correctly in Form mode (no method override)
+- `[ ]` Example playback populates all draft fields correctly
+- `[ ]` Example response preview visible inline in ExampleManager
+- `[ ]` Required field warning shown in Raw JSON body mode (non-blocking)
+- `[ ]` DTO field type hints visible in Form mode
+- `[ ]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit` (both frontend and e2e)
+- `[ ]` Backend test suite: 321+ tests passing (no regressions)

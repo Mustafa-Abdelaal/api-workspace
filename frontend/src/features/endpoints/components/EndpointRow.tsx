@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useDeleteEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
@@ -54,9 +55,9 @@ export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: E
       ) : (
         <span className="flex-1 truncate font-mono text-xs text-muted-foreground">{endpoint.path}</span>
       )}
-      <span className="shrink-0 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <span className="shrink-0 flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
         <button
-          className="text-muted-foreground hover:text-foreground text-xs px-1"
+          className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
           onClick={(e) => {
             e.stopPropagation()
             onEdit(endpoint)
@@ -64,10 +65,10 @@ export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: E
           aria-label={`Edit ${endpoint.name ?? endpoint.path}`}
           title="Edit"
         >
-          ✎
+          <Pencil size={11} />
         </button>
         <button
-          className="text-muted-foreground hover:text-red-400 text-xs px-1"
+          className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
           onClick={(e) => {
             e.stopPropagation()
             setIsPendingDelete(true)
@@ -75,7 +76,7 @@ export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: E
           aria-label={`Delete ${endpoint.name ?? endpoint.path}`}
           title="Delete"
         >
-          ✕
+          <Trash2 size={11} />
         </button>
       </span>
     </div>

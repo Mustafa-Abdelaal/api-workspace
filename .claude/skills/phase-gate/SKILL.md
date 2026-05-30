@@ -10,16 +10,17 @@ Before implementing any feature, introducing a new model/pattern, or when scope 
 - `docs/phase-4.md` — current DOD and deliverables
 
 ## Minimum Rules (fallback if files unavailable)
-- Current phase is Phase 4. Phase 5+ entities (distributed cloud worker fleets, remote cluster coordination, real-time multi-user collaborative execution sync) are out of scope.
-- No speculative abstractions (repositories, CQRS, plugin systems, websockets, realtime).
-- Implement the smallest viable slice that satisfies the DOD item.
+- Current phase is Phase 4 (UX/UI Hardening & Developer Experience). Phase 5+ entities are out of scope.
+- Phase 5 is QA & Concurrency Tooling. Phase 6 is Desktop Application.
+- Hard stops for Phase 4: concurrency batch dispatchers, scenario suite execution engine, Electron packaging, distributed workers, WebSocket/realtime sync, plugin systems, speculative abstractions (repositories, CQRS, event sourcing).
+- No speculative abstractions. Implement the smallest viable slice that satisfies the DOD item.
 - Irreversible decisions (schema drops, public contract changes) require explicit confirmation.
 - Do not partially implement deferred systems.
 
 ## Execution Steps
 1. **Identify phase** — State the active phase from CLAUDE.md.
 2. **Classify task** — Belongs to current phase? If primarily future-phase, STOP and explain.
-3. **Scope check** — Does it introduce: runtime execution systems · realtime/websocket · plugin systems · speculative abstractions · unrelated features? If yes, STOP or defer the offending part.
+3. **Scope check** — Does it introduce: concurrency engine · realtime/websocket · plugin systems · speculative abstractions · Electron packaging · unrelated features? If yes, STOP or defer the offending part.
 4. **Minimal slice** — Smallest implementation satisfying the DOD item without blocking future phases.
 5. **File list** — List only files likely to change.
 6. **Risk flags** — Architectural risks, unclear domain assumptions, irreversible decisions requiring confirmation.

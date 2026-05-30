@@ -19,7 +19,7 @@ Performs phase validation inline — replaces running phase-gate before every fe
 ## Phase Validation (run even when a task IS specified)
 Check against these gates. Output REJECTED if any fail — do not produce a blueprint.
 
-1. **Phase Boundary** — Is this strictly in Phase 4? Hard stops: Phase 5+ entities (distributed cloud worker fleets, remote cluster coordination, real-time multi-user collaborative execution sync), speculative infrastructure (CQRS, repositories, plugin systems).
+1. **Phase Boundary** — Is this strictly in Phase 4 (UX/UI Hardening & Developer Experience)? Hard stops: Phase 5 entities (concurrency batch dispatcher, scenario suite execution engine, multi-thread assertion engine), Phase 6 entities (Electron packaging, desktop builds), realtime/websocket, plugin systems, speculative abstractions (CQRS, repositories, event sourcing).
 2. **Scope Minimization** — Is this the leanest slice satisfying the immediate DOD item? Defer non-essential edge cases.
 3. **Dependency Check** — Are all prerequisite DOD items already complete?
 
@@ -28,7 +28,7 @@ Check against these gates. Output REJECTED if any fail — do not produce a blue
 REJECTED: [task]
 Gate Failed: [Phase Boundary / Scope / Dependency]
 Reason: [specific explanation]
-Defer to: [Phase 3 / future feature / explicit confirmation needed]
+Defer to: [Phase 5 / Phase 6 / future feature / explicit confirmation needed]
 Alternative: [smallest valid in-scope slice, or "none at this time"]
 ```
 
@@ -40,7 +40,7 @@ Alternative: [smallest valid in-scope slice, or "none at this time"]
 5. API Resources — explicit hardcoded array keys
 6. Controllers — thin orchestration only
 7. Routing — `routes/api.php`
-8. Tests — 2xx, 401, 403, 422 + contract field assertions
+8. Tests — 2xx, 401, 404 cross-tenant, 422 + contract field assertions
 9. Doc Sync — DOD checkboxes, ADR if applicable
 
 ## Output Format
@@ -59,7 +59,7 @@ Alternative: [smallest valid in-scope slice, or "none at this time"]
 | 5    | Resources   | `app/Http/Resources/...`   | [contract mapping]         |
 | 6    | Controllers | `app/Http/Controllers/...` | [orchestration]            |
 | 7    | Routes      | `routes/api.php`           | [endpoints]                |
-| 8    | Tests       | `tests/Feature/...`        | [2xx, 401, 403, 422]       |
+| 8    | Tests       | `tests/Feature/...`        | [2xx, 401, 404, 422]       |
 | 9    | Docs        | [phase file]               | [DOD item + ADR if needed] |
 
 *Reply "Approved" or with modifications to begin.*

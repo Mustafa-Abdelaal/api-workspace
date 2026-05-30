@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Layers, Plus, Pencil, Trash2 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -41,16 +42,17 @@ export function ResourcePanel({ projectId }: ResourcePanelProps) {
     <div className="flex flex-col">
       {/* Section header */}
       <div className="h-7 px-2 flex items-center justify-between shrink-0 border-t border-border/50 mt-1">
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+        <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+          <Layers size={11} />
           Resources
         </span>
         <button
-          className="text-muted-foreground hover:text-foreground text-xs leading-none"
+          className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
           onClick={handleOpenCreate}
           aria-label="New resource"
           title="New resource"
         >
-          +
+          <Plus size={13} />
         </button>
       </div>
 
@@ -151,18 +153,18 @@ function ResourceRow({ resource, allResources, onOpen, onEdit, onDelete }: Resou
       )}
       <span className="hidden group-hover:flex items-center gap-0.5 shrink-0">
         <button
-          className="text-muted-foreground hover:text-foreground text-xs px-1"
+          className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
           onClick={(e) => { e.stopPropagation(); onEdit() }}
           aria-label={`Edit resource ${resource.name}`}
         >
-          ✎
+          <Pencil size={11} />
         </button>
         <button
-          className="text-muted-foreground hover:text-red-400 text-xs px-1"
+          className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
           onClick={(e) => { e.stopPropagation(); onDelete() }}
           aria-label={`Delete resource ${resource.name}`}
         >
-          ✕
+          <Trash2 size={11} />
         </button>
       </span>
     </div>

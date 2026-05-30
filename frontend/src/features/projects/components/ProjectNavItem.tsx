@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ChevronDown, ChevronRight, Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/types/project'
 import { useUpdateProject, useDeleteProject } from '@/features/projects/queries/useProjectMutations'
@@ -90,7 +91,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
             can be collapsed independently of which project is selected */}
         <button
           className={cn(
-            'shrink-0 text-muted-foreground hover:text-foreground text-[10px] leading-none w-3 transition-opacity',
+            'shrink-0 text-muted-foreground hover:text-foreground w-3 flex items-center justify-center transition-opacity',
             isExpanded ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
           )}
           onClick={(e) => {
@@ -100,29 +101,29 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
           aria-label={isExpanded ? 'Collapse endpoints' : 'Expand endpoints'}
           tabIndex={-1}
         >
-          {isExpanded ? '▾' : '▸'}
+          {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
         </button>
         <span className="flex-1 truncate">{project.name}</span>
         <span className="shrink-0 hidden group-hover:flex gap-1">
           <button
-            className="text-muted-foreground hover:text-foreground text-xs px-1"
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => {
               e.stopPropagation()
               setIsEditing(true)
             }}
             aria-label={`Rename ${project.name}`}
           >
-            ✎
+            <Pencil size={11} />
           </button>
           <button
-            className="text-muted-foreground hover:text-red-400 text-xs px-1"
+            className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
             onClick={(e) => {
               e.stopPropagation()
               setIsPendingDelete(true)
             }}
             aria-label={`Delete ${project.name}`}
           >
-            ✕
+            <Trash2 size={11} />
           </button>
         </span>
       </div>

@@ -1,3 +1,4 @@
+import { Braces } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -36,9 +37,14 @@ export function TopBar() {
 
   return (
     <header className="h-9 shrink-0 border-b border-border bg-background flex items-center px-3 gap-3">
-      <span className="font-mono text-xs font-bold tracking-widest text-foreground">
-        API WORKSPACE
-      </span>
+      <div className="flex items-baseline gap-2">
+        <span className="font-mono text-xs font-bold tracking-widest text-foreground">
+          API WORKSPACE
+        </span>
+        <span className="text-[10px] text-muted-foreground tracking-normal font-sans">
+          Contract-First
+        </span>
+      </div>
       <div className="flex-1" />
 
       {/* Environment selector */}
@@ -58,11 +64,11 @@ export function TopBar() {
 
       {/* Variables panel toggle */}
       <Button variant="ghost" size="sm"
-        className="h-6 px-2 text-xs font-mono text-muted-foreground hover:text-foreground"
+        className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
         onClick={toggleGlobalVariablesPanel}
         aria-label="Toggle variables panel"
         aria-pressed={globalVariablesPanelOpen}>
-        {'{…}'}
+        <Braces size={14} />
       </Button>
 
       {user && (

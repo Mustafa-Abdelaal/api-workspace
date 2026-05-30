@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChevronDown, ChevronRight, Plus, FolderPlus, Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { useUpdateFolder, useDeleteFolder, useCreateFolder } from '@/features/folders/queries/useFolderMutations'
@@ -111,33 +112,33 @@ function SubFolderRow({
         onClick={() => setIsExpanded((v) => !v)}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
       >
-        <span className={cn('shrink-0 text-muted-foreground text-[10px] w-3', !isExpanded && 'opacity-0 group-hover:opacity-100')}>
-          {isExpanded ? '▾' : '▸'}
+        <span className={cn('shrink-0 text-muted-foreground w-3 flex items-center', !isExpanded && 'opacity-0 group-hover:opacity-100')}>
+          {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
         </span>
         <span className="flex-1 truncate text-xs text-muted-foreground">{folder.name}</span>
 
-        <span className="shrink-0 hidden group-hover:flex gap-1">
+        <span className="shrink-0 hidden group-hover:flex gap-0.5">
           <button
-            className="text-muted-foreground hover:text-foreground text-[10px] px-1"
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); onAddEndpoint(folder.id) }}
             aria-label={`Add endpoint to ${folder.name}`}
             title="Add endpoint"
           >
-            +
+            <Plus size={11} />
           </button>
           <button
-            className="text-muted-foreground hover:text-foreground text-xs px-1"
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); setEditName(folder.name); setIsEditing(true) }}
             aria-label={`Rename ${folder.name}`}
           >
-            ✎
+            <Pencil size={11} />
           </button>
           <button
-            className="text-muted-foreground hover:text-red-400 text-xs px-1"
+            className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); setIsPendingDelete(true) }}
             aria-label={`Delete ${folder.name}`}
           >
-            ✕
+            <Trash2 size={11} />
           </button>
         </span>
       </div>
@@ -267,21 +268,21 @@ export function FolderRow({
         onClick={() => setIsExpanded((v) => !v)}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
       >
-        <span className={cn('shrink-0 text-muted-foreground text-[10px] w-3', !isExpanded && 'opacity-0 group-hover:opacity-100')}>
-          {isExpanded ? '▾' : '▸'}
+        <span className={cn('shrink-0 text-muted-foreground w-3 flex items-center', !isExpanded && 'opacity-0 group-hover:opacity-100')}>
+          {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
         </span>
         <span className="flex-1 truncate text-xs font-medium">{folder.name}</span>
-        <span className="shrink-0 hidden group-hover:flex gap-1">
+        <span className="shrink-0 hidden group-hover:flex gap-0.5">
           <button
-            className="text-muted-foreground hover:text-foreground text-[10px] px-1"
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); onAddEndpoint(folder.id) }}
             aria-label={`Add endpoint to ${folder.name}`}
             title="Add endpoint"
           >
-            +ep
+            <Plus size={11} />
           </button>
           <button
-            className="text-muted-foreground hover:text-foreground text-[10px] px-1"
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => {
               e.stopPropagation()
               setIsCreatingSubFolder(true)
@@ -290,21 +291,21 @@ export function FolderRow({
             aria-label={`Add subfolder to ${folder.name}`}
             title="Add subfolder"
           >
-            +dir
+            <FolderPlus size={11} />
           </button>
           <button
-            className="text-muted-foreground hover:text-foreground text-xs px-1"
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); setEditName(folder.name); setIsEditing(true) }}
             aria-label={`Rename ${folder.name}`}
           >
-            ✎
+            <Pencil size={11} />
           </button>
           <button
-            className="text-muted-foreground hover:text-red-400 text-xs px-1"
+            className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); setIsPendingDelete(true) }}
             aria-label={`Delete ${folder.name}`}
           >
-            ✕
+            <Trash2 size={11} />
           </button>
         </span>
       </div>

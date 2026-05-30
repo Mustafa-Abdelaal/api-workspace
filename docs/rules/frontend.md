@@ -6,39 +6,78 @@ These are the frontend implementation rules for the React workspace. Keep this f
 
 ---
 
-## State & Data Ownership Heuristics
+## State & Data Ownership
 
-* **Server State:** Belongs *exclusively* to TanStack Query.
-* *Collapses:* No server data in Zustand/useState, no `useEffect` fetching, no manual cache patching (prefer invalidation), no `getQueryData()` in render, and no Context/useReducer for server state.
-
-
-* **Global UI State:** Belongs *exclusively* to Zustand via selectors (`useUIStore(s => s.x)`).
-* *Collapses:* Used only for UI structures, active tabs, panel layouts, and selection IDs. No `getState()` in render paths.
-
-
-* **Local UI State:** Belongs *exclusively* to local `useState`.
-* *Collapses:* Used only for form drafts, modal toggles, and short-lived, component-scoped flags.
-
-
+| State type          | Owner                      | Rules                                                                                                                                                                               |
+|:--------------------|:---------------------------|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Server state**    | TanStack Query exclusively | No server data in Zustand/useState. No `useEffect` fetching. No manual cache patching (prefer invalidation). No `getQueryData()` in render. No Context/useReducer for server state. |
+| **Global UI state** | Zustand via selectors      | Used only for: active tabs, panel open/close, selection IDs, request drafts, body mode (form/raw), theme preference. No `getState()` in render paths.                               |
+| **Local UI state**  | `useState`                 | Form drafts, modal toggles, short-lived component-scoped flags only.                                                                                                                |
 
 ---
 
 ## Type & Contract Heuristics
 
-* **Boundary Trust:** `unknown` at untrusted boundaries; explicit, backend-mirrored contract types in `src/types/[domain].ts`.
-* **Strict Safety:** Strict `no-any` and no non-null assertions unless structurally guaranteed.
+- `unknown` at untrusted boundaries. Explicit, backend-mirrored contract types in `src/types/[domain].ts`.
+- Strict `no-any`. No non-null assertions unless structurally guaranteed.
 
 ---
 
-## Code Architecture Heuristics
+## Code Architecture
 
-* **Constants:** Single source of truth in `src/lib/constants.ts`. No inline duplicated arrays, Sets, or mappings.
-* **Runtime:** Direct API calls from frontend to backend. Use `globalThis`, not `global`.
-* **Hooks:** Predictable state transitions over effect-driven synchronization. Treat `set-state-in-effect` as a bug.
-* **Components:** Thin and reactive. Split components when data loading, rendering, and interaction logic mix in one file.
-* **Styling & UI:** Tailwind + shadcn/ui exclusively. No inline styles, feature-level CSS files, or competing UI libraries.
-* **DOM:** Treat direct DOM manipulation as an anti-pattern. Always use a stable `key` (never array index) for lists.
-* **Asset Location:** The sole source of truth for frontend paths is `frontend/src/`. Delete any CLI-generated `frontend/@/` directories immediately.
+- **Constants:** Single source of truth in `src/lib/constants.ts`. No inline duplicated arrays, Sets, or mappings.
+- **Runtime:** Direct API calls from frontend to backend. Use `globalThis`, not `global`.
+- **Hooks:** Predictable state transitions over effect-driven synchronization. Treat `set-state-in-effect` as a code smell (allowed only with explicit ESLint disable + comment explaining why it's safe).
+- **Components:** Thin and reactive. Split components when data loading, rendering, and interaction logic mix in one file.
+- **Styling:** Tailwind + shadcn/ui exclusively. No inline styles. No feature-level CSS files. No competing UI libraries.
+- **Icons:** `lucide-react` exclusively. No UTF-8 character buttons. No other icon libraries.
+- **DOM:** Treat direct DOM manipulation as an anti-pattern. Always use a stable `key` (never array index) for lists.
+- **Asset location:** `frontend/src/` is the sole source of truth. Delete any CLI-generated `frontend/@/` directories.
+
+---
+
+## Theme System
+
+Phase 4 adds dark/light mode. Rules:
+
+- Theme is controlled by a `dark` class on `<html>`. Tailwind's `dark:` variant system handles color switching.
+- Theme preference stored in `localStorage` key `theme` (`"dark"` | `"light"`).
+- Default: `"dark"`.
+- Theme state lives in Zustand UIStore (not React context). A `useThemeStore` or equivalent selector applies the class on mount and on change.
+- All new components must include `dark:` variants for any color that would break contrast in the opposite theme.
+- Never hardcode a color that only works in dark mode.
+
+---
+
+## Body Input Mode
+
+The request body editor supports two modes: **Form** (key-value rows) and **Raw** (JSON text area).
+
+- Mode state lives in Zustand UIStore keyed by `tabId`: `bodyMode: 'form' | 'raw'`.
+- Switching Form → Raw serializes the form rows to JSON.
+- Switching Raw → Form deserializes JSON to rows (best-effort; non-object JSON falls back to Raw-only mode).
+- Form rows sourced from DTO fields when a DTO exists; additional rows can be added manually.
+- PUT requests use the body as-is — no `_method` override or body spoofing. The HTTP verb is set correctly on the fetch/XMLHttpRequest.
+
+---
+
+## EndpointSummaryCard Rules
+
+- Rendered in `WorkspacePage` between the view mode tab strip and main content, only when `viewMode === 'run'`.
+- Data sources: `useDTOQuery`, `useFieldListForDTO`, `useResourceList` (find by `endpoint.resource_id`), `useFieldListForResource`, `useDriftValidation`.
+- All data is already cached from other consumers — no extra network requests.
+- "Define in Contract tab →" link calls `onNavigateToContract()` prop (sets viewMode to 'contract').
+- No navigation links for drift violations — the Validation tab in the response section handles that.
+
+---
+
+## Contract View Rules
+
+`ContractView` wraps `DTOManager` + `ResourceContractTree` in a single scrollable column.
+
+- `DTOManager` handles request schema (create/edit/delete DTO and fields).
+- `ResourceContractTree` renders the ancestor chain of the linked resource, one `ResourceLevel` per generation, indented with `ml-4 border-l`. Each level fetches its own fields via `useFieldListForResource`.
+- `ContractView` requires both `endpointId` and the full `Endpoint` object. Pass from `WorkspacePage` which fetches via `useEndpointList`.
 
 ---
 

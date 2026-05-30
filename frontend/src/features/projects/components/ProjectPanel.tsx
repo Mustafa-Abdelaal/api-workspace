@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { FolderKanban, Plus } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useUIStore } from '@/lib/store'
@@ -26,17 +27,18 @@ export function ProjectPanel() {
     <div className="flex flex-col h-full">
       {/* Section header */}
       <div className="h-7 px-2 flex items-center justify-between shrink-0">
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+        <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+          <FolderKanban size={11} />
           Projects
         </span>
         <button
-          className="text-muted-foreground hover:text-foreground text-xs leading-none"
+          className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
           onClick={() => setIsCreating(true)}
           disabled={isCreating}
           aria-label="New project"
           title="New project"
         >
-          +
+          <Plus size={13} />
         </button>
       </div>
 

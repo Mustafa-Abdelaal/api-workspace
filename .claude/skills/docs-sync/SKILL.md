@@ -26,6 +26,8 @@
 3. ID strategy changes (ULID, UUID, autoincrement)
 4. Eloquent relationship or polymorphism structure changes
 5. Runtime boundary changes (client ↔ backend execution model)
+6. Theme system changes (light/dark mode implementation strategy)
+7. New Zustand store shape or state ownership decisions
 
 ## Execution Steps
 1. List every file touched in the implementation.

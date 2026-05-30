@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FieldRow } from './FieldRow'
@@ -83,11 +84,12 @@ export function FieldTable({
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
             onClick={() => setIsAddingNew(true)}
             disabled={isLoading || isPending}
           >
-            + Add field
+            <Plus size={11} />
+            Add field
           </Button>
         </div>
       )}
