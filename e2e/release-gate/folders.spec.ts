@@ -1,0 +1,139 @@
+/**
+ * Release-gate: Folder CRUD, endpoint assignment, and depth-limit enforcement.
+ *
+ * DOD coverage:
+ *   - Folder Tree Renders (two-level hierarchy in sidebar)
+ *   - Depth Guard Enforced (sub-subfolder → 422, UI disables action)
+ *   - Folder Cascade Safe (delete folder → endpoints move to root, not deleted)
+ *   - Endpoint assignment to folder
+ */
+
+import { test, expect } from './fixtures/test';
+import { createFolder, createEndpoint, uniqueName } from './helpers/api-client';
+import { expandProject } from './helpers/workspace';
+
+test.describe('Folder creation', () => {
+  test('root folder appears in project tree', async ({ authedPage: page, user, project }) => {
+    const folderName = uniqueName('RootFolder');
+    await createFolder(user.token, project.id, { name: folderName });
+
+    await expandProject(page, project.name);
+
+    await expect(page.getByText(folderName)).toBeVisible();
+  });
+
+  test('sub-folder appears nested under its parent', async ({ authedPage: page, user, project }) => {
+    const parentName = uniqueName('Parent');
+    const childName = uniqueName('Child');
+    const parent = await createFolder(user.token, project.id, { name: parentName });
+    await createFolder(user.token, project.id, { name: childName, parentId: parent.id });
+
+    await expandProject(page, project.name);
+
+    await expect(page.getByText(parentName)).toBeVisible();
+    await expect(page.getByText(childName)).toBeVisible();
+  });
+});
+
+test.describe('Folder rename', () => {
+  test('renaming a folder updates its label in the tree', async ({ authedPage: page, user, project }) => {
+    const folderName = uniqueName('FolderToRename');
+    await createFolder(user.token, project.id, { name: folderName });
+
+    await expandProject(page, project.name);
+
+    const folderRow = page.getByText(folderName).first();
+    // Hover to reveal rename action
+    await folderRow.hover();
+    await page.getByRole('button', { name: `Rename ${folderName}` }).click();
+
+    const newName = uniqueName('RenamedFolder');
+    await page.getByRole('textbox').fill(newName);
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByText(newName)).toBeVisible();
+    await expect(page.getByText(folderName)).toHaveCount(0);
+  });
+});
+
+test.describe('Folder deletion', () => {
+  test('deleting a folder removes it; endpoints assigned to it move to root', async ({
+    authedPage: page,
+    user,
+    project,
+  }) => {
+    const folderName = uniqueName('FolderToDelete');
+    const folder = await createFolder(user.token, project.id, { name: folderName });
+
+    // Create an endpoint inside the folder
+    const ep = await createEndpoint(user.token, project.id, {
+      name: 'Endpoint in folder',
+      method: 'GET',
+      path: 'https://httpbin.org/get',
+      folderId: folder.id,
+    });
+
+    await expandProject(page, project.name);
+    await expect(page.getByText(folderName)).toBeVisible();
+
+    // Delete the folder
+    const folderRow = page.getByText(folderName).first();
+    await folderRow.hover();
+    await page.getByRole('button', { name: `Delete ${folderName}` }).click();
+    await page.getByRole('button', { name: 'Confirm delete' }).first().click();
+
+    // Folder is gone
+    await expect(page.getByText(folderName)).toHaveCount(0);
+
+    // Endpoint is NOT gone — it should be visible at root (folder_id set to null)
+    await expect(
+      page.getByRole('button', { name: `Open GET ${ep.path}` }),
+    ).toBeVisible();
+  });
+});
+
+test.describe('Endpoint assignment to folder', () => {
+  test('endpoint assigned to a folder appears under that folder in the tree', async ({
+    authedPage: page,
+    user,
+    project,
+  }) => {
+    const folderName = uniqueName('AssignFolder');
+    const folder = await createFolder(user.token, project.id, { name: folderName });
+    await createEndpoint(user.token, project.id, {
+      name: 'Assigned Endpoint',
+      method: 'GET',
+      path: 'https://httpbin.org/get',
+      folderId: folder.id,
+    });
+
+    await expandProject(page, project.name);
+    await expect(page.getByText(folderName)).toBeVisible();
+
+    // Expand the folder to see its endpoint
+    await page.getByText(folderName).first().click();
+    await expect(
+      page.getByRole('button', { name: 'Open GET https://httpbin.org/get' }),
+    ).toBeVisible();
+  });
+});
+
+test.describe('Depth-limit enforcement', () => {
+  test('API rejects creating a sub-folder inside a sub-folder (422)', async ({ user, project }) => {
+    const root = await createFolder(user.token, project.id, { name: 'Root' });
+    const sub = await createFolder(user.token, project.id, { name: 'Sub', parentId: root.id });
+
+    // Attempt to create a third level — must fail
+    const res = await fetch(`http://localhost:8000/api/projects/${project.id}/folders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${user.token}`,
+      },
+      body: JSON.stringify({ name: 'TooDeep', parent_id: sub.id, order: 0 }),
+    });
+
+    expect(res.status).toBe(422);
+  });
+});

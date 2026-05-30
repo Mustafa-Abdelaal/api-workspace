@@ -75,10 +75,19 @@ docker compose exec app ./vendor/bin/pint --test
 
 # Frontend
 cd frontend && npm run lint
+
+# TypeScript — frontend (must be run from frontend/)
+cd frontend && npx -p typescript tsc --noEmit --ignoreDeprecations 6.0
+
+# TypeScript — e2e release-gate suite (must be run from project root)
+npx -p typescript tsc --noEmit --ignoreDeprecations 6.0
 ```
 
 * ESLint/Pint errors = `[IMPORTANT]`
+* TypeScript errors = `[IMPORTANT]` (type safety is enforced for both source and tests)
 * Warnings = `[SUGGESTION]` unless correctness-related
+
+> Both tsc commands must exit with code 0. If either reports errors, the gate fails — do not approve until clean.
 
 ---
 
@@ -102,6 +111,8 @@ cd frontend && npm run lint
 | Contract assertions     | yes / no          |
 | DB persistence verified | yes / no          |
 | Lint clean              | yes / no          |
+| TypeScript (frontend)   | clean / errors    |
+| TypeScript (e2e)        | clean / errors    |
 
 ### Findings
 

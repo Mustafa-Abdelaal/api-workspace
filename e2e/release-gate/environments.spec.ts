@@ -1,0 +1,154 @@
+/**
+ * Release-gate: Environment lifecycle and active-environment persistence.
+ *
+ * DOD coverage:
+ *   - Create / rename / delete environments
+ *   - Activate environment → shown in topbar selector
+ *   - Active environment ID restored after page reload (localStorage persistence)
+ */
+
+import { test, expect } from './fixtures/test';
+import { createEnvironment, uniqueName } from './helpers/api-client';
+import {
+  selectProject,
+  openVariablesPanel,
+  switchVariableTab,
+  selectEnvironment,
+} from './helpers/workspace';
+
+test.describe('Environment creation', () => {
+  test('creates an environment and it appears in the panel list', async ({
+    authedPage: page,
+    user,
+    project,
+  }) => {
+    const envName = uniqueName('NewEnv');
+    await createEnvironment(user.token, project.id, envName);
+
+    await selectProject(page, project.name);
+    await openVariablesPanel(page);
+    await switchVariableTab(page, 'Environments');
+
+    await expect(page.getByRole('button', { name: `Select environment ${envName}` })).toBeVisible();
+  });
+
+  test('creates an environment via the panel + Add Environment button', async ({
+    authedPage: page,
+    project,
+  }) => {
+    await selectProject(page, project.name);
+    await openVariablesPanel(page);
+    await switchVariableTab(page, 'Environments');
+
+    await page.getByRole('button', { name: '+ Add Environment' }).click();
+
+    // A new environment row should appear with a default name
+    const rows = page.getByRole('button', { name: /Select environment/ });
+    await expect(rows.first()).toBeVisible();
+  });
+});
+
+test.describe('Environment rename', () => {
+  test('renames an environment by editing its name input', async ({
+    authedPage: page,
+    user,
+    project,
+  }) => {
+    const originalName = uniqueName('OriginalEnv');
+    await createEnvironment(user.token, project.id, originalName);
+
+    await selectProject(page, project.name);
+    await openVariablesPanel(page);
+    await switchVariableTab(page, 'Environments');
+
+    const envRow = page.getByRole('button', { name: `Select environment ${originalName}` });
+    await envRow.click(); // expand to show variables
+
+    // Name is an inline input within the env row
+    const nameInput = page.getByLabel('Environment name').filter({ hasText: '' }).first();
+    const newName = uniqueName('RenamedEnv');
+    await nameInput.fill(newName);
+    await nameInput.blur();
+
+    await expect(page.getByLabel(`Environment name`).first()).toHaveValue(newName);
+  });
+});
+
+test.describe('Activate environment', () => {
+  test('activating an environment shows it in the topbar selector', async ({
+    authedPage: page,
+    user,
+    project,
+  }) => {
+    const envName = uniqueName('ActiveEnv');
+    await createEnvironment(user.token, project.id, envName);
+
+    await selectProject(page, project.name);
+    await selectEnvironment(page, envName);
+
+    // TopBar selector should show the active environment name
+    const trigger = page.getByLabel('Active environment');
+    await expect(trigger).toContainText(envName);
+  });
+
+  test('switching environments updates the topbar', async ({
+    authedPage: page,
+    user,
+    project,
+  }) => {
+    const env1 = uniqueName('Env1');
+    const env2 = uniqueName('Env2');
+    await createEnvironment(user.token, project.id, env1);
+    await createEnvironment(user.token, project.id, env2);
+
+    await selectProject(page, project.name);
+
+    await selectEnvironment(page, env1);
+    await expect(page.getByLabel('Active environment')).toContainText(env1);
+
+    await selectEnvironment(page, env2);
+    await expect(page.getByLabel('Active environment')).toContainText(env2);
+  });
+});
+
+test.describe('Active environment restoration', () => {
+  test('active environment ID is restored from localStorage after page reload', async ({
+    authedPage: page,
+    user,
+    project,
+  }) => {
+    const envName = uniqueName('PersistEnv');
+    await createEnvironment(user.token, project.id, envName);
+
+    await selectProject(page, project.name);
+    await selectEnvironment(page, envName);
+    await expect(page.getByLabel('Active environment')).toContainText(envName);
+
+    // Reload the page — the environment selection should be restored
+    await page.reload();
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+
+    // The env selector should still show the previously selected environment
+    // (localStorage activeEnvironmentId is read on boot)
+    await expect(page.getByLabel('Active environment')).toContainText(envName);
+  });
+});
+
+test.describe('Environment deletion', () => {
+  test('deleting an environment removes it from the panel', async ({
+    authedPage: page,
+    user,
+    project,
+  }) => {
+    const envName = uniqueName('ToDeleteEnv');
+    await createEnvironment(user.token, project.id, envName);
+
+    await selectProject(page, project.name);
+    await openVariablesPanel(page);
+    await switchVariableTab(page, 'Environments');
+
+    await page.getByRole('button', { name: `Remove environment ${envName}` }).click();
+
+    await expect(page.getByRole('button', { name: `Select environment ${envName}` })).toHaveCount(0);
+  });
+});

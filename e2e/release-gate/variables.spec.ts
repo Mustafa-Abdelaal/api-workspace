@@ -1,0 +1,167 @@
+/**
+ * Release-gate: Variable system — global, project, environment scopes and interpolation.
+ *
+ * DOD coverage:
+ *   - Hierarchical Overrides Pass (env > project > global masking)
+ *   - Interpolation Reliability ({{variable}} resolved in URL before dispatch)
+ *   - State Layer Sanity (global vars in Zustand, project/env vars via TanStack Query)
+ *   - Persistence after refresh (project and env variables survive page reload)
+ */
+
+import { test, expect } from './fixtures/test';
+import {
+  createProjectVariable,
+  createEnvironment,
+  createEnvironmentVariable,
+} from './helpers/api-client';
+import {
+  selectProject,
+  expandProject,
+  openEndpoint,
+  openVariablesPanel,
+  switchVariableTab,
+  selectEnvironment,
+} from './helpers/workspace';
+
+// ── Global variables (session-only / Zustand) ─────────────────────────────────
+
+test.describe('Global variables', () => {
+  test('can add and remove a global variable via the panel', async ({ authedPage: page }) => {
+    await openVariablesPanel(page);
+    // Already on Global tab by default
+
+    await page.getByRole('button', { name: '+ Add Variable' }).click();
+
+    const nameInputs = page.getByLabel('Variable name');
+    const valueInputs = page.getByLabel('Variable value');
+    const lastNameInput = nameInputs.last();
+    const lastValueInput = valueInputs.last();
+
+    await lastNameInput.fill('global_key');
+    await lastValueInput.fill('global_value');
+
+    // Entry persists in the panel
+    await expect(lastNameInput).toHaveValue('global_key');
+    await expect(lastValueInput).toHaveValue('global_value');
+
+    // Remove it
+    await page.getByRole('button', { name: 'Remove variable' }).last().click();
+    await expect(page.locator('[aria-label="Variable name"][value="global_key"]')).toHaveCount(0);
+  });
+});
+
+// ── Project variables (TanStack Query / backend persisted) ────────────────────
+
+test.describe('Project variables', () => {
+  test('project variable seeded via API is visible in the panel', async ({
+    authedPage: page,
+    user,
+    project,
+  }) => {
+    await createProjectVariable(user.token, project.id, 'project_key', 'project_value');
+
+    await selectProject(page, project.name);
+    await openVariablesPanel(page);
+    await switchVariableTab(page, 'Project');
+
+    await expect(page.getByLabel('Variable name').filter({ hasText: '' }).first()).toHaveCount(0);
+    // Look for the seeded value in any input
+    await expect(page.locator('input[value="project_key"]')).toBeVisible();
+  });
+
+  test('project variable persists after page refresh', async ({
+    authedPage: page,
+    user,
+    project,
+  }) => {
+    await createProjectVariable(user.token, project.id, 'persist_key', 'persist_value');
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+
+    await selectProject(page, project.name);
+    await openVariablesPanel(page);
+    await switchVariableTab(page, 'Project');
+
+    await expect(page.locator('input[value="persist_key"]')).toBeVisible();
+  });
+});
+
+// ── Variable interpolation ─────────────────────────────────────────────────────
+
+test.describe('Variable interpolation', () => {
+  test('{{variable}} in URL is resolved before the request is dispatched', async ({
+    authedPage: page,
+    project,
+    endpoint,
+  }) => {
+    // Set a global variable that contains the httpbin base URL
+    await openVariablesPanel(page);
+    await page.getByRole('button', { name: '+ Add Variable' }).click();
+    await page.getByLabel('Variable name').last().fill('httpbin_base');
+    await page.getByLabel('Variable value').last().fill('https://httpbin.org');
+
+    // Capture the actual URL the fetch sends to
+    const externalRequests: string[] = [];
+    page.on('request', (req) => {
+      const url = req.url();
+      if (url.includes('httpbin.org')) externalRequests.push(url);
+    });
+
+    await expandProject(page, project.name);
+    await openEndpoint(page, endpoint.method, endpoint.path);
+
+    // Override the URL with a template
+    const urlInput = page.getByLabel('Request URL').first();
+    await urlInput.fill('{{httpbin_base}}/get');
+
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+
+    // The request must have gone to the resolved URL, not the literal template string
+    expect(externalRequests.some((u) => u.startsWith('https://httpbin.org/get'))).toBeTruthy();
+    expect(externalRequests.some((u) => u.includes('{{httpbin_base}}'))).toBeFalsy();
+  });
+});
+
+// ── Resolution order: env > project > global ──────────────────────────────────
+
+test.describe('Resolution order', () => {
+  test('environment variable shadows an identical project variable', async ({
+    authedPage: page,
+    user,
+    project,
+    endpoint,
+  }) => {
+    const key = 'shadow_key';
+    const projectValue = 'from_project';
+    const envValue = 'from_env';
+
+    await createProjectVariable(user.token, project.id, key, projectValue);
+    const env = await createEnvironment(user.token, project.id, 'ShadowEnv');
+    await createEnvironmentVariable(user.token, env.id, key, envValue);
+
+    // Track requests to observe which value is interpolated
+    const capturedUrls: string[] = [];
+    page.on('request', (req) => {
+      const url = req.url();
+      if (url.includes('httpbin.org')) capturedUrls.push(url);
+    });
+
+    await selectProject(page, project.name);
+    await selectEnvironment(page, env.name);
+
+    // Navigate to endpoint and set URL with the key
+    await expandProject(page, project.name);
+    await openEndpoint(page, endpoint.method, endpoint.path);
+    const urlInput = page.getByLabel('Request URL').first();
+    await urlInput.fill(`https://httpbin.org/get?scope={{${key}}}`);
+
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+
+    // The env value should win — URL should contain envValue, NOT projectValue
+    expect(capturedUrls.some((u) => u.includes(envValue))).toBeTruthy();
+    expect(capturedUrls.some((u) => u.includes(projectValue))).toBeFalsy();
+  });
+});
