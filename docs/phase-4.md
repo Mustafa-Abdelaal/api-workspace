@@ -43,7 +43,7 @@ Phase 3 must be fully completed before Phase 4 development begins.
 
 - [x] **Dark/light mode toggle** — User-accessible theme switcher in TopBar. Must use Tailwind's `dark:` variant system with a class applied to `<html>`. Persist preference to localStorage. Both themes must meet the density and contrast requirements from `docs/rules/postman-ui.md`.
 
-- [ ] **Sidebar focus follows tab** — When an endpoint tab is activated (by clicking a tab or opening an endpoint), its parent folder(s) in the sidebar auto-expand to reveal it. If the endpoint is inside a subfolder, both the root folder and subfolder expand. The active endpoint row scrolls into view. Collapsing remains user-controlled.
+- [x] **Sidebar focus follows tab** — When an endpoint tab is activated (by clicking a tab or opening an endpoint), its parent folder(s) in the sidebar auto-expand to reveal it. If the endpoint is inside a subfolder, both the root folder and subfolder expand. The active endpoint row scrolls into view. Collapsing remains user-controlled.
 
 ### Body Input Modes
 
@@ -156,7 +156,7 @@ Do not close Phase 4 until all items are checked:
 
 - `[x]` Contract Identity Layer — all items completed and visually verified via Playwright
 - `[x]` Dark/light mode toggle persists across page reloads
-- `[ ]` Sidebar auto-expands to active endpoint on tab switch
+- `[x]` Sidebar auto-expands to active endpoint on tab switch
 - `[ ]` Form body mode renders DTO fields and serializes correctly to JSON
 - `[ ]` PUT requests work correctly in Form mode (no method override)
 - `[ ]` Example playback populates all draft fields correctly

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
@@ -17,6 +17,11 @@ interface EndpointRowProps {
 export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: EndpointRowProps) {
   const [isPendingDelete, setIsPendingDelete] = useState(false)
   const deleteEndpoint = useDeleteEndpoint(endpoint.project_id)
+  const rowRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (isActive) rowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [isActive])
 
   function handleDeleteConfirm() {
     deleteEndpoint.mutate(endpoint.id, {
@@ -38,6 +43,7 @@ export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: E
 
   return (
     <div
+      ref={rowRef}
       role="button"
       tabIndex={0}
       aria-label={`Open ${endpoint.method} ${endpoint.path}`}

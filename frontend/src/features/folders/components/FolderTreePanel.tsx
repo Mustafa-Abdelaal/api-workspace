@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Globe, FolderPlus, Plus } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
@@ -40,8 +40,10 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
   const subFoldersOf = (parentId: string) =>
     [...(folders ?? [])].filter((f) => f.parent_id === parentId).sort((a, b) => a.order - b.order)
 
-  const endpointsInFolder = (folderId: string) =>
-    (endpoints ?? []).filter((e) => e.folder_id === folderId)
+  const endpointsInFolder = useCallback(
+    (folderId: string) => (endpoints ?? []).filter((e) => e.folder_id === folderId),
+    [endpoints],
+  )
 
   const ungroupedEndpoints = (endpoints ?? []).filter((e) => e.folder_id === null)
 

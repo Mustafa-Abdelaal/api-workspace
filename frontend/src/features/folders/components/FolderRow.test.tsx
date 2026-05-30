@@ -361,4 +361,62 @@ describe('FolderRow', () => {
     await user.click(screen.getByRole('button', { name: /add endpoint to users/i }))
     expect(onAddEndpoint).toHaveBeenCalledWith(rootFolder.id)
   })
+
+  // ── Sidebar focus follows tab ──────────────────────────────────────────────
+
+  it('auto-expands when activeTabId matches a direct endpoint', async () => {
+    const ep = { ...mockEndpoints[0], folder_id: rootFolder.id }
+    renderRow({ endpoints: [ep], activeTabId: ep.id })
+    expect(await screen.findByText(ep.path)).toBeInTheDocument()
+  })
+
+  it('auto-expands when activeTabId matches an endpoint in a subfolder', async () => {
+    const ep = { ...mockEndpoints[0], folder_id: subFolder.id }
+    renderRow({
+      endpoints: [],
+      subFolders: [subFolder],
+      endpointsInSubFolder: (id) => (id === subFolder.id ? [ep] : []),
+      activeTabId: ep.id,
+    })
+    // Root folder expands, revealing the subfolder name
+    expect(await screen.findByText('Admin')).toBeInTheDocument()
+  })
+
+  it('does not collapse when activeTabId changes to a non-member endpoint', async () => {
+    const ep = { ...mockEndpoints[0], folder_id: rootFolder.id }
+    const outsideId = 'some-other-endpoint-id'
+    const { rerender } = renderRow({ endpoints: [ep], activeTabId: ep.id })
+    // Folder is auto-expanded for ep
+    expect(await screen.findByText(ep.path)).toBeInTheDocument()
+    // Tab switches to an unrelated endpoint
+    rerender(
+      <FolderRow
+        folder={rootFolder}
+        endpoints={[ep]}
+        subFolders={[subFolder]}
+        endpointsInSubFolder={() => []}
+        activeTabId={outsideId}
+        projectId={PROJECT_ID}
+        onOpenEndpoint={vi.fn()}
+        onEditEndpoint={vi.fn()}
+        onEndpointDeleted={vi.fn()}
+        onAddEndpoint={vi.fn()}
+      />,
+    )
+    // Still expanded — user-controlled collapse only
+    expect(screen.getByText(ep.path)).toBeInTheDocument()
+  })
+
+  it('auto-expanding one folder does not expose endpoints from unrelated folders', async () => {
+    const ep = { ...mockEndpoints[0], folder_id: rootFolder.id }
+    // An endpoint that belongs to a completely different folder — not passed to this FolderRow
+    const unrelatedPath = '/admin/settings'
+
+    renderRow({ endpoints: [ep], activeTabId: ep.id })
+
+    // Root folder's endpoint is visible
+    expect(await screen.findByText(ep.path)).toBeInTheDocument()
+    // Unrelated endpoint is never rendered inside this FolderRow
+    expect(screen.queryByText(unrelatedPath)).not.toBeInTheDocument()
+  })
 })

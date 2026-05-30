@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Plus, FolderPlus, Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
@@ -45,6 +45,12 @@ function SubFolderRow({
   const [editName, setEditName] = useState(folder.name)
   const [isPendingDelete, setIsPendingDelete] = useState(false)
   const updateFolder = useUpdateFolder(projectId)
+
+  useEffect(() => {
+    if (activeTabId && endpoints.some((ep) => ep.id === activeTabId)) {
+      setIsExpanded(true) // eslint-disable-line react-hooks/set-state-in-effect -- one-directional: only opens, never closes; activeTabId never changes as a result of setIsExpanded, so no cycle
+    }
+  }, [activeTabId, endpoints])
   const deleteFolder = useDeleteFolder(projectId)
 
   function commitRename() {
@@ -177,6 +183,15 @@ export function FolderRow({
   onAddEndpoint,
 }: FolderRowProps) {
   const [isExpanded, setIsExpanded] = useState(false)
+
+  useEffect(() => {
+    if (!activeTabId) return
+    const inDirect = endpoints.some((ep) => ep.id === activeTabId)
+    const inSub = subFolders.some((sf) =>
+      endpointsInSubFolder(sf.id).some((ep) => ep.id === activeTabId),
+    )
+    if (inDirect || inSub) setIsExpanded(true) // eslint-disable-line react-hooks/set-state-in-effect -- one-directional: only opens, never closes; activeTabId never changes as a result of setIsExpanded, so no cycle
+  }, [activeTabId, endpoints, subFolders, endpointsInSubFolder])
   const [isEditing, setIsEditing] = useState(false)
   const [editName, setEditName] = useState(folder.name)
   const [isPendingDelete, setIsPendingDelete] = useState(false)
