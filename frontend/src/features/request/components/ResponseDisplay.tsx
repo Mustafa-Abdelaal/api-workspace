@@ -26,8 +26,19 @@ function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
 }
 
 export function ResponseDisplay({ tabId }: ResponseDisplayProps) {
-  const result = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
+  const tabExecution = useExecutionStore((s) => s.tabs[tabId] ?? null)
+  const result = tabExecution?.response ?? null
+  const errorMessage = tabExecution?.status === 'error' ? (tabExecution.error ?? 'Request failed') : null
   const [mode, setMode] = useState<ViewMode>('raw')
+
+  if (errorMessage) {
+    return (
+      <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
+        <span className="font-mono font-medium text-red-400">Network Error</span>
+        <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
+      </div>
+    )
+  }
 
   if (!result) {
     return (

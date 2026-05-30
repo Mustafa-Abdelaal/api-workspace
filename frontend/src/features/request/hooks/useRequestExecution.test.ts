@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderHook, act, waitFor } from '@testing-library/react'
+import { act, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
+import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
@@ -34,7 +35,7 @@ describe('useRequestExecution', () => {
 
   it('starts with isLoading = false', () => {
     seedDraft()
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
     expect(result.current.isLoading).toBe(false)
   })
 
@@ -46,7 +47,7 @@ describe('useRequestExecution', () => {
     )
     seedDraft()
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
 
     await act(async () => {
       await result.current.execute()
@@ -67,7 +68,7 @@ describe('useRequestExecution', () => {
     )
     seedDraft()
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
 
     await act(async () => {
       await result.current.execute()
@@ -92,7 +93,7 @@ describe('useRequestExecution', () => {
 
     seedDraft()
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
 
     // Fire without awaiting so we can inspect the in-flight state
     act(() => {
@@ -122,7 +123,7 @@ describe('useRequestExecution', () => {
 
     try {
       seedDraft()
-      const { result } = renderHook(() => useRequestExecution(TAB_ID))
+      const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
 
       await act(async () => {
         await result.current.execute()
@@ -157,7 +158,7 @@ describe('useRequestExecution', () => {
 
     seedDraft()
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
 
     // Launch the first request — stays in flight
     act(() => { void result.current.execute() })
@@ -196,7 +197,7 @@ describe('useRequestExecution', () => {
 
     seedDraft({ method: 'POST', body: '{"name":"test"}' })
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
 
     await act(async () => {
       await result.current.execute()
@@ -217,7 +218,7 @@ describe('useRequestExecution', () => {
 
     seedDraft({ method: 'PUT', body: '{"name":"updated"}' })
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
 
     await act(async () => {
       await result.current.execute()
@@ -238,7 +239,7 @@ describe('useRequestExecution', () => {
 
     seedDraft({ method: 'PATCH', body: '{"status":"active"}' })
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
 
     await act(async () => {
       await result.current.execute()
@@ -275,7 +276,7 @@ describe('useRequestExecution', () => {
       },
     })
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
 
     await act(async () => {
       await result.current.execute()
@@ -298,7 +299,7 @@ describe('useRequestExecution', () => {
       globalVariables: [{ id: 'v1', key: 'base_url', value: 'https://api.example.com' }],
     })
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
     await act(async () => { await result.current.execute() })
 
     const stored = useExecutionStore.getState().tabs[TAB_ID]?.response
@@ -327,7 +328,7 @@ describe('useRequestExecution', () => {
       globalVariables: [{ id: 'v1', key: 'token', value: 'my-secret-token' }],
     })
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBe('Bearer my-secret-token')
@@ -354,7 +355,7 @@ describe('useRequestExecution', () => {
       globalVariables: [{ id: 'v1', key: 'user_id', value: '42' }],
     })
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
     await act(async () => { await result.current.execute() })
 
     expect(capturedBody).toEqual({ userId: '42' })
@@ -381,7 +382,7 @@ describe('useRequestExecution', () => {
       // globalVariables defaults to [] from resetUIStore — no scope to resolve from
     })
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBe('Bearer {{token}}')
@@ -396,7 +397,7 @@ describe('useRequestExecution', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ ok: true })))
     seedDraft()
 
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
     await act(async () => { await result.current.execute() })
 
     const entries = useJournalStore.getState().entries
@@ -412,7 +413,7 @@ describe('useRequestExecution', () => {
 
     try {
       seedDraft()
-      const { result } = renderHook(() => useRequestExecution(TAB_ID))
+      const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
       await act(async () => { await result.current.execute() })
 
       const entries = useJournalStore.getState().entries
@@ -430,7 +431,7 @@ describe('useRequestExecution', () => {
     server.use(http.get(TEST_URL, () => { called = true; return HttpResponse.json({}) }))
 
     // No draft seeded — store is empty
-    const { result } = renderHook(() => useRequestExecution(TAB_ID))
+    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
 
     await act(async () => {
       await result.current.execute()

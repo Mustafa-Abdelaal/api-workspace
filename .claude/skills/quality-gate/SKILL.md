@@ -3,11 +3,13 @@
 ## When to Use
 Run after implementation and before marking a DOD item complete or merging.
 
-## Load
+## Load — Read These Files Before Proceeding
+> Use the Read tool on every file below before running any checks. Rules in these files are authoritative.
+
 * `docs/rules/testing.md`
 * `docs/rules/backend.md`
 * `docs/rules/architecture.md`
-* active phase doc (`docs/phase-*.md`)
+* `docs/phase-3.md` — active phase DOD (update path when phase advances)
 
 ---
 

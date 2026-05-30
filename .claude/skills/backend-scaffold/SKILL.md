@@ -3,7 +3,9 @@
 ## When to Use
 Introducing a new domain (model, controller, service, migration) from scratch.
 
-## Load
+## Load — Read These Files Before Proceeding
+> Use the Read tool on every file below before doing any work. Rules in these files are authoritative and override any inline guidance in this skill.
+
 - `docs/rules/backend.md` — pipeline, service ownership, DTO contract, routing, action thresholds
 - `docs/rules/architecture.md` — ULID strategy, domain model, contract stability
 - `docs/rules/laravel-12.md` — BaseController, BaseULIDModel, migration patterns

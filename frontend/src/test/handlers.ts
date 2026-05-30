@@ -732,4 +732,32 @@ export const handlers = [
     }
     return new HttpResponse(null, { status: 204 })
   }),
+
+  // ── Project Variables (fallback — returns empty list) ─────────────────────────
+
+  http.get(`${API}/projects/:projectId/variables`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: [] })
+  }),
+
+  // ── Environments (fallback — returns empty list) ──────────────────────────────
+
+  http.get(`${API}/projects/:projectId/environments`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: [] })
+  }),
+
+  http.get(`${API}/environments/:envId/variables`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: [] })
+  }),
 ]

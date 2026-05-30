@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -260,7 +261,7 @@ class ProjectControllerTest extends TestCase
         $owner = User::factory()->create();
         $member = User::factory()->create();
         $project = $this->createOwnedProject($owner);
-        \App\Models\ProjectMember::factory()->backend()->create([
+        ProjectMember::factory()->backend()->create([
             'project_id' => $project->id,
             'user_id' => $member->id,
         ]);

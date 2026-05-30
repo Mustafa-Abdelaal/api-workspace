@@ -1,0 +1,140 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  listEnvironments,
+  createEnvironment,
+  updateEnvironment,
+  deleteEnvironment,
+  activateEnvironment,
+  listEnvironmentVariables,
+  createEnvironmentVariable,
+  updateEnvironmentVariable,
+  deleteEnvironmentVariable,
+} from '@/features/variables/api'
+import type { EnvironmentVariable } from '@/types/variable'
+
+export function environmentListQueryKey(projectId: string) {
+  return ['environments', projectId] as const
+}
+
+export function environmentVariableQueryKey(envId: string) {
+  return ['environment-variables', envId] as const
+}
+
+// ── Environment list ──────────────────────────────────────────────────────────
+
+export function useEnvironmentList(projectId: string | null) {
+  return useQuery({
+    queryKey: environmentListQueryKey(projectId ?? ''),
+    queryFn: () => listEnvironments(projectId!),
+    enabled: projectId != null,
+  })
+}
+
+export function useCreateEnvironment(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { name: string }) => createEnvironment(projectId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(projectId) })
+    },
+  })
+}
+
+export function useRenameEnvironment(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => updateEnvironment(id, { name }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(projectId) })
+    },
+  })
+}
+
+export function useDeleteEnvironment(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => deleteEnvironment(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(projectId) })
+    },
+  })
+}
+
+export function useActivateEnvironment(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => activateEnvironment(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(projectId) })
+    },
+  })
+}
+
+// ── Environment variables ─────────────────────────────────────────────────────
+
+export function useEnvironmentVariableList(envId: string | null) {
+  return useQuery({
+    queryKey: environmentVariableQueryKey(envId ?? ''),
+    queryFn: () => listEnvironmentVariables(envId!),
+    enabled: envId != null,
+  })
+}
+
+export function useCreateEnvironmentVariable(envId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { key: string; value: string | null }) =>
+      createEnvironmentVariable(envId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
+    },
+  })
+}
+
+export function useUpdateEnvironmentVariable(envId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: { key?: string; value?: string | null } }) =>
+      updateEnvironmentVariable(id, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
+    },
+  })
+}
+
+export function useDeleteEnvironmentVariable(envId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => deleteEnvironmentVariable(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
+    },
+  })
+}
+
+/**
+ * Upserts an environment variable by key — creates if missing, updates if the
+ * key already exists in the query cache.
+ * Used by the chain-rule extraction path in useExecuteRequest.
+ */
+export function useUpsertEnvironmentVariable(envId: string | null) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ key, value }: { key: string; value: string }) => {
+      if (!envId) return
+      const cached = queryClient.getQueryData<EnvironmentVariable[]>(
+        environmentVariableQueryKey(envId),
+      )
+      const existing = cached?.find((v) => v.key === key)
+      if (existing) {
+        return updateEnvironmentVariable(existing.id, { value })
+      }
+      return createEnvironmentVariable(envId, { key, value })
+    },
+    onSuccess: () => {
+      if (envId) {
+        void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
+      }
+    },
+  })
+}

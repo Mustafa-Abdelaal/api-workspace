@@ -1,0 +1,26 @@
+export interface ProjectVariable {
+  id: string
+  project_id: string
+  key: string
+  value: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface Environment {
+  id: string
+  project_id: string
+  name: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface EnvironmentVariable {
+  id: string
+  environment_id: string
+  key: string
+  value: string | null
+  created_at: string
+  updated_at: string
+}

@@ -34,6 +34,16 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
   const [bodyMode, setBodyMode] = useState<BodyMode>('raw')
 
   const response = tabExecution?.response ?? null
+  const errorMessage = tabExecution?.status === 'error' ? (tabExecution.error ?? 'Request failed') : null
+
+  if (errorMessage) {
+    return (
+      <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
+        <span className="font-mono font-medium text-red-400">Network Error</span>
+        <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
+      </div>
+    )
+  }
 
   if (!response) {
     return (

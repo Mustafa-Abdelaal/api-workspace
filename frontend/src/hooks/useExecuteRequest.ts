@@ -7,6 +7,8 @@ import { dispatch } from '@/lib/requestDispatcher'
 import { resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore } from '@/stores/journalStore'
+import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
+import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import type { ExecutionRequest } from '@/types/execution'
 import type { ChainRule } from '@/types/chain'
 
@@ -24,13 +26,17 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const globalVariables = useUIStore((s) => s.globalVariables)
   const chainRules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_CHAIN_RULES)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
-  const upsertProjectVariable = useUIStore((s) => s.upsertProjectVariable)
-  const upsertEnvVariable = useUIStore((s) => s.upsertEnvVariable)
 
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
-  const allProjectVariables = useUIStore((s) => s.projectVariables)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
-  const environments = useUIStore((s) => s.environments)
+
+  // Server state — TanStack Query is the source of truth for project and env vars
+  const { data: projectVarRows = [] } = useProjectVariableList(selectedProjectId)
+  const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
+
+  // Chain-rule upsert mutations (write back to the API)
+  const upsertProjectVariable = useUpsertProjectVariable(selectedProjectId)
+  const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId)
 
   const setLoading = useExecutionStore((s) => s.setLoading)
   const setSuccess = useExecutionStore((s) => s.setSuccess)
@@ -48,15 +54,11 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     setLoading(tabId)
 
     // Scope resolution order: Active Environment → Project → Global
-    const activeEnv = environments.find((e) => e.id === activeEnvironmentId)
-    const envScope = buildVariableMap(activeEnv?.variables ?? [])
-    const projectScope = buildVariableMap(
-      selectedProjectId ? (allProjectVariables[selectedProjectId] ?? []) : [],
-    )
+    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const globalScope = buildVariableMap(globalVariables)
     const scopes = [envScope, projectScope, globalScope]
 
-    // globalScope is used for auth injection (highest-priority key wins at runtime)
     const flatVariableMap = { ...globalScope, ...projectScope, ...envScope }
 
     const headers: Record<string, string> = {}
@@ -130,10 +132,18 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
           const key = rule.variableKey.trim()
           if (rule.scope === 'global') {
             upsertGlobalVariable(key, extracted)
-          } else if (rule.scope === 'project' && selectedProjectId) {
-            upsertProjectVariable(selectedProjectId, key, extracted)
-          } else if (rule.scope === 'env' && activeEnvironmentId) {
-            upsertEnvVariable(activeEnvironmentId, key, extracted)
+          } else if (rule.scope === 'project') {
+            if (selectedProjectId) {
+              upsertProjectVariable.mutate({ key, value: extracted })
+            } else {
+              console.warn('[chain] Extraction scope "project" skipped — no project selected')
+            }
+          } else if (rule.scope === 'env') {
+            if (activeEnvironmentId) {
+              upsertEnvVariable.mutate({ key, value: extracted })
+            } else {
+              console.warn('[chain] Extraction scope "env" skipped — no active environment')
+            }
           }
         }
       }
@@ -144,9 +154,9 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     tabId,
     globalVariables,
     selectedProjectId,
-    allProjectVariables,
+    projectVarRows,
     activeEnvironmentId,
-    environments,
+    envVarRows,
     authRequired,
     endpointName,
     chainRules,

@@ -3,7 +3,9 @@
 ## When to Use
 Before implementing any feature, introducing a new model/pattern, or when scope feels unclear.
 
-## Load
+## Load — Read These Files Before Proceeding
+> Use the Read tool on every file below before doing any work. These files are the authoritative source for phase scope and DOD.
+
 - `CLAUDE.md` — active phase, scope boundaries
 - `docs/phase-3.md` — current DOD and deliverables
 

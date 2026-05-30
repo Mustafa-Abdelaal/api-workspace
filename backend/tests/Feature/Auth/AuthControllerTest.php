@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\Team;
 use App\Models\User;
+use Database\Seeders\TeamSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -36,6 +38,29 @@ class AuthControllerTest extends TestCase
         $this->assertArrayNotHasKey('password', $response->json('user'));
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('user.id'));
         $this->assertNotEmpty($response->json('token'));
+    }
+
+    public function test_register_assigns_user_to_default_team_when_teams_are_seeded(): void
+    {
+        $this->seed(TeamSeeder::class);
+
+        $response = $this->postJson('/api/auth/register', [
+            'name' => 'Grace Hopper',
+            'email' => 'grace@example.com',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+        ]);
+
+        $response->assertStatus(201);
+
+        $userId = $response->json('user.id');
+        $defaultTeam = Team::where('name', 'Backend')->first();
+
+        $this->assertNotNull($defaultTeam, 'Backend team must exist after seeding');
+        $this->assertDatabaseHas('team_members', [
+            'team_id' => $defaultTeam->id,
+            'user_id' => $userId,
+        ]);
     }
 
     public function test_register_rejects_duplicate_email(): void

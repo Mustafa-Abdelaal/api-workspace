@@ -3,7 +3,9 @@
 ## When to Use
 Creating or modifying database migrations or Eloquent models.
 
-## Load
+## Load — Read These Files Before Proceeding
+> Use the Read tool on every file below before doing any work. Rules in these files are authoritative and override any inline guidance in this skill.
+
 - `docs/rules/laravel-12.md` — BaseULIDModel, migration column ordering, new-expression chaining
 - `docs/rules/architecture.md` — ULID strategy, domain model
 

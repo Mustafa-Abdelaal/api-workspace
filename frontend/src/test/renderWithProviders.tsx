@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react'
-import { render, type RenderOptions } from '@testing-library/react'
+import { render, renderHook, type RenderHookOptions, type RenderOptions } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, type MemoryRouterProps } from 'react-router-dom'
 
@@ -32,4 +32,27 @@ export function renderWithProviders(
   }
 
   return { queryClient, ...render(ui, { wrapper: Wrapper, ...renderOptions }) }
+}
+
+/**
+ * Wraps renderHook with a fresh QueryClient. Use for hooks that call TanStack
+ * Query hooks internally (useQuery / useMutation). Returns the queryClient so
+ * tests can call setQueryData to pre-populate cache before asserting.
+ */
+export function renderHookWithProviders<T>(
+  hook: () => T,
+  options: Omit<RenderHookOptions<unknown>, 'wrapper'> = {},
+) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: 0 },
+      mutations: { retry: false },
+    },
+  })
+
+  function Wrapper({ children }: { children: ReactNode }) {
+    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  }
+
+  return { queryClient, ...renderHook(hook, { wrapper: Wrapper, ...options }) }
 }

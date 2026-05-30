@@ -98,12 +98,6 @@ export interface VariableRow {
 /** @deprecated Use VariableRow */
 export type GlobalVariableRow = VariableRow
 
-export interface EnvironmentRecord {
-  id: string
-  name: string
-  variables: VariableRow[]
-}
-
 interface VariableState {
   globalVariables: VariableRow[]
   addGlobalVariable: () => void
@@ -114,22 +108,9 @@ interface VariableState {
 }
 
 interface EnvironmentState {
-  environments: EnvironmentRecord[]
+  /** ID of the currently selected environment — pure UI selection state. */
   activeEnvironmentId: string | null
-  addEnvironment: () => void
-  removeEnvironment: (id: string) => void
-  renameEnvironment: (id: string, name: string) => void
   setActiveEnvironment: (id: string | null) => void
-  addEnvVariable: (envId: string) => void
-  updateEnvVariable: (envId: string, varId: string, patch: Partial<Omit<VariableRow, 'id'>>) => void
-  removeEnvVariable: (envId: string, varId: string) => void
-}
-
-interface ProjectVariableState {
-  projectVariables: Record<string, VariableRow[]>
-  addProjectVariable: (projectId: string) => void
-  updateProjectVariable: (projectId: string, varId: string, patch: Partial<Omit<VariableRow, 'id'>>) => void
-  removeProjectVariable: (projectId: string, varId: string) => void
 }
 
 // ── Chain Rule State ──────────────────────────────────────────────────────────
@@ -142,15 +123,13 @@ interface ChainRuleState {
   updateChainRule: (tabId: string, id: string, patch: Partial<Omit<ChainRule, 'id'>>) => void
   removeChainRule: (tabId: string, id: string) => void
 
-  /** Upsert a variable by key; creates a new row if the key does not exist. */
+  /** Upsert a global variable by key; creates a new row if the key does not exist. */
   upsertGlobalVariable: (key: string, value: string) => void
-  upsertProjectVariable: (projectId: string, key: string, value: string) => void
-  upsertEnvVariable: (envId: string, key: string, value: string) => void
 }
 
 // ── Combined store ────────────────────────────────────────────────────────────
 
-export const useUIStore = create<UIState & TabState & RequestState & VariableState & EnvironmentState & ProjectVariableState & ChainRuleState>((set, get) => ({
+export const useUIStore = create<UIState & TabState & RequestState & VariableState & EnvironmentState & ChainRuleState>((set, get) => ({
   // ── UI ──────────────────────────────────────────────────────────────────────
   sidebarOpen: true,
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
@@ -358,92 +337,14 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   // ── Environment State ───────────────────────────────────────────────────────
-  environments: [],
-  activeEnvironmentId: null,
-
-  addEnvironment: () => {
-    const { environments } = get()
-    const record: EnvironmentRecord = {
-      id: crypto.randomUUID(),
-      name: `Environment ${environments.length + 1}`,
-      variables: [],
+  activeEnvironmentId: localStorage.getItem('activeEnvironmentId') ?? null,
+  setActiveEnvironment: (id) => {
+    if (id == null) {
+      localStorage.removeItem('activeEnvironmentId')
+    } else {
+      localStorage.setItem('activeEnvironmentId', id)
     }
-    set({ environments: [...environments, record] })
-  },
-
-  removeEnvironment: (id) => {
-    set((s) => ({
-      environments: s.environments.filter((e) => e.id !== id),
-      activeEnvironmentId: s.activeEnvironmentId === id ? null : s.activeEnvironmentId,
-    }))
-  },
-
-  renameEnvironment: (id, name) => {
-    set((s) => ({
-      environments: s.environments.map((e) => (e.id === id ? { ...e, name } : e)),
-    }))
-  },
-
-  setActiveEnvironment: (id) => set({ activeEnvironmentId: id }),
-
-  addEnvVariable: (envId) => {
-    const row: VariableRow = { id: crypto.randomUUID(), key: '', value: '' }
-    set((s) => ({
-      environments: s.environments.map((e) =>
-        e.id === envId ? { ...e, variables: [...e.variables, row] } : e,
-      ),
-    }))
-  },
-
-  updateEnvVariable: (envId, varId, patch) => {
-    set((s) => ({
-      environments: s.environments.map((e) =>
-        e.id === envId
-          ? { ...e, variables: e.variables.map((v) => (v.id === varId ? { ...v, ...patch } : v)) }
-          : e,
-      ),
-    }))
-  },
-
-  removeEnvVariable: (envId, varId) => {
-    set((s) => ({
-      environments: s.environments.map((e) =>
-        e.id === envId ? { ...e, variables: e.variables.filter((v) => v.id !== varId) } : e,
-      ),
-    }))
-  },
-
-  // ── Project Variable State ──────────────────────────────────────────────────
-  projectVariables: {},
-
-  addProjectVariable: (projectId) => {
-    const row: VariableRow = { id: crypto.randomUUID(), key: '', value: '' }
-    set((s) => ({
-      projectVariables: {
-        ...s.projectVariables,
-        [projectId]: [...(s.projectVariables[projectId] ?? []), row],
-      },
-    }))
-  },
-
-  updateProjectVariable: (projectId, varId, patch) => {
-    set((s) => ({
-      projectVariables: {
-        ...s.projectVariables,
-        [projectId]: (s.projectVariables[projectId] ?? []).map((v) =>
-          v.id === varId ? { ...v, ...patch } : v,
-        ),
-      },
-    }))
-  },
-
-  removeProjectVariable: (projectId, varId) => {
-    set((s) => ({
-      projectVariables: {
-        ...s.projectVariables,
-        [projectId]: (s.projectVariables[projectId] ?? []).filter((v) => v.id !== varId),
-      },
-    }))
+    set({ activeEnvironmentId: id })
   },
 
   // ── Chain Rule State ──────────────────────────────────────────────────────────
@@ -491,30 +392,6 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       return { globalVariables: [...s.globalVariables, { id: crypto.randomUUID(), key, value }] }
     })
   },
-
-  upsertProjectVariable: (projectId, key, value) => {
-    set((s) => {
-      const vars = s.projectVariables[projectId] ?? []
-      const existing = vars.find((v) => v.key === key)
-      const next = existing
-        ? vars.map((v) => (v.key === key ? { ...v, value } : v))
-        : [...vars, { id: crypto.randomUUID(), key, value }]
-      return { projectVariables: { ...s.projectVariables, [projectId]: next } }
-    })
-  },
-
-  upsertEnvVariable: (envId, key, value) => {
-    set((s) => ({
-      environments: s.environments.map((e) => {
-        if (e.id !== envId) return e
-        const existing = e.variables.find((v) => v.key === key)
-        const next = existing
-          ? e.variables.map((v) => (v.key === key ? { ...v, value } : v))
-          : [...e.variables, { id: crypto.randomUUID(), key, value }]
-        return { ...e, variables: next }
-      }),
-    }))
-  },
 }))
 
 // ── Derived selectors ─────────────────────────────────────────────────────────
@@ -528,15 +405,15 @@ export function useActiveTab(): WorkspaceTab | null {
 
 /** Reset all mutable per-session UI state. Call in beforeEach to prevent cross-test pollution. */
 export function resetUIStore() {
+  localStorage.removeItem('activeEnvironmentId')
   useUIStore.setState({
     openTabs: [],
     activeTabId: null,
+    selectedProjectId: null,
     requestDrafts: {},
     globalVariables: [],
     globalVariablesPanelOpen: false,
-    environments: [],
     activeEnvironmentId: null,
-    projectVariables: {},
     chainRules: {},
   })
 }

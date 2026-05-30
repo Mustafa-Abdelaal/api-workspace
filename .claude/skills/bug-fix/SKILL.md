@@ -3,8 +3,9 @@
 ## When to Use
 Failing test · wrong API behavior · migration/model misbehavior · contract drift.
 
-## Load
-Load the rule file for the layer containing the bug:
+## Load — Read These Files Before Proceeding
+> Identify the affected layer, then use the Read tool on the corresponding file(s) before touching any code. Rules in these files are authoritative.
+
 - Controller/Service → `docs/rules/backend.md`
 - Migration/Model → `docs/rules/laravel-12.md` + `docs/rules/architecture.md`
 - Frontend → `docs/rules/frontend.md`

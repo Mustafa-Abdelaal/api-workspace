@@ -3,7 +3,9 @@
 ## When to Use
 Defining or auditing request DTO / response Resource schemas. Establishing single-inheritance between Resources. Modifying a public API interface.
 
-## Load
+## Load — Read These Files Before Proceeding
+> Use the Read tool on every file below before doing any work. Rules in these files are authoritative and override any inline guidance in this skill.
+
 - `docs/rules/architecture.md` — ULID strategy, response shape, contract stability, domain model
 - `docs/rules/naming.md` — DTO and Resource naming conventions
 

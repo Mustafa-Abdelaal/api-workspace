@@ -35,7 +35,7 @@ class ResourceService extends BaseService
 
     public function findForUser(User $user, string $id): Resource
     {
-        /** @var Resource */
+        /** @var resource */
         return $this->getQuery()
             ->whereHas('project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
             ->findOrFail($id);

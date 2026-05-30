@@ -4,7 +4,9 @@
 Explicitly requested, or when developer input is empty/minimal ("next", "plan", "go").
 Performs phase validation inline — replaces running phase-gate before every feature.
 
-## Load
+## Load — Read These Files Before Proceeding
+> Use the Read tool on every file below before doing any work. These files are the authoritative source for phase scope and DOD.
+
 - `CLAUDE.md` — active phase, scope boundaries
 - `docs/phase-3.md` — current DOD and deliverables
 

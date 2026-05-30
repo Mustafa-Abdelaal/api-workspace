@@ -1,14 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderHook, act, waitFor } from '@testing-library/react'
+import { act, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
+import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
+import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
+import { environmentVariableQueryKey } from '@/features/variables/queries/useEnvironments'
+import type { ProjectVariable, EnvironmentVariable } from '@/types/variable'
 import { useExecuteRequest } from './useExecuteRequest'
 
 const TAB_ID = 'tab-use-execute'
 const TEST_URL = 'https://api.example.com/use-execute-test'
+const API = 'http://localhost:8000/api'
 
 function seedDraft(overrides: Partial<{ method: string; url: string; body: string }> = {}) {
   useUIStore.setState({
@@ -23,6 +28,14 @@ function seedDraft(overrides: Partial<{ method: string; url: string; body: strin
   })
 }
 
+function makeProjectVar(key: string, value: string): ProjectVariable {
+  return { id: `pv-${key}`, project_id: 'proj-1', key, value, created_at: '', updated_at: '' }
+}
+
+function makeEnvVar(key: string, value: string): EnvironmentVariable {
+  return { id: `ev-${key}`, environment_id: 'env-1', key, value, created_at: '', updated_at: '' }
+}
+
 describe('useExecuteRequest', () => {
   beforeEach(() => {
     resetUIStore()
@@ -34,7 +47,7 @@ describe('useExecuteRequest', () => {
 
   it('starts with isLoading = false and status = idle', () => {
     seedDraft()
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
     expect(result.current.isLoading).toBe(false)
     expect(result.current.status).toBe('idle')
   })
@@ -50,7 +63,7 @@ describe('useExecuteRequest', () => {
     )
     seedDraft()
 
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
 
     act(() => { void result.current.execute() })
     await waitFor(() => expect(result.current.isLoading).toBe(true))
@@ -64,7 +77,7 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ hello: 'world' })))
     seedDraft()
 
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
     await act(async () => { await result.current.execute() })
 
     expect(result.current.status).toBe('success')
@@ -77,7 +90,7 @@ describe('useExecuteRequest', () => {
 
     try {
       seedDraft()
-      const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+      const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
       await act(async () => { await result.current.execute() })
 
       expect(result.current.status).toBe('error')
@@ -93,7 +106,7 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ data: 'ok' })))
     seedDraft()
 
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
     await act(async () => { await result.current.execute() })
 
     const entries = useJournalStore.getState().entries
@@ -111,7 +124,7 @@ describe('useExecuteRequest', () => {
 
     try {
       seedDraft()
-      const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+      const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
       await act(async () => { await result.current.execute() })
 
       const entries = useJournalStore.getState().entries
@@ -126,7 +139,7 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({})))
     seedDraft()
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { endpointName: 'List Users' }),
     )
     await act(async () => { await result.current.execute() })
@@ -138,7 +151,7 @@ describe('useExecuteRequest', () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({})))
     seedDraft()
 
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
     await act(async () => { await result.current.execute() })
 
     expect(useJournalStore.getState().entries[0].endpointName).toBeNull()
@@ -162,7 +175,7 @@ describe('useExecuteRequest', () => {
       globalVariables: [{ id: 'v1', key: 'token', value: 'my-secret-token' }],
     })
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { authRequired: true }),
     )
     await act(async () => { await result.current.execute() })
@@ -186,7 +199,7 @@ describe('useExecuteRequest', () => {
       globalVariables: [{ id: 'v1', key: 'token', value: 'should-not-appear' }],
     })
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { authRequired: false }),
     )
     await act(async () => { await result.current.execute() })
@@ -215,12 +228,11 @@ describe('useExecuteRequest', () => {
       globalVariables: [{ id: 'v1', key: 'token', value: 'injected-token' }],
     })
 
-    const { result } = renderHook(() =>
+    const { result } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { authRequired: true }),
     )
     await act(async () => { await result.current.execute() })
 
-    // Draft header wins; injected-token must NOT appear
     expect(capturedAuth).toBe('Bearer draft-token')
   })
 
@@ -237,7 +249,7 @@ describe('useExecuteRequest', () => {
     )
 
     seedDraft()
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
 
     act(() => { void result.current.execute() })
     await waitFor(() => expect(result.current.isLoading).toBe(true))
@@ -255,7 +267,7 @@ describe('useExecuteRequest', () => {
     let called = false
     server.use(http.get(TEST_URL, () => { called = true; return HttpResponse.json({}) }))
 
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
     await act(async () => { await result.current.execute() })
 
     expect(called).toBe(false)
@@ -263,10 +275,16 @@ describe('useExecuteRequest', () => {
   })
 
   // ── Scope resolution: env → project → global ──────────────────────────────
+  //
+  // Variable data now lives in TanStack Query (server state). Tests pre-populate
+  // the query cache via queryClient.setQueryData before calling execute().
 
   it('resolves a URL variable from the active environment scope', async () => {
     let capturedUrl: string | null = null
     server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('base_url', 'https://env.example.com')] }),
+      ),
       http.get('https://env.example.com/items', ({ request }) => {
         capturedUrl = request.url
         return HttpResponse.json({})
@@ -278,13 +296,15 @@ describe('useExecuteRequest', () => {
         [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
       },
       globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
-      environments: [
-        { id: 'env-1', name: 'Local', variables: [{ id: 'ev1', key: 'base_url', value: 'https://env.example.com' }] },
-      ],
       activeEnvironmentId: 'env-1',
     })
 
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitFor(() => {
+      const d = queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey('env-1'))
+      expect(d?.length).toBeGreaterThan(0)
+    })
+
     await act(async () => { await result.current.execute() })
 
     expect(capturedUrl).toBe('https://env.example.com/items')
@@ -293,6 +313,9 @@ describe('useExecuteRequest', () => {
   it('falls through to project scope when env does not define the variable', async () => {
     let capturedUrl: string | null = null
     server.use(
+      http.get(`${API}/projects/proj-1/variables`, () =>
+        HttpResponse.json({ data: [makeProjectVar('base_url', 'https://proj.example.com')] }),
+      ),
       http.get('https://proj.example.com/items', ({ request }) => {
         capturedUrl = request.url
         return HttpResponse.json({})
@@ -305,14 +328,15 @@ describe('useExecuteRequest', () => {
       },
       selectedProjectId: 'proj-1',
       globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
-      projectVariables: { 'proj-1': [{ id: 'pv1', key: 'base_url', value: 'https://proj.example.com' }] },
-      environments: [
-        { id: 'env-1', name: 'Local', variables: [] },
-      ],
       activeEnvironmentId: 'env-1',
     })
 
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitFor(() => {
+      const d = queryClient.getQueryData<ProjectVariable[]>(projectVariableQueryKey('proj-1'))
+      expect(d?.length).toBeGreaterThan(0)
+    })
+
     await act(async () => { await result.current.execute() })
 
     expect(capturedUrl).toBe('https://proj.example.com/items')
@@ -333,14 +357,12 @@ describe('useExecuteRequest', () => {
       },
       selectedProjectId: 'proj-1',
       globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
-      projectVariables: { 'proj-1': [] },
-      environments: [
-        { id: 'env-1', name: 'Local', variables: [] },
-      ],
       activeEnvironmentId: 'env-1',
     })
 
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    // Both env-1 and proj-1 variable lists are empty (default MSW handlers serve [])
+    // so the hook falls through to the global scope
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
     await act(async () => { await result.current.execute() })
 
     expect(capturedUrl).toBe('https://global.example.com/items')
@@ -349,6 +371,12 @@ describe('useExecuteRequest', () => {
   it('env variable masks the same key at project and global scope', async () => {
     let capturedHeader: string | null = null
     server.use(
+      http.get(`${API}/projects/proj-1/variables`, () =>
+        HttpResponse.json({ data: [makeProjectVar('region', 'proj-eu')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('region', 'env-ap')] }),
+      ),
       http.get(TEST_URL, ({ request }) => {
         capturedHeader = request.headers.get('X-Region')
         return HttpResponse.json({})
@@ -366,186 +394,18 @@ describe('useExecuteRequest', () => {
       },
       selectedProjectId: 'proj-1',
       globalVariables: [{ id: 'gv1', key: 'region', value: 'global-us' }],
-      projectVariables: { 'proj-1': [{ id: 'pv1', key: 'region', value: 'proj-eu' }] },
-      environments: [
-        { id: 'env-1', name: 'Staging', variables: [{ id: 'ev1', key: 'region', value: 'env-ap' }] },
-      ],
       activeEnvironmentId: 'env-1',
     })
 
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitFor(() => {
+      const d = queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey('env-1'))
+      expect(d?.length).toBeGreaterThan(0)
+    })
+
     await act(async () => { await result.current.execute() })
 
     expect(capturedHeader).toBe('env-ap')
-  })
-
-  // ── Chain rule extractions ────────────────────────────────────────────────
-
-  it('writes an extracted value to the global scope after execution', async () => {
-    server.use(http.get(TEST_URL, () => HttpResponse.json({ data: { token: 'abc123' } })))
-    useUIStore.setState({
-      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      chainRules: {
-        [TAB_ID]: [{ id: 'r1', jsonPath: 'data.token', variableKey: 'auth_token', scope: 'global' }],
-      },
-    })
-
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
-    await act(async () => { await result.current.execute() })
-
-    const global = useUIStore.getState().globalVariables
-    const written = global.find((v) => v.key === 'auth_token')
-    expect(written?.value).toBe('abc123')
-  })
-
-  it('updates an existing global variable rather than creating a duplicate', async () => {
-    server.use(http.get(TEST_URL, () => HttpResponse.json({ token: 'new-value' })))
-    useUIStore.setState({
-      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      globalVariables: [{ id: 'existing', key: 'auth_token', value: 'old-value' }],
-      chainRules: {
-        [TAB_ID]: [{ id: 'r1', jsonPath: 'token', variableKey: 'auth_token', scope: 'global' }],
-      },
-    })
-
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
-    await act(async () => { await result.current.execute() })
-
-    const globals = useUIStore.getState().globalVariables
-    expect(globals).toHaveLength(1)
-    expect(globals[0].value).toBe('new-value')
-  })
-
-  it('writes an extracted value to the active environment scope', async () => {
-    server.use(http.get(TEST_URL, () => HttpResponse.json({ access_token: 'env-token' })))
-    useUIStore.setState({
-      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      environments: [{ id: 'env-1', name: 'Local', variables: [] }],
-      activeEnvironmentId: 'env-1',
-      chainRules: {
-        [TAB_ID]: [{ id: 'r1', jsonPath: 'access_token', variableKey: 'token', scope: 'env' }],
-      },
-    })
-
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
-    await act(async () => { await result.current.execute() })
-
-    const envVars = useUIStore.getState().environments.find((e) => e.id === 'env-1')?.variables ?? []
-    const written = envVars.find((v) => v.key === 'token')
-    expect(written?.value).toBe('env-token')
-  })
-
-  it('writes an extracted value to the project scope', async () => {
-    server.use(http.get(TEST_URL, () => HttpResponse.json({ key: 'proj-val' })))
-    useUIStore.setState({
-      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      selectedProjectId: 'proj-1',
-      projectVariables: { 'proj-1': [] },
-      chainRules: {
-        [TAB_ID]: [{ id: 'r1', jsonPath: 'key', variableKey: 'proj_var', scope: 'project' }],
-      },
-    })
-
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
-    await act(async () => { await result.current.execute() })
-
-    const projVars = useUIStore.getState().projectVariables['proj-1'] ?? []
-    const written = projVars.find((v) => v.key === 'proj_var')
-    expect(written?.value).toBe('proj-val')
-  })
-
-  it('skips a rule when the JSON path does not resolve', async () => {
-    server.use(http.get(TEST_URL, () => HttpResponse.json({ other: 'value' })))
-    useUIStore.setState({
-      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      chainRules: {
-        [TAB_ID]: [{ id: 'r1', jsonPath: 'missing.path', variableKey: 'x', scope: 'global' }],
-      },
-    })
-
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
-    await act(async () => { await result.current.execute() })
-
-    expect(useUIStore.getState().globalVariables).toHaveLength(0)
-  })
-
-  it('skips all rules when the response body is not valid JSON', async () => {
-    server.use(http.get(TEST_URL, () => new HttpResponse('not json', { status: 200 })))
-    useUIStore.setState({
-      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      chainRules: {
-        [TAB_ID]: [{ id: 'r1', jsonPath: 'a', variableKey: 'x', scope: 'global' }],
-      },
-    })
-
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
-    await act(async () => { await result.current.execute() })
-
-    expect(useUIStore.getState().globalVariables).toHaveLength(0)
-  })
-
-  it('skips a rule with a blank JSON path', async () => {
-    server.use(http.get(TEST_URL, () => HttpResponse.json({ a: 'v' })))
-    useUIStore.setState({
-      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      chainRules: {
-        [TAB_ID]: [{ id: 'r1', jsonPath: '   ', variableKey: 'x', scope: 'global' }],
-      },
-    })
-
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
-    await act(async () => { await result.current.execute() })
-
-    expect(useUIStore.getState().globalVariables).toHaveLength(0)
-  })
-
-  it('skips a rule with a blank variable key', async () => {
-    server.use(http.get(TEST_URL, () => HttpResponse.json({ a: 'v' })))
-    useUIStore.setState({
-      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      chainRules: {
-        [TAB_ID]: [{ id: 'r1', jsonPath: 'a', variableKey: '', scope: 'global' }],
-      },
-    })
-
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
-    await act(async () => { await result.current.execute() })
-
-    expect(useUIStore.getState().globalVariables).toHaveLength(0)
-  })
-
-  it('skips project-scoped rule when no selectedProjectId is set', async () => {
-    server.use(http.get(TEST_URL, () => HttpResponse.json({ t: 'val' })))
-    useUIStore.setState({
-      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      selectedProjectId: null,
-      projectVariables: {},
-      chainRules: {
-        [TAB_ID]: [{ id: 'r1', jsonPath: 't', variableKey: 'proj_var', scope: 'project' }],
-      },
-    })
-
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
-    await act(async () => { await result.current.execute() })
-
-    expect(useUIStore.getState().projectVariables).toEqual({})
-  })
-
-  it('skips env-scoped rule when no active environment is set', async () => {
-    server.use(http.get(TEST_URL, () => HttpResponse.json({ t: 'val' })))
-    useUIStore.setState({
-      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      environments: [],
-      activeEnvironmentId: null,
-      chainRules: {
-        [TAB_ID]: [{ id: 'r1', jsonPath: 't', variableKey: 'x', scope: 'env' }],
-      },
-    })
-
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
-    await act(async () => { await result.current.execute() })
-
-    expect(useUIStore.getState().environments).toHaveLength(0)
   })
 
   it('uses global scope when no active environment is set', async () => {
@@ -565,9 +425,212 @@ describe('useExecuteRequest', () => {
       activeEnvironmentId: null,
     })
 
-    const { result } = renderHook(() => useExecuteRequest(TAB_ID))
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
     await act(async () => { await result.current.execute() })
 
     expect(capturedUrl).toBe('https://global.example.com/items')
+  })
+
+  // ── Chain rule extractions ────────────────────────────────────────────────
+
+  it('writes an extracted value to the global scope after execution', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({ data: { token: 'abc123' } })))
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      chainRules: {
+        [TAB_ID]: [{ id: 'r1', jsonPath: 'data.token', variableKey: 'auth_token', scope: 'global' }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    const global = useUIStore.getState().globalVariables
+    const written = global.find((v) => v.key === 'auth_token')
+    expect(written?.value).toBe('abc123')
+  })
+
+  it('updates an existing global variable rather than creating a duplicate', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({ token: 'new-value' })))
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      globalVariables: [{ id: 'existing', key: 'auth_token', value: 'old-value' }],
+      chainRules: {
+        [TAB_ID]: [{ id: 'r1', jsonPath: 'token', variableKey: 'auth_token', scope: 'global' }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    const globals = useUIStore.getState().globalVariables
+    expect(globals).toHaveLength(1)
+    expect(globals[0].value).toBe('new-value')
+  })
+
+  it('writes an extracted value to the active environment scope', async () => {
+    let capturedPayload: { key: string; value: string } | null = null
+    server.use(
+      http.get(TEST_URL, () => HttpResponse.json({ access_token: 'env-token' })),
+      http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
+        capturedPayload = (await request.json()) as { key: string; value: string }
+        return HttpResponse.json({
+          data: { id: 'new-ev', environment_id: 'env-1', key: capturedPayload.key, value: capturedPayload.value, created_at: '', updated_at: '' },
+        }, { status: 201 })
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      activeEnvironmentId: 'env-1',
+      chainRules: {
+        [TAB_ID]: [{ id: 'r1', jsonPath: 'access_token', variableKey: 'token', scope: 'env' }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    await waitFor(() => expect(capturedPayload).not.toBeNull())
+    expect(capturedPayload!.key).toBe('token')
+    expect(capturedPayload!.value).toBe('env-token')
+  })
+
+  it('writes an extracted value to the project scope', async () => {
+    let capturedPayload: { key: string; value: string } | null = null
+    server.use(
+      http.get(TEST_URL, () => HttpResponse.json({ key: 'proj-val' })),
+      http.post(`${API}/projects/proj-1/variables`, async ({ request }) => {
+        capturedPayload = (await request.json()) as { key: string; value: string }
+        return HttpResponse.json({
+          data: { id: 'new-pv', project_id: 'proj-1', key: capturedPayload.key, value: capturedPayload.value, created_at: '', updated_at: '' },
+        }, { status: 201 })
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      selectedProjectId: 'proj-1',
+      chainRules: {
+        [TAB_ID]: [{ id: 'r1', jsonPath: 'key', variableKey: 'proj_var', scope: 'project' }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    await waitFor(() => expect(capturedPayload).not.toBeNull())
+    expect(capturedPayload!.key).toBe('proj_var')
+    expect(capturedPayload!.value).toBe('proj-val')
+  })
+
+  it('skips a rule when the JSON path does not resolve', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({ other: 'value' })))
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      chainRules: {
+        [TAB_ID]: [{ id: 'r1', jsonPath: 'missing.path', variableKey: 'x', scope: 'global' }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(useUIStore.getState().globalVariables).toHaveLength(0)
+  })
+
+  it('skips all rules when the response body is not valid JSON', async () => {
+    server.use(http.get(TEST_URL, () => new HttpResponse('not json', { status: 200 })))
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      chainRules: {
+        [TAB_ID]: [{ id: 'r1', jsonPath: 'a', variableKey: 'x', scope: 'global' }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(useUIStore.getState().globalVariables).toHaveLength(0)
+  })
+
+  it('skips a rule with a blank JSON path', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({ a: 'v' })))
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      chainRules: {
+        [TAB_ID]: [{ id: 'r1', jsonPath: '   ', variableKey: 'x', scope: 'global' }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(useUIStore.getState().globalVariables).toHaveLength(0)
+  })
+
+  it('skips a rule with a blank variable key', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({ a: 'v' })))
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      chainRules: {
+        [TAB_ID]: [{ id: 'r1', jsonPath: 'a', variableKey: '', scope: 'global' }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(useUIStore.getState().globalVariables).toHaveLength(0)
+  })
+
+  it('skips project-scoped rule when no selectedProjectId is set', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({ t: 'val' })))
+    let projectVarApiCalled = false
+    server.use(
+      http.post(`${API}/projects/:id/variables`, () => {
+        projectVarApiCalled = true
+        return HttpResponse.json({ data: {} }, { status: 201 })
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      selectedProjectId: null,
+      chainRules: {
+        [TAB_ID]: [{ id: 'r1', jsonPath: 't', variableKey: 'proj_var', scope: 'project' }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(projectVarApiCalled).toBe(false)
+    expect(result.current.status).toBe('success')
+  })
+
+  it('skips env-scoped rule when no active environment is set', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({ t: 'val' })))
+    let envVarApiCalled = false
+    server.use(
+      http.post(`${API}/environments/:id/variables`, () => {
+        envVarApiCalled = true
+        return HttpResponse.json({ data: {} }, { status: 201 })
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      activeEnvironmentId: null,
+      chainRules: {
+        [TAB_ID]: [{ id: 'r1', jsonPath: 't', variableKey: 'x', scope: 'env' }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(envVarApiCalled).toBe(false)
+    expect(result.current.status).toBe('success')
   })
 })

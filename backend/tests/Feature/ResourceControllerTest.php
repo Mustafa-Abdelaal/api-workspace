@@ -272,7 +272,7 @@ class ResourceControllerTest extends TestCase
             ->assertJsonPath('data.parent_id', $parent->id);
 
         $this->assertDatabaseHas('resources', [
-            'id'        => $child->id,
+            'id' => $child->id,
             'parent_id' => $parent->id,
         ]);
     }

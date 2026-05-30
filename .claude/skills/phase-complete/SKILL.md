@@ -4,7 +4,9 @@
 When you believe all DOD items for the current phase are done.
 Run once at the end of a phase — not per feature.
 
-## Load
+## Load — Read These Files Before Proceeding
+> Use the Read tool on every file below before running any checks. These files are the authoritative source for phase DOD.
+
 - `CLAUDE.md` — active phase reference
 - `docs/phase-3.md` — DOD checklist and deliverables
 

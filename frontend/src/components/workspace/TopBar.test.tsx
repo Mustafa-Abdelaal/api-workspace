@@ -1,11 +1,20 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockUser } from '@/test/handlers'
+import type { Environment } from '@/types/variable'
 import { TopBar } from './TopBar'
+
+const API = 'http://localhost:8000/api'
+
+function makeEnv(id: string, name: string): Environment {
+  return { id, project_id: 'proj-1', name, is_active: false, created_at: '', updated_at: '' }
+}
 
 function renderTopBar() {
   return renderWithProviders(<TopBar />)
@@ -80,15 +89,19 @@ describe('TopBar', () => {
     expect(combobox).toHaveTextContent('No Environment')
   })
 
-  it('shows the active environment name in the selector when one is set', () => {
-    useUIStore.setState({
-      environments: [{ id: 'env-1', name: 'Production', variables: [] }],
-      activeEnvironmentId: 'env-1',
-    })
+  it('shows the active environment name in the selector when one is set', async () => {
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Production')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
     renderTopBar()
 
-    expect(screen.getByRole('combobox', { name: 'Active environment' })).toHaveTextContent(
-      'Production',
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Active environment' })).toHaveTextContent(
+        'Production',
+      ),
     )
   })
 
@@ -96,30 +109,37 @@ describe('TopBar', () => {
 
   it('lists all environments as options when the selector is opened', async () => {
     const user = userEvent.setup()
-    useUIStore.setState({
-      environments: [
-        { id: 'env-1', name: 'Local', variables: [] },
-        { id: 'env-2', name: 'Staging', variables: [] },
-      ],
-    })
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local'), makeEnv('env-2', 'Staging')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderTopBar()
 
-    await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    await waitFor(async () => {
+      await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+      expect(screen.getByRole('option', { name: 'Local' })).toBeInTheDocument()
+    })
 
     expect(screen.getByRole('option', { name: 'No Environment' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Local' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Staging' })).toBeInTheDocument()
   })
 
   it('sets the active environment in the store when an option is selected', async () => {
     const user = userEvent.setup()
-    useUIStore.setState({
-      environments: [{ id: 'env-1', name: 'Staging', variables: [] }],
-      activeEnvironmentId: null,
-    })
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
     renderTopBar()
 
-    await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    await waitFor(async () => {
+      await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+      expect(screen.getByRole('option', { name: 'Staging' })).toBeInTheDocument()
+    })
     await user.click(screen.getByRole('option', { name: 'Staging' }))
 
     expect(useUIStore.getState().activeEnvironmentId).toBe('env-1')
@@ -127,13 +147,18 @@ describe('TopBar', () => {
 
   it('clears the active environment when "No Environment" is selected', async () => {
     const user = userEvent.setup()
-    useUIStore.setState({
-      environments: [{ id: 'env-1', name: 'Staging', variables: [] }],
-      activeEnvironmentId: 'env-1',
-    })
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
     renderTopBar()
 
-    await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    await waitFor(async () => {
+      await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+      expect(screen.getByRole('option', { name: 'No Environment' })).toBeInTheDocument()
+    })
     await user.click(screen.getByRole('option', { name: 'No Environment' }))
 
     expect(useUIStore.getState().activeEnvironmentId).toBeNull()

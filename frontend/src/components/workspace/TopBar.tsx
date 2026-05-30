@@ -8,6 +8,7 @@ import {
 import { useAuthStore } from '@/lib/authStore'
 import { useLogout } from '@/features/auth/queries/useAuthMutations'
 import { useUIStore } from '@/lib/store'
+import { useEnvironmentList } from '@/features/variables/queries/useEnvironments'
 
 const NO_ENV_VALUE = '__none__'
 
@@ -18,9 +19,11 @@ export function TopBar() {
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen)
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
 
-  const environments = useUIStore((s) => s.environments)
+  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
+
+  const { data: environments = [] } = useEnvironmentList(selectedProjectId)
 
   const activeEnvName =
     activeEnvironmentId != null
@@ -39,20 +42,12 @@ export function TopBar() {
       <div className="flex-1" />
 
       {/* Environment selector */}
-      <Select
-        value={activeEnvironmentId ?? NO_ENV_VALUE}
-        onValueChange={handleEnvChange}
-      >
-        <SelectTrigger
-          className="h-6 px-2 text-xs font-mono w-36 border-border"
-          aria-label="Active environment"
-        >
+      <Select value={activeEnvironmentId ?? NO_ENV_VALUE} onValueChange={handleEnvChange}>
+        <SelectTrigger className="h-6 px-2 text-xs font-mono w-36 border-border" aria-label="Active environment">
           <span className="truncate">{activeEnvName}</span>
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={NO_ENV_VALUE} className="text-xs font-mono">
-            No Environment
-          </SelectItem>
+          <SelectItem value={NO_ENV_VALUE} className="text-xs font-mono">No Environment</SelectItem>
           {environments.map((env) => (
             <SelectItem key={env.id} value={env.id} className="text-xs font-mono">
               {env.name}
@@ -62,28 +57,20 @@ export function TopBar() {
       </Select>
 
       {/* Variables panel toggle */}
-      <Button
-        variant="ghost"
-        size="sm"
+      <Button variant="ghost" size="sm"
         className="h-6 px-2 text-xs font-mono text-muted-foreground hover:text-foreground"
         onClick={toggleGlobalVariablesPanel}
         aria-label="Toggle variables panel"
-        aria-pressed={globalVariablesPanelOpen}
-      >
+        aria-pressed={globalVariablesPanelOpen}>
         {'{…}'}
       </Button>
 
       {user && (
         <span className="text-xs text-muted-foreground truncate max-w-[180px]">{user.email}</span>
       )}
-      <Button
-        variant="ghost"
-        size="sm"
+      <Button variant="ghost" size="sm"
         className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-        onClick={() => logout()}
-        disabled={isPending}
-        aria-label="Log out"
-      >
+        onClick={() => logout()} disabled={isPending} aria-label="Log out">
         {isPending ? 'Logging out…' : 'Log out'}
       </Button>
     </header>

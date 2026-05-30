@@ -72,7 +72,7 @@ class FieldService extends BaseService
         };
 
         if (! $owned) {
-            throw new ModelNotFoundException();
+            throw new ModelNotFoundException;
         }
 
         return $field;

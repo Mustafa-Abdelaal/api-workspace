@@ -29,7 +29,7 @@ class AuthService extends BaseService
         $defaultTeam = $this->teamService->getDefault();
 
         if ($defaultTeam) {
-            $user->teams()->attach($defaultTeam->id);
+            $this->teamService->addMember($defaultTeam, $user);
         }
 
         return [

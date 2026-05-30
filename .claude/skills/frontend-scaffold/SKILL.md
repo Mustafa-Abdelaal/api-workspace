@@ -3,18 +3,13 @@
 ## When to Use
 Introducing a new vertical workspace surface or integrating a new backend domain into the frontend.
 
-## Load
+## Load — Read These Files Before Proceeding
+> Use the Read tool on every file below before doing any work. Rules in these files are authoritative and override any inline guidance in this skill.
+
 - `docs/rules/frontend.md` — state ownership tiers, component architecture, Tailwind/shadcn constraint, asset location
 - `docs/rules/postman-ui.md` — sizing, color semantics, dark-mode, typography
 - `docs/rules/testing.md` — 5-state coverage, MSW, cache reactivity
 - `docs/rules/naming.md` — hook/component/type naming patterns
-
-## Minimum Rules (fallback if files unavailable)
-- Server state → TanStack Query exclusively. UI state → Zustand exclusively. Component state → `useState` only.
-- Tailwind + shadcn/ui only. No CSS files, no inline styles.
-- No `any`. Untrusted boundaries use `unknown` with explicit narrowing.
-- `key={index}` is forbidden. No React Context or `useReducer` for remote state.
-- Components > 150 lines → extract into single-responsibility subcomponents.
 
 ## Directory Blueprint
 ```text
@@ -56,10 +51,5 @@ src/
 | API payload | TanStack Query | Server source of truth |
 | Active tab / selection ID | Zustand | Survives panel unmounts |
 | Modal / form draft | `useState` | Transient, component-local |
-
-**Anti-Pattern Check**
-- `[ ]` No new CSS files or inline style attributes
-- `[ ]` No `any` types or standalone Context Providers
-- `[ ]` Postman chrome compliant (h-9 tabs, font-mono for URLs/JSON/headers)
 
 *Await approval before coding.*
