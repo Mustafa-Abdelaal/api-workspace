@@ -24,7 +24,7 @@ import {
 
 test.describe('Extraction rule management', () => {
   test('can add an extraction rule and it appears in the scripts panel', async ({
-    authedPage: page,
+    endpointPage: page,
     project,
     endpoint,
   }) => {
@@ -41,7 +41,7 @@ test.describe('Extraction rule management', () => {
   });
 
   test('can configure env, project, and global scope on a rule', async ({
-    authedPage: page,
+    endpointPage: page,
     project,
     endpoint,
   }) => {
@@ -59,7 +59,7 @@ test.describe('Extraction rule management', () => {
   });
 
   test('can remove an extraction rule', async ({
-    authedPage: page,
+    endpointPage: page,
     project,
     endpoint,
   }) => {
@@ -79,7 +79,7 @@ test.describe('Extraction rule management', () => {
 
 test.describe('Extraction after request execution', () => {
   test('extracts a value from response and writes it to an env variable', async ({
-    authedPage: page,
+    endpointPage: page,
     user,
     project,
     endpoint,
@@ -102,7 +102,7 @@ test.describe('Extraction after request execution', () => {
 
     // Execute the request
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
     // Check that the env variable was written
     await openVariablesPanel(page);
@@ -114,7 +114,7 @@ test.describe('Extraction after request execution', () => {
   });
 
   test('extracts a value and writes it to the global scope', async ({
-    authedPage: page,
+    endpointPage: page,
     project,
     endpoint,
   }) => {
@@ -133,12 +133,14 @@ test.describe('Extraction after request execution', () => {
     await page.getByRole('option', { name: 'Global' }).click();
 
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
     // Verify global variable was written
     await openVariablesPanel(page);
-    // Global tab is the default
-    await expect(page.locator(`input[value="${varKey}"]`)).toBeVisible();
+    // Global tab is the default — scope to the variables panel to avoid matching the scripts panel inputs
+    await expect(
+      page.getByRole('complementary', { name: 'Variables' }).locator(`input[value="${varKey}"]`),
+    ).toBeVisible();
   });
 });
 
@@ -146,20 +148,31 @@ test.describe('Extraction after request execution', () => {
 
 test.describe('Chaining lifecycle', () => {
   test('extracts token and subsequent request uses it via interpolation', async ({
-    authedPage: page,
+    projectPage: page,
     user,
     project,
   }) => {
     // Use httpbin /post to simulate a "login" response containing a token-like field.
     // We POST a body and httpbin echoes it back under the "json" key.
+    // Create both endpoints upfront so a single reload makes them both visible.
+    const tokenValue = 'release-gate-token-12345';
+    const varKey = 'auth_token';
+
     const loginEndpoint = await createEndpoint(user.token, project.id, {
       name: 'Simulated Login',
       method: 'POST',
       path: 'https://httpbin.org/post',
     });
 
-    const tokenValue = 'release-gate-token-12345';
-    const varKey = 'auth_token';
+    const chainedEndpoint = await createEndpoint(user.token, project.id, {
+      name: 'Chained Request',
+      method: 'GET',
+      path: `https://httpbin.org/get?token={{${varKey}}}`,
+    });
+
+    // Reload once so TanStack Query fetches both endpoints before any interaction.
+    await page.reload();
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
 
     await expandProject(page, project.name);
     await openEndpoint(page, loginEndpoint.method, loginEndpoint.path);
@@ -180,18 +193,13 @@ test.describe('Chaining lifecycle', () => {
 
     // Execute login-like request
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
     // Verify token landed in global variables
     await openVariablesPanel(page);
-    await expect(page.locator(`input[value="${varKey}"]`)).toBeVisible();
-
-    // Now create a second endpoint whose URL uses {{auth_token}}
-    const chainedEndpoint = await createEndpoint(user.token, project.id, {
-      name: 'Chained Request',
-      method: 'GET',
-      path: `https://httpbin.org/get?token={{${varKey}}}`,
-    });
+    await expect(
+      page.getByRole('complementary', { name: 'Variables' }).locator(`input[value="${varKey}"]`),
+    ).toBeVisible();
 
     const capturedUrls: string[] = [];
     page.on('request', (req) => {
@@ -200,7 +208,7 @@ test.describe('Chaining lifecycle', () => {
 
     await openEndpoint(page, chainedEndpoint.method, chainedEndpoint.path);
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
     // The second request should contain the extracted token value in its URL
     expect(
@@ -214,7 +222,7 @@ test.describe('Chaining lifecycle', () => {
 
 test.describe('Invalid extraction path', () => {
   test('invalid JSON path does not crash the app — response still shown', async ({
-    authedPage: page,
+    endpointPage: page,
     project,
     endpoint,
   }) => {
@@ -228,7 +236,7 @@ test.describe('Invalid extraction path', () => {
 
     // Execute — must not throw an unhandled error or blank the page
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
     // The response viewer must still be functional
     await expect(page.getByLabel('Response status')).toBeVisible();

@@ -13,14 +13,15 @@ Completed phase documentation. These files are read-only historical records.
 
 ## Contents
 
-| File         | Phase                      | Archived      | Notes                      |
-|:-------------|:---------------------------|:--------------|:---------------------------|
-| `phase-1.md` | Backend Foundation         | Phase 2 start | 146 tests / 558 assertions |
-| `phase-2.md` | Web Application Foundation | Phase 3 start | 150 tests / 578 assertions |
+| File         | Phase                          | Archived      | Notes                      |
+|:-------------|:-------------------------------|:--------------|:---------------------------|
+| `phase-1.md` | Backend Foundation             | Phase 2 start | 146 tests / 558 assertions |
+| `phase-2.md` | Web Application Foundation     | Phase 3 start | 150 tests / 578 assertions |
+| `phase-3.md` | Runtime Execution & Automation | Phase 4 start | All DOD items complete     |
 
 ## When Transitioning Phases
 
-When Phase 2 completes, run `phase-complete`, then:
-1. Move `docs/phase-2.md` → `docs/archive/phase-2.md`
+When Phase 3 completes, run `phase-complete`, then:
+1. Move `docs/phase-3.md` → `docs/archive/phase-3.md`
 2. Update the table above
 3. Update all 8 phase references in the instruction system (see CLAUDE.md Section 7)

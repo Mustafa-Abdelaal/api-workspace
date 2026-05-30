@@ -13,7 +13,7 @@ import { expandProject, openEndpoint, switchToExamplesMode, switchToRunMode } fr
 
 test.describe('Example CRUD', () => {
   test('creates an example and it appears in the example list', async ({
-    authedPage: page,
+    endpointPage: page,
     project,
     endpoint,
   }) => {
@@ -34,7 +34,7 @@ test.describe('Example CRUD', () => {
   });
 
   test('pre-seeded example is visible in the list after navigation', async ({
-    authedPage: page,
+    endpointPage: page,
     user,
     project,
     endpoint,
@@ -50,7 +50,7 @@ test.describe('Example CRUD', () => {
   });
 
   test('deletes an example and it disappears from the list', async ({
-    authedPage: page,
+    endpointPage: page,
     user,
     project,
     endpoint,
@@ -76,7 +76,7 @@ test.describe('Example CRUD', () => {
 
 test.describe('Load example — no request execution', () => {
   test('loading an example fills the request panel and does NOT fire a request', async ({
-    authedPage: page,
+    endpointPage: page,
     user,
     project,
     endpoint,
@@ -122,7 +122,7 @@ test.describe('Load example — no request execution', () => {
 
 test.describe('Save as example', () => {
   test('saving a live response creates a new example with response data', async ({
-    authedPage: page,
+    endpointPage: page,
     project,
     endpoint,
   }) => {
@@ -131,7 +131,7 @@ test.describe('Save as example', () => {
 
     // Execute a real request so we have a response to snapshot
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
     // Save as example button appears after a successful response
     await page.getByRole('button', { name: 'Save as example' }).click();

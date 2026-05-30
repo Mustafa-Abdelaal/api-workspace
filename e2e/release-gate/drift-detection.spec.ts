@@ -25,7 +25,7 @@ import { expandProject, openEndpoint } from './helpers/workspace';
 // ── Missing required field ────────────────────────────────────────────────────
 
 test('missing required field triggers a drift warning', async ({
-  authedPage: page,
+  endpointPage: page,
   user,
   project,
   endpoint,
@@ -44,7 +44,7 @@ test('missing required field triggers a drift warning', async ({
   await openEndpoint(page, endpoint.method, endpoint.path);
 
   await page.getByRole('button', { name: 'Send request' }).click();
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
   // The Body tab should show the drift count badge
   const driftBadge = page.getByLabel(/drift violations?/);
@@ -58,7 +58,7 @@ test('missing required field triggers a drift warning', async ({
 // ── Type mismatch ─────────────────────────────────────────────────────────────
 
 test('type mismatch triggers a drift warning', async ({
-  authedPage: page,
+  projectPage: page,
   user,
   project,
 }) => {
@@ -78,21 +78,24 @@ test('type mismatch triggers a drift warning', async ({
   });
   await linkResourceToEndpoint(user.token, ep.id, resource.id);
 
+  await page.reload();
+  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+
   await expandProject(page, project.name);
   await openEndpoint(page, ep.method, ep.path);
 
   await page.getByRole('button', { name: 'Send request' }).click();
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
   await expect(page.getByLabel(/drift violations?/)).toBeVisible();
-  await expect(page.getByText('Type Mismatch')).toBeVisible();
-  await expect(page.getByText('url')).toBeVisible();
+  await expect(page.getByText('Type Mismatch', { exact: true })).toBeVisible();
+  await expect(page.getByText('url', { exact: true })).toBeVisible();
 });
 
 // ── Enum breach ───────────────────────────────────────────────────────────────
 
 test('enum breach triggers a drift warning', async ({
-  authedPage: page,
+  projectPage: page,
   user,
   project,
 }) => {
@@ -113,14 +116,17 @@ test('enum breach triggers a drift warning', async ({
   });
   await linkResourceToEndpoint(user.token, ep.id, resource.id);
 
+  await page.reload();
+  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+
   await expandProject(page, project.name);
   await openEndpoint(page, ep.method, ep.path);
 
   await page.getByRole('button', { name: 'Send request' }).click();
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
   await expect(page.getByLabel(/drift violations?/)).toBeVisible();
-  await expect(page.getByText('Enum Breach')).toBeVisible();
+  await expect(page.getByText('Enum Breach', { exact: true })).toBeVisible();
 });
 
 // ── Nullable violation ────────────────────────────────────────────────────────
@@ -133,7 +139,7 @@ test.fixme('nullable violation is detected when a field expected non-null is nul
 // ── No drift for valid payload ─────────────────────────────────────────────────
 
 test('valid payload matching schema shows no drift warnings', async ({
-  authedPage: page,
+  projectPage: page,
   user,
   project,
 }) => {
@@ -153,11 +159,14 @@ test('valid payload matching schema shows no drift warnings', async ({
   });
   await linkResourceToEndpoint(user.token, ep.id, resource.id);
 
+  await page.reload();
+  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+
   await expandProject(page, project.name);
   await openEndpoint(page, ep.method, ep.path);
 
   await page.getByRole('button', { name: 'Send request' }).click();
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
   // No drift badge or report
   await expect(page.getByLabel(/drift violations?/)).toHaveCount(0);

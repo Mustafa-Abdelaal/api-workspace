@@ -35,7 +35,7 @@ test.describe('Registration', () => {
     await page.getByRole('button', { name: 'Create account' }).click();
     // Should stay on register page with an error
     await expect(page).toHaveURL(/\/register/);
-    await expect(page.locator('text=/already|taken|email/i')).toBeVisible();
+    await expect(page.locator('[role="alert"], [class*="destructive"], [class*="error"]').filter({ hasText: /already|taken/i }).first()).toBeVisible();
   });
 
   test('mismatched passwords shows validation error', async ({ page }) => {

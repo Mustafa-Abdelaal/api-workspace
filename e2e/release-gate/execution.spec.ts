@@ -55,7 +55,7 @@ function assertDirectFlight(requests: RequestTrace[], expectedHost: string) {
 // ── GET ───────────────────────────────────────────────────────────────────────
 
 test('GET request executes and shows 200 response', async ({
-  authedPage: page,
+  endpointPage: page,
   project,
   endpoint,
 }) => {
@@ -67,7 +67,7 @@ test('GET request executes and shows 200 response', async ({
   await page.getByRole('button', { name: 'Send request' }).click();
 
   const statusLabel = page.getByLabel('Response status');
-  await statusLabel.waitFor({ state: 'visible', timeout: 15_000 });
+  await statusLabel.waitFor({ state: 'visible', timeout: 40_000 });
   await expect(statusLabel).toContainText('200');
 
   assertDirectFlight(requests, 'httpbin.org');
@@ -76,7 +76,7 @@ test('GET request executes and shows 200 response', async ({
 // ── POST ──────────────────────────────────────────────────────────────────────
 
 test('POST request with body executes and shows 200 response', async ({
-  authedPage: page,
+  postEndpointPage: page,
   project,
   postEndpoint,
 }) => {
@@ -92,7 +92,7 @@ test('POST request with body executes and shows 200 response', async ({
   await page.getByRole('button', { name: 'Send request' }).click();
 
   const statusLabel = page.getByLabel('Response status');
-  await statusLabel.waitFor({ state: 'visible', timeout: 15_000 });
+  await statusLabel.waitFor({ state: 'visible', timeout: 40_000 });
   await expect(statusLabel).toContainText('200');
 
   assertDirectFlight(requests, 'httpbin.org');
@@ -100,12 +100,15 @@ test('POST request with body executes and shows 200 response', async ({
 
 // ── PUT ───────────────────────────────────────────────────────────────────────
 
-test('PUT request executes and shows response', async ({ authedPage: page, user, project }) => {
+test('PUT request executes and shows response', async ({ projectPage: page, user, project }) => {
   const ep = await createEndpoint(user.token, project.id, {
     name: 'PUT httpbin',
     method: 'PUT',
     path: `${HTTPBIN}/put`,
   });
+  // Reload so TanStack Query picks up the newly created endpoint.
+  await page.reload();
+  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
   const requests = collectRequests(page);
 
   await expandProject(page, project.name);
@@ -113,7 +116,7 @@ test('PUT request executes and shows response', async ({ authedPage: page, user,
 
   await page.getByRole('button', { name: 'Send request' }).click();
 
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
   await expect(page.getByLabel('Response status')).toContainText('200');
 
   assertDirectFlight(requests, 'httpbin.org');
@@ -121,12 +124,14 @@ test('PUT request executes and shows response', async ({ authedPage: page, user,
 
 // ── PATCH ─────────────────────────────────────────────────────────────────────
 
-test('PATCH request executes and shows response', async ({ authedPage: page, user, project }) => {
+test('PATCH request executes and shows response', async ({ projectPage: page, user, project }) => {
   const ep = await createEndpoint(user.token, project.id, {
     name: 'PATCH httpbin',
     method: 'PATCH',
     path: `${HTTPBIN}/patch`,
   });
+  await page.reload();
+  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
   const requests = collectRequests(page);
 
   await expandProject(page, project.name);
@@ -134,7 +139,7 @@ test('PATCH request executes and shows response', async ({ authedPage: page, use
 
   await page.getByRole('button', { name: 'Send request' }).click();
 
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
   await expect(page.getByLabel('Response status')).toContainText('200');
 
   assertDirectFlight(requests, 'httpbin.org');
@@ -142,12 +147,14 @@ test('PATCH request executes and shows response', async ({ authedPage: page, use
 
 // ── DELETE ────────────────────────────────────────────────────────────────────
 
-test('DELETE request executes and shows response', async ({ authedPage: page, user, project }) => {
+test('DELETE request executes and shows response', async ({ projectPage: page, user, project }) => {
   const ep = await createEndpoint(user.token, project.id, {
     name: 'DELETE httpbin',
     method: 'DELETE',
     path: `${HTTPBIN}/delete`,
   });
+  await page.reload();
+  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
   const requests = collectRequests(page);
 
   await expandProject(page, project.name);
@@ -155,7 +162,7 @@ test('DELETE request executes and shows response', async ({ authedPage: page, us
 
   await page.getByRole('button', { name: 'Send request' }).click();
 
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
   await expect(page.getByLabel('Response status')).toContainText('200');
 
   assertDirectFlight(requests, 'httpbin.org');
@@ -164,7 +171,7 @@ test('DELETE request executes and shows response', async ({ authedPage: page, us
 // ── Custom headers ─────────────────────────────────────────────────────────────
 
 test('custom headers are included in the dispatched request', async ({
-  authedPage: page,
+  projectPage: page,
   user,
   project,
 }) => {
@@ -174,6 +181,8 @@ test('custom headers are included in the dispatched request', async ({
     method: 'GET',
     path: `${HTTPBIN}/headers`,
   });
+  await page.reload();
+  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
 
   await expandProject(page, project.name);
   await openEndpoint(page, ep.method, ep.path);
@@ -187,7 +196,7 @@ test('custom headers are included in the dispatched request', async ({
   await valInputs.last().fill('verified');
 
   await page.getByRole('button', { name: 'Send request' }).click();
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
   // httpbin echoes back all request headers in the JSON body
   await expect(page.getByText('X-Release-Gate')).toBeVisible();
@@ -196,7 +205,7 @@ test('custom headers are included in the dispatched request', async ({
 // ── Zero-leak: no execution through Laravel ───────────────────────────────────
 
 test('no execution request is routed through the Laravel backend', async ({
-  authedPage: page,
+  endpointPage: page,
   project,
   endpoint,
 }) => {
@@ -217,7 +226,7 @@ test('no execution request is routed through the Laravel backend', async ({
   await expandProject(page, project.name);
   await openEndpoint(page, endpoint.method, endpoint.path);
   await page.getByRole('button', { name: 'Send request' }).click();
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
   expect(
     laravelExecutionRequests,

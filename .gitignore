@@ -1,6 +1,10 @@
 # Playwright MCP runtime artifacts
 .playwright-mcp/
 
+# Playwright test artifacts
+e2e-report/
+test-results/
+
 # Node modules (root-level)
 node_modules/
 

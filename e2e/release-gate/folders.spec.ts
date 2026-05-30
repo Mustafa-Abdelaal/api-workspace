@@ -17,6 +17,11 @@ test.describe('Folder creation', () => {
     const folderName = uniqueName('RootFolder');
     await createFolder(user.token, project.id, { name: folderName });
 
+    // Reload after data creation so TanStack Query fetches everything fresh.
+    await page.reload();
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+
     await expandProject(page, project.name);
 
     await expect(page.getByText(folderName)).toBeVisible();
@@ -28,9 +33,17 @@ test.describe('Folder creation', () => {
     const parent = await createFolder(user.token, project.id, { name: parentName });
     await createFolder(user.token, project.id, { name: childName, parentId: parent.id });
 
+    await page.reload();
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+
     await expandProject(page, project.name);
 
+    // Parent folder is visible at root level
     await expect(page.getByText(parentName)).toBeVisible();
+    // Focus and press Enter — avoids hover-revealing action buttons in the click path
+    await page.getByRole('button', { name: `Toggle folder ${parentName}` }).focus();
+    await page.keyboard.press('Enter');
     await expect(page.getByText(childName)).toBeVisible();
   });
 });
@@ -39,6 +52,10 @@ test.describe('Folder rename', () => {
   test('renaming a folder updates its label in the tree', async ({ authedPage: page, user, project }) => {
     const folderName = uniqueName('FolderToRename');
     await createFolder(user.token, project.id, { name: folderName });
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
 
     await expandProject(page, project.name);
 
@@ -72,6 +89,11 @@ test.describe('Folder deletion', () => {
       path: 'https://httpbin.org/get',
       folderId: folder.id,
     });
+
+    // Reload after ALL data is created — project + folder + endpoint visible at once.
+    await page.reload();
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
 
     await expandProject(page, project.name);
     await expect(page.getByText(folderName)).toBeVisible();
@@ -107,11 +129,16 @@ test.describe('Endpoint assignment to folder', () => {
       folderId: folder.id,
     });
 
+    await page.reload();
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+
     await expandProject(page, project.name);
     await expect(page.getByText(folderName)).toBeVisible();
 
-    // Expand the folder to see its endpoint
-    await page.getByText(folderName).first().click();
+    // Focus and press Enter — avoids hover-revealing action buttons in the click path
+    await page.getByRole('button', { name: `Toggle folder ${folderName}` }).focus();
+    await page.keyboard.press('Enter');
     await expect(
       page.getByRole('button', { name: 'Open GET https://httpbin.org/get' }),
     ).toBeVisible();
@@ -124,7 +151,8 @@ test.describe('Depth-limit enforcement', () => {
     const sub = await createFolder(user.token, project.id, { name: 'Sub', parentId: root.id });
 
     // Attempt to create a third level — must fail
-    const res = await fetch(`http://localhost:8000/api/projects/${project.id}/folders`, {
+    const apiBase = process.env.API_BASE_URL ?? 'http://localhost:8010/api';
+    const res = await fetch(`${apiBase}/projects/${project.id}/folders`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

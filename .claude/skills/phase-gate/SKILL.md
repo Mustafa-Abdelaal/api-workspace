@@ -7,10 +7,10 @@ Before implementing any feature, introducing a new model/pattern, or when scope 
 > Use the Read tool on every file below before doing any work. These files are the authoritative source for phase scope and DOD.
 
 - `CLAUDE.md` — active phase, scope boundaries
-- `docs/phase-3.md` — current DOD and deliverables
+- `docs/phase-4.md` — current DOD and deliverables
 
 ## Minimum Rules (fallback if files unavailable)
-- Current phase is Phase 3. Phase 4+ entities (distributed cron agents, CI/CD binaries, multi-user real-time sync) are out of scope.
+- Current phase is Phase 4. Phase 5+ entities (distributed cloud worker fleets, remote cluster coordination, real-time multi-user collaborative execution sync) are out of scope.
 - No speculative abstractions (repositories, CQRS, plugin systems, websockets, realtime).
 - Implement the smallest viable slice that satisfies the DOD item.
 - Irreversible decisions (schema drops, public contract changes) require explicit confirmation.

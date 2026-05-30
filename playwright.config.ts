@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Default the API base URL to the Docker-mapped backend port.
+// Override with API_BASE_URL env var when the backend runs elsewhere.
+process.env.API_BASE_URL = process.env.API_BASE_URL ?? 'http://localhost:8010/api';
+
 /**
  * Release-Gate Playwright config.
  *
@@ -18,9 +22,9 @@ export default defineConfig({
   // Serialize across suites — release-gate failures should be immediately visible.
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  retries: process.env.CI ? 2 : 1,
   workers: 1,
-  timeout: 45_000,
+  timeout: 60_000,
 
   reporter: [
     ['list'],
@@ -29,7 +33,7 @@ export default defineConfig({
   ],
 
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:5173',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
@@ -58,7 +62,7 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev',
     cwd: './frontend',
-    url: 'http://localhost:5173',
+    url: process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:5173',
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,
   },

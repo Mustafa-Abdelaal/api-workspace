@@ -18,7 +18,7 @@ import {
 
 test.describe('Environment creation', () => {
   test('creates an environment and it appears in the panel list', async ({
-    authedPage: page,
+    projectPage: page,
     user,
     project,
   }) => {
@@ -33,7 +33,7 @@ test.describe('Environment creation', () => {
   });
 
   test('creates an environment via the panel + Add Environment button', async ({
-    authedPage: page,
+    projectPage: page,
     project,
   }) => {
     await selectProject(page, project.name);
@@ -50,7 +50,7 @@ test.describe('Environment creation', () => {
 
 test.describe('Environment rename', () => {
   test('renames an environment by editing its name input', async ({
-    authedPage: page,
+    projectPage: page,
     user,
     project,
   }) => {
@@ -76,7 +76,7 @@ test.describe('Environment rename', () => {
 
 test.describe('Activate environment', () => {
   test('activating an environment shows it in the topbar selector', async ({
-    authedPage: page,
+    projectPage: page,
     user,
     project,
   }) => {
@@ -92,7 +92,7 @@ test.describe('Activate environment', () => {
   });
 
   test('switching environments updates the topbar', async ({
-    authedPage: page,
+    projectPage: page,
     user,
     project,
   }) => {
@@ -113,7 +113,7 @@ test.describe('Activate environment', () => {
 
 test.describe('Active environment restoration', () => {
   test('active environment ID is restored from localStorage after page reload', async ({
-    authedPage: page,
+    projectPage: page,
     user,
     project,
   }) => {
@@ -124,9 +124,12 @@ test.describe('Active environment restoration', () => {
     await selectEnvironment(page, envName);
     await expect(page.getByLabel('Active environment')).toContainText(envName);
 
-    // Reload the page — the environment selection should be restored
+    // Reload the page
     await page.reload();
     await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    // selectedProjectId is not persisted — re-select the project so the env context loads
+    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+    await selectProject(page, project.name);
 
     // The env selector should still show the previously selected environment
     // (localStorage activeEnvironmentId is read on boot)
@@ -136,7 +139,7 @@ test.describe('Active environment restoration', () => {
 
 test.describe('Environment deletion', () => {
   test('deleting an environment removes it from the panel', async ({
-    authedPage: page,
+    projectPage: page,
     user,
     project,
   }) => {

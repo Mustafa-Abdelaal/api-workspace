@@ -18,7 +18,7 @@ import {
   addProjectMember,
 } from './helpers/api-client';
 
-const API = 'http://localhost:8000/api';
+const API = process.env.API_BASE_URL ?? 'http://localhost:8010/api';
 
 async function apiGet(path: string, token: string): Promise<Response> {
   return fetch(`${API}${path}`, {
@@ -193,6 +193,7 @@ test.describe('qa role', () => {
       { user_id: intruder.id, role: 'qa' },
       member.token,
     );
-    expect([403, 422]).toContain(res.status);
+    // Owner-only: QA member gets 404 (hide-existence pattern) or 403/422
+    expect([403, 404, 422]).toContain(res.status);
   });
 });

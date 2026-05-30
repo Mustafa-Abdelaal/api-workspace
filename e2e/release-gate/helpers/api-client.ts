@@ -8,7 +8,7 @@
  * plain Node context (fixture setup, beforeAll hooks, etc.).
  */
 
-const API_BASE = process.env.API_BASE_URL ?? 'http://localhost:8000/api';
+const API_BASE = process.env.API_BASE_URL ?? 'http://localhost:8010/api';
 
 // ── Shared types ──────────────────────────────────────────────────────────────
 
@@ -163,6 +163,7 @@ export async function createEndpoint(
       name: opts.name ?? uniqueName('Endpoint'),
       method: opts.method ?? 'GET',
       path: opts.path ?? 'https://httpbin.org/get',
+      auth_required: false,
       folder_id: opts.folderId ?? null,
     },
     token,

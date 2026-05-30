@@ -36,7 +36,7 @@ test.describe('Project creation', () => {
 });
 
 test.describe('Project rename', () => {
-  test('renames a project via the sidebar action', async ({ authedPage: page, project }) => {
+  test('renames a project via the sidebar action', async ({ projectPage: page, project }) => {
     // Project was created via API — select it first so its row is visible
     await selectProject(page, project.name);
 
@@ -53,7 +53,7 @@ test.describe('Project rename', () => {
 });
 
 test.describe('Project deletion', () => {
-  test('deletes a project and removes it from the sidebar', async ({ authedPage: page, project }) => {
+  test('deletes a project and removes it from the sidebar', async ({ projectPage: page, project }) => {
     await selectProject(page, project.name);
     await deleteProject(page, project.name);
 
@@ -64,17 +64,14 @@ test.describe('Project deletion', () => {
 });
 
 test.describe('Reload persistence', () => {
-  test('project created via API survives a page refresh', async ({ authedPage: page, project }) => {
-    // Project is already in the backend — just reload and confirm it's there
-    await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
-
+  test('project created via API survives a page refresh', async ({ projectPage: page, project }) => {
+    // projectPage already reloaded after project creation — confirm it is visible
     await expect(
       page.getByRole('button', { name: `Select project ${project.name}` }),
     ).toBeVisible();
   });
 
-  test('selected project is shown after selecting it and refreshing', async ({ authedPage: page, project }) => {
+  test('selected project is shown after selecting it and refreshing', async ({ projectPage: page, project }) => {
     await selectProject(page, project.name);
     await page.reload();
     await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });

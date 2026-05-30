@@ -35,6 +35,10 @@ export async function injectAuth(
   );
 }
 
+async function waitForWorkspace(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+}
+
 // ── Fixture interface ─────────────────────────────────────────────────────────
 
 interface ReleaseGateFixtures {
@@ -44,12 +48,21 @@ interface ReleaseGateFixtures {
   /**
    * A page navigated to /workspace with the fixture user pre-authenticated.
    * Use this for any test that needs a logged-in workspace without caring about
-   * the auth flow itself.
+   * the auth flow itself (and does NOT need pre-seeded project/endpoint data).
    */
   authedPage: Page;
 
   /** A project owned by the fixture user. */
   project: TestProject;
+
+  /**
+   * A page at /workspace with auth injected AND the `project` fixture already
+   * created in the DB. The page is reloaded after project creation so TanStack
+   * Query picks up the new project on its initial fetch.
+   *
+   * Use instead of `authedPage` when the test also uses the `project` fixture.
+   */
+  projectPage: Page;
 
   /**
    * An endpoint in the fixture project pointing to httpbin.org/get (GET).
@@ -59,6 +72,20 @@ interface ReleaseGateFixtures {
 
   /** A POST endpoint in the fixture project for body-required tests. */
   postEndpoint: TestEndpoint;
+
+  /**
+   * A page at /workspace with auth injected AND both `project` + `endpoint`
+   * already created in the DB. The page is reloaded after all data is created.
+   *
+   * Use instead of `authedPage` when the test also uses the `endpoint` fixture.
+   */
+  endpointPage: Page;
+
+  /**
+   * Same as endpointPage but waits for `postEndpoint` to be created.
+   * Use when the test needs the POST httpbin fixture endpoint visible.
+   */
+  postEndpointPage: Page;
 }
 
 // ── Extended test ─────────────────────────────────────────────────────────────
@@ -72,8 +99,7 @@ export const test = base.extend<ReleaseGateFixtures>({
   authedPage: async ({ page, user }, use) => {
     await injectAuth(page, user.token, user);
     await page.goto('/workspace');
-    // Wait for the authenticated topbar element before handing off
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await waitForWorkspace(page);
     await use(page);
   },
 
@@ -81,6 +107,19 @@ export const test = base.extend<ReleaseGateFixtures>({
     const p = await createProject(user.token);
     await use(p);
     // Cleanup is best-effort — tests that delete the project will fail here, which is fine.
+  },
+
+  projectPage: async ({ authedPage, project }, use) => {
+    // authedPage navigated to /workspace before `project` was created.
+    // Reload so TanStack Query fetches the now-existing project.
+    await authedPage.reload();
+    await waitForWorkspace(authedPage);
+    // Wait for the project list API call to complete and the project to appear.
+    // (staleTime:5min means the auth bar appears before the projects query resolves.)
+    await authedPage
+      .getByRole('button', { name: `Select project ${project.name}` })
+      .waitFor({ state: 'visible', timeout: 10_000 });
+    await use(authedPage);
   },
 
   endpoint: async ({ user, project }, use) => {
@@ -99,6 +138,27 @@ export const test = base.extend<ReleaseGateFixtures>({
       path: 'https://httpbin.org/post',
     });
     await use(ep);
+  },
+
+  endpointPage: async ({ authedPage, endpoint: _endpoint, project }, use) => {
+    // authedPage navigated before project/endpoint were created.
+    // Reload and wait for the project to appear before handing off.
+    await authedPage.reload();
+    await waitForWorkspace(authedPage);
+    await authedPage
+      .getByRole('button', { name: `Select project ${project.name}` })
+      .waitFor({ state: 'visible', timeout: 10_000 });
+    await use(authedPage);
+  },
+
+  postEndpointPage: async ({ authedPage, postEndpoint: _postEndpoint, project }, use) => {
+    // Mirrors endpointPage but waits for postEndpoint instead of endpoint.
+    await authedPage.reload();
+    await waitForWorkspace(authedPage);
+    await authedPage
+      .getByRole('button', { name: `Select project ${project.name}` })
+      .waitFor({ state: 'visible', timeout: 10_000 });
+    await use(authedPage);
   },
 });
 
