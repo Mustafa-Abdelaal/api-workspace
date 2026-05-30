@@ -19,7 +19,6 @@ describe('WorkspacePage', () => {
       openTabs: [],
       activeTabId: null,
       requestDrafts: {},
-      responseResults: {},
     })
     localStorage.setItem(
       'auth-storage',
@@ -50,7 +49,7 @@ describe('WorkspacePage', () => {
 
   it('shows the placeholder when no project is selected', () => {
     renderWithProviders(<WorkspacePage />)
-    expect(screen.getByText('Select a project to get started.')).toBeInTheDocument()
+    expect(screen.getByText('Select a project to get started')).toBeInTheDocument()
   })
 
   it('clears auth and navigates on logout', async () => {
@@ -104,7 +103,7 @@ describe('WorkspacePage', () => {
     await waitFor(() => expect(screen.getByText('Endpoints')).toBeInTheDocument())
   })
 
-  it('shows "Select an endpoint to view its details." when a project is selected but no tab is open', () => {
+  it('shows "Select an endpoint or create one with +" when a project is selected but no tab is open', () => {
     useUIStore.setState({
       selectedProjectId: mockProjects[0].id,
       openTabs: [],
@@ -112,14 +111,14 @@ describe('WorkspacePage', () => {
     })
     renderWithProviders(<WorkspacePage />)
     expect(
-      screen.getByText('Select an endpoint to view its details.'),
+      screen.getByText('Select an endpoint or create one with +'),
     ).toBeInTheDocument()
   })
 
-  it('shows "Select a project to get started." when no project is selected', () => {
+  it('shows "Select a project to get started" when no project is selected', () => {
     useUIStore.setState({ selectedProjectId: null })
     renderWithProviders(<WorkspacePage />)
-    expect(screen.getByText('Select a project to get started.')).toBeInTheDocument()
+    expect(screen.getByText('Select a project to get started')).toBeInTheDocument()
   })
 
   it('renders the TabBar when a tab is open', async () => {
@@ -136,9 +135,9 @@ describe('WorkspacePage', () => {
   })
 })
 
-// ── Schema View Mode ───────────────────────────────────────────────────────────
+// ── Contract View Mode ─────────────────────────────────────────────────────────
 
-describe('WorkspacePage — Schema view mode', () => {
+describe('WorkspacePage — Contract view mode', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     useUIStore.setState({
@@ -146,7 +145,6 @@ describe('WorkspacePage — Schema view mode', () => {
       openTabs: [{ id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id }],
       activeTabId: mockEndpoints[0].id,
       requestDrafts: {},
-      responseResults: {},
     })
     localStorage.setItem(
       'auth-storage',
@@ -154,22 +152,22 @@ describe('WorkspacePage — Schema view mode', () => {
     )
   })
 
-  it('shows "Run" and "Schema" tabs in the view mode toggle when an endpoint tab is active', () => {
+  it('shows "Run" and "Contract" tabs in the view mode toggle when an endpoint tab is active', () => {
     renderWithProviders(<WorkspacePage />)
     const viewModeBar = screen.getByRole('tablist', { name: 'Endpoint view mode' })
     expect(viewModeBar).toBeInTheDocument()
     // Both mode tabs present
     expect(screen.getByRole('tab', { name: 'Run' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Schema' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Contract' })).toBeInTheDocument()
   })
 
   it('"Run" tab is selected by default', () => {
     renderWithProviders(<WorkspacePage />)
     expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: 'Schema' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByRole('tab', { name: 'Contract' })).toHaveAttribute('aria-selected', 'false')
   })
 
-  it('clicking "Schema" tab switches to DTOManager view', async () => {
+  it('clicking "Contract" tab switches to ContractView', async () => {
     const user = userEvent.setup()
     // Ensure endpoint 0 returns 404 for DTO (no schema defined)
     server.use(
@@ -179,9 +177,9 @@ describe('WorkspacePage — Schema view mode', () => {
     )
     renderWithProviders(<WorkspacePage />)
 
-    await user.click(screen.getByRole('tab', { name: 'Schema' }))
+    await user.click(screen.getByRole('tab', { name: 'Contract' }))
 
-    expect(screen.getByRole('tab', { name: 'Schema' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Contract' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'false')
 
     // DTOManager empty state is visible
@@ -200,7 +198,6 @@ describe('WorkspacePage — Schema view mode', () => {
       ],
       activeTabId: mockEndpoints[0].id,
       requestDrafts: {},
-      responseResults: {},
     })
 
     server.use(
@@ -210,10 +207,10 @@ describe('WorkspacePage — Schema view mode', () => {
     )
     renderWithProviders(<WorkspacePage />)
 
-    // Switch to Schema
-    await user.click(screen.getByRole('tab', { name: 'Schema' }))
+    // Switch to Contract
+    await user.click(screen.getByRole('tab', { name: 'Contract' }))
     await waitFor(() =>
-      expect(screen.getByRole('tab', { name: 'Schema' })).toHaveAttribute('aria-selected', 'true'),
+      expect(screen.getByRole('tab', { name: 'Contract' })).toHaveAttribute('aria-selected', 'true'),
     )
 
     // Change the active tab via the store (simulates clicking a tab)
@@ -225,6 +222,6 @@ describe('WorkspacePage — Schema view mode', () => {
     await waitFor(() =>
       expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true'),
     )
-    expect(screen.getByRole('tab', { name: 'Schema' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByRole('tab', { name: 'Contract' })).toHaveAttribute('aria-selected', 'false')
   })
 })

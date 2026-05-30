@@ -62,7 +62,7 @@ Phase 3 must be fully completed before Phase 4 development begins.
 ### DTO Validation on Body
 
 - [x] **Required field indicators in Form mode** — When a DTO exists for the endpoint, form rows that map to required DTO fields display a `req` badge. Non-required fields display nothing. This is informational only.
-- [ ] **Missing required field warning in Raw mode** — When the body JSON editor contains a payload that is missing one or more DTO-required fields, show a soft warning banner above the body: "⚠ N required fields missing: `field_a`, `field_b`". Non-blocking — QA testers frequently test what happens when required fields are absent. The warning must never prevent sending.
+- [x] **Missing required field warning in Raw mode** — When the body JSON editor contains a payload that is missing one or more DTO-required fields, show a soft warning banner above the body: "⚠ N required fields missing: `field_a`, `field_b`". Non-blocking — QA testers frequently test what happens when required fields are absent. The warning must never prevent sending.
 - [x] **DTO field type hints** — In Form mode, the type of each field (string / integer / boolean / enum) is shown as a label next to the input to guide value entry.
 
 ---
@@ -161,7 +161,7 @@ Do not close Phase 4 until all items are checked:
 - `[x]` PUT requests work correctly in Form mode (no method override)
 - `[ ]` Example playback populates all draft fields correctly
 - `[ ]` Example response preview visible inline in ExampleManager
-- `[ ]` Required field warning shown in Raw JSON body mode (non-blocking)
+- `[x]` Required field warning shown in Raw JSON body mode (non-blocking)
 - `[x]` DTO field type hints visible in Form mode
 - `[ ]` Postman Collection v2.1 import creates project, folders, endpoints, DTOs, examples, and variables correctly
 - `[ ]` Postman Environment import creates a named Environment with all variables

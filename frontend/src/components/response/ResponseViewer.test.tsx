@@ -229,17 +229,16 @@ describe('ResponseViewer', () => {
     )
   })
 
-  it('shows the DriftReport in the body view when violations exist', async () => {
+  it('shows the DriftReport in the Validation tab when violations exist', async () => {
     const user = userEvent.setup()
     seedResponse(ok({ body: '{"id":"abc"}' }))
     renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
 
-    // switch to pretty mode to see the drift report alongside the tree
-    await user.click(screen.getByRole('tab', { name: 'pretty' }))
+    // Wait for drift badge to confirm violations are detected, then open Validation tab
+    await waitFor(() => expect(screen.getByLabelText('1 drift violations')).toBeInTheDocument())
+    await user.click(screen.getByRole('tab', { name: /^Validation/ }))
 
-    await waitFor(() =>
-      expect(screen.getByLabelText('Drift violations')).toBeInTheDocument(),
-    )
+    expect(screen.getByLabelText('Drift violations')).toBeInTheDocument()
     expect(screen.getByText('Missing Required')).toBeInTheDocument()
   })
 

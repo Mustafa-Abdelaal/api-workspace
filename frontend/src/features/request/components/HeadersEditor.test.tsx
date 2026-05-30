@@ -35,7 +35,7 @@ describe('HeadersEditor', () => {
   it('renders the "Add Header" button', () => {
     seedDraft()
     renderEditor()
-    expect(screen.getByRole('button', { name: '+ Add Header' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Header' })).toBeInTheDocument()
   })
 
   // ── Adding headers ─────────────────────────────────────────────────────────
@@ -45,7 +45,7 @@ describe('HeadersEditor', () => {
     seedDraft()
     renderEditor()
 
-    await user.click(screen.getByRole('button', { name: '+ Add Header' }))
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
 
     expect(useUIStore.getState().requestDrafts[TAB_ID].headers).toHaveLength(1)
     expect(screen.getByRole('textbox', { name: 'Header name' })).toBeInTheDocument()
@@ -56,8 +56,8 @@ describe('HeadersEditor', () => {
     seedDraft()
     renderEditor()
 
-    await user.click(screen.getByRole('button', { name: '+ Add Header' }))
-    await user.click(screen.getByRole('button', { name: '+ Add Header' }))
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
 
     expect(useUIStore.getState().requestDrafts[TAB_ID].headers).toHaveLength(2)
     expect(screen.getAllByRole('textbox', { name: 'Header name' })).toHaveLength(2)
@@ -70,7 +70,7 @@ describe('HeadersEditor', () => {
     seedDraft()
     renderEditor()
 
-    await user.click(screen.getByRole('button', { name: '+ Add Header' }))
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
     await user.type(screen.getByRole('textbox', { name: 'Header name' }), 'Authorization')
 
     const [header] = useUIStore.getState().requestDrafts[TAB_ID].headers
@@ -82,7 +82,7 @@ describe('HeadersEditor', () => {
     seedDraft()
     renderEditor()
 
-    await user.click(screen.getByRole('button', { name: '+ Add Header' }))
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
     await user.type(screen.getByRole('textbox', { name: 'Header value' }), 'Bearer token123')
 
     const [header] = useUIStore.getState().requestDrafts[TAB_ID].headers
@@ -96,7 +96,7 @@ describe('HeadersEditor', () => {
     seedDraft()
     renderEditor()
 
-    await user.click(screen.getByRole('button', { name: '+ Add Header' }))
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
     expect(screen.getByRole('textbox', { name: 'Header name' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Remove header' }))
@@ -112,7 +112,7 @@ describe('HeadersEditor', () => {
     seedDraft()
     renderEditor()
 
-    await user.click(screen.getByRole('button', { name: '+ Add Header' }))
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
 
     const [header] = useUIStore.getState().requestDrafts[TAB_ID].headers
     expect(header.enabled).toBe(true)
@@ -124,7 +124,7 @@ describe('HeadersEditor', () => {
     seedDraft()
     renderEditor()
 
-    await user.click(screen.getByRole('button', { name: '+ Add Header' }))
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
     await user.click(screen.getByRole('checkbox', { name: 'Enable header' }))
 
     const [header] = useUIStore.getState().requestDrafts[TAB_ID].headers
@@ -136,7 +136,7 @@ describe('HeadersEditor', () => {
     seedDraft()
     renderEditor()
 
-    await user.click(screen.getByRole('button', { name: '+ Add Header' }))
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
     const checkbox = screen.getByRole('checkbox', { name: 'Enable header' })
     await user.click(checkbox)
     await user.click(checkbox)
@@ -154,8 +154,8 @@ describe('HeadersEditor', () => {
     renderEditor()
 
     // Add two rows
-    await user.click(screen.getByRole('button', { name: '+ Add Header' }))
-    await user.click(screen.getByRole('button', { name: '+ Add Header' }))
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
 
     const nameInputs = screen.getAllByRole('textbox', { name: 'Header name' })
     await user.type(nameInputs[0], 'First-Header')

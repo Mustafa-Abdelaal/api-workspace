@@ -293,9 +293,9 @@ describe('GlobalVariablesPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Environments' }))
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: '+ Add Environment' })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'Add Environment' })).toBeInTheDocument(),
     )
-    await user.click(screen.getByRole('button', { name: '+ Add Environment' }))
+    await user.click(screen.getByRole('button', { name: 'Add Environment' }))
 
     await waitFor(() => expect(capturedBody).not.toBeNull())
     expect((capturedBody as { name: string }).name).toBe('Environment 1')

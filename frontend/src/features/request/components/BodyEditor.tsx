@@ -41,9 +41,14 @@ export function BodyEditor({ tabId, method, endpointId }: BodyEditorProps) {
   }
 
   let isValidJson = true
+  let missingRequired: string[] = []
   if (bodyMode === 'raw' && body.trim()) {
     try {
-      JSON.parse(body)
+      const parsed = JSON.parse(body)
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const requiredFields = dtoFields.filter((f) => f.required).map((f) => f.name)
+        missingRequired = requiredFields.filter((name) => !(name in parsed))
+      }
     } catch {
       isValidJson = false
     }
@@ -104,6 +109,12 @@ export function BodyEditor({ tabId, method, endpointId }: BodyEditorProps) {
           {!isValidJson && (
             <p className="text-xs text-yellow-400" role="alert">
               Invalid JSON — the body will be sent as-is
+            </p>
+          )}
+          {isValidJson && missingRequired.length > 0 && (
+            <p className="text-xs text-yellow-400" role="alert" aria-label="Missing required fields">
+              ⚠ {missingRequired.length} required field{missingRequired.length > 1 ? 's' : ''} missing:{' '}
+              {missingRequired.map((f) => `\`${f}\``).join(', ')}
             </p>
           )}
         </div>

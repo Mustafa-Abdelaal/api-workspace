@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, fireEvent } from '@testing-library/react'
+import { screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { renderWithProviders } from '@/test/renderWithProviders'
+import { server } from '@/test/server'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
+import { mockDTO, mockDTOFields, mockUser } from '@/test/handlers'
 import { BodyEditor } from './BodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
 
@@ -216,5 +220,78 @@ describe('BodyEditor', () => {
     await user.click(screen.getByRole('tab', { name: 'Raw' }))
     const body = useUIStore.getState().requestDrafts[TAB_ID].body
     expect(JSON.parse(body)).toEqual({ x: '1' })
+  })
+
+  // ── Missing required field warning (Raw mode) ──────────────────────────────
+  //
+  // The warning uses aria-label="Missing required fields" so it can be queried
+  // independently from the "Invalid JSON" alert (which has no aria-label).
+
+  describe('missing required field warning', () => {
+    // mockDTO.endpoint_id = '01JRTEST000000ENDP0000002'
+    // mockDTOFields: email (required: true), role (required: false)
+    const ENDPOINT_ID = mockDTO.endpoint_id
+
+    beforeEach(() => {
+      resetUIStore()
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    })
+
+    it('does not show warning when no DTO is linked (no endpointId)', () => {
+      seedDraft('{}')
+      renderEditor('POST') // no endpointId → dtoFields = [] → no required fields
+      expect(screen.queryByRole('alert', { name: 'Missing required fields' })).not.toBeInTheDocument()
+    })
+
+    it('shows warning when a required field is absent from the body', async () => {
+      seedDraft('{"role":"admin"}') // email is required but missing
+      renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
+      await waitFor(() => {
+        const alert = screen.getByRole('alert', { name: 'Missing required fields' })
+        expect(alert).toHaveTextContent('`email`')
+      })
+    })
+
+    it('lists all missing required fields when multiple are absent', async () => {
+      server.use(
+        http.get(`http://localhost:8000/api/dtos/${mockDTO.id}/fields`, () =>
+          HttpResponse.json({
+            data: [
+              { ...mockDTOFields[0], name: 'email', required: true },
+              { ...mockDTOFields[1], name: 'name', required: true },
+            ],
+          }),
+        ),
+      )
+      seedDraft('{}') // both required fields absent
+      renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
+      await waitFor(() => {
+        const alert = screen.getByRole('alert', { name: 'Missing required fields' })
+        expect(alert).toHaveTextContent('2 required fields missing')
+        expect(alert).toHaveTextContent('`email`')
+        expect(alert).toHaveTextContent('`name`')
+      })
+    })
+
+    it('does not show missing-fields warning when body is malformed JSON', async () => {
+      seedDraft('{not valid json}')
+      renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
+      // The invalid-JSON alert fires, not the missing-fields one
+      expect(screen.queryByRole('alert', { name: 'Missing required fields' })).not.toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent('Invalid JSON')
+    })
+
+    it('clears the warning once the missing required field is added to the body', async () => {
+      seedDraft('{"role":"admin"}') // email absent → warning shown
+      renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
+      await waitFor(() =>
+        expect(screen.getByRole('alert', { name: 'Missing required fields' })).toBeInTheDocument(),
+      )
+      // Supply the missing field
+      fireEvent.change(screen.getByRole('textbox', { name: 'Request body' }), {
+        target: { value: '{"role":"admin","email":"x@example.com"}' },
+      })
+      expect(screen.queryByRole('alert', { name: 'Missing required fields' })).not.toBeInTheDocument()
+    })
   })
 })

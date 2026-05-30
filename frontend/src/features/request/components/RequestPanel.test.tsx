@@ -211,7 +211,7 @@ describe('RequestPanel', () => {
     await user.click(screen.getByRole('tab', { name: 'Headers' }))
 
     expect(screen.getByRole('tab', { name: 'Headers' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('button', { name: '+ Add Header' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Header' })).toBeInTheDocument()
   })
 
   // ── MethodSelector → Body tab reactivity ─────────────────────────────────
