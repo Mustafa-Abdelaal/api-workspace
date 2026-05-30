@@ -633,4 +633,133 @@ describe('useExecuteRequest', () => {
     expect(envVarApiCalled).toBe(false)
     expect(result.current.status).toBe('success')
   })
+
+  // ── Form body mode ────────────────────────────────────────────────────────
+
+  it('sends enabled form rows as serialized JSON when bodyMode is form', async () => {
+    let capturedBody: unknown = undefined
+    server.use(
+      http.post(TEST_URL, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'form' },
+      formRows: {
+        [TAB_ID]: [
+          { id: 'r1', key: 'email', value: 'user@example.com', enabled: true },
+          { id: 'r2', key: 'role', value: 'admin', enabled: true },
+        ],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedBody).toEqual({ email: 'user@example.com', role: 'admin' })
+  })
+
+  it('excludes disabled form rows from the serialized body', async () => {
+    let capturedBody: unknown = undefined
+    server.use(
+      http.post(TEST_URL, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'form' },
+      formRows: {
+        [TAB_ID]: [
+          { id: 'r1', key: 'email', value: 'user@example.com', enabled: true },
+          { id: 'r2', key: 'secret', value: 'hidden', enabled: false },
+        ],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedBody).toEqual({ email: 'user@example.com' })
+  })
+
+  it('excludes form rows with empty keys from the serialized body', async () => {
+    let capturedBody: unknown = undefined
+    server.use(
+      http.post(TEST_URL, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'form' },
+      formRows: {
+        [TAB_ID]: [
+          { id: 'r1', key: 'name', value: 'Alice', enabled: true },
+          { id: 'r2', key: '', value: 'orphan', enabled: true },
+        ],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedBody).toEqual({ name: 'Alice' })
+  })
+
+  it('sends no body when all form rows are disabled', async () => {
+    let requestBodySent = false
+    server.use(
+      http.post(TEST_URL, async ({ request }) => {
+        const text = await request.text()
+        requestBodySent = text.trim().length > 0
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'form' },
+      formRows: {
+        [TAB_ID]: [
+          { id: 'r1', key: 'email', value: 'test@example.com', enabled: false },
+        ],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(requestBodySent).toBe(false)
+  })
+
+  it('sets Content-Type: application/json when form mode has enabled rows', async () => {
+    let capturedContentType: string | null = null
+    server.use(
+      http.post(TEST_URL, ({ request }) => {
+        capturedContentType = request.headers.get('Content-Type')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'form' },
+      formRows: {
+        [TAB_ID]: [{ id: 'r1', key: 'foo', value: 'bar', enabled: true }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedContentType).toBe('application/json')
+  })
 })

@@ -1,25 +1,47 @@
+import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
+import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
 import { BODY_METHODS } from '@/lib/constants'
+import { FormBodyEditor } from './FormBodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
 
 interface BodyEditorProps {
   tabId: string
   method: HttpMethod
+  endpointId?: string
 }
 
 /**
- * A raw JSON textarea for the request body.
- * Renders only when `method` supports a body (POST / PUT / PATCH).
- * Shows a non-blocking warning when the content is not valid JSON.
+ * Request body editor. Supports two modes:
+ *   Form — key-value rows, pre-populated from the DTO when one exists
+ *   Raw  — raw JSON textarea with a non-blocking validity warning
+ *
+ * Mode is per-tab in Zustand. Toggling Form→Raw serializes rows to JSON;
+ * Raw→Form parses JSON to rows (or seeds from DTO fields on first switch).
+ * PUT requests are sent as-is with the correct HTTP verb — no method override.
  */
-export function BodyEditor({ tabId, method }: BodyEditorProps) {
-  const body = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
+export function BodyEditor({ tabId, method, endpointId }: BodyEditorProps) {
+  const body        = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
   const setDraftBody = useUIStore((s) => s.setDraftBody)
+  const bodyMode    = useUIStore((s) => s.bodyModes[tabId] ?? 'raw')
+  const setBodyMode = useUIStore((s) => s.setBodyMode)
+
+  const { data: dto } = useDTOQuery(endpointId ?? '')
+  const { data: dtoFields = [] } = useFieldListForDTO(dto?.id)
 
   if (!BODY_METHODS.has(method)) return null
 
+  function handleSwitchToForm() {
+    setBodyMode(tabId, 'form', dtoFields)
+  }
+
+  function handleSwitchToRaw() {
+    setBodyMode(tabId, 'raw')
+  }
+
   let isValidJson = true
-  if (body.trim()) {
+  if (bodyMode === 'raw' && body.trim()) {
     try {
       JSON.parse(body)
     } catch {
@@ -28,19 +50,63 @@ export function BodyEditor({ tabId, method }: BodyEditorProps) {
   }
 
   return (
-    <div className="flex flex-col gap-1.5 p-2">
-      <textarea
-        className="w-full min-h-36 bg-muted/30 border border-border rounded px-2 py-1.5 font-mono text-xs text-foreground resize-y focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
-        placeholder={'{\n  "key": "value"\n}'}
-        value={body}
-        onChange={(e) => setDraftBody(tabId, e.target.value)}
-        aria-label="Request body"
-        spellCheck={false}
-      />
-      {!isValidJson && (
-        <p className="text-xs text-yellow-400" role="alert">
-          Invalid JSON — the body will be sent as-is
-        </p>
+    <div className="flex flex-col gap-0">
+      {/* Mode toggle strip */}
+      <div
+        className="flex items-center gap-0 px-2 pt-2 pb-1"
+        role="tablist"
+        aria-label="Body input mode"
+      >
+        <button
+          role="tab"
+          aria-selected={bodyMode === 'form'}
+          onClick={handleSwitchToForm}
+          className={cn(
+            'h-6 px-3 text-xs font-medium rounded-l border border-border transition-colors',
+            bodyMode === 'form'
+              ? 'bg-muted/60 text-foreground border-border'
+              : 'bg-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          Form
+        </button>
+        <button
+          role="tab"
+          aria-selected={bodyMode === 'raw'}
+          onClick={handleSwitchToRaw}
+          className={cn(
+            'h-6 px-3 text-xs font-medium rounded-r border border-l-0 border-border transition-colors',
+            bodyMode === 'raw'
+              ? 'bg-muted/60 text-foreground'
+              : 'bg-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          Raw
+        </button>
+      </div>
+
+      {/* Form mode */}
+      {bodyMode === 'form' && (
+        <FormBodyEditor tabId={tabId} dtoFields={dtoFields} />
+      )}
+
+      {/* Raw mode */}
+      {bodyMode === 'raw' && (
+        <div className="flex flex-col gap-1.5 px-2 pb-2">
+          <textarea
+            className="w-full min-h-36 bg-muted/30 border border-border rounded px-2 py-1.5 font-mono text-xs text-foreground resize-y focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+            placeholder={'{\n  "key": "value"\n}'}
+            value={body}
+            onChange={(e) => setDraftBody(tabId, e.target.value)}
+            aria-label="Request body"
+            spellCheck={false}
+          />
+          {!isValidJson && (
+            <p className="text-xs text-yellow-400" role="alert">
+              Invalid JSON — the body will be sent as-is
+            </p>
+          )}
+        </div>
       )}
     </div>
   )

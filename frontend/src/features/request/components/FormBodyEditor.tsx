@@ -1,0 +1,121 @@
+import { Plus, X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useUIStore } from '@/lib/store'
+import type { Field, FieldType } from '@/types/field'
+import type { FormBodyRow } from '@/types/request'
+
+const EMPTY_ROWS: FormBodyRow[] = []
+
+interface FormBodyEditorProps {
+  tabId: string
+  dtoFields: Field[]
+}
+
+const TYPE_COLOR: Record<FieldType, string> = {
+  string:  'text-blue-400',
+  integer: 'text-orange-400',
+  number:  'text-orange-400',
+  boolean: 'text-yellow-400',
+  array:   'text-purple-400',
+  object:  'text-purple-400',
+  enum:    'text-green-400',
+}
+
+export function FormBodyEditor({ tabId, dtoFields }: FormBodyEditorProps) {
+  const rows        = useUIStore((s) => s.formRows[tabId] ?? EMPTY_ROWS)
+  const addFormRow  = useUIStore((s) => s.addFormRow)
+  const updateFormRow = useUIStore((s) => s.updateFormRow)
+  const removeFormRow = useUIStore((s) => s.removeFormRow)
+
+  // Build a lookup map from field name → Field for metadata display
+  const fieldByName = new Map<string, Field>(dtoFields.map((f) => [f.name, f]))
+
+  return (
+    <div className="flex flex-col gap-0">
+      {/* Column headers */}
+      <div className="grid grid-cols-[20px_1fr_1fr_auto] items-center gap-1 px-2 pt-2 pb-1">
+        <span />
+        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Key</span>
+        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Value</span>
+        <span />
+      </div>
+
+      {/* Rows */}
+      {rows.map((row) => {
+        const meta = fieldByName.get(row.key)
+        return (
+          <div
+            key={row.id}
+            className={cn(
+              'grid grid-cols-[20px_1fr_1fr_auto] items-center gap-1 px-2 py-0.5',
+              !row.enabled && 'opacity-50',
+            )}
+          >
+            {/* Enabled toggle */}
+            <input
+              type="checkbox"
+              checked={row.enabled}
+              onChange={(e) => updateFormRow(tabId, row.id, { enabled: e.target.checked })}
+              className="h-3.5 w-3.5 rounded border-border accent-foreground cursor-pointer"
+              aria-label={`Enable row ${row.key || 'unnamed'}`}
+            />
+
+            {/* Key */}
+            <div className="flex items-center gap-1 min-w-0">
+              <input
+                type="text"
+                value={row.key}
+                onChange={(e) => updateFormRow(tabId, row.id, { key: e.target.value })}
+                placeholder="key"
+                className="h-7 flex-1 min-w-0 bg-muted/30 border border-border rounded px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-ring"
+                aria-label="Row key"
+              />
+              {meta && (
+                <span className={cn('text-[10px] font-mono shrink-0', TYPE_COLOR[meta.type])}>
+                  {meta.type}
+                </span>
+              )}
+              {meta?.required && (
+                <span className="text-[10px] font-mono text-yellow-400 border border-yellow-400/40 rounded px-1 shrink-0">
+                  req
+                </span>
+              )}
+            </div>
+
+            {/* Value */}
+            <input
+              type="text"
+              value={row.value}
+              onChange={(e) => updateFormRow(tabId, row.id, { value: e.target.value })}
+              placeholder="value"
+              className="h-7 bg-muted/30 border border-border rounded px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-ring"
+              aria-label="Row value"
+            />
+
+            {/* Delete */}
+            <button
+              type="button"
+              onClick={() => removeFormRow(tabId, row.id)}
+              className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded"
+              aria-label={`Remove row ${row.key || 'unnamed'}`}
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )
+      })}
+
+      {/* Add row */}
+      <div className="px-2 py-2">
+        <button
+          type="button"
+          onClick={() => addFormRow(tabId)}
+          className="flex items-center gap-1 h-7 px-3 text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
+        >
+          <Plus size={11} />
+          Add Row
+        </button>
+      </div>
+    </div>
+  )
+}

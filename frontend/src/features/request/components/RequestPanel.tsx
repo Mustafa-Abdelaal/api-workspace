@@ -131,7 +131,7 @@ export function RequestPanel({ tab }: RequestPanelProps) {
 
       {/* ── Sub-tab content ───────────────────────────────────────────────── */}
       {subTab === 'headers' && <HeadersEditor tabId={tab.id} />}
-      {subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} />}
+      {subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} />}
       {subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}
 
       {/* ── Response section ─────────────────────────────────────────────── */}

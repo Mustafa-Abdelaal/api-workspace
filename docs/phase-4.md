@@ -47,7 +47,7 @@ Phase 3 must be fully completed before Phase 4 development begins.
 
 ### Body Input Modes
 
-- [ ] **Form-based body input** — Toggle between **Form** mode (key-value rows) and **Raw** (JSON editor) in the Body tab of the request panel.
+- [x] **Form-based body input** — Toggle between **Form** mode (key-value rows) and **Raw** (JSON editor) in the Body tab of the request panel.
   - Form mode renders one row per DTO field (if a DTO exists) with type-appropriate inputs
   - Additional rows can be added manually beyond the DTO definition
   - On toggle to Raw, form state serializes to JSON; on toggle to Form, JSON deserializes to rows
@@ -61,9 +61,9 @@ Phase 3 must be fully completed before Phase 4 development begins.
 
 ### DTO Validation on Body
 
-- [ ] **Required field indicators in Form mode** — When a DTO exists for the endpoint, form rows that map to required DTO fields display a `req` badge. Non-required fields display nothing. This is informational only.
+- [x] **Required field indicators in Form mode** — When a DTO exists for the endpoint, form rows that map to required DTO fields display a `req` badge. Non-required fields display nothing. This is informational only.
 - [ ] **Missing required field warning in Raw mode** — When the body JSON editor contains a payload that is missing one or more DTO-required fields, show a soft warning banner above the body: "⚠ N required fields missing: `field_a`, `field_b`". Non-blocking — QA testers frequently test what happens when required fields are absent. The warning must never prevent sending.
-- [ ] **DTO field type hints** — In Form mode, the type of each field (string / integer / boolean / enum) is shown as a label next to the input to guide value entry.
+- [x] **DTO field type hints** — In Form mode, the type of each field (string / integer / boolean / enum) is shown as a label next to the input to guide value entry.
 
 ---
 
@@ -157,12 +157,12 @@ Do not close Phase 4 until all items are checked:
 - `[x]` Contract Identity Layer — all items completed and visually verified via Playwright
 - `[x]` Dark/light mode toggle persists across page reloads
 - `[x]` Sidebar auto-expands to active endpoint on tab switch
-- `[ ]` Form body mode renders DTO fields and serializes correctly to JSON
-- `[ ]` PUT requests work correctly in Form mode (no method override)
+- `[x]` Form body mode renders DTO fields and serializes correctly to JSON
+- `[x]` PUT requests work correctly in Form mode (no method override)
 - `[ ]` Example playback populates all draft fields correctly
 - `[ ]` Example response preview visible inline in ExampleManager
 - `[ ]` Required field warning shown in Raw JSON body mode (non-blocking)
-- `[ ]` DTO field type hints visible in Form mode
+- `[x]` DTO field type hints visible in Form mode
 - `[ ]` Postman Collection v2.1 import creates project, folders, endpoints, DTOs, examples, and variables correctly
 - `[ ]` Postman Environment import creates a named Environment with all variables
 - `[ ]` Import preview modal shows accurate counts before any API calls are made

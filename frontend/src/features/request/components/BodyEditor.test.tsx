@@ -142,4 +142,79 @@ describe('BodyEditor', () => {
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
+
+  // ── Form / Raw mode toggle ─────────────────────────────────────────────────
+
+  it('renders Form and Raw toggle tabs for body methods', () => {
+    seedDraft()
+    renderEditor('POST')
+    expect(screen.getByRole('tab', { name: 'Form' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Raw' })).toBeInTheDocument()
+  })
+
+  it('Raw tab is selected by default', () => {
+    seedDraft()
+    renderEditor()
+    expect(screen.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'false')
+  })
+
+  it('does not render Form/Raw toggle for GET (body not supported)', () => {
+    seedDraft()
+    renderEditor('GET')
+    expect(screen.queryByRole('tab', { name: 'Form' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Raw' })).not.toBeInTheDocument()
+  })
+
+  it('switching to Form mode hides the textarea and shows the Add Row interface', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor()
+    await user.click(screen.getByRole('tab', { name: 'Form' }))
+    expect(screen.queryByRole('textbox', { name: 'Request body' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Row' })).toBeInTheDocument()
+    expect(useUIStore.getState().bodyModes[TAB_ID]).toBe('form')
+  })
+
+  it('switching back to Raw mode restores the textarea', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor()
+    await user.click(screen.getByRole('tab', { name: 'Form' }))
+    await user.click(screen.getByRole('tab', { name: 'Raw' }))
+    expect(screen.getByRole('textbox', { name: 'Request body' })).toBeInTheDocument()
+    expect(useUIStore.getState().bodyModes[TAB_ID]).toBe('raw')
+  })
+
+  it('parses an existing JSON body into form rows when switching to Form mode', async () => {
+    const user = userEvent.setup()
+    seedDraft('{"name":"Alice","role":"admin"}')
+    renderEditor()
+    await user.click(screen.getByRole('tab', { name: 'Form' }))
+    const rows = useUIStore.getState().formRows[TAB_ID]
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ key: 'name', value: 'Alice', enabled: true })
+    expect(rows[1]).toMatchObject({ key: 'role', value: 'admin', enabled: true })
+  })
+
+  it('starts with empty form rows when raw body is not valid JSON', async () => {
+    const user = userEvent.setup()
+    seedDraft('{not valid json}')
+    renderEditor()
+    await user.click(screen.getByRole('tab', { name: 'Form' }))
+    expect(useUIStore.getState().formRows[TAB_ID]).toHaveLength(0)
+  })
+
+  it('serializes form rows back to JSON when switching from Form to Raw', async () => {
+    const user = userEvent.setup()
+    seedDraft('{"x":"1"}')
+    renderEditor()
+    // Parse into form
+    await user.click(screen.getByRole('tab', { name: 'Form' }))
+    expect(useUIStore.getState().formRows[TAB_ID]).toHaveLength(1)
+    // Serialize back to raw
+    await user.click(screen.getByRole('tab', { name: 'Raw' }))
+    const body = useUIStore.getState().requestDrafts[TAB_ID].body
+    expect(JSON.parse(body)).toEqual({ x: '1' })
+  })
 })

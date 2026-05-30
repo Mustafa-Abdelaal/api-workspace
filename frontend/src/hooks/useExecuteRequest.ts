@@ -11,8 +11,10 @@ import { useProjectVariableList, useUpsertProjectVariable } from '@/features/var
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import type { ExecutionRequest } from '@/types/execution'
 import type { ChainRule } from '@/types/chain'
+import type { FormBodyRow } from '@/types/request'
 
 const EMPTY_CHAIN_RULES: ChainRule[] = []
+const EMPTY_FORM_ROWS: FormBodyRow[] = []
 
 interface UseExecuteRequestOptions {
   authRequired?: boolean
@@ -23,6 +25,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const { authRequired, endpointName } = options
 
   const draft = useUIStore((s) => s.requestDrafts[tabId])
+  const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'raw')
+  const formRows = useUIStore((s) => s.formRows[tabId] ?? EMPTY_FORM_ROWS)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const chainRules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_CHAIN_RULES)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
@@ -71,7 +75,18 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       Object.assign(headers, injected)
     }
 
-    if (BODY_METHODS.has(draft.method) && draft.body.trim()) {
+    // Determine effective body string: form rows take precedence over raw draft body
+    const effectiveBody: string | null = (() => {
+      if (!BODY_METHODS.has(draft.method)) return null
+      if (bodyMode === 'form') {
+        const enabled = formRows.filter((r) => r.enabled && r.key.trim())
+        if (enabled.length === 0) return null
+        return JSON.stringify(Object.fromEntries(enabled.map((r) => [r.key, r.value])))
+      }
+      return draft.body.trim() ? draft.body : null
+    })()
+
+    if (effectiveBody) {
       headers['Content-Type'] = 'application/json'
     }
 
@@ -82,10 +97,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     }
 
     const resolvedUrl = interpolate(draft.url, scopes)
-    const resolvedBody =
-      BODY_METHODS.has(draft.method) && draft.body.trim()
-        ? interpolate(draft.body, scopes)
-        : null
+    const resolvedBody = effectiveBody ? interpolate(effectiveBody, scopes) : null
 
     const request: ExecutionRequest = {
       method: draft.method,
@@ -150,6 +162,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     }
   }, [
     draft,
+    bodyMode,
+    formRows,
     isLoading,
     tabId,
     globalVariables,

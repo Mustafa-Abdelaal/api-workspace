@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { HttpMethod } from '@/types/endpoint'
-import type { RequestDraft, RequestHeader } from '@/types/request'
+import type { RequestDraft, RequestHeader, FormBodyRow } from '@/types/request'
+import type { Field } from '@/types/field'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import { useExecutionStore } from '@/stores/executionStore'
 
@@ -93,6 +94,25 @@ interface RequestState {
 
   /** Remove all request/response state for this tab. Called by closeTab. */
   clearDraft: (tabId: string) => void
+
+  // ── Body form mode ─────────────────────────────────────────────────────────
+
+  /** Per-tab body editor mode, keyed by tabId. Defaults to 'raw'. */
+  bodyModes: Record<string, 'form' | 'raw'>
+
+  /** Per-tab key-value rows for the form body editor, keyed by tabId. */
+  formRows: Record<string, FormBodyRow[]>
+
+  /**
+   * Switch the body editor mode for a tab.
+   * form → serializes existing raw body JSON (or seeds from dtoFields) to rows.
+   * raw  → serializes enabled form rows to a JSON string into the draft body.
+   */
+  setBodyMode: (tabId: string, mode: 'form' | 'raw', dtoFields?: Field[]) => void
+
+  addFormRow: (tabId: string) => void
+  updateFormRow: (tabId: string, rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>) => void
+  removeFormRow: (tabId: string, rowId: string) => void
 }
 
 // ── Variable State ────────────────────────────────────────────────────────────
@@ -189,6 +209,10 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     delete nextDrafts[id]
     const nextChainRules = { ...get().chainRules }
     delete nextChainRules[id]
+    const nextBodyModes = { ...get().bodyModes }
+    delete nextBodyModes[id]
+    const nextFormRows = { ...get().formRows }
+    delete nextFormRows[id]
 
     useExecutionStore.getState().clearTab(id)
 
@@ -197,6 +221,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       activeTabId: nextActiveId,
       requestDrafts: nextDrafts,
       chainRules: nextChainRules,
+      bodyModes: nextBodyModes,
+      formRows: nextFormRows,
     })
   },
 
@@ -320,13 +346,103 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   clearDraft: (tabId) => {
-    const { requestDrafts, chainRules } = get()
+    const { requestDrafts, chainRules, bodyModes, formRows } = get()
     const nextDrafts = { ...requestDrafts }
     delete nextDrafts[tabId]
     const nextChainRules = { ...chainRules }
     delete nextChainRules[tabId]
+    const nextBodyModes = { ...bodyModes }
+    delete nextBodyModes[tabId]
+    const nextFormRows = { ...formRows }
+    delete nextFormRows[tabId]
     useExecutionStore.getState().clearTab(tabId)
-    set({ requestDrafts: nextDrafts, chainRules: nextChainRules })
+    set({ requestDrafts: nextDrafts, chainRules: nextChainRules, bodyModes: nextBodyModes, formRows: nextFormRows })
+  },
+
+  // ── Body form mode ─────────────────────────────────────────────────────────
+
+  bodyModes: {},
+  formRows: {},
+
+  setBodyMode: (tabId, mode, dtoFields) => {
+    const { requestDrafts, formRows } = get()
+    const draft = requestDrafts[tabId]
+
+    if (mode === 'form') {
+      const currentRows = formRows[tabId] ?? []
+      if (currentRows.length > 0) {
+        // Rows already exist — just switch mode without re-seeding
+        set((s) => ({ bodyModes: { ...s.bodyModes, [tabId]: 'form' } }))
+        return
+      }
+      // Try to parse raw body JSON into rows first
+      let seededRows: FormBodyRow[] = []
+      if (draft?.body.trim()) {
+        try {
+          const parsed: unknown = JSON.parse(draft.body)
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            seededRows = Object.entries(parsed as Record<string, unknown>).map(([key, val]) => ({
+              id: crypto.randomUUID(),
+              key,
+              value: val === null || val === undefined ? '' : String(val),
+              enabled: true,
+            }))
+          }
+        } catch { /* non-JSON body — fall through to DTO seeding */ }
+      }
+      // Fall back to DTO fields if JSON parse yielded nothing
+      if (seededRows.length === 0 && dtoFields?.length) {
+        seededRows = dtoFields.map((f) => ({
+          id: crypto.randomUUID(),
+          key: f.name,
+          value: f.default_value ?? '',
+          enabled: true,
+        }))
+      }
+      set((s) => ({
+        bodyModes: { ...s.bodyModes, [tabId]: 'form' },
+        formRows: { ...s.formRows, [tabId]: seededRows },
+      }))
+    } else {
+      // Switch to raw: serialize enabled form rows to JSON
+      const rows = formRows[tabId] ?? []
+      const enabled = rows.filter((r) => r.enabled && r.key.trim())
+      const serialized =
+        enabled.length > 0
+          ? JSON.stringify(Object.fromEntries(enabled.map((r) => [r.key, r.value])), null, 2)
+          : (draft?.body ?? '')
+      set((s) => ({
+        bodyModes: { ...s.bodyModes, [tabId]: 'raw' },
+        requestDrafts: draft
+          ? { ...s.requestDrafts, [tabId]: { ...draft, body: serialized } }
+          : s.requestDrafts,
+      }))
+    }
+  },
+
+  addFormRow: (tabId) => {
+    const newRow: FormBodyRow = { id: crypto.randomUUID(), key: '', value: '', enabled: true }
+    set((s) => ({
+      formRows: { ...s.formRows, [tabId]: [...(s.formRows[tabId] ?? []), newRow] },
+    }))
+  },
+
+  updateFormRow: (tabId, rowId, patch) => {
+    set((s) => ({
+      formRows: {
+        ...s.formRows,
+        [tabId]: (s.formRows[tabId] ?? []).map((r) => (r.id === rowId ? { ...r, ...patch } : r)),
+      },
+    }))
+  },
+
+  removeFormRow: (tabId, rowId) => {
+    set((s) => ({
+      formRows: {
+        ...s.formRows,
+        [tabId]: (s.formRows[tabId] ?? []).filter((r) => r.id !== rowId),
+      },
+    }))
   },
 
   // ── Variable State ──────────────────────────────────────────────────────────
@@ -435,6 +551,8 @@ export function resetUIStore() {
     globalVariablesPanelOpen: false,
     activeEnvironmentId: null,
     chainRules: {},
+    bodyModes: {},
+    formRows: {},
     theme: 'dark',
   })
 }

@@ -31,6 +31,19 @@ export interface RequestDraft {
   body: string
 }
 
+// ── Form Body Row ─────────────────────────────────────────────────────────────
+
+/**
+ * A single key-value row in the form-based body editor.
+ * Rows with `enabled: false` are excluded from the serialized JSON on send.
+ */
+export interface FormBodyRow {
+  id: string
+  key: string
+  value: string
+  enabled: boolean
+}
+
 // ── Response Result ───────────────────────────────────────────────────────────
 
 /**

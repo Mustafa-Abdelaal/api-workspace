@@ -53,10 +53,12 @@ Phase 4 adds dark/light mode. Rules:
 
 The request body editor supports two modes: **Form** (key-value rows) and **Raw** (JSON text area).
 
-- Mode state lives in Zustand UIStore keyed by `tabId`: `bodyMode: 'form' | 'raw'`.
-- Switching Form → Raw serializes the form rows to JSON.
-- Switching Raw → Form deserializes JSON to rows (best-effort; non-object JSON falls back to Raw-only mode).
-- Form rows sourced from DTO fields when a DTO exists; additional rows can be added manually.
+- Mode state lives in Zustand UIStore as `bodyModes: Record<tabId, 'form' | 'raw'>` (defaults to `'raw'` when absent).
+- Form row state lives in `formRows: Record<tabId, FormBodyRow[]>` — each row has `{id, key, value, enabled}`.
+- Switching Form → Raw serializes enabled rows to a pretty-printed JSON string into `requestDrafts[tabId].body`.
+- Switching Raw → Form parses the raw body JSON into rows (best-effort); if JSON is non-object or invalid, seeds from DTO fields; otherwise starts empty.
+- Form rows seeded from DTO fields when a DTO exists and no rows are present; manual rows can always be added.
+- Selectors must use a stable empty-array constant (`EMPTY_FORM_ROWS`) instead of `?? []` to avoid infinite re-render from new reference equality.
 - PUT requests use the body as-is — no `_method` override or body spoofing. The HTTP verb is set correctly on the fetch/XMLHttpRequest.
 
 ---
