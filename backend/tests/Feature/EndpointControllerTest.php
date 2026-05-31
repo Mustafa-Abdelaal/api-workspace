@@ -35,22 +35,33 @@ class EndpointControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonCount(3, 'data')
             ->assertJsonStructure([
-                'data' => [['id', 'project_id', 'resource_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'created_at', 'updated_at']],
+                'data' => [['id', 'project_id', 'folder_id', 'order', 'resource_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'created_at', 'updated_at']],
             ]);
     }
 
-    public function test_index_returns_endpoints_newest_first(): void
+    public function test_index_returns_endpoints_ordered_by_order_then_created_at(): void
     {
         $user = User::factory()->create();
         $project = $this->createOwnedProject($user);
 
-        $older = Endpoint::factory()->create(['project_id' => $project->id, 'created_at' => now()->subMinutes(5)]);
-        $newer = Endpoint::factory()->create(['project_id' => $project->id, 'created_at' => now()]);
+        $second = Endpoint::factory()->create(['project_id' => $project->id, 'order' => 1, 'created_at' => now()->subMinutes(5)]);
+        $first = Endpoint::factory()->create(['project_id' => $project->id, 'order' => 0, 'created_at' => now()]);
 
         $response = $this->actingAs($user)->getJson("/api/projects/{$project->id}/endpoints");
 
-        $response->assertJsonPath('data.0.id', $newer->id)
-            ->assertJsonPath('data.1.id', $older->id);
+        $response->assertJsonPath('data.0.id', $first->id)
+            ->assertJsonPath('data.1.id', $second->id);
+    }
+
+    public function test_index_exposes_order_field(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        Endpoint::factory()->create(['project_id' => $project->id, 'order' => 3]);
+
+        $response = $this->actingAs($user)->getJson("/api/projects/{$project->id}/endpoints");
+
+        $response->assertStatus(200)->assertJsonPath('data.0.order', 3);
     }
 
     public function test_index_returns_404_for_another_users_project(): void
@@ -672,5 +683,57 @@ class EndpointControllerTest extends TestCase
             ->putJson("/api/endpoints/{$endpoint->id}", ['folder_id' => $foreignFolder->id])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['folder_id']);
+    }
+
+    // -------------------------------------------------------------------------
+    // PATCH order field — 4-tier coverage
+    // -------------------------------------------------------------------------
+
+    public function test_update_order_persists_new_value(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id, 'order' => 0]);
+
+        $this->actingAs($user)
+            ->patchJson("/api/endpoints/{$endpoint->id}", ['order' => 5])
+            ->assertStatus(200)
+            ->assertJsonPath('data.order', 5);
+
+        $this->assertDatabaseHas('endpoints', ['id' => $endpoint->id, 'order' => 5]);
+    }
+
+    public function test_update_order_requires_authentication(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->patchJson("/api/endpoints/{$endpoint->id}", ['order' => 2])
+            ->assertStatus(401);
+    }
+
+    public function test_update_order_returns_404_for_another_users_endpoint(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $otherProject = $this->createOwnedProject($other);
+        $endpoint = Endpoint::factory()->create(['project_id' => $otherProject->id]);
+
+        $this->actingAs($user)
+            ->patchJson("/api/endpoints/{$endpoint->id}", ['order' => 2])
+            ->assertStatus(404);
+    }
+
+    public function test_update_order_rejects_negative_value(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->patchJson("/api/endpoints/{$endpoint->id}", ['order' => -1])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['order']);
     }
 }

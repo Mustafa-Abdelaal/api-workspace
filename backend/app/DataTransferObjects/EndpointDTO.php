@@ -17,6 +17,7 @@ class EndpointDTO extends BaseDTO
         public readonly ?array $authConfig = null,
         public readonly ?string $resourceId = null,
         public readonly ?string $folderId = null,
+        public readonly ?int $order = null,
         private readonly array $provided = [],
     ) {}
 
@@ -31,6 +32,7 @@ class EndpointDTO extends BaseDTO
             authConfig: $data['auth_config'] ?? null,
             resourceId: $data['resource_id'] ?? null,
             folderId: $data['folder_id'] ?? null,
+            order: isset($data['order']) ? (int) $data['order'] : null,
             provided: array_keys($data),
         );
     }
@@ -46,6 +48,7 @@ class EndpointDTO extends BaseDTO
             'auth_config' => $this->authConfig,
             'resource_id' => $this->resourceId,
             'folder_id' => $this->folderId,
+            'order' => $this->order,
         ], array_flip($this->provided));
     }
 
@@ -59,6 +62,8 @@ class EndpointDTO extends BaseDTO
             'auth_config' => ['sometimes', 'nullable', 'array'],
             'resource_id' => ['sometimes', 'nullable', 'string'],
             'folder_id' => ['sometimes', 'nullable', 'string'],
+            'order' => ['sometimes', 'integer', 'min:0'],
+            'name' => ['sometimes', 'nullable', 'string', 'max:255'],
         ];
     }
 }

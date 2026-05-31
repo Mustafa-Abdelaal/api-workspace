@@ -25,6 +25,7 @@ class UpdateEndpointRequest extends FormRequest
             'auth_config' => ['sometimes', 'nullable', 'array'],
             'resource_id' => ['sometimes', 'nullable', 'string'],
             'folder_id' => ['sometimes', 'nullable', 'string'],
+            'order' => ['sometimes', 'required', 'integer', 'min:0'],
         ];
     }
 }

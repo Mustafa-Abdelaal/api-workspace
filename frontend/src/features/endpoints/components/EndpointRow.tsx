@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { GripVertical, Pencil, Trash2 } from 'lucide-react'
+import { useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useDeleteEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
@@ -18,6 +20,10 @@ export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: E
   const [isPendingDelete, setIsPendingDelete] = useState(false)
   const deleteEndpoint = useDeleteEndpoint(endpoint.project_id)
   const rowRef = useRef<HTMLDivElement>(null)
+
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: endpoint.id,
+  })
 
   useEffect(() => {
     if (isActive) rowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -43,18 +49,32 @@ export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: E
 
   return (
     <div
-      ref={rowRef}
+      ref={(node) => {
+        setNodeRef(node)
+        // @ts-expect-error -- combining sortable ref with local ref
+        rowRef.current = node
+      }}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
       role="button"
       tabIndex={0}
       aria-label={`Open ${endpoint.method} ${endpoint.path}`}
       className={cn(
-        'h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer group',
+        'h-7 px-1 flex items-center gap-1 rounded-sm cursor-pointer group',
         'hover:bg-accent hover:text-accent-foreground',
         isActive && 'bg-accent text-accent-foreground',
+        isDragging && 'opacity-50',
       )}
       onClick={() => onOpen(endpoint)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpen(endpoint)}
     >
+      <span
+        className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 cursor-grab active:cursor-grabbing"
+        {...attributes}
+        {...listeners}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <GripVertical size={11} />
+      </span>
       <MethodBadge method={endpoint.method} />
       {endpoint.name ? (
         <span className="flex-1 truncate text-xs">{endpoint.name}</span>

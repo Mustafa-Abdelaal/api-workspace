@@ -13,6 +13,7 @@ class EndpointResource extends JsonResource
             'id' => $this->id,
             'project_id' => $this->project_id,
             'folder_id' => $this->folder_id,
+            'order' => $this->order,
             'resource_id' => $this->resource_id,
             'method' => $this->method->value,
             'path' => $this->path,

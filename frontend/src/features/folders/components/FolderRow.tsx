@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
+import { useDroppable } from '@dnd-kit/core'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { cn } from '@/lib/utils'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { useUpdateFolder, useDeleteFolder, useCreateFolder } from '@/features/folders/queries/useFolderMutations'
@@ -62,6 +64,10 @@ function SubFolderRow({
   const updateFolder = useUpdateFolder(projectId)
   const deleteFolder = useDeleteFolder(projectId)
 
+  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: folder.id })
+  const sortedEndpoints = [...endpoints].sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
+  const endpointIds = sortedEndpoints.map((e) => e.id)
+
   useEffect(() => {
     if (activeTabId && endpoints.some((ep) => ep.id === activeTabId)) {
       setIsExpanded(true) // eslint-disable-line react-hooks/set-state-in-effect -- one-directional: only opens, never closes; no cycle risk
@@ -110,7 +116,11 @@ function SubFolderRow({
       <ContextMenu>
         <ContextMenuTrigger>
           <div
-            className="h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer hover:bg-accent hover:text-accent-foreground"
+            ref={setDropRef}
+            className={cn(
+              'h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer hover:bg-accent hover:text-accent-foreground',
+              isOver && 'ring-2 ring-inset ring-blue-500',
+            )}
             role="button"
             tabIndex={0}
             aria-label={`Toggle folder ${folder.name}`}
@@ -138,16 +148,18 @@ function SubFolderRow({
 
       {isExpanded && (
         <div className="ml-3 border-l border-border/50 pl-1">
-          {endpoints.map((ep) => (
-            <EndpointRow
-              key={ep.id}
-              endpoint={ep}
-              isActive={activeTabId === ep.id}
-              onOpen={onOpenEndpoint}
-              onEdit={onEditEndpoint}
-              onDeleted={onEndpointDeleted}
-            />
-          ))}
+          <SortableContext items={endpointIds} strategy={verticalListSortingStrategy}>
+            {sortedEndpoints.map((ep) => (
+              <EndpointRow
+                key={ep.id}
+                endpoint={ep}
+                isActive={activeTabId === ep.id}
+                onOpen={onOpenEndpoint}
+                onEdit={onEditEndpoint}
+                onDeleted={onEndpointDeleted}
+              />
+            ))}
+          </SortableContext>
           {endpoints.length === 0 && (
             <p className="px-2 py-1 text-[10px] text-muted-foreground">No endpoints.</p>
           )}
@@ -201,6 +213,10 @@ export function FolderRow({
   const updateFolder = useUpdateFolder(projectId)
   const deleteFolder = useDeleteFolder(projectId)
   const createFolder = useCreateFolder(projectId)
+
+  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: folder.id })
+  const sortedEndpoints = [...endpoints].sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
+  const endpointIds = sortedEndpoints.map((e) => e.id)
 
   useEffect(() => {
     if (!activeTabId) return
@@ -273,7 +289,11 @@ export function FolderRow({
       <ContextMenu>
         <ContextMenuTrigger>
           <div
-            className="h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer hover:bg-accent hover:text-accent-foreground"
+            ref={setDropRef}
+            className={cn(
+              'h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer hover:bg-accent hover:text-accent-foreground',
+              isOver && 'ring-2 ring-inset ring-blue-500',
+            )}
             role="button"
             tabIndex={0}
             aria-label={`Toggle folder ${folder.name}`}
@@ -331,16 +351,18 @@ export function FolderRow({
             />
           )}
 
-          {endpoints.map((ep) => (
-            <EndpointRow
-              key={ep.id}
-              endpoint={ep}
-              isActive={activeTabId === ep.id}
-              onOpen={onOpenEndpoint}
-              onEdit={onEditEndpoint}
-              onDeleted={onEndpointDeleted}
-            />
-          ))}
+          <SortableContext items={endpointIds} strategy={verticalListSortingStrategy}>
+            {sortedEndpoints.map((ep) => (
+              <EndpointRow
+                key={ep.id}
+                endpoint={ep}
+                isActive={activeTabId === ep.id}
+                onOpen={onOpenEndpoint}
+                onEdit={onEditEndpoint}
+                onDeleted={onEndpointDeleted}
+              />
+            ))}
+          </SortableContext>
         </div>
       )}
 

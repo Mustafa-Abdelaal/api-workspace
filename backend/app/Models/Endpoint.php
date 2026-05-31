@@ -25,6 +25,7 @@ class Endpoint extends BaseULIDModel
         'description',
         'auth_type',
         'auth_config',
+        'order',
     ];
 
     protected function casts(): array
@@ -33,6 +34,7 @@ class Endpoint extends BaseULIDModel
             'method' => HttpMethod::class,
             'auth_type' => AuthType::class,
             'auth_config' => 'array',
+            'order' => 'integer',
         ];
     }
 

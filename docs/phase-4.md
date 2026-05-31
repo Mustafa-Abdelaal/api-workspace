@@ -256,7 +256,7 @@ The backend infrastructure for membership already exists (`project_members` tabl
 
 - [x] **Folder right-click context menu** — Right-clicking a folder row in the sidebar opens a `DropdownMenu` (not a native browser menu) with: **Rename** (focuses the inline input, same as double-click), **New Subfolder** (creates a subfolder under this folder), **Delete** (shows `AlertDialog` confirmation: "Delete folder '{name}'? Endpoints inside will be moved to the root level."). No hover icons are added to folder rows — the sidebar stays clean.
 
-- [ ] **Drag-and-drop endpoint organization** — Using `@dnd-kit/core` + `@dnd-kit/sortable`. Each endpoint row in the sidebar gets a `GripVertical` drag handle (6px wide, visible on hover, leftmost element). Dragging an endpoint over a folder header highlights it as a drop target. Dropping fires a PATCH to update `folder_id` (cross-folder move) or `order` (within-folder reorder). Folder rows themselves are not draggable in this phase. Visual feedback: dragged item shows a ghost at 50% opacity; drop target folder shows a 2px blue border.
+- [x] **Drag-and-drop endpoint organization** — Using `@dnd-kit/core` + `@dnd-kit/sortable`. Each endpoint row in the sidebar gets a `GripVertical` drag handle (6px wide, visible on hover, leftmost element). Dragging an endpoint over a folder header highlights it as a drop target. Dropping fires a PATCH to update `folder_id` (cross-folder move) or `order` (within-folder reorder). Folder rows themselves are not draggable in this phase. Visual feedback: dragged item shows a ghost at 50% opacity; drop target folder shows a 2px blue border.
 
 - [ ] **Sidebar resize** — The left sidebar gets a 4px wide drag handle on its right border (cursor: `col-resize`). Drag to resize; min 180px, max 50vw. Double-click the handle to reset to default width (256px). Width stored in `localStorage` key `sidebarWidth`.
 
@@ -315,7 +315,7 @@ Do not close Phase 4 until all items are checked:
 - `[x]` Project default headers seeded on creation and pre-populated in new endpoint drafts
 - `[x]` Folder picker shows names (no ULIDs), hierarchical Popover tree
 - `[x]` Folder inline rename on double-click; right-click context menu with delete confirmation
-- `[ ]` Drag-and-drop endpoint reorder and cross-folder move working in sidebar
+- `[x]` Drag-and-drop endpoint reorder and cross-folder move working in sidebar
 - `[ ]` Sidebar and variables panel both resizable with double-click reset
 - `[ ]` Token capture template button in ScriptsEditor
 - `[x]` Project Settings Tab opens from sidebar Settings icon; sub-tabs (Overview / Auth / Headers / Members) all render correctly

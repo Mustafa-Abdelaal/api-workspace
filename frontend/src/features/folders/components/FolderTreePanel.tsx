@@ -1,15 +1,44 @@
 import { useCallback, useState } from 'react'
 import { Globe, FolderPlus, Plus } from 'lucide-react'
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  useDroppable,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core'
+import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { useCreateFolder } from '@/features/folders/queries/useFolderMutations'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
+import { useMoveEndpoint } from '@/features/endpoints/queries/useMoveEndpoint'
 import { useUIStore } from '@/lib/store'
 import { FolderRow } from './FolderRow'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
+import { MethodBadge } from '@/components/MethodBadge'
+import { cn } from '@/lib/utils'
 import type { Endpoint } from '@/types/endpoint'
+
+const ROOT_DROP_ID = '__root__'
+
+function RootDropZone() {
+  const { setNodeRef, isOver } = useDroppable({ id: ROOT_DROP_ID })
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn(
+        'min-h-[4px] rounded-sm transition-colors',
+        isOver && 'bg-blue-500/20 ring-2 ring-inset ring-blue-500',
+      )}
+    />
+  )
+}
 
 interface FolderTreePanelProps {
   projectId: string
@@ -32,8 +61,14 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
   const [modalDefaultFolderId, setModalDefaultFolderId] = useState<string | null>(null)
   const [isCreatingRootFolder, setIsCreatingRootFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
+  const [activeEndpoint, setActiveEndpoint] = useState<Endpoint | null>(null)
 
   const createFolder = useCreateFolder(projectId)
+  const moveEndpoint = useMoveEndpoint()
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+  )
 
   const isLoading = foldersLoading || endpointsLoading
 
@@ -49,7 +84,11 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
     [endpoints],
   )
 
-  const ungroupedEndpoints = (endpoints ?? []).filter((e) => e.folder_id === null)
+  const ungroupedEndpoints = [...(endpoints ?? [])]
+    .filter((e) => e.folder_id === null)
+    .sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
+
+  const ungroupedIds = ungroupedEndpoints.map((e) => e.id)
 
   function handleOpenEndpoint(endpoint: Endpoint) {
     openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
@@ -102,112 +141,197 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
     )
   }
 
+  function handleDragStart(event: DragStartEvent) {
+    const dragged = (endpoints ?? []).find((e) => e.id === event.active.id)
+    setActiveEndpoint(dragged ?? null)
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    setActiveEndpoint(null)
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+
+    const draggedId = active.id as string
+    const overId = over.id as string
+    const dragged = (endpoints ?? []).find((e) => e.id === draggedId)
+    if (!dragged) return
+
+    const allFolderIds = new Set((folders ?? []).map((f) => f.id))
+
+    let newFolderId: string | null = dragged.folder_id
+
+    if (overId === ROOT_DROP_ID) {
+      newFolderId = null
+    } else if (allFolderIds.has(overId)) {
+      newFolderId = overId
+    } else {
+      const overEndpoint = (endpoints ?? []).find((e) => e.id === overId)
+      if (overEndpoint) {
+        newFolderId = overEndpoint.folder_id
+      }
+    }
+
+    const group = (endpoints ?? [])
+      .filter((e) => e.folder_id === newFolderId && e.id !== draggedId)
+      .sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
+
+    let newOrder: number
+    if (allFolderIds.has(overId) || overId === ROOT_DROP_ID) {
+      newOrder = group.length > 0 ? group[group.length - 1].order + 1 : 0
+    } else {
+      const overEndpoint = (endpoints ?? []).find((e) => e.id === overId)
+      if (overEndpoint && overEndpoint.folder_id === newFolderId) {
+        const overIndex = group.findIndex((e) => e.id === overId)
+        if (dragged.folder_id === newFolderId) {
+          const sameGroup = (endpoints ?? [])
+            .filter((e) => e.folder_id === newFolderId)
+            .sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
+          const oldIndex = sameGroup.findIndex((e) => e.id === draggedId)
+          const newIndex = sameGroup.findIndex((e) => e.id === overId)
+          if (oldIndex !== -1 && newIndex !== -1) {
+            const reordered = arrayMove(sameGroup, oldIndex, newIndex)
+            newOrder = reordered.findIndex((e) => e.id === draggedId)
+          } else {
+            newOrder = group.length
+          }
+        } else {
+          newOrder = overIndex >= 0 ? overIndex : group.length
+        }
+      } else {
+        newOrder = group.length > 0 ? group[group.length - 1].order + 1 : 0
+      }
+    }
+
+    moveEndpoint.mutate({ id: draggedId, projectId, folder_id: newFolderId, order: newOrder })
+  }
+
   return (
-    <div className="flex flex-col">
-      {/* Header */}
-      <div className="h-7 px-2 flex items-center justify-between shrink-0">
-        <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-          <Globe size={11} />
-          Endpoints
-        </span>
-        <span className="flex gap-0.5">
-          <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-            onClick={() => { setIsCreatingRootFolder(true) }}
-            aria-label="New folder"
-            title="New folder"
-            disabled={isCreatingRootFolder}
-          >
-            <FolderPlus size={12} />
-          </button>
-          <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-            onClick={() => handleAddEndpoint(null)}
-            aria-label="New endpoint"
-            title="New endpoint"
-          >
-            <Plus size={13} />
-          </button>
-        </span>
+    <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+      <div className="flex flex-col">
+        {/* Header */}
+        <div className="h-7 px-2 flex items-center justify-between shrink-0">
+          <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+            <Globe size={11} />
+            Endpoints
+          </span>
+          <span className="flex gap-0.5">
+            <button
+              className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+              onClick={() => { setIsCreatingRootFolder(true) }}
+              aria-label="New folder"
+              title="New folder"
+              disabled={isCreatingRootFolder}
+            >
+              <FolderPlus size={12} />
+            </button>
+            <button
+              className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+              onClick={() => handleAddEndpoint(null)}
+              aria-label="New endpoint"
+              title="New endpoint"
+            >
+              <Plus size={13} />
+            </button>
+          </span>
+        </div>
+
+        {/* Tree */}
+        <div className="px-1 space-y-0.5">
+          {isLoading && (
+            <>
+              <Skeleton className="h-7 w-full" />
+              <Skeleton className="h-7 w-4/5" />
+              <Skeleton className="h-7 w-3/5" />
+            </>
+          )}
+
+          {isError && (
+            <p className="px-2 py-1 text-xs text-muted-foreground">Failed to load endpoints.</p>
+          )}
+
+          {!isLoading && !isError && (
+            <>
+              {/* Root folders */}
+              {rootFolders.map((folder) => (
+                <FolderRow
+                  key={folder.id}
+                  folder={folder}
+                  endpoints={endpointsInFolder(folder.id)}
+                  subFolders={subFoldersOf(folder.id)}
+                  endpointsInSubFolder={endpointsInFolder}
+                  activeTabId={activeTabId}
+                  projectId={projectId}
+                  onOpenEndpoint={handleOpenEndpoint}
+                  onEditEndpoint={handleEditEndpoint}
+                  onEndpointDeleted={handleEndpointDeleted}
+                  onAddEndpoint={handleAddEndpoint}
+                />
+              ))}
+
+              {/* Inline new root folder */}
+              {isCreatingRootFolder && (
+                <input
+                  autoFocus
+                  className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm outline-none focus:border-muted-foreground"
+                  placeholder="Folder name…"
+                  value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') { e.preventDefault(); commitNewRootFolder() }
+                    if (e.key === 'Escape') { e.preventDefault(); setIsCreatingRootFolder(false); setNewFolderName('') }
+                  }}
+                  onBlur={commitNewRootFolder}
+                  aria-label="New folder name"
+                />
+              )}
+
+              {/* Ungrouped endpoints */}
+              <SortableContext items={ungroupedIds} strategy={verticalListSortingStrategy}>
+                {ungroupedEndpoints.map((endpoint) => (
+                  <EndpointRow
+                    key={endpoint.id}
+                    endpoint={endpoint}
+                    isActive={activeTabId === endpoint.id}
+                    onOpen={handleOpenEndpoint}
+                    onEdit={handleEditEndpoint}
+                    onDeleted={handleEndpointDeleted}
+                  />
+                ))}
+              </SortableContext>
+
+              {/* Root drop zone — visible drop target when dragging */}
+              {activeEndpoint && <RootDropZone />}
+
+              {rootFolders.length === 0 && ungroupedEndpoints.length === 0 && !isCreatingRootFolder && (
+                <p className="px-2 py-1 text-xs text-muted-foreground">No endpoints yet.</p>
+              )}
+            </>
+          )}
+        </div>
+
+        <EndpointFormModal
+          projectId={projectId}
+          endpoint={editingEndpoint}
+          defaultFolderId={modalDefaultFolderId}
+          open={isModalOpen}
+          onOpenChange={setIsModalOpen}
+          onSaved={handleModalSaved}
+        />
       </div>
 
-      {/* Tree */}
-      <div className="px-1 space-y-0.5">
-        {isLoading && (
-          <>
-            <Skeleton className="h-7 w-full" />
-            <Skeleton className="h-7 w-4/5" />
-            <Skeleton className="h-7 w-3/5" />
-          </>
-        )}
-
-        {isError && (
-          <p className="px-2 py-1 text-xs text-muted-foreground">Failed to load endpoints.</p>
-        )}
-
-        {!isLoading && !isError && (
-          <>
-            {/* Root folders */}
-            {rootFolders.map((folder) => (
-              <FolderRow
-                key={folder.id}
-                folder={folder}
-                endpoints={endpointsInFolder(folder.id)}
-                subFolders={subFoldersOf(folder.id)}
-                endpointsInSubFolder={endpointsInFolder}
-                activeTabId={activeTabId}
-                projectId={projectId}
-                onOpenEndpoint={handleOpenEndpoint}
-                onEditEndpoint={handleEditEndpoint}
-                onEndpointDeleted={handleEndpointDeleted}
-                onAddEndpoint={handleAddEndpoint}
-              />
-            ))}
-
-            {/* Inline new root folder */}
-            {isCreatingRootFolder && (
-              <input
-                autoFocus
-                className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm outline-none focus:border-muted-foreground"
-                placeholder="Folder name…"
-                value={newFolderName}
-                onChange={(e) => setNewFolderName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); commitNewRootFolder() }
-                  if (e.key === 'Escape') { e.preventDefault(); setIsCreatingRootFolder(false); setNewFolderName('') }
-                }}
-                onBlur={commitNewRootFolder}
-                aria-label="New folder name"
-              />
+      <DragOverlay>
+        {activeEndpoint && (
+          <div className="h-7 px-1 flex items-center gap-1 rounded-sm bg-accent text-accent-foreground shadow-lg opacity-90 cursor-grabbing">
+            <div className="w-3" />
+            <MethodBadge method={activeEndpoint.method} />
+            {activeEndpoint.name ? (
+              <span className="flex-1 truncate text-xs">{activeEndpoint.name}</span>
+            ) : (
+              <span className="flex-1 truncate font-mono text-xs text-muted-foreground">{activeEndpoint.path}</span>
             )}
-
-            {/* Ungrouped endpoints */}
-            {ungroupedEndpoints.map((endpoint) => (
-              <EndpointRow
-                key={endpoint.id}
-                endpoint={endpoint}
-                isActive={activeTabId === endpoint.id}
-                onOpen={handleOpenEndpoint}
-                onEdit={handleEditEndpoint}
-                onDeleted={handleEndpointDeleted}
-              />
-            ))}
-
-            {rootFolders.length === 0 && ungroupedEndpoints.length === 0 && !isCreatingRootFolder && (
-              <p className="px-2 py-1 text-xs text-muted-foreground">No endpoints yet.</p>
-            )}
-          </>
+          </div>
         )}
-      </div>
-
-      <EndpointFormModal
-        projectId={projectId}
-        endpoint={editingEndpoint}
-        defaultFolderId={modalDefaultFolderId}
-        open={isModalOpen}
-        onOpenChange={setIsModalOpen}
-        onSaved={handleModalSaved}
-      />
-    </div>
+      </DragOverlay>
+    </DndContext>
   )
 }

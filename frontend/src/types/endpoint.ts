@@ -8,6 +8,7 @@ export interface Endpoint {
   id: string
   project_id: string
   folder_id: string | null
+  order: number
   resource_id: string | null
   method: HttpMethod
   path: string
@@ -39,4 +40,5 @@ export interface UpdateEndpointPayload {
   auth_config?: AuthConfig | null
   resource_id?: string | null
   folder_id?: string | null
+  order?: number
 }

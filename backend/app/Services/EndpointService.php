@@ -22,14 +22,21 @@ class EndpointService extends BaseService
 
     public function list(Project $project): Collection
     {
-        return $project->endpoints()->latest()->get();
+        return $project->endpoints()->orderBy('order')->orderBy('created_at')->get();
     }
 
     public function create(Project $project, EndpointDTO $dto): Endpoint
     {
         $this->validateBeforeCreate($project, $dto);
 
-        return $project->endpoints()->create($dto->toArray());
+        $data = $dto->toArray();
+        if (! array_key_exists('order', $data)) {
+            $folderId = $data['folder_id'] ?? null;
+            $maxOrder = $project->endpoints()->where('folder_id', $folderId)->max('order') ?? -1;
+            $data['order'] = $maxOrder + 1;
+        }
+
+        return $project->endpoints()->create($data);
     }
 
     public function findForUser(User $user, string $id): Endpoint
