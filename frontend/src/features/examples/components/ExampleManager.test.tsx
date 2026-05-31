@@ -34,8 +34,8 @@ describe('ExampleManager', () => {
       requestDrafts: {
         [endpointId]: { method: 'GET', url: '/users', headers: [], body: '' },
       },
-      responseResults: {},
-      requestLoading: {},
+      bodyModes: {},
+      formRows: {},
     })
     localStorage.setItem(
       'auth-storage',
@@ -124,6 +124,119 @@ describe('ExampleManager', () => {
     expect(draft.body).toBe('')
   })
 
+  it('clears formRows when loading an example in raw mode', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState((s) => ({
+      ...s,
+      bodyModes: { [endpointId]: 'raw' },
+      formRows: {
+        [endpointId]: [{ id: 'stale-row', key: 'old_key', value: 'old_val', enabled: true }],
+      },
+    }))
+    renderManager()
+    await waitForExamples()
+
+    await user.click(screen.getByRole('button', { name: 'Load Happy Path' }))
+
+    const rows = useUIStore.getState().formRows[endpointId]
+    expect(rows).toHaveLength(0)
+  })
+
+  it('parses body into formRows when loading an example in form mode', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              ...mockExamples[0],
+              request_body: { email: 'test@example.com', password: 'secret' },
+            },
+            mockExamples[1],
+          ],
+        }),
+      ),
+    )
+    useUIStore.setState((s) => ({
+      ...s,
+      bodyModes: { [endpointId]: 'form' },
+      formRows: {
+        [endpointId]: [{ id: 'stale-row', key: 'old_key', value: 'old_val', enabled: true }],
+      },
+    }))
+    renderManager()
+    await waitForExamples()
+
+    await user.click(screen.getByRole('button', { name: 'Load Happy Path' }))
+
+    const rows = useUIStore.getState().formRows[endpointId]
+    expect(rows).toHaveLength(2)
+    expect(rows[0].key).toBe('email')
+    expect(rows[0].value).toBe('test@example.com')
+    expect(rows[1].key).toBe('password')
+    expect(rows[1].value).toBe('secret')
+  })
+
+  // ── Response preview ─────────────────────────────────────────────────────────
+
+  it('shows response preview when an example row is clicked', async () => {
+    const user = userEvent.setup()
+    renderManager()
+    await waitForExamples()
+
+    await user.click(screen.getByText('Happy Path'))
+
+    await waitFor(() =>
+      expect(screen.getByText('Response Preview')).toBeInTheDocument(),
+    )
+  })
+
+  it('shows response body JSON in the preview panel', async () => {
+    const user = userEvent.setup()
+    renderManager()
+    await waitForExamples()
+
+    await user.click(screen.getByText('Happy Path'))
+
+    await waitFor(() =>
+      expect(screen.getByText('Response Preview')).toBeInTheDocument(),
+    )
+    expect(screen.getByText(/01J/)).toBeInTheDocument()
+  })
+
+  it('shows "No response body saved." for examples with null body', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () =>
+        HttpResponse.json({
+          data: [{ ...mockExamples[0], response_body: null }],
+        }),
+      ),
+    )
+    renderManager()
+    await waitFor(() => expect(screen.getByText('Happy Path')).toBeInTheDocument())
+
+    await user.click(screen.getByText('Happy Path'))
+
+    await waitFor(() =>
+      expect(screen.getByText('No response body saved.')).toBeInTheDocument(),
+    )
+  })
+
+  it('collapses the preview when the same row is clicked again', async () => {
+    const user = userEvent.setup()
+    renderManager()
+    await waitForExamples()
+
+    await user.click(screen.getByText('Happy Path'))
+    await waitFor(() => expect(screen.getByText('Response Preview')).toBeInTheDocument())
+
+    await user.click(screen.getByText('Happy Path'))
+    await waitFor(() =>
+      expect(screen.queryByText('Response Preview')).not.toBeInTheDocument(),
+    )
+  })
+
   // ── Delete ───────────────────────────────────────────────────────────────────
 
   it('shows confirm / cancel buttons after clicking delete', async () => {
@@ -150,7 +263,7 @@ describe('ExampleManager', () => {
 
   // ── Create modal ─────────────────────────────────────────────────────────────
 
-  it('opens the new example modal when "+" is clicked', async () => {
+  it('opens the new example modal when the plus button is clicked', async () => {
     const user = userEvent.setup()
     renderManager()
     await waitForExamples()

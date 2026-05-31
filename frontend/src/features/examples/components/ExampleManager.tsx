@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Plus, X, Pencil, Trash2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUIStore } from '@/lib/store'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
@@ -12,6 +14,13 @@ interface ExampleManagerProps {
   onExampleLoaded: () => void
 }
 
+function statusCodeColor(code: number): string {
+  if (code >= 500) return 'text-red-500'
+  if (code >= 400) return 'text-yellow-400'
+  if (code >= 300) return 'text-blue-400'
+  return 'text-green-400'
+}
+
 export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
   const { data: examples, isLoading, isError } = useExampleList(tab.endpointId)
   const loadExampleIntoDraft = useUIStore((s) => s.loadExampleIntoDraft)
@@ -20,8 +29,12 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingExample, setEditingExample] = useState<EndpointExample | undefined>(undefined)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [selectedExampleId, setSelectedExampleId] = useState<string | null>(null)
 
   const sorted = examples ? [...examples].sort((a, b) => a.order - b.order) : []
+
+  // Derive from live cache so edits to an example immediately reflect in the preview.
+  const selectedExample = sorted.find((e) => e.id === selectedExampleId) ?? null
 
   function handleLoad(example: EndpointExample) {
     const headers = Object.entries(example.request_headers ?? {}).map(([key, value]) => ({
@@ -53,6 +66,7 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
 
   async function handleConfirmDelete(id: string) {
     await deleteExample.mutateAsync(id)
+    if (selectedExampleId === id) setSelectedExampleId(null)
     setDeletingId(null)
   }
 
@@ -64,12 +78,12 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
           Examples
         </span>
         <button
-          className="text-muted-foreground hover:text-foreground text-xs leading-none"
+          className="h-6 w-6 flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors"
           onClick={handleNew}
           aria-label="New example"
           title="New example"
         >
-          +
+          <Plus size={12} />
         </button>
       </div>
 
@@ -96,7 +110,13 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
           sorted.map((example) => (
             <div
               key={example.id}
-              className="group flex items-center gap-2 px-2 h-8 rounded hover:bg-muted/40 transition-colors"
+              className={cn(
+                'group flex items-center gap-2 px-2 h-8 rounded transition-colors cursor-pointer',
+                selectedExampleId === example.id
+                  ? 'bg-muted/60'
+                  : 'hover:bg-muted/40',
+              )}
+              onClick={() => setSelectedExampleId(selectedExampleId === example.id ? null : example.id)}
             >
               {/* Order badge */}
               <span className="shrink-0 text-[10px] font-mono text-muted-foreground w-4 text-right">
@@ -110,7 +130,7 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
 
               {/* Response status hint */}
               {example.response_status_code != null && (
-                <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                <span className={cn('shrink-0 font-mono text-[10px]', statusCodeColor(example.response_status_code))}>
                   {example.response_status_code}
                 </span>
               )}
@@ -119,51 +139,74 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
               <div className="shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                 <button
                   className="h-6 px-2 text-[10px] font-medium text-blue-400 hover:text-blue-300 border border-blue-400/30 hover:border-blue-400/60 rounded transition-colors"
-                  onClick={() => handleLoad(example)}
+                  onClick={(e) => { e.stopPropagation(); handleLoad(example) }}
                   aria-label={`Load ${example.name}`}
                   title="Load into request panel"
                 >
                   Load
                 </button>
                 <button
-                  className="h-6 px-1.5 text-[10px] text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
-                  onClick={() => handleEdit(example)}
+                  className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
+                  onClick={(e) => { e.stopPropagation(); handleEdit(example) }}
                   aria-label={`Edit ${example.name}`}
                   title="Edit example"
                 >
-                  Edit
+                  <Pencil size={10} />
                 </button>
                 {deletingId === example.id ? (
                   <>
                     <button
                       className="h-6 px-1.5 text-[10px] text-red-400 hover:text-red-300 border border-red-400/30 rounded transition-colors"
-                      onClick={() => { void handleConfirmDelete(example.id) }}
+                      onClick={(e) => { e.stopPropagation(); void handleConfirmDelete(example.id) }}
                       aria-label="Confirm delete"
                     >
                       Confirm
                     </button>
                     <button
-                      className="h-6 px-1.5 text-[10px] text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
-                      onClick={() => setDeletingId(null)}
+                      className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
+                      onClick={(e) => { e.stopPropagation(); setDeletingId(null) }}
                       aria-label="Cancel delete"
                     >
-                      ✕
+                      <X size={10} />
                     </button>
                   </>
                 ) : (
                   <button
-                    className="h-6 px-1.5 text-[10px] text-muted-foreground hover:text-red-400 border border-border hover:border-red-400/30 rounded transition-colors"
-                    onClick={() => setDeletingId(example.id)}
+                    className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-red-400 border border-border hover:border-red-400/30 rounded transition-colors"
+                    onClick={(e) => { e.stopPropagation(); setDeletingId(example.id) }}
                     aria-label={`Delete ${example.name}`}
                     title="Delete example"
                   >
-                    ✕
+                    <Trash2 size={10} />
                   </button>
                 )}
               </div>
             </div>
           ))}
       </div>
+
+      {/* Response preview */}
+      {selectedExample && (
+        <div className="mx-2 mb-2 border border-border rounded p-2 flex flex-col gap-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              Response Preview
+            </span>
+            {selectedExample.response_status_code != null && (
+              <span className={cn('font-mono text-xs font-medium', statusCodeColor(selectedExample.response_status_code))}>
+                {selectedExample.response_status_code}
+              </span>
+            )}
+          </div>
+          {selectedExample.response_body != null ? (
+            <pre className="text-[10px] font-mono text-foreground/80 bg-muted/20 rounded p-1.5 overflow-auto max-h-40 whitespace-pre-wrap break-all">
+              {JSON.stringify(selectedExample.response_body, null, 2)}
+            </pre>
+          ) : (
+            <p className="text-xs text-muted-foreground italic">No response body saved.</p>
+          )}
+        </div>
+      )}
 
       <ExampleFormModal
         key={modalOpen ? (editingExample?.id ?? 'new') : 'closed'}

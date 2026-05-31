@@ -334,13 +334,37 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   loadExampleIntoDraft: (tabId, headers, body) => {
-    const { requestDrafts } = get()
+    const { requestDrafts, bodyModes, formRows } = get()
     const existing = requestDrafts[tabId]
     if (!existing) return
+
+    // Sync form rows: parse body to rows if currently in form mode, else clear so
+    // the next form-switch re-seeds from the new body string (setBodyMode early-returns
+    // when rows.length > 0, so stale rows would otherwise survive the example load).
+    const isFormMode = (bodyModes[tabId] ?? 'raw') === 'form'
+    let newFormRows: FormBodyRow[] = []
+    if (isFormMode && body.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(body)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          newFormRows = Object.entries(parsed as Record<string, unknown>).map(([key, val]) => ({
+            id: crypto.randomUUID(),
+            key,
+            value: val === null || val === undefined ? '' : String(val),
+            enabled: true,
+          }))
+        }
+      } catch { /* non-JSON body — leave form rows empty */ }
+    }
+
     set({
       requestDrafts: {
         ...requestDrafts,
         [tabId]: { ...existing, headers, body },
+      },
+      formRows: {
+        ...formRows,
+        [tabId]: newFormRows,
       },
     })
   },

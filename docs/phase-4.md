@@ -56,8 +56,8 @@ Phase 3 must be fully completed before Phase 4 development begins.
 
 ### Examples
 
-- [ ] **Fix example playback** — Loading an example into the request draft must correctly populate: URL, method, headers, and body (both Form and Raw modes). Currently broken. Root cause: investigate whether `initDraft` overwrites the loaded example state or whether the `onExampleLoaded` callback fires before state settles.
-- [ ] **Example response preview** — When viewing the Examples list, clicking an example shows its saved response body and status inline (without sending a request) — a read-only response preview panel inside ExampleManager.
+- [x] **Fix example playback** — Loading an example into the request draft must correctly populate: URL, method, headers, and body (both Form and Raw modes). Currently broken. Root cause: investigate whether `initDraft` overwrites the loaded example state or whether the `onExampleLoaded` callback fires before state settles.
+- [x] **Example response preview** — When viewing the Examples list, clicking an example shows its saved response body and status inline (without sending a request) — a read-only response preview panel inside ExampleManager.
 
 ### DTO Validation on Body
 
@@ -159,8 +159,8 @@ Do not close Phase 4 until all items are checked:
 - `[x]` Sidebar auto-expands to active endpoint on tab switch
 - `[x]` Form body mode renders DTO fields and serializes correctly to JSON
 - `[x]` PUT requests work correctly in Form mode (no method override)
-- `[ ]` Example playback populates all draft fields correctly
-- `[ ]` Example response preview visible inline in ExampleManager
+- `[x]` Example playback populates all draft fields correctly
+- `[x]` Example response preview visible inline in ExampleManager
 - `[x]` Required field warning shown in Raw JSON body mode (non-blocking)
 - `[x]` DTO field type hints visible in Form mode
 - `[ ]` Postman Collection v2.1 import creates project, folders, endpoints, DTOs, examples, and variables correctly

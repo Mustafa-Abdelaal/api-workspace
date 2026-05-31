@@ -42,3 +42,10 @@ Selectors that fall back to an empty array must use a stable module-level consta
 - Closing a tab atomically cleans up `bodyModes[tabId]` and `formRows[tabId]` (same cleanup path as `requestDrafts` and `chainRules`).
 - `useExecuteRequest` reads `bodyModes[tabId]` and `formRows[tabId]` directly to serialize form mode body before dispatch — no React component involvement in send path.
 - `BodyEditor` fetches DTO fields via `useDTOQuery` + `useFieldListForDTO`; data is already cached from `EndpointSummaryCard` consumers so no extra network requests are made.
+
+## Exception — Example Load
+
+`loadExampleIntoDraft` intentionally overrides the "preserve existing rows" invariant. When a user explicitly loads a saved example, the expectation is that the example snapshot replaces the current draft — not that in-progress edits are preserved. The action therefore always writes a fresh `formRows[tabId]`:
+
+- If `bodyModes[tabId] === 'form'` and the example body is valid JSON: parse it into new form rows immediately so the UI reflects the example without a mode switch.
+- Otherwise (raw mode, or non-object body): set `formRows[tabId]` to `[]`, clearing any stale rows. On the next Raw → Form switch, `setBodyMode` will re-seed from the new raw body string (the empty rows list bypasses the "existing rows" early-return guard).
