@@ -126,9 +126,9 @@ The importer is a pure TypeScript module (`src/lib/importPostman.ts`) with no Re
 
 URL template variables (`{{baseUrl}}`, `{{version}}`) are preserved literally in the endpoint URL — they remain as `{{variable}}` syntax, which the workspace already renders as environment variable references.
 
-- [ ] **Postman Collection v2.1 import** — File picker + preview modal + client-side orchestration (listed above)
-- [ ] **Postman Environment import** — Optional second file; variables created in a new named Environment
-- [ ] **Auto-select imported project** — Sidebar immediately shows and selects the new project after import completes
+- [x] **Postman Collection v2.1 import** — File picker + preview modal + client-side orchestration (listed above)
+- [x] **Postman Environment import** — Optional second file; variables created in a new named Environment
+- [x] **Auto-select imported project** — Sidebar immediately shows and selects the new project after import completes
 
 ---
 
@@ -163,10 +163,10 @@ Do not close Phase 4 until all items are checked:
 - `[x]` Example response preview visible inline in ExampleManager
 - `[x]` Required field warning shown in Raw JSON body mode (non-blocking)
 - `[x]` DTO field type hints visible in Form mode
-- `[ ]` Postman Collection v2.1 import creates project, folders, endpoints, DTOs, examples, and variables correctly
-- `[ ]` Postman Environment import creates a named Environment with all variables
-- `[ ]` Import preview modal shows accurate counts before any API calls are made
-- `[ ]` Import progress log updates step-by-step in the modal during orchestration
-- `[ ]` Imported project is auto-selected in the sidebar after completion
+- `[x]` Postman Collection v2.1 import creates project, folders, endpoints, DTOs, examples, and variables correctly
+- `[x]` Postman Environment import creates a named Environment with all variables
+- `[x]` Import preview modal shows accurate counts before any API calls are made
+- `[x]` Import progress log updates step-by-step in the modal during orchestration
+- `[x]` Imported project is auto-selected in the sidebar after completion
 - `[ ]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit` (both frontend and e2e)
 - `[ ]` Backend test suite: 321+ tests passing (no regressions)

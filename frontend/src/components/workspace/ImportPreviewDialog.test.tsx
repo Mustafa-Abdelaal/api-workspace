@@ -1,0 +1,340 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { useUIStore, resetUIStore } from '@/lib/store'
+import { mockProjects, mockUser, mockCreatedProjectId } from '@/test/handlers'
+import { ImportPreviewDialog } from './ImportPreviewDialog'
+import type { ImportPlan, ImportResult } from '@/lib/importPostman'
+
+const API = 'http://localhost:8000/api'
+
+// ── Mock importPostman module ─────────────────────────────────────────────────
+// Re-export detectFileType from the real module so file-type routing still works;
+// mock only buildImportPlan and executeImport to control orchestration.
+
+vi.mock('@/lib/importPostman', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/importPostman')>()
+  return {
+    ...actual,
+    buildImportPlan: vi.fn(),
+    executeImport: vi.fn(),
+  }
+})
+
+import { buildImportPlan, executeImport } from '@/lib/importPostman'
+
+// ── Fixtures ──────────────────────────────────────────────────────────────────
+
+const V21_SCHEMA = 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
+
+// Content that detectFileType (real impl) correctly identifies as 'collection'
+const VALID_COLLECTION_CONTENT = JSON.stringify({
+  info: { name: 'Pet Store', schema: V21_SCHEMA },
+  item: [],
+})
+
+// Content that detectFileType correctly identifies as 'environment'
+const ENV_ONLY_CONTENT = JSON.stringify({ values: [{ key: 'host', value: 'x', enabled: true }] })
+
+const MOCK_PLAN: ImportPlan = {
+  collectionName: 'Pet Store',
+  folders: [],
+  endpoints: [],
+  collectionVariables: [],
+  environmentName: null,
+  environmentVariables: [],
+}
+
+const MOCK_RESULT: ImportResult = {
+  projectId: mockCreatedProjectId,
+  folderCount: 2,
+  endpointCount: 5,
+  dtoCount: 3,
+  exampleCount: 4,
+  variableCount: 1,
+}
+
+function makeFileList(name = 'collection.json', content = VALID_COLLECTION_CONTENT): FileList {
+  const file = new File([content], name, { type: 'application/json' })
+  return Object.assign(
+    [file],
+    { item: (i: number) => (i === 0 ? file : null) },
+  ) as unknown as FileList
+}
+
+function renderDialog(open = true, files: FileList | null = makeFileList()) {
+  const onOpenChange = vi.fn()
+  const result = renderWithProviders(
+    <ImportPreviewDialog open={open} onOpenChange={onOpenChange} initialFiles={files} />,
+  )
+  return { ...result, onOpenChange }
+}
+
+// ── Setup ──────────────────────────────────────────────────────────────────────
+
+beforeEach(() => {
+  resetUIStore()
+  useAuthStore.setState({ token: 'test-token', user: mockUser })
+  // Reset implementations + call counts between every test to prevent bleed
+  vi.resetAllMocks()
+  vi.mocked(buildImportPlan).mockReturnValue(MOCK_PLAN)
+  vi.mocked(executeImport).mockResolvedValue(MOCK_RESULT)
+  server.use(
+    http.get(`${API}/projects`, ({ request }) => {
+      const auth = request.headers.get('Authorization')
+      if (!auth?.startsWith('Bearer ')) {
+        return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+      }
+      return HttpResponse.json({ data: mockProjects })
+    }),
+  )
+})
+
+// ── 1. Preview state ──────────────────────────────────────────────────────────
+
+describe('preview state', () => {
+  it('renders the dialog title', async () => {
+    renderDialog()
+    await waitFor(() => {
+      expect(screen.getByText('Import Postman Collection')).toBeInTheDocument()
+    })
+  })
+
+  it('shows parsed counts after files are read', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({
+      ...MOCK_PLAN,
+      folders: [{ _id: 'f1', name: 'Auth', parentId: null, depth: 0 }],
+      endpoints: [
+        { name: 'Login', method: 'POST', path: '/login', authRequired: false, folderId: 'f1', dtoFields: [], examples: [] },
+      ],
+      collectionVariables: [{ key: 'base', value: 'x' }],
+    })
+
+    renderDialog()
+
+    // Folders = 1, Endpoints = 1, Examples = 0, Variables = 1
+    await waitFor(() => {
+      const labels = screen.getAllByText('Folders')
+      expect(labels.length).toBeGreaterThan(0)
+    })
+    // The count chips show the numbers; folders and endpoints both = 1
+    const ones = screen.getAllByText('1')
+    expect(ones.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('shows the project name input pre-filled with collection name', async () => {
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Project name')).toHaveValue('Pet Store')
+    })
+  })
+
+  it('Import button is disabled when project name is empty', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Project name')).toBeInTheDocument()
+    })
+
+    await user.clear(screen.getByLabelText('Project name'))
+
+    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
+  })
+
+  it('Import button is enabled when project name is filled', async () => {
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
+    })
+  })
+
+  it('does not render when open=false', () => {
+    renderDialog(false, null)
+    expect(screen.queryByText('Import Postman Collection')).not.toBeInTheDocument()
+  })
+})
+
+// ── 2. Parse error state ──────────────────────────────────────────────────────
+
+describe('parse error state', () => {
+  it('shows error message when buildImportPlan throws', async () => {
+    vi.mocked(buildImportPlan).mockImplementation(() => {
+      throw new Error('Only Postman Collection v2.1 format is supported.')
+    })
+
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByText(/v2\.1/i)).toBeInTheDocument()
+    })
+  })
+
+  it('shows fallback message for non-Error throws', async () => {
+    vi.mocked(buildImportPlan).mockImplementation(() => {
+      throw 'oops'  // non-Error value — tests the fallback message path
+    })
+
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByText(/failed to parse/i)).toBeInTheDocument()
+    })
+  })
+
+  it('shows error when no collection file is detected (environment-only input)', async () => {
+    // Passing an environment file with no collection: detectFileType → 'environment',
+    // so collectionJson stays null and the component sets the error message directly.
+    renderDialog(true, makeFileList('env.json', ENV_ONLY_CONTENT))
+
+    await waitFor(() => {
+      expect(screen.getByText(/No Postman Collection v2\.1 file found/i)).toBeInTheDocument()
+    })
+  })
+})
+
+// ── 3. Progress state ─────────────────────────────────────────────────────────
+
+describe('progress state', () => {
+  it('shows progress log region during import', async () => {
+    const user = userEvent.setup()
+
+    let resolveImport!: (r: ImportResult) => void
+    vi.mocked(executeImport).mockImplementation((_plan, _dest, onStep) => {
+      onStep('Created project', 1, 3)
+      onStep('Created endpoint "Login"', 2, 3)
+      return new Promise((resolve) => { resolveImport = resolve })
+    })
+
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
+    })
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Import progress')).toBeInTheDocument()
+    })
+    expect(screen.getByText(/Created project/)).toBeInTheDocument()
+    expect(screen.getByText(/Created endpoint "Login"/)).toBeInTheDocument()
+
+    resolveImport(MOCK_RESULT)
+  })
+
+  it('hides the close button during progress', async () => {
+    const user = userEvent.setup()
+
+    let resolveImport!: (r: ImportResult) => void
+    vi.mocked(executeImport).mockReturnValue(
+      new Promise((resolve) => { resolveImport = resolve }),
+    )
+
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
+    })
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /^close$/i })).not.toBeInTheDocument()
+    })
+
+    // Resolve so no async chains are left pending after the test
+    resolveImport(MOCK_RESULT)
+  })
+})
+
+// ── 4. Done state ─────────────────────────────────────────────────────────────
+
+describe('done state', () => {
+  async function runToCompletion() {
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
+    })
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await waitFor(() => {
+      expect(screen.getByText('Import complete')).toBeInTheDocument()
+    })
+  }
+
+  it('shows "Import complete" heading', async () => {
+    await runToCompletion()
+    expect(screen.getByText('Import complete')).toBeInTheDocument()
+  })
+
+  it('displays endpoint and DTO counts from the result', async () => {
+    await runToCompletion()
+    // MOCK_RESULT has endpointCount=5, dtoCount=3
+    expect(screen.getByText('5')).toBeInTheDocument()
+    expect(screen.getByText('3')).toBeInTheDocument()
+  })
+
+  it('auto-selects the imported project in the Zustand store', async () => {
+    await runToCompletion()
+    expect(useUIStore.getState().selectedProjectId).toBe(mockCreatedProjectId)
+  })
+
+  it('shows Close buttons after completion (dialog X + footer)', async () => {
+    await runToCompletion()
+    // DialogContent renders an X icon button (sr-only "Close") + the footer renders a Close button
+    expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(2)
+  })
+})
+
+// ── 5. Error state ────────────────────────────────────────────────────────────
+
+describe('error state', () => {
+  async function runToError(message = 'Network error') {
+    vi.mocked(executeImport).mockRejectedValue(new Error(message))
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
+    })
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await waitFor(() => {
+      expect(screen.getByText('Import failed')).toBeInTheDocument()
+    })
+  }
+
+  it('shows "Import failed" heading', async () => {
+    await runToError()
+    expect(screen.getByText('Import failed')).toBeInTheDocument()
+  })
+
+  it('displays the error message', async () => {
+    await runToError('Server rejected the request')
+    expect(screen.getByText('Server rejected the request')).toBeInTheDocument()
+  })
+
+  it('shows a Retry button', async () => {
+    await runToError()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it('clicking Retry returns to preview state', async () => {
+    const user = userEvent.setup()
+    await runToError()
+    // Reset so the retry Import works
+    vi.mocked(executeImport).mockResolvedValue(MOCK_RESULT)
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Import' })).toBeInTheDocument()
+    })
+  })
+
+  it('does not auto-select a project when import fails', async () => {
+    await runToError()
+    expect(useUIStore.getState().selectedProjectId).toBeNull()
+  })
+})

@@ -1,0 +1,623 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import {
+  detectFileType,
+  buildImportPlan,
+  planCounts,
+  executeImport,
+} from './importPostman'
+
+// ── API mocks ─────────────────────────────────────────────────────────────────
+
+vi.mock('@/features/projects/api', () => ({
+  createProject: vi.fn(),
+}))
+vi.mock('@/features/folders/api', () => ({
+  createFolder: vi.fn(),
+}))
+vi.mock('@/features/endpoints/api', () => ({
+  createEndpoint: vi.fn(),
+}))
+vi.mock('@/features/dtos/api', () => ({
+  createDTO: vi.fn(),
+}))
+vi.mock('@/features/fields/api', () => ({
+  createFieldForDTO: vi.fn(),
+})  )
+vi.mock('@/features/examples/api', () => ({
+  createExample: vi.fn(),
+}))
+vi.mock('@/features/variables/api', () => ({
+  createEnvironment: vi.fn(),
+  createEnvironmentVariable: vi.fn(),
+  createProjectVariable: vi.fn(),
+}))
+
+import { createProject } from '@/features/projects/api'
+import { createFolder } from '@/features/folders/api'
+import { createEndpoint } from '@/features/endpoints/api'
+import { createDTO } from '@/features/dtos/api'
+import { createFieldForDTO } from '@/features/fields/api'
+import { createExample } from '@/features/examples/api'
+import {
+  createEnvironment,
+  createEnvironmentVariable,
+  createProjectVariable,
+} from '@/features/variables/api'
+
+// ── Fixtures ──────────────────────────────────────────────────────────────────
+
+const V21_SCHEMA = 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
+
+function makeCollection(overrides: Record<string, unknown> = {}) {
+  return {
+    info: { name: 'My API', schema: V21_SCHEMA },
+    item: [],
+    ...overrides,
+  }
+}
+
+function makeEnvFile(name: string, values: Array<{ key: string; value: string; enabled?: boolean }>) {
+  return { name, values }
+}
+
+const PROJ_ID = 'proj-001'
+const FOLDER_ID = 'fold-001'
+const EP_ID = 'ep-001'
+const DTO_ID = 'dto-001'
+const ENV_ID = 'env-001'
+
+// ── detectFileType ────────────────────────────────────────────────────────────
+
+describe('detectFileType', () => {
+  it('returns "collection" when info.schema is present', () => {
+    expect(detectFileType({ info: { schema: V21_SCHEMA } })).toBe('collection')
+  })
+
+  it('returns "environment" when values is an array', () => {
+    expect(detectFileType({ values: [] })).toBe('environment')
+  })
+
+  it('returns "unknown" for plain objects with no recognised shape', () => {
+    expect(detectFileType({ foo: 'bar' })).toBe('unknown')
+  })
+
+  it('returns "unknown" for null', () => {
+    expect(detectFileType(null)).toBe('unknown')
+  })
+
+  it('returns "unknown" for arrays', () => {
+    expect(detectFileType([])).toBe('unknown')
+  })
+
+  it('returns "unknown" for primitives', () => {
+    expect(detectFileType('string')).toBe('unknown')
+    expect(detectFileType(42)).toBe('unknown')
+  })
+})
+
+// ── buildImportPlan ───────────────────────────────────────────────────────────
+
+describe('buildImportPlan', () => {
+  it('throws when schema does not contain v2.1', () => {
+    const col = { info: { name: 'Old', schema: 'v2.0' }, item: [] }
+    expect(() => buildImportPlan(col, null)).toThrow(/v2\.1/)
+  })
+
+  it('returns correct collection name', () => {
+    const plan = buildImportPlan(makeCollection(), null)
+    expect(plan.collectionName).toBe('My API')
+  })
+
+  it('produces no folders and no endpoints for empty item array', () => {
+    const plan = buildImportPlan(makeCollection(), null)
+    expect(plan.folders).toHaveLength(0)
+    expect(plan.endpoints).toHaveLength(0)
+  })
+
+  it('extracts a flat endpoint at root level', () => {
+    const col = makeCollection({
+      item: [{ name: 'Get Users', request: { method: 'GET', url: { raw: '/users' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints).toHaveLength(1)
+    expect(plan.endpoints[0]).toMatchObject({ name: 'Get Users', method: 'GET', path: '/users' })
+  })
+
+  it('normalises unknown HTTP methods to GET', () => {
+    const col = makeCollection({
+      item: [{ name: 'Ep', request: { method: 'TRACE', url: { raw: '/x' } } }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].method).toBe('GET')
+  })
+
+  it('sets auth_required=true for bearer auth', () => {
+    const col = makeCollection({
+      item: [{ name: 'Secure', request: { method: 'GET', url: { raw: '/secure' }, auth: { type: 'bearer' } } }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].authRequired).toBe(true)
+  })
+
+  it('sets auth_required=false when auth is absent', () => {
+    const col = makeCollection({
+      item: [{ name: 'Public', request: { method: 'GET', url: { raw: '/pub' } } }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].authRequired).toBe(false)
+  })
+
+  it('creates a folder and assigns depth=0', () => {
+    const col = makeCollection({
+      item: [{ name: 'Auth', item: [{ name: 'Login', request: { method: 'POST', url: { raw: '/login' } } }] }],
+    })
+    const { folders } = buildImportPlan(col, null)
+    expect(folders).toHaveLength(1)
+    expect(folders[0]).toMatchObject({ name: 'Auth', parentId: null, depth: 0 })
+  })
+
+  it('assigns correct depth and parentId for nested folders', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Root', item: [{
+          name: 'Child', item: [{ name: 'Ep', request: { method: 'GET', url: { raw: '/x' } } }],
+        }],
+      }],
+    })
+    const { folders } = buildImportPlan(col, null)
+    expect(folders).toHaveLength(2)
+    const root = folders.find((f) => f.name === 'Root')!
+    const child = folders.find((f) => f.name === 'Child')!
+    expect(root.depth).toBe(0)
+    expect(root.parentId).toBeNull()
+    expect(child.depth).toBe(1)
+    expect(child.parentId).toBe(root._id)
+  })
+
+  it('assigns unique _ids across folders within a single plan', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'A', item: [{ name: 'Ep1', request: { method: 'GET', url: { raw: '/1' } } }] },
+        { name: 'B', item: [{ name: 'Ep2', request: { method: 'GET', url: { raw: '/2' } } }] },
+      ],
+    })
+    const { folders } = buildImportPlan(col, null)
+    const ids = folders.map((f) => f._id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('produces independent id sequences across two plan builds', () => {
+    const col = makeCollection({
+      item: [{ name: 'Folder', item: [{ name: 'Ep', request: { method: 'GET', url: { raw: '/x' } } }] }],
+    })
+    const planA = buildImportPlan(col, null)
+    const planB = buildImportPlan(col, null)
+    expect(planA.folders[0]._id).toBe(planB.folders[0]._id)
+  })
+
+  it('skips empty folders (no items)', () => {
+    const col = makeCollection({
+      item: [{ name: 'Empty', item: [] }],
+    })
+    const { folders } = buildImportPlan(col, null)
+    expect(folders).toHaveLength(0)
+  })
+
+  it('infers DTO fields from raw JSON body', () => {
+    const body = { name: 'Alice', age: 30, active: true }
+    const col = makeCollection({
+      item: [{
+        name: 'Create', request: {
+          method: 'POST', url: { raw: '/users' },
+          body: { mode: 'raw', raw: JSON.stringify(body) },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].dtoFields).toEqual([
+      { name: 'name', type: 'string' },
+      { name: 'age', type: 'integer' },
+      { name: 'active', type: 'boolean' },
+    ])
+  })
+
+  it('infers array type from JSON body', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Ep', request: {
+          method: 'POST', url: { raw: '/x' },
+          body: { mode: 'raw', raw: JSON.stringify({ items: [] }) },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].dtoFields[0]).toMatchObject({ name: 'items', type: 'array' })
+  })
+
+  it('returns no DTO fields for non-object JSON body', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Ep', request: {
+          method: 'POST', url: { raw: '/x' },
+          body: { mode: 'raw', raw: '[1,2,3]' },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].dtoFields).toHaveLength(0)
+  })
+
+  it('returns no DTO fields for invalid JSON body', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Ep', request: {
+          method: 'POST', url: { raw: '/x' },
+          body: { mode: 'raw', raw: 'not json' },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].dtoFields).toHaveLength(0)
+  })
+
+  it('infers string DTO fields from formdata body', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Upload', request: {
+          method: 'POST', url: { raw: '/upload' },
+          body: {
+            mode: 'formdata',
+            formdata: [
+              { key: 'file', value: 'data' },
+              { key: 'label', value: 'photo' },
+              { key: 'skip', value: 'x', disabled: true },
+            ],
+          },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].dtoFields).toEqual([
+      { name: 'file', type: 'string' },
+      { name: 'label', type: 'string' },
+    ])
+  })
+
+  it('infers string DTO fields from urlencoded body', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Form', request: {
+          method: 'POST', url: { raw: '/form' },
+          body: {
+            mode: 'urlencoded',
+            urlencoded: [{ key: 'email', value: 'a@b.com' }],
+          },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].dtoFields).toEqual([{ name: 'email', type: 'string' }])
+  })
+
+  it('extracts examples from saved responses', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Get', request: { method: 'GET', url: { raw: '/items' } },
+        response: [
+          { name: 'Success', code: 200, body: JSON.stringify({ id: 1 }) },
+          { name: 'Not Found', code: 404, body: null },
+        ],
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].examples).toHaveLength(2)
+    expect(endpoints[0].examples[0]).toMatchObject({ name: 'Success', statusCode: 200, responseBody: { id: 1 } })
+    expect(endpoints[0].examples[1]).toMatchObject({ name: 'Not Found', statusCode: 404, responseBody: null })
+  })
+
+  it('treats non-JSON response body as null', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Ep', request: { method: 'GET', url: { raw: '/x' } },
+        response: [{ name: 'HTML', code: 200, body: '<html/>' }],
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].examples[0].responseBody).toBeNull()
+  })
+
+  it('extracts collection variables, excluding disabled ones', () => {
+    const col = makeCollection({
+      variable: [
+        { key: 'baseUrl', value: 'http://localhost' },
+        { key: 'version', value: 'v1', disabled: true },
+      ],
+    })
+    const { collectionVariables } = buildImportPlan(col, null)
+    expect(collectionVariables).toEqual([{ key: 'baseUrl', value: 'http://localhost' }])
+  })
+
+  it('merges environment file into plan', () => {
+    const env = makeEnvFile('Production', [
+      { key: 'host', value: 'https://api.example.com', enabled: true },
+      { key: 'disabled', value: 'x', enabled: false },
+    ])
+    const { environmentName, environmentVariables } = buildImportPlan(makeCollection(), env)
+    expect(environmentName).toBe('Production')
+    expect(environmentVariables).toEqual([{ key: 'host', value: 'https://api.example.com' }])
+  })
+
+  it('sets environmentName to null when no environment file is given', () => {
+    const { environmentName, environmentVariables } = buildImportPlan(makeCollection(), null)
+    expect(environmentName).toBeNull()
+    expect(environmentVariables).toHaveLength(0)
+  })
+
+  it('uses url.raw as path', () => {
+    const col = makeCollection({
+      item: [{ name: 'Ep', request: { method: 'GET', url: { raw: '{{baseUrl}}/items/{{id}}' } } }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].path).toBe('{{baseUrl}}/items/{{id}}')
+  })
+
+  it('falls back to joining url.path when raw is absent', () => {
+    const col = makeCollection({
+      item: [{ name: 'Ep', request: { method: 'GET', url: { path: ['users', ':id'] } } }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].path).toBe('/users/:id')
+  })
+})
+
+// ── planCounts ────────────────────────────────────────────────────────────────
+
+describe('planCounts', () => {
+  it('returns zero counts for an empty plan', () => {
+    const plan = buildImportPlan(makeCollection(), null)
+    expect(planCounts(plan)).toEqual({ folders: 0, endpoints: 0, examples: 0, variables: 0 })
+  })
+
+  it('counts collection + environment variables together', () => {
+    const col = makeCollection({ variable: [{ key: 'k', value: 'v' }] })
+    const env = makeEnvFile('Env', [{ key: 'host', value: 'x' }])
+    const plan = buildImportPlan(col, env)
+    expect(planCounts(plan).variables).toBe(2)
+  })
+
+  it('sums examples across all endpoints', () => {
+    const col = makeCollection({
+      item: [
+        {
+          name: 'Ep1', request: { method: 'GET', url: { raw: '/a' } },
+          response: [{ name: 'Ex1', code: 200 }],
+        },
+        {
+          name: 'Ep2', request: { method: 'POST', url: { raw: '/b' } },
+          response: [{ name: 'Ex2', code: 201 }, { name: 'Ex3', code: 422 }],
+        },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(planCounts(plan).examples).toBe(3)
+  })
+})
+
+// ── executeImport ─────────────────────────────────────────────────────────────
+
+describe('executeImport', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(createProject).mockResolvedValue({
+      id: PROJ_ID, name: 'My API', description: null, created_by: 'u1',
+      created_at: '', updated_at: '',
+    })
+    vi.mocked(createFolder).mockResolvedValue({
+      id: FOLDER_ID, project_id: PROJ_ID, parent_id: null, name: 'Auth',
+      order: 0, created_at: '', updated_at: '',
+    })
+    vi.mocked(createEndpoint).mockResolvedValue({
+      id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: null,
+      method: 'GET', path: '/users', name: 'Get Users', description: null,
+      auth_required: false, created_at: '', updated_at: '',
+    })
+    vi.mocked(createDTO).mockResolvedValue({
+      id: DTO_ID, endpoint_id: EP_ID, description: null, created_at: '', updated_at: '',
+    })
+    vi.mocked(createFieldForDTO).mockResolvedValue({
+      id: 'field-1', fieldable_id: DTO_ID, fieldable_type: 'dto', name: 'email',
+      type: 'string', required: false, nullable: false, default_value: null,
+      example: null, enum_values: null, created_at: '', updated_at: '',
+    })
+    vi.mocked(createExample).mockResolvedValue({
+      id: 'ex-1', endpoint_id: EP_ID, name: 'Success', request_headers: null,
+      request_query_params: null, request_body: null, response_status_code: 200,
+      response_body: null, order: 0, created_at: '', updated_at: '',
+    })
+    vi.mocked(createEnvironment).mockResolvedValue({
+      id: ENV_ID, project_id: PROJ_ID, name: 'Prod', is_active: false,
+      created_at: '', updated_at: '',
+    })
+    vi.mocked(createEnvironmentVariable).mockResolvedValue({
+      id: 'ev-1', environment_id: ENV_ID, key: 'host', value: 'x',
+      created_at: '', updated_at: '',
+    })
+    vi.mocked(createProjectVariable).mockResolvedValue({
+      id: 'pv-1', project_id: PROJ_ID, key: 'base', value: 'y',
+      created_at: '', updated_at: '',
+    })
+  })
+
+  it('calls createProject with destination name for new mode', async () => {
+    const plan = buildImportPlan(makeCollection(), null)
+    await executeImport(plan, { mode: 'new', name: 'Renamed' }, () => {})
+    expect(createProject).toHaveBeenCalledWith({ name: 'Renamed' })
+  })
+
+  it('skips createProject in existing mode and uses provided projectId', async () => {
+    const plan = buildImportPlan(makeCollection(), null)
+    const result = await executeImport(plan, { mode: 'existing', projectId: 'existing-proj' }, () => {})
+    expect(createProject).not.toHaveBeenCalled()
+    expect(result.projectId).toBe('existing-proj')
+  })
+
+  it('creates folders sorted by depth (parent before child)', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Root', item: [{
+          name: 'Child', item: [{ name: 'Ep', request: { method: 'GET', url: { raw: '/x' } } }],
+        }],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+
+    const folderCallArgs: Array<[string, unknown]> = []
+    vi.mocked(createFolder).mockImplementation(async (projectId, payload) => {
+      folderCallArgs.push([projectId, payload])
+      return { id: `fold-${folderCallArgs.length}`, project_id: projectId, parent_id: null, name: '', order: 0, created_at: '', updated_at: '' }
+    })
+
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+
+    const [firstCall, secondCall] = folderCallArgs
+    expect((firstCall[1] as { name: string }).name).toBe('Root')
+    expect((secondCall[1] as { name: string; parent_id: string | null }).parent_id).toBe('fold-1')
+  })
+
+  it('resolves nested folder parent_id to API id', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Parent', item: [{
+          name: 'Child', item: [{ name: 'Ep', request: { method: 'GET', url: { raw: '/x' } } }],
+        }],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+
+    let parentApiId: string | null = null
+    let childParentId: string | null = null
+
+    vi.mocked(createFolder).mockImplementationOnce(async () => {
+      parentApiId = 'api-parent-id'
+      return { id: parentApiId, project_id: PROJ_ID, parent_id: null, name: 'Parent', order: 0, created_at: '', updated_at: '' }
+    })
+    vi.mocked(createFolder).mockImplementationOnce(async (_, payload) => {
+      childParentId = (payload as { parent_id: string | null }).parent_id
+      return { id: 'api-child-id', project_id: PROJ_ID, parent_id: parentApiId, name: 'Child', order: 0, created_at: '', updated_at: '' }
+    })
+
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(childParentId).toBe('api-parent-id')
+  })
+
+  it('creates endpoint with correct method and path', async () => {
+    const col = makeCollection({
+      item: [{ name: 'List', request: { method: 'GET', url: { raw: '/items' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createEndpoint).toHaveBeenCalledWith(PROJ_ID, expect.objectContaining({
+      method: 'GET',
+      path: '/items',
+      name: 'List',
+    }))
+  })
+
+  it('skips DTO creation when endpoint has no body fields', async () => {
+    const col = makeCollection({
+      item: [{ name: 'Get', request: { method: 'GET', url: { raw: '/items' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createDTO).not.toHaveBeenCalled()
+  })
+
+  it('creates DTO and one field per body key', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Create', request: {
+          method: 'POST', url: { raw: '/items' },
+          body: { mode: 'raw', raw: JSON.stringify({ name: 'x', qty: 1 }) },
+        },
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createDTO).toHaveBeenCalledTimes(1)
+    expect(createFieldForDTO).toHaveBeenCalledTimes(2)
+  })
+
+  it('creates examples for each saved response', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Get', request: { method: 'GET', url: { raw: '/items' } },
+        response: [
+          { name: 'OK', code: 200, body: null },
+          { name: 'NotFound', code: 404, body: null },
+        ],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createExample).toHaveBeenCalledTimes(2)
+  })
+
+  it('creates project variables from collection variables', async () => {
+    const col = makeCollection({ variable: [{ key: 'base', value: 'http://localhost' }] })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createProjectVariable).toHaveBeenCalledWith(PROJ_ID, { key: 'base', value: 'http://localhost' })
+  })
+
+  it('creates environment and env variables when environment file is given', async () => {
+    const env = makeEnvFile('Prod', [{ key: 'host', value: 'https://example.com' }])
+    const plan = buildImportPlan(makeCollection(), env)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createEnvironment).toHaveBeenCalledWith(PROJ_ID, { name: 'Prod' })
+    expect(createEnvironmentVariable).toHaveBeenCalledWith(ENV_ID, { key: 'host', value: 'https://example.com' })
+  })
+
+  it('skips environment creation when no env variables are present', async () => {
+    const plan = buildImportPlan(makeCollection(), null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createEnvironment).not.toHaveBeenCalled()
+  })
+
+  it('emits progress steps via onStep callback', async () => {
+    const col = makeCollection({
+      item: [{ name: 'Get', request: { method: 'GET', url: { raw: '/x' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    const steps: string[] = []
+    await executeImport(plan, { mode: 'new', name: 'Test' }, (label) => { steps.push(label) })
+    expect(steps).toContain('Created project')
+    expect(steps.some((s) => s.includes('endpoint'))).toBe(true)
+  })
+
+  it('returns correct result counts', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Create', request: {
+          method: 'POST', url: { raw: '/items' },
+          body: { mode: 'raw', raw: JSON.stringify({ name: 'x' }) },
+        },
+        response: [{ name: 'Created', code: 201, body: null }],
+      }],
+      variable: [{ key: 'base', value: 'x' }],
+    })
+    const env = makeEnvFile('Prod', [{ key: 'host', value: 'y' }])
+    const plan = buildImportPlan(col, env)
+    const result = await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(result.projectId).toBe(PROJ_ID)
+    expect(result.endpointCount).toBe(1)
+    expect(result.dtoCount).toBe(1)
+    expect(result.exampleCount).toBe(1)
+    expect(result.variableCount).toBe(2)
+  })
+
+  it('propagates API errors to the caller', async () => {
+    vi.mocked(createProject).mockRejectedValue(new Error('Network error'))
+    const plan = buildImportPlan(makeCollection(), null)
+    await expect(executeImport(plan, { mode: 'new', name: 'Test' }, () => {})).rejects.toThrow('Network error')
+  })
+})

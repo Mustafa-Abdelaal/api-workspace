@@ -214,4 +214,36 @@ describe('TopBar', () => {
     expect(screen.getByRole('option', { name: 'No Environment' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /local|staging|production/i })).not.toBeInTheDocument()
   })
+
+  // ── Import Collection button ───────────────────────────────────────────────
+
+  it('renders the Import Collection button', () => {
+    renderTopBar()
+    expect(screen.getByRole('button', { name: 'Import Collection' })).toBeInTheDocument()
+  })
+
+  it('Import Collection button is visible regardless of selected project', () => {
+    useUIStore.setState({ selectedProjectId: null })
+    renderTopBar()
+    expect(screen.getByRole('button', { name: 'Import Collection' })).toBeInTheDocument()
+
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderTopBar()
+    expect(screen.getAllByRole('button', { name: 'Import Collection' })).toHaveLength(2)
+  })
+
+  it('clicking Import Collection opens the hidden file input', async () => {
+    const user = userEvent.setup()
+    renderTopBar()
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
+    expect(fileInput).not.toBeNull()
+    // The input uses Tailwind's `hidden` class to stay out of the layout
+    expect(fileInput).toHaveClass('hidden')
+
+    // Clicking the button should programmatically click the file input
+    const clickSpy = vi.spyOn(fileInput, 'click')
+    await user.click(screen.getByRole('button', { name: 'Import Collection' }))
+    expect(clickSpy).toHaveBeenCalled()
+  })
 })

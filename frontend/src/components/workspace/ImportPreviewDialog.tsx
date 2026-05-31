@@ -1,0 +1,373 @@
+import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  buildImportPlan,
+  detectFileType,
+  executeImport,
+  planCounts,
+} from '@/lib/importPostman'
+import type { ImportPlan, ImportResult } from '@/lib/importPostman'
+import { useProjectList, projectsQueryKey } from '@/features/projects/queries/useProjectList'
+import { useUIStore } from '@/lib/store'
+
+type Phase = 'preview' | 'progress' | 'done' | 'error'
+
+interface ImportPreviewDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  initialFiles: FileList | null
+}
+
+export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: ImportPreviewDialogProps) {
+  const queryClient = useQueryClient()
+  const setSelectedProject = useUIStore((s) => s.setSelectedProject)
+  const { data: projects = [] } = useProjectList()
+
+  const [phase, setPhase] = useState<Phase>('preview')
+  const [plan, setPlan] = useState<ImportPlan | null>(null)
+  const [parseError, setParseError] = useState<string | null>(null)
+  const [projectName, setProjectName] = useState('')
+  const [destinationMode, setDestinationMode] = useState<'new' | 'existing'>('new')
+  const [existingProjectId, setExistingProjectId] = useState<string>('')
+  const [progressLines, setProgressLines] = useState<string[]>([])
+  const [result, setResult] = useState<ImportResult | null>(null)
+  const [importError, setImportError] = useState<string | null>(null)
+
+  const progressRef = useRef<HTMLDivElement>(null)
+
+  // Parse files as soon as the dialog opens with files
+  useEffect(() => {
+    if (!open || !initialFiles) return
+    const fileArray = Array.from(initialFiles)
+    // Reset prior parse state before re-parsing — safe because this only runs when
+    // `initialFiles` changes (i.e., a new file selection for a new dialog open)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPlan(null)
+    setParseError(null)
+
+    Promise.all(fileArray.map((f) => f.text()))
+      .then((texts) => {
+        const parsed = texts.map((t) => JSON.parse(t) as unknown)
+        let collectionJson: unknown = null
+        let environmentJson: unknown | null = null
+
+        for (const p of parsed) {
+          const kind = detectFileType(p)
+          if (kind === 'collection') collectionJson = p
+          else if (kind === 'environment') environmentJson = p
+        }
+
+        if (!collectionJson) {
+          setParseError('No Postman Collection v2.1 file found. Make sure to export your collection as v2.1 format.')
+          return
+        }
+
+        const built = buildImportPlan(collectionJson, environmentJson)
+        setPlan(built)
+        setProjectName(built.collectionName)
+      })
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : 'Failed to parse the selected file(s)'
+        setParseError(msg)
+      })
+  }, [open, initialFiles])
+
+  function handleClose() {
+    if (phase === 'progress') return
+    onOpenChange(false)
+    setTimeout(() => {
+      // Reset all state after dialog animation
+      setPlan(null)
+      setParseError(null)
+      setProjectName('')
+      setDestinationMode('new')
+      setExistingProjectId('')
+      setProgressLines([])
+      setResult(null)
+      setImportError(null)
+      setPhase('preview')
+    }, 200)
+  }
+
+  async function handleImport() {
+    if (!plan) return
+    setPhase('progress')
+    setProgressLines([])
+    setImportError(null)
+
+    const destination =
+      destinationMode === 'new'
+        ? { mode: 'new' as const, name: projectName.trim() || plan.collectionName }
+        : { mode: 'existing' as const, projectId: existingProjectId }
+
+    try {
+      const importResult = await executeImport(plan, destination, (label, done, total) => {
+        setProgressLines((prev) => [...prev, `[${done}/${total}] ${label}`])
+        requestAnimationFrame(() => {
+          const el = progressRef.current
+          if (el && typeof el.scrollTo === 'function') {
+            el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+          }
+        })
+      })
+
+      await queryClient.invalidateQueries({ queryKey: projectsQueryKey })
+      setSelectedProject(importResult.projectId)
+      setResult(importResult)
+      setPhase('done')
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Import failed'
+      setImportError(msg)
+      setPhase('error')
+    }
+  }
+
+  const counts = plan ? planCounts(plan) : null
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="sm:max-w-md" showCloseButton={phase !== 'progress'}>
+        <DialogHeader>
+          <DialogTitle className="text-sm font-medium">Import Postman Collection</DialogTitle>
+        </DialogHeader>
+
+        {/* Parse error */}
+        {parseError && (
+          <div className="flex gap-2 rounded-md bg-red-500/10 border border-red-500/20 p-3">
+            <AlertTriangle size={14} className="text-red-500 dark:text-red-400 shrink-0 mt-0.5" />
+            <p className="text-xs text-red-500 dark:text-red-400 leading-snug">{parseError}</p>
+          </div>
+        )}
+
+        {/* Preview phase */}
+        {!parseError && plan && (phase === 'preview') && (
+          <div className="flex flex-col gap-4">
+            <div className="rounded-md border border-border bg-muted/20 p-3 flex flex-col gap-2">
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Detected</p>
+              <div className="grid grid-cols-4 gap-2">
+                <CountChip label="Folders" value={counts!.folders} />
+                <CountChip label="Endpoints" value={counts!.endpoints} />
+                <CountChip label="Examples" value={counts!.examples} />
+                <CountChip label="Variables" value={counts!.variables} />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs text-muted-foreground">Destination</Label>
+              <Select
+                value={destinationMode}
+                onValueChange={(v) => setDestinationMode(v as 'new' | 'existing')}
+              >
+                <SelectTrigger className="h-8 text-xs" aria-label="Destination">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="new" className="text-xs">Create new project</SelectItem>
+                  <SelectItem value="existing" className="text-xs">Add to existing project</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {destinationMode === 'new' && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="import-project-name" className="text-xs text-muted-foreground">
+                  Project name
+                </Label>
+                <Input
+                  id="import-project-name"
+                  className="h-8 text-xs"
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                />
+              </div>
+            )}
+
+            {destinationMode === 'existing' && (
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-xs text-muted-foreground">Project</Label>
+                <Select
+                  value={existingProjectId || '__none__'}
+                  onValueChange={(v) => setExistingProjectId(v == null || v === '__none__' ? '' : v)}
+                >
+                  <SelectTrigger className="h-8 text-xs" aria-label="Existing project">
+                    <SelectValue placeholder="Select project…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__" className="text-xs text-muted-foreground">
+                      Select project…
+                    </SelectItem>
+                    {projects.map((p) => (
+                      <SelectItem key={p.id} value={p.id} className="text-xs font-mono">
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <p className="text-[10px] text-muted-foreground leading-snug">
+              Import always creates new resources. Existing endpoints are never overwritten.
+            </p>
+          </div>
+        )}
+
+        {/* Progress phase */}
+        {phase === 'progress' && (
+          <div className="flex flex-col gap-3">
+            <div
+              ref={progressRef}
+              className="h-48 overflow-y-auto rounded-md border border-border bg-muted/20 p-3 font-mono text-[11px] text-muted-foreground flex flex-col gap-0.5"
+              aria-live="polite"
+              aria-label="Import progress"
+            >
+              {progressLines.map((line, i) => (
+                <span key={i} className="leading-relaxed">{line}</span>
+              ))}
+              <span className="flex items-center gap-1.5 text-muted-foreground/60">
+                <Loader2 size={10} className="animate-spin" />
+                Working…
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Done phase */}
+        {phase === 'done' && result && (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2 text-green-600 dark:text-green-500">
+              <CheckCircle2 size={16} />
+              <span className="text-sm font-medium">Import complete</span>
+            </div>
+            <div className="rounded-md border border-border bg-muted/20 p-3 grid grid-cols-2 gap-x-4 gap-y-1.5">
+              <StatRow label="Folders" value={result.folderCount} />
+              <StatRow label="Endpoints" value={result.endpointCount} />
+              <StatRow label="DTOs created" value={result.dtoCount} />
+              <StatRow label="Examples" value={result.exampleCount} />
+              <StatRow label="Variables" value={result.variableCount} />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              The project has been selected in the sidebar.
+            </p>
+          </div>
+        )}
+
+        {/* Error phase */}
+        {phase === 'error' && (
+          <div className="flex flex-col gap-3">
+            <div className="flex gap-2 rounded-md bg-red-500/10 border border-red-500/20 p-3">
+              <AlertTriangle size={14} className="text-red-500 dark:text-red-400 shrink-0 mt-0.5" />
+              <div className="flex flex-col gap-1 min-w-0">
+                <p className="text-xs font-medium text-red-500 dark:text-red-400">Import failed</p>
+                {importError && (
+                  <p className="text-xs text-red-500/80 dark:text-red-400/80 break-words">{importError}</p>
+                )}
+              </div>
+            </div>
+            <p className="text-[10px] text-muted-foreground leading-snug">
+              Resources created before the failure are left in place. You can delete or edit them manually.
+            </p>
+          </div>
+        )}
+
+        <DialogFooter>
+          {phase === 'preview' && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={handleClose}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-7 text-xs"
+                disabled={
+                  !plan ||
+                  (destinationMode === 'new' && !projectName.trim()) ||
+                  (destinationMode === 'existing' && !existingProjectId)
+                }
+                onClick={() => void handleImport()}
+              >
+                Import
+              </Button>
+            </>
+          )}
+
+          {phase === 'error' && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={handleClose}
+              >
+                Close
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => { setPhase('preview'); setImportError(null) }}
+              >
+                Retry
+              </Button>
+            </>
+          )}
+
+          {phase === 'done' && (
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={handleClose}
+            >
+              Close
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function CountChip({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex flex-col items-center gap-0.5 rounded border border-border bg-background p-2">
+      <span className="font-mono text-sm font-semibold text-foreground">{value}</span>
+      <span className="text-[10px] text-muted-foreground">{label}</span>
+    </div>
+  )
+}
+
+function StatRow({ label, value }: { label: string; value: number }) {
+  return (
+    <>
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-xs font-mono text-foreground">{value}</span>
+    </>
+  )
+}
