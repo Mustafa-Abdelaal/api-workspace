@@ -329,7 +329,7 @@ describe('GlobalVariablesPanel', () => {
     expect((capturedBody as { name: string }).name).toBe('Production')
   })
 
-  it('Remove button fires a delete mutation for an environment', async () => {
+  it('Delete button shows a confirmation dialog without immediately firing the mutation', async () => {
     const user = userEvent.setup()
     let deleteCalled = false
     server.use(
@@ -347,7 +347,60 @@ describe('GlobalVariablesPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Environments' }))
     await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Remove environment Staging' }))
+    await user.click(screen.getByRole('button', { name: 'Delete environment Staging' }))
+
+    // Dialog shows with env name in the message
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Delete environment' })).toBeInTheDocument())
+    expect(screen.getByText(/Delete environment.*Staging.*This will also delete all its variables/s)).toBeInTheDocument()
+    // Mutation must NOT have fired yet
+    expect(deleteCalled).toBe(false)
+  })
+
+  it('Cancel dismisses the confirmation dialog and leaves the environment intact', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+      ),
+    )
+
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Environments' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Delete environment Staging' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Delete environment' })).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Delete environment' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByDisplayValue('Staging')).toBeInTheDocument()
+  })
+
+  it('Confirming the dialog fires the delete mutation', async () => {
+    const user = userEvent.setup()
+    let deleteCalled = false
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+      ),
+      http.delete(`${API}/environments/env-1`, () => {
+        deleteCalled = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Environments' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Delete environment Staging' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Delete environment' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
 
     await waitFor(() => expect(deleteCalled).toBe(true))
   })
@@ -366,12 +419,14 @@ describe('GlobalVariablesPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Environments' }))
     await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Remove environment Staging' }))
+    await user.click(screen.getByRole('button', { name: 'Delete environment Staging' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Delete environment' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
 
-    expect(useUIStore.getState().activeEnvironmentId).toBeNull()
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBeNull())
   })
 
-  it('shows env variables section after clicking an environment row', async () => {
+  it('shows env variables inline after expanding an environment accordion', async () => {
     const user = userEvent.setup()
     server.use(
       http.get(`${API}/projects/proj-1/environments`, () =>
@@ -383,12 +438,33 @@ describe('GlobalVariablesPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Environments' }))
     await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Select environment Local' }))
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
 
-    expect(screen.getByText('Local Variables')).toBeInTheDocument()
-    await waitFor(() =>
-      expect(screen.getByText('No variables yet. Add one below.')).toBeInTheDocument(),
+    await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
+  })
+
+  it('activation dot activates the environment without collapsing the accordion', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.post(`${API}/environments/env-1/activate`, () =>
+        HttpResponse.json({ data: { ...makeEnv('env-1', 'Local'), is_active: true } }),
+      ),
     )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Environments' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+    await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Activate Local' }))
+
+    // Accordion remains open — variables section still visible
+    expect(screen.getByText('No variables yet.')).toBeInTheDocument()
   })
 
   it('Add Variable inside an environment fires a create mutation', async () => {
@@ -409,10 +485,8 @@ describe('GlobalVariablesPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Environments' }))
     await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Select environment Local' }))
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /add variable/i })).toBeInTheDocument(),
-    )
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /add variable/i })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /add variable/i }))
 
     await waitFor(() => expect(capturedBody).not.toBeNull())
@@ -440,14 +514,14 @@ describe('GlobalVariablesPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Environments' }))
     await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Select environment Local' }))
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
     await waitFor(() => expect(screen.getByDisplayValue('host')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Remove variable' }))
 
     await waitFor(() => expect(deleteCalled).toBe(true))
   })
 
-  it('hides the env variable section when the expanded env is deleted', async () => {
+  it('collapses accordion when the expanded env is deleted via confirmation', async () => {
     const user = userEvent.setup()
     server.use(
       http.get(`${API}/projects/proj-1/environments`, () =>
@@ -461,12 +535,14 @@ describe('GlobalVariablesPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Environments' }))
     await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Select environment Staging' }))
-    expect(screen.getByText('Staging Variables')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+    await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
 
-    await user.click(screen.getByRole('button', { name: 'Remove environment Staging' }))
+    await user.click(screen.getByRole('button', { name: 'Delete environment Staging' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Delete environment' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
 
-    expect(screen.queryByText('Staging Variables')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('No variables yet.')).not.toBeInTheDocument())
   })
 
   // ── Zustand reactivity guard ──────────────────────────────────────────────

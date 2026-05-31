@@ -132,21 +132,161 @@ URL template variables (`{{baseUrl}}`, `{{version}}`) are preserved literally in
 
 ---
 
-## 🚧 Scope Boundaries
+## 🆕 Phase 4 Expansion — Usability & Power Features
+
+These deliverables extend Phase 4 scope based on UX review. They require backend schema changes (noted per item) and are tracked separately from the original deliverables above.
+
+---
+
+### Variable Intelligence
+
+- [ ] **Variable autocomplete in URL/header/value fields** — When the user types `{{` anywhere in the URL bar or a header key/value field, a floating `Command`-style dropdown appears listing all variables from all scopes (Global → Project → Environment), each labelled with its scope. Selecting a variable inserts the full `{{varName}}` token and closes the dropdown. Keyboard-navigable (arrow keys, Enter to select, Escape to dismiss).
+
+- [ ] **Variable chip rendering in URL bar** — When the URL bar is not focused, any `{{varName}}` tokens are rendered as yellow-tinted inline chips instead of raw text. Focusing the bar switches back to plain editable text. Hovering a chip shows a tooltip with the resolved current value (empty state: "not set"). Clicking inside the chip (while tooltip is visible) opens a small inline input for a **session override** — editing sets the session value without persisting it.
+
+- [ ] **Session variable overrides (ephemeral)** — A new Zustand layer `sessionOverrides: Record<string, string>` holds values set via chip hover-edit. This layer has highest resolution priority in the variable resolver (session > env > project > global). Cleared on page reload — never persisted. The variable tooltip shows "session: X" when an override is active, with a "× clear" link to reset to the persisted value.
+
+- [ ] **Add variable button inline positioning** — Move the `+ Add Variable` / `+ Add Environment` buttons out of the fixed bottom anchor and into the scrollable variable list, directly after the last row. The button should never be separated from its list by empty space.
+
+- [ ] **Auto-grow textarea for variable values** — Replace the single-line `Input` for variable values with a `Textarea` (same width, `rows={1}`, `resize: none`, auto-expands on content via `scrollHeight` measurement). Prevents truncation of long tokens/values.
+
+- [ ] **Variables panel resize** — The right-side variables panel gets a drag handle on its left border. Drag left/right to resize; min width 200px, max 50vw. Double-click the drag handle to reset to the default 256px. Panel width is stored in `localStorage` key `variablesPanelWidth`.
+
+---
+
+### Environment UX
+
+- [x] **Environment accordion** — Each environment row becomes a full-width accordion item. Entire row is clickable to toggle its variable list open/closed. A `ChevronRight` / `ChevronDown` icon on the right edge indicates expand state. The activation dot (colored circle) on the left is a separate click target — clicking it activates/deactivates the environment without toggling the accordion. The inline name field is directly editable (click the name text to begin editing, blur or Enter to save, Escape to cancel) and does not stop accordion-click propagation.
+
+- [x] **Environment delete confirmation** — Deleting an environment requires an `AlertDialog` confirmation: "Delete environment '{name}'? This will also delete all its variables. This action cannot be undone." The X button on the environment row triggers the dialog, not the delete immediately.
+
+---
+
+### Auth System Refactoring
+
+**Backend changes required:**
+
+- [ ] **Migration: endpoint auth** — Drop `auth_required: boolean` from `endpoints` table. Add `auth_type varchar(20) NOT NULL DEFAULT 'inherit'` and `auth_config json NULL`. Valid `auth_type` values: `inherit` · `none` · `bearer` · `basic` · `api_key`. Migration populates existing rows: `auth_required = true` → `auth_type = 'inherit'`; `auth_required = false` → `auth_type = 'none'`.
+
+- [ ] **Migration: project default auth** — Add `default_auth_type varchar(20) NOT NULL DEFAULT 'none'` and `default_auth_config json NULL` to `projects` table. Existing projects default to `none` (no auth).
+
+**Frontend changes:**
+
+- [ ] **Endpoint auth form** — Replace the `Auth required` checkbox in `EndpointFormModal` with a dropdown: `Inherit from project` / `No Auth` / `Bearer Token` / `Basic Auth` / `API Key`. When Bearer/Basic/API Key is selected, a secondary field appears for the variable name that holds the credential (e.g., "Variable holding token", default: `token`). When `Inherit from project` is selected, a dimmed note shows the project's current default auth type.
+
+- [ ] **EndpointSummaryCard auth display** — Replace "None / Public" with the resolved auth type label: "Bearer Token" / "Basic Auth" / "API Key" / "No Auth". When `inherit`, resolve and show the project default. Icon: `Lock` (lucide-react) for any auth type, `LockOpen` for `none`.
+
+- [ ] **Project auth settings** — The project settings tab (see Project Settings Tab below) includes a "Default Auth" section with the same type dropdown + credential variable name field. Newly created endpoints default to `inherit` and will use whatever the project default is.
+
+- [ ] **Auth injector wiring** — `authInjector.ts` already defines `AuthType` and `buildAuthHeaders()`. Wire `requestDispatcher.ts` to read `endpoint.auth_type` and `endpoint.auth_config` (resolved through project default when `inherit`) instead of the old `auth_required` flag. Variable resolution for credentials uses the existing variable resolver (session > env > project > global).
+
+---
+
+### Project Settings Tab
+
+Projects get a first-class workspace tab — the same tab bar that holds endpoint tabs. The project tab is the single place for all project-level configuration. The current inline "Rename" workflow in the sidebar is replaced by a `Settings` icon that opens this tab; double-clicking the project name still invokes the inline rename input for quick edits.
+
+**Backend changes required:**
+
+- [ ] **Migration: project base URL** — Add `base_url varchar(500) NULL` to `projects` table.
+
+- [ ] **Migration: project default auth** — `default_auth_type` and `default_auth_config` columns (see Auth System section above; listed here for co-location with other project migrations).
+
+- [ ] **New entity: project default headers** — New `project_default_headers` table: `id (ULID PK)`, `project_id (FK → projects.id, cascade delete)`, `key varchar(500)`, `value varchar(2000)`, `order int`. Full CRUD: `GET/POST /api/projects/{id}/default-headers`, `PUT/DELETE /api/projects/{id}/default-headers/{headerId}`. New projects are seeded with two rows on creation: `Content-Type: application/json` and `Accept: application/json`.
+
+- [ ] **ProjectResource: add `my_role`** — `ProjectResource` gains a `my_role` field that returns the authenticated user's role in this project (`owner` | `backend` | `frontend` | `qa`). The resource eager-loads `members` (scoped to the current user's ID). The `ProjectService::list()` and `ProjectService::findForUser()` methods pass the authenticated user into the resource via `additional(['user' => $user])` or equivalent so the resource can resolve the role without a separate query.
+
+**Frontend changes:**
+
+- [ ] **Tab system extension** — `WorkspaceTab` gains a `type: 'endpoint' | 'project'` discriminator. The `id` field holds the endpoint ID or project ID respectively. `WorkspacePage` renders `EndpointView` when `type === 'endpoint'` and `ProjectSettingsView` when `type === 'project'`. The `status` dot is not shown on project tabs. All existing tab actions (open, close, activate, close-others) remain unchanged.
+
+- [ ] **Sidebar settings icon** — Replace the `Pencil` (rename) hover icon on the project row with a `Settings` icon (`lucide-react: Settings`). Clicking `Settings` calls `openTab({ type: 'project', id: project.id, label: project.name })`. Double-clicking the project name text still invokes inline rename via `ProjectNavItemRenameInput`. The `Trash2` (delete) icon is unchanged.
+
+- [ ] **`ProjectSettingsView` component** — Full-height content area rendered when a project tab is active. Contains a secondary sub-tab strip mirroring the endpoint tab model:
+
+  | Sub-tab | Content | Editable by |
+  |:--------|:--------|:------------|
+  | **Overview** | Name (text input), Description (textarea), Base URL (text input, placeholder `https://api.example.com`) | `owner` only |
+  | **Auth** | Default Auth Type dropdown (`none` / `bearer` / `basic` / `api_key`) + credential variable name field | `owner`, `backend` |
+  | **Headers** | Default headers key-value table loaded from `/api/projects/{id}/default-headers`; `+ Add Header` row at bottom; same UX pattern as the request Headers tab | `owner`, `backend` |
+  | **Members** | Team roster + invite controls (see Project Membership Management below) | view: all roles; edit: `owner` only |
+
+  Role gating: the `my_role` field from `ProjectResource` determines what is rendered as an editable input vs. a read-only text label. No field is hidden — non-editable fields show the current value in muted text. Save buttons are hidden for read-only sub-tabs.
+
+- [ ] **Base URL in URL bar** — When a project `base_url` is set, the URL bar displays it as a muted non-editable prefix before the endpoint path input: `[https://api.example.com] [/v1/balance →]`. The prefix is resolved at display time: environment variable `baseUrl` overrides `project.base_url` (same resolution priority as all other variables). The full concatenated URL is what gets sent on request. If the path already starts with `http://` or `https://`, no prefix is applied.
+
+- [ ] **New endpoint draft seeding** — When a new endpoint is created, its request draft is pre-populated with the project's default headers. Existing endpoints are not affected.
+
+---
+
+### Project Membership Management
+
+The backend infrastructure for membership already exists (`project_members` table, `ProjectMemberController`, `ProjectMemberService`, `ProjectRole` enum, routes via `Route::apiResource('projects.members', ...)`). This deliverable wires the frontend and adds the missing user-search endpoint.
+
+**Backend changes required:**
+
+- [ ] **User search endpoint** — `GET /api/users?q=<query>` returns matching registered users (search by name or email, case-insensitive, `LIKE %q%`). Requires authentication. Returns up to 20 results. Response: `{ data: [{ id, name, email }] }`. No new controller needed if added as a method on a `UserController`; route: `Route::get('users', [UserController::class, 'search'])`. This endpoint does not filter by project — the frontend passes the current members list to exclude already-added users from the UI, not the API.
+
+- [ ] **`ProjectResource` membership fields** — In addition to `my_role` above, the `index` response includes `member_count` (integer) for display in the sidebar tooltip or project overview. The `show` / `index` resource does **not** embed the full members array — that is fetched separately via `GET /api/projects/{id}/members` to keep the list response lean.
+
+**Frontend changes:**
+
+- [ ] **Members sub-tab in `ProjectSettingsView`** — Renders the full team roster and invite UI within the Members sub-tab:
+
+  - **Roster**: one row per member. Each row shows: avatar placeholder (first letter of name, colored by role), name, email, role badge (`Owner` / `Backend` / `Frontend` / `QA`, color-coded). For `owner` viewing the tab: each non-owner row has a role `Select` dropdown and a `Trash2` remove button. The owner row has no controls (owner role cannot be transferred or removed). For non-owner viewers: all rows are read-only with role badges only.
+  - **Invite row** (owner-only): Below the roster, a row with a searchable member combobox and a role `Select` (default: `backend`) + `Add` button. The combobox queries `GET /api/users?q=<query>` (debounced 300ms), filters out already-listed members client-side, and displays results as `Name (email)` options. Selecting a user + clicking `Add` fires `POST /api/projects/{id}/members` with `{ user_id, role }`. On success: TanStack Query invalidates `['project-members', projectId]`; the new member appears in the roster.
+  - **Role change**: Selecting a different role from the role `Select` in a member row fires `PUT /api/members/{memberId}` with `{ role }`. Optimistic update not required — invalidate and refetch.
+  - **Remove member**: Clicking `Trash2` on a member row shows an inline `AlertDialog`: "Remove {name} from {project}? They will lose access immediately." Confirming fires `DELETE /api/members/{memberId}`. On success: invalidate members query.
+
+- [ ] **`useProjectMembers` hook** — `useQuery({ queryKey: ['project-members', projectId], queryFn: () => listProjectMembers(projectId) })`. Enabled only when `projectId` is truthy.
+
+- [ ] **`useAddProjectMember`, `useUpdateProjectMemberRole`, `useRemoveProjectMember` mutations** — Each invalidates `['project-members', projectId]` on success. `useAddProjectMember` also invalidates `['projects']` to refresh `member_count`.
+
+- [ ] **Project list bug fix** — The `ProjectService::list()` already correctly returns all projects the user is a member of (via `whereHas('members', ...)`). Verify the frontend `useProjectList` hook uses the full list from the API response without any client-side filter that would hide projects where `created_by !== currentUserId`.
+
+---
+
+### Folder & Sidebar UX
+
+- [ ] **Folder picker — fix ULID display** — In `EndpointFormModal`, the `SelectValue` for the Folder field currently shows the raw ULID when the modal opens in edit mode with a pre-selected folder. Fix by explicitly computing the display label from the loaded `folders` array: `<SelectValue>{form.folder_id ? (folders?.find(f => f.id === form.folder_id)?.name ?? '…') : 'None (root)'}</SelectValue>`.
+
+- [ ] **Folder picker — hierarchical Popover tree** — Replace the flat `Select` for Folder in `EndpointFormModal` with a `Popover`-based tree picker. The popover shows top-level folders as rows; folders with subfolders have an expand `ChevronRight` / `ChevronDown` affordance. Clicking a top-level folder with no children selects it. Clicking a folder with children expands it in-place to show its subfolders — selecting a subfolder or the parent itself are both valid. The selected path is shown as "Charges / EU" (parent / child) in the trigger. "None (root)" is the first option.
+
+- [ ] **Folder inline rename** — Double-clicking any folder or subfolder name in the sidebar transforms the label into a plain `<input>` pre-filled with the current name. Blur or Enter saves (PATCH name). Escape cancels and restores the original label. No modal involved.
+
+- [ ] **Folder right-click context menu** — Right-clicking a folder row in the sidebar opens a `DropdownMenu` (not a native browser menu) with: **Rename** (focuses the inline input, same as double-click), **New Subfolder** (creates a subfolder under this folder), **Delete** (shows `AlertDialog` confirmation: "Delete folder '{name}'? Endpoints inside will be moved to the root level."). No hover icons are added to folder rows — the sidebar stays clean.
+
+- [ ] **Drag-and-drop endpoint organization** — Using `@dnd-kit/core` + `@dnd-kit/sortable`. Each endpoint row in the sidebar gets a `GripVertical` drag handle (6px wide, visible on hover, leftmost element). Dragging an endpoint over a folder header highlights it as a drop target. Dropping fires a PATCH to update `folder_id` (cross-folder move) or `order` (within-folder reorder). Folder rows themselves are not draggable in this phase. Visual feedback: dragged item shows a ghost at 50% opacity; drop target folder shows a 2px blue border.
+
+- [ ] **Sidebar resize** — The left sidebar gets a 4px wide drag handle on its right border (cursor: `col-resize`). Drag to resize; min 180px, max 50vw. Double-click the handle to reset to default width (256px). Width stored in `localStorage` key `sidebarWidth`.
+
+---
+
+### Script QOL
+
+- [ ] **Token capture template in ScriptsEditor** — A "Templates" button (or `ChevronDown` dropdown) appears in the Scripts tab toolbar. Selecting "Extract token from response" inserts a pre-built chain rule: JSON path `$.token`, scope `env`, variable name `token`. A code comment above the rule explains: "Change `$.token` to match your response shape (e.g., `$.access_token`, `$.data.token`)". This uses the existing ChainRule system — no new backend work.
+
+---
+
+## 🚧 Scope Boundaries (Updated)
 
 **In Scope:**
-- Frontend-only UI/UX changes
-- Zustand store additions for theme and body form state
-- TanStack Query hooks already in place (no new backend endpoints needed for this phase)
-- Fixing broken example playback (frontend state management bug)
-- Postman Collection import (client-side parsing; drives existing CRUD endpoints — no new backend endpoints)
+- Frontend UI/UX changes
+- Zustand store additions for session overrides, panel resize, variable autocomplete
+- TanStack Query hooks for new backend endpoints (project default headers, base URL, auth config, project members)
+- Backend schema migrations: `endpoints.auth_type/auth_config`, `projects.default_auth_type/default_auth_config/base_url`, new `project_default_headers` table
+- Drag-and-drop sidebar organization via `@dnd-kit`
+- Project Settings Tab (full tab replacing the edit modal) with Overview, Auth, Headers, Members sub-tabs
+- Project Membership Management UI (roster, invite via searchable combobox, role change, remove)
+- User search endpoint (`GET /api/users?q=`)
+- `my_role` and `member_count` fields in `ProjectResource`
 
 **Out of Scope (Phase 5+):**
 - Concurrency testing, scenario suites, batch dispatchers
-- Any new Laravel backend endpoints or schema changes
 - Desktop/Electron packaging
-- Authentication preset management beyond bearer token (Phase 5+ feature)
+- OAuth2 auth type full implementation (see `docs/backlog.md`)
 - Postman collection sync / two-way export back to Postman format
+- User scripting engine (pre-request / post-response JS execution beyond chain rules)
 
 ---
 
@@ -168,5 +308,26 @@ Do not close Phase 4 until all items are checked:
 - `[x]` Import preview modal shows accurate counts before any API calls are made
 - `[x]` Import progress log updates step-by-step in the modal during orchestration
 - `[x]` Imported project is auto-selected in the sidebar after completion
-- `[ ]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit` (both frontend and e2e)
-- `[ ]` Backend test suite: 321+ tests passing (no regressions)
+- `[ ]` Variable autocomplete active in URL bar and header fields; chip rendering and session overrides working
+- `[x]` Environment accordion UX: full-row expand, confirmation on delete
+- `[ ]` Auth type dropdown in endpoint form and project settings; `auth_required` field fully removed
+- `[ ]` Project base URL prefixes URL bar and request; environment `baseUrl` variable overrides it
+- `[ ]` Project default headers seeded on creation and pre-populated in new endpoint drafts
+- `[ ]` Folder picker shows names (no ULIDs), hierarchical Popover tree
+- `[ ]` Folder inline rename on double-click; right-click context menu with delete confirmation
+- `[ ]` Drag-and-drop endpoint reorder and cross-folder move working in sidebar
+- `[ ]` Sidebar and variables panel both resizable with double-click reset
+- `[ ]` Token capture template button in ScriptsEditor
+- `[ ]` Project Settings Tab opens from sidebar Settings icon; sub-tabs (Overview / Auth / Headers / Members) all render correctly
+- `[ ]` Overview sub-tab: name and description save correctly (owner only); base URL saves and prefixes URL bar
+- `[ ]` Auth sub-tab: default auth type and credential variable save correctly; accessible to owner + backend roles
+- `[ ]` Headers sub-tab: default headers load, add, edit, and delete correctly; accessible to owner + backend roles
+- `[ ]` Members sub-tab: roster renders all members with correct role badges; owner sees role dropdowns and remove buttons
+- `[ ]` Member invite: searchable combobox queries `GET /api/users?q=` and adds member via `POST /api/projects/{id}/members`; new member appears in roster without page reload
+- `[ ]` Role change: selecting a new role in member row PATCHes correctly and reflects immediately
+- `[ ]` Member remove: `AlertDialog` confirmation fires `DELETE`; member disappears from roster
+- `[ ]` `ProjectResource` includes `my_role` and `member_count`; role-gating renders read-only fields for non-editable roles
+- `[ ]` `WorkspaceTab` type discriminator works: endpoint tabs and project tabs coexist; workspace renders correct view per type
+- `[ ]` Project list shows all projects the authenticated user is a member of (not only projects they created)
+- `[ ]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
+- `[ ]` Backend test suite: no regressions; new endpoints covered at 4-tier coverage

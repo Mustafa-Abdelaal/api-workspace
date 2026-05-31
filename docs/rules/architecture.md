@@ -1,10 +1,12 @@
 # Architecture Rules
 
-## Full Domain Model (Phase 3 Target State)
+## Full Domain Model (Phase 4 Target State)
 
 ```text
 User
- └── Project (Owned by User — created_by)
+ └── Project (Owned by User — created_by; members via project_members)
+      ├── ProjectMember (pivot — user_id, role: owner|backend|frontend|qa)
+      ├── ProjectDefaultHeader (ordered key-value rows; seeded with Content-Type + Accept on create)
       ├── Resource (Owned by Project — supports self-referential single inheritance)
       │    └── Field (polymorphic — fieldable_type = Resource)
       ├── Folder (Owned by Project — max 2 levels deep)
@@ -31,6 +33,12 @@ Phase 3 adds:
 * EndpointExample
 * Teams
 * ProjectMember
+
+Phase 4 adds:
+
+* ProjectDefaultHeader
+* `projects.base_url`, `projects.default_auth_type`, `projects.default_auth_config`
+* `endpoints.auth_type`, `endpoints.auth_config` (replaces `auth_required`)
 
 ---
 
@@ -111,15 +119,19 @@ No traits/interfaces/mixins at contract level.
 
 ## Current State
 
-Projects owned via:
+Projects are owned via `projects.created_by` and accessed via `project_members`.
 
-```text
-projects.created_by
-```
+Authorization is scoped through membership (`whereHas('members', fn ($q) => $q->where('user_id', $user->id))`). The owner is always the `created_by` user and holds `ProjectRole::Owner` in `project_members`. All other roles are assigned by the owner.
 
-Authorization currently scoped through ownership.
+`ProjectResource` includes `my_role` (the authenticated user's role in that project) and `member_count`. These are resolved from the eager-loaded `members` relation — no extra queries.
 
-Phase 3 introduces teams, project membership, and role-based access. See `docs/phase-3.md`.
+`ProjectRole` enum values: `owner` · `backend` · `frontend` · `qa`.
+
+Permission matrix enforced in services:
+- `owner` — full control including membership management and project deletion
+- `backend` — may update `default_auth_type`, `default_auth_config`, `project_default_headers`
+- `frontend` — create/update endpoint examples only
+- `qa` — read-only (runtime execution access deferred to Phase 5)
 
 ---
 

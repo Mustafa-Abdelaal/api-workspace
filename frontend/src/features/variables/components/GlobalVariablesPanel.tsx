@@ -1,8 +1,16 @@
 import { useState } from 'react'
-import { X, Plus } from 'lucide-react'
+import { X, Plus, ChevronRight, ChevronDown } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import type { VariableRow } from '@/lib/store'
 import {
   useProjectVariableList,
@@ -122,9 +130,10 @@ function ProjectTab() {
         ))}
       </div>
       <div className="px-2 pb-2 shrink-0">
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground w-full justify-start"
+        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground w-full justify-start flex items-center gap-1"
           onClick={() => create.mutate({ key: '', value: null })} disabled={create.isPending}>
-          + Add Variable
+          <Plus size={11} />
+          Add Variable
         </Button>
       </div>
     </>
@@ -139,36 +148,33 @@ function EnvVariables({ envId }: { envId: string }) {
   const update = useUpdateEnvironmentVariable(envId)
   const remove = useDeleteEnvironmentVariable(envId)
 
-  if (isLoading) return <p className="text-xs text-muted-foreground px-3 py-2">Loading…</p>
+  if (isLoading) return <p className="text-xs text-muted-foreground px-2 py-1">Loading…</p>
 
   return (
-    <>
-      <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
-        {vars.length === 0 && (
-          <p className="text-xs text-muted-foreground px-1 py-2">No variables yet. Add one below.</p>
-        )}
-        {vars.map((v) => (
-          <div key={v.id} className="flex items-center gap-1">
-            <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key}
-              onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
-              aria-label="Variable name" />
-            <Input className="flex-1 h-7 font-mono text-xs" placeholder="value" defaultValue={v.value ?? ''}
-              onBlur={(e) => { if (e.target.value !== (v.value ?? '')) update.mutate({ id: v.id, payload: { value: e.target.value || null } }) }}
-              aria-label="Variable value" />
-            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-              onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
-              <X className="w-3 h-3" />
-            </Button>
-          </div>
-        ))}
-      </div>
-      <div className="px-2 pb-2 shrink-0">
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground w-full justify-start"
-          onClick={() => create.mutate({ key: '', value: null })} disabled={create.isPending}>
-          + Add Variable
-        </Button>
-      </div>
-    </>
+    <div className="flex flex-col gap-1 py-1">
+      {vars.length === 0 && (
+        <p className="text-xs text-muted-foreground px-1 py-1">No variables yet.</p>
+      )}
+      {vars.map((v) => (
+        <div key={v.id} className="flex items-center gap-1">
+          <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key}
+            onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
+            aria-label="Variable name" />
+          <Input className="flex-1 h-7 font-mono text-xs" placeholder="value" defaultValue={v.value ?? ''}
+            onBlur={(e) => { if (e.target.value !== (v.value ?? '')) update.mutate({ id: v.id, payload: { value: e.target.value || null } }) }}
+            aria-label="Variable value" />
+          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+            onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
+            <X className="w-3 h-3" />
+          </Button>
+        </div>
+      ))}
+      <Button variant="ghost" size="sm" className="h-7 px-1 text-xs text-muted-foreground justify-start flex items-center gap-1"
+        onClick={() => create.mutate({ key: '', value: null })} disabled={create.isPending}>
+        <Plus size={11} />
+        Add Variable
+      </Button>
+    </div>
   )
 }
 
@@ -176,6 +182,7 @@ function EnvVariables({ envId }: { envId: string }) {
 
 function EnvironmentsTab() {
   const [expandedEnvId, setExpandedEnvId] = useState<string | null>(null)
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
 
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
@@ -209,59 +216,115 @@ function EnvironmentsTab() {
     }
   }
 
-  function handleRemove(id: string) {
-    if (expandedEnvId === id) setExpandedEnvId(null)
-    if (activeEnvironmentId === id) setActiveEnvironment(null)
-    remove.mutate(id)
+  function handleDeleteConfirm() {
+    if (!deleteConfirmId) return
+    if (expandedEnvId === deleteConfirmId) setExpandedEnvId(null)
+    if (activeEnvironmentId === deleteConfirmId) setActiveEnvironment(null)
+    remove.mutate(deleteConfirmId)
+    setDeleteConfirmId(null)
   }
+
+  const deleteTarget = environments.find((e) => e.id === deleteConfirmId)
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="shrink-0 p-2 flex flex-col gap-1 border-b border-border">
+      <div className="flex-1 overflow-y-auto">
         {environments.length === 0 && (
-          <p className="text-xs text-muted-foreground px-1 py-1">No environments yet. Add one below.</p>
+          <p className="text-xs text-muted-foreground px-3 py-2">No environments yet. Add one below.</p>
         )}
-        {environments.map((env) => (
-          <div key={env.id}
-            className={`flex items-center gap-1 rounded px-1 cursor-pointer ${expandedEnvId === env.id ? 'bg-muted/40' : 'hover:bg-muted/20'}`}
-            onClick={() => setExpandedEnvId(env.id === expandedEnvId ? null : env.id)}
-            role="button" aria-label={`Select environment ${env.name}`}>
-            <button
-              className={`w-3 h-3 rounded-full shrink-0 border transition-colors ${activeEnvironmentId === env.id ? 'bg-green-500 border-green-500' : 'border-muted-foreground hover:border-green-500'}`}
-              onClick={(e) => { e.stopPropagation(); handleActivate(env.id) }}
-              aria-label={activeEnvironmentId === env.id ? `Deactivate ${env.name}` : `Activate ${env.name}`}
-            />
-            <Input
-              className="flex-1 h-7 font-mono text-xs border-0 bg-transparent shadow-none focus-visible:ring-0 px-0"
-              defaultValue={env.name}
-              onBlur={(e) => { if (e.target.value.trim() && e.target.value !== env.name) rename.mutate({ id: env.id, name: e.target.value.trim() }) }}
-              onClick={(e) => e.stopPropagation()}
-              aria-label="Environment name"
-            />
-            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-              onClick={(e) => { e.stopPropagation(); handleRemove(env.id) }}
-              aria-label={`Remove environment ${env.name}`}>
-              <X className="w-3 h-3" />
-            </Button>
-          </div>
-        ))}
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground w-full justify-start flex items-center gap-1"
-          onClick={() => create.mutate({ name: `Environment ${environments.length + 1}` })} disabled={create.isPending}>
-          <Plus size={11} />
-          Add Environment
-        </Button>
+        {environments.map((env) => {
+          const isExpanded = expandedEnvId === env.id
+          return (
+            <div key={env.id} className="border-b border-border/50 last:border-b-0">
+              <div
+                className={`flex items-center gap-1 px-2 h-8 cursor-pointer ${isExpanded ? 'bg-muted/30' : 'hover:bg-muted/20'}`}
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest('input, button')) return
+                  setExpandedEnvId(isExpanded ? null : env.id)
+                }}
+                role="button"
+                aria-expanded={isExpanded}
+                aria-label={`Toggle ${env.name} variables`}
+              >
+                <button
+                  className={`w-3 h-3 rounded-full shrink-0 border transition-colors ${activeEnvironmentId === env.id ? 'bg-green-500 border-green-500' : 'border-muted-foreground hover:border-green-500'}`}
+                  onClick={(e) => { e.stopPropagation(); handleActivate(env.id) }}
+                  aria-label={activeEnvironmentId === env.id ? `Deactivate ${env.name}` : `Activate ${env.name}`}
+                />
+                <Input
+                  className="flex-1 h-7 font-mono text-xs border-0 bg-transparent shadow-none focus-visible:ring-0 px-1 cursor-text"
+                  defaultValue={env.name}
+                  onBlur={(e) => { if (e.target.value.trim() && e.target.value !== env.name) rename.mutate({ id: env.id, name: e.target.value.trim() }) }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                    if (e.key === 'Escape') {
+                      ;(e.target as HTMLInputElement).value = env.name
+                      ;(e.target as HTMLInputElement).blur()
+                    }
+                  }}
+                  aria-label="Environment name"
+                />
+                <button
+                  className="shrink-0 text-muted-foreground p-0 hover:text-foreground"
+                  onClick={(e) => { e.stopPropagation(); setExpandedEnvId(isExpanded ? null : env.id) }}
+                  aria-label={isExpanded ? 'Collapse' : 'Expand'}
+                  tabIndex={-1}
+                >
+                  {isExpanded
+                    ? <ChevronDown size={12} />
+                    : <ChevronRight size={12} />
+                  }
+                </button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive shrink-0"
+                  onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(env.id) }}
+                  aria-label={`Delete environment ${env.name}`}
+                >
+                  <X className="w-3 h-3" />
+                </Button>
+              </div>
+              {isExpanded && (
+                <div className="px-2 pb-1 bg-muted/10">
+                  <EnvVariables envId={env.id} />
+                </div>
+              )}
+            </div>
+          )
+        })}
+        <div className="px-2 py-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs text-muted-foreground w-full justify-start flex items-center gap-1"
+            onClick={() => create.mutate({ name: `Environment ${environments.length + 1}` })}
+            disabled={create.isPending}
+          >
+            <Plus size={11} />
+            Add Environment
+          </Button>
+        </div>
       </div>
 
-      {expandedEnvId != null && (
-        <>
-          <div className="px-3 pt-2 pb-1 shrink-0">
-            <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-              {environments.find((e) => e.id === expandedEnvId)?.name ?? ''} Variables
-            </span>
-          </div>
-          <EnvVariables envId={expandedEnvId} />
-        </>
-      )}
+      <Dialog open={deleteConfirmId != null} onOpenChange={(open) => { if (!open) setDeleteConfirmId(null) }}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Delete environment</DialogTitle>
+            <DialogDescription>
+              Delete environment &ldquo;{deleteTarget?.name}&rdquo;? This will also delete all its variables. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setDeleteConfirmId(null)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" size="sm" onClick={handleDeleteConfirm} disabled={remove.isPending}>
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

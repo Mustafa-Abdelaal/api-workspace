@@ -83,6 +83,43 @@ The request body editor supports two modes: **Form** (key-value rows) and **Raw*
 
 ---
 
+## Project Tab System
+
+### Tab Type Discriminator
+
+`WorkspaceTab` has a `type: 'endpoint' | 'project'` field. The `id` field holds the endpoint ID or project ID respectively. `WorkspacePage` uses a conditional branch on `type` to render either `EndpointView` or `ProjectSettingsView`. The status dot in the tab bar is suppressed for project tabs.
+
+Store actions (`openTab`, `closeTab`, `setActiveTab`) are type-agnostic — they operate on `id` regardless of type. No separate project-tab state slice is needed.
+
+### `ProjectSettingsView`
+
+A full-height content area with a secondary sub-tab strip: **Overview | Auth | Headers | Members**.
+
+Sub-tab state is local (`useState`) — it does not persist across tab close/reopen (each open of the project tab starts on Overview).
+
+### Role-Gating Rules
+
+The `my_role` field from `ProjectResource` controls what is interactive:
+
+| Role | Overview | Auth | Headers | Members |
+|:-----|:---------|:-----|:--------|:--------|
+| `owner` | Editable | Editable | Editable | Full control |
+| `backend` | Read-only | Editable | Editable | Read-only |
+| `frontend` | Read-only | Read-only | Read-only | Read-only |
+| `qa` | Read-only | Read-only | Read-only | Read-only |
+
+Read-only fields render the current value as muted text (not a disabled input). Save/submit buttons are hidden for read-only sub-tabs. The Members sub-tab's invite row and role dropdowns are hidden for non-owner roles.
+
+### Member Invite Combobox
+
+- Queries `GET /api/users?q=<query>` debounced at 300ms. Minimum 2 characters before firing.
+- Displays results as `Name — email` option labels.
+- Filters out already-listed members client-side before rendering options.
+- On selection, populates a hidden `user_id` field; a role `Select` (default `backend`) sits beside it.
+- `Add` button fires `POST /api/projects/{id}/members`; invalidates `['project-members', projectId]` and `['projects']`.
+
+---
+
 ## Postman Import Orchestrator
 
 The importer (`src/lib/importPostman.ts`) is a pure TypeScript module with no React dependencies.
@@ -95,6 +132,65 @@ The importer (`src/lib/importPostman.ts`) is a pure TypeScript module with no Re
 - URL template variables (`{{varName}}`) are preserved as literal strings in endpoint URLs.
 
 The React layer (`ImportPreviewDialog`) handles file selection, preview (counts before any calls), progress display, and the success/error toast. It does not contain parsing or sequencing logic.
+
+---
+
+## Variable Intelligence
+
+### Variable Resolver Priority
+
+When resolving `{{varName}}` in a URL, header, or any value field, apply this priority chain (highest first):
+
+1. **Session overrides** — `useUIStore.sessionOverrides[key]` (ephemeral, cleared on reload)
+2. **Active environment variables** — from the backend, keyed by `activeEnvironmentId`
+3. **Project variables** — from the backend, keyed by `selectedProjectId`
+4. **Global variables** — `useUIStore.globalVariables` (Zustand, session-only)
+
+`sessionOverrides` is stored in Zustand only — never in `localStorage` or any backend. The resolver must be a pure function: `resolveVariables(template: string, scope: VariableScope): string`.
+
+### Variable Autocomplete
+
+- Trigger: any `{{` sequence typed in the URL bar or a header key/value input.
+- Render a floating `Command`-style dropdown anchored to the input cursor position.
+- List all variables from all scopes, grouped with section headers (Session / Environment / Project / Global). Variables defined in a higher-priority scope shadow lower-priority duplicates — show only the highest-priority instance, dim duplicates with a strikethrough.
+- Selecting a variable completes to `{{varName}}` and dismisses the dropdown. Pressing Escape or moving focus away dismisses without inserting.
+- Do **not** trigger on single `{` — only on `{{`.
+
+### Variable Chip Rendering
+
+- URL bar renders `{{varName}}` tokens as yellow-tinted `<span>` chips when the field is not focused.
+- Focusing the URL bar converts all chips back to raw `{{varName}}` text for editing.
+- Hovering a chip shows a `Tooltip` containing the resolved value ("not set" when absent). The tooltip contains a small inline `<input>` pre-filled with the resolved value — editing it writes to `sessionOverrides` immediately (no submit button, instant update on `onChange`). A "× clear" link next to the input removes the session override.
+- Chips must not be tab-focusable; only the underlying URL text input is in the tab order.
+
+### Session Overrides
+
+- Zustand store key: `sessionOverrides: Record<string, string>`.
+- Actions: `setSessionOverride(key, value)`, `clearSessionOverride(key)`, `clearAllSessionOverrides()`.
+- Never serialized to `localStorage`. Cleared by `resetUIStore()`.
+- The variable resolver reads `sessionOverrides` before all other scopes.
+
+---
+
+## Base URL Resolution
+
+- Each project has a `base_url` field (nullable string, stored on the backend).
+- The **resolved base URL** for a given request is: active environment variable `baseUrl` ?? `project.base_url` ?? `''`. The same variable resolver priority chain applies.
+- The URL bar displays the resolved base URL as a non-editable muted prefix left of the path input. If the path already begins with `http://` or `https://`, no prefix is applied.
+- On request send, the actual URL is `resolvedBaseUrl + path` (no prefix if path is absolute).
+- The resolved base URL prefix is re-computed whenever the active environment changes or variables change — it is a derived value, not stored in the draft.
+
+---
+
+## Sidebar & Panel Resize
+
+- Left sidebar and right variables panel are both user-resizable.
+- Each has a 4px drag handle (`cursor: col-resize`) on the edge facing the main content area.
+- Constraints: sidebar min 180px / max 50vw; variables panel min 200px / max 50vw.
+- Double-clicking the drag handle resets to the default width (sidebar: 256px; variables panel: 256px).
+- Widths are persisted in `localStorage`: keys `sidebarWidth` and `variablesPanelWidth`.
+- Width is stored as `UIState` in Zustand and initialized from `localStorage` on module load (same pattern as `theme`).
+- Do **not** use `useEffect` to sync width — initialize from `localStorage` once in the Zustand store initializer.
 
 ---
 
