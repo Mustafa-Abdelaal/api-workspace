@@ -1,0 +1,138 @@
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { FolderTreePicker } from './FolderTreePicker'
+import type { Folder } from '@/types/folder'
+
+const rootFolder: Folder = {
+  id: 'root-1',
+  project_id: 'proj-1',
+  parent_id: null,
+  name: 'Users',
+  order: 0,
+  created_at: '',
+  updated_at: '',
+}
+
+const subFolder: Folder = {
+  id: 'sub-1',
+  project_id: 'proj-1',
+  parent_id: 'root-1',
+  name: 'Admin',
+  order: 0,
+  created_at: '',
+  updated_at: '',
+}
+
+const folders = [rootFolder, subFolder]
+
+function renderPicker(props: Partial<Parameters<typeof FolderTreePicker>[0]> = {}) {
+  const onChange = vi.fn()
+  render(
+    <FolderTreePicker
+      folders={folders}
+      value={null}
+      onChange={onChange}
+      {...props}
+    />,
+  )
+  return { onChange }
+}
+
+describe('FolderTreePicker', () => {
+  // ── Label rendering ────────────────────────────────────────────────────────
+
+  it('shows "None (root)" label when value is null', () => {
+    renderPicker({ value: null })
+    expect(screen.getByRole('button', { name: /select folder/i })).toHaveTextContent('None (root)')
+  })
+
+  it('shows root folder name when value matches a root folder', () => {
+    renderPicker({ value: rootFolder.id })
+    expect(screen.getByRole('button', { name: /select folder/i })).toHaveTextContent('Users')
+  })
+
+  it('shows "Parent / Child" label when value matches a subfolder', () => {
+    renderPicker({ value: subFolder.id })
+    expect(screen.getByRole('button', { name: /select folder/i })).toHaveTextContent('Users / Admin')
+  })
+
+  it('shows "None (root)" when value does not match any folder', () => {
+    renderPicker({ value: 'unknown-id' })
+    expect(screen.getByRole('button', { name: /select folder/i })).toHaveTextContent('None (root)')
+  })
+
+  // ── Popover open ───────────────────────────────────────────────────────────
+
+  it('opens popover on trigger click — folder option becomes visible', async () => {
+    const user = userEvent.setup()
+    renderPicker()
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+    // "Users" only appears when the popover is open
+    expect(await screen.findByRole('option', { name: 'Users' })).toBeInTheDocument()
+  })
+
+  it('shows "None (root)" option inside the opened popover', async () => {
+    const user = userEvent.setup()
+    renderPicker({ value: rootFolder.id })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+    const dialog = await screen.findByRole('dialog')
+    // "None (root)" inside the popover (separate from the trigger label)
+    expect(dialog).toHaveTextContent('None (root)')
+  })
+
+  // ── Selection ──────────────────────────────────────────────────────────────
+
+  it('calls onChange with null when "None (root)" is selected', async () => {
+    const user = userEvent.setup()
+    const { onChange } = renderPicker({ value: rootFolder.id })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+    const noneOption = await screen.findByText('None (root)')
+    await user.click(noneOption)
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(null))
+  })
+
+  it('calls onChange with folder id when a root folder is selected', async () => {
+    const user = userEvent.setup()
+    const { onChange } = renderPicker({ value: null })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+    await user.click(await screen.findByRole('option', { name: 'Users' }))
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(rootFolder.id))
+  })
+
+  // ── Subfolder expand & select ──────────────────────────────────────────────
+
+  it('expands parent folder to show subfolder on expand button click', async () => {
+    const user = userEvent.setup()
+    renderPicker({ value: null })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+    // Subfolder is hidden until parent is expanded
+    expect(screen.queryByRole('option', { name: 'Admin' })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /expand/i }))
+    expect(await screen.findByRole('option', { name: 'Admin' })).toBeInTheDocument()
+  })
+
+  it('calls onChange with subfolder id when subfolder is selected', async () => {
+    const user = userEvent.setup()
+    const { onChange } = renderPicker({ value: null })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+    await user.click(await screen.findByRole('button', { name: /expand/i }))
+    await user.click(await screen.findByRole('option', { name: 'Admin' }))
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(subFolder.id))
+  })
+
+  it('auto-expands parent folder when selected value is a subfolder', async () => {
+    const user = userEvent.setup()
+    renderPicker({ value: subFolder.id })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+    // Parent is auto-expanded because its child is selected
+    expect(await screen.findByRole('option', { name: 'Admin' })).toBeInTheDocument()
+  })
+
+  // ── Disabled state ─────────────────────────────────────────────────────────
+
+  it('trigger is disabled when disabled prop is true', () => {
+    renderPicker({ disabled: true })
+    expect(screen.getByRole('button', { name: /select folder/i })).toBeDisabled()
+  })
+})

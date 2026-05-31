@@ -1,8 +1,25 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, Plus, FolderPlus, Pencil, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { useUpdateFolder, useDeleteFolder, useCreateFolder } from '@/features/folders/queries/useFolderMutations'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from '@/components/ui/alert-dialog'
+import {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from '@/components/ui/context-menu'
 import type { Folder } from '@/types/folder'
 import type { Endpoint } from '@/types/endpoint'
 
@@ -27,7 +44,6 @@ interface SubFolderRowProps {
   onOpenEndpoint: (endpoint: Endpoint) => void
   onEditEndpoint: (endpoint: Endpoint) => void
   onEndpointDeleted: (id: string) => void
-  onAddEndpoint: (folderId: string) => void
 }
 
 function SubFolderRow({
@@ -38,20 +54,19 @@ function SubFolderRow({
   onOpenEndpoint,
   onEditEndpoint,
   onEndpointDeleted,
-  onAddEndpoint,
 }: SubFolderRowProps) {
   const [isExpanded, setIsExpanded] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
   const [editName, setEditName] = useState(folder.name)
-  const [isPendingDelete, setIsPendingDelete] = useState(false)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const updateFolder = useUpdateFolder(projectId)
+  const deleteFolder = useDeleteFolder(projectId)
 
   useEffect(() => {
     if (activeTabId && endpoints.some((ep) => ep.id === activeTabId)) {
-      setIsExpanded(true) // eslint-disable-line react-hooks/set-state-in-effect -- one-directional: only opens, never closes; activeTabId never changes as a result of setIsExpanded, so no cycle
+      setIsExpanded(true) // eslint-disable-line react-hooks/set-state-in-effect -- one-directional: only opens, never closes; no cycle risk
     }
   }, [activeTabId, endpoints])
-  const deleteFolder = useDeleteFolder(projectId)
 
   function commitRename() {
     const name = editName.trim()
@@ -64,31 +79,13 @@ function SubFolderRow({
 
   function confirmDelete() {
     deleteFolder.mutate(folder.id, {
-      onSettled: () => setIsPendingDelete(false),
+      onSettled: () => setShowDeleteDialog(false),
     })
   }
 
-  if (isPendingDelete) {
-    return (
-      <div className="h-7 px-2 flex items-center gap-1.5 rounded-sm text-xs bg-accent/50">
-        <span className="flex-1 truncate text-muted-foreground">Delete "{folder.name}"?</span>
-        <button
-          className="text-red-400 hover:text-red-300 px-1"
-          onClick={confirmDelete}
-          disabled={deleteFolder.isPending}
-          aria-label="Confirm delete"
-        >
-          {deleteFolder.isPending ? '…' : 'Yes'}
-        </button>
-        <button
-          className="text-muted-foreground hover:text-foreground px-1"
-          onClick={() => setIsPendingDelete(false)}
-          aria-label="Cancel delete"
-        >
-          No
-        </button>
-      </div>
-    )
+  function startRename() {
+    setEditName(folder.name)
+    setIsEditing(true)
   }
 
   if (isEditing) {
@@ -109,45 +106,35 @@ function SubFolderRow({
   }
 
   return (
-    <div>
-      <div
-        className="h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer group hover:bg-accent hover:text-accent-foreground"
-        role="button"
-        tabIndex={0}
-        aria-label={`Toggle folder ${folder.name}`}
-        onClick={() => setIsExpanded((v) => !v)}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
-      >
-        <span className={cn('shrink-0 text-muted-foreground w-3 flex items-center', !isExpanded && 'opacity-0 group-hover:opacity-100')}>
-          {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-        </span>
-        <span className="flex-1 truncate text-xs text-muted-foreground">{folder.name}</span>
-
-        <span className="shrink-0 hidden group-hover:flex gap-0.5">
-          <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-            onClick={(e) => { e.stopPropagation(); onAddEndpoint(folder.id) }}
-            aria-label={`Add endpoint to ${folder.name}`}
-            title="Add endpoint"
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger>
+          <div
+            className="h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer hover:bg-accent hover:text-accent-foreground"
+            role="button"
+            tabIndex={0}
+            aria-label={`Toggle folder ${folder.name}`}
+            onClick={() => setIsExpanded((v) => !v)}
+            onDoubleClick={(e) => { e.stopPropagation(); startRename() }}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
           >
-            <Plus size={11} />
-          </button>
-          <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-            onClick={(e) => { e.stopPropagation(); setEditName(folder.name); setIsEditing(true) }}
-            aria-label={`Rename ${folder.name}`}
+            <span className={cn('shrink-0 text-muted-foreground w-3 flex items-center', !isExpanded && 'invisible')}>
+              {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+            </span>
+            <span className="flex-1 truncate text-xs text-muted-foreground">{folder.name}</span>
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem onClick={startRename}>Rename</ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            className="text-red-400 focus:text-red-400"
+            onClick={() => setShowDeleteDialog(true)}
           >
-            <Pencil size={11} />
-          </button>
-          <button
-            className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
-            onClick={(e) => { e.stopPropagation(); setIsPendingDelete(true) }}
-            aria-label={`Delete ${folder.name}`}
-          >
-            <Trash2 size={11} />
-          </button>
-        </span>
-      </div>
+            Delete
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
 
       {isExpanded && (
         <div className="ml-3 border-l border-border/50 pl-1">
@@ -166,7 +153,30 @@ function SubFolderRow({
           )}
         </div>
       )}
-    </div>
+
+      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete folder</AlertDialogTitle>
+            <AlertDialogDescription>
+              Delete folder &ldquo;{folder.name}&rdquo;? Endpoints inside will be moved to the root level.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setShowDeleteDialog(false)}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 hover:bg-red-700 text-white"
+              onClick={confirmDelete}
+              disabled={deleteFolder.isPending}
+            >
+              {deleteFolder.isPending ? 'Deleting…' : 'Delete'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }
 
@@ -180,9 +190,17 @@ export function FolderRow({
   onOpenEndpoint,
   onEditEndpoint,
   onEndpointDeleted,
-  onAddEndpoint,
 }: FolderRowProps) {
   const [isExpanded, setIsExpanded] = useState(false)
+  const [isEditing, setIsEditing] = useState(false)
+  const [editName, setEditName] = useState(folder.name)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+  const [isCreatingSubFolder, setIsCreatingSubFolder] = useState(false)
+  const [newSubFolderName, setNewSubFolderName] = useState('')
+
+  const updateFolder = useUpdateFolder(projectId)
+  const deleteFolder = useDeleteFolder(projectId)
+  const createFolder = useCreateFolder(projectId)
 
   useEffect(() => {
     if (!activeTabId) return
@@ -190,17 +208,8 @@ export function FolderRow({
     const inSub = subFolders.some((sf) =>
       endpointsInSubFolder(sf.id).some((ep) => ep.id === activeTabId),
     )
-    if (inDirect || inSub) setIsExpanded(true) // eslint-disable-line react-hooks/set-state-in-effect -- one-directional: only opens, never closes; activeTabId never changes as a result of setIsExpanded, so no cycle
+    if (inDirect || inSub) setIsExpanded(true) // eslint-disable-line react-hooks/set-state-in-effect -- one-directional: only opens, never closes; no cycle risk
   }, [activeTabId, endpoints, subFolders, endpointsInSubFolder])
-  const [isEditing, setIsEditing] = useState(false)
-  const [editName, setEditName] = useState(folder.name)
-  const [isPendingDelete, setIsPendingDelete] = useState(false)
-  const [isCreatingSubFolder, setIsCreatingSubFolder] = useState(false)
-  const [newSubFolderName, setNewSubFolderName] = useState('')
-
-  const updateFolder = useUpdateFolder(projectId)
-  const deleteFolder = useDeleteFolder(projectId)
-  const createFolder = useCreateFolder(projectId)
 
   function commitRename() {
     const name = editName.trim()
@@ -213,8 +222,18 @@ export function FolderRow({
 
   function confirmDelete() {
     deleteFolder.mutate(folder.id, {
-      onSettled: () => setIsPendingDelete(false),
+      onSettled: () => setShowDeleteDialog(false),
     })
+  }
+
+  function startRename() {
+    setEditName(folder.name)
+    setIsEditing(true)
+  }
+
+  function startNewSubFolder() {
+    setIsExpanded(true)
+    setIsCreatingSubFolder(true)
   }
 
   function commitNewSubFolder() {
@@ -226,33 +245,9 @@ export function FolderRow({
         onSuccess: () => {
           setNewSubFolderName('')
           setIsCreatingSubFolder(false)
-          setIsExpanded(true)
         },
         onError: () => setIsCreatingSubFolder(false),
       },
-    )
-  }
-
-  if (isPendingDelete) {
-    return (
-      <div className="h-7 px-2 flex items-center gap-1.5 rounded-sm text-xs bg-accent/50">
-        <span className="flex-1 truncate text-muted-foreground">Delete "{folder.name}"?</span>
-        <button
-          className="text-red-400 hover:text-red-300 px-1"
-          onClick={confirmDelete}
-          disabled={deleteFolder.isPending}
-          aria-label="Confirm delete"
-        >
-          {deleteFolder.isPending ? '…' : 'Yes'}
-        </button>
-        <button
-          className="text-muted-foreground hover:text-foreground px-1"
-          onClick={() => setIsPendingDelete(false)}
-          aria-label="Cancel delete"
-        >
-          No
-        </button>
-      </div>
     )
   }
 
@@ -274,56 +269,36 @@ export function FolderRow({
   }
 
   return (
-    <div>
-      <div
-        className="h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer group hover:bg-accent hover:text-accent-foreground"
-        role="button"
-        tabIndex={0}
-        aria-label={`Toggle folder ${folder.name}`}
-        onClick={() => setIsExpanded((v) => !v)}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
-      >
-        <span className={cn('shrink-0 text-muted-foreground w-3 flex items-center', !isExpanded && 'opacity-0 group-hover:opacity-100')}>
-          {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-        </span>
-        <span className="flex-1 truncate text-xs font-medium">{folder.name}</span>
-        <span className="shrink-0 hidden group-hover:flex gap-0.5">
-          <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-            onClick={(e) => { e.stopPropagation(); onAddEndpoint(folder.id) }}
-            aria-label={`Add endpoint to ${folder.name}`}
-            title="Add endpoint"
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger>
+          <div
+            className="h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer hover:bg-accent hover:text-accent-foreground"
+            role="button"
+            tabIndex={0}
+            aria-label={`Toggle folder ${folder.name}`}
+            onClick={() => setIsExpanded((v) => !v)}
+            onDoubleClick={(e) => { e.stopPropagation(); startRename() }}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
           >
-            <Plus size={11} />
-          </button>
-          <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-            onClick={(e) => {
-              e.stopPropagation()
-              setIsCreatingSubFolder(true)
-              setIsExpanded(true)
-            }}
-            aria-label={`Add subfolder to ${folder.name}`}
-            title="Add subfolder"
+            <span className={cn('shrink-0 text-muted-foreground w-3 flex items-center', !isExpanded && 'invisible')}>
+              {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+            </span>
+            <span className="flex-1 truncate text-xs font-medium">{folder.name}</span>
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem onClick={startRename}>Rename</ContextMenuItem>
+          <ContextMenuItem onClick={startNewSubFolder}>New Subfolder</ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            className="text-red-400 focus:text-red-400"
+            onClick={() => setShowDeleteDialog(true)}
           >
-            <FolderPlus size={11} />
-          </button>
-          <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-            onClick={(e) => { e.stopPropagation(); setEditName(folder.name); setIsEditing(true) }}
-            aria-label={`Rename ${folder.name}`}
-          >
-            <Pencil size={11} />
-          </button>
-          <button
-            className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
-            onClick={(e) => { e.stopPropagation(); setIsPendingDelete(true) }}
-            aria-label={`Delete ${folder.name}`}
-          >
-            <Trash2 size={11} />
-          </button>
-        </span>
-      </div>
+            Delete
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
 
       {isExpanded && (
         <div className="ml-3 border-l border-border/50 pl-1">
@@ -337,7 +312,6 @@ export function FolderRow({
               onOpenEndpoint={onOpenEndpoint}
               onEditEndpoint={onEditEndpoint}
               onEndpointDeleted={onEndpointDeleted}
-              onAddEndpoint={onAddEndpoint}
             />
           ))}
 
@@ -369,6 +343,29 @@ export function FolderRow({
           ))}
         </div>
       )}
-    </div>
+
+      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete folder</AlertDialogTitle>
+            <AlertDialogDescription>
+              Delete folder &ldquo;{folder.name}&rdquo;? Endpoints inside will be moved to the root level.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setShowDeleteDialog(false)}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 hover:bg-red-700 text-white"
+              onClick={confirmDelete}
+              disabled={deleteFolder.isPending}
+            >
+              {deleteFolder.isPending ? 'Deleting…' : 'Delete'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }

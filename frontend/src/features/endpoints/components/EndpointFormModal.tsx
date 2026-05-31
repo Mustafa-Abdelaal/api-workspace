@@ -21,6 +21,7 @@ import {
 import { useCreateEndpoint, useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
+import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
 import { METHOD_COLORS } from '@/components/MethodBadge'
 import type { Endpoint, HttpMethod, EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -331,30 +332,16 @@ export function EndpointFormModal({
 
           {/* Folder */}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="endpoint-folder" className="text-xs text-muted-foreground">
+            <Label className="text-xs text-muted-foreground">
               Folder
               <span className="ml-1 text-muted-foreground/60">(optional)</span>
             </Label>
-            <Select
-              value={form.folder_id || '__none__'}
-              onValueChange={(v) =>
-                setForm((s): FormState => ({ ...s, folder_id: v !== '__none__' ? v : null }))
-              }
-            >
-              <SelectTrigger id="endpoint-folder" className="h-8 text-xs" aria-label="Folder">
-                <SelectValue placeholder="None (root)" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__none__" className="text-xs text-muted-foreground">
-                  None (root)
-                </SelectItem>
-                {(folders ?? []).map((f) => (
-                  <SelectItem key={f.id} value={f.id} className="text-xs">
-                    {f.parent_id ? `  ${f.name}` : f.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <FolderTreePicker
+              folders={folders ?? []}
+              value={form.folder_id}
+              onChange={(folderId) => setForm((s): FormState => ({ ...s, folder_id: folderId }))}
+              disabled={mutation.isPending}
+            />
           </div>
 
           {/* Error message */}

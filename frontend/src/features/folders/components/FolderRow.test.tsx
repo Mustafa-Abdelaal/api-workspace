@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -75,10 +75,10 @@ describe('FolderRow', () => {
 
   // ── Inline rename ─────────────────────────────────────────────────────────
 
-  it('shows rename input on ✎ click', async () => {
+  it('shows rename input on double-click', async () => {
     const user = userEvent.setup()
     renderRow()
-    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    await user.dblClick(screen.getByText('Users'))
     expect(screen.getByRole('textbox', { name: /rename folder/i })).toBeInTheDocument()
   })
 
@@ -92,7 +92,7 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    await user.dblClick(screen.getByText('Users'))
     const input = screen.getByRole('textbox', { name: /rename folder/i })
     await user.clear(input)
     await user.type(input, 'Renamed')
@@ -103,7 +103,7 @@ describe('FolderRow', () => {
   it('cancels rename on Escape', async () => {
     const user = userEvent.setup()
     renderRow()
-    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    await user.dblClick(screen.getByText('Users'))
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('textbox', { name: /rename folder/i })).not.toBeInTheDocument()
     expect(screen.getByText('Users')).toBeInTheDocument()
@@ -119,7 +119,7 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    await user.dblClick(screen.getByText('Users'))
     // Submit without changing the value — folder.name is 'Users'
     await user.keyboard('{Enter}')
     expect(mutationCalled).toBe(false)
@@ -136,7 +136,7 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    await user.dblClick(screen.getByText('Users'))
     const input = screen.getByRole('textbox', { name: /rename folder/i })
     await user.clear(input)
     await user.keyboard('{Enter}')
@@ -153,7 +153,7 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    await user.dblClick(screen.getByText('Users'))
     const input = screen.getByRole('textbox', { name: /rename folder/i })
     await user.clear(input)
     await user.type(input, '   ')
@@ -169,7 +169,7 @@ describe('FolderRow', () => {
       ),
     )
     renderRow()
-    await user.click(screen.getByRole('button', { name: /rename users/i }))
+    await user.dblClick(screen.getByText('Users'))
     const input = screen.getByRole('textbox', { name: /rename folder/i })
     await user.clear(input)
     await user.type(input, 'NewName')
@@ -181,19 +181,21 @@ describe('FolderRow', () => {
 
   // ── Delete confirmation ────────────────────────────────────────────────────
 
-  it('shows delete confirmation on ✕ click', async () => {
+  it('shows delete dialog on right-click → Delete', async () => {
     const user = userEvent.setup()
     renderRow()
-    await user.click(screen.getByRole('button', { name: /delete users/i }))
-    expect(screen.getByRole('button', { name: /confirm delete/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /cancel delete/i })).toBeInTheDocument()
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
-  it('cancels delete on No click', async () => {
+  it('cancels delete on Cancel click', async () => {
     const user = userEvent.setup()
     renderRow()
-    await user.click(screen.getByRole('button', { name: /delete users/i }))
-    await user.click(screen.getByRole('button', { name: /cancel delete/i }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /cancel/i }))
     expect(screen.getByText('Users')).toBeInTheDocument()
   })
 
@@ -207,17 +209,20 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    await user.click(screen.getByRole('button', { name: /delete users/i }))
-    await user.click(screen.getByRole('button', { name: /confirm delete/i }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /^delete$/i }))
     await waitFor(() => expect(deleteCalled).toBe(true))
   })
 
   // ── Add subfolder ─────────────────────────────────────────────────────────
 
-  it('shows subfolder input on +dir click', async () => {
+  it('shows subfolder input on right-click → New Subfolder', async () => {
     const user = userEvent.setup()
     renderRow()
-    await user.click(screen.getByRole('button', { name: /add subfolder to users/i }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
     expect(screen.getByRole('textbox', { name: /new subfolder name/i })).toBeInTheDocument()
   })
 
@@ -234,7 +239,8 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    await user.click(screen.getByRole('button', { name: /add subfolder to users/i }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
     await user.type(screen.getByRole('textbox', { name: /new subfolder name/i }), 'Auth')
     await user.keyboard('{Enter}')
     await waitFor(() => expect(capturedBody).toMatchObject({ name: 'Auth', parent_id: rootFolder.id }))
@@ -250,7 +256,8 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    await user.click(screen.getByRole('button', { name: /add subfolder to users/i }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
     // Submit without typing anything
     await user.keyboard('{Enter}')
     expect(mutationCalled).toBe(false)
@@ -266,7 +273,8 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    await user.click(screen.getByRole('button', { name: /add subfolder to users/i }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
     await user.type(screen.getByRole('textbox', { name: /new subfolder name/i }), '   ')
     await user.keyboard('{Enter}')
     expect(mutationCalled).toBe(false)
@@ -280,7 +288,8 @@ describe('FolderRow', () => {
       ),
     )
     renderRow()
-    await user.click(screen.getByRole('button', { name: /add subfolder to users/i }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
     await user.type(screen.getByRole('textbox', { name: /new subfolder name/i }), 'Auth')
     await user.keyboard('{Enter}')
     await waitFor(() =>
@@ -290,7 +299,7 @@ describe('FolderRow', () => {
 
   // ── SubFolderRow mutations ─────────────────────────────────────────────────
 
-  it('renames a subfolder via its inline rename input', async () => {
+  it('renames a subfolder via double-click', async () => {
     const user = userEvent.setup()
     let capturedBody: unknown = null
     server.use(
@@ -302,7 +311,7 @@ describe('FolderRow', () => {
     renderRow()
     // Expand root to reveal subfolder
     await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
-    await user.click(screen.getByRole('button', { name: /rename admin/i }))
+    await user.dblClick(screen.getByText('Admin'))
     const input = screen.getByRole('textbox', { name: /rename folder/i })
     await user.clear(input)
     await user.type(input, 'RenamedSub')
@@ -321,13 +330,13 @@ describe('FolderRow', () => {
     )
     renderRow()
     await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
-    await user.click(screen.getByRole('button', { name: /rename admin/i }))
+    await user.dblClick(screen.getByText('Admin'))
     // Submit without changing 'Admin'
     await user.keyboard('{Enter}')
     expect(mutationCalled).toBe(false)
   })
 
-  it('deletes a subfolder after confirmation', async () => {
+  it('deletes a subfolder after confirmation via context menu', async () => {
     const user = userEvent.setup()
     let deleteCalled = false
     server.use(
@@ -338,28 +347,22 @@ describe('FolderRow', () => {
     )
     renderRow()
     await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
-    await user.click(screen.getByRole('button', { name: /delete admin/i }))
-    await user.click(screen.getByRole('button', { name: /confirm delete/i }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /^delete$/i }))
     await waitFor(() => expect(deleteCalled).toBe(true))
   })
 
-  it('cancels subfolder delete on No click', async () => {
+  it('cancels subfolder delete on Cancel click', async () => {
     const user = userEvent.setup()
     renderRow()
     await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
-    await user.click(screen.getByRole('button', { name: /delete admin/i }))
-    await user.click(screen.getByRole('button', { name: /cancel delete/i }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /cancel/i }))
     expect(screen.getByText('Admin')).toBeInTheDocument()
-  })
-
-  // ── onAddEndpoint callback ─────────────────────────────────────────────────
-
-  it('calls onAddEndpoint with folder id when +ep is clicked', async () => {
-    const user = userEvent.setup()
-    const onAddEndpoint = vi.fn()
-    renderRow({ onAddEndpoint })
-    await user.click(screen.getByRole('button', { name: /add endpoint to users/i }))
-    expect(onAddEndpoint).toHaveBeenCalledWith(rootFolder.id)
   })
 
   // ── Sidebar focus follows tab ──────────────────────────────────────────────

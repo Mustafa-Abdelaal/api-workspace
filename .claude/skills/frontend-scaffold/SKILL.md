@@ -36,9 +36,10 @@ src/
 ## Validation:
 1. Run TypeScript static validation.
 2. Run only tests directly covering modified files.
-3. Never run the entire test suite unless the user explicitly requests it.
-4. Never run lint unless the user explicitly requests it.
-5. After validation passes, stop and summarize.
+3. Report warnings from test runs.
+4. Never run the entire test suite unless the user explicitly requests it.
+5. Never run lint unless the user explicitly requests it.
+6. After validation passes, stop and summarize.
 
 ## Output Format
 
