@@ -158,7 +158,8 @@ export const mockEndpoints: Endpoint[] = [
     path: '/users',
     name: null,
     description: 'List all users',
-    auth_required: true,
+    auth_type: 'bearer',
+    auth_config: null,
     created_at: '2026-01-01T00:00:00.000000Z',
     updated_at: '2026-01-01T00:00:00.000000Z',
   },
@@ -171,7 +172,8 @@ export const mockEndpoints: Endpoint[] = [
     path: '/users',
     name: null,
     description: null,
-    auth_required: false,
+    auth_type: 'none',
+    auth_config: null,
     created_at: '2026-01-02T00:00:00.000000Z',
     updated_at: '2026-01-02T00:00:00.000000Z',
   },
@@ -347,7 +349,8 @@ export const handlers = [
       path?: string
       name?: string | null
       description?: string | null
-      auth_required?: boolean
+      auth_type?: Endpoint['auth_type']
+      auth_config?: Endpoint['auth_config']
       resource_id?: string | null
       folder_id?: string | null
     }
@@ -366,7 +369,8 @@ export const handlers = [
       path: body.path,
       name: body.name ?? null,
       description: body.description ?? null,
-      auth_required: body.auth_required ?? false,
+      auth_type: body.auth_type ?? 'inherit',
+      auth_config: body.auth_config ?? null,
       created_at: '2026-05-27T00:00:00.000000Z',
       updated_at: '2026-05-27T00:00:00.000000Z',
     }

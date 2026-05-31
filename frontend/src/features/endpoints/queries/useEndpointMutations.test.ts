@@ -39,11 +39,14 @@ describe('useCreateEndpoint — cache invalidation', () => {
     const created: Endpoint = {
       id: mockCreatedEndpointId,
       project_id: projectId,
+      folder_id: null,
       resource_id: null,
       method: 'POST',
       path: '/orders',
+      name: null,
       description: null,
-      auth_required: false,
+      auth_type: 'none',
+      auth_config: null,
       created_at: '2026-05-27T00:00:00.000000Z',
       updated_at: '2026-05-27T00:00:00.000000Z',
     }

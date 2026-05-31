@@ -14,8 +14,8 @@ import type { WorkspaceTab } from '@/lib/store'
 
 const API = 'http://localhost:8000/api'
 const projectId = mockProjects[0].id
-const ep1 = mockEndpoints[0] // GET /users — auth_required: true, description: 'List all users'
-const ep2 = mockEndpoints[1] // POST /users — auth_required: false, description: null
+const ep1 = mockEndpoints[0] // GET /users — auth_type: 'bearer', description: 'List all users'
+const ep2 = mockEndpoints[1] // POST /users — auth_type: 'none', description: null
 
 function tab(endpoint: typeof ep1): WorkspaceTab {
   return { id: endpoint.id, endpointId: endpoint.id, projectId }
@@ -59,13 +59,13 @@ describe('RequestPanel', () => {
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
-  it('shows the auth badge when auth_required is true', async () => {
+  it('shows the auth badge when auth_type is bearer', async () => {
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
     await waitForEndpointLoaded()
     expect(screen.getByText('auth')).toBeInTheDocument()
   })
 
-  it('hides the auth badge when auth_required is false', async () => {
+  it('hides the auth badge when auth_type is none', async () => {
     renderWithProviders(<RequestPanel tab={tab(ep2)} />)
     await waitForEndpointLoaded()
     expect(screen.queryByText('auth')).not.toBeInTheDocument()

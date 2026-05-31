@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\AuthType;
 use App\Enums\HttpMethod;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -20,7 +21,8 @@ class StoreEndpointRequest extends FormRequest
             'path' => ['required', 'string', 'max:2048'],
             'name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'auth_required' => ['required', 'boolean'],
+            'auth_type' => ['required', Rule::enum(AuthType::class)],
+            'auth_config' => ['nullable', 'array'],
             'resource_id' => ['nullable', 'string'],
             'folder_id' => ['nullable', 'string'],
         ];

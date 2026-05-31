@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AuthType;
 use App\Enums\HttpMethod;
 use Database\Factories\EndpointFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -22,14 +23,16 @@ class Endpoint extends BaseULIDModel
         'path',
         'name',
         'description',
-        'auth_required',
+        'auth_type',
+        'auth_config',
     ];
 
     protected function casts(): array
     {
         return [
             'method' => HttpMethod::class,
-            'auth_required' => 'boolean',
+            'auth_type' => AuthType::class,
+            'auth_config' => 'array',
         ];
     }
 

@@ -109,7 +109,7 @@ describe('preview state', () => {
       ...MOCK_PLAN,
       folders: [{ _id: 'f1', name: 'Auth', parentId: null, depth: 0 }],
       endpoints: [
-        { name: 'Login', method: 'POST', path: '/login', authRequired: false, folderId: 'f1', dtoFields: [], examples: [] },
+        { name: 'Login', method: 'POST', path: '/login', authType: 'none', folderId: 'f1', dtoFields: [], examples: [] },
       ],
       collectionVariables: [{ key: 'base', value: 'x' }],
     })

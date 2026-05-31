@@ -310,7 +310,7 @@ Do not close Phase 4 until all items are checked:
 - `[x]` Imported project is auto-selected in the sidebar after completion
 - `[x]` Variable autocomplete active in URL bar and header fields; chip rendering and session overrides working
 - `[x]` Environment accordion UX: full-row expand, confirmation on delete
-- `[ ]` Auth type dropdown in endpoint form and project settings; `auth_required` field fully removed
+- `[x]` Auth type dropdown in endpoint form and project settings; `auth_required` field fully removed
 - `[ ]` Project base URL prefixes URL bar and request; environment `baseUrl` variable overrides it
 - `[ ]` Project default headers seeded on creation and pre-populated in new endpoint drafts
 - `[ ]` Folder picker shows names (no ULIDs), hierarchical Popover tree

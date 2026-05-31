@@ -250,14 +250,24 @@ describe('EndpointFormModal — edit mode', () => {
     expect(screen.getByRole('combobox', { name: /method/i })).toHaveTextContent('GET')
   })
 
-  it('pre-fills auth_required as checked when endpoint.auth_required is true', () => {
-    renderEditModal(mockEndpoints[0]) // auth_required: true
-    expect(screen.getByRole('checkbox', { name: 'Auth required' })).toBeChecked()
+  it('pre-fills auth type select with the existing endpoint auth_type (bearer)', () => {
+    renderEditModal(mockEndpoints[0]) // auth_type: 'bearer'
+    expect(screen.getByRole('combobox', { name: /authentication type/i })).toHaveTextContent('bearer')
   })
 
-  it('pre-fills auth_required as unchecked when endpoint.auth_required is false', () => {
-    renderEditModal(mockEndpoints[1]) // auth_required: false
-    expect(screen.getByRole('checkbox', { name: 'Auth required' })).not.toBeChecked()
+  it('pre-fills auth type select when endpoint.auth_type is none', () => {
+    renderEditModal(mockEndpoints[1]) // auth_type: 'none'
+    expect(screen.getByRole('combobox', { name: /authentication type/i })).toHaveTextContent('none')
+  })
+
+  it('shows the credential variable field when auth_type is bearer', () => {
+    renderEditModal(mockEndpoints[0]) // auth_type: 'bearer'
+    expect(screen.getByRole('textbox', { name: 'Credential variable name' })).toBeInTheDocument()
+  })
+
+  it('hides the credential variable field when auth_type is none', () => {
+    renderEditModal(mockEndpoints[1]) // auth_type: 'none'
+    expect(screen.queryByRole('textbox', { name: 'Credential variable name' })).not.toBeInTheDocument()
   })
 
   it('calls PATCH on submit and invokes onSaved', async () => {

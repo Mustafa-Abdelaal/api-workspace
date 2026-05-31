@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AuthType;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,7 +18,17 @@ class Project extends BaseULIDModel
         'created_by',
         'name',
         'description',
+        'default_auth_type',
+        'default_auth_config',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'default_auth_type' => AuthType::class,
+            'default_auth_config' => 'array',
+        ];
+    }
 
     public function createdBy(): BelongsTo
     {

@@ -131,20 +131,20 @@ describe('buildImportPlan', () => {
     expect(endpoints[0].method).toBe('GET')
   })
 
-  it('sets auth_required=true for bearer auth', () => {
+  it("sets authType='bearer' for bearer auth", () => {
     const col = makeCollection({
       item: [{ name: 'Secure', request: { method: 'GET', url: { raw: '/secure' }, auth: { type: 'bearer' } } }],
     })
     const { endpoints } = buildImportPlan(col, null)
-    expect(endpoints[0].authRequired).toBe(true)
+    expect(endpoints[0].authType).toBe('bearer')
   })
 
-  it('sets auth_required=false when auth is absent', () => {
+  it("sets authType='none' when auth is absent", () => {
     const col = makeCollection({
       item: [{ name: 'Public', request: { method: 'GET', url: { raw: '/pub' } } }],
     })
     const { endpoints } = buildImportPlan(col, null)
-    expect(endpoints[0].authRequired).toBe(false)
+    expect(endpoints[0].authType).toBe('none')
   })
 
   it('creates a folder and assigns depth=0', () => {
@@ -419,7 +419,7 @@ describe('executeImport', () => {
     vi.mocked(createEndpoint).mockResolvedValue({
       id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: null,
       method: 'GET', path: '/users', name: 'Get Users', description: null,
-      auth_required: false, created_at: '', updated_at: '',
+      auth_type: 'none', auth_config: null, created_at: '', updated_at: '',
     })
     vi.mocked(createDTO).mockResolvedValue({
       id: DTO_ID, endpoint_id: EP_ID, description: null, created_at: '', updated_at: '',

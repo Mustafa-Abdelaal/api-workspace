@@ -29,7 +29,8 @@ export function RequestPanel({ tab }: RequestPanelProps) {
   const draftMethod = useUIStore((s) => s.requestDrafts[tab.id]?.method)
 
   const { execute, isLoading } = useExecuteRequest(tab.id, {
-    authRequired: endpoint?.auth_required,
+    authType: endpoint?.auth_type,
+    authConfig: endpoint?.auth_config,
     endpointName: endpoint?.name,
   })
 
@@ -62,7 +63,7 @@ export function RequestPanel({ tab }: RequestPanelProps) {
       <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
         <MethodBadge method={endpoint.method} className="text-xs w-14 shrink-0" />
         <span className="font-mono text-xs text-foreground/80 truncate">{endpoint.path}</span>
-        {endpoint.auth_required && (
+        {endpoint.auth_type !== 'none' && (
           <span className="text-[10px] text-yellow-400 font-mono border border-yellow-400/30 rounded px-1 py-0.5 shrink-0">
             auth
           </span>

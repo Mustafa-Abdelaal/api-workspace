@@ -49,7 +49,7 @@ describe('useEndpointList', () => {
       project_id: expect.any(String),
       method: expect.any(String),
       path: expect.any(String),
-      auth_required: expect.any(Boolean),
+      auth_type: expect.any(String),
       created_at: expect.any(String),
       updated_at: expect.any(String),
     })

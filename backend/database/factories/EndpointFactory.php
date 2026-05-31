@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\AuthType;
 use App\Enums\HttpMethod;
 use App\Models\Endpoint;
 use App\Models\Project;
@@ -19,7 +20,8 @@ class EndpointFactory extends Factory
             'method' => fake()->randomElement(HttpMethod::cases())->value,
             'path' => '/api/'.fake()->word(),
             'description' => fake()->optional()->sentence(),
-            'auth_required' => fake()->boolean(),
+            'auth_type' => AuthType::Inherit,
+            'auth_config' => null,
         ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AuthType;
 use App\Enums\HttpMethod;
 use App\Models\Endpoint;
 use App\Models\Folder;
@@ -34,7 +35,7 @@ class EndpointControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonCount(3, 'data')
             ->assertJsonStructure([
-                'data' => [['id', 'project_id', 'resource_id', 'method', 'path', 'name', 'description', 'auth_required', 'created_at', 'updated_at']],
+                'data' => [['id', 'project_id', 'resource_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'created_at', 'updated_at']],
             ]);
     }
 
@@ -83,7 +84,7 @@ class EndpointControllerTest extends TestCase
             'method' => 'POST',
             'path' => '/api/users',
             'description' => 'Create a new user.',
-            'auth_required' => true,
+            'auth_type' => 'bearer',
         ]);
 
         $response->assertStatus(201)
@@ -93,16 +94,52 @@ class EndpointControllerTest extends TestCase
             ->assertJsonPath('data.path', '/api/users')
             ->assertJsonPath('data.name', null)
             ->assertJsonPath('data.description', 'Create a new user.')
-            ->assertJsonPath('data.auth_required', true)
-            ->assertJsonStructure(['data' => ['id', 'project_id', 'resource_id', 'method', 'path', 'name', 'description', 'auth_required', 'created_at', 'updated_at']]);
+            ->assertJsonPath('data.auth_type', 'bearer')
+            ->assertJsonPath('data.auth_config', null)
+            ->assertJsonStructure(['data' => ['id', 'project_id', 'resource_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'created_at', 'updated_at']]);
 
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
         $this->assertDatabaseHas('endpoints', [
             'project_id' => $project->id,
             'method' => 'POST',
             'path' => '/api/users',
-            'auth_required' => true,
+            'auth_type' => 'bearer',
         ]);
+    }
+
+    public function test_store_creates_endpoint_with_auth_config(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/users',
+            'auth_type' => 'bearer',
+            'auth_config' => ['type' => 'bearer', 'tokenVariable' => 'access_token'],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.auth_type', 'bearer')
+            ->assertJsonPath('data.auth_config.tokenVariable', 'access_token');
+
+        $this->assertDatabaseHas('endpoints', ['path' => '/api/users', 'auth_type' => 'bearer']);
+    }
+
+    public function test_store_creates_endpoint_with_none_auth(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/public',
+            'auth_type' => 'none',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.auth_type', 'none')
+            ->assertJsonPath('data.auth_config', null);
     }
 
     public function test_store_persists_name_field(): void
@@ -114,7 +151,7 @@ class EndpointControllerTest extends TestCase
             'method' => 'GET',
             'path' => '/api/users',
             'name' => 'List Users',
-            'auth_required' => false,
+            'auth_type' => 'none',
         ]);
 
         $response->assertStatus(201)
@@ -131,12 +168,12 @@ class EndpointControllerTest extends TestCase
         $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
             'method' => 'GET',
             'path' => '/api/users',
-            'auth_required' => false,
+            'auth_type' => 'none',
         ]);
 
         $response->assertStatus(201)
             ->assertJsonPath('data.description', null)
-            ->assertJsonPath('data.auth_required', false);
+            ->assertJsonPath('data.auth_type', 'none');
     }
 
     public function test_store_returns_404_for_another_users_project(): void
@@ -148,7 +185,7 @@ class EndpointControllerTest extends TestCase
         $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
             'method' => 'GET',
             'path' => '/api/users',
-            'auth_required' => false,
+            'auth_type' => 'none',
         ])->assertStatus(404);
     }
 
@@ -167,7 +204,7 @@ class EndpointControllerTest extends TestCase
         $this->actingAs($user)
             ->postJson("/api/projects/{$project->id}/endpoints", [])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['method', 'path', 'auth_required']);
+            ->assertJsonValidationErrors(['method', 'path', 'auth_type']);
     }
 
     public function test_store_rejects_invalid_http_method(): void
@@ -179,10 +216,25 @@ class EndpointControllerTest extends TestCase
             ->postJson("/api/projects/{$project->id}/endpoints", [
                 'method' => 'INVALID',
                 'path' => '/api/users',
-                'auth_required' => true,
+                'auth_type' => 'none',
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['method']);
+    }
+
+    public function test_store_rejects_invalid_auth_type(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/endpoints", [
+                'method' => 'GET',
+                'path' => '/api/users',
+                'auth_type' => 'oauth2',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['auth_type']);
     }
 
     public function test_store_accepts_all_valid_http_methods(): void
@@ -195,10 +247,27 @@ class EndpointControllerTest extends TestCase
                 ->postJson("/api/projects/{$project->id}/endpoints", [
                     'method' => $method->value,
                     'path' => '/api/test',
-                    'auth_required' => false,
+                    'auth_type' => 'none',
                 ])
                 ->assertStatus(201)
                 ->assertJsonPath('data.method', $method->value);
+        }
+    }
+
+    public function test_store_accepts_all_valid_auth_types(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        foreach (AuthType::cases() as $authType) {
+            $this->actingAs($user)
+                ->postJson("/api/projects/{$project->id}/endpoints", [
+                    'method' => 'GET',
+                    'path' => '/api/test',
+                    'auth_type' => $authType->value,
+                ])
+                ->assertStatus(201)
+                ->assertJsonPath('data.auth_type', $authType->value);
         }
     }
 
@@ -215,7 +284,7 @@ class EndpointControllerTest extends TestCase
             'method' => 'GET',
             'path' => '/api/items',
             'description' => null,
-            'auth_required' => false,
+            'auth_type' => AuthType::None,
         ]);
 
         $response = $this->actingAs($user)->getJson("/api/endpoints/{$endpoint->id}");
@@ -227,7 +296,8 @@ class EndpointControllerTest extends TestCase
             ->assertJsonPath('data.method', 'GET')
             ->assertJsonPath('data.path', '/api/items')
             ->assertJsonPath('data.description', null)
-            ->assertJsonPath('data.auth_required', false);
+            ->assertJsonPath('data.auth_type', 'none')
+            ->assertJsonPath('data.auth_config', null);
 
         $this->assertNotNull($response->json('data.created_at'));
         $this->assertNotNull($response->json('data.updated_at'));
@@ -263,25 +333,25 @@ class EndpointControllerTest extends TestCase
         $endpoint = Endpoint::factory()->create([
             'project_id' => $project->id,
             'method' => 'GET',
-            'auth_required' => false,
+            'auth_type' => AuthType::None,
         ]);
 
         $response = $this->actingAs($user)->putJson("/api/endpoints/{$endpoint->id}", [
             'method' => 'DELETE',
             'path' => '/api/items/{id}',
-            'auth_required' => true,
+            'auth_type' => 'bearer',
         ]);
 
         $response->assertStatus(200)
             ->assertJsonPath('data.method', 'DELETE')
             ->assertJsonPath('data.path', '/api/items/{id}')
-            ->assertJsonPath('data.auth_required', true);
+            ->assertJsonPath('data.auth_type', 'bearer');
 
         $this->assertDatabaseHas('endpoints', [
             'id' => $endpoint->id,
             'method' => 'DELETE',
             'path' => '/api/items/{id}',
-            'auth_required' => true,
+            'auth_type' => 'bearer',
         ]);
     }
 
@@ -323,6 +393,22 @@ class EndpointControllerTest extends TestCase
         $this->assertDatabaseHas('endpoints', ['id' => $endpoint->id, 'description' => null]);
     }
 
+    public function test_update_sets_auth_config(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id, 'auth_type' => AuthType::None]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", [
+                'auth_type' => 'bearer',
+                'auth_config' => ['type' => 'bearer', 'tokenVariable' => 'my_token'],
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.auth_type', 'bearer')
+            ->assertJsonPath('data.auth_config.tokenVariable', 'my_token');
+    }
+
     public function test_update_returns_404_for_another_users_endpoint(): void
     {
         $user = User::factory()->create();
@@ -352,6 +438,18 @@ class EndpointControllerTest extends TestCase
             ->putJson("/api/endpoints/{$endpoint->id}", ['method' => 'INVALID'])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['method']);
+    }
+
+    public function test_update_rejects_invalid_auth_type(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['auth_type' => 'oauth2'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['auth_type']);
     }
 
     // -------------------------------------------------------------------------
@@ -418,7 +516,7 @@ class EndpointControllerTest extends TestCase
         $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
             'method' => 'GET',
             'path' => '/api/users',
-            'auth_required' => false,
+            'auth_type' => 'none',
             'resource_id' => $resource->id,
         ]);
 
@@ -439,7 +537,7 @@ class EndpointControllerTest extends TestCase
             ->postJson("/api/projects/{$project->id}/endpoints", [
                 'method' => 'GET',
                 'path' => '/api/users',
-                'auth_required' => false,
+                'auth_type' => 'none',
                 'resource_id' => $foreignResource->id,
             ])
             ->assertStatus(422)
@@ -505,7 +603,7 @@ class EndpointControllerTest extends TestCase
         $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
             'method' => 'GET',
             'path' => '/api/items',
-            'auth_required' => false,
+            'auth_type' => 'none',
             'folder_id' => $folder->id,
         ]);
 
@@ -525,7 +623,7 @@ class EndpointControllerTest extends TestCase
         $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
             'method' => 'GET',
             'path' => '/api/items',
-            'auth_required' => false,
+            'auth_type' => 'none',
             'folder_id' => $foreignFolder->id,
         ])
             ->assertStatus(422)

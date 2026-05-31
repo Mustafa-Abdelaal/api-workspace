@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\AuthType;
 use App\Enums\HttpMethod;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -20,7 +21,8 @@ class UpdateEndpointRequest extends FormRequest
             'path' => ['sometimes', 'required', 'string', 'max:2048'],
             'name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'auth_required' => ['sometimes', 'required', 'boolean'],
+            'auth_type' => ['sometimes', 'required', Rule::enum(AuthType::class)],
+            'auth_config' => ['sometimes', 'nullable', 'array'],
             'resource_id' => ['sometimes', 'nullable', 'string'],
             'folder_id' => ['sometimes', 'nullable', 'string'],
         ];

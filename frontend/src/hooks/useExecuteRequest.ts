@@ -3,7 +3,9 @@ import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
 import { interpolate, buildVariableMap } from '@/lib/interpolation'
 import { buildAuthHeaders } from '@/lib/authInjector'
+import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
+import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore } from '@/stores/journalStore'
@@ -17,12 +19,13 @@ const EMPTY_CHAIN_RULES: ChainRule[] = []
 const EMPTY_FORM_ROWS: FormBodyRow[] = []
 
 interface UseExecuteRequestOptions {
-  authRequired?: boolean
+  authType?: EndpointAuthType
+  authConfig?: AuthConfig | null
   endpointName?: string | null
 }
 
 export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptions = {}) {
-  const { authRequired, endpointName } = options
+  const { authType, authConfig, endpointName } = options
 
   const draft = useUIStore((s) => s.requestDrafts[tabId])
   const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'raw')
@@ -72,8 +75,11 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     const hasAuthHeader = draft.headers.some(
       (h) => h.enabled && h.key.trim().toLowerCase() === 'authorization',
     )
-    if (authRequired && !hasAuthHeader) {
-      const injected = buildAuthHeaders({ type: 'bearer' }, flatVariableMap)
+    if (authType && authType !== 'none' && !hasAuthHeader) {
+      // 'inherit' falls back to bearer until project default resolution is implemented
+      const effectiveType = authType === 'inherit' ? 'bearer' : authType
+      const config: AuthConfig = authConfig ?? { type: effectiveType }
+      const injected = buildAuthHeaders(config, flatVariableMap)
       Object.assign(headers, injected)
     }
 
@@ -174,7 +180,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     projectVarRows,
     activeEnvironmentId,
     envVarRows,
-    authRequired,
+    authType,
+    authConfig,
     endpointName,
     chainRules,
     setLoading,

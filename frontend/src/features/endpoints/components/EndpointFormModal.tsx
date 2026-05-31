@@ -18,14 +18,51 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Checkbox } from '@/components/ui/checkbox'
 import { useCreateEndpoint, useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { METHOD_COLORS } from '@/components/MethodBadge'
-import type { Endpoint, HttpMethod } from '@/types/endpoint'
+import type { Endpoint, HttpMethod, EndpointAuthType } from '@/types/endpoint'
+import type { AuthConfig } from '@/lib/authInjector'
 
 const HTTP_METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+
+const AUTH_TYPE_LABELS: Record<EndpointAuthType, string> = {
+  inherit: 'Inherit from project',
+  none: 'No Auth',
+  bearer: 'Bearer Token',
+  basic: 'Basic Auth',
+  api_key: 'API Key',
+}
+
+const CREDENTIAL_VARIABLE_LABEL: Partial<Record<EndpointAuthType, string>> = {
+  bearer: 'Token variable',
+  basic: 'Username variable',
+  api_key: 'Key variable',
+}
+
+const CREDENTIAL_VARIABLE_DEFAULT: Partial<Record<EndpointAuthType, string>> = {
+  bearer: 'token',
+  basic: 'username',
+  api_key: 'api_key',
+}
+
+function getCredentialVariable(endpoint?: Endpoint): string {
+  const c = endpoint?.auth_config
+  if (!c) return ''
+  if (c.type === 'bearer') return c.tokenVariable ?? ''
+  if (c.type === 'basic') return c.usernameVariable ?? ''
+  if (c.type === 'api_key') return c.keyVariable ?? ''
+  return ''
+}
+
+function buildAuthConfig(authType: EndpointAuthType, credVar: string): AuthConfig | null {
+  const trimmed = credVar.trim()
+  if (authType === 'bearer') return trimmed ? { type: 'bearer', tokenVariable: trimmed } : null
+  if (authType === 'basic') return trimmed ? { type: 'basic', usernameVariable: trimmed } : null
+  if (authType === 'api_key') return trimmed ? { type: 'api_key', keyVariable: trimmed } : null
+  return null
+}
 
 interface EndpointFormModalProps {
   projectId: string
@@ -43,7 +80,8 @@ interface FormState {
   path: string
   name: string
   description: string
-  auth_required: boolean
+  auth_type: EndpointAuthType
+  credential_variable: string
   resource_id: string
   folder_id: string | null
 }
@@ -54,7 +92,8 @@ function defaultForm(endpoint?: Endpoint, defaultFolderId?: string | null): Form
     path: endpoint?.path ?? '',
     name: endpoint?.name || '',
     description: endpoint?.description || '',
-    auth_required: endpoint?.auth_required ?? false,
+    auth_type: endpoint?.auth_type ?? 'inherit',
+    credential_variable: getCredentialVariable(endpoint),
     resource_id: endpoint?.resource_id || '',
     folder_id: endpoint?.folder_id ?? defaultFolderId ?? null,
   }
@@ -73,8 +112,6 @@ export function EndpointFormModal({
   const { data: resources } = useResourceList(projectId)
   const { data: folders } = useFolderList(projectId)
 
-  // Declared before the effect so they can be referenced inside without
-  // triggering react-hooks/immutability (accessed-before-declaration).
   const createEndpoint = useCreateEndpoint(projectId)
   const updateEndpoint = useUpdateEndpoint(projectId)
 
@@ -94,7 +131,6 @@ export function EndpointFormModal({
 
   const mutation = isEditMode ? updateEndpoint : createEndpoint
 
-  // Prefer field-level path error; fall back to top-level message
   const errorMessage = mutation.isError
     ? mutation.error instanceof ApiError
       ? (mutation.error.payload.errors?.path?.[0] ??
@@ -103,17 +139,22 @@ export function EndpointFormModal({
       : 'An unexpected error occurred'
     : null
 
+  const showCredentialField = form.auth_type === 'bearer' || form.auth_type === 'basic' || form.auth_type === 'api_key'
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const trimmedPath = form.path.trim()
     if (!trimmedPath) return
+
+    const authConfig = buildAuthConfig(form.auth_type, form.credential_variable.trim())
 
     const payload = {
       method: form.method,
       path: trimmedPath,
       name: form.name.trim() || null,
       description: form.description.trim() || null,
-      auth_required: form.auth_required,
+      auth_type: form.auth_type,
+      auth_config: authConfig,
       resource_id: form.resource_id.trim() || null,
       folder_id: form.folder_id || null,
     }
@@ -211,6 +252,55 @@ export function EndpointFormModal({
             />
           </div>
 
+          {/* Auth type */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="endpoint-auth-type" className="text-xs text-muted-foreground">
+              Authentication
+            </Label>
+            <Select
+              value={form.auth_type}
+              onValueChange={(v) =>
+                setForm((s): FormState => ({
+                  ...s,
+                  auth_type: v as EndpointAuthType,
+                  credential_variable: '',
+                }))
+              }
+            >
+              <SelectTrigger id="endpoint-auth-type" className="h-8 text-xs" aria-label="Authentication type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.entries(AUTH_TYPE_LABELS) as [EndpointAuthType, string][]).map(([value, label]) => (
+                  <SelectItem key={value} value={value} className="text-xs">
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Credential variable (shown for bearer / basic / api_key) */}
+          {showCredentialField && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="endpoint-credential-var" className="text-xs text-muted-foreground">
+                {CREDENTIAL_VARIABLE_LABEL[form.auth_type]}
+                <span className="ml-1 text-muted-foreground/60">
+                  (default: {CREDENTIAL_VARIABLE_DEFAULT[form.auth_type]})
+                </span>
+              </Label>
+              <Input
+                id="endpoint-credential-var"
+                className="h-8 font-mono text-xs"
+                placeholder={CREDENTIAL_VARIABLE_DEFAULT[form.auth_type]}
+                value={form.credential_variable}
+                onChange={(e) => setForm((s) => ({ ...s, credential_variable: e.target.value }))}
+                disabled={mutation.isPending}
+                aria-label="Credential variable name"
+              />
+            </div>
+          )}
+
           {/* Resource */}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="endpoint-resource" className="text-xs text-muted-foreground">
@@ -265,22 +355,6 @@ export function EndpointFormModal({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-
-          {/* Auth required */}
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="endpoint-auth-required"
-              checked={form.auth_required}
-              onCheckedChange={(checked) =>
-                setForm((s) => ({ ...s, auth_required: checked }))
-              }
-              disabled={mutation.isPending}
-              aria-label="Auth required"
-            />
-            <Label htmlFor="endpoint-auth-required" className="text-xs cursor-pointer">
-              Auth required
-            </Label>
           </div>
 
           {/* Error message */}

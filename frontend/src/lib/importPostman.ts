@@ -111,7 +111,7 @@ export interface ImportPlanEndpoint {
   name: string
   method: HttpMethod
   path: string
-  authRequired: boolean
+  authType: 'bearer' | 'none'
   folderId: string | null
   dtoFields: ImportPlanField[]
   examples: ImportPlanExample[]
@@ -253,7 +253,7 @@ function traverseItems(
         name: item.name ?? 'Untitled',
         method: normalizeMethod(req.method),
         path: extractPath(req.url),
-        authRequired: req.auth?.type === 'bearer',
+        authType: req.auth?.type === 'bearer' ? 'bearer' : 'none',
         folderId: parentFolderId,
         dtoFields: extractDTOFields(req.body),
         examples: extractExamples(item.response),
@@ -380,7 +380,7 @@ export async function executeImport(
       method: ep.method,
       path: ep.path,
       name: ep.name,
-      auth_required: ep.authRequired,
+      auth_type: ep.authType,
       folder_id: folderApiId,
     })
     result.endpointCount++

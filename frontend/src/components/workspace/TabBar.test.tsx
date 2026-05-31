@@ -9,8 +9,8 @@ import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointLi
 import { TabBar } from './TabBar'
 
 const projectId = mockProjects[0].id
-const ep1 = mockEndpoints[0] // GET /users, auth_required: true
-const ep2 = mockEndpoints[1] // POST /users, auth_required: false
+const ep1 = mockEndpoints[0] // GET /users, auth_type: 'bearer'
+const ep2 = mockEndpoints[1] // POST /users, auth_type: 'none'
 
 function tab(endpoint: typeof ep1) {
   return { id: endpoint.id, endpointId: endpoint.id, projectId }

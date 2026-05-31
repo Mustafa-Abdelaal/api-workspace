@@ -159,7 +159,7 @@ describe('useExecuteRequest', () => {
 
   // ── Auth injection ─────────────────────────────────────────────────────────
 
-  it('injects Authorization: Bearer header when authRequired=true and token variable exists', async () => {
+  it('injects Authorization: Bearer header when authType=bearer and token variable exists', async () => {
     let capturedAuth: string | null = null
     server.use(
       http.get(TEST_URL, ({ request }) => {
@@ -176,14 +176,65 @@ describe('useExecuteRequest', () => {
     })
 
     const { result } = renderHookWithProviders(() =>
-      useExecuteRequest(TAB_ID, { authRequired: true }),
+      useExecuteRequest(TAB_ID, { authType: 'bearer' }),
     )
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBe('Bearer my-secret-token')
   })
 
-  it('does not inject auth when authRequired=false', async () => {
+  it('injects Authorization: Bearer header when authType=inherit (fallback to bearer)', async () => {
+    let capturedAuth: string | null = null
+    server.use(
+      http.get(TEST_URL, ({ request }) => {
+        capturedAuth = request.headers.get('Authorization')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
+      },
+      globalVariables: [{ id: 'v1', key: 'token', value: 'inherited-token' }],
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { authType: 'inherit' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedAuth).toBe('Bearer inherited-token')
+  })
+
+  it('uses custom tokenVariable from authConfig when provided', async () => {
+    let capturedAuth: string | null = null
+    server.use(
+      http.get(TEST_URL, ({ request }) => {
+        capturedAuth = request.headers.get('Authorization')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
+      },
+      globalVariables: [{ id: 'v1', key: 'access_token', value: 'custom-tok' }],
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, {
+        authType: 'bearer',
+        authConfig: { type: 'bearer', tokenVariable: 'access_token' },
+      }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedAuth).toBe('Bearer custom-tok')
+  })
+
+  it('does not inject auth when authType=none', async () => {
     let capturedAuth: string | null = null
     server.use(
       http.get(TEST_URL, ({ request }) => {
@@ -200,7 +251,7 @@ describe('useExecuteRequest', () => {
     })
 
     const { result } = renderHookWithProviders(() =>
-      useExecuteRequest(TAB_ID, { authRequired: false }),
+      useExecuteRequest(TAB_ID, { authType: 'none' }),
     )
     await act(async () => { await result.current.execute() })
 
@@ -229,7 +280,7 @@ describe('useExecuteRequest', () => {
     })
 
     const { result } = renderHookWithProviders(() =>
-      useExecuteRequest(TAB_ID, { authRequired: true }),
+      useExecuteRequest(TAB_ID, { authType: 'bearer' }),
     )
     await act(async () => { await result.current.execute() })
 

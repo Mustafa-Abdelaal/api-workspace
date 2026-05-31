@@ -2,6 +2,7 @@
 
 namespace App\DataTransferObjects;
 
+use App\Enums\AuthType;
 use App\Enums\HttpMethod;
 use Illuminate\Validation\Rule;
 
@@ -12,7 +13,8 @@ class EndpointDTO extends BaseDTO
         public readonly ?string $path = null,
         public readonly ?string $name = null,
         public readonly ?string $description = null,
-        public readonly ?bool $authRequired = null,
+        public readonly ?string $authType = null,
+        public readonly ?array $authConfig = null,
         public readonly ?string $resourceId = null,
         public readonly ?string $folderId = null,
         private readonly array $provided = [],
@@ -25,7 +27,8 @@ class EndpointDTO extends BaseDTO
             path: $data['path'] ?? null,
             name: $data['name'] ?? null,
             description: $data['description'] ?? null,
-            authRequired: $data['auth_required'] ?? null,
+            authType: $data['auth_type'] ?? null,
+            authConfig: $data['auth_config'] ?? null,
             resourceId: $data['resource_id'] ?? null,
             folderId: $data['folder_id'] ?? null,
             provided: array_keys($data),
@@ -39,7 +42,8 @@ class EndpointDTO extends BaseDTO
             'path' => $this->path,
             'name' => $this->name,
             'description' => $this->description,
-            'auth_required' => $this->authRequired,
+            'auth_type' => $this->authType,
+            'auth_config' => $this->authConfig,
             'resource_id' => $this->resourceId,
             'folder_id' => $this->folderId,
         ], array_flip($this->provided));
@@ -51,7 +55,8 @@ class EndpointDTO extends BaseDTO
             'method' => ['sometimes', 'string', Rule::enum(HttpMethod::class)],
             'path' => ['sometimes', 'string', 'max:2048'],
             'description' => ['nullable', 'string'],
-            'auth_required' => ['sometimes', 'boolean'],
+            'auth_type' => ['sometimes', Rule::enum(AuthType::class)],
+            'auth_config' => ['sometimes', 'nullable', 'array'],
             'resource_id' => ['sometimes', 'nullable', 'string'],
             'folder_id' => ['sometimes', 'nullable', 'string'],
         ];

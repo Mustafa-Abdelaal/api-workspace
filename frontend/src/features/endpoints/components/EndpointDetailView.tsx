@@ -1,6 +1,15 @@
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
+import type { EndpointAuthType } from '@/types/endpoint'
+
+const AUTH_TYPE_LABELS: Record<EndpointAuthType, string> = {
+  inherit: 'Inherited',
+  none: 'No Auth',
+  bearer: 'Bearer Token',
+  basic: 'Basic Auth',
+  api_key: 'API Key',
+}
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { EndpointFormModal } from './EndpointFormModal'
 import type { WorkspaceTab } from '@/lib/store'
@@ -33,7 +42,7 @@ export function EndpointDetailView({ tab }: EndpointDetailViewProps) {
           <div className="flex items-center gap-2">
             <MethodBadge method={endpoint.method} className="text-sm w-16" />
             <span className="font-mono text-sm text-foreground">{endpoint.path}</span>
-            {endpoint.auth_required && (
+            {endpoint.auth_type !== 'none' && (
               <span className="text-xs text-yellow-400 font-mono border border-yellow-400/30 rounded px-1.5 py-0.5">
                 auth
               </span>
@@ -72,9 +81,9 @@ export function EndpointDetailView({ tab }: EndpointDetailViewProps) {
           </div>
         )}
         <div className="flex flex-col gap-0.5">
-          <span className="text-muted-foreground uppercase tracking-wide text-[10px]">Auth Required</span>
-          <span className={cn('font-mono', endpoint.auth_required ? 'text-yellow-400' : 'text-muted-foreground')}>
-            {endpoint.auth_required ? 'yes' : 'no'}
+          <span className="text-muted-foreground uppercase tracking-wide text-[10px]">Auth Type</span>
+          <span className={cn('text-xs', endpoint.auth_type !== 'none' ? 'text-yellow-400' : 'text-muted-foreground')}>
+            {AUTH_TYPE_LABELS[endpoint.auth_type] ?? endpoint.auth_type}
           </span>
         </div>
       </div>

@@ -96,15 +96,24 @@ function ResourceSummary({
 
 // ── AuthSummary ────────────────────────────────────────────────────────────────
 
-function AuthSummary({ authRequired }: { authRequired: boolean }) {
+const AUTH_TYPE_DISPLAY: Record<string, string> = {
+  inherit: 'Inherited',
+  none: 'None / Public',
+  bearer: 'Bearer Token',
+  basic: 'Basic Auth',
+  api_key: 'API Key',
+}
+
+function AuthSummary({ authType }: { authType: string }) {
+  const isProtected = authType !== 'none'
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1">
-        {authRequired ? <Lock size={10} /> : <Unlock size={10} />}
+        {isProtected ? <Lock size={10} /> : <Unlock size={10} />}
         Authentication
       </span>
-      <span className={cn('text-xs', authRequired ? 'text-yellow-400' : 'text-muted-foreground/60')}>
-        {authRequired ? 'Bearer Token' : 'None / Public'}
+      <span className={cn('text-xs', isProtected ? 'text-yellow-400' : 'text-muted-foreground/60')}>
+        {AUTH_TYPE_DISPLAY[authType] ?? authType}
       </span>
     </div>
   )
@@ -177,7 +186,7 @@ export function EndpointSummaryCard({
           projectId={endpoint.project_id}
         />
         <div className="w-px bg-border/60 shrink-0" />
-        <AuthSummary authRequired={endpoint.auth_required} />
+        <AuthSummary authType={endpoint.auth_type} />
       </div>
 
       {/* Contract health strip */}
