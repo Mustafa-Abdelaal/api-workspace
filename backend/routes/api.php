@@ -8,12 +8,14 @@ use App\Http\Controllers\EnvironmentVariableController;
 use App\Http\Controllers\FieldController;
 use App\Http\Controllers\FolderController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectDefaultHeaderController;
 use App\Http\Controllers\ProjectMemberController;
 use App\Http\Controllers\ProjectVariableController;
 use App\Http\Controllers\RequestDTOController;
 use App\Http\Controllers\ResourceController;
 use App\Http\Controllers\ScenarioSuiteController;
 use App\Http\Controllers\TeamController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function () {
@@ -29,11 +31,18 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('teams', [TeamController::class, 'index']);
 
+    Route::get('users', [UserController::class, 'search']);
+
     Route::apiResource('projects', ProjectController::class);
 
     Route::apiResource('projects.members', ProjectMemberController::class)
         ->shallow()
         ->except(['show']);
+
+    Route::apiResource('projects.default-headers', ProjectDefaultHeaderController::class)
+        ->shallow()
+        ->except(['show'])
+        ->parameters(['default-headers' => 'projectDefaultHeader']);
 
     Route::apiResource('projects.folders', FolderController::class)
         ->shallow();

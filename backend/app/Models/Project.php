@@ -18,6 +18,7 @@ class Project extends BaseULIDModel
         'created_by',
         'name',
         'description',
+        'base_url',
         'default_auth_type',
         'default_auth_config',
     ];
@@ -69,6 +70,11 @@ class Project extends BaseULIDModel
     public function variables(): HasMany
     {
         return $this->hasMany(ProjectVariable::class);
+    }
+
+    public function defaultHeaders(): HasMany
+    {
+        return $this->hasMany(ProjectDefaultHeader::class);
     }
 
     public function scenarioSuites(): HasMany

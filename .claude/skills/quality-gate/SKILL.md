@@ -11,6 +11,13 @@ Run after implementation and before marking a DOD item complete or merging.
 * `docs/rules/architecture.md`
 * `docs/phase-4.md` — active phase DOD (update path when phase advances)
 
+## Scope Protection:
+If lint, tests, or type checks fail in code unrelated to the current change:
+- Report the failure.
+- Do not fix it.
+- Do not modify unrelated files.
+- Only fix failures introduced by the requested implementation.
+
 ---
 
 ## Pass 1 — Test Quality

@@ -5,6 +5,7 @@ import { TopBar } from '@/components/workspace/TopBar'
 import { TabBar } from '@/components/workspace/TabBar'
 import { EndpointSummaryCard } from '@/components/workspace/EndpointSummaryCard'
 import { ProjectPanel } from '@/features/projects/components/ProjectPanel'
+import { ProjectSettingsView } from '@/features/projects/components/ProjectSettingsView'
 import { ResourcePanel } from '@/features/resources/components/ResourcePanel'
 import { RequestPanel } from '@/features/request/components/RequestPanel'
 import { ContractView } from '@/features/dtos/components/ContractView'
@@ -13,6 +14,7 @@ import { RequestJournal } from '@/components/journal/RequestJournal'
 import { GlobalVariablesPanel } from '@/features/variables/components/GlobalVariablesPanel'
 import { useUIStore, useActiveTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
 
 type ViewMode = 'run' | 'contract' | 'examples' | 'history'
 
@@ -112,8 +114,15 @@ export function WorkspacePage() {
   }, [variablesPanelWidth, setVariablesPanelWidth])
 
   // Fetch the full endpoint object for the active tab (data is cached from TabBar/sidebar)
-  const { data: endpoints } = useEndpointList(activeTab?.projectId ?? '')
-  const activeEndpoint = endpoints?.find((e) => e.id === activeTab?.endpointId)
+  const { data: endpoints } = useEndpointList(activeTab?.type === 'endpoint' ? (activeTab.projectId ?? '') : '')
+  const activeEndpoint = activeTab?.type === 'endpoint'
+    ? endpoints?.find((e) => e.id === activeTab.endpointId)
+    : undefined
+
+  // Resolve base URL for the active endpoint's project
+  const { data: projects } = useProjectList()
+  const activeProject = projects?.find((p) => p.id === activeTab?.projectId)
+  const resolvedBaseUrl = activeProject?.base_url ?? ''
 
   const [viewMode, setViewMode] = useState<ViewMode>('run')
 
@@ -145,6 +154,11 @@ export function WorkspacePage() {
             <TabBar />
 
             {activeTab ? (
+              activeTab.type === 'project' ? (
+                <div className="flex-1 overflow-hidden">
+                  <ProjectSettingsView projectId={activeTab.projectId} />
+                </div>
+              ) : (
               <>
                 {/* View mode toggle */}
                 <div
@@ -181,7 +195,7 @@ export function WorkspacePage() {
                 )}
 
                 <div className="flex-1 overflow-auto">
-                  {viewMode === 'run' && <RequestPanel tab={activeTab} />}
+                  {viewMode === 'run' && <RequestPanel tab={activeTab} resolvedBaseUrl={resolvedBaseUrl} />}
                   {viewMode === 'contract' && activeEndpoint && (
                     <ContractView endpoint={activeEndpoint} />
                   )}
@@ -196,6 +210,7 @@ export function WorkspacePage() {
                   )}
                 </div>
               </>
+              )
             ) : (
               <EmptyState hasProject={!!selectedProjectId} />
             )}

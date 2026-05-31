@@ -41,11 +41,16 @@ interface UIState {
 // ── Tab State ─────────────────────────────────────────────────────────────────
 
 export interface WorkspaceTab {
-  /** The endpoint's id — also used as the tab's unique key. */
+  /** Discriminates endpoint tabs from project-settings tabs. */
+  type: 'endpoint' | 'project'
+  /** For endpoint tabs: endpointId. For project tabs: projectId. */
   id: string
+  /** Only meaningful for endpoint tabs; empty string for project tabs. */
   endpointId: string
   /** Needed to invalidate / resolve the correct endpoint list query. */
   projectId: string
+  /** Display label for project tabs (project name). */
+  label?: string
 }
 
 interface TabState {
@@ -80,7 +85,7 @@ interface RequestState {
    * Idempotent: if a draft already exists for this tab it is left untouched,
    * so switching back to an existing tab never resets in-progress edits.
    */
-  initDraft: (tabId: string, defaults: Pick<RequestDraft, 'method' | 'url'>) => void
+  initDraft: (tabId: string, defaults: Pick<RequestDraft, 'method' | 'url'> & { headers?: RequestHeader[] }) => void
 
   setDraftMethod: (tabId: string, method: HttpMethod) => void
   setDraftUrl: (tabId: string, url: string) => void
@@ -271,7 +276,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         [tabId]: {
           method: defaults.method,
           url: defaults.url,
-          headers: [],
+          headers: defaults.headers ?? [],
           body: '',
         },
       },

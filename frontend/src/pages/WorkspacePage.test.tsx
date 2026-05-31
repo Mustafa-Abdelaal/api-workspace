@@ -124,7 +124,7 @@ describe('WorkspacePage', () => {
   it('renders the TabBar when a tab is open', async () => {
     useUIStore.setState({
       selectedProjectId: mockProjects[0].id,
-      openTabs: [{ id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id }],
+      openTabs: [{ type: 'endpoint' as const, id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id }],
       activeTabId: mockEndpoints[0].id,
     })
     renderWithProviders(<WorkspacePage />)
@@ -142,7 +142,7 @@ describe('WorkspacePage — Contract view mode', () => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     useUIStore.setState({
       selectedProjectId: mockProjects[0].id,
-      openTabs: [{ id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id }],
+      openTabs: [{ type: 'endpoint' as const, id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id }],
       activeTabId: mockEndpoints[0].id,
       requestDrafts: {},
     })
@@ -193,8 +193,8 @@ describe('WorkspacePage — Contract view mode', () => {
     useUIStore.setState({
       selectedProjectId: mockProjects[0].id,
       openTabs: [
-        { id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id },
-        { id: mockEndpoints[1].id, endpointId: mockEndpoints[1].id, projectId: mockProjects[0].id },
+        { type: 'endpoint' as const, id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id },
+        { type: 'endpoint' as const, id: mockEndpoints[1].id, endpointId: mockEndpoints[1].id, projectId: mockProjects[0].id },
       ],
       activeTabId: mockEndpoints[0].id,
       requestDrafts: {},

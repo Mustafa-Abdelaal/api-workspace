@@ -15,6 +15,7 @@ class ProjectService extends BaseService
     public function __construct(
         private readonly Project $project,
         private readonly ProjectMemberService $projectMemberService,
+        private readonly ProjectDefaultHeaderService $projectDefaultHeaderService,
     ) {}
 
     public function getModel(): Model
@@ -25,6 +26,7 @@ class ProjectService extends BaseService
     public function list(User $user): Collection
     {
         return $this->getQuery()
+            ->with('members')
             ->whereHas('members', fn ($q) => $q->where('user_id', $user->id))
             ->latest()
             ->get();
@@ -37,14 +39,16 @@ class ProjectService extends BaseService
         $project = $user->projects()->create($dto->toArray());
 
         $this->projectMemberService->createOwner($project, $user);
+        $this->projectDefaultHeaderService->seedDefaults($project);
 
-        return $project;
+        return $project->load('members');
     }
 
     public function findForUser(User $user, string $id): Project
     {
         /** @var Project */
         return $this->getQuery()
+            ->with('members')
             ->whereHas('members', fn ($q) => $q->where('user_id', $user->id))
             ->findOrFail($id);
     }
@@ -71,6 +75,9 @@ class ProjectService extends BaseService
         Validator::validate($dto->toArray(), [
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
+            'base_url' => ['nullable', 'string', 'max:500'],
+            'default_auth_type' => ['nullable', 'string', 'in:none,bearer,basic,api_key'],
+            'default_auth_config' => ['nullable', 'array'],
         ]);
     }
 
@@ -79,6 +86,9 @@ class ProjectService extends BaseService
         Validator::validate($dto->toArray(), [
             'name' => ['sometimes', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
+            'base_url' => ['nullable', 'string', 'max:500'],
+            'default_auth_type' => ['nullable', 'string', 'in:none,bearer,basic,api_key'],
+            'default_auth_config' => ['nullable', 'array'],
         ]);
     }
 }

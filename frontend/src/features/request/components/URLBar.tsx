@@ -130,9 +130,10 @@ interface URLBarProps {
   tabId: string
   onSend: () => void
   isLoading: boolean
+  resolvedBaseUrl?: string
 }
 
-export function URLBar({ tabId, onSend, isLoading }: URLBarProps) {
+export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '' }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const suggestions = useAllVariableSuggestions()
@@ -145,6 +146,9 @@ export function URLBar({ tabId, onSend, isLoading }: URLBarProps) {
   // Plain text URLs show the input normally — no chip overlay, no duplicate DOM text.
   const chipModeActive = !focused && hasChips
 
+  // Show base URL prefix when: a base URL is resolved, the path doesn't start with http(s)://
+  const showPrefix = !!resolvedBaseUrl && !url.match(/^https?:\/\//)
+
   return (
     <div className="flex items-center gap-2 flex-1 min-w-0">
       {/*
@@ -152,6 +156,15 @@ export function URLBar({ tabId, onSend, isLoading }: URLBarProps) {
        * VariableInput always in DOM so getByRole('textbox') works in tests.
        * opacity-0 only applied when chip overlay replaces the visual input.
        */}
+      {showPrefix && (
+        <span
+          className="shrink-0 text-xs font-mono text-muted-foreground/60 bg-muted/30 border border-border rounded-lg px-2 h-9 flex items-center whitespace-nowrap select-none"
+          title={`Base URL: ${resolvedBaseUrl}`}
+          aria-label="Base URL prefix"
+        >
+          {resolvedBaseUrl}
+        </span>
+      )}
       <div className="relative flex-1 min-w-0">
         <VariableInput
           ref={varInputRef}

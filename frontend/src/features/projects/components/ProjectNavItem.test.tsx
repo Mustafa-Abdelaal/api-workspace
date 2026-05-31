@@ -77,19 +77,26 @@ describe('ProjectNavItem', () => {
     expect(onSelect).toHaveBeenCalledWith(mockProject.id)
   })
 
-  // ── Rename — entering edit mode ───────────────────────────────────────────
+  // ── Settings button ──────────────────────────────────────────────────────
 
-  it('switches to edit mode when the rename button is clicked', async () => {
+  it('shows a settings button in the hover area', () => {
+    renderItem()
+    expect(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` })).toBeInTheDocument()
+  })
+
+  // ── Rename — entering edit mode via double-click ──────────────────────────
+
+  it('switches to edit mode when the project name is double-clicked', async () => {
     const user = userEvent.setup()
     renderItem()
-    await user.click(screen.getByRole('button', { name: `Rename ${mockProject.name}` }))
+    await user.dblClick(screen.getByText(mockProject.name))
     expect(screen.getByRole('textbox', { name: 'Project name' })).toBeInTheDocument()
   })
 
   it('pre-fills the rename input with the current project name', async () => {
     const user = userEvent.setup()
     renderItem()
-    await user.click(screen.getByRole('button', { name: `Rename ${mockProject.name}` }))
+    await user.dblClick(screen.getByText(mockProject.name))
     expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveValue(mockProject.name)
   })
 
@@ -106,7 +113,7 @@ describe('ProjectNavItem', () => {
       }),
     )
     renderItem()
-    await user.click(screen.getByRole('button', { name: `Rename ${mockProject.name}` }))
+    await user.dblClick(screen.getByText(mockProject.name))
     const input = screen.getByRole('textbox', { name: 'Project name' })
     await user.clear(input)
     await user.type(input, 'Renamed Project{Enter}')
@@ -127,7 +134,7 @@ describe('ProjectNavItem', () => {
       }),
     )
     renderItem()
-    await user.click(screen.getByRole('button', { name: `Rename ${mockProject.name}` }))
+    await user.dblClick(screen.getByText(mockProject.name))
     // Press Enter without changing the pre-filled name
     await user.keyboard('{Enter}')
 
@@ -147,7 +154,7 @@ describe('ProjectNavItem', () => {
       }),
     )
     renderItem()
-    await user.click(screen.getByRole('button', { name: `Rename ${mockProject.name}` }))
+    await user.dblClick(screen.getByText(mockProject.name))
     const input = screen.getByRole('textbox', { name: 'Project name' })
     await user.clear(input)
     await user.keyboard('{Enter}')
@@ -170,7 +177,7 @@ describe('ProjectNavItem', () => {
       }),
     )
     renderItem()
-    await user.click(screen.getByRole('button', { name: `Rename ${mockProject.name}` }))
+    await user.dblClick(screen.getByText(mockProject.name))
     const input = screen.getByRole('textbox', { name: 'Project name' })
     await user.clear(input)
     await user.type(input, 'About To Cancel')
@@ -193,7 +200,7 @@ describe('ProjectNavItem', () => {
       }),
     )
     renderItem()
-    await user.click(screen.getByRole('button', { name: `Rename ${mockProject.name}` }))
+    await user.dblClick(screen.getByText(mockProject.name))
     const input = screen.getByRole('textbox', { name: 'Project name' })
     await user.clear(input)
     await user.type(input, 'Blurred Rename')
@@ -212,7 +219,7 @@ describe('ProjectNavItem', () => {
       }),
     )
     renderItem()
-    await user.click(screen.getByRole('button', { name: `Rename ${mockProject.name}` }))
+    await user.dblClick(screen.getByText(mockProject.name))
     await user.tab() // blur without changing value
 
     await waitFor(() =>
@@ -231,7 +238,7 @@ describe('ProjectNavItem', () => {
       ),
     )
     renderItem()
-    await user.click(screen.getByRole('button', { name: `Rename ${mockProject.name}` }))
+    await user.dblClick(screen.getByText(mockProject.name))
     const input = screen.getByRole('textbox', { name: 'Project name' })
     await user.clear(input)
     await user.type(input, 'Will Fail{Enter}')

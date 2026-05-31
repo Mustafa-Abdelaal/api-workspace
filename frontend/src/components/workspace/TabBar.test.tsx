@@ -13,7 +13,7 @@ const ep1 = mockEndpoints[0] // GET /users, auth_type: 'bearer'
 const ep2 = mockEndpoints[1] // POST /users, auth_type: 'none'
 
 function tab(endpoint: typeof ep1) {
-  return { id: endpoint.id, endpointId: endpoint.id, projectId }
+  return { type: 'endpoint' as const, id: endpoint.id, endpointId: endpoint.id, projectId }
 }
 
 function renderTabBar() {
@@ -77,7 +77,7 @@ describe('TabBar', () => {
 
   it('shows "Loading…" for a tab whose endpoint is not yet in cache', () => {
     useUIStore.setState({
-      openTabs: [{ id: 'unknown-id', endpointId: 'unknown-id', projectId }],
+      openTabs: [{ type: 'endpoint' as const, id: 'unknown-id', endpointId: 'unknown-id', projectId }],
       activeTabId: 'unknown-id',
     })
     renderTabBar()

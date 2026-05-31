@@ -1,0 +1,111 @@
+import { useState, useEffect } from 'react'
+import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
+import type { Project } from '@/types/project'
+
+interface OverviewTabProps {
+  project: Project
+}
+
+export function OverviewTab({ project }: OverviewTabProps) {
+  const isOwner = project.my_role === 'owner'
+  const [name, setName] = useState(project.name)
+  const [description, setDescription] = useState(project.description ?? '')
+  const [baseUrl, setBaseUrl] = useState(project.base_url ?? '')
+
+  const updateProject = useUpdateProject()
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setName(project.name)
+     
+    setDescription(project.description ?? '')
+     
+    setBaseUrl(project.base_url ?? '')
+    // Intentional setState in effect: project.id change means a different project
+    // is being viewed — resetting form state is correct, not a re-render risk.
+  }, [project.id, project.name, project.description, project.base_url])
+
+  function handleSave() {
+    updateProject.mutate({
+      id: project.id,
+      payload: {
+        name: name.trim() || project.name,
+        description: description.trim() || null,
+        base_url: baseUrl.trim() || null,
+      },
+    })
+  }
+
+  if (!isOwner) {
+    return (
+      <div className="flex flex-col gap-5">
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Name</p>
+          <p className="text-sm text-foreground">{project.name}</p>
+        </div>
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Description</p>
+          <p className="text-sm text-muted-foreground">{project.description ?? '—'}</p>
+        </div>
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Base URL</p>
+          <p className="text-sm font-mono text-muted-foreground">{project.base_url ?? '—'}</p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="proj-name" className="text-xs text-muted-foreground">Name</Label>
+        <Input
+          id="proj-name"
+          className="h-8 text-xs max-w-sm"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          disabled={updateProject.isPending}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="proj-desc" className="text-xs text-muted-foreground">Description</Label>
+        <Textarea
+          id="proj-desc"
+          className="text-xs max-w-sm resize-none"
+          rows={3}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          disabled={updateProject.isPending}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="proj-base-url" className="text-xs text-muted-foreground">Base URL</Label>
+        <Input
+          id="proj-base-url"
+          className="h-8 text-xs font-mono max-w-sm"
+          placeholder="https://api.example.com"
+          value={baseUrl}
+          onChange={(e) => setBaseUrl(e.target.value)}
+          disabled={updateProject.isPending}
+        />
+        <p className="text-[11px] text-muted-foreground">
+          Displayed as a muted prefix in the URL bar. Override with environment variable <code className="font-mono">baseUrl</code>.
+        </p>
+      </div>
+      <div>
+        <Button
+          size="sm"
+          className="h-7 px-3 text-xs"
+          onClick={handleSave}
+          disabled={updateProject.isPending}
+        >
+          {updateProject.isPending ? 'Saving…' : 'Save'}
+        </Button>
+      </div>
+    </div>
+  )
+}

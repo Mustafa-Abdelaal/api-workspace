@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { useCreateFolder } from '@/features/folders/queries/useFolderMutations'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useUIStore } from '@/lib/store'
 import { FolderRow } from './FolderRow'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
@@ -22,6 +23,9 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
   const activeTabId = useUIStore((s) => s.activeTabId)
   const openTab = useUIStore((s) => s.openTab)
   const closeTab = useUIStore((s) => s.closeTab)
+  const initDraft = useUIStore((s) => s.initDraft)
+
+  const { data: defaultHeaders } = useProjectDefaultHeaders(projectId)
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingEndpoint, setEditingEndpoint] = useState<Endpoint | undefined>(undefined)
@@ -48,7 +52,7 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
   const ungroupedEndpoints = (endpoints ?? []).filter((e) => e.folder_id === null)
 
   function handleOpenEndpoint(endpoint: Endpoint) {
-    openTab({ id: endpoint.id, endpointId: endpoint.id, projectId })
+    openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
   }
 
   function handleEditEndpoint(endpoint: Endpoint) {
@@ -68,7 +72,19 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
   }
 
   function handleModalSaved(endpoint: Endpoint) {
-    openTab({ id: endpoint.id, endpointId: endpoint.id, projectId })
+    openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
+    if (!editingEndpoint && defaultHeaders && defaultHeaders.length > 0) {
+      initDraft(endpoint.id, {
+        method: endpoint.method,
+        url: endpoint.path,
+        headers: defaultHeaders.map((h) => ({
+          id: crypto.randomUUID(),
+          key: h.key,
+          value: h.value,
+          enabled: true,
+        })),
+      })
+    }
   }
 
   function commitNewRootFolder() {

@@ -139,7 +139,7 @@ describe('EndpointPanel', () => {
     const user = userEvent.setup()
     // Pre-open the tab
     useUIStore.setState({
-      openTabs: [{ id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId }],
+      openTabs: [{ type: 'endpoint' as const, id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId }],
       activeTabId: mockEndpoints[0].id,
     })
 

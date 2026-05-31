@@ -16,6 +16,9 @@ class StoreProjectRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
+            'base_url' => ['nullable', 'string', 'max:500'],
+            'default_auth_type' => ['nullable', 'string', 'in:none,bearer,basic,api_key'],
+            'default_auth_config' => ['nullable', 'array'],
         ];
     }
 }

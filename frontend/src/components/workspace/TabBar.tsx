@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { Settings, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -35,7 +35,7 @@ function StatusDot({ tabId }: { tabId: string }) {
   return null
 }
 
-function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
+function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
 
@@ -84,6 +84,50 @@ function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       </button>
     </div>
   )
+}
+
+function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
+  return (
+    <div
+      role="tab"
+      aria-selected={isActive}
+      tabIndex={0}
+      className={cn(
+        'flex items-center gap-1.5 px-3 border-r border-border cursor-pointer shrink-0',
+        'text-xs select-none group',
+        isActive
+          ? 'bg-background text-foreground'
+          : 'bg-transparent text-muted-foreground hover:bg-muted/50',
+      )}
+      onClick={() => onActivate(tab.id)}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+    >
+      <Settings size={11} className="shrink-0 text-muted-foreground" />
+      <span className="max-w-32 truncate">{tab.label ?? 'Project Settings'}</span>
+      <button
+        className={cn(
+          'ml-1 shrink-0 rounded-sm w-4 h-4 flex items-center justify-center',
+          'text-muted-foreground/60 hover:text-foreground hover:bg-muted',
+          'opacity-0 group-hover:opacity-100',
+          isActive && 'opacity-100',
+        )}
+        onClick={(e) => {
+          e.stopPropagation()
+          onClose(tab.id)
+        }}
+        aria-label={`Close ${tab.label ?? 'Project Settings'}`}
+      >
+        <X size={10} />
+      </button>
+    </div>
+  )
+}
+
+function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
+  if (tab.type === 'project') {
+    return <ProjectTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
+  }
+  return <EndpointTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
 }
 
 // ── TabBar ────────────────────────────────────────────────────────────────────

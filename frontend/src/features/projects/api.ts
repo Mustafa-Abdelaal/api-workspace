@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api'
-import type { Project } from '@/types/project'
+import type { Project, ProjectDefaultHeader, ProjectMember } from '@/types/project'
+import type { EndpointAuthType } from '@/types/endpoint'
 
 interface ProjectListResponse {
   data: Project[]
@@ -9,14 +10,60 @@ interface ProjectResponse {
   data: Project
 }
 
+interface ProjectDefaultHeaderListResponse {
+  data: ProjectDefaultHeader[]
+}
+
+interface ProjectDefaultHeaderResponse {
+  data: ProjectDefaultHeader
+}
+
+interface ProjectMemberListResponse {
+  data: ProjectMember[]
+}
+
+interface ProjectMemberResponse {
+  data: ProjectMember
+}
+
+interface UserSearchResponse {
+  data: { id: string; name: string; email: string }[]
+}
+
 export interface CreateProjectPayload {
   name: string
   description?: string | null
+  base_url?: string | null
+  default_auth_type?: EndpointAuthType
 }
 
 export interface UpdateProjectPayload {
   name?: string
   description?: string | null
+  base_url?: string | null
+  default_auth_type?: EndpointAuthType
+  default_auth_config?: Record<string, string> | null
+}
+
+export interface CreateProjectDefaultHeaderPayload {
+  key: string
+  value: string
+  order?: number
+}
+
+export interface UpdateProjectDefaultHeaderPayload {
+  key?: string
+  value?: string
+  order?: number
+}
+
+export interface AddProjectMemberPayload {
+  user_id: string
+  role: string
+}
+
+export interface UpdateProjectMemberRolePayload {
+  role: string
 }
 
 export async function listProjects(): Promise<Project[]> {
@@ -42,4 +89,77 @@ export async function updateProject(id: string, payload: UpdateProjectPayload): 
 
 export async function deleteProject(id: string): Promise<void> {
   await apiFetch<void>(`/projects/${id}`, { method: 'DELETE' })
+}
+
+// ── Default Headers ───────────────────────────────────────────────────────────
+
+export async function listProjectDefaultHeaders(projectId: string): Promise<ProjectDefaultHeader[]> {
+  const res = await apiFetch<ProjectDefaultHeaderListResponse>(`/projects/${projectId}/default-headers`)
+  return res.data
+}
+
+export async function createProjectDefaultHeader(
+  projectId: string,
+  payload: CreateProjectDefaultHeaderPayload,
+): Promise<ProjectDefaultHeader> {
+  const res = await apiFetch<ProjectDefaultHeaderResponse>(`/projects/${projectId}/default-headers`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function updateProjectDefaultHeader(
+  headerId: string,
+  payload: UpdateProjectDefaultHeaderPayload,
+): Promise<ProjectDefaultHeader> {
+  const res = await apiFetch<ProjectDefaultHeaderResponse>(`/default-headers/${headerId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function deleteProjectDefaultHeader(headerId: string): Promise<void> {
+  await apiFetch<void>(`/default-headers/${headerId}`, { method: 'DELETE' })
+}
+
+// ── Members ───────────────────────────────────────────────────────────────────
+
+export async function listProjectMembers(projectId: string): Promise<ProjectMember[]> {
+  const res = await apiFetch<ProjectMemberListResponse>(`/projects/${projectId}/members`)
+  return res.data
+}
+
+export async function addProjectMember(
+  projectId: string,
+  payload: AddProjectMemberPayload,
+): Promise<ProjectMember> {
+  const res = await apiFetch<ProjectMemberResponse>(`/projects/${projectId}/members`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function updateProjectMemberRole(
+  memberId: string,
+  payload: UpdateProjectMemberRolePayload,
+): Promise<ProjectMember> {
+  const res = await apiFetch<ProjectMemberResponse>(`/members/${memberId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function removeProjectMember(memberId: string): Promise<void> {
+  await apiFetch<void>(`/members/${memberId}`, { method: 'DELETE' })
+}
+
+// ── User Search ───────────────────────────────────────────────────────────────
+
+export async function searchUsers(q: string): Promise<{ id: string; name: string; email: string }[]> {
+  const res = await apiFetch<UserSearchResponse>(`/users?q=${encodeURIComponent(q)}`)
+  return res.data
 }

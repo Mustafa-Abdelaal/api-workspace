@@ -166,19 +166,19 @@ These deliverables extend Phase 4 scope based on UX review. They require backend
 
 **Backend changes required:**
 
-- [ ] **Migration: endpoint auth** — Drop `auth_required: boolean` from `endpoints` table. Add `auth_type varchar(20) NOT NULL DEFAULT 'inherit'` and `auth_config json NULL`. Valid `auth_type` values: `inherit` · `none` · `bearer` · `basic` · `api_key`. Migration populates existing rows: `auth_required = true` → `auth_type = 'inherit'`; `auth_required = false` → `auth_type = 'none'`.
+- [x] **Migration: endpoint auth** — Drop `auth_required: boolean` from `endpoints` table. Add `auth_type varchar(20) NOT NULL DEFAULT 'inherit'` and `auth_config json NULL`. Valid `auth_type` values: `inherit` · `none` · `bearer` · `basic` · `api_key`. Migration populates existing rows: `auth_required = true` → `auth_type = 'inherit'`; `auth_required = false` → `auth_type = 'none'`.
 
-- [ ] **Migration: project default auth** — Add `default_auth_type varchar(20) NOT NULL DEFAULT 'none'` and `default_auth_config json NULL` to `projects` table. Existing projects default to `none` (no auth).
+- [x] **Migration: project default auth** — Add `default_auth_type varchar(20) NOT NULL DEFAULT 'none'` and `default_auth_config json NULL` to `projects` table. Existing projects default to `none` (no auth).
 
 **Frontend changes:**
 
-- [ ] **Endpoint auth form** — Replace the `Auth required` checkbox in `EndpointFormModal` with a dropdown: `Inherit from project` / `No Auth` / `Bearer Token` / `Basic Auth` / `API Key`. When Bearer/Basic/API Key is selected, a secondary field appears for the variable name that holds the credential (e.g., "Variable holding token", default: `token`). When `Inherit from project` is selected, a dimmed note shows the project's current default auth type.
+- [x] **Endpoint auth form** — Replace the `Auth required` checkbox in `EndpointFormModal` with a dropdown: `Inherit from project` / `No Auth` / `Bearer Token` / `Basic Auth` / `API Key`. When Bearer/Basic/API Key is selected, a secondary field appears for the variable name that holds the credential (e.g., "Variable holding token", default: `token`). When `Inherit from project` is selected, a dimmed note shows the project's current default auth type.
 
-- [ ] **EndpointSummaryCard auth display** — Replace "None / Public" with the resolved auth type label: "Bearer Token" / "Basic Auth" / "API Key" / "No Auth". When `inherit`, resolve and show the project default. Icon: `Lock` (lucide-react) for any auth type, `LockOpen` for `none`.
+- [x] **EndpointSummaryCard auth display** — Replace "None / Public" with the resolved auth type label: "Bearer Token" / "Basic Auth" / "API Key" / "No Auth". When `inherit`, resolve and show the project default. Icon: `Lock` (lucide-react) for any auth type, `LockOpen` for `none`.
 
-- [ ] **Project auth settings** — The project settings tab (see Project Settings Tab below) includes a "Default Auth" section with the same type dropdown + credential variable name field. Newly created endpoints default to `inherit` and will use whatever the project default is.
+- [x] **Project auth settings** — The project settings tab (see Project Settings Tab below) includes a "Default Auth" section with the same type dropdown + credential variable name field. Newly created endpoints default to `inherit` and will use whatever the project default is.
 
-- [ ] **Auth injector wiring** — `authInjector.ts` already defines `AuthType` and `buildAuthHeaders()`. Wire `requestDispatcher.ts` to read `endpoint.auth_type` and `endpoint.auth_config` (resolved through project default when `inherit`) instead of the old `auth_required` flag. Variable resolution for credentials uses the existing variable resolver (session > env > project > global).
+- [x] **Auth injector wiring** — `authInjector.ts` already defines `AuthType` and `buildAuthHeaders()`. Wire `requestDispatcher.ts` to read `endpoint.auth_type` and `endpoint.auth_config` (resolved through project default when `inherit`) instead of the old `auth_required` flag. Variable resolution for credentials uses the existing variable resolver (session > env > project > global).
 
 ---
 
@@ -188,21 +188,21 @@ Projects get a first-class workspace tab — the same tab bar that holds endpoin
 
 **Backend changes required:**
 
-- [ ] **Migration: project base URL** — Add `base_url varchar(500) NULL` to `projects` table.
+- [x] **Migration: project base URL** — Add `base_url varchar(500) NULL` to `projects` table.
 
-- [ ] **Migration: project default auth** — `default_auth_type` and `default_auth_config` columns (see Auth System section above; listed here for co-location with other project migrations).
+- [x] **Migration: project default auth** — `default_auth_type` and `default_auth_config` columns (see Auth System section above; listed here for co-location with other project migrations).
 
-- [ ] **New entity: project default headers** — New `project_default_headers` table: `id (ULID PK)`, `project_id (FK → projects.id, cascade delete)`, `key varchar(500)`, `value varchar(2000)`, `order int`. Full CRUD: `GET/POST /api/projects/{id}/default-headers`, `PUT/DELETE /api/projects/{id}/default-headers/{headerId}`. New projects are seeded with two rows on creation: `Content-Type: application/json` and `Accept: application/json`.
+- [x] **New entity: project default headers** — New `project_default_headers` table: `id (ULID PK)`, `project_id (FK → projects.id, cascade delete)`, `key varchar(500)`, `value varchar(2000)`, `order int`. Full CRUD: `GET/POST /api/projects/{id}/default-headers`, `PUT/DELETE /api/projects/{id}/default-headers/{headerId}`. New projects are seeded with two rows on creation: `Content-Type: application/json` and `Accept: application/json`.
 
-- [ ] **ProjectResource: add `my_role`** — `ProjectResource` gains a `my_role` field that returns the authenticated user's role in this project (`owner` | `backend` | `frontend` | `qa`). The resource eager-loads `members` (scoped to the current user's ID). The `ProjectService::list()` and `ProjectService::findForUser()` methods pass the authenticated user into the resource via `additional(['user' => $user])` or equivalent so the resource can resolve the role without a separate query.
+- [x] **ProjectResource: add `my_role`** — `ProjectResource` gains a `my_role` field that returns the authenticated user's role in this project (`owner` | `backend` | `frontend` | `qa`). The resource eager-loads `members` (scoped to the current user's ID). The `ProjectService::list()` and `ProjectService::findForUser()` methods pass the authenticated user into the resource via `additional(['user' => $user])` or equivalent so the resource can resolve the role without a separate query.
 
 **Frontend changes:**
 
-- [ ] **Tab system extension** — `WorkspaceTab` gains a `type: 'endpoint' | 'project'` discriminator. The `id` field holds the endpoint ID or project ID respectively. `WorkspacePage` renders `EndpointView` when `type === 'endpoint'` and `ProjectSettingsView` when `type === 'project'`. The `status` dot is not shown on project tabs. All existing tab actions (open, close, activate, close-others) remain unchanged.
+- [x] **Tab system extension** — `WorkspaceTab` gains a `type: 'endpoint' | 'project'` discriminator. The `id` field holds the endpoint ID or project ID respectively. `WorkspacePage` renders `EndpointView` when `type === 'endpoint'` and `ProjectSettingsView` when `type === 'project'`. The `status` dot is not shown on project tabs. All existing tab actions (open, close, activate, close-others) remain unchanged.
 
-- [ ] **Sidebar settings icon** — Replace the `Pencil` (rename) hover icon on the project row with a `Settings` icon (`lucide-react: Settings`). Clicking `Settings` calls `openTab({ type: 'project', id: project.id, label: project.name })`. Double-clicking the project name text still invokes inline rename via `ProjectNavItemRenameInput`. The `Trash2` (delete) icon is unchanged.
+- [x] **Sidebar settings icon** — Replace the `Pencil` (rename) hover icon on the project row with a `Settings` icon (`lucide-react: Settings`). Clicking `Settings` calls `openTab({ type: 'project', id: project.id, label: project.name })`. Double-clicking the project name text still invokes inline rename via `ProjectNavItemRenameInput`. The `Trash2` (delete) icon is unchanged.
 
-- [ ] **`ProjectSettingsView` component** — Full-height content area rendered when a project tab is active. Contains a secondary sub-tab strip mirroring the endpoint tab model:
+- [x] **`ProjectSettingsView` component** — Full-height content area rendered when a project tab is active. Contains a secondary sub-tab strip mirroring the endpoint tab model:
 
   | Sub-tab | Content | Editable by |
   |:--------|:--------|:------------|
@@ -213,9 +213,9 @@ Projects get a first-class workspace tab — the same tab bar that holds endpoin
 
   Role gating: the `my_role` field from `ProjectResource` determines what is rendered as an editable input vs. a read-only text label. No field is hidden — non-editable fields show the current value in muted text. Save buttons are hidden for read-only sub-tabs.
 
-- [ ] **Base URL in URL bar** — When a project `base_url` is set, the URL bar displays it as a muted non-editable prefix before the endpoint path input: `[https://api.example.com] [/v1/balance →]`. The prefix is resolved at display time: environment variable `baseUrl` overrides `project.base_url` (same resolution priority as all other variables). The full concatenated URL is what gets sent on request. If the path already starts with `http://` or `https://`, no prefix is applied.
+- [x] **Base URL in URL bar** — When a project `base_url` is set, the URL bar displays it as a muted non-editable prefix before the endpoint path input: `[https://api.example.com] [/v1/balance →]`. The prefix is resolved at display time: environment variable `baseUrl` overrides `project.base_url` (same resolution priority as all other variables). The full concatenated URL is what gets sent on request. If the path already starts with `http://` or `https://`, no prefix is applied.
 
-- [ ] **New endpoint draft seeding** — When a new endpoint is created, its request draft is pre-populated with the project's default headers. Existing endpoints are not affected.
+- [x] **New endpoint draft seeding** — When a new endpoint is created, its request draft is pre-populated with the project's default headers. Existing endpoints are not affected.
 
 ---
 
@@ -225,24 +225,24 @@ The backend infrastructure for membership already exists (`project_members` tabl
 
 **Backend changes required:**
 
-- [ ] **User search endpoint** — `GET /api/users?q=<query>` returns matching registered users (search by name or email, case-insensitive, `LIKE %q%`). Requires authentication. Returns up to 20 results. Response: `{ data: [{ id, name, email }] }`. No new controller needed if added as a method on a `UserController`; route: `Route::get('users', [UserController::class, 'search'])`. This endpoint does not filter by project — the frontend passes the current members list to exclude already-added users from the UI, not the API.
+- [x] **User search endpoint** — `GET /api/users?q=<query>` returns matching registered users (search by name or email, case-insensitive, `LIKE %q%`). Requires authentication. Returns up to 20 results. Response: `{ data: [{ id, name, email }] }`. No new controller needed if added as a method on a `UserController`; route: `Route::get('users', [UserController::class, 'search'])`. This endpoint does not filter by project — the frontend passes the current members list to exclude already-added users from the UI, not the API.
 
-- [ ] **`ProjectResource` membership fields** — In addition to `my_role` above, the `index` response includes `member_count` (integer) for display in the sidebar tooltip or project overview. The `show` / `index` resource does **not** embed the full members array — that is fetched separately via `GET /api/projects/{id}/members` to keep the list response lean.
+- [x] **`ProjectResource` membership fields** — In addition to `my_role` above, the `index` response includes `member_count` (integer) for display in the sidebar tooltip or project overview. The `show` / `index` resource does **not** embed the full members array — that is fetched separately via `GET /api/projects/{id}/members` to keep the list response lean.
 
 **Frontend changes:**
 
-- [ ] **Members sub-tab in `ProjectSettingsView`** — Renders the full team roster and invite UI within the Members sub-tab:
+- [x] **Members sub-tab in `ProjectSettingsView`** — Renders the full team roster and invite UI within the Members sub-tab:
 
   - **Roster**: one row per member. Each row shows: avatar placeholder (first letter of name, colored by role), name, email, role badge (`Owner` / `Backend` / `Frontend` / `QA`, color-coded). For `owner` viewing the tab: each non-owner row has a role `Select` dropdown and a `Trash2` remove button. The owner row has no controls (owner role cannot be transferred or removed). For non-owner viewers: all rows are read-only with role badges only.
   - **Invite row** (owner-only): Below the roster, a row with a searchable member combobox and a role `Select` (default: `backend`) + `Add` button. The combobox queries `GET /api/users?q=<query>` (debounced 300ms), filters out already-listed members client-side, and displays results as `Name (email)` options. Selecting a user + clicking `Add` fires `POST /api/projects/{id}/members` with `{ user_id, role }`. On success: TanStack Query invalidates `['project-members', projectId]`; the new member appears in the roster.
   - **Role change**: Selecting a different role from the role `Select` in a member row fires `PUT /api/members/{memberId}` with `{ role }`. Optimistic update not required — invalidate and refetch.
   - **Remove member**: Clicking `Trash2` on a member row shows an inline `AlertDialog`: "Remove {name} from {project}? They will lose access immediately." Confirming fires `DELETE /api/members/{memberId}`. On success: invalidate members query.
 
-- [ ] **`useProjectMembers` hook** — `useQuery({ queryKey: ['project-members', projectId], queryFn: () => listProjectMembers(projectId) })`. Enabled only when `projectId` is truthy.
+- [x] **`useProjectMembers` hook** — `useQuery({ queryKey: ['project-members', projectId], queryFn: () => listProjectMembers(projectId) })`. Enabled only when `projectId` is truthy.
 
-- [ ] **`useAddProjectMember`, `useUpdateProjectMemberRole`, `useRemoveProjectMember` mutations** — Each invalidates `['project-members', projectId]` on success. `useAddProjectMember` also invalidates `['projects']` to refresh `member_count`.
+- [x] **`useAddProjectMember`, `useUpdateProjectMemberRole`, `useRemoveProjectMember` mutations** — Each invalidates `['project-members', projectId]` on success. `useAddProjectMember` also invalidates `['projects']` to refresh `member_count`.
 
-- [ ] **Project list bug fix** — The `ProjectService::list()` already correctly returns all projects the user is a member of (via `whereHas('members', ...)`). Verify the frontend `useProjectList` hook uses the full list from the API response without any client-side filter that would hide projects where `created_by !== currentUserId`.
+- [x] **Project list bug fix** — The `ProjectService::list()` already correctly returns all projects the user is a member of (via `whereHas('members', ...)`). Verify the frontend `useProjectList` hook uses the full list from the API response without any client-side filter that would hide projects where `created_by !== currentUserId`.
 
 ---
 
@@ -311,23 +311,23 @@ Do not close Phase 4 until all items are checked:
 - `[x]` Variable autocomplete active in URL bar and header fields; chip rendering and session overrides working
 - `[x]` Environment accordion UX: full-row expand, confirmation on delete
 - `[x]` Auth type dropdown in endpoint form and project settings; `auth_required` field fully removed
-- `[ ]` Project base URL prefixes URL bar and request; environment `baseUrl` variable overrides it
-- `[ ]` Project default headers seeded on creation and pre-populated in new endpoint drafts
+- `[x]` Project base URL prefixes URL bar and request; environment `baseUrl` variable overrides it
+- `[x]` Project default headers seeded on creation and pre-populated in new endpoint drafts
 - `[ ]` Folder picker shows names (no ULIDs), hierarchical Popover tree
 - `[ ]` Folder inline rename on double-click; right-click context menu with delete confirmation
 - `[ ]` Drag-and-drop endpoint reorder and cross-folder move working in sidebar
 - `[ ]` Sidebar and variables panel both resizable with double-click reset
 - `[ ]` Token capture template button in ScriptsEditor
-- `[ ]` Project Settings Tab opens from sidebar Settings icon; sub-tabs (Overview / Auth / Headers / Members) all render correctly
-- `[ ]` Overview sub-tab: name and description save correctly (owner only); base URL saves and prefixes URL bar
-- `[ ]` Auth sub-tab: default auth type and credential variable save correctly; accessible to owner + backend roles
-- `[ ]` Headers sub-tab: default headers load, add, edit, and delete correctly; accessible to owner + backend roles
-- `[ ]` Members sub-tab: roster renders all members with correct role badges; owner sees role dropdowns and remove buttons
-- `[ ]` Member invite: searchable combobox queries `GET /api/users?q=` and adds member via `POST /api/projects/{id}/members`; new member appears in roster without page reload
-- `[ ]` Role change: selecting a new role in member row PATCHes correctly and reflects immediately
-- `[ ]` Member remove: `AlertDialog` confirmation fires `DELETE`; member disappears from roster
-- `[ ]` `ProjectResource` includes `my_role` and `member_count`; role-gating renders read-only fields for non-editable roles
-- `[ ]` `WorkspaceTab` type discriminator works: endpoint tabs and project tabs coexist; workspace renders correct view per type
-- `[ ]` Project list shows all projects the authenticated user is a member of (not only projects they created)
+- `[x]` Project Settings Tab opens from sidebar Settings icon; sub-tabs (Overview / Auth / Headers / Members) all render correctly
+- `[x]` Overview sub-tab: name and description save correctly (owner only); base URL saves and prefixes URL bar
+- `[x]` Auth sub-tab: default auth type and credential variable save correctly; accessible to owner + backend roles
+- `[x]` Headers sub-tab: default headers load, add, edit, and delete correctly; accessible to owner + backend roles
+- `[x]` Members sub-tab: roster renders all members with correct role badges; owner sees role dropdowns and remove buttons
+- `[x]` Member invite: searchable combobox queries `GET /api/users?q=` and adds member via `POST /api/projects/{id}/members`; new member appears in roster without page reload
+- `[x]` Role change: selecting a new role in member row PATCHes correctly and reflects immediately
+- `[x]` Member remove: `AlertDialog` confirmation fires `DELETE`; member disappears from roster
+- `[x]` `ProjectResource` includes `my_role` and `member_count`; role-gating renders read-only fields for non-editable roles
+- `[x]` `WorkspaceTab` type discriminator works: endpoint tabs and project tabs coexist; workspace renders correct view per type
+- `[x]` Project list shows all projects the authenticated user is a member of (not only projects they created)
 - `[ ]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
 - `[ ]` Backend test suite: no regressions; new endpoints covered at 4-tier coverage

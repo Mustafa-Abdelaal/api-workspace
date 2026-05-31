@@ -3,13 +3,15 @@
 ## When to Use
 Introducing a new vertical workspace surface or integrating a new backend domain into the frontend.
 
-## Load — Read These Files Before Proceeding
-> Use the Read tool on every file below before doing any work. Rules in these files are authoritative and override any inline guidance in this skill.
+## Required reads:
+- docs/rules/frontend.md
 
-- `docs/rules/frontend.md` — state ownership tiers, component architecture, Tailwind/shadcn constraint, asset location
-- `docs/rules/postman-ui.md` — sizing, color semantics, dark-mode, typography
-- `docs/rules/testing.md` — 5-state coverage, MSW, cache reactivity
-- `docs/rules/naming.md` — hook/component/type naming patterns
+## Conditional reads:
+- docs/rules/postman-ui.md
+- docs/rules/testing.md
+- docs/rules/naming.md
+
+Read conditional files only when they apply to the requested change.
 
 ## Directory Blueprint
 ```text
@@ -30,6 +32,13 @@ src/
 4. **Atom primitives** — prop-driven only; no server queries or store selectors inside atoms
 5. **Composite panel** — assemble atoms; shadcn `Skeleton` for loading; inline warnings for errors
 6. **Route wiring** — mount in `[Domain]Page.tsx`, register path in `App.tsx`
+
+## Validation:
+1. Run TypeScript static validation.
+2. Run only tests directly covering modified files.
+3. Never run the entire test suite unless the user explicitly requests it.
+4. Never run lint unless the user explicitly requests it.
+5. After validation passes, stop and summarize.
 
 ## Output Format
 
@@ -52,4 +61,4 @@ src/
 | Active tab / selection ID | Zustand | Survives panel unmounts |
 | Modal / form draft | `useState` | Transient, component-local |
 
-*Await approval before coding.*
+*Await approval before coding unless user explicitly requests implementation, then skip approval and implement directly.*

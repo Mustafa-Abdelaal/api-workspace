@@ -15,7 +15,7 @@ const ep1 = mockEndpoints[0] // GET /users — auth_type: 'bearer', description:
 const ep2 = mockEndpoints[1] // POST /users — auth_type: 'none', description: null
 
 function tab(endpoint: typeof ep1): WorkspaceTab {
-  return { id: endpoint.id, endpointId: endpoint.id, projectId }
+  return { type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId }
 }
 
 describe('EndpointDetailView', () => {

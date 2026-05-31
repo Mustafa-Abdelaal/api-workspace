@@ -3,13 +3,13 @@
 ## When to Use
 Introducing a new domain (model, controller, service, migration) from scratch.
 
-## Load — Read These Files Before Proceeding
-> Use the Read tool on every file below before doing any work. Rules in these files are authoritative and override any inline guidance in this skill.
+## Required reads:
+- docs/rules/backend.md
 
-- `docs/rules/backend.md` — pipeline, service ownership, DTO contract, routing, action thresholds
-- `docs/rules/architecture.md` — ULID strategy, domain model, contract stability
-- `docs/rules/laravel-12.md` — BaseController, BaseULIDModel, migration patterns
-- `docs/rules/naming.md` — class naming conventions
+## Conditional reads:
+- docs/rules/architecture.md
+- docs/rules/laravel-12.md
+- docs/rules/naming.md
 
 ## Minimum Rules (fallback if files unavailable)
 - Pipeline: `Controller → DTO → Service → Model`. No shortcuts, no exceptions.
@@ -35,6 +35,13 @@ Tests must verify beyond HTTP status codes:
 7. Controller + Route registration (Sanctum middleware group)
 8. Feature tests (2xx, 401, 403, 422)
 
+## Validation:
+1. Run PHP static validation.
+2. Run only tests directly covering modified files.
+3. Never run the entire test suite unless the user explicitly requests it.
+4. Never run lint unless the user explicitly requests it.
+5. After validation passes, stop and summarize.
+
 ## Output Format
 
 ### Scaffold Plan: [Domain]
@@ -53,7 +60,7 @@ Tests must verify beyond HTTP status codes:
 
 **Deferred:** [Phase 3+ items intentionally excluded]
 
-*Await approval before coding.*
+*Await approval before coding unless user explicitly requests implementation, then skip approval and implement directly.*
 
 ## Pre-Flight Checklist
 - `[ ]` Active phase DOD verified

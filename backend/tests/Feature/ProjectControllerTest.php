@@ -32,8 +32,19 @@ class ProjectControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonCount(2, 'data')
             ->assertJsonStructure([
-                'data' => [['id', 'name', 'description', 'created_at', 'updated_at']],
+                'data' => [['id', 'name', 'description', 'base_url', 'default_auth_type', 'my_role', 'member_count', 'created_at', 'updated_at']],
             ]);
+    }
+
+    public function test_index_includes_my_role_and_member_count(): void
+    {
+        $user = User::factory()->create();
+        $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->getJson('/api/projects');
+
+        $response->assertJsonPath('data.0.my_role', 'owner')
+            ->assertJsonPath('data.0.member_count', 1);
     }
 
     public function test_index_returns_projects_newest_first(): void
@@ -71,11 +82,41 @@ class ProjectControllerTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('data.name', 'Acme API')
             ->assertJsonPath('data.description', 'Main workspace for Acme.')
-            ->assertJsonStructure(['data' => ['id', 'name', 'description', 'created_at', 'updated_at']]);
+            ->assertJsonPath('data.my_role', 'owner')
+            ->assertJsonPath('data.member_count', 1)
+            ->assertJsonStructure(['data' => ['id', 'name', 'description', 'base_url', 'default_auth_type', 'my_role', 'member_count', 'created_at', 'updated_at']]);
 
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
         $this->assertDatabaseHas('projects', ['name' => 'Acme API', 'created_by' => $user->id]);
         $this->assertDatabaseHas('project_members', ['user_id' => $user->id, 'role' => 'owner']);
+    }
+
+    public function test_store_seeds_default_headers_on_creation(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/projects', ['name' => 'Seeded Project']);
+
+        $response->assertStatus(201);
+
+        $projectId = $response->json('data.id');
+        $this->assertDatabaseHas('project_default_headers', ['project_id' => $projectId, 'key' => 'Content-Type', 'value' => 'application/json']);
+        $this->assertDatabaseHas('project_default_headers', ['project_id' => $projectId, 'key' => 'Accept', 'value' => 'application/json']);
+    }
+
+    public function test_store_accepts_base_url_and_default_auth_type(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/projects', [
+            'name' => 'Auth Project',
+            'base_url' => 'https://api.example.com',
+            'default_auth_type' => 'bearer',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.base_url', 'https://api.example.com')
+            ->assertJsonPath('data.default_auth_type', 'bearer');
     }
 
     public function test_store_creates_project_without_description(): void
@@ -140,7 +181,8 @@ class ProjectControllerTest extends TestCase
             ->assertJsonPath('data.id', $project->id)
             ->assertJsonPath('data.name', 'My Project')
             ->assertJsonPath('data.description', null)
-            ->assertJsonStructure(['data' => ['id', 'name', 'description', 'created_at', 'updated_at']]);
+            ->assertJsonPath('data.my_role', 'owner')
+            ->assertJsonStructure(['data' => ['id', 'name', 'description', 'base_url', 'default_auth_type', 'my_role', 'member_count', 'created_at', 'updated_at']]);
 
         $this->assertNotNull($response->json('data.created_at'));
         $this->assertNotNull($response->json('data.updated_at'));

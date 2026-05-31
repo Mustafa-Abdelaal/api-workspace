@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import {
@@ -116,7 +117,7 @@ export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
                   'hover:text-destructive hover:bg-destructive/10 transition-colors',
                 )}
               >
-                ✕
+                <X className="h-3 w-3" />
               </button>
             </div>
           ))}

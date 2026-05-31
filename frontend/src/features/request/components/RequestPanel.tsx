@@ -19,9 +19,10 @@ type SubTab = 'headers' | 'body' | 'scripts'
 
 interface RequestPanelProps {
   tab: WorkspaceTab
+  resolvedBaseUrl?: string
 }
 
-export function RequestPanel({ tab }: RequestPanelProps) {
+export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
 
@@ -32,6 +33,7 @@ export function RequestPanel({ tab }: RequestPanelProps) {
     authType: endpoint?.auth_type,
     authConfig: endpoint?.auth_config,
     endpointName: endpoint?.name,
+    projectBaseUrl: resolvedBaseUrl,
   })
 
   const responseResult = useExecutionStore((s) => s.tabs[tab.id]?.response ?? null)
@@ -78,7 +80,7 @@ export function RequestPanel({ tab }: RequestPanelProps) {
       {/* ── Execution row ─────────────────────────────────────────────────── */}
       <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
         <MethodSelector tabId={tab.id} />
-        <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} />
+        <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} />
       </div>
 
       {/* ── Sub-tab strip ─────────────────────────────────────────────────── */}

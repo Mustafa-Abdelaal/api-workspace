@@ -22,10 +22,11 @@ interface UseExecuteRequestOptions {
   authType?: EndpointAuthType
   authConfig?: AuthConfig | null
   endpointName?: string | null
+  projectBaseUrl?: string
 }
 
 export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptions = {}) {
-  const { authType, authConfig, endpointName } = options
+  const { authType, authConfig, endpointName, projectBaseUrl = '' } = options
 
   const draft = useUIStore((s) => s.requestDrafts[tabId])
   const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'raw')
@@ -104,7 +105,13 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       }
     }
 
-    const resolvedUrl = interpolate(draft.url, scopes)
+    const rawUrl = interpolate(draft.url, scopes)
+    // Resolve base URL: env `baseUrl` variable takes precedence over project.base_url
+    const envBaseUrl = flatVariableMap['baseUrl'] ?? ''
+    const effectiveBase = envBaseUrl || projectBaseUrl
+    const resolvedUrl = effectiveBase && !rawUrl.match(/^https?:\/\//)
+      ? effectiveBase.replace(/\/$/, '') + '/' + rawUrl.replace(/^\//, '')
+      : rawUrl
     const resolvedBody = effectiveBody ? interpolate(effectiveBody, scopes) : null
 
     const request: ExecutionRequest = {
@@ -183,6 +190,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     authType,
     authConfig,
     endpointName,
+    projectBaseUrl,
     chainRules,
     setLoading,
     setSuccess,

@@ -9,10 +9,19 @@ class ProjectResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $user = $request->user();
+        $members = $this->relationLoaded('members') ? $this->members : collect();
+        $myMember = $members->where('user_id', $user?->id)->first();
+
         return [
             'id' => $this->id,
             'name' => $this->name,
             'description' => $this->description,
+            'base_url' => $this->base_url,
+            'default_auth_type' => $this->default_auth_type?->value ?? 'none',
+            'default_auth_config' => $this->default_auth_config,
+            'my_role' => $myMember?->role->value,
+            'member_count' => $members->count(),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

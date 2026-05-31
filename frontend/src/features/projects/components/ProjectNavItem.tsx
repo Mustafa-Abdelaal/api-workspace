@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, Pencil, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Settings, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Project } from '@/types/project'
 import { useUpdateProject, useDeleteProject } from '@/features/projects/queries/useProjectMutations'
+import { useUIStore } from '@/lib/store'
 import { FolderTreePanel } from '@/features/folders/components/FolderTreePanel'
 import { ProjectNavItemRenameInput } from './ProjectNavItemRenameInput'
 import { ProjectNavItemDeleteConfirm } from './ProjectNavItemDeleteConfirm'
@@ -30,6 +31,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
     if (isSelected) setIsExpanded(true)
   }, [isSelected])
 
+  const openTab = useUIStore((s) => s.openTab)
   const updateProject = useUpdateProject()
   const deleteProject = useDeleteProject()
 
@@ -103,17 +105,22 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
         >
           {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
         </button>
-        <span className="flex-1 truncate">{project.name}</span>
+        <span
+          className="flex-1 truncate"
+          onDoubleClick={(e) => { e.stopPropagation(); setIsEditing(true) }}
+        >
+          {project.name}
+        </span>
         <span className="shrink-0 hidden group-hover:flex gap-1">
           <button
             className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => {
               e.stopPropagation()
-              setIsEditing(true)
+              openTab({ type: 'project', id: project.id, endpointId: '', projectId: project.id, label: project.name })
             }}
-            aria-label={`Rename ${project.name}`}
+            aria-label={`Open settings for ${project.name}`}
           >
-            <Pencil size={11} />
+            <Settings size={11} />
           </button>
           <button
             className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
