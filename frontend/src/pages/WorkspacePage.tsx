@@ -89,6 +89,8 @@ export function WorkspacePage() {
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen)
   const variablesPanelWidth = useUIStore((s) => s.variablesPanelWidth)
   const setVariablesPanelWidth = useUIStore((s) => s.setVariablesPanelWidth)
+  const sidebarWidth = useUIStore((s) => s.sidebarWidth)
+  const setSidebarWidth = useUIStore((s) => s.setSidebarWidth)
   const activeTab = useActiveTab()
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
@@ -112,6 +114,29 @@ export function WorkspacePage() {
     document.addEventListener('mousemove', onMouseMove)
     document.addEventListener('mouseup', onMouseUp)
   }, [variablesPanelWidth, setVariablesPanelWidth])
+
+  const sidebarDragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
+
+  const handleSidebarDragStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    sidebarDragStartRef.current = { startX: e.clientX, startWidth: sidebarWidth }
+
+    function onMouseMove(ev: MouseEvent) {
+      if (!sidebarDragStartRef.current) return
+      const delta = ev.clientX - sidebarDragStartRef.current.startX
+      const next = Math.max(180, Math.min(window.innerWidth / 2, sidebarDragStartRef.current.startWidth + delta))
+      setSidebarWidth(Math.round(next))
+    }
+
+    function onMouseUp() {
+      sidebarDragStartRef.current = null
+      document.removeEventListener('mousemove', onMouseMove)
+      document.removeEventListener('mouseup', onMouseUp)
+    }
+
+    document.addEventListener('mousemove', onMouseMove)
+    document.addEventListener('mouseup', onMouseUp)
+  }, [sidebarWidth, setSidebarWidth])
 
   // Fetch the full endpoint object for the active tab (data is cached from TabBar/sidebar)
   const { data: endpoints } = useEndpointList(activeTab?.type === 'endpoint' ? (activeTab.projectId ?? '') : '')
@@ -138,13 +163,24 @@ export function WorkspacePage() {
 
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Sidebar */}
-        <aside className="w-60 shrink-0 border-r border-border flex flex-col overflow-hidden">
-          <div className="flex-1 overflow-y-auto">
-            <ProjectPanel />
-            {selectedProjectId && (
-              <ResourcePanel projectId={selectedProjectId} />
-            )}
+        <aside className="shrink-0 flex border-r border-border overflow-hidden" style={{ width: sidebarWidth }}>
+          <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+            <div className="flex-1 overflow-y-auto">
+              <ProjectPanel />
+              {selectedProjectId && (
+                <ResourcePanel projectId={selectedProjectId} />
+              )}
+            </div>
           </div>
+          {/* 4px drag handle on right border */}
+          <div
+            className="w-1 shrink-0 cursor-col-resize hover:bg-accent/50 transition-colors"
+            onMouseDown={handleSidebarDragStart}
+            onDoubleClick={() => setSidebarWidth(256)}
+            title="Drag to resize · Double-click to reset"
+            role="separator"
+            aria-label="Resize sidebar"
+          />
         </aside>
 
         {/* Main content area */}

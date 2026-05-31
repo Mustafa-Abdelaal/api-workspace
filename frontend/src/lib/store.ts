@@ -5,7 +5,7 @@ import type { Field } from '@/types/field'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import { useExecutionStore } from '@/stores/executionStore'
 
-// ── Theme initialisation (runs at module load, before first render) ───────────
+// ── Theme initialization (runs at module load, before first render) ───────────
 
 const _storedTheme = (localStorage.getItem('theme') as 'dark' | 'light') ?? 'dark'
 document.documentElement.classList.toggle('dark', _storedTheme === 'dark')
@@ -13,6 +13,7 @@ document.documentElement.classList.toggle('dark', _storedTheme === 'dark')
 // ── Panel width initialisation (runs at module load) ──────────────────────────
 
 const _storedVariablesPanelWidth = Number(localStorage.getItem('variablesPanelWidth') || '256')
+const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256')
 
 // ── UI State ──────────────────────────────────────────────────────────────────
 
@@ -36,6 +37,10 @@ interface UIState {
   /** Right-panel width in px, persisted to localStorage key `variablesPanelWidth`. */
   variablesPanelWidth: number
   setVariablesPanelWidth: (width: number) => void
+
+  /** Left sidebar width in px, persisted to localStorage key `sidebarWidth`. */
+  sidebarWidth: number
+  setSidebarWidth: (width: number) => void
 }
 
 // ── Tab State ─────────────────────────────────────────────────────────────────
@@ -167,6 +172,7 @@ interface ChainRuleState {
   chainRules: Record<string, ChainRule[]>
 
   addChainRule: (tabId: string) => void
+  addChainRuleFromTemplate: (tabId: string, template: Omit<ChainRule, 'id'>) => void
   updateChainRule: (tabId: string, id: string, patch: Partial<Omit<ChainRule, 'id'>>) => void
   removeChainRule: (tabId: string, id: string) => void
 
@@ -210,6 +216,12 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   setVariablesPanelWidth: (width) => {
     localStorage.setItem('variablesPanelWidth', String(width))
     set({ variablesPanelWidth: width })
+  },
+
+  sidebarWidth: _storedSidebarWidth,
+  setSidebarWidth: (width) => {
+    localStorage.setItem('sidebarWidth', String(width))
+    set({ sidebarWidth: width })
   },
 
   // ── Tabs ─────────────────────────────────────────────────────────────────────
@@ -559,6 +571,16 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     }))
   },
 
+  addChainRuleFromTemplate: (tabId, template) => {
+    const rule: ChainRule = { id: crypto.randomUUID(), ...template }
+    set((s) => ({
+      chainRules: {
+        ...s.chainRules,
+        [tabId]: [...(s.chainRules[tabId] ?? []), rule],
+      },
+    }))
+  },
+
   updateChainRule: (tabId, id, patch) => {
     set((s) => ({
       chainRules: {
@@ -602,6 +624,7 @@ export function resetUIStore() {
   localStorage.removeItem('activeEnvironmentId')
   localStorage.removeItem('theme')
   localStorage.removeItem('variablesPanelWidth')
+  localStorage.removeItem('sidebarWidth')
   document.documentElement.classList.add('dark')
   useUIStore.setState({
     openTabs: [],
@@ -617,5 +640,6 @@ export function resetUIStore() {
     theme: 'dark',
     sessionOverrides: {},
     variablesPanelWidth: 256,
+    sidebarWidth: 256,
   })
 }

@@ -258,13 +258,13 @@ The backend infrastructure for membership already exists (`project_members` tabl
 
 - [x] **Drag-and-drop endpoint organization** — Using `@dnd-kit/core` + `@dnd-kit/sortable`. Each endpoint row in the sidebar gets a `GripVertical` drag handle (6px wide, visible on hover, leftmost element). Dragging an endpoint over a folder header highlights it as a drop target. Dropping fires a PATCH to update `folder_id` (cross-folder move) or `order` (within-folder reorder). Folder rows themselves are not draggable in this phase. Visual feedback: dragged item shows a ghost at 50% opacity; drop target folder shows a 2px blue border.
 
-- [ ] **Sidebar resize** — The left sidebar gets a 4px wide drag handle on its right border (cursor: `col-resize`). Drag to resize; min 180px, max 50vw. Double-click the handle to reset to default width (256px). Width stored in `localStorage` key `sidebarWidth`.
+- [x] **Sidebar resize** — The left sidebar gets a 4px wide drag handle on its right border (cursor: `col-resize`). Drag to resize; min 180px, max 50vw. Double-click the handle to reset to default width (256px). Width stored in `localStorage` key `sidebarWidth`.
 
 ---
 
 ### Script QOL
 
-- [ ] **Token capture template in ScriptsEditor** — A "Templates" button (or `ChevronDown` dropdown) appears in the Scripts tab toolbar. Selecting "Extract token from response" inserts a pre-built chain rule: JSON path `$.token`, scope `env`, variable name `token`. A code comment above the rule explains: "Change `$.token` to match your response shape (e.g., `$.access_token`, `$.data.token`)". This uses the existing ChainRule system — no new backend work.
+- [x] **Token capture template in ScriptsEditor** — A "Templates" button (or `ChevronDown` dropdown) appears in the Scripts tab toolbar. Selecting "Extract token from response" inserts a pre-built chain rule: JSON path `$.token`, scope `env`, variable name `token`. A code comment above the rule explains: "Change `$.token` to match your response shape (e.g., `$.access_token`, `$.data.token`)". This uses the existing ChainRule system — no new backend work.
 
 ---
 
@@ -316,8 +316,8 @@ Do not close Phase 4 until all items are checked:
 - `[x]` Folder picker shows names (no ULIDs), hierarchical Popover tree
 - `[x]` Folder inline rename on double-click; right-click context menu with delete confirmation
 - `[x]` Drag-and-drop endpoint reorder and cross-folder move working in sidebar
-- `[ ]` Sidebar and variables panel both resizable with double-click reset
-- `[ ]` Token capture template button in ScriptsEditor
+- `[x]` Sidebar and variables panel both resizable with double-click reset
+- `[x]` Token capture template button in ScriptsEditor
 - `[x]` Project Settings Tab opens from sidebar Settings icon; sub-tabs (Overview / Auth / Headers / Members) all render correctly
 - `[x]` Overview sub-tab: name and description save correctly (owner only); base URL saves and prefixes URL bar
 - `[x]` Auth sub-tab: default auth type and credential variable save correctly; accessible to owner + backend roles

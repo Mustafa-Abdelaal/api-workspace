@@ -1,6 +1,12 @@
-import { X } from 'lucide-react'
+import { ChevronDown, X } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import {
   Select,
   SelectContent,
@@ -25,6 +31,7 @@ const SCOPE_LABELS: Record<ChainRuleScope, string> = {
 export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
   const rules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_RULES)
   const addChainRule = useUIStore((s) => s.addChainRule)
+  const addChainRuleFromTemplate = useUIStore((s) => s.addChainRuleFromTemplate)
   const updateChainRule = useUIStore((s) => s.updateChainRule)
   const removeChainRule = useUIStore((s) => s.removeChainRule)
 
@@ -34,16 +41,48 @@ export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
         <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
           Post-Request Extractions
         </span>
-        <button
-          onClick={() => addChainRule(tabId)}
-          className={cn(
-            'h-7 px-3 text-xs font-medium rounded border border-border',
-            'text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors',
-          )}
-          aria-label="Add extraction rule"
-        >
-          + Add Rule
-        </button>
+        <div className="flex items-center gap-1">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                className={cn(
+                  'h-7 px-2 text-xs font-medium rounded border border-border flex items-center gap-1',
+                  'text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors',
+                )}
+                aria-label="Insert template rule"
+              >
+                Templates
+                <ChevronDown size={11} />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem
+                onSelect={() =>
+                  addChainRuleFromTemplate(tabId, {
+                    jsonPath: '$.token',
+                    variableKey: 'token',
+                    scope: 'env',
+                  })
+                }
+              >
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-xs font-medium">Extract token from response</span>
+                  <span className="text-[10px] text-muted-foreground font-mono">$.token → token (env)</span>
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <button
+            onClick={() => addChainRule(tabId)}
+            className={cn(
+              'h-7 px-3 text-xs font-medium rounded border border-border',
+              'text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors',
+            )}
+            aria-label="Add extraction rule"
+          >
+            + Add Rule
+          </button>
+        </div>
       </div>
 
       {rules.length === 0 ? (
