@@ -140,17 +140,17 @@ These deliverables extend Phase 4 scope based on UX review. They require backend
 
 ### Variable Intelligence
 
-- [ ] **Variable autocomplete in URL/header/value fields** — When the user types `{{` anywhere in the URL bar or a header key/value field, a floating `Command`-style dropdown appears listing all variables from all scopes (Global → Project → Environment), each labelled with its scope. Selecting a variable inserts the full `{{varName}}` token and closes the dropdown. Keyboard-navigable (arrow keys, Enter to select, Escape to dismiss).
+- [x] **Variable autocomplete in URL/header/value fields** — When the user types `{{` anywhere in the URL bar or a header key/value field, a floating `Command`-style dropdown appears listing all variables from all scopes (Global → Project → Environment), each labelled with its scope. Selecting a variable inserts the full `{{varName}}` token and closes the dropdown. Keyboard-navigable (arrow keys, Enter to select, Escape to dismiss).
 
-- [ ] **Variable chip rendering in URL bar** — When the URL bar is not focused, any `{{varName}}` tokens are rendered as yellow-tinted inline chips instead of raw text. Focusing the bar switches back to plain editable text. Hovering a chip shows a tooltip with the resolved current value (empty state: "not set"). Clicking inside the chip (while tooltip is visible) opens a small inline input for a **session override** — editing sets the session value without persisting it.
+- [x] **Variable chip rendering in URL bar** — When the URL bar is not focused, any `{{varName}}` tokens are rendered as yellow-tinted inline chips instead of raw text. Focusing the bar switches back to plain editable text. Hovering a chip shows a tooltip with the resolved current value (empty state: "not set"). Clicking inside the chip (while tooltip is visible) opens a small inline input for a **session override** — editing sets the session value without persisting it.
 
-- [ ] **Session variable overrides (ephemeral)** — A new Zustand layer `sessionOverrides: Record<string, string>` holds values set via chip hover-edit. This layer has highest resolution priority in the variable resolver (session > env > project > global). Cleared on page reload — never persisted. The variable tooltip shows "session: X" when an override is active, with a "× clear" link to reset to the persisted value.
+- [x] **Session variable overrides (ephemeral)** — A new Zustand layer `sessionOverrides: Record<string, string>` holds values set via chip hover-edit. This layer has highest resolution priority in the variable resolver (session > env > project > global). Cleared on page reload — never persisted. The variable tooltip shows "session: X" when an override is active, with a "× clear" link to reset to the persisted value.
 
-- [ ] **Add variable button inline positioning** — Move the `+ Add Variable` / `+ Add Environment` buttons out of the fixed bottom anchor and into the scrollable variable list, directly after the last row. The button should never be separated from its list by empty space.
+- [x] **Add variable button inline positioning** — Move the `+ Add Variable` / `+ Add Environment` buttons out of the fixed bottom anchor and into the scrollable variable list, directly after the last row. The button should never be separated from its list by empty space.
 
-- [ ] **Auto-grow textarea for variable values** — Replace the single-line `Input` for variable values with a `Textarea` (same width, `rows={1}`, `resize: none`, auto-expands on content via `scrollHeight` measurement). Prevents truncation of long tokens/values.
+- [x] **Auto-grow textarea for variable values** — Replace the single-line `Input` for variable values with a `Textarea` (same width, `rows={1}`, `resize: none`, auto-expands on content via `scrollHeight` measurement). Prevents truncation of long tokens/values.
 
-- [ ] **Variables panel resize** — The right-side variables panel gets a drag handle on its left border. Drag left/right to resize; min width 200px, max 50vw. Double-click the drag handle to reset to the default 256px. Panel width is stored in `localStorage` key `variablesPanelWidth`.
+- [x] **Variables panel resize** — The right-side variables panel gets a drag handle on its left border. Drag left/right to resize; min width 200px, max 50vw. Double-click the drag handle to reset to the default 256px. Panel width is stored in `localStorage` key `variablesPanelWidth`.
 
 ---
 
@@ -308,7 +308,7 @@ Do not close Phase 4 until all items are checked:
 - `[x]` Import preview modal shows accurate counts before any API calls are made
 - `[x]` Import progress log updates step-by-step in the modal during orchestration
 - `[x]` Imported project is auto-selected in the sidebar after completion
-- `[ ]` Variable autocomplete active in URL bar and header fields; chip rendering and session overrides working
+- `[x]` Variable autocomplete active in URL bar and header fields; chip rendering and session overrides working
 - `[x]` Environment accordion UX: full-row expand, confirmation on delete
 - `[ ]` Auth type dropdown in endpoint form and project settings; `auth_required` field fully removed
 - `[ ]` Project base URL prefixes URL bar and request; environment `baseUrl` variable overrides it

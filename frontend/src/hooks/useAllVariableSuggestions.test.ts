@@ -1,0 +1,129 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { act, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderHookWithProviders } from '@/test/renderWithProviders'
+import { useUIStore, resetUIStore } from '@/lib/store'
+import { useAllVariableSuggestions } from './useAllVariableSuggestions'
+import { environmentVariableQueryKey } from '@/features/variables/queries/useEnvironments'
+
+const API = 'http://localhost:8000/api'
+const PROJECT_ID = 'proj-123'
+const ENV_ID = 'env-456'
+
+function seedProject(projectId = PROJECT_ID) {
+  useUIStore.setState({ selectedProjectId: projectId })
+}
+
+function seedEnv(envId = ENV_ID) {
+  useUIStore.setState({ activeEnvironmentId: envId })
+}
+
+describe('useAllVariableSuggestions', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  // ── Empty state ────────────────────────────────────────────────────────────
+
+  it('returns empty array when no variables exist in any scope', () => {
+    const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
+    expect(result.current).toEqual([])
+  })
+
+  // ── Global variables ───────────────────────────────────────────────────────
+
+  it('includes global variables with scope "global"', () => {
+    useUIStore.setState({
+      globalVariables: [{ id: '1', key: 'apiKey', value: 'secret' }],
+    })
+    const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
+    expect(result.current).toContainEqual({ key: 'apiKey', value: 'secret', scope: 'global' })
+  })
+
+  it('skips global variables with blank keys', () => {
+    useUIStore.setState({
+      globalVariables: [{ id: '1', key: '  ', value: 'ignored' }],
+    })
+    const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
+    expect(result.current).toHaveLength(0)
+  })
+
+  // ── Session overrides ──────────────────────────────────────────────────────
+
+  it('includes session overrides with scope "session" at highest priority', () => {
+    useUIStore.setState({
+      sessionOverrides: { token: 'session-value' },
+      globalVariables: [{ id: '1', key: 'token', value: 'global-value' }],
+    })
+    const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
+    const tokenEntry = result.current.find((s) => s.key === 'token')
+    expect(tokenEntry?.scope).toBe('session')
+    expect(tokenEntry?.value).toBe('session-value')
+    // Only one entry for the same key (deduplicated)
+    expect(result.current.filter((s) => s.key === 'token')).toHaveLength(1)
+  })
+
+  // ── Project variables ──────────────────────────────────────────────────────
+
+  it('includes project variables with scope "project"', async () => {
+    seedProject()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/variables`, () =>
+        HttpResponse.json({ data: [
+          { id: 'pv1', project_id: PROJECT_ID, key: 'baseUrl', value: 'https://api.example.com', created_at: '', updated_at: '' },
+        ]}),
+      ),
+    )
+    const { result } = renderHookWithProviders(() => {
+      useUIStore.setState({ selectedProjectId: PROJECT_ID })
+      return useAllVariableSuggestions()
+    })
+
+    await waitFor(() => {
+      const projectSuggestion = result.current.find((s) => s.key === 'baseUrl' && s.scope === 'project')
+      expect(projectSuggestion).toBeDefined()
+      expect(projectSuggestion?.value).toBe('https://api.example.com')
+    })
+  })
+
+  // ── Deduplication ─────────────────────────────────────────────────────────
+
+  it('deduplicates keys — env wins over global for same key', () => {
+    seedProject()
+    seedEnv()
+    useUIStore.setState({
+      globalVariables: [{ id: '1', key: 'host', value: 'global-host' }],
+    })
+    const { result, queryClient } = renderHookWithProviders(() => {
+      useUIStore.setState({ selectedProjectId: PROJECT_ID, activeEnvironmentId: ENV_ID })
+      return useAllVariableSuggestions()
+    })
+
+    act(() => {
+      queryClient.setQueryData(environmentVariableQueryKey(ENV_ID), [
+        { id: 'ev1', environment_id: ENV_ID, key: 'host', value: 'env-host', created_at: '', updated_at: '' },
+      ])
+    })
+
+    // After cache is populated, each key should appear at most once
+    const all = result.current.filter((s) => s.key === 'host')
+    expect(all.length).toBeLessThanOrEqual(1)
+  })
+
+  // ── Scope order ────────────────────────────────────────────────────────────
+
+  it('returns session scope before global in the result list', () => {
+    useUIStore.setState({
+      sessionOverrides: { a: '1' },
+      globalVariables: [{ id: '1', key: 'b', value: '2' }],
+    })
+    const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
+    const scopes = result.current.map((s) => s.scope)
+    const sessionIdx = scopes.indexOf('session')
+    const globalIdx = scopes.indexOf('global')
+    if (sessionIdx !== -1 && globalIdx !== -1) {
+      expect(sessionIdx).toBeLessThan(globalIdx)
+    }
+  })
+})

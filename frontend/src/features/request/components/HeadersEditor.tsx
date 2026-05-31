@@ -1,16 +1,15 @@
 import { X, Plus } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
+import { VariableInput } from './VariableInput'
+import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { RequestHeader } from '@/types/request'
 
 interface HeadersEditorProps {
   tabId: string
 }
 
-// Stable fallback — must be a module-level constant so Zustand's useSyncExternalStore
-// receives the same array reference when the draft is absent, preventing infinite loops.
 const EMPTY_HEADERS: RequestHeader[] = []
 
 export function HeadersEditor({ tabId }: HeadersEditorProps) {
@@ -18,6 +17,9 @@ export function HeadersEditor({ tabId }: HeadersEditorProps) {
   const addHeader = useUIStore((s) => s.addHeader)
   const removeHeader = useUIStore((s) => s.removeHeader)
   const updateHeader = useUIStore((s) => s.updateHeader)
+
+  // Fetched once at this level and passed down — avoids redundant hook calls per row.
+  const suggestions = useAllVariableSuggestions()
 
   return (
     <div className="flex flex-col gap-1 p-2">
@@ -31,18 +33,18 @@ export function HeadersEditor({ tabId }: HeadersEditorProps) {
             }
             aria-label="Enable header"
           />
-          <Input
-            className="flex-1 h-7 font-mono text-xs"
-            placeholder="Header name"
+          <VariableInput
             value={header.key}
-            onChange={(e) => updateHeader(tabId, header.id, { key: e.target.value })}
+            onChange={(key) => updateHeader(tabId, header.id, { key })}
+            suggestions={suggestions}
+            placeholder="Header name"
             aria-label="Header name"
           />
-          <Input
-            className="flex-1 h-7 font-mono text-xs"
-            placeholder="Value"
+          <VariableInput
             value={header.value}
-            onChange={(e) => updateHeader(tabId, header.id, { value: e.target.value })}
+            onChange={(value) => updateHeader(tabId, header.id, { value })}
+            suggestions={suggestions}
+            placeholder="Value"
             aria-label="Header value"
           />
           <Button

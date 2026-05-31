@@ -1,6 +1,130 @@
+import { useRef, useState, useEffect, useCallback } from 'react'
+import { createPortal } from 'react-dom'
+import { X } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
-import { Input } from '@/components/ui/input'
 import { SendButton } from '@/components/request/SendButton'
+import { VariableInput } from './VariableInput'
+import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
+
+// ── Chip parsing ──────────────────────────────────────────────────────────────
+
+type TextPart = { type: 'text'; content: string }
+type VarPart  = { type: 'var';  key: string }
+type UrlPart  = TextPart | VarPart
+
+function parseChips(value: string): UrlPart[] {
+  const parts: UrlPart[] = []
+  const regex = /\{\{([^}]+)}}/g
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = regex.exec(value)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push({ type: 'text', content: value.slice(lastIndex, match.index) })
+    }
+    parts.push({ type: 'var', key: match[1].trim() })
+    lastIndex = regex.lastIndex
+  }
+  if (lastIndex < value.length) {
+    parts.push({ type: 'text', content: value.slice(lastIndex) })
+  }
+  return parts
+}
+
+// ── Chip tooltip ──────────────────────────────────────────────────────────────
+
+interface ChipSpanProps {
+  varKey: string
+  suggestions: VariableSuggestion[]
+}
+
+function ChipSpan({ varKey, suggestions }: ChipSpanProps) {
+  const sessionOverrides = useUIStore((s) => s.sessionOverrides)
+  const setSessionOverride = useUIStore((s) => s.setSessionOverride)
+  const clearSessionOverride = useUIStore((s) => s.clearSessionOverride)
+
+  const chipRef = useRef<HTMLSpanElement>(null)
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [rect, setRect] = useState<DOMRect | null>(null)
+  const [open, setOpen] = useState(false)
+
+  const hasOverride = varKey in sessionOverrides
+  const overrideValue = sessionOverrides[varKey] ?? ''
+  const suggestion = suggestions.find((s) => s.key === varKey)
+  const resolvedLabel = hasOverride ? overrideValue : (suggestion?.value ?? null)
+
+  const show = useCallback(() => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
+    if (chipRef.current) setRect(chipRef.current.getBoundingClientRect())
+    setOpen(true)
+  }, [])
+
+  const scheduleHide = useCallback(() => {
+    hideTimerRef.current = setTimeout(() => setOpen(false), 150)
+  }, [])
+
+  const cancelHide = useCallback(() => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
+  }, [])
+
+  useEffect(() => () => { if (hideTimerRef.current) clearTimeout(hideTimerRef.current) }, [])
+
+  const tooltip =
+    open && rect
+      ? createPortal(
+          <div
+            style={{ position: 'fixed', left: rect.left, top: rect.bottom + 4, minWidth: 220 }}
+            className="z-50 bg-popover border border-border rounded-md shadow-lg p-2 flex flex-col gap-1.5"
+            onMouseEnter={cancelHide}
+            onMouseLeave={scheduleHide}
+          >
+            <div className="text-[10px] text-muted-foreground font-mono truncate">
+              {resolvedLabel !== null && resolvedLabel !== ''
+                ? resolvedLabel
+                : <span className="italic">not set</span>}
+            </div>
+            <input
+              className="h-6 text-xs border border-input rounded-md px-1.5 font-mono bg-input/30 outline-none focus:border-ring"
+              placeholder="Session override…"
+              value={overrideValue}
+              onChange={(e) => setSessionOverride(varKey, e.target.value)}
+              onFocus={cancelHide}
+              onMouseEnter={cancelHide}
+              aria-label={`Session override for ${varKey}`}
+            />
+            {hasOverride && (
+              <button
+                className="flex items-center gap-0.5 text-[10px] text-muted-foreground hover:text-destructive self-end leading-none"
+                onClick={() => clearSessionOverride(varKey)}
+                aria-label={`Clear session override for ${varKey}`}
+              >
+                <X size={8} />
+                clear
+              </button>
+            )}
+          </div>,
+          document.body,
+        )
+      : null
+
+  return (
+    <>
+      <span
+        ref={chipRef}
+        className="inline-flex items-center px-1 rounded text-[11px] font-mono bg-yellow-500/15 text-yellow-600 dark:text-yellow-400 border border-yellow-400/30 cursor-default pointer-events-auto shrink-0"
+        onMouseEnter={show}
+        onMouseLeave={scheduleHide}
+        tabIndex={-1}
+        aria-hidden
+      >
+        {`{{${varKey}}}`}
+      </span>
+      {tooltip}
+    </>
+  )
+}
+
+// ── URLBar ────────────────────────────────────────────────────────────────────
 
 interface URLBarProps {
   tabId: string
@@ -11,17 +135,62 @@ interface URLBarProps {
 export function URLBar({ tabId, onSend, isLoading }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
+  const suggestions = useAllVariableSuggestions()
+  const varInputRef = useRef<HTMLInputElement>(null)
+  const [focused, setFocused] = useState(false)
+
+  const chips = parseChips(url)
+  const hasChips = chips.some((p) => p.type === 'var')
+  // Chip mode: only active when not focused AND the URL actually contains {{vars}}.
+  // Plain text URLs show the input normally — no chip overlay, no duplicate DOM text.
+  const chipModeActive = !focused && hasChips
 
   return (
     <div className="flex items-center gap-2 flex-1 min-w-0">
-      <Input
-        className="flex-1 min-w-0 h-7 font-mono text-xs"
-        placeholder="https://api.example.com/path"
-        value={url}
-        onChange={(e) => setDraftUrl(tabId, e.target.value)}
-        aria-label="Request URL"
-        spellCheck={false}
-      />
+      {/*
+       * Outer wrapper is the positioning root for the chip overlay.
+       * VariableInput always in DOM so getByRole('textbox') works in tests.
+       * opacity-0 only applied when chip overlay replaces the visual input.
+       */}
+      <div className="relative flex-1 min-w-0">
+        <VariableInput
+          ref={varInputRef}
+          value={url}
+          onChange={(v) => setDraftUrl(tabId, v)}
+          suggestions={suggestions}
+          placeholder="https://api.example.com/path"
+          aria-label="Request URL"
+          className={chipModeActive ? 'opacity-0' : undefined}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+        />
+
+        {/* Chip overlay — only rendered when the URL has {{var}} tokens and is not focused.
+            pointer-events:none lets clicks pass through to the underlying input.
+            Chip spans use pointer-events:auto so hover tooltips still work. */}
+        {chipModeActive && (
+          <div
+            className="absolute inset-0 flex items-center px-3 pointer-events-none overflow-hidden rounded-lg"
+            aria-hidden
+          >
+            <span className="flex items-center gap-0.5 overflow-hidden">
+              {chips.map((part, i) =>
+                part.type === 'text' ? (
+                  <span
+                    key={i}
+                    className="font-mono text-xs text-foreground whitespace-pre shrink-0"
+                  >
+                    {part.content}
+                  </span>
+                ) : (
+                  <ChipSpan key={i} varKey={part.key} suggestions={suggestions} />
+                ),
+              )}
+            </span>
+          </div>
+        )}
+      </div>
+
       <SendButton onSend={onSend} isLoading={isLoading} />
     </div>
   )

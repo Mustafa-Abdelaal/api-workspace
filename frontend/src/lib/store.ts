@@ -10,6 +10,10 @@ import { useExecutionStore } from '@/stores/executionStore'
 const _storedTheme = (localStorage.getItem('theme') as 'dark' | 'light') ?? 'dark'
 document.documentElement.classList.toggle('dark', _storedTheme === 'dark')
 
+// ── Panel width initialisation (runs at module load) ──────────────────────────
+
+const _storedVariablesPanelWidth = Number(localStorage.getItem('variablesPanelWidth') || '256')
+
 // ── UI State ──────────────────────────────────────────────────────────────────
 
 interface UIState {
@@ -22,6 +26,16 @@ interface UIState {
 
   theme: 'dark' | 'light'
   toggleTheme: () => void
+
+  /** Ephemeral variable overrides — highest resolver priority, never persisted. */
+  sessionOverrides: Record<string, string>
+  setSessionOverride: (key: string, value: string) => void
+  clearSessionOverride: (key: string) => void
+  clearAllSessionOverrides: () => void
+
+  /** Right-panel width in px, persisted to localStorage key `variablesPanelWidth`. */
+  variablesPanelWidth: number
+  setVariablesPanelWidth: (width: number) => void
 }
 
 // ── Tab State ─────────────────────────────────────────────────────────────────
@@ -174,6 +188,23 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       document.documentElement.classList.toggle('dark', next === 'dark')
       return { theme: next }
     })
+  },
+
+  sessionOverrides: {},
+  setSessionOverride: (key, value) =>
+    set((s) => ({ sessionOverrides: { ...s.sessionOverrides, [key]: value } })),
+  clearSessionOverride: (key) =>
+    set((s) => {
+      const next = { ...s.sessionOverrides }
+      delete next[key]
+      return { sessionOverrides: next }
+    }),
+  clearAllSessionOverrides: () => set({ sessionOverrides: {} }),
+
+  variablesPanelWidth: _storedVariablesPanelWidth,
+  setVariablesPanelWidth: (width) => {
+    localStorage.setItem('variablesPanelWidth', String(width))
+    set({ variablesPanelWidth: width })
   },
 
   // ── Tabs ─────────────────────────────────────────────────────────────────────
@@ -565,6 +596,7 @@ export function useActiveTab(): WorkspaceTab | null {
 export function resetUIStore() {
   localStorage.removeItem('activeEnvironmentId')
   localStorage.removeItem('theme')
+  localStorage.removeItem('variablesPanelWidth')
   document.documentElement.classList.add('dark')
   useUIStore.setState({
     openTabs: [],
@@ -578,5 +610,7 @@ export function resetUIStore() {
     bodyModes: {},
     formRows: {},
     theme: 'dark',
+    sessionOverrides: {},
+    variablesPanelWidth: 256,
   })
 }

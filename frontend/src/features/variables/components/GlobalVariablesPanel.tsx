@@ -42,33 +42,66 @@ interface LocalVariableListProps {
   emptyMessage: string
 }
 
+function AutoGrowTextarea({
+  value,
+  onChange,
+  placeholder,
+  'aria-label': ariaLabel,
+}: {
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
+  'aria-label'?: string
+}) {
+  return (
+    <textarea
+      rows={1}
+      value={value}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      className="flex-1 min-h-7 font-mono text-xs border border-input bg-input/30 rounded-lg px-2 py-1 text-foreground placeholder:text-muted-foreground/50 outline-none focus:border-ring resize-none overflow-hidden leading-5"
+      style={{ height: 'auto' }}
+      onChange={(e) => {
+        e.target.style.height = 'auto'
+        e.target.style.height = `${e.target.scrollHeight}px`
+        onChange(e.target.value)
+      }}
+      onFocus={(e) => {
+        e.target.style.height = 'auto'
+        e.target.style.height = `${e.target.scrollHeight}px`
+      }}
+    />
+  )
+}
+
 function LocalVariableList({ rows, onAdd, onUpdate, onRemove, emptyMessage }: LocalVariableListProps) {
   return (
-    <>
-      <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
-        {rows.length === 0 && (
-          <p className="text-xs text-muted-foreground px-1 py-2">{emptyMessage}</p>
-        )}
-        {rows.map((row) => (
-          <div key={row.id} className="flex items-center gap-1">
-            <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name"
-              value={row.key} onChange={(e) => onUpdate(row.id, { key: e.target.value })} aria-label="Variable name" />
-            <Input className="flex-1 h-7 font-mono text-xs" placeholder="value"
-              value={row.value} onChange={(e) => onUpdate(row.id, { value: e.target.value })} aria-label="Variable value" />
-            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-              onClick={() => onRemove(row.id)} aria-label="Remove variable">
-              <X className="w-3 h-3" />
-            </Button>
-          </div>
-        ))}
-      </div>
-      <div className="px-2 pb-2 shrink-0">
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground w-full justify-start flex items-center gap-1" onClick={onAdd}>
-          <Plus size={11} />
-          Add Variable
-        </Button>
-      </div>
-    </>
+    <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
+      {rows.length === 0 && (
+        <p className="text-xs text-muted-foreground px-1 py-2">{emptyMessage}</p>
+      )}
+      {rows.map((row) => (
+        <div key={row.id} className="flex items-start gap-1">
+          <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name"
+            value={row.key} onChange={(e) => onUpdate(row.id, { key: e.target.value })} aria-label="Variable name" />
+          <AutoGrowTextarea
+            value={row.value}
+            onChange={(value) => onUpdate(row.id, { value })}
+            placeholder="value"
+            aria-label="Variable value"
+          />
+          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0 mt-0"
+            onClick={() => onRemove(row.id)} aria-label="Remove variable">
+            <X className="w-3 h-3" />
+          </Button>
+        </div>
+      ))}
+      {/* Add button inline after last row — never separated by empty space */}
+      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground self-start flex items-center gap-1 mt-0.5" onClick={onAdd}>
+        <Plus size={11} />
+        Add Variable
+      </Button>
+    </div>
   )
 }
 
@@ -109,34 +142,37 @@ function ProjectTab() {
   }
 
   return (
-    <>
-      <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
-        {vars.length === 0 && (
-          <p className="text-xs text-muted-foreground px-1 py-2">No project variables yet. Add one below.</p>
-        )}
-        {vars.map((v) => (
-          <div key={v.id} className="flex items-center gap-1">
-            <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key}
-              onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
-              aria-label="Variable name" />
-            <Input className="flex-1 h-7 font-mono text-xs" placeholder="value" defaultValue={v.value ?? ''}
-              onBlur={(e) => { if (e.target.value !== (v.value ?? '')) update.mutate({ id: v.id, payload: { value: e.target.value || null } }) }}
-              aria-label="Variable value" />
-            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-              onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
-              <X className="w-3 h-3" />
-            </Button>
-          </div>
-        ))}
-      </div>
-      <div className="px-2 pb-2 shrink-0">
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground w-full justify-start flex items-center gap-1"
-          onClick={() => create.mutate({ key: '', value: null })} disabled={create.isPending}>
-          <Plus size={11} />
-          Add Variable
-        </Button>
-      </div>
-    </>
+    <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
+      {vars.length === 0 && (
+        <p className="text-xs text-muted-foreground px-1 py-2">No project variables yet. Add one below.</p>
+      )}
+      {vars.map((v) => (
+        <div key={v.id} className="flex items-start gap-1">
+          <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key}
+            onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
+            aria-label="Variable name" />
+          <textarea
+            rows={1}
+            className="flex-1 min-h-7 font-mono text-xs border border-input bg-input/30 rounded-lg px-2 py-1 text-foreground placeholder:text-muted-foreground/50 outline-none focus:border-ring resize-none overflow-hidden leading-5"
+            placeholder="value"
+            defaultValue={v.value ?? ''}
+            onBlur={(e) => { if (e.target.value !== (v.value ?? '')) update.mutate({ id: v.id, payload: { value: e.target.value || null } }) }}
+            onFocus={(e) => { e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px` }}
+            onChange={(e) => { e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px` }}
+            aria-label="Variable value"
+          />
+          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+            onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
+            <X className="w-3 h-3" />
+          </Button>
+        </div>
+      ))}
+      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground self-start flex items-center gap-1 mt-0.5"
+        onClick={() => create.mutate({ key: '', value: null })} disabled={create.isPending}>
+        <Plus size={11} />
+        Add Variable
+      </Button>
+    </div>
   )
 }
 
@@ -156,20 +192,27 @@ function EnvVariables({ envId }: { envId: string }) {
         <p className="text-xs text-muted-foreground px-1 py-1">No variables yet.</p>
       )}
       {vars.map((v) => (
-        <div key={v.id} className="flex items-center gap-1">
+        <div key={v.id} className="flex items-start gap-1">
           <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key}
             onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
             aria-label="Variable name" />
-          <Input className="flex-1 h-7 font-mono text-xs" placeholder="value" defaultValue={v.value ?? ''}
+          <textarea
+            rows={1}
+            className="flex-1 min-h-7 font-mono text-xs border border-input bg-input/30 rounded-lg px-2 py-1 text-foreground placeholder:text-muted-foreground/50 outline-none focus:border-ring resize-none overflow-hidden leading-5"
+            placeholder="value"
+            defaultValue={v.value ?? ''}
             onBlur={(e) => { if (e.target.value !== (v.value ?? '')) update.mutate({ id: v.id, payload: { value: e.target.value || null } }) }}
-            aria-label="Variable value" />
+            onFocus={(e) => { e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px` }}
+            onChange={(e) => { e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px` }}
+            aria-label="Variable value"
+          />
           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
             onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
             <X className="w-3 h-3" />
           </Button>
         </div>
       ))}
-      <Button variant="ghost" size="sm" className="h-7 px-1 text-xs text-muted-foreground justify-start flex items-center gap-1"
+      <Button variant="ghost" size="sm" className="h-7 px-1 text-xs text-muted-foreground justify-start flex items-center gap-1 mt-0.5"
         onClick={() => create.mutate({ key: '', value: null })} disabled={create.isPending}>
         <Plus size={11} />
         Add Variable
@@ -293,18 +336,17 @@ function EnvironmentsTab() {
             </div>
           )
         })}
-        <div className="px-2 py-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs text-muted-foreground w-full justify-start flex items-center gap-1"
-            onClick={() => create.mutate({ name: `Environment ${environments.length + 1}` })}
-            disabled={create.isPending}
-          >
-            <Plus size={11} />
-            Add Environment
-          </Button>
-        </div>
+        {/* Add Environment button inline after list — never separated by empty space */}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 px-3 text-xs text-muted-foreground justify-start flex items-center gap-1 mx-1 my-0.5"
+          onClick={() => create.mutate({ name: `Environment ${environments.length + 1}` })}
+          disabled={create.isPending}
+        >
+          <Plus size={11} />
+          Add Environment
+        </Button>
       </div>
 
       <Dialog open={deleteConfirmId != null} onOpenChange={(open) => { if (!open) setDeleteConfirmId(null) }}>
@@ -342,7 +384,7 @@ export function GlobalVariablesPanel() {
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
 
   return (
-    <aside className="w-64 shrink-0 border-l border-border flex flex-col overflow-hidden" aria-label="Variables">
+    <aside className="w-full flex flex-col overflow-hidden" aria-label="Variables">
       <div className="flex items-center h-9 px-3 border-b border-border shrink-0">
         <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">Variables</span>
         <button className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"

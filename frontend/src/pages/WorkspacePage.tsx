@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Play, FileCode2, BookOpen, Clock, Globe, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { TopBar } from '@/components/workspace/TopBar'
@@ -85,7 +85,31 @@ function FeatureCard({
 export function WorkspacePage() {
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen)
+  const variablesPanelWidth = useUIStore((s) => s.variablesPanelWidth)
+  const setVariablesPanelWidth = useUIStore((s) => s.setVariablesPanelWidth)
   const activeTab = useActiveTab()
+  const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
+
+  const handlePanelDragStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    dragStartRef.current = { startX: e.clientX, startWidth: variablesPanelWidth }
+
+    function onMouseMove(ev: MouseEvent) {
+      if (!dragStartRef.current) return
+      const delta = dragStartRef.current.startX - ev.clientX
+      const next = Math.max(200, Math.min(window.innerWidth / 2, dragStartRef.current.startWidth + delta))
+      setVariablesPanelWidth(Math.round(next))
+    }
+
+    function onMouseUp() {
+      dragStartRef.current = null
+      document.removeEventListener('mousemove', onMouseMove)
+      document.removeEventListener('mouseup', onMouseUp)
+    }
+
+    document.addEventListener('mousemove', onMouseMove)
+    document.addEventListener('mouseup', onMouseUp)
+  }, [variablesPanelWidth, setVariablesPanelWidth])
 
   // Fetch the full endpoint object for the active tab (data is cached from TabBar/sidebar)
   const { data: endpoints } = useEndpointList(activeTab?.projectId ?? '')
@@ -177,8 +201,23 @@ export function WorkspacePage() {
             )}
           </div>
 
-          {/* Global Variables right panel */}
-          {globalVariablesPanelOpen && <GlobalVariablesPanel />}
+          {/* Global Variables right panel with resize handle */}
+          {globalVariablesPanelOpen && (
+            <div className="flex shrink-0" style={{ width: variablesPanelWidth }}>
+              {/* 4px drag handle on left border */}
+              <div
+                className="w-1 shrink-0 cursor-col-resize hover:bg-accent/50 transition-colors border-l border-border"
+                onMouseDown={handlePanelDragStart}
+                onDoubleClick={() => setVariablesPanelWidth(256)}
+                title="Drag to resize · Double-click to reset"
+                role="separator"
+                aria-label="Resize variables panel"
+              />
+              <div className="flex-1 min-w-0 border-l border-border flex flex-col overflow-hidden">
+                <GlobalVariablesPanel />
+              </div>
+            </div>
+          )}
         </main>
       </div>
     </div>

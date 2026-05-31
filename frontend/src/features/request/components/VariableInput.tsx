@@ -1,0 +1,256 @@
+import { useRef, useState, useCallback, useEffect, forwardRef } from 'react'
+import { createPortal } from 'react-dom'
+import { cn } from '@/lib/utils'
+import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
+
+// ── Scope metadata ────────────────────────────────────────────────────────────
+
+const SCOPE_LABELS: Record<VariableSuggestion['scope'], string> = {
+  session: 'Session',
+  env: 'Environment',
+  project: 'Project',
+  global: 'Global',
+}
+
+const SCOPE_ORDER: VariableSuggestion['scope'][] = ['session', 'env', 'project', 'global']
+
+// ── Autocomplete helpers ──────────────────────────────────────────────────────
+
+/**
+ * If the text before `cursorPos` contains an unclosed `{{`, returns the partial
+ * key typed after it. Returns null when no active autocomplete context is found.
+ */
+function findAutocompleteQuery(value: string, cursorPos: number): string | null {
+  const before = value.slice(0, cursorPos)
+  const openIdx = before.lastIndexOf('{{')
+  if (openIdx === -1) return null
+  const after = before.slice(openIdx + 2)
+  if (after.includes('}}')) return null
+  return after
+}
+
+/**
+ * Replaces the active `{{query` prefix (at `cursorPos`) with `{{selectedKey}}`
+ * in `value`. Returns the updated string and new cursor position.
+ */
+function insertVariable(
+  value: string,
+  cursorPos: number,
+  varKey: string,
+): { value: string; cursorPos: number } {
+  const before = value.slice(0, cursorPos)
+  const openIdx = before.lastIndexOf('{{')
+  const prefix = value.slice(0, openIdx)
+  const suffix = value.slice(cursorPos)
+  const inserted = `{{${varKey}}}`
+  return { value: prefix + inserted + suffix, cursorPos: prefix.length + inserted.length }
+}
+
+// ── Component ─────────────────────────────────────────────────────────────────
+
+export interface VariableInputProps {
+  value: string
+  onChange: (value: string) => void
+  suggestions: VariableSuggestion[]
+  placeholder?: string
+  /** Applied to the inner `<input>` element (e.g. `opacity-0` for chip mode). */
+  className?: string
+  autoFocus?: boolean
+  onFocus?: () => void
+  onBlur?: () => void
+  'aria-label'?: string
+}
+
+export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
+  function VariableInput(
+    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, 'aria-label': ariaLabel },
+    ref,
+  ) {
+    const internalRef = useRef<HTMLInputElement>(null)
+    const containerRef = useRef<HTMLDivElement>(null)
+
+    // Merge the forwarded ref (object or callback) with the internal ref so that
+    // both the parent and this component can access the underlying <input>.
+    const setRef = useCallback(
+      (el: HTMLInputElement | null) => {
+        (internalRef as React.MutableRefObject<HTMLInputElement | null>).current = el
+        if (typeof ref === 'function') {
+          ref(el)
+        } else if (ref) {
+          (ref as React.MutableRefObject<HTMLInputElement | null>).current = el
+        }
+      },
+      [ref],
+    )
+    const inputRef = internalRef
+
+    const [dropdownOpen, setDropdownOpen] = useState(false)
+    const [query, setQuery] = useState('')
+    const [highlightedIndex, setHighlightedIndex] = useState(0)
+    const [dropdownRect, setDropdownRect] = useState<DOMRect | null>(null)
+
+    // ── Filtered + grouped suggestions ─────────────────────────────────────────
+
+    const filtered =
+      query.trim() === ''
+        ? suggestions
+        : suggestions.filter((s) => s.key.toLowerCase().includes(query.toLowerCase()))
+
+    const groups = SCOPE_ORDER.map((scope) => ({
+      scope,
+      label: SCOPE_LABELS[scope],
+      items: filtered.filter((s) => s.scope === scope),
+    })).filter((g) => g.items.length > 0)
+
+    const flatItems = groups.flatMap((g) => g.items)
+
+    // ── Input handlers ──────────────────────────────────────────────────────────
+
+    function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+      const newValue = e.target.value
+      onChange(newValue)
+      const cursor = e.target.selectionStart ?? newValue.length
+      const q = findAutocompleteQuery(newValue, cursor)
+      if (q !== null) {
+        setQuery(q)
+        setHighlightedIndex(0)
+        setDropdownOpen(true)
+        if (inputRef.current) setDropdownRect(inputRef.current.getBoundingClientRect())
+      } else {
+        setDropdownOpen(false)
+      }
+    }
+
+    function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+      if (!dropdownOpen || flatItems.length === 0) return
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setHighlightedIndex((i) => Math.min(i + 1, flatItems.length - 1))
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setHighlightedIndex((i) => Math.max(i - 1, 0))
+      } else if (e.key === 'Enter' && flatItems[highlightedIndex]) {
+        e.preventDefault()
+        selectItem(flatItems[highlightedIndex].key)
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        setDropdownOpen(false)
+      }
+    }
+
+    const selectItem = useCallback(
+      (varKey: string) => {
+        const input = inputRef.current
+        const cursor = input?.selectionStart ?? value.length
+        const result = insertVariable(value, cursor, varKey)
+        onChange(result.value)
+        setDropdownOpen(false)
+        requestAnimationFrame(() => {
+          if (input) {
+            input.focus()
+            input.setSelectionRange(result.cursorPos, result.cursorPos)
+          }
+        })
+      },
+      [value, onChange, inputRef],
+    )
+
+    // Close dropdown on outside click
+    useEffect(() => {
+      if (!dropdownOpen) return
+      function handlePointerDown(e: PointerEvent) {
+        if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+          setDropdownOpen(false)
+        }
+      }
+      document.addEventListener('pointerdown', handlePointerDown)
+      return () => document.removeEventListener('pointerdown', handlePointerDown)
+    }, [dropdownOpen])
+
+    // ── Autocomplete dropdown portal ────────────────────────────────────────────
+
+    const dropdown =
+      dropdownOpen && flatItems.length > 0 && dropdownRect
+        ? createPortal(
+            <div
+              role="listbox"
+              aria-label="Variable suggestions"
+              style={{
+                position: 'fixed',
+                left: dropdownRect.left,
+                top: dropdownRect.bottom + 2,
+                width: Math.max(dropdownRect.width, 220),
+              }}
+              className="z-50 bg-popover border border-border rounded-md shadow-lg py-1 max-h-52 overflow-y-auto"
+              onPointerDown={(e) => e.preventDefault()}
+            >
+              {groups.map((group) => (
+                <div key={group.scope}>
+                  <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70 select-none">
+                    {group.label}
+                  </div>
+                  {group.items.map((item) => {
+                    const flatIdx = flatItems.indexOf(item)
+                    const isHighlighted = flatIdx === highlightedIndex
+                    return (
+                      <div
+                        key={`${item.scope}:${item.key}`}
+                        role="option"
+                        aria-selected={isHighlighted}
+                        className={cn(
+                          'flex items-baseline gap-2 px-3 py-1 cursor-pointer text-xs select-none',
+                          isHighlighted
+                            ? 'bg-accent text-accent-foreground'
+                            : 'hover:bg-muted/50',
+                        )}
+                        onPointerDown={(e) => {
+                          e.preventDefault()
+                          selectItem(item.key)
+                        }}
+                        onPointerEnter={() => setHighlightedIndex(flatIdx)}
+                      >
+                        <span className="font-mono shrink-0">{item.key}</span>
+                        {item.value && (
+                          <span className="text-muted-foreground truncate text-[10px]">
+                            {item.value}
+                          </span>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>,
+            document.body,
+          )
+        : null
+
+    // ── Render ──────────────────────────────────────────────────────────────────
+
+    return (
+      <div ref={containerRef} className="relative w-full">
+        <input
+          ref={setRef}
+          type="text"
+          value={value}
+          placeholder={placeholder}
+          autoFocus={autoFocus}
+          aria-label={ariaLabel}
+          aria-autocomplete="list"
+          aria-expanded={dropdownOpen}
+          spellCheck={false}
+          className={cn(
+            'flex h-7 w-full min-w-0 rounded-lg border border-input bg-input/30 px-3 py-1 font-mono text-xs text-foreground shadow-xs placeholder:text-muted-foreground/50 outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50',
+            className,
+          )}
+          onChange={handleChange}
+          onKeyDown={handleKeyDown}
+          onFocus={onFocus}
+          onBlur={onBlur}
+        />
+        {dropdown}
+      </div>
+    )
+  },
+)

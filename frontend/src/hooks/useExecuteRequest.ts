@@ -28,6 +28,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'raw')
   const formRows = useUIStore((s) => s.formRows[tabId] ?? EMPTY_FORM_ROWS)
   const globalVariables = useUIStore((s) => s.globalVariables)
+  const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const chainRules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_CHAIN_RULES)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
 
@@ -57,13 +58,14 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
     setLoading(tabId)
 
-    // Scope resolution order: Active Environment → Project → Global
+    // Scope resolution order: Session → Active Environment → Project → Global
+    const sessionScope = sessionOverrides
     const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const globalScope = buildVariableMap(globalVariables)
-    const scopes = [envScope, projectScope, globalScope]
+    const scopes = [sessionScope, envScope, projectScope, globalScope]
 
-    const flatVariableMap = { ...globalScope, ...projectScope, ...envScope }
+    const flatVariableMap = { ...globalScope, ...projectScope, ...envScope, ...sessionScope }
 
     const headers: Record<string, string> = {}
 
@@ -167,6 +169,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     isLoading,
     tabId,
     globalVariables,
+    sessionOverrides,
     selectedProjectId,
     projectVarRows,
     activeEnvironmentId,

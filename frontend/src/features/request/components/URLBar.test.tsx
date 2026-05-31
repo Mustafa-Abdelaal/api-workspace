@@ -101,4 +101,43 @@ describe('URLBar', () => {
     await user.click(screen.getByRole('button'))
     expect(onSend).not.toHaveBeenCalled()
   })
+
+  // ── Chip rendering ─────────────────────────────────────────────────────────
+
+  it('renders a chip overlay when the URL contains {{varName}} and is not focused', async () => {
+    seedDraft('{{baseUrl}}/v1/users')
+    renderBar()
+    // The chip overlay (aria-hidden) should contain the chip text
+    // The underlying input is always in the DOM for accessibility
+    expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('{{baseUrl}}/v1/users')
+    // Chip spans are aria-hidden so we verify via DOM query
+    const chip = document.querySelector('.bg-yellow-500\\/15')
+    expect(chip).toBeInTheDocument()
+    expect(chip?.textContent).toBe('{{baseUrl}}')
+  })
+
+  it('does NOT render chip overlay when the URL has no {{}} tokens', () => {
+    seedDraft('https://api.example.com/v1/users')
+    renderBar()
+    expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('https://api.example.com/v1/users')
+    // Plain URL — no chip overlay rendered, so no yellow chip span
+    expect(document.querySelector('.bg-yellow-500\\/15')).not.toBeInTheDocument()
+  })
+
+  it('shows the input normally when the URL is plain (no chip overlay occludes it)', () => {
+    seedDraft('/v1/balance')
+    renderBar()
+    const input = screen.getByRole('textbox', { name: 'Request URL' })
+    // Plain URL: input is NOT opacity-0 — it has no className override applied
+    expect(input).not.toHaveClass('opacity-0')
+  })
+
+  it('input is in the DOM when chip overlay is active (accessibility)', () => {
+    seedDraft('{{token}}/resource')
+    renderBar()
+    // Even with chips showing, the underlying input must be accessible
+    const input = screen.getByRole('textbox', { name: 'Request URL' })
+    expect(input).toBeInTheDocument()
+    expect(input).toHaveValue('{{token}}/resource')
+  })
 })
