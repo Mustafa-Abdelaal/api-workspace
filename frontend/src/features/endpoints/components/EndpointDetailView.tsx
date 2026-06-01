@@ -67,22 +67,22 @@ export function EndpointDetailView({ tab }: EndpointDetailViewProps) {
       {/* Meta grid */}
       <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs">
         <div className="flex flex-col gap-0.5">
-          <span className="text-muted-foreground uppercase tracking-wide text-[10px]">Endpoint ID</span>
-          <span className={cn('font-mono text-foreground/80 truncate')}>{endpoint.id}</span>
+          <span className="text-muted-foreground/50 uppercase tracking-wide text-[10px]">Endpoint ID</span>
+          <span className={cn('font-medium text-foreground truncate')}>{endpoint.id}</span>
         </div>
         <div className="flex flex-col gap-0.5">
-          <span className="text-muted-foreground uppercase tracking-wide text-[10px]">Project ID</span>
-          <span className="font-mono text-foreground/80 truncate">{endpoint.project_id}</span>
+          <span className="text-muted-foreground/50 uppercase tracking-wide text-[10px]">Project ID</span>
+          <span className="font-medium text-foreground truncate">{endpoint.project_id}</span>
         </div>
         {endpoint.resource_id && (
           <div className="flex flex-col gap-0.5">
-            <span className="text-muted-foreground uppercase tracking-wide text-[10px]">Resource ID</span>
-            <span className="font-mono text-foreground/80 truncate">{endpoint.resource_id}</span>
+            <span className="text-muted-foreground/50 uppercase tracking-wide text-[10px]">Resource ID</span>
+            <span className="font-medium text-foreground truncate">{endpoint.resource_id}</span>
           </div>
         )}
         <div className="flex flex-col gap-0.5">
-          <span className="text-muted-foreground uppercase tracking-wide text-[10px]">Auth Type</span>
-          <span className={cn('text-xs', endpoint.auth_type !== 'none' ? 'text-yellow-400' : 'text-muted-foreground')}>
+          <span className="text-muted-foreground/50 uppercase tracking-wide text-[10px]">Auth Type</span>
+          <span className={cn('text-xs font-medium', endpoint.auth_type !== 'none' ? 'text-yellow-400' : 'text-foreground')}>
             {AUTH_TYPE_LABELS[endpoint.auth_type] ?? endpoint.auth_type}
           </span>
         </div>

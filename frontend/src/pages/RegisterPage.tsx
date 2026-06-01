@@ -153,7 +153,7 @@ export function RegisterPage() {
           <Button
             type="submit"
             size="sm"
-            className="w-full"
+            className="w-full bg-blue-600 hover:bg-blue-500 text-white dark:bg-blue-600 dark:hover:bg-blue-500"
             disabled={register.isPending}
           >
             {register.isPending ? 'Creating account…' : 'Create account'}

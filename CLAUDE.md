@@ -4,13 +4,13 @@
 
 | Key                | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 |:-------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Phase**          | 4 — UX/UI Hardening & Developer Experience                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| **Phase DOD**      | `docs/phase-4.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Phase**          | 5 — Polish, Import Fix & Desktop Application                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Phase DOD**      | `docs/phase-5.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | **Backend**        | Laravel 12 · PHP · Sanctum · MySQL (Dockerized)                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | **Frontend**       | React 18 · TypeScript · Vite · TanStack Query · Zustand · shadcn/ui · Tailwind CSS · lucide-react                                                                                                                                                                                                                                                                                                                                                                                              |
 | **Schema Alert**   | `projects.created_by` — not `user_id`. Use `created_by` everywhere.                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Container**      | All PHP/Composer/Artisan: `docker compose exec app <command>`                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| **Scope Boundary** | Phase 5+ entities are out of scope. Do not implement concurrency batch dispatchers, scenario suite execution engine, multi-thread assertion engine (Phase 5), or Electron/desktop packaging (Phase 6). No realtime/WebSocket, no plugin systems. Phase 4 expansion (2026-05-31) adds backend migrations: `endpoints.auth_type/auth_config`, `projects.default_auth_type/default_auth_config/base_url`, new `project_default_headers` table. OAuth2 is deferred to backlog (`docs/backlog.md`). |
+| **Scope Boundary** | Phase 6+ entities are out of scope. Do not implement concurrency batch dispatchers, scenario suite execution engine, or multi-thread assertion engine (Phase 6). No realtime/WebSocket, no plugin systems, no offline-first sync. OAuth2 is deferred to backlog (`docs/backlog.md`). |
 
 ---
 
@@ -39,7 +39,7 @@
 | Frontend scaffold (panel/page/hook)         | `docs/rules/frontend.md` · `docs/rules/postman-ui.md` · `docs/rules/testing.md` · `docs/rules/naming.md`     |
 | Writing or reviewing tests                  | `docs/rules/testing.md`                                                                                      |
 | UI / visual design / styling                | `docs/rules/postman-ui.md` · `docs/rules/frontend.md`                                                        |
-| Phase or DOD alignment                      | `docs/phase-4.md`                                                                                            |
+| Phase or DOD alignment                      | `docs/phase-5.md`                                                                                            |
 | Naming a class, hook, or file               | `docs/rules/naming.md`                                                                                       |
 
 ---
@@ -49,7 +49,7 @@
 ```
 UNDERSTAND   → Read task. Identify domain, layer, and affected files.
 LOAD         → Apply the Task Loading Matrix. Load relevant rule files.
-ALIGN        → Verify the task is in scope for Phase 4 (docs/phase-4.md).
+ALIGN        → Verify the task is in scope for Phase 5 (docs/phase-5.md).
 PLAN         → State affected files. Note dependency risks. Confirm approach.
 IMPLEMENT    → Bottom-up: migration → model → service → controller → resource → tests.
 TEST         → Run targeted test subset: docker compose exec app php artisan test --filter=...
@@ -74,37 +74,37 @@ VERIFY       → State which DOD items are satisfied. Update docs if contracts s
 
 ## 6. Do Not Load
 
-These files must never be loaded during active Phase 4 development. Loading them introduces out-of-scope constraints, completed history, or future-phase entities.
+These files must never be loaded during active Phase 5 development. Loading them introduces out-of-scope constraints, completed history, or future-phase entities.
 
 | File                      | Reason                                                                             |
 |:--------------------------|:-----------------------------------------------------------------------------------|
 | `docs/archive/phase-1.md` | Completed phase — historical record only                                           |
 | `docs/archive/phase-2.md` | Completed phase — historical record only                                           |
 | `docs/archive/phase-3.md` | Completed phase — historical record only                                           |
-| `docs/phase-5.md`         | Future phase (QA & Concurrency Tooling)                                            |
-| `docs/phase-6.md`         | Future phase (Desktop Application)                                                 |
+| `docs/archive/phase-4.md` | Completed phase — historical record only                                           |
+| `docs/phase-6.md`         | Future phase (QA & Concurrency Tooling)                                            |
 | `docs/product-vision.md`  | Product planning reference — load only for phase scoping, never for implementation |
 
 ---
 
 ## 7. Phase Reference Index — Update When Transitioning Phases
 
-All locations that must be updated when Phase 4 completes and Phase 5 begins:
+All locations that must be updated when Phase 5 completes and Phase 6 begins:
 
 | File                                       | What to Change                                                                 |
 |:-------------------------------------------|:-------------------------------------------------------------------------------|
-| `CLAUDE.md` Section 1 Phase row            | `4 — UX/UI Hardening` → `5 — QA & Concurrency Tooling`                         |
-| `CLAUDE.md` Section 1 Phase DOD row        | `phase-4.md` → `phase-5.md`                                                    |
-| `CLAUDE.md` Section 1 Scope Boundary row   | Update out-of-scope entities (Phase 6+ = Desktop)                              |
-| `CLAUDE.md` Section 3 Task Matrix          | `phase-4.md` → `phase-5.md`                                                    |
-| `CLAUDE.md` Section 4 Workflow ALIGN step  | `Phase 4` → `Phase 5`                                                          |
-| `CLAUDE.md` Section 6 Do Not Load table    | Move `phase-4.md` to archive row; remove `phase-5.md` from future list         |
+| `CLAUDE.md` Section 1 Phase row            | `5 — Polish, Import Fix & Desktop` → `6 — QA & Concurrency Tooling`            |
+| `CLAUDE.md` Section 1 Phase DOD row        | `phase-5.md` → `phase-6.md`                                                    |
+| `CLAUDE.md` Section 1 Scope Boundary row   | Update out-of-scope entities (Phase 7+ = future)                               |
+| `CLAUDE.md` Section 3 Task Matrix          | `phase-5.md` → `phase-6.md`                                                    |
+| `CLAUDE.md` Section 4 Workflow ALIGN step  | `Phase 5` → `Phase 6`                                                          |
+| `CLAUDE.md` Section 6 Do Not Load table    | Move `phase-5.md` to archive row; remove `phase-6.md` from future list         |
 | `.claude/skills/project-planning/SKILL.md` | Load section + Phase Validation: update phase number and hard-stop entity list |
-| `.claude/skills/quality-gate/SKILL.md`     | Load section: `phase-4.md` → `phase-5.md`                                      |
+| `.claude/skills/quality-gate/SKILL.md`     | Load section: `phase-5.md` → `phase-6.md`                                      |
 | `.claude/skills/phase-gate/SKILL.md`       | Load section + Minimum Rules: update phase number and entity list              |
 | `.claude/skills/phase-complete/SKILL.md`   | Load section: update phase reference                                           |
-| `.claude/skills/docs-sync/SKILL.md`        | Active Documents table: `phase-4.md` → `phase-5.md`                            |
-| `docs/archive/README.md`                   | Contents table: add `phase-4.md` row                                           |
+| `.claude/skills/docs-sync/SKILL.md`        | Active Documents table: `phase-5.md` → `phase-6.md`                            |
+| `docs/archive/README.md`                   | Contents table: add `phase-5.md` row                                           |
 
 ---
 

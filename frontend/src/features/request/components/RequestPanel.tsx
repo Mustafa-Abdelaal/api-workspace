@@ -79,8 +79,11 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
 
       {/* ── Execution row ─────────────────────────────────────────────────── */}
       <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
-        <MethodSelector tabId={tab.id} />
-        <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} />
+        <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
+          <MethodSelector tabId={tab.id} />
+          <div className="w-px bg-border/50 self-stretch shrink-0" />
+          <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" />
+        </div>
       </div>
 
       {/* ── Sub-tab strip ─────────────────────────────────────────────────── */}

@@ -209,9 +209,9 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <div className="flex flex-col">
         {/* Header */}
-        <div className="h-7 px-2 flex items-center justify-between shrink-0">
-          <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-            <Globe size={11} />
+        <div className="px-2 py-1.5 flex items-center justify-between shrink-0 border-b border-border/40">
+          <span className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest">
+            <Globe size={10} />
             Endpoints
           </span>
           <span className="flex gap-0.5">

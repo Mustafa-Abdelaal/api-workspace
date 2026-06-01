@@ -11,10 +11,13 @@ interface AuthLayoutProps {
  */
 export function AuthLayout({ children }: AuthLayoutProps) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4">
-      <div className="mb-5 flex items-center gap-2">
-        <span className="font-mono text-[11px] font-semibold tracking-[0.2em] text-muted-foreground/60 uppercase">
+    <div className="flex min-h-screen flex-col items-center bg-background px-4 pt-[15vh]">
+      <div className="mb-7 flex flex-col items-center gap-1">
+        <span className="font-mono text-sm font-bold tracking-[0.18em] text-foreground uppercase">
           API Workspace
+        </span>
+        <span className="text-[11px] text-muted-foreground/60 tracking-wider">
+          Contract-First
         </span>
       </div>
       <div className="w-full max-w-[340px]">{children}</div>

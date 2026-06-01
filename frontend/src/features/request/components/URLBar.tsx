@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { SendButton } from '@/components/request/SendButton'
 import { VariableInput } from './VariableInput'
@@ -131,9 +132,10 @@ interface URLBarProps {
   onSend: () => void
   isLoading: boolean
   resolvedBaseUrl?: string
+  inputClassName?: string
 }
 
-export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '' }: URLBarProps) {
+export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputClassName }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const suggestions = useAllVariableSuggestions()
@@ -173,7 +175,7 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '' }: URLBa
           suggestions={suggestions}
           placeholder="https://api.example.com/path"
           aria-label="Request URL"
-          className={chipModeActive ? 'opacity-0' : undefined}
+          className={cn(chipModeActive ? 'opacity-0' : undefined, inputClassName)}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
         />

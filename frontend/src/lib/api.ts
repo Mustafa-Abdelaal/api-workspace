@@ -33,6 +33,8 @@ function getToken(): string | null {
   }
 }
 
+// Auth uses Bearer tokens (Authorization header + localStorage), not cookies.
+// credentials: 'include' is intentionally omitted — it is not needed here.
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken()
 

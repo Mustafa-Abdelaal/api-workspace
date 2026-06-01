@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ShieldCheck } from 'lucide-react'
+import { SendHorizonal, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
@@ -49,8 +49,9 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
 
   if (!response) {
     return (
-      <div className="flex items-center justify-center py-8 text-xs text-muted-foreground">
-        Send a request to see the response.
+      <div className="flex flex-col items-center justify-center gap-2 py-12 text-muted-foreground/40">
+        <SendHorizonal size={28} strokeWidth={1.5} />
+        <span className="text-xs">Send a request to see the response.</span>
       </div>
     )
   }

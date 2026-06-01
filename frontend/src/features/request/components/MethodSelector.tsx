@@ -33,7 +33,7 @@ export function MethodSelector({ tabId }: MethodSelectorProps) {
     >
       <SelectTrigger
         size="sm"
-        className={`w-24 font-mono text-xs font-bold ${METHOD_COLOR[method]}`}
+        className={`w-24 font-mono text-xs font-bold border-0 rounded-none shadow-none focus:ring-0 ${METHOD_COLOR[method]}`}
         aria-label="HTTP method"
       >
         <SelectValue />

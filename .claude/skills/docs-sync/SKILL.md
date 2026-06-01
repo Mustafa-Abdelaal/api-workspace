@@ -17,7 +17,7 @@
 | File                          | Update Condition                                                        |
 |:------------------------------|:------------------------------------------------------------------------|
 | `CLAUDE.md`                   | Append permanent global directives or workspace quirks only             |
-| `docs/phase-4.md`             | Toggle DOD checkboxes `[ ]` → `[x]`; update route inventory if modified |
+| `docs/phase-5.md`             | Toggle DOD checkboxes `[ ]` → `[x]`; update route inventory if modified |
 | `docs/decisions/NNN-title.md` | Create when an architecture decision is detected (see below)            |
 
 ## ADR Detection — Create `docs/decisions/` entry when:

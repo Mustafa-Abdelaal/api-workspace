@@ -13,11 +13,12 @@ Completed phase documentation. These files are read-only historical records.
 
 ## Contents
 
-| File         | Phase                          | Archived      | Notes                      |
-|:-------------|:-------------------------------|:--------------|:---------------------------|
-| `phase-1.md` | Backend Foundation             | Phase 2 start | 146 tests / 558 assertions |
-| `phase-2.md` | Web Application Foundation     | Phase 3 start | 150 tests / 578 assertions |
-| `phase-3.md` | Runtime Execution & Automation | Phase 4 start | All DOD items complete     |
+| File         | Phase                                  | Archived      | Notes                       |
+|:-------------|:---------------------------------------|:--------------|:----------------------------|
+| `phase-1.md` | Backend Foundation                     | Phase 2 start | 146 tests / 558 assertions  |
+| `phase-2.md` | Web Application Foundation             | Phase 3 start | 150 tests / 578 assertions  |
+| `phase-3.md` | Runtime Execution & Automation         | Phase 4 start | All DOD items complete      |
+| `phase-4.md` | UX/UI Hardening & Developer Experience | Phase 5 start | 362 tests / 1232 assertions |
 
 ## When Transitioning Phases
 

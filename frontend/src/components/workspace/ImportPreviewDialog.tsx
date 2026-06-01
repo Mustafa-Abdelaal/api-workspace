@@ -33,7 +33,7 @@ type Phase = 'preview' | 'progress' | 'done' | 'error'
 interface ImportPreviewDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  initialFiles: FileList | null
+  initialFiles: File[] | null
 }
 
 export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: ImportPreviewDialogProps) {
@@ -55,8 +55,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
   // Parse files as soon as the dialog opens with files
   useEffect(() => {
-    if (!open || !initialFiles) return
-    const fileArray = Array.from(initialFiles)
+    if (!open || !initialFiles?.length) return
+    const fileArray = initialFiles
     // Reset prior parse state before re-parsing — safe because this only runs when
     // `initialFiles` changes (i.e., a new file selection for a new dialog open)
     // eslint-disable-next-line react-hooks/set-state-in-effect

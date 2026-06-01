@@ -74,7 +74,7 @@ function FeatureCard({
   body: string
 }) {
   return (
-    <div className="border border-border rounded p-3 flex flex-col gap-2 bg-muted/10">
+    <div className="border border-border rounded p-3 flex flex-col gap-2 bg-muted/10 hover:border-border/60 hover:bg-muted/30 transition-colors">
       {icon}
       <p className="text-xs font-medium text-foreground">{title}</p>
       <p className="text-[11px] text-muted-foreground leading-relaxed">{body}</p>

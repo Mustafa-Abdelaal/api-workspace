@@ -107,7 +107,7 @@ export function LoginPage() {
           <Button
             type="submit"
             size="sm"
-            className="w-full"
+            className="w-full bg-blue-600 hover:bg-blue-500 text-white dark:bg-blue-600 dark:hover:bg-blue-500"
             disabled={login.isPending}
           >
             {login.isPending ? 'Signing in…' : 'Sign in'}

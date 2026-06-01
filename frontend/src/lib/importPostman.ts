@@ -151,6 +151,10 @@ export type ImportDestination =
 export function detectFileType(parsed: unknown): 'collection' | 'environment' | 'unknown' {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return 'unknown'
   const obj = parsed as Record<string, unknown>
+  // Accept any object with an `info` field and an `item` array — the two invariants
+  // present in every Postman collection export regardless of schema version.
+  if (obj.info && Array.isArray(obj.item)) return 'collection'
+  // Fallback: schema string alone (older detection path)
   if (obj.info && typeof (obj.info as Record<string, unknown>).schema === 'string') {
     return 'collection'
   }
@@ -267,8 +271,13 @@ export function buildImportPlan(
   environmentJson: unknown | null,
 ): ImportPlan {
   const col = collectionJson as PostmanCollection
-  if (!col?.info?.schema?.includes('v2.1')) {
-    throw new Error('Only Postman Collection v2.1 format is supported. Check the schema field in the collection info.')
+  const schema = col?.info?.schema ?? ''
+  if (!schema.includes('v2.1') && !schema.includes('v2.0')) {
+    throw new Error(
+      schema
+        ? `Unsupported collection schema: "${schema}". Export as Postman Collection v2.1 or v2.0.`
+        : 'No schema field found in collection info. Export as Postman Collection v2.1 format.',
+    )
   }
 
   let _counter = 0
