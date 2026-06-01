@@ -98,9 +98,14 @@ describe('detectFileType', () => {
 // ── buildImportPlan ───────────────────────────────────────────────────────────
 
 describe('buildImportPlan', () => {
-  it('throws when schema does not contain v2.1', () => {
+  it('accepts v2.0 schema collections without throwing', () => {
     const col = { info: { name: 'Old', schema: 'v2.0' }, item: [] }
-    expect(() => buildImportPlan(col, null)).toThrow(/v2\.1/)
+    expect(() => buildImportPlan(col, null)).not.toThrow()
+  })
+
+  it('throws for an unrecognised schema and includes the detected value in the message', () => {
+    const col = { info: { name: 'Old', schema: 'unsupported-v99' }, item: [] }
+    expect(() => buildImportPlan(col, null)).toThrow(/Unsupported collection schema/)
   })
 
   it('returns correct collection name', () => {

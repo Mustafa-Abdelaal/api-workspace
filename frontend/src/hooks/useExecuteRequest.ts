@@ -11,12 +11,14 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore } from '@/stores/journalStore'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
+import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import type { ExecutionRequest } from '@/types/execution'
 import type { ChainRule } from '@/types/chain'
 import type { FormBodyRow } from '@/types/request'
 
 const EMPTY_CHAIN_RULES: ChainRule[] = []
 const EMPTY_FORM_ROWS: FormBodyRow[] = []
+const EMPTY_DISABLED_HEADERS: string[] = []
 
 interface UseExecuteRequestOptions {
   authType?: EndpointAuthType
@@ -38,10 +40,12 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  const disabledProjectHeaders = useUIStore((s) => s.disabledProjectHeaders[tabId] ?? EMPTY_DISABLED_HEADERS)
 
   // Server state — TanStack Query is the source of truth for project and env vars
   const { data: projectVarRows = [] } = useProjectVariableList(selectedProjectId)
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
+  const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(selectedProjectId ?? '')
 
   // Chain-rule upsert mutations (write back to the API)
   const upsertProjectVariable = useUpsertProjectVariable(selectedProjectId)
@@ -97,6 +101,18 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
     if (effectiveBody) {
       headers['Content-Type'] = 'application/json'
+    }
+
+    // Endpoint-specific header keys (any state) suppress matching project defaults
+    const draftHeaderKeys = new Set(
+      draft.headers.filter((h) => h.key.trim()).map((h) => h.key.trim().toLowerCase()),
+    )
+    for (const ph of projectDefaultHeaders) {
+      if (disabledProjectHeaders.includes(ph.id)) continue
+      const key = ph.key.trim()
+      if (key && !draftHeaderKeys.has(key.toLowerCase())) {
+        headers[key] = interpolate(ph.value, scopes)
+      }
     }
 
     for (const h of draft.headers) {
@@ -187,6 +203,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     projectVarRows,
     activeEnvironmentId,
     envVarRows,
+    projectDefaultHeaders,
+    disabledProjectHeaders,
     authType,
     authConfig,
     endpointName,

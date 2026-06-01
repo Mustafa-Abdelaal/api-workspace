@@ -86,6 +86,15 @@ interface RequestState {
   requestDrafts: Record<string, RequestDraft>
 
   /**
+   * Per-tab set of project default header IDs the user has disabled.
+   * Stored as string arrays for Zustand serialization compatibility.
+   */
+  disabledProjectHeaders: Record<string, string[]>
+
+  /** Toggle a project default header's enabled state for a specific tab. */
+  toggleDisabledProjectHeader: (tabId: string, headerId: string) => void
+
+  /**
    * Initialise a draft for `tabId` using the endpoint's defaults.
    * Idempotent: if a draft already exists for this tab it is left untouched,
    * so switching back to an existing tab never resets in-progress edits.
@@ -261,6 +270,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     delete nextBodyModes[id]
     const nextFormRows = { ...get().formRows }
     delete nextFormRows[id]
+    const nextDisabledProjectHeaders = { ...get().disabledProjectHeaders }
+    delete nextDisabledProjectHeaders[id]
 
     useExecutionStore.getState().clearTab(id)
 
@@ -271,6 +282,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       chainRules: nextChainRules,
       bodyModes: nextBodyModes,
       formRows: nextFormRows,
+      disabledProjectHeaders: nextDisabledProjectHeaders,
     })
   },
 
@@ -278,6 +290,17 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   // ── Request State ─────────────────────────────────────────────────────────────
   requestDrafts: {},
+  disabledProjectHeaders: {},
+
+  toggleDisabledProjectHeader: (tabId, headerId) => {
+    set((s) => {
+      const current = s.disabledProjectHeaders[tabId] ?? []
+      const next = current.includes(headerId)
+        ? current.filter((id) => id !== headerId)
+        : [...current, headerId]
+      return { disabledProjectHeaders: { ...s.disabledProjectHeaders, [tabId]: next } }
+    })
+  },
 
   initDraft: (tabId, defaults) => {
     const { requestDrafts } = get()
@@ -631,6 +654,7 @@ export function resetUIStore() {
     activeTabId: null,
     selectedProjectId: null,
     requestDrafts: {},
+    disabledProjectHeaders: {},
     globalVariables: [],
     globalVariablesPanelOpen: false,
     activeEnvironmentId: null,

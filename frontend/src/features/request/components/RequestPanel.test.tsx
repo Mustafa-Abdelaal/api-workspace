@@ -22,14 +22,13 @@ function tab(endpoint: typeof ep1): WorkspaceTab {
 }
 
 /**
- * Waits for the endpoint context row to be populated.
- * We use the path text '/users' as the "data loaded" signal because:
- *   - The path span is unique text (getByText matches text nodes, not input values)
- *   - The method text ('GET' / 'POST') appears in BOTH the context row badge AND
- *     the MethodSelector combobox trigger, so getByText would find multiple elements.
+ * Waits for the endpoint data to load and the draft to initialise.
+ * The MethodSelector combobox only renders after endpoint data arrives and
+ * initDraft has been called, making it a reliable load sentinel for all
+ * endpoint types — including those with no description or auth badge.
  */
 async function waitForEndpointLoaded() {
-  await waitFor(() => expect(screen.getByText('/users')).toBeInTheDocument())
+  await screen.findByRole('combobox', { name: 'HTTP method' })
 }
 
 describe('RequestPanel', () => {
@@ -52,11 +51,11 @@ describe('RequestPanel', () => {
 
   // ── Endpoint context row ───────────────────────────────────────────────────
 
-  it('shows the endpoint path in the context row after data loads', async () => {
+  it('initializes the URL bar input with the endpoint path after data loads', async () => {
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
     await waitForEndpointLoaded()
-    // Context row renders path as a text span — distinct from the URL input value
-    expect(screen.getByText('/users')).toBeInTheDocument()
+    // initDraft populates the URL bar with the endpoint path
+    expect(screen.getByDisplayValue('/users')).toBeInTheDocument()
   })
 
   it('shows the auth badge when auth_type is bearer', async () => {
@@ -83,18 +82,12 @@ describe('RequestPanel', () => {
     expect(screen.queryByText('List all users')).not.toBeInTheDocument()
   })
 
-  // ── Method badge in the context row ───────────────────────────────────────
-  //
-  // Both the MethodBadge in the context row and the MethodSelector combobox
-  // trigger display the HTTP method text. Use getAllByText to assert presence
-  // without failing on multiple matches.
+  // ── Method selector ────────────────────────────────────────────────────────
 
-  it('renders the endpoint method badge text in the context row after load', async () => {
+  it('renders the endpoint method in the method selector after load', async () => {
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
     await waitForEndpointLoaded()
-    // At least the context row badge and the selector trigger both show 'GET'
-    const getTexts = screen.getAllByText('GET')
-    expect(getTexts.length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('GET').length).toBeGreaterThanOrEqual(1)
   })
 
   // ── Draft initialisation ───────────────────────────────────────────────────
@@ -333,18 +326,19 @@ describe('RequestPanel', () => {
 
   // ── Reactivity guard ───────────────────────────────────────────────────────
   //
-  // If the endpoint path changes in the TanStack cache, the context row must
-  // update live (live subscription via useEndpointList, not a stale snapshot).
+  // If the endpoint description changes in the TanStack cache, the context row
+  // must update live (live subscription via useEndpointList, not a stale snapshot).
 
-  it('updates the context row when the endpoint path changes in the cache', async () => {
+  it('updates the context row description when the endpoint data changes in the cache', async () => {
     const rendered = renderWithProviders(<RequestPanel tab={tab(ep1)} />)
     await waitForEndpointLoaded()
+    expect(screen.getByText('List all users')).toBeInTheDocument()
 
     rendered.queryClient.setQueryData(endpointListQueryKey(projectId), [
-      { ...ep1, path: '/users/v2' },
+      { ...ep1, description: 'Updated description' },
     ])
 
-    await waitFor(() => expect(screen.getByText('/users/v2')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Updated description')).toBeInTheDocument())
   })
 
   // ── MSW handler override ────────────────────────────────────────────────────
@@ -352,7 +346,7 @@ describe('RequestPanel', () => {
   it('sends the request to the URL in the draft, not the endpoint path', async () => {
     const user = userEvent.setup()
 
-    // Override endpoint handler to return a custom path for the context row
+    // Override endpoint handler to return a custom path
     server.use(
       http.get(`${API}/projects/:id/endpoints`, () =>
         HttpResponse.json({ data: [{ ...ep1, path: '/scoped' }] }),
@@ -378,8 +372,7 @@ describe('RequestPanel', () => {
     )
 
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
-    // Wait for the custom context row path
-    await waitFor(() => expect(screen.getByText('/scoped')).toBeInTheDocument())
+    await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 

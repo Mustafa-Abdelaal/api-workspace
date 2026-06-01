@@ -38,6 +38,9 @@ function StatusDot({ tabId }: { tabId: string }) {
 function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
+  const draft = useUIStore((s) => s.requestDrafts[tab.id])
+  const isDirty = !!endpoint && !!draft &&
+    (draft.url !== endpoint.path || draft.method !== endpoint.method)
 
   return (
     <div
@@ -45,11 +48,11 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       aria-selected={isActive}
       tabIndex={0}
       className={cn(
-        'flex items-center gap-1.5 px-3 border-r border-border cursor-pointer shrink-0',
-        'text-xs select-none group',
+        'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
+        'rounded-t-md text-xs select-none group transition-colors',
         isActive
-          ? 'bg-background text-foreground'
-          : 'bg-transparent text-muted-foreground hover:bg-muted/50',
+          ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
+          : 'text-muted-foreground/70 hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -61,6 +64,9 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
             <span className="max-w-32 truncate">{endpoint.name}</span>
           ) : (
             <span className="font-mono max-w-32 truncate">{endpoint.path}</span>
+          )}
+          {isDirty && (
+            <span className="w-1.5 h-1.5 rounded-full border border-amber-400 shrink-0" title="Unsaved changes" />
           )}
           <StatusDot tabId={tab.id} />
         </>
@@ -93,11 +99,11 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       aria-selected={isActive}
       tabIndex={0}
       className={cn(
-        'flex items-center gap-1.5 px-3 border-r border-border cursor-pointer shrink-0',
-        'text-xs select-none group',
+        'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
+        'rounded-t-md text-xs select-none group transition-colors',
         isActive
-          ? 'bg-background text-foreground'
-          : 'bg-transparent text-muted-foreground hover:bg-muted/50',
+          ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
+          : 'text-muted-foreground/70 hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -142,7 +148,7 @@ export function TabBar() {
 
   return (
     <div
-      className="h-9 shrink-0 border-b border-border bg-muted/30 flex items-stretch overflow-x-auto"
+      className="h-9 shrink-0 border-b border-border bg-muted/20 flex items-end gap-0.5 px-1.5 overflow-x-auto"
       role="tablist"
       aria-label="Open endpoints"
     >
