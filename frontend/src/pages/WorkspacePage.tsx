@@ -40,7 +40,7 @@ function EmptyState({ hasProject }: { hasProject: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center gap-6 h-full px-8">
       <div className="text-center">
-        <p className="text-sm font-medium text-foreground mb-1">Contract-First API Workspace</p>
+        <p className="text-sm font-medium text-foreground mb-1">Postboy</p>
         <p className="text-xs text-muted-foreground">Select a project to get started</p>
       </div>
       <div className="grid grid-cols-3 gap-3 max-w-lg w-full">
@@ -163,7 +163,7 @@ export function WorkspacePage() {
 
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Sidebar */}
-        <aside className="shrink-0 flex border-r border-border overflow-hidden" style={{ width: sidebarWidth }}>
+        <aside className="shrink-0 flex border-r border-border overflow-hidden bg-sidebar" style={{ width: sidebarWidth }}>
           <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
             <div className="flex-1 overflow-y-auto">
               <ProjectPanel />
@@ -198,7 +198,7 @@ export function WorkspacePage() {
               <>
                 {/* View mode toggle */}
                 <div
-                  className="h-8 shrink-0 flex items-center gap-0 px-3 border-b border-border bg-muted/20"
+                  className="h-8 shrink-0 flex items-center gap-0.5 px-3 border-b border-border bg-background"
                   role="tablist"
                   aria-label="Endpoint view mode"
                 >
@@ -208,14 +208,14 @@ export function WorkspacePage() {
                       role="tab"
                       aria-selected={viewMode === id}
                       className={cn(
-                        'flex items-center gap-1.5 px-3 h-full text-xs font-medium border-b-2 transition-colors',
+                        'flex items-center gap-1.5 px-2.5 h-6 rounded text-xs font-medium transition-colors',
                         viewMode === id
-                          ? 'border-foreground text-foreground'
-                          : 'border-transparent text-muted-foreground hover:text-foreground',
+                          ? 'bg-muted text-foreground'
+                          : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
                       )}
                       onClick={() => setViewMode(id)}
                     >
-                      <Icon size={11} />
+                      <Icon size={10} />
                       {label}
                     </button>
                   ))}

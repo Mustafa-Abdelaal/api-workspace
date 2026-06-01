@@ -4,8 +4,9 @@ import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { BODY_METHODS } from '@/lib/constants'
 import type { WorkspaceTab } from '@/lib/store'
-import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
+import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { MethodSelector } from './MethodSelector'
 import { URLBar } from './URLBar'
@@ -28,6 +29,13 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
 
   const initDraft = useUIStore((s) => s.initDraft)
   const draftMethod = useUIStore((s) => s.requestDrafts[tab.id]?.method)
+  const draftUrl = useUIStore((s) => s.requestDrafts[tab.id]?.url)
+
+  const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
+  const updateEndpoint = useUpdateEndpoint(tab.projectId)
+
+  const isDirty = !!endpoint && !!draftMethod && !!draftUrl &&
+    (draftUrl !== endpoint.path || draftMethod !== endpoint.method)
 
   const { execute, isLoading } = useExecuteRequest(tab.id, {
     authType: endpoint?.auth_type,
@@ -61,21 +69,32 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
 
   return (
     <div className="flex flex-col">
-      {/* ── Endpoint context row ──────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
-        <MethodBadge method={endpoint.method} className="text-xs w-14 shrink-0" />
-        <span className="font-mono text-xs text-foreground/80 truncate">{endpoint.path}</span>
-        {endpoint.auth_type !== 'none' && (
-          <span className="text-[10px] text-yellow-400 font-mono border border-yellow-400/30 rounded px-1 py-0.5 shrink-0">
-            auth
-          </span>
-        )}
-        {endpoint.description && (
-          <span className="text-xs text-muted-foreground truncate ml-1">
-            {endpoint.description}
-          </span>
-        )}
-      </div>
+      {/* ── Endpoint context row — only visible when there's metadata to show ── */}
+      {(endpoint.description || endpoint.auth_type !== 'none' || isDirty) && (
+        <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px]">
+          {endpoint.description && (
+            <span className="text-xs text-muted-foreground/70 truncate flex-1">
+              {endpoint.description}
+            </span>
+          )}
+          {!endpoint.description && <div className="flex-1" />}
+          {endpoint.auth_type !== 'none' && (
+            <span className="text-[10px] text-yellow-400 font-mono border border-yellow-400/30 rounded px-1 py-0.5 shrink-0">
+              auth
+            </span>
+          )}
+          {isDirty && (
+            <button
+              className="shrink-0 h-6 px-2 text-[10px] font-medium text-amber-400 border border-amber-400/40 rounded hover:bg-amber-400/10 transition-colors disabled:opacity-50"
+              onClick={() => updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod, path: draftUrl } })}
+              disabled={updateEndpoint.isPending}
+              aria-label="Save endpoint changes"
+            >
+              {updateEndpoint.isPending ? 'Saving…' : 'Save'}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* ── Execution row ─────────────────────────────────────────────────── */}
       <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
@@ -88,7 +107,7 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
 
       {/* ── Sub-tab strip ─────────────────────────────────────────────────── */}
       <div
-        className="flex items-stretch h-8 border-b border-border px-3 gap-0"
+        className="flex items-center h-8 border-b border-border px-3 gap-0.5"
         role="tablist"
         aria-label="Request sections"
       >
@@ -96,10 +115,10 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
           role="tab"
           aria-selected={subTab === 'headers'}
           className={cn(
-            'px-3 text-xs font-medium border-b-2 transition-colors',
+            'px-2.5 h-6 rounded text-xs font-medium transition-colors',
             subTab === 'headers'
-              ? 'border-foreground text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground',
+              ? 'bg-muted text-foreground'
+              : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
           )}
           onClick={() => setSubTab('headers')}
         >
@@ -110,11 +129,11 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
           aria-selected={subTab === 'body'}
           disabled={!showBody}
           className={cn(
-            'px-3 text-xs font-medium border-b-2 transition-colors',
+            'px-2.5 h-6 rounded text-xs font-medium transition-colors',
             'disabled:opacity-40 disabled:cursor-default',
             subTab === 'body'
-              ? 'border-foreground text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground',
+              ? 'bg-muted text-foreground'
+              : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
           )}
           onClick={() => { if (showBody) setSubTab('body') }}
         >
@@ -124,10 +143,10 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
           role="tab"
           aria-selected={subTab === 'scripts'}
           className={cn(
-            'px-3 text-xs font-medium border-b-2 transition-colors',
+            'px-2.5 h-6 rounded text-xs font-medium transition-colors',
             subTab === 'scripts'
-              ? 'border-foreground text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground',
+              ? 'bg-muted text-foreground'
+              : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
           )}
           onClick={() => setSubTab('scripts')}
         >
@@ -136,7 +155,7 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
       </div>
 
       {/* ── Sub-tab content ───────────────────────────────────────────────── */}
-      {subTab === 'headers' && <HeadersEditor tabId={tab.id} />}
+      {subTab === 'headers' && <HeadersEditor tabId={tab.id} projectDefaultHeaders={projectDefaultHeaders} />}
       {subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} />}
       {subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}
 

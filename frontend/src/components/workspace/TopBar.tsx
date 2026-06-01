@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Braces, Moon, Sun, Upload } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -64,21 +65,22 @@ export function TopBar() {
 
   return (
     <>
-      <header className="h-9 shrink-0 border-b border-border bg-background flex items-center px-3 gap-3">
+      <header className="h-9 shrink-0 border-b border-border bg-sidebar flex items-center px-3 gap-3">
         <div className="flex items-baseline gap-2">
           <span className="font-mono text-xs font-bold tracking-widest text-foreground">
-            API WORKSPACE
-          </span>
-          <span className="text-[10px] text-muted-foreground tracking-normal font-sans">
-            Contract-First
+            POSTBOY
           </span>
         </div>
         <div className="flex-1" />
 
         {/* Zone 1: Environment selector */}
         <Select value={activeEnvironmentId ?? NO_ENV_VALUE} onValueChange={handleEnvChange}>
-          <SelectTrigger className="h-6 px-2 text-xs font-mono w-36 border-border" aria-label="Active environment">
-            <span className="truncate">{activeEnvName}</span>
+          <SelectTrigger className="h-6 px-2 text-xs font-mono w-40 gap-1.5 border-border" aria-label="Active environment">
+            <span className={cn(
+              'w-1.5 h-1.5 rounded-full shrink-0 flex-none',
+              activeEnvironmentId ? 'bg-green-400' : 'bg-muted-foreground/40',
+            )} />
+            <span className="truncate flex-1 text-left">{activeEnvName}</span>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NO_ENV_VALUE} className="text-xs font-mono">No Environment</SelectItem>

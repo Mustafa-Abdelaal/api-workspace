@@ -30,7 +30,7 @@ describe('TopBar', () => {
 
   it('renders the app title', () => {
     renderTopBar()
-    expect(screen.getByText('API WORKSPACE')).toBeInTheDocument()
+    expect(screen.getByText('POSTBOY')).toBeInTheDocument()
   })
 
   it('renders the user email when logged in', () => {

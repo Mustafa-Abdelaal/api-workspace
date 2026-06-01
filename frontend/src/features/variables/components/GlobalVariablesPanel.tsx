@@ -120,14 +120,33 @@ function GlobalTab() {
   )
 }
 
+// ── Shared pending row type ───────────────────────────────────────────────────
+
+interface PendingVar { id: string; key: string; value: string }
+
 // ── Project tab ───────────────────────────────────────────────────────────────
 
 function ProjectTab() {
+  const [pending, setPending] = useState<PendingVar[]>([])
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const { data: vars = [], isLoading } = useProjectVariableList(selectedProjectId)
   const create = useCreateProjectVariable(selectedProjectId ?? '')
   const update = useUpdateProjectVariable(selectedProjectId ?? '')
   const remove = useDeleteProjectVariable(selectedProjectId ?? '')
+
+  function addPending() { setPending((p) => [...p, { id: crypto.randomUUID(), key: '', value: '' }]) }
+  function removePending(id: string) { setPending((p) => p.filter((r) => r.id !== id)) }
+  function updatePending(id: string, patch: Partial<Omit<PendingVar, 'id'>>) {
+    setPending((p) => p.map((r) => r.id === id ? { ...r, ...patch } : r))
+  }
+  function commitPending(id: string) {
+    const row = pending.find((r) => r.id === id)
+    if (!row || !row.key.trim()) { removePending(id); return }
+    create.mutate(
+      { key: row.key.trim(), value: row.value || null },
+      { onSuccess: () => removePending(id) },
+    )
+  }
 
   if (!selectedProjectId) {
     return (
@@ -143,7 +162,7 @@ function ProjectTab() {
 
   return (
     <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
-      {vars.length === 0 && (
+      {vars.length === 0 && pending.length === 0 && (
         <p className="text-xs text-muted-foreground px-1 py-2">No project variables yet. Add one below.</p>
       )}
       {vars.map((v) => (
@@ -167,8 +186,38 @@ function ProjectTab() {
           </Button>
         </div>
       ))}
+      {pending.map((pr) => (
+        <div key={pr.id} className="flex items-start gap-1">
+          <Input
+            className="flex-1 h-7 font-mono text-xs"
+            placeholder="variable_name"
+            value={pr.key}
+            autoFocus
+            onChange={(e) => updatePending(pr.id, { key: e.target.value })}
+            onBlur={() => commitPending(pr.id)}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+            aria-label="Variable name"
+          />
+          <textarea
+            rows={1}
+            className="flex-1 min-h-7 font-mono text-xs border border-input bg-input/30 rounded-lg px-2 py-1 text-foreground placeholder:text-muted-foreground/50 outline-none focus:border-ring resize-none overflow-hidden leading-5"
+            placeholder="value"
+            value={pr.value}
+            onChange={(e) => {
+              updatePending(pr.id, { value: e.target.value })
+              e.target.style.height = 'auto'
+              e.target.style.height = `${e.target.scrollHeight}px`
+            }}
+            aria-label="Variable value"
+          />
+          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+            onClick={() => removePending(pr.id)} aria-label="Remove variable">
+            <X className="w-3 h-3" />
+          </Button>
+        </div>
+      ))}
       <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground self-start flex items-center gap-1 mt-0.5"
-        onClick={() => create.mutate({ key: '', value: null })} disabled={create.isPending}>
+        onClick={addPending}>
         <Plus size={11} />
         Add Variable
       </Button>
@@ -179,16 +228,31 @@ function ProjectTab() {
 // ── Environment variables sub-panel ──────────────────────────────────────────
 
 function EnvVariables({ envId }: { envId: string }) {
+  const [pending, setPending] = useState<PendingVar[]>([])
   const { data: vars = [], isLoading } = useEnvironmentVariableList(envId)
   const create = useCreateEnvironmentVariable(envId)
   const update = useUpdateEnvironmentVariable(envId)
   const remove = useDeleteEnvironmentVariable(envId)
 
+  function addPending() { setPending((p) => [...p, { id: crypto.randomUUID(), key: '', value: '' }]) }
+  function removePending(id: string) { setPending((p) => p.filter((r) => r.id !== id)) }
+  function updatePending(id: string, patch: Partial<Omit<PendingVar, 'id'>>) {
+    setPending((p) => p.map((r) => r.id === id ? { ...r, ...patch } : r))
+  }
+  function commitPending(id: string) {
+    const row = pending.find((r) => r.id === id)
+    if (!row || !row.key.trim()) { removePending(id); return }
+    create.mutate(
+      { key: row.key.trim(), value: row.value || null },
+      { onSuccess: () => removePending(id) },
+    )
+  }
+
   if (isLoading) return <p className="text-xs text-muted-foreground px-2 py-1">Loading…</p>
 
   return (
     <div className="flex flex-col gap-1 py-1">
-      {vars.length === 0 && (
+      {vars.length === 0 && pending.length === 0 && (
         <p className="text-xs text-muted-foreground px-1 py-1">No variables yet.</p>
       )}
       {vars.map((v) => (
@@ -212,8 +276,38 @@ function EnvVariables({ envId }: { envId: string }) {
           </Button>
         </div>
       ))}
+      {pending.map((pr) => (
+        <div key={pr.id} className="flex items-start gap-1">
+          <Input
+            className="flex-1 h-7 font-mono text-xs"
+            placeholder="variable_name"
+            value={pr.key}
+            autoFocus
+            onChange={(e) => updatePending(pr.id, { key: e.target.value })}
+            onBlur={() => commitPending(pr.id)}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+            aria-label="Variable name"
+          />
+          <textarea
+            rows={1}
+            className="flex-1 min-h-7 font-mono text-xs border border-input bg-input/30 rounded-lg px-2 py-1 text-foreground placeholder:text-muted-foreground/50 outline-none focus:border-ring resize-none overflow-hidden leading-5"
+            placeholder="value"
+            value={pr.value}
+            onChange={(e) => {
+              updatePending(pr.id, { value: e.target.value })
+              e.target.style.height = 'auto'
+              e.target.style.height = `${e.target.scrollHeight}px`
+            }}
+            aria-label="Variable value"
+          />
+          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+            onClick={() => removePending(pr.id)} aria-label="Remove variable">
+            <X className="w-3 h-3" />
+          </Button>
+        </div>
+      ))}
       <Button variant="ghost" size="sm" className="h-7 px-1 text-xs text-muted-foreground justify-start flex items-center gap-1 mt-0.5"
-        onClick={() => create.mutate({ key: '', value: null })} disabled={create.isPending}>
+        onClick={addPending}>
         <Plus size={11} />
         Add Variable
       </Button>

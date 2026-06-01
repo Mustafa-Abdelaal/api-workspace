@@ -28,7 +28,7 @@ describe('WorkspacePage', () => {
 
   it('renders the top bar with the app title', () => {
     renderWithProviders(<WorkspacePage />)
-    expect(screen.getByText('API WORKSPACE')).toBeInTheDocument()
+    expect(screen.getByText('POSTBOY')).toBeInTheDocument()
   })
 
   it('shows the user email in the top bar', () => {

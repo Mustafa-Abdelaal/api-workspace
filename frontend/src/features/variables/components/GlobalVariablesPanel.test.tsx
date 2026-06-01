@@ -171,14 +171,14 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.getByDisplayValue('api_key')).toBeInTheDocument()
   })
 
-  it('Add Variable button fires a create mutation for the selected project', async () => {
+  it('Add Variable button creates a local pending row; API fires after typing a key and blurring', async () => {
     const user = userEvent.setup()
     let capturedBody: unknown = null
     server.use(
       http.post(`${API}/projects/proj-1/variables`, async ({ request }) => {
         capturedBody = await request.json()
         return HttpResponse.json({
-          data: makeProjectVar('new-pv', '', null as unknown as string),
+          data: makeProjectVar('new-pv', 'api_url', 'https://api.example.com'),
         }, { status: 201 })
       }),
     )
@@ -189,8 +189,16 @@ describe('GlobalVariablesPanel', () => {
     await user.click(screen.getByRole('tab', { name: 'Project' }))
     await user.click(screen.getByRole('button', { name: /add variable/i }))
 
+    // Pending row appears — no API call yet
+    expect(capturedBody).toBeNull()
+    const nameInput = screen.getByRole('textbox', { name: 'Variable name' })
+
+    // Type a key and blur to commit
+    await user.type(nameInput, 'api_url')
+    await user.tab()
+
     await waitFor(() => expect(capturedBody).not.toBeNull())
-    expect((capturedBody as { key: string }).key).toBe('')
+    expect((capturedBody as { key: string }).key).toBe('api_url')
   })
 
   it('Remove button fires a delete mutation for a project variable', async () => {
@@ -467,7 +475,7 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.getByText('No variables yet.')).toBeInTheDocument()
   })
 
-  it('Add Variable inside an environment fires a create mutation', async () => {
+  it('Add Variable inside an environment creates a local pending row; API fires after typing a key and blurring', async () => {
     const user = userEvent.setup()
     let capturedBody: unknown = null
     server.use(
@@ -476,7 +484,7 @@ describe('GlobalVariablesPanel', () => {
       ),
       http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
         capturedBody = await request.json()
-        return HttpResponse.json({ data: makeEnvVar('ev-new', '', null as unknown as string) }, { status: 201 })
+        return HttpResponse.json({ data: makeEnvVar('ev-new', 'token', 'abc123') }, { status: 201 })
       }),
     )
 
@@ -489,8 +497,16 @@ describe('GlobalVariablesPanel', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /add variable/i })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /add variable/i }))
 
+    // Pending row appears — no API call yet
+    expect(capturedBody).toBeNull()
+    const nameInput = screen.getByRole('textbox', { name: 'Variable name' })
+
+    // Type a key and blur to commit
+    await user.type(nameInput, 'token')
+    await user.tab()
+
     await waitFor(() => expect(capturedBody).not.toBeNull())
-    expect((capturedBody as { key: string }).key).toBe('')
+    expect((capturedBody as { key: string }).key).toBe('token')
   })
 
   it('Remove variable inside an environment fires a delete mutation', async () => {
