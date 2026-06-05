@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EndpointController;
 use App\Http\Controllers\EndpointExampleController;
@@ -7,6 +8,8 @@ use App\Http\Controllers\EnvironmentController;
 use App\Http\Controllers\EnvironmentVariableController;
 use App\Http\Controllers\FieldController;
 use App\Http\Controllers\FolderController;
+use App\Http\Controllers\HealthController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDefaultHeaderController;
 use App\Http\Controllers\ProjectMemberController;
@@ -18,6 +21,8 @@ use App\Http\Controllers\TeamController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
+Route::get('health', HealthController::class);
+
 Route::prefix('auth')->group(function () {
     Route::post('register', [AuthController::class, 'register']);
     Route::post('login', [AuthController::class, 'login']);
@@ -27,6 +32,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('auth')->group(function () {
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('me', [AuthController::class, 'me']);
+        Route::put('profile', [ProfileController::class, 'update']);
+        Route::put('password', [ProfileController::class, 'changePassword']);
+        Route::post('token/regenerate', [ProfileController::class, 'regenerateToken']);
+    });
+
+    Route::middleware('admin')->prefix('admin')->group(function () {
+        Route::get('users', [AdminUserController::class, 'index']);
+        Route::post('users', [AdminUserController::class, 'store']);
+        Route::delete('users/{user}', [AdminUserController::class, 'destroy']);
     });
 
     Route::get('teams', [TeamController::class, 'index']);

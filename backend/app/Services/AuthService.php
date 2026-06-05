@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\DataTransferObjects\ChangePasswordDTO;
 use App\DataTransferObjects\LoginDTO;
 use App\DataTransferObjects\RegisterDTO;
+use App\DataTransferObjects\UpdateProfileDTO;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
@@ -55,5 +57,33 @@ class AuthService extends BaseService
             'user' => $user,
             'token' => $user->createToken($dto->deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')))->plainTextToken,
         ];
+    }
+
+    public function updateProfile(User $user, UpdateProfileDTO $dto): User
+    {
+        $user->update($dto->toArray());
+
+        return $user->fresh();
+    }
+
+    public function changePassword(User $user, ChangePasswordDTO $dto): void
+    {
+        if (! Hash::check($dto->currentPassword, $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['The provided password does not match your current password.'],
+            ]);
+        }
+
+        $user->update(['password' => $dto->password]);
+    }
+
+    public function regenerateToken(User $user): string
+    {
+        $currentToken = $user->currentAccessToken();
+        $deviceName = $currentToken->name;
+
+        $user->tokens()->delete();
+
+        return $user->createToken($deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')))->plainTextToken;
     }
 }

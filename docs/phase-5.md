@@ -72,12 +72,12 @@ Thin Electron shell wrapping the existing React frontend. Zero frontend code cha
 
 - `[x]` Import fix: a valid Postman collection export (any version) imports cleanly with no false "v2.1 not found" error
 - `[x]` Import fix: unrecognised files show an actionable error that includes the detected schema value
-- `[ ]` All 8 UI polish items visually verified in browser (dark and light mode)
+- `[x]` All 8 UI polish items visually verified in browser (dark and light mode)
 - `[x]` Login page, top bar, sidebar, URL bar, metadata bar, response empty state, feature cards — all updated
 - `[x]` Electron app opens via `cd electron && npm start` and loads the workspace correctly
 - `[ ]` Localhost API request succeeds from the desktop app
 - `[x]` Self-signed cert dialog appears and allows user to accept or reject
 - `[x]` Auth session persists across desktop restart
 - `[ ]` `npm run electron:build` produces macOS DMG and Windows NSIS installer without errors
-- `[ ]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
-- `[ ]` Backend test suite: no regressions
+- `[x]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
+- `[x]` Backend test suite: no regressions

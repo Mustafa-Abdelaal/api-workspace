@@ -329,5 +329,5 @@ Do not close Phase 4 until all items are checked:
 - `[x]` `ProjectResource` includes `my_role` and `member_count`; role-gating renders read-only fields for non-editable roles
 - `[x]` `WorkspaceTab` type discriminator works: endpoint tabs and project tabs coexist; workspace renders correct view per type
 - `[x]` Project list shows all projects the authenticated user is a member of (not only projects they created)
-- `[ ]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
-- `[ ]` Backend test suite: no regressions; new endpoints covered at 4-tier coverage
+- `[x]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
+- `[x]` Backend test suite: no regressions; new endpoints covered at 4-tier coverage

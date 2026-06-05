@@ -18,6 +18,10 @@ class AuthController extends BaseController
 
     public function register(RegisterRequest $request): JsonResponse
     {
+        if (! config('app.registration_enabled', false)) {
+            return response()->json(['message' => 'Registration is closed.'], 403);
+        }
+
         $result = $this->authService->register(RegisterDTO::fromArray($request->validated()));
 
         return response()->json([
