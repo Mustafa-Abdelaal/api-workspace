@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SendHorizonal, ShieldCheck } from 'lucide-react'
+import { Check, Copy, SendHorizonal, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
@@ -29,11 +29,24 @@ function latencyColorClass(ms: number): string {
   return 'text-red-400'
 }
 
+function formatBodySize(body: string): string {
+  const bytes = new TextEncoder().encode(body).length
+  if (bytes < 1024) return `${bytes} B`
+  return `${(bytes / 1024).toFixed(1)} KB`
+}
+
 export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
   const violations = useDriftValidation(tabId, resourceId)
   const [viewTab, setViewTab] = useState<ViewTab>('body')
   const [bodyMode, setBodyMode] = useState<BodyMode>('raw')
+  const [copied, setCopied] = useState(false)
+
+  function handleCopy(body: string) {
+    void navigator.clipboard.writeText(body)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
 
   const response = tabExecution?.response ?? null
   const errorMessage = tabExecution?.status === 'error' ? (tabExecution.error ?? 'Request failed') : null
@@ -74,6 +87,17 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
         >
           {response.durationMs} ms
         </span>
+        <span className="font-mono text-muted-foreground/60" aria-label="Response size">
+          {formatBodySize(response.body)}
+        </span>
+        <button
+          className="ml-auto text-muted-foreground/60 hover:text-foreground transition-colors p-0.5 rounded-sm"
+          onClick={() => handleCopy(response.body)}
+          aria-label="Copy response body"
+          title="Copy response body"
+        >
+          {copied ? <Check size={13} className="text-green-400" /> : <Copy size={13} />}
+        </button>
       </div>
 
       <div

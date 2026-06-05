@@ -38,11 +38,6 @@ describe('LoginPage', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
   })
 
-  it('shows a link to the register page', () => {
-    renderLoginPage()
-    expect(screen.getByRole('link', { name: 'Register' })).toHaveAttribute('href', '/register')
-  })
-
   // ── Already-authenticated redirect ────────────────────────────────────────
 
   it('redirects to /workspace immediately when the user is already authenticated', () => {
@@ -178,6 +173,84 @@ describe('LoginPage', () => {
 
     // Resolve the pending request so it doesn't contaminate the next test
     resolveLogin()
+    await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
+  })
+
+  // ── Token tab ─────────────────────────────────────────────────────────────
+
+  it('shows the Token tab and its textarea after clicking the Token button', async () => {
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.click(screen.getByRole('button', { name: 'Token' }))
+    expect(screen.getByLabelText('Access Token')).toBeInTheDocument()
+  })
+
+  it('navigates to /workspace after a valid token is entered', async () => {
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.type(screen.getByLabelText('Access Token'), mockToken)
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
+  })
+
+  it('stores the token and user in authStore after token login', async () => {
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.type(screen.getByLabelText('Access Token'), mockToken)
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => {
+      expect(useAuthStore.getState().token).toBe(mockToken)
+      expect(useAuthStore.getState().user?.email).toBe(mockUser.email)
+    })
+  })
+
+  it('shows an error message when an invalid token returns 401', async () => {
+    server.use(
+      http.get(`${API}/auth/me`, () =>
+        HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.type(screen.getByLabelText('Access Token'), 'invalid-token')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() =>
+      expect(screen.getByText('Invalid token. Please check and try again.')).toBeInTheDocument(),
+    )
+  })
+
+  it('shows a validation error when the token textarea is empty', async () => {
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() =>
+      expect(screen.getByText('Token cannot be empty.')).toBeInTheDocument(),
+    )
+  })
+
+  it('shows "Validating…" and disables the button while the token request is in flight', async () => {
+    let resolveMe!: () => void
+    server.use(
+      http.get(`${API}/auth/me`, () =>
+        new Promise<Response>((resolve) => {
+          resolveMe = () =>
+            resolve(HttpResponse.json({ user: mockUser }) as Response)
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.type(screen.getByLabelText('Access Token'), mockToken)
+    void user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Validating/i })).toBeDisabled(),
+    )
+    resolveMe()
     await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
   })
 

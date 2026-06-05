@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { login, logout, me, register } from '../api'
 import { ApiError } from '@/lib/api'
 import { useAuthStore } from '@/lib/authStore'
+import { useHasHydrated } from '@/hooks/useHasHydrated'
 
 // ─── Mutations ───────────────────────────────────────────────────────────────
 
@@ -66,11 +67,12 @@ export function useMe() {
   const token = useAuthStore((s) => s.token)
   const setUser = useAuthStore((s) => s.setUser)
   const clearAuth = useAuthStore((s) => s.clearAuth)
+  const hasHydrated = useHasHydrated()
 
   const query = useQuery({
     queryKey: ['auth', 'me'] as const,
     queryFn: me,
-    enabled: !!token,
+    enabled: hasHydrated && !!token,
     staleTime: 1000 * 60 * 10, // 10 minutes — avoid hammering /auth/me on every render
     retry: false,              // Don't retry auth failures
   })

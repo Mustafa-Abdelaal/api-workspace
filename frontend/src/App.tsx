@@ -5,13 +5,9 @@ import { useMe } from '@/features/auth/queries/useAuthMutations'
 import { LoginPage } from '@/pages/LoginPage'
 import { RegisterPage } from '@/pages/RegisterPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
+import { ProfilePage } from '@/pages/ProfilePage'
+import { AdminUsersPage } from '@/pages/AdminUsersPage'
 
-/**
- * Root route tree — must live inside <BrowserRouter> so useNavigate works,
- * and inside <QueryClientProvider> (in main.tsx) so useQuery works.
- * useMe() is mounted here to silently validate the stored token on every
- * cold start and clear auth on 401.
- */
 function AppRoutes() {
   useMe()
 
@@ -26,17 +22,12 @@ function AppRoutes() {
       {/* Protected — redirect unauthenticated users to login */}
       <Route element={<ProtectedRoute />}>
         <Route path="/workspace" element={<WorkspacePage />} />
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/admin/users" element={<AdminUsersPage />} />
       </Route>
 
       {/* Fallbacks */}
       <Route path="/" element={<Navigate to="/workspace" replace />} />
-      {/*
-       * Unknown routes go to /login, not /workspace.
-       * /login has a GuestGuard that immediately redirects authenticated users
-       * to /workspace — so this is a single hop regardless of auth state.
-       * Sending to /workspace first would cause a double redirect when logged out
-       * (/workspace → ProtectedRoute → /login).
-       */}
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   )

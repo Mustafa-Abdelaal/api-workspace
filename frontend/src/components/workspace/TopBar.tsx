@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { Braces, Moon, Sun, Upload } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Braces, Moon, ShieldCheck, Sun, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -133,8 +134,24 @@ export function TopBar() {
 
         {/* Zone 3: User / account */}
         <div className="flex items-center gap-1.5">
+          {user?.is_admin && (
+            <Link
+              to="/admin/users"
+              className="text-muted-foreground/70 hover:text-yellow-400 transition-colors"
+              aria-label="Admin users"
+              title="Admin users"
+            >
+              <ShieldCheck size={14} />
+            </Link>
+          )}
           {user && (
-            <span className="text-xs text-muted-foreground/70 truncate max-w-[180px]">{user.email}</span>
+            <Link
+              to="/profile"
+              className="text-xs text-muted-foreground/70 truncate max-w-[180px] hover:text-foreground transition-colors"
+              title="Profile"
+            >
+              {user.email}
+            </Link>
           )}
           <Button variant="ghost" size="sm"
             className="h-6 px-2 text-xs text-muted-foreground/70 hover:text-foreground"

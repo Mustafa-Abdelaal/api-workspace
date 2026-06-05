@@ -1,0 +1,284 @@
+import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowLeft, Eye, EyeOff, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { useAuthStore } from '@/lib/authStore'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useUpdateProfile } from '@/hooks/useUpdateProfile'
+import { useChangePassword } from '@/hooks/useChangePassword'
+import { useRegenerateToken } from '@/hooks/useRegenerateToken'
+import { ApiError } from '@/lib/api'
+
+export function ProfilePage() {
+  const user = useAuthStore((s) => s.user)
+  const token = useAuthStore((s) => s.token)
+  const { data: projects = [] } = useProjectList()
+
+  const updateProfile = useUpdateProfile()
+  const changePassword = useChangePassword()
+  const regenerateToken = useRegenerateToken()
+
+  const [name, setName] = useState(user?.name ?? '')
+  const [email, setEmail] = useState(user?.email ?? '')
+  const [profileErrors, setProfileErrors] = useState<Record<string, string[]>>({})
+
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [passwordErrors, setPasswordErrors] = useState<Record<string, string[]>>({})
+  const [passwordSuccess, setPasswordSuccess] = useState(false)
+
+  const [showToken, setShowToken] = useState(false)
+  const maskedToken = token ? `${token.slice(0, 8)}${'•'.repeat(24)}` : '—'
+
+  function handleProfileSubmit(e: FormEvent) {
+    e.preventDefault()
+    setProfileErrors({})
+    updateProfile.mutate(
+      { name, email },
+      {
+        onError: (err) => {
+          if (err instanceof ApiError && err.status === 422) {
+            setProfileErrors(err.payload.errors ?? {})
+          }
+        },
+      },
+    )
+  }
+
+  function handlePasswordSubmit(e: FormEvent) {
+    e.preventDefault()
+    setPasswordErrors({})
+    setPasswordSuccess(false)
+    changePassword.mutate(
+      { current_password: currentPassword, password: newPassword, password_confirmation: confirmPassword },
+      {
+        onSuccess: () => {
+          setPasswordSuccess(true)
+          setCurrentPassword('')
+          setNewPassword('')
+          setConfirmPassword('')
+        },
+        onError: (err) => {
+          if (err instanceof ApiError && err.status === 422) {
+            setPasswordErrors(err.payload.errors ?? {})
+          }
+        },
+      },
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <div className="border-b border-border px-4 h-9 flex items-center gap-3 bg-sidebar">
+        <Link
+          to="/workspace"
+          className="text-muted-foreground hover:text-foreground transition-colors"
+          aria-label="Back to workspace"
+        >
+          <ArrowLeft size={14} />
+        </Link>
+        <span className="text-xs font-medium">Profile</span>
+      </div>
+
+      <div className="max-w-lg mx-auto py-8 px-4 flex flex-col gap-5">
+        {/* Account */}
+        <section className="rounded-lg border border-border bg-muted/10 p-4">
+          <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+            Account
+          </h2>
+          <form onSubmit={handleProfileSubmit} className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="name" className="text-xs text-muted-foreground">Name</Label>
+              <Input
+                id="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="h-8 text-xs"
+                disabled={updateProfile.isPending}
+              />
+              {profileErrors.name && (
+                <p className="text-xs text-destructive">{profileErrors.name[0]}</p>
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="email" className="text-xs text-muted-foreground">Email</Label>
+              <Input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="h-8 text-xs"
+                disabled={updateProfile.isPending}
+              />
+              {profileErrors.email && (
+                <p className="text-xs text-destructive">{profileErrors.email[0]}</p>
+              )}
+            </div>
+            {updateProfile.isSuccess && (
+              <p className="text-xs text-green-400">Profile updated.</p>
+            )}
+            {updateProfile.isError && !(updateProfile.error instanceof ApiError && updateProfile.error.status === 422) && (
+              <p className="text-xs text-destructive">
+                {updateProfile.error instanceof ApiError
+                  ? updateProfile.error.payload.message
+                  : 'Failed to update profile.'}
+              </p>
+            )}
+            <Button type="submit" size="sm" className="h-7 px-3 text-xs" disabled={updateProfile.isPending}>
+              {updateProfile.isPending ? 'Saving…' : 'Save'}
+            </Button>
+          </form>
+        </section>
+
+        {/* Change Password */}
+        <section className="rounded-lg border border-border bg-muted/10 p-4">
+          <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+            Change Password
+          </h2>
+          <form onSubmit={handlePasswordSubmit} className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="current_password" className="text-xs text-muted-foreground">
+                Current Password
+              </Label>
+              <Input
+                id="current_password"
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="h-8 text-xs"
+                disabled={changePassword.isPending}
+              />
+              {passwordErrors.current_password && (
+                <p className="text-xs text-destructive">{passwordErrors.current_password[0]}</p>
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="new_password" className="text-xs text-muted-foreground">
+                New Password
+              </Label>
+              <Input
+                id="new_password"
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="h-8 text-xs"
+                disabled={changePassword.isPending}
+              />
+              {passwordErrors.password && (
+                <p className="text-xs text-destructive">{passwordErrors.password[0]}</p>
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="confirm_password" className="text-xs text-muted-foreground">
+                Confirm Password
+              </Label>
+              <Input
+                id="confirm_password"
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="h-8 text-xs"
+                disabled={changePassword.isPending}
+              />
+              {passwordErrors.password_confirmation && (
+                <p className="text-xs text-destructive">
+                  {passwordErrors.password_confirmation[0]}
+                </p>
+              )}
+            </div>
+            {passwordSuccess && (
+              <p className="text-xs text-green-400">Password changed successfully.</p>
+            )}
+            {changePassword.isError &&
+              !(changePassword.error instanceof ApiError && changePassword.error.status === 422) && (
+                <p className="text-xs text-destructive">
+                  {changePassword.error instanceof ApiError
+                    ? changePassword.error.payload.message
+                    : 'Failed to change password.'}
+                </p>
+              )}
+            <Button
+              type="submit"
+              size="sm"
+              className="h-7 px-3 text-xs"
+              disabled={changePassword.isPending}
+            >
+              {changePassword.isPending ? 'Changing…' : 'Change Password'}
+            </Button>
+          </form>
+        </section>
+
+        {/* My Projects */}
+        <section className="rounded-lg border border-border bg-muted/10 p-4">
+          <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+            My Projects
+          </h2>
+          {projects.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No projects yet.</p>
+          ) : (
+            <ul className="space-y-1.5">
+              {projects.map((p) => (
+                <li key={p.id} className="flex items-center gap-2 text-xs">
+                  <span className="font-medium text-foreground">{p.name}</span>
+                  {p.my_role && (
+                    <span className="text-[10px] font-mono text-muted-foreground/60 border border-border/40 rounded px-1">
+                      {p.my_role}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* Access Token */}
+        <section className="rounded-lg border border-border bg-muted/10 p-4">
+          <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+            Access Token
+          </h2>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <code className="flex-1 font-mono text-xs text-muted-foreground bg-muted/30 border border-border/50 rounded px-2 h-8 flex items-center overflow-hidden">
+                {showToken ? token : maskedToken}
+              </code>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 p-0 shrink-0"
+                onClick={() => setShowToken((v) => !v)}
+                aria-label={showToken ? 'Hide token' : 'Show token'}
+              >
+                {showToken ? <EyeOff size={14} /> : <Eye size={14} />}
+              </Button>
+            </div>
+            {regenerateToken.isSuccess && (
+              <p className="text-xs text-green-400">
+                Token regenerated. Any sessions using the old token are now invalid.
+              </p>
+            )}
+            {regenerateToken.isError && (
+              <p className="text-xs text-destructive">
+                {regenerateToken.error instanceof ApiError
+                  ? regenerateToken.error.payload.message
+                  : 'Failed to regenerate token.'}
+              </p>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-3 text-xs gap-1.5"
+              onClick={() => regenerateToken.mutate()}
+              disabled={regenerateToken.isPending}
+            >
+              <RefreshCw size={12} />
+              {regenerateToken.isPending ? 'Regenerating…' : 'Regenerate Token'}
+            </Button>
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}

@@ -1,31 +1,39 @@
 import { type FormEvent, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Navigate } from 'react-router-dom'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
 import { ApiError } from '@/lib/api'
 import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
 import { SANCTUM_DEVICE_NAME } from '@/lib/constants'
 import { useLogin } from '@/features/auth/queries/useAuthMutations'
+import { useTokenLogin } from '@/hooks/useTokenLogin'
+
+type LoginTab = 'credentials' | 'token'
 
 export function LoginPage() {
   const isAuthenticated = useAuthStore(selectIsAuthenticated)
   const login = useLogin()
+  const { loginWithToken, isPending: tokenPending, error: tokenError } = useTokenLogin()
+
+  const [activeTab, setActiveTab] = useState<LoginTab>('credentials')
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
 
-  // Already authenticated — redirect away immediately
+  const [tokenValue, setTokenValue] = useState('')
+
   if (isAuthenticated) {
     return <Navigate to="/workspace" replace />
   }
 
-  function handleSubmit(e: FormEvent) {
+  function handleCredentialsSubmit(e: FormEvent) {
     e.preventDefault()
     setFieldErrors({})
-
     login.mutate(
       { email, password, device_name: SANCTUM_DEVICE_NAME },
       {
@@ -38,6 +46,11 @@ export function LoginPage() {
     )
   }
 
+  function handleTokenSubmit(e: FormEvent) {
+    e.preventDefault()
+    void loginWithToken(tokenValue)
+  }
+
   const globalError =
     login.isError && !(login.error instanceof ApiError && login.error.status === 422)
       ? (login.error instanceof ApiError ? login.error.payload.message : 'An unexpected error occurred.')
@@ -47,80 +60,130 @@ export function LoginPage() {
     <AuthLayout>
       <div className="rounded-lg border border-border bg-muted/10 p-6">
         {/* Header */}
-        <div className="mb-5">
+        <div className="mb-4">
           <h1 className="text-sm font-semibold text-foreground">Sign in</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Enter your credentials to access your workspace.
           </p>
         </div>
 
-        {/* Global error (non-validation) */}
-        {globalError && (
-          <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-            {globalError}
-          </div>
+        {/* Tab switcher */}
+        <div className="flex items-center gap-0.5 mb-4 border-b border-border">
+          <button
+            className={cn(
+              'px-3 h-7 text-xs font-medium border-b-2 transition-colors',
+              activeTab === 'credentials'
+                ? 'border-foreground text-foreground -mb-px'
+                : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+            onClick={() => setActiveTab('credentials')}
+          >
+            Email / Password
+          </button>
+          <button
+            className={cn(
+              'px-3 h-7 text-xs font-medium border-b-2 transition-colors',
+              activeTab === 'token'
+                ? 'border-foreground text-foreground -mb-px'
+                : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+            onClick={() => setActiveTab('token')}
+          >
+            Token
+          </button>
+        </div>
+
+        {activeTab === 'credentials' && (
+          <>
+            {globalError && (
+              <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {globalError}
+              </div>
+            )}
+
+            <form onSubmit={handleCredentialsSubmit} noValidate className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="email" className="text-xs font-medium text-muted-foreground">
+                  Email
+                </Label>
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  autoFocus
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  aria-invalid={!!fieldErrors.email}
+                  disabled={login.isPending}
+                />
+                {fieldErrors.email && (
+                  <p className="text-xs text-destructive">{fieldErrors.email[0]}</p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="password" className="text-xs font-medium text-muted-foreground">
+                  Password
+                </Label>
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  aria-invalid={!!fieldErrors.password}
+                  disabled={login.isPending}
+                />
+                {fieldErrors.password && (
+                  <p className="text-xs text-destructive">{fieldErrors.password[0]}</p>
+                )}
+              </div>
+
+              <Button
+                type="submit"
+                size="sm"
+                className="w-full bg-blue-600 hover:bg-blue-500 text-white dark:bg-blue-600 dark:hover:bg-blue-500"
+                disabled={login.isPending}
+              >
+                {login.isPending ? 'Signing in…' : 'Sign in'}
+              </Button>
+            </form>
+          </>
         )}
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          {/* Email */}
-          <div className="space-y-1.5">
-            <Label htmlFor="email" className="text-xs font-medium text-muted-foreground">
-              Email
-            </Label>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              autoFocus
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              aria-invalid={!!fieldErrors.email}
-              disabled={login.isPending}
-            />
-            {fieldErrors.email && (
-              <p className="text-xs text-destructive">{fieldErrors.email[0]}</p>
+        {activeTab === 'token' && (
+          <form onSubmit={handleTokenSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="token_value" className="text-xs font-medium text-muted-foreground">
+                Access Token
+              </Label>
+              <Textarea
+                id="token_value"
+                placeholder="Paste your Bearer token here…"
+                value={tokenValue}
+                onChange={(e) => setTokenValue(e.target.value)}
+                className="font-mono text-xs resize-none h-24"
+                disabled={tokenPending}
+                autoFocus
+              />
+            </div>
+            {tokenError && (
+              <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {tokenError}
+              </div>
             )}
-          </div>
-
-          {/* Password */}
-          <div className="space-y-1.5">
-            <Label htmlFor="password" className="text-xs font-medium text-muted-foreground">
-              Password
-            </Label>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              aria-invalid={!!fieldErrors.password}
-              disabled={login.isPending}
-            />
-            {fieldErrors.password && (
-              <p className="text-xs text-destructive">{fieldErrors.password[0]}</p>
-            )}
-          </div>
-
-          {/* Submit */}
-          <Button
-            type="submit"
-            size="sm"
-            className="w-full bg-blue-600 hover:bg-blue-500 text-white dark:bg-blue-600 dark:hover:bg-blue-500"
-            disabled={login.isPending}
-          >
-            {login.isPending ? 'Signing in…' : 'Sign in'}
-          </Button>
-        </form>
-
-        {/* Footer link */}
-        <p className="mt-4 text-center text-xs text-muted-foreground">
-          Don&apos;t have an account?{' '}
-          <Link to="/register" className="text-foreground underline-offset-2 hover:underline">
-            Register
-          </Link>
-        </p>
+            <Button
+              type="submit"
+              size="sm"
+              className="w-full bg-blue-600 hover:bg-blue-500 text-white dark:bg-blue-600 dark:hover:bg-blue-500"
+              disabled={tokenPending}
+            >
+              {tokenPending ? 'Validating…' : 'Sign in'}
+            </Button>
+          </form>
+        )}
       </div>
     </AuthLayout>
   )

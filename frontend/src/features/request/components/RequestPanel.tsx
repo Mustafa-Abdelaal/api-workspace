@@ -54,6 +54,17 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
     initDraft(tab.id, { method: endpoint.method, url: endpoint.path })
   }, [tab.id, endpoint, initDraft])
 
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault()
+        execute()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [execute])
+
   if (!endpoint) {
     return (
       <div className="flex items-center justify-center py-12">

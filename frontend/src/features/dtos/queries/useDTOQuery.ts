@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { getDTOForEndpoint } from '@/features/dtos/api'
 import { useAuthStore } from '@/lib/authStore'
+import { useHasHydrated } from '@/hooks/useHasHydrated'
 
 export function dtoQueryKey(endpointId: string) {
   return ['dto', endpointId] as const
@@ -13,11 +14,12 @@ export function dtoQueryKey(endpointId: string) {
  */
 export function useDTOQuery(endpointId: string) {
   const token = useAuthStore((s) => s.token)
+  const hasHydrated = useHasHydrated()
 
   return useQuery({
     queryKey: dtoQueryKey(endpointId),
     queryFn: () => getDTOForEndpoint(endpointId),
-    enabled: !!token && !!endpointId,
+    enabled: hasHydrated && !!token && !!endpointId,
     staleTime: 30_000,
   })
 }

@@ -13,6 +13,7 @@ export function SendButton({ onSend, isLoading }: SendButtonProps) {
       onClick={onSend}
       disabled={isLoading}
       aria-label={isLoading ? 'Sending request' : 'Send request'}
+      title="Send (⌘/Ctrl+Enter)"
     >
       {isLoading ? 'Sending…' : 'Send'}
     </Button>

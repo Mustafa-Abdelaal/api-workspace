@@ -12,6 +12,7 @@ export const mockUser: User = {
   id: '01JRTEST000000USER00000001',
   name: 'Test User',
   email: 'test@example.com',
+  is_admin: false,
   created_at: '2026-01-01T00:00:00.000000Z',
 }
 
@@ -243,7 +244,7 @@ export const mockFolders: Folder[] = [
   },
 ]
 
-// .env.test sets VITE_API_URL=http://localhost:8000/api — handlers must match that base.
+// .env.test sets VITE_API_BASE_URL=http://localhost:8000/api — handlers must match that base.
 const API = 'http://localhost:8000/api'
 
 export const handlers = [
@@ -778,5 +779,92 @@ export const handlers = [
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
     return HttpResponse.json({ data: [] })
+  }),
+
+  // ── Auth — profile, password, token ──────────────────────────────────────────
+
+  http.put(`${API}/auth/profile`, async ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as { name?: string; email?: string }
+    if (!body.name || !body.email) {
+      return HttpResponse.json(
+        { message: 'Validation error.', errors: { name: ['The name field is required.'] } },
+        { status: 422 },
+      )
+    }
+    const updated: User = { ...mockUser, name: body.name, email: body.email }
+    return HttpResponse.json({ user: updated })
+  }),
+
+  http.put(`${API}/auth/password`, async ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as { current_password?: string }
+    if (body.current_password === 'wrongpassword') {
+      return HttpResponse.json(
+        {
+          message: 'The current password is incorrect.',
+          errors: { current_password: ['The current password is incorrect.'] },
+        },
+        { status: 422 },
+      )
+    }
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  http.post(`${API}/auth/token/regenerate`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ token: 'sanctum|new-token-xyz789' })
+  }),
+
+  // ── Admin users ───────────────────────────────────────────────────────────────
+
+  http.get(`${API}/admin/users`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: [mockUser] })
+  }),
+
+  http.post(`${API}/admin/users`, async ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as { name?: string; email?: string; password?: string; password_confirmation?: string; is_admin?: boolean }
+    if (!body.email) {
+      return HttpResponse.json(
+        { message: 'The email field is required.', errors: { email: ['The email field is required.'] } },
+        { status: 422 },
+      )
+    }
+    const created: User = {
+      id: '01JRTEST000000USER99999999',
+      name: body.name ?? '',
+      email: body.email,
+      is_admin: body.is_admin ?? false,
+      created_at: '2026-06-01T00:00:00.000000Z',
+    }
+    return HttpResponse.json(created, { status: 201 })
+  }),
+
+  http.delete(`${API}/admin/users/:id`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    if (params.id === mockUser.id) {
+      return new HttpResponse(null, { status: 204 })
+    }
+    return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
   }),
 ]

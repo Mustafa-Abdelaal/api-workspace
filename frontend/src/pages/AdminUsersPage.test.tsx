@@ -1,0 +1,177 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { Route, Routes } from 'react-router-dom'
+import { AdminUsersPage } from './AdminUsersPage'
+import { server } from '@/test/server'
+import { mockUser, mockToken } from '@/test/handlers'
+import { useAuthStore } from '@/lib/authStore'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import type { User } from '@/types/auth'
+
+const API = 'http://localhost:8000/api'
+
+const adminUser: User = { ...mockUser, is_admin: true }
+
+// A second user that is NOT the logged-in admin — the delete button only
+// appears for rows where u.id !== currentUserId.
+const otherUser: User = {
+  id: '01JRTEST000000USER00000002',
+  name: 'Other User',
+  email: 'other@example.com',
+  is_admin: false,
+  created_at: '2026-02-01T00:00:00.000000Z',
+}
+
+function renderAdminPage() {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/admin/users" element={<AdminUsersPage />} />
+      <Route path="/workspace" element={<div>Workspace</div>} />
+    </Routes>,
+    { routerProps: { initialEntries: ['/admin/users'] } },
+  )
+}
+
+describe('AdminUsersPage', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: mockToken, user: adminUser })
+  })
+
+  // ── Access control ────────────────────────────────────────────────────────
+
+  it('redirects non-admin users to /workspace', () => {
+    useAuthStore.setState({ token: mockToken, user: { ...mockUser, is_admin: false } })
+    renderAdminPage()
+    expect(screen.getByText('Workspace')).toBeInTheDocument()
+    expect(screen.queryByText('Admin — Users')).not.toBeInTheDocument()
+  })
+
+  // ── Happy path ─────────────────────────────────────────────────────────────
+
+  it('renders the users table with data from the API', async () => {
+    renderAdminPage()
+    await waitFor(() =>
+      expect(screen.getByText(mockUser.email)).toBeInTheDocument(),
+    )
+    expect(screen.getByText(mockUser.name)).toBeInTheDocument()
+  })
+
+  it('shows the Create User form', async () => {
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText(mockUser.email)).toBeInTheDocument())
+    expect(screen.getByLabelText('Name')).toBeInTheDocument()
+    expect(screen.getByLabelText('Email')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create User' })).toBeInTheDocument()
+  })
+
+  it('shows "User created successfully." after successful creation', async () => {
+    const user = userEvent.setup()
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText(mockUser.email)).toBeInTheDocument())
+    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await user.type(screen.getByLabelText('Password'), 'secret1234')
+    await user.click(screen.getByRole('button', { name: 'Create User' }))
+    await waitFor(() =>
+      expect(screen.getByText('User created successfully.')).toBeInTheDocument(),
+    )
+  })
+
+  it('shows field-level errors from a 422 create response', async () => {
+    server.use(
+      http.post(`${API}/admin/users`, () =>
+        HttpResponse.json(
+          { message: 'Validation error.', errors: { email: ['The email has already been taken.'] } },
+          { status: 422 },
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText(mockUser.email)).toBeInTheDocument())
+    await user.type(screen.getByLabelText('Email'), 'existing@example.com')
+    await user.click(screen.getByRole('button', { name: 'Create User' }))
+    await waitFor(() =>
+      expect(screen.getByText('The email has already been taken.')).toBeInTheDocument(),
+    )
+  })
+
+  // ── Delete ────────────────────────────────────────────────────────────────
+
+  it('opens a confirmation dialog when the delete button is clicked', async () => {
+    server.use(
+      http.get(`${API}/admin/users`, () =>
+        HttpResponse.json({ data: [adminUser, otherUser] }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText(otherUser.email)).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: `Delete ${otherUser.name}` }))
+    await waitFor(() =>
+      expect(screen.getByText(/Are you sure you want to delete/i)).toBeInTheDocument(),
+    )
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+  })
+
+  it('calls DELETE and closes the dialog on confirm', async () => {
+    server.use(
+      http.get(`${API}/admin/users`, () =>
+        HttpResponse.json({ data: [adminUser, otherUser] }),
+      ),
+      http.delete(`${API}/admin/users/:id`, () => new HttpResponse(null, { status: 204 })),
+    )
+    const user = userEvent.setup()
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText(otherUser.email)).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: `Delete ${otherUser.name}` }))
+    await waitFor(() =>
+      expect(screen.getByText(/Are you sure you want to delete/i)).toBeInTheDocument(),
+    )
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() =>
+      expect(screen.queryByText(/Are you sure you want to delete/i)).not.toBeInTheDocument(),
+    )
+  })
+
+  it('dismisses the dialog without deleting when Cancel is clicked', async () => {
+    server.use(
+      http.get(`${API}/admin/users`, () =>
+        HttpResponse.json({ data: [adminUser, otherUser] }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText(otherUser.email)).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: `Delete ${otherUser.name}` }))
+    await waitFor(() =>
+      expect(screen.getByText(/Are you sure you want to delete/i)).toBeInTheDocument(),
+    )
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() =>
+      expect(screen.queryByText(/Are you sure you want to delete/i)).not.toBeInTheDocument(),
+    )
+  })
+
+  // ── Loading state ──────────────────────────────────────────────────────────
+
+  it('shows "Loading…" while the user list is being fetched', async () => {
+    let resolveUsers: (() => void) | undefined
+    server.use(
+      http.get(`${API}/admin/users`, () =>
+        new Promise<Response>((resolve) => {
+          resolveUsers = () => resolve(HttpResponse.json({ data: [mockUser] }) as Response)
+        }),
+      ),
+    )
+    renderAdminPage()
+    // Use waitFor so React has time to mount and initiate the query
+    await waitFor(() => expect(screen.getByText('Loading…')).toBeInTheDocument())
+    expect(resolveUsers).toBeDefined()
+    resolveUsers!()
+    await waitFor(() => expect(screen.queryByText('Loading…')).not.toBeInTheDocument())
+  })
+})

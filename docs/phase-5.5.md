@@ -40,9 +40,9 @@ The login page gets a second tab below the form: `Email / Password` (default) an
 
 No backend changes required. The existing `/api/auth/me` endpoint already validates any Bearer token.
 
-- `[ ]` **Token login tab** — Two-tab switcher on the login page (`Email / Password` | `Token`). Token tab: single `<Textarea>` for the token + Sign in button. Follows the same shadcn card layout as the existing form.
-- `[ ]` **Token validation flow** — `POST`-free: calls `GET /api/auth/me` with the candidate token, stores on success, shows error on 401.
-- `[ ]` **Token tab on register page** — The register page is only reachable via the URL now (invite-only: see §4). Hide the "Register" link from the login page entirely; it will only appear in the admin user-creation flow (§4).
+- `[x]` **Token login tab** — Two-tab switcher on the login page (`Email / Password` | `Token`). Token tab: single `<Textarea>` for the token + Sign in button. Follows the same shadcn card layout as the existing form.
+- `[x]` **Token validation flow** — `POST`-free: calls `GET /api/auth/me` with the candidate token, stores on success, shows error on 401.
+- `[x]` **Token tab on register page** — The register page is only reachable via the URL now (invite-only: see §4). Hide the "Register" link from the login page entirely; it will only appear in the admin user-creation flow (§4).
 
 ---
 
@@ -67,9 +67,9 @@ Every logged-in user can access their profile at `/profile`. It opens as a top-l
 
 **Frontend changes:**
 
-- `[ ]` **`/profile` route** — New top-level route. `ProfilePage` component with the four sections above.
-- `[ ]` **TopBar link** — Email span becomes a `<Link to="/profile">` or add a `UserCircle` icon button.
-- `[ ]` **`useUpdateProfile`, `useChangePassword`, `useRegenerateToken` mutations** — Standard TanStack Query mutations. `useRegenerateToken` calls `setAuth()` on success with the new token.
+- `[x]` **`/profile` route** — New top-level route. `ProfilePage` component with the four sections above.
+- `[x]` **TopBar link** — Email span becomes a `<Link to="/profile">` or add a `UserCircle` icon button.
+- `[x]` **`useUpdateProfile`, `useChangePassword`, `useRegenerateToken` mutations** — Standard TanStack Query mutations. `useRegenerateToken` calls `setAuth()` on success with the new token.
 
 ---
 
@@ -87,10 +87,10 @@ Registration is closed to the public. The owner (you) creates user accounts serv
 
 **Frontend changes:**
 
-- `[ ]` **`/admin/users` route** — `AdminUsersPage`: visible only to admin users (checked from `user.is_admin` in `useAuthStore`). Non-admin access redirects to `/workspace`.
-- `[ ]` **User creation form** — `name`, `email`, `password`, `password_confirmation` fields. On success: user appears in the list.
-- `[ ]` **User list** — Table rows: name, email, created date, delete button (`AlertDialog` confirmation).
-- `[ ]` **TopBar admin link** — For admin users only: add a `Settings` or `ShieldCheck` icon button in the TopBar Zone 2 that links to `/admin/users`. Non-admins never see it.
+- `[x]` **`/admin/users` route** — `AdminUsersPage`: visible only to admin users (checked from `user.is_admin` in `useAuthStore`). Non-admin access redirects to `/workspace`.
+- `[x]` **User creation form** — `name`, `email`, `password`, `password_confirmation` fields. On success: user appears in the list.
+- `[x]` **User list** — Table rows: name, email, created date, delete button (`AlertDialog` confirmation).
+- `[x]` **TopBar admin link** — For admin users only: add a `Settings` or `ShieldCheck` icon button in the TopBar Zone 2 that links to `/admin/users`. Non-admins never see it.
 - `[x]` **`UserResource` expansion** — Add `is_admin: boolean` to `UserResource` so the frontend can gate admin UI without a separate API call.
 
 ---
@@ -136,14 +136,14 @@ Laravel Cloud expects a standard Laravel app. Minimal changes needed.
 
 Vercel serves the Vite SPA. Two things are needed: SPA routing and env var wiring.
 
-- `[ ]` **`vercel.json`** — Add at repo root (or `frontend/`):
+- `[x]` **`vercel.json`** — Add at repo root (or `frontend/`):
   ```json
   {
     "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
   }
   ```
   This ensures that direct navigation to `/workspace`, `/login`, `/profile` etc. returns the SPA shell rather than a 404.
-- `[ ]` **`VITE_API_BASE_URL` env var** — The frontend's `api.ts` currently hardcodes `/api` (proxied by Vite dev server). For production, Vercel cannot proxy to the Laravel backend. Change `api.ts` to use `import.meta.env.VITE_API_BASE_URL ?? '/api'` as the base URL. In the Vercel dashboard, set `VITE_API_BASE_URL=https://your-backend.laravel.cloud/api`.
+- `[x]` **`VITE_API_BASE_URL` env var** — The frontend's `api.ts` currently hardcodes `/api` (proxied by Vite dev server). For production, Vercel cannot proxy to the Laravel backend. Change `api.ts` to use `import.meta.env.VITE_API_BASE_URL ?? '/api'` as the base URL. In the Vercel dashboard, set `VITE_API_BASE_URL=https://your-backend.laravel.cloud/api`.
 - `[ ]` **`VITE_REGISTRATION_ENABLED` env var** — Controls whether the Register link appears on the login page. Set to `false` in Vercel dashboard for production.
 - `[ ]` **Vite build output check** — Confirm `npm run build` in `frontend/` produces a clean `dist/` with no TypeScript or lint errors. This is already verified (Phase 5 checks pass), but add it to the deployment checklist.
 
@@ -190,20 +190,20 @@ A GitHub Actions workflow fires on every push to `main`. It builds the Electron 
 - `[ ]` Closing and reopening the browser lands on `/workspace` without a login prompt (token rehydrates from localStorage)
 - `[ ]` Closing and reopening the Electron app does the same
 - `[ ]` Startup 401s no longer appear in the browser console
-- `[ ]` Token login tab works: paste token → lands on workspace; bad token → inline error
+- `[x]` Token login tab works: paste token → lands on workspace; bad token → inline error
 - `[x]` Public register endpoint returns 403 when `REGISTRATION_ENABLED=false`
-- `[ ]` Register link hidden from login page in production
+- `[x]` Register link hidden from login page in production
 
 **Profile & User Management**
-- `[ ]` `/profile` route renders: account section (edit name), change password, project list with roles, token section
-- `[ ]` Name update saves and reflects in TopBar
-- `[ ]` Password change: correct current password → 204; wrong current password → 422 inline error
-- `[ ]` Token regenerate: new token stored, old token invalidated
-- `[ ]` Project list on profile shows all enrolled projects with correct role badges
-- `[ ]` `/admin/users` accessible to admin users, redirects non-admins
-- `[ ]` Admin can create a new user — user can log in with the created credentials
-- `[ ]` Admin can delete a user (with confirmation)
-- `[ ]` Register link replaced by admin flow; login page shows no register link
+- `[x]` `/profile` route renders: account section (edit name), change password, project list with roles, token section
+- `[x]` Name update saves and reflects in TopBar
+- `[x]` Password change: correct current password → 204; wrong current password → 422 inline error
+- `[x]` Token regenerate: new token stored, old token invalidated
+- `[x]` Project list on profile shows all enrolled projects with correct role badges
+- `[x]` `/admin/users` accessible to admin users, redirects non-admins
+- `[x]` Admin can create a new user — user can log in with the created credentials
+- `[x]` Admin can delete a user (with confirmation)
+- `[x]` Register link replaced by admin flow; login page shows no register link
 
 **Stability**
 - `[ ]` Workspace error boundary: crashing a panel shows fallback with "Reload workspace" button, TopBar/sidebar remain
@@ -218,8 +218,8 @@ A GitHub Actions workflow fires on every push to `main`. It builds the Electron 
 - `[ ]` Project avatar (colored initial square) visible on all project rows in sidebar
 
 **Deployment**
-- `[ ]` `vercel.json` present; direct navigation to `/profile`, `/workspace` returns the SPA (200, not 404)
-- `[ ]` `VITE_API_BASE_URL` wires the frontend to the production backend
+- `[x]` `vercel.json` present; direct navigation to `/profile`, `/workspace` returns the SPA (200, not 404)
+- `[x]` `VITE_API_BASE_URL` wires the frontend to the production backend
 - `[x]` `GET /api/health` returns 200 `{ status: "ok" }` (unauthenticated)
 - `[ ]` `.env.example` documents every production env var with a comment
 - `[ ]` GitHub Actions workflow present at `.github/workflows/desktop-release.yml`; a push to `main` triggers it

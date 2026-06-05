@@ -1,6 +1,25 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Settings, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+
+const PROJECT_AVATAR_COLORS = [
+  'bg-blue-500',
+  'bg-green-500',
+  'bg-yellow-500',
+  'bg-orange-500',
+  'bg-red-500',
+  'bg-purple-500',
+  'bg-pink-500',
+  'bg-cyan-500',
+] as const
+
+function projectAvatarColor(name: string): string {
+  let hash = 0
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash * 31 + name.charCodeAt(i)) | 0
+  }
+  return PROJECT_AVATAR_COLORS[Math.abs(hash) % PROJECT_AVATAR_COLORS.length]
+}
 import type { Project } from '@/types/project'
 import { useUpdateProject, useDeleteProject } from '@/features/projects/queries/useProjectMutations'
 import { useUIStore } from '@/lib/store'
@@ -105,6 +124,15 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
         >
           {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
         </button>
+        <span
+          className={cn(
+            'shrink-0 w-4 h-4 rounded-sm flex items-center justify-center text-[9px] font-bold text-white select-none',
+            projectAvatarColor(project.name),
+          )}
+          aria-hidden
+        >
+          {project.name.charAt(0).toUpperCase()}
+        </span>
         <span
           className="flex-1 truncate"
           onDoubleClick={(e) => { e.stopPropagation(); setIsEditing(true) }}

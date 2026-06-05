@@ -5,6 +5,15 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import type { WorkspaceTab } from '@/lib/store'
+import type { HttpMethod } from '@/types/endpoint'
+
+const METHOD_BOTTOM_BORDER: Record<HttpMethod, string> = {
+  GET: 'border-b-blue-400',
+  POST: 'border-b-green-400',
+  PUT: 'border-b-yellow-400',
+  PATCH: 'border-b-orange-400',
+  DELETE: 'border-b-red-400',
+}
 
 // ── TabItem ───────────────────────────────────────────────────────────────────
 // Each tab subscribes to its own project's endpoint list so it re-renders
@@ -51,7 +60,11 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
         'rounded-t-md text-xs select-none group transition-colors',
         isActive
-          ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
+          ? cn(
+              'bg-background text-foreground border border-b-2 -mb-px z-10',
+              endpoint ? METHOD_BOTTOM_BORDER[endpoint.method] : 'border-b-border',
+              'border-l-border border-r-border border-t-border',
+            )
           : 'text-muted-foreground/70 hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}

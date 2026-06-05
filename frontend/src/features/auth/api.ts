@@ -1,5 +1,5 @@
 import { apiFetch } from '@/lib/api'
-import type { AuthResponse, MeResponse } from '@/types/auth'
+import type { AuthResponse, MeResponse, User } from '@/types/auth'
 
 export interface RegisterPayload {
   name: string
@@ -34,4 +34,35 @@ export function logout(): Promise<void> {
 
 export function me(): Promise<MeResponse> {
   return apiFetch<MeResponse>('/auth/me')
+}
+
+export interface UpdateProfilePayload {
+  name: string
+  email: string
+}
+
+export interface ChangePasswordPayload {
+  current_password: string
+  password: string
+  password_confirmation: string
+}
+
+export function updateProfile(payload: UpdateProfilePayload): Promise<{ user: User }> {
+  return apiFetch<{ user: User }>('/auth/profile', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function changePassword(payload: ChangePasswordPayload): Promise<void> {
+  return apiFetch<void>('/auth/password', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function regenerateToken(): Promise<{ token: string }> {
+  return apiFetch<{ token: string }>('/auth/token/regenerate', {
+    method: 'POST',
+  })
 }
