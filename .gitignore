@@ -12,3 +12,6 @@ node_modules/
 .env
 .env.local
 *.png
+
+# Ignore Electron build output
+electron/dist/

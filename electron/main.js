@@ -1,6 +1,6 @@
 'use strict'
 
-const { app, BrowserWindow, ipcMain, dialog } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, session } = require('electron')
 const path = require('path')
 
 // Accepted self-signed cert fingerprints (persisted per session only).
@@ -54,9 +54,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      // webSecurity must stay true — we only relax certificate checks above.
-      // Requests to localhost APIs work because Electron's HTTP stack is not
-      // subject to browser CORS restrictions when targeting non-localhost origins.
+      // webSecurity must stay true — CORS for localhost is handled by
+      // installLocalhostCorsHeaders() via session.webRequest, not by disabling security.
       webSecurity: true,
     },
   })
@@ -80,7 +79,36 @@ function createWindow() {
 
 // ── App lifecycle ─────────────────────────────────────────────────────────────
 
+// ── Localhost CORS passthrough ────────────────────────────────────────────────
+// In production the renderer loads from file://, so outbound fetch requests
+// carry Origin: null.  The backend CORS allow-list doesn't include null, which
+// causes every API call to fail.  We intercept responses from localhost /
+// 127.0.0.1 and inject the required CORS headers so the renderer accepts them.
+// This runs only inside the desktop process — the backend is never modified.
+function installLocalhostCorsHeaders() {
+  session.defaultSession.webRequest.onHeadersReceived(
+    { urls: ['http://localhost/*', 'http://127.0.0.1/*', 'https://localhost/*', 'https://127.0.0.1/*'] },
+    (details, callback) => {
+      const headers = { ...details.responseHeaders }
+
+      // Only inject when the header is absent — don't override an explicit value.
+      if (!headers['access-control-allow-origin']) {
+        headers['access-control-allow-origin'] = ['*']
+      }
+      if (!headers['access-control-allow-credentials']) {
+        headers['access-control-allow-credentials'] = ['true']
+      }
+      if (!headers['access-control-allow-headers']) {
+        headers['access-control-allow-headers'] = ['Content-Type, Authorization, X-Requested-With']
+      }
+
+      callback({ responseHeaders: headers })
+    }
+  )
+}
+
 app.whenReady().then(() => {
+  installLocalhostCorsHeaders()
   createWindow()
 
   app.on('activate', () => {
