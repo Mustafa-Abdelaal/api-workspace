@@ -15,3 +15,6 @@ node_modules/
 
 # Ignore Electron build output
 electron/dist/
+
+graphify-out/
+.graphify_analysis.json

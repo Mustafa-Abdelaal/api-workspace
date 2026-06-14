@@ -1,0 +1,38 @@
+# ---------------------------------------------------------------------
+# Dependencies & Package Managers
+# ---------------------------------------------------------------------
+**/node_modules/
+**/vendor/
+
+# ---------------------------------------------------------------------
+# App Build Outputs & Compiled Assets
+# ---------------------------------------------------------------------
+backend/public/
+backend/storage/
+backend/bootstrap/cache/
+frontend/dist/
+electron/dist/
+graphify-out/
+
+# ---------------------------------------------------------------------
+# Test Reports, Traces, and Cache (The Terminal Hijackers)
+# ---------------------------------------------------------------------
+test-results/
+e2e-report/
+playwright-report/
+frontend/test-results/
+**/playwright-report/
+
+# ---------------------------------------------------------------------
+# Non-Code Media & Documentation
+# ---------------------------------------------------------------------
+docs/
+*.md
+*.txt
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.svg
+*.ico
+*.gif
