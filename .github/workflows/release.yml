@@ -1,0 +1,102 @@
+name: Build & Release Desktop App
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Install electron deps
+        working-directory: electron
+        run: npm ci
+
+      - name: Build Linux (AppImage)
+        working-directory: electron
+        run: npm run dist:linux
+
+      - name: Upload to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: electron/dist/*.AppImage
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Install electron deps
+        working-directory: electron
+        run: npm ci
+
+      - name: Build Windows (NSIS installer + portable)
+        working-directory: electron
+        run: npm run dist:win
+
+      - name: Upload to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: electron/dist/*.exe
+
+  build-mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Install electron deps
+        working-directory: electron
+        run: npm ci
+
+      - name: Build macOS (DMG + ZIP for both Intel and Apple Silicon)
+        working-directory: electron
+        run: npm run dist:mac
+
+      - name: Upload to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            electron/dist/*.dmg
+            electron/dist/*.zip
