@@ -10,9 +10,9 @@
     "test:release-gate:ui": "playwright test --ui",
     "test:release-gate:report": "playwright show-report e2e-report",
     "electron:dev": "cd electron && npm start",
-    "electron:build": "cd frontend && npx vite build && cd ../electron && npm run dist",
-    "electron:build:mac": "cd frontend && npx vite build && cd ../electron && npm run dist:mac",
-    "electron:build:win": "cd frontend && npx vite build && cd ../electron && npm run dist:win"
+    "electron:build": "cd frontend && npx vite build --mode electron && cd ../electron && npm run dist",
+    "electron:build:mac": "cd frontend && npx vite build --mode electron && cd ../electron && npm run dist:mac",
+    "electron:build:win": "cd frontend && npx vite build --mode electron && cd ../electron && npm run dist:win"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
