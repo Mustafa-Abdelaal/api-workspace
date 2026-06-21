@@ -71,7 +71,7 @@ function createWindow() {
     win.webContents.openDevTools({ mode: 'detach' })
   } else {
     // Prod: load bundled frontend (built by `npm run build` in /frontend)
-    win.loadFile(path.join(__dirname, '../frontend/dist/index.html'))
+    win.loadFile(path.join(__dirname, 'frontend/dist/index.html'))
   }
 
   return win

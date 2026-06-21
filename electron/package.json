@@ -24,7 +24,11 @@
       "main.js",
       "preload.js",
       "resources/**/*",
-      "../frontend/dist/**/*"
+      {
+        "from": "../frontend/dist",
+        "to": "frontend/dist",
+        "filter": ["**/*"]
+      }
     ],
     "extraMetadata": {
       "main": "main.js"
