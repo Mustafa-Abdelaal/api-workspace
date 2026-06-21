@@ -41,6 +41,7 @@ describe('useCreateEndpoint — cache invalidation', () => {
       project_id: projectId,
       folder_id: null,
       resource_id: null,
+      order: 0,
       method: 'POST',
       path: '/orders',
       name: null,

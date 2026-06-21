@@ -43,17 +43,15 @@ export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
         </span>
         <div className="flex items-center gap-1">
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                className={cn(
-                  'h-7 px-2 text-xs font-medium rounded border border-border flex items-center gap-1',
-                  'text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors',
-                )}
-                aria-label="Insert template rule"
-              >
-                Templates
-                <ChevronDown size={11} />
-              </button>
+            <DropdownMenuTrigger
+              className={cn(
+                'h-7 px-2 text-xs font-medium rounded border border-border flex items-center gap-1',
+                'text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors',
+              )}
+              aria-label="Insert template rule"
+            >
+              Templates
+              <ChevronDown size={11} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuItem

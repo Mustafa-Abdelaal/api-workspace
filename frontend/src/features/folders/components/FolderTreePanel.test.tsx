@@ -19,7 +19,7 @@ function renderPanel() {
 describe('FolderTreePanel', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    useUIStore.setState({ openTabs: [], activeTabId: null, requestDrafts: {}, responseResults: {}, requestLoading: {} })
+    useUIStore.setState({ openTabs: [], activeTabId: null, requestDrafts: {} })
   })
 
   // ── Loading ────────────────────────────────────────────────────────────────

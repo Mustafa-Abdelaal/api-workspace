@@ -68,7 +68,7 @@ export function AuthTab({ project }: AuthTabProps) {
       id: project.id,
       payload: {
         default_auth_type: authType,
-        default_auth_config: buildAuthConfig(),
+        default_auth_config: buildAuthConfig() as Record<string, string> | null,
       },
     })
   }

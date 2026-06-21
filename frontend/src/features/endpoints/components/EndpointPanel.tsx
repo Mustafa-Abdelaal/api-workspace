@@ -20,7 +20,7 @@ export function EndpointPanel({ projectId }: EndpointPanelProps) {
   const [editingEndpoint, setEditingEndpoint] = useState<Endpoint | undefined>(undefined)
 
   function handleOpen(endpoint: Endpoint) {
-    openTab({ id: endpoint.id, endpointId: endpoint.id, projectId })
+    openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
   }
 
   function handleEdit(endpoint: Endpoint) {
@@ -38,7 +38,7 @@ export function EndpointPanel({ projectId }: EndpointPanelProps) {
     // For creates: this opens a new tab pointing at the created endpoint.
     // For edits: openTab deduplicates (the tab is already open), so it just
     // activates it; the display refreshes automatically via cache invalidation.
-    openTab({ id: endpoint.id, endpointId: endpoint.id, projectId })
+    openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
   }
 
   function handleDeleted(id: string) {

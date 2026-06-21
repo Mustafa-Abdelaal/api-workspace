@@ -150,7 +150,7 @@ export function ResourceFieldManager({
                 </Label>
                 <Select
                   value={meta.parent_id}
-                  onValueChange={(v) => setMeta((s) => ({ ...s, parent_id: v === '__none__' ? '' : v }))}
+                  onValueChange={(v) => setMeta((s) => ({ ...s, parent_id: v === '__none__' ? '' : (v ?? '') }))}
                 >
                   <SelectTrigger size="sm" className="h-7 text-xs" aria-label="Parent resource">
                     <SelectValue placeholder="None" />

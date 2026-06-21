@@ -154,7 +154,7 @@ export function ResourceFormModal({
             </Label>
             <Select
               value={form.parent_id || '__none__'}
-              onValueChange={(v) => setForm((s) => ({ ...s, parent_id: v === '__none__' ? '' : v }))}
+              onValueChange={(v) => setForm((s) => ({ ...s, parent_id: v === '__none__' ? '' : (v ?? '') }))}
             >
               <SelectTrigger className="h-8 text-xs" aria-label="Parent resource">
                 <SelectValue placeholder="None" />

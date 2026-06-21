@@ -415,6 +415,8 @@ describe('executeImport', () => {
     vi.clearAllMocks()
     vi.mocked(createProject).mockResolvedValue({
       id: PROJ_ID, name: 'My API', description: null, created_by: 'u1',
+      base_url: null, default_auth_type: 'none', default_auth_config: null,
+      my_role: 'owner', member_count: 1,
       created_at: '', updated_at: '',
     })
     vi.mocked(createFolder).mockResolvedValue({
@@ -423,7 +425,7 @@ describe('executeImport', () => {
     })
     vi.mocked(createEndpoint).mockResolvedValue({
       id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: null,
-      method: 'GET', path: '/users', name: 'Get Users', description: null,
+      order: 0, method: 'GET', path: '/users', name: 'Get Users', description: null,
       auth_type: 'none', auth_config: null, created_at: '', updated_at: '',
     })
     vi.mocked(createDTO).mockResolvedValue({

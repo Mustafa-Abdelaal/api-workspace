@@ -68,7 +68,7 @@ function MemberRow({ member, projectId, isOwner, canEdit }: MemberRowProps) {
         {canEdit && !isOwner ? (
           <Select
             value={member.role}
-            onValueChange={(v) => updateRole.mutate({ memberId: member.id, payload: { role: v } })}
+            onValueChange={(v) => updateRole.mutate({ memberId: member.id, payload: { role: v ?? member.role } })}
             disabled={updateRole.isPending}
           >
             <SelectTrigger className="h-7 w-28 text-xs">

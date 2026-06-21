@@ -119,7 +119,7 @@ export function ExampleFormModal({
       onSaved()
     } catch (err) {
       if (err instanceof ApiError) {
-        const msgs = Object.values(err.errors ?? {}).flat()
+        const msgs = Object.values(err.payload.errors ?? {}).flat()
         setFieldError(msgs[0] ?? err.message)
       } else {
         setFieldError('An unexpected error occurred.')

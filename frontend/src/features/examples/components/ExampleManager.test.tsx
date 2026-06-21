@@ -13,7 +13,7 @@ const API = 'http://localhost:8000/api'
 const endpointId = mockEndpoints[0].id
 const projectId = mockEndpoints[0].project_id
 
-const tab = { id: endpointId, endpointId, projectId }
+const tab = { type: 'endpoint' as const, id: endpointId, endpointId, projectId }
 
 function renderManager(onExampleLoaded = vi.fn()) {
   return renderWithProviders(<ExampleManager tab={tab} onExampleLoaded={onExampleLoaded} />)

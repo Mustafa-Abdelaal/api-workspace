@@ -6,6 +6,7 @@ const mockUser: User = {
   id: '01JRTEST000000USER00000001',
   name: 'Test User',
   email: 'test@example.com',
+  is_admin: false,
   created_at: '2026-01-01T00:00:00.000000Z',
 }
 

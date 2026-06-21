@@ -51,7 +51,6 @@ export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: E
     <div
       ref={(node) => {
         setNodeRef(node)
-        // @ts-expect-error -- combining sortable ref with local ref
         rowRef.current = node
       }}
       style={{ transform: CSS.Transform.toString(transform), transition }}

@@ -58,15 +58,11 @@ const MOCK_RESULT: ImportResult = {
   variableCount: 1,
 }
 
-function makeFileList(name = 'collection.json', content = VALID_COLLECTION_CONTENT): FileList {
-  const file = new File([content], name, { type: 'application/json' })
-  return Object.assign(
-    [file],
-    { item: (i: number) => (i === 0 ? file : null) },
-  ) as unknown as FileList
+function makeFileList(name = 'collection.json', content = VALID_COLLECTION_CONTENT): File[] {
+  return [new File([content], name, { type: 'application/json' })]
 }
 
-function renderDialog(open = true, files: FileList | null = makeFileList()) {
+function renderDialog(open = true, files: File[] | null = makeFileList()) {
   const onOpenChange = vi.fn()
   const result = renderWithProviders(
     <ImportPreviewDialog open={open} onOpenChange={onOpenChange} initialFiles={files} />,

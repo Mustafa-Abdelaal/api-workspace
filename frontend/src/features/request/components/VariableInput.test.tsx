@@ -23,7 +23,7 @@ function ControlledInput({
 }: {
   initialValue?: string
   suggestions?: VariableSuggestion[]
-  onChangeSpy?: ReturnType<typeof vi.fn>
+  onChangeSpy?: (v: string) => void
 }) {
   const [value, setValue] = useState(initialValue)
   return (
