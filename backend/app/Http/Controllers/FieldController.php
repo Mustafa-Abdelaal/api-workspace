@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\DataTransferObjects\FieldDTO;
+use App\Http\Requests\StoreBatchFieldRequest;
 use App\Http\Requests\StoreFieldRequest;
 use App\Http\Requests\UpdateFieldRequest;
 use App\Http\Resources\FieldResource;
@@ -52,6 +53,24 @@ class FieldController extends BaseController
         $fieldResource = new FieldResource($field);
 
         return $fieldResource->response()->setStatusCode(201);
+    }
+
+    public function storeBatchForResource(StoreBatchFieldRequest $request, string $resource): JsonResponse
+    {
+        $dtos = array_map(
+            fn (array $row) => FieldDTO::fromArray($row),
+            $request->validated('fields')
+        );
+
+        $fields = $this->fieldService->createBatchForResource(
+            $request->user(),
+            $resource,
+            $dtos
+        );
+
+        $collection = FieldResource::collection($fields);
+
+        return $collection->response()->setStatusCode(201);
     }
 
     public function show(Request $request, string $field): FieldResource

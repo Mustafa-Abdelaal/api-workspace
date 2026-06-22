@@ -99,6 +99,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('dtos/{dto}/fields', [FieldController::class, 'storeForDTO']);
     Route::get('resources/{resource}/fields', [FieldController::class, 'indexForResource']);
     Route::post('resources/{resource}/fields', [FieldController::class, 'storeForResource']);
+    Route::post('resources/{resource}/fields/batch', [FieldController::class, 'storeBatchForResource']);
     Route::get('fields/{field}', [FieldController::class, 'show']);
     Route::put('fields/{field}', [FieldController::class, 'update']);
     Route::delete('fields/{field}', [FieldController::class, 'destroy']);

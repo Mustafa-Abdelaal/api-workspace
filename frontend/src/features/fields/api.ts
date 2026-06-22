@@ -9,6 +9,10 @@ interface FieldListResponse {
   data: Field[]
 }
 
+interface BatchFieldListResponse {
+  data: Field[]
+}
+
 export async function listFieldsForDTO(dtoId: string): Promise<Field[]> {
   const res = await apiFetch<FieldListResponse>(`/dtos/${dtoId}/fields`)
   return res.data
@@ -37,6 +41,17 @@ export async function createFieldForResource(
   const res = await apiFetch<FieldResponse>(`/resources/${resourceId}/fields`, {
     method: 'POST',
     body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function createBatchFieldsForResource(
+  resourceId: string,
+  fields: CreateFieldPayload[],
+): Promise<Field[]> {
+  const res = await apiFetch<BatchFieldListResponse>(`/resources/${resourceId}/fields/batch`, {
+    method: 'POST',
+    body: JSON.stringify({ fields }),
   })
   return res.data
 }

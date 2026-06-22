@@ -14,7 +14,9 @@ import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ScriptsEditor } from './ScriptsEditor'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
+import { ArrowRight } from 'lucide-react'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
+import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
 
 type SubTab = 'headers' | 'body' | 'scripts'
 
@@ -48,6 +50,7 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
 
   const [subTab, setSubTab] = useState<SubTab>('headers')
   const [saveModalOpen, setSaveModalOpen] = useState(false)
+  const [extractOpen, setExtractOpen] = useState(false)
 
   useEffect(() => {
     if (!endpoint) return
@@ -177,13 +180,25 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
             Response
           </span>
           {responseResult && responseResult.status > 0 && (
-            <button
-              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-              onClick={() => setSaveModalOpen(true)}
-              aria-label="Save as example"
-            >
-              Save as Example
-            </button>
+            <div className="flex items-center gap-1">
+              {responseResult.status >= 200 && responseResult.status < 300 && (
+                <button
+                  className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  onClick={() => setExtractOpen(true)}
+                  aria-label="Extract as resource"
+                >
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                  Extract as Resource
+                </button>
+              )}
+              <button
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                onClick={() => setSaveModalOpen(true)}
+                aria-label="Save as example"
+              >
+                Save as Example
+              </button>
+            </div>
           )}
         </div>
         <ResponseViewer tabId={tab.id} resourceId={endpoint.resource_id} />
@@ -194,6 +209,15 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
         onClose={() => setSaveModalOpen(false)}
         endpointId={tab.endpointId}
         tabId={tab.id}
+      />
+
+      <ExtractResourceDialog
+        open={extractOpen}
+        onClose={() => setExtractOpen(false)}
+        tabId={tab.id}
+        endpointId={tab.endpointId}
+        endpointName={endpoint.name}
+        projectId={tab.projectId}
       />
     </div>
   )

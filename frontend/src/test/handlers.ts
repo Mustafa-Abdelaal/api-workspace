@@ -602,6 +602,29 @@ export const handlers = [
     return HttpResponse.json({ data: created }, { status: 201 })
   }),
 
+  http.post(`${API}/resources/:resourceId/fields/batch`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as { fields?: Array<Partial<Field>> }
+    const created = (body.fields ?? []).map((f, i) => ({
+      id: `${mockCreatedFieldId}${i}`,
+      fieldable_id: params.resourceId as string,
+      fieldable_type: 'resource' as const,
+      name: f.name ?? 'field',
+      type: f.type ?? 'string',
+      required: f.required ?? false,
+      nullable: f.nullable ?? false,
+      default_value: f.default_value ?? null,
+      example: f.example ?? null,
+      enum_values: f.enum_values ?? null,
+      created_at: '2026-05-27T00:00:00.000000Z',
+      updated_at: '2026-05-27T00:00:00.000000Z',
+    }))
+    return HttpResponse.json({ data: created }, { status: 201 })
+  }),
+
   http.put(`${API}/fields/:fieldId`, async ({ params, request }) => {
     const auth = request.headers.get('Authorization')
     if (!auth?.startsWith('Bearer ')) {

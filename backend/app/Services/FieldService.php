@@ -10,6 +10,8 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Collection as SupportCollection;
+use Illuminate\Support\Facades\DB;
 
 class FieldService extends BaseService
 {
@@ -50,6 +52,23 @@ class FieldService extends BaseService
         $resource = $this->resourceService->findForUser($user, $resourceId);
 
         return $resource->fields()->create($fieldDTO->toArray());
+    }
+
+    /**
+     * @param  array<FieldDTO>  $dtos
+     */
+    public function createBatchForResource(User $user, string $resourceId, array $dtos): SupportCollection
+    {
+        $resource = $this->resourceService->findForUser($user, $resourceId);
+
+        return DB::transaction(function () use ($resource, $dtos): SupportCollection {
+            $fields = collect();
+            foreach ($dtos as $dto) {
+                $fields->push($resource->fields()->create($dto->toArray()));
+            }
+
+            return $fields;
+        });
     }
 
     public function findForUser(User $user, string $id): Field

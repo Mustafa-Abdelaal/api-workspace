@@ -722,4 +722,122 @@ class FieldControllerTest extends TestCase
 
         $this->assertDatabaseCount('fields', 0);
     }
+
+    // -------------------------------------------------------------------------
+    // POST /api/resources/{resource}/fields/batch
+    // -------------------------------------------------------------------------
+
+    public function test_store_batch_for_resource_creates_all_fields_and_returns_201(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/resources/{$resource->id}/fields/batch", [
+            'fields' => [
+                ['name' => 'id', 'type' => 'string', 'required' => true, 'nullable' => false],
+                ['name' => 'email', 'type' => 'string', 'required' => true, 'nullable' => false, 'example' => 'user@example.com'],
+                ['name' => 'age', 'type' => 'integer', 'required' => false, 'nullable' => true],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonCount(3, 'data')
+            ->assertJsonPath('data.0.name', 'id')
+            ->assertJsonPath('data.0.type', 'string')
+            ->assertJsonPath('data.0.required', true)
+            ->assertJsonPath('data.0.nullable', false)
+            ->assertJsonPath('data.0.fieldable_id', $resource->id)
+            ->assertJsonPath('data.0.fieldable_type', 'resource')
+            ->assertJsonPath('data.1.name', 'email')
+            ->assertJsonPath('data.1.example', 'user@example.com')
+            ->assertJsonPath('data.2.name', 'age')
+            ->assertJsonPath('data.2.type', 'integer')
+            ->assertJsonPath('data.2.nullable', true)
+            ->assertJsonStructure(['data' => [['id', 'fieldable_id', 'fieldable_type', 'name', 'type', 'required', 'nullable', 'default_value', 'example', 'enum_values', 'created_at', 'updated_at']]]);
+
+        $this->assertDatabaseCount('fields', 3);
+        $this->assertDatabaseHas('fields', ['name' => 'id', 'fieldable_id' => $resource->id]);
+        $this->assertDatabaseHas('fields', ['name' => 'email', 'fieldable_id' => $resource->id]);
+        $this->assertDatabaseHas('fields', ['name' => 'age', 'fieldable_id' => $resource->id]);
+
+        $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.0.id'));
+    }
+
+    public function test_store_batch_for_resource_returns_404_for_another_users_resource(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields/batch", [
+                'fields' => [['name' => 'hijack', 'type' => 'string']],
+            ])
+            ->assertStatus(404);
+
+        $this->assertDatabaseCount('fields', 0);
+    }
+
+    public function test_store_batch_for_resource_requires_authentication(): void
+    {
+        $resource = Resource::factory()->create();
+
+        $this->postJson("/api/resources/{$resource->id}/fields/batch", [
+            'fields' => [['name' => 'foo', 'type' => 'string']],
+        ])->assertStatus(401);
+    }
+
+    public function test_store_batch_for_resource_rejects_missing_fields_key(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields/batch", [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['fields']);
+    }
+
+    public function test_store_batch_for_resource_rejects_empty_fields_array(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields/batch", ['fields' => []])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['fields']);
+    }
+
+    public function test_store_batch_for_resource_rejects_missing_name_on_item(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields/batch", [
+                'fields' => [['type' => 'string']],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['fields.0.name']);
+    }
+
+    public function test_store_batch_for_resource_rejects_invalid_type_on_item(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields/batch", [
+                'fields' => [['name' => 'foo', 'type' => 'not_a_type']],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['fields.0.type']);
+    }
 }
