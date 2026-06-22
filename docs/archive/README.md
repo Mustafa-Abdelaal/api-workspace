@@ -13,16 +13,18 @@ Completed phase documentation. These files are read-only historical records.
 
 ## Contents
 
-| File         | Phase                                  | Archived      | Notes                       |
-|:-------------|:---------------------------------------|:--------------|:----------------------------|
-| `phase-1.md` | Backend Foundation                     | Phase 2 start | 146 tests / 558 assertions  |
-| `phase-2.md` | Web Application Foundation             | Phase 3 start | 150 tests / 578 assertions  |
-| `phase-3.md` | Runtime Execution & Automation         | Phase 4 start | All DOD items complete      |
-| `phase-4.md` | UX/UI Hardening & Developer Experience | Phase 5 start | 362 tests / 1232 assertions |
+| File           | Phase                                  | Archived        | Notes                        |
+|:---------------|:---------------------------------------|:----------------|:-----------------------------|
+| `phase-1.md`   | Backend Foundation                     | Phase 2 start   | 146 tests / 558 assertions   |
+| `phase-2.md`   | Web Application Foundation             | Phase 3 start   | 150 tests / 578 assertions   |
+| `phase-3.md`   | Runtime Execution & Automation         | Phase 4 start   | All DOD items complete       |
+| `phase-4.md`   | UX/UI Hardening & Developer Experience | Phase 5 start   | 362 tests / 1232 assertions  |
+| `phase-5.md`   | Polish, Import Fix & Desktop App       | Phase 5.5 start | All DOD items complete       |
+| `phase-5.5.md` | Pre-Launch Hardening                   | Phase 5.6 start | 398 tests / 1370 assertions  |
 
 ## When Transitioning Phases
 
-When Phase 3 completes, run `phase-complete`, then:
-1. Move `docs/phase-3.md` → `docs/archive/phase-3.md`
+When a phase completes, run `phase-complete`, then:
+1. Move `docs/phase-N.md` → `docs/archive/phase-N.md`
 2. Update the table above
-3. Update all 8 phase references in the instruction system (see CLAUDE.md Section 7)
+3. Update all phase references in the instruction system (see CLAUDE.md Section 7)

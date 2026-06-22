@@ -1,0 +1,70 @@
+import { beforeEach, describe, it, expect } from 'vitest'
+import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { mockUser, mockEndpoints, mockResources } from '@/test/handlers'
+import { ResourceLinker } from './ResourceLinker'
+import type { Endpoint } from '@/types/endpoint'
+
+const endpointNoResource: Endpoint = { ...mockEndpoints[0], resource_id: null }
+const endpointWithResource: Endpoint = {
+  ...mockEndpoints[0],
+  resource_id: mockResources[0].id,
+}
+
+function renderLinker(endpoint: Endpoint = endpointNoResource) {
+  return renderWithProviders(
+    <ResourceLinker endpoint={endpoint} resources={mockResources} />,
+  )
+}
+
+describe('ResourceLinker', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('renders the Select when no resource is linked', () => {
+    renderLinker(endpointNoResource)
+    expect(screen.getByRole('combobox', { name: /select or create resource/i })).toBeInTheDocument()
+  })
+
+  it('shows all resources plus the create option in the dropdown', async () => {
+    renderLinker(endpointNoResource)
+    fireEvent.click(screen.getByRole('combobox', { name: /select or create resource/i }))
+    await waitFor(() => {
+      expect(screen.getByText('UserResource')).toBeInTheDocument()
+      expect(screen.getByText('AdminResource')).toBeInTheDocument()
+      expect(screen.getByText('+ Create new…')).toBeInTheDocument()
+    })
+  })
+
+  it('renders resource name and Unlink button when resource is linked', () => {
+    renderLinker(endpointWithResource)
+    expect(screen.getByText('UserResource')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /unlink/i })).toBeInTheDocument()
+  })
+
+  it('opens AlertDialog when Unlink is clicked', async () => {
+    renderLinker(endpointWithResource)
+    fireEvent.click(screen.getByRole('button', { name: /unlink/i }))
+    await waitFor(() => {
+      expect(screen.getByText('Unlink resource?')).toBeInTheDocument()
+      expect(screen.getByText(/drift detection will be disabled/i)).toBeInTheDocument()
+    })
+  })
+
+  it('closes AlertDialog when Cancel is clicked', async () => {
+    renderLinker(endpointWithResource)
+    fireEvent.click(screen.getByRole('button', { name: /unlink/i }))
+    await waitFor(() => screen.getByText('Unlink resource?'))
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
+    await waitFor(() => {
+      expect(screen.queryByText('Unlink resource?')).not.toBeInTheDocument()
+    })
+  })
+
+  it('renders the Response Resource header label', () => {
+    renderLinker(endpointNoResource)
+    expect(screen.getByText('Response Resource')).toBeInTheDocument()
+  })
+})

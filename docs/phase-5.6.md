@@ -419,7 +419,7 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 
 **Workflow Gaps**
 - `[x]` After a `200 OK` response, "→ Extract as Resource" appears and creates a resource with selected fields in one flow; resource is immediately linked to the endpoint
-- `[ ]` Contract tab RESPONSE RESOURCE section has a live resource-selector combobox; selecting an existing resource links it without opening the endpoint edit modal
+- `[x]` Contract tab RESPONSE RESOURCE section has a live resource-selector combobox; selecting an existing resource links it without opening the endpoint edit modal
 - `[ ]` New Endpoint modal has a "Response Resource" dropdown (renamed from "Resource schema") and a "Request Schema (DTO)" dropdown
 - `[ ]` History rows have a `↑ Load into Run` button that restores request state and switches to the Run tab
 - `[ ]` History rows have a `Save as Example` button

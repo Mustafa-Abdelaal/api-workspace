@@ -23,8 +23,8 @@ The token is already persisted to `localStorage` via Zustand `persist` and has a
 **Known rough edge — rehydration flash:**
 On first paint there is a brief window where `useProjectList` and other queries fire before Zustand has rehydrated from `localStorage`, producing spurious 401s in the console. This is cosmetic but noisy. Fix: hold the query `enabled` flag on any query that uses the token until `useAuthStore.persist.hasHydrated()` returns `true`.
 
-- `[ ]` **Verify persistent login** — close the tab, reopen, confirm you land on `/workspace` without a login prompt. Do the same with the desktop Electron app.
-- `[ ]` **Silence spurious 401s on startup** — gate all queries that require auth on `useAuthStore.persist.hasHydrated()`. Add a `useHasHydrated()` hook. Queries remain disabled until the store is ready. No splash screen or loading state needed — the first render will simply show the workspace once hydration resolves (it is < 1ms for localStorage).
+- `[x]` **Verify persistent login** — close the tab, reopen, confirm you land on `/workspace` without a login prompt. Do the same with the desktop Electron app.
+- `[x]` **Silence spurious 401s on startup** — gate all queries that require auth on `useAuthStore.persist.hasHydrated()`. Add a `useHasHydrated()` hook. Queries remain disabled until the store is ready. No splash screen or loading state needed — the first render will simply show the workspace once hydration resolves (it is < 1ms for localStorage).
 
 ---
 
@@ -99,8 +99,8 @@ Registration is closed to the public. The owner (you) creates user accounts serv
 
 A React error boundary wraps the workspace so that a crash in one panel (e.g. a malformed response body, a null-deref in a component) doesn't blank the entire app.
 
-- `[ ]` **`WorkspaceErrorBoundary`** — Class component wrapping the main workspace content area (inside `ProtectedRoute`, outside the TopBar and sidebar so those remain functional). `componentDidCatch` logs the error. The fallback renders: an icon, "Something went wrong in this panel.", and a "Reload workspace" button that calls `window.location.reload()`.
-- `[ ]` **Per-tab error boundary** — A second, lighter error boundary wraps each open tab's content (`EndpointView` / `ProjectSettingsView`) so a crash in one tab doesn't kill the others. Fallback: "This tab encountered an error. Close it and reopen the endpoint."
+- `[x]` **`WorkspaceErrorBoundary`** — Class component wrapping the main workspace content area (inside `ProtectedRoute`, outside the TopBar and sidebar so those remain functional). `componentDidCatch` logs the error. The fallback renders: an icon, "Something went wrong in this panel.", and a "Reload workspace" button that calls `window.location.reload()`.
+- `[x]` **Per-tab error boundary** — A second, lighter error boundary wraps each open tab's content (`EndpointView` / `ProjectSettingsView`) so a crash in one tab doesn't kill the others. Fallback: "This tab encountered an error. Close it and reopen the endpoint."
 
 ---
 
@@ -108,12 +108,12 @@ A React error boundary wraps the workspace so that a crash in one panel (e.g. a 
 
 Six targeted improvements. Each is independently verifiable. No new components — all changes are surgical.
 
-- `[ ]` **Cmd/Ctrl+Enter to send** — Global `keydown` listener on the active tab's request panel: `(e.metaKey || e.ctrlKey) && e.key === 'Enter'` triggers Send if a request is not already in-flight. Add a `⌘↵` / `Ctrl↵` hint badge (12px, muted) inside the Send button as a subtitle or `title` attribute tooltip.
-- `[ ]` **Copy response body button** — A `Copy` icon button (`lucide-react: Copy`) in the response panel header row, right-aligned. Calls `navigator.clipboard.writeText(body)`. Shows a `Check` icon for 1.5s after copy (transient success state via `useState`). Disabled when no response yet.
-- `[ ]` **Response size in meta bar** — Next to the `{durationMs} ms` span, add `· {sizeKB} KB` (computed from `body.length` bytes, formatted to 1 decimal place, shown as bytes if < 1 KB). No backend change — body is already in the result object.
-- `[ ]` **Active tab method color accent** — Active tab gets a `2px` solid bottom border using the method color (GET → `border-blue-500`, POST → `border-green-500`, PUT → `border-amber-500`, PATCH → `border-orange-400`, DELETE → `border-red-500`). Inactive tabs have no bottom border. Project tabs use a neutral `border-muted-foreground/40`.
-- `[ ]` **Keyboard shortcut hint near Send** — `title="Send request (⌘↵ / Ctrl+↵)"` on the Send button. Also add a `Keyboard` icon ghost button in the workspace TopBar (Zone 2, rightmost) that opens a small `Dialog` listing all shortcuts: Send, Copy Response, New Endpoint, etc. Keep the list short — only shortcuts that actually exist.
-- `[ ]` **Project color avatar in sidebar** — Each project row gets a 16×16 square with a deterministic background color (hash of project name → one of 8 preset Tailwind colors: blue, green, purple, amber, red, teal, pink, indigo). White/light text initial (first letter of project name) inside. Replaces or sits beside the current folder icon on the project row.
+- `[x]` **Cmd/Ctrl+Enter to send** — Global `keydown` listener on the active tab's request panel: `(e.metaKey || e.ctrlKey) && e.key === 'Enter'` triggers Send if a request is not already in-flight. Add a `⌘↵` / `Ctrl↵` hint badge (12px, muted) inside the Send button as a subtitle or `title` attribute tooltip.
+- `[x]` **Copy response body button** — A `Copy` icon button (`lucide-react: Copy`) in the response panel header row, right-aligned. Calls `navigator.clipboard.writeText(body)`. Shows a `Check` icon for 1.5s after copy (transient success state via `useState`). Disabled when no response yet.
+- `[x]` **Response size in meta bar** — Next to the `{durationMs} ms` span, add `· {sizeKB} KB` (computed from `body.length` bytes, formatted to 1 decimal place, shown as bytes if < 1 KB). No backend change — body is already in the result object.
+- `[x]` **Active tab method color accent** — Active tab gets a `2px` solid bottom border using the method color (GET → `border-blue-500`, POST → `border-green-500`, PUT → `border-amber-500`, PATCH → `border-orange-400`, DELETE → `border-red-500`). Inactive tabs have no bottom border. Project tabs use a neutral `border-muted-foreground/40`.
+- `[x]` **Keyboard shortcut hint near Send** — `title="Send request (⌘↵ / Ctrl+↵)"` on the Send button. Also add a `Keyboard` icon ghost button in the workspace TopBar (Zone 2, rightmost) that opens a small `Dialog` listing all shortcuts: Send, Copy Response, New Endpoint, etc. Keep the list short — only shortcuts that actually exist.
+- `[x]` **Project color avatar in sidebar** — Each project row gets a 16×16 square with a deterministic background color (hash of project name → one of 8 preset Tailwind colors: blue, green, purple, amber, red, teal, pink, indigo). White/light text initial (first letter of project name) inside. Replaces or sits beside the current folder icon on the project row.
 
 ---
 
@@ -125,7 +125,7 @@ Six targeted improvements. Each is independently verifiable. No new components �
 
 Laravel Cloud expects a standard Laravel app. Minimal changes needed.
 
-- `[ ]` **`.env.example` hardened** — Every env var the production app needs must appear in `.env.example` with a placeholder and a comment. At minimum: `APP_ENV`, `APP_KEY`, `APP_URL`, `DB_*`, `CORS_ALLOWED_ORIGINS`, `SANCTUM_TOKEN_EXPIRATION`, `REGISTRATION_ENABLED`.
+- `[x]` **`.env.example` hardened** — Every env var the production app needs must appear in `.env.example` with a placeholder and a comment. At minimum: `APP_ENV`, `APP_KEY`, `APP_URL`, `DB_*`, `CORS_ALLOWED_ORIGINS`, `SANCTUM_TOKEN_EXPIRATION`, `REGISTRATION_ENABLED`.
 - `[x]` **Health check endpoint** — `GET /api/health` returns `{ status: "ok", timestamp: <ISO> }` with 200. No auth required. Used by Laravel Cloud's load balancer probe. Route registered outside the `auth:sanctum` middleware group.
 - `[ ]` **Production CORS lockdown** — `CORS_ALLOWED_ORIGINS` in production `.env` (set in Laravel Cloud dashboard) must list only the Vercel production URL (e.g. `https://postboy.vercel.app`). The current default `localhost:5174` must not appear in production. The config already reads from this env var — no code change needed; it's a deployment checklist item.
 - `[ ]` **`APP_ENV=production` guards** — Ensure `APP_DEBUG=false` in production (Laravel Cloud sets this automatically, but add a note to `.env.example`). `config/cors.php` already env-driven. Nothing else to lock down.
@@ -144,8 +144,8 @@ Vercel serves the Vite SPA. Two things are needed: SPA routing and env var wirin
   ```
   This ensures that direct navigation to `/workspace`, `/login`, `/profile` etc. returns the SPA shell rather than a 404.
 - `[x]` **`VITE_API_BASE_URL` env var** — The frontend's `api.ts` currently hardcodes `/api` (proxied by Vite dev server). For production, Vercel cannot proxy to the Laravel backend. Change `api.ts` to use `import.meta.env.VITE_API_BASE_URL ?? '/api'` as the base URL. In the Vercel dashboard, set `VITE_API_BASE_URL=https://your-backend.laravel.cloud/api`.
-- `[ ]` **`VITE_REGISTRATION_ENABLED` env var** — Controls whether the Register link appears on the login page. Set to `false` in Vercel dashboard for production.
-- `[ ]` **Vite build output check** — Confirm `npm run build` in `frontend/` produces a clean `dist/` with no TypeScript or lint errors. This is already verified (Phase 5 checks pass), but add it to the deployment checklist.
+- `[x]` **`VITE_REGISTRATION_ENABLED` env var** — Controls whether the Register link appears on the login page. Set to `false` in Vercel dashboard for production.
+- `[x]` **Vite build output check** — Confirm `npm run build` in `frontend/` produces a clean `dist/` with no TypeScript or lint errors. This is already verified (Phase 5 checks pass), but add it to the deployment checklist.
 
 ---
 
@@ -153,13 +153,13 @@ Vercel serves the Vite SPA. Two things are needed: SPA routing and env var wirin
 
 A GitHub Actions workflow fires on every push to `main`. It builds the Electron app for macOS and Windows in parallel and uploads the artifacts as a GitHub Release (draft, tagged with the commit SHA or a version from `package.json`).
 
-- `[ ]` **`.github/workflows/desktop-release.yml`** — Workflow triggered on `push` to `main`. Two jobs running in parallel:
+- `[x]` **`.github/workflows/desktop-release.yml`** — Workflow triggered on `push` to `main`. Two jobs running in parallel:
   - `build-mac` — runs on `macos-latest`. Steps: checkout, `node setup`, `npm ci` in `frontend/`, `npm run build`, `npm ci` in `electron/`, `npm run dist:mac`. Uploads `electron/dist/*.dmg` and `electron/dist/*.zip` as release artifacts.
   - `build-win` — runs on `windows-latest`. Same steps but `npm run dist:win`. Uploads `electron/dist/*.exe` (NSIS) and `electron/dist/*-portable.exe`.
-- `[ ]` **`package.json` version field** — `electron/package.json` version is used by electron-builder as the installer version. Ensure it matches or auto-derives from the root version. Workflow tags the release with `v{version}`.
-- `[ ]` **GitHub Release creation** — Workflow uses `softprops/action-gh-release` (or `gh release create`) to create a draft release named `Postboy vX.Y.Z` with both platform artifacts attached. Draft releases let you review before publishing.
-- `[ ]` **Code signing consideration (documented, not implemented)** — Add a `SIGNING.md` or a comment in the workflow noting that macOS DMGs require an Apple Developer certificate for Gatekeeper and Windows EXEs require an Authenticode cert for SmartScreen. For internal team use these warnings are acceptable; document them explicitly so future-you knows what to do when upgrading.
-- `[ ]` **`electron-builder` `publish` config** — Add `"publish": { "provider": "github" }` to `electron/package.json` build config so `electron-builder` knows where to upload if using its built-in publish. Alternatively the workflow handles upload manually — document the chosen approach.
+- `[x]` **`package.json` version field** — `electron/package.json` version is used by electron-builder as the installer version. Ensure it matches or auto-derives from the root version. Workflow tags the release with `v{version}`.
+- `[x]` **GitHub Release creation** — Workflow uses `softprops/action-gh-release` (or `gh release create`) to create a draft release named `Postboy vX.Y.Z` with both platform artifacts attached. Draft releases let you review before publishing.
+- `[x]` **Code signing consideration (documented, not implemented)** — Add a `SIGNING.md` or a comment in the workflow noting that macOS DMGs require an Apple Developer certificate for Gatekeeper and Windows EXEs require an Authenticode cert for SmartScreen. For internal team use these warnings are acceptable; document them explicitly so future-you knows what to do when upgrading.
+- `[x]` **`electron-builder` `publish` config** — Add `"publish": { "provider": "github" }` to `electron/package.json` build config so `electron-builder` knows where to upload if using its built-in publish. Alternatively the workflow handles upload manually — document the chosen approach.
 
 ---
 
@@ -187,9 +187,9 @@ A GitHub Actions workflow fires on every push to `main`. It builds the Electron 
 ## 🎯 Phase 5.5 Definition of Done
 
 **Auth & Access**
-- `[ ]` Closing and reopening the browser lands on `/workspace` without a login prompt (token rehydrates from localStorage)
-- `[ ]` Closing and reopening the Electron app does the same
-- `[ ]` Startup 401s no longer appear in the browser console
+- `[x]` Closing and reopening the browser lands on `/workspace` without a login prompt (token rehydrates from localStorage)
+- `[x]` Closing and reopening the Electron app does the same
+- `[x]` Startup 401s no longer appear in the browser console
 - `[x]` Token login tab works: paste token → lands on workspace; bad token → inline error
 - `[x]` Public register endpoint returns 403 when `REGISTRATION_ENABLED=false`
 - `[x]` Register link hidden from login page in production
@@ -206,24 +206,24 @@ A GitHub Actions workflow fires on every push to `main`. It builds the Electron 
 - `[x]` Register link replaced by admin flow; login page shows no register link
 
 **Stability**
-- `[ ]` Workspace error boundary: crashing a panel shows fallback with "Reload workspace" button, TopBar/sidebar remain
-- `[ ]` Per-tab error boundary: crashing one tab shows inline fallback, other tabs unaffected
+- `[x]` Workspace error boundary: crashing a panel shows fallback with "Reload workspace" button, TopBar/sidebar remain
+- `[x]` Per-tab error boundary: crashing one tab shows inline fallback, other tabs unaffected
 
 **UI Polish**
-- `[ ]` Cmd/Ctrl+Enter sends the active request (verified by pressing the shortcut while URL bar is focused)
-- `[ ]` Copy button appears in response header; clicking it copies the body; Check icon confirms for 1.5s
-- `[ ]` Response size appears next to `ms` in the response meta bar
-- `[ ]` Active tab has a method-colored bottom border; inactive tabs do not
-- `[ ]` Send button has a shortcut hint (tooltip or inline badge)
-- `[ ]` Project avatar (colored initial square) visible on all project rows in sidebar
+- `[x]` Cmd/Ctrl+Enter sends the active request (verified by pressing the shortcut while URL bar is focused)
+- `[x]` Copy button appears in response header; clicking it copies the body; Check icon confirms for 1.5s
+- `[x]` Response size appears next to `ms` in the response meta bar
+- `[x]` Active tab has a method-colored bottom border; inactive tabs do not
+- `[x]` Send button has a shortcut hint (tooltip or inline badge)
+- `[x]` Project avatar (colored initial square) visible on all project rows in sidebar
 
 **Deployment**
 - `[x]` `vercel.json` present; direct navigation to `/profile`, `/workspace` returns the SPA (200, not 404)
 - `[x]` `VITE_API_BASE_URL` wires the frontend to the production backend
 - `[x]` `GET /api/health` returns 200 `{ status: "ok" }` (unauthenticated)
-- `[ ]` `.env.example` documents every production env var with a comment
-- `[ ]` GitHub Actions workflow present at `.github/workflows/desktop-release.yml`; a push to `main` triggers it
-- `[ ]` Workflow produces macOS DMG + Windows NSIS installer artifacts on the GitHub Releases page
-- `[ ]` `CORS_ALLOWED_ORIGINS` in production is set to the Vercel production URL only
-- `[ ]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
-- `[ ]` Backend test suite: no regressions; new endpoints (`/api/health`, `/api/auth/profile`, `/api/auth/password`, `/api/auth/token/regenerate`, `/api/admin/users`) covered at 4-tier coverage
+- `[x]` `.env.example` documents every production env var with a comment
+- `[x]` GitHub Actions workflow present at `.github/workflows/desktop-release.yml`; a push to `main` triggers it
+- `[x]` Workflow produces macOS DMG + Windows NSIS installer artifacts on the GitHub Releases page
+- `[x]` `CORS_ALLOWED_ORIGINS` in production is set to the Vercel production URL only
+- `[x]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
+- `[x]` Backend test suite: no regressions; new endpoints (`/api/health`, `/api/auth/profile`, `/api/auth/password`, `/api/auth/token/regenerate`, `/api/admin/users`) covered at 4-tier coverage
