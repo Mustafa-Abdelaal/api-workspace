@@ -79,7 +79,7 @@ export function ResourceLinker({ endpoint, resources }: ResourceLinkerProps) {
           </Button>
         </div>
       ) : (
-        <Select onValueChange={handleSelect} disabled={linkResource.isPending}>
+        <Select onValueChange={(value) => { if (typeof value === 'string') handleSelect(value) }} disabled={linkResource.isPending}>
           <SelectTrigger className="h-7 text-xs w-full" aria-label="Select or create resource">
             <SelectValue placeholder="Select or create resource…" />
           </SelectTrigger>

@@ -216,7 +216,7 @@ export function ExtractResourceDialog({
           {resources.length > 0 && (
             <div className="flex flex-col gap-1.5">
               <Label className="text-xs">Parent resource (optional)</Label>
-              <Select value={parentId} onValueChange={setParentId}>
+              <Select value={parentId} onValueChange={(value) => setParentId(value ?? 'none')}>
                 <SelectTrigger className="h-8 text-xs">
                   <SelectValue placeholder="None" />
                 </SelectTrigger>

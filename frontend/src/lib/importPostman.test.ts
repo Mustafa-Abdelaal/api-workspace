@@ -424,7 +424,7 @@ describe('executeImport', () => {
       order: 0, created_at: '', updated_at: '',
     })
     vi.mocked(createEndpoint).mockResolvedValue({
-      id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: null,
+      id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: null, request_schema_id: null,
       order: 0, method: 'GET', path: '/users', name: 'Get Users', description: null,
       auth_type: 'none', auth_config: null, created_at: '', updated_at: '',
     })
