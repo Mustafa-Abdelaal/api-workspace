@@ -7,10 +7,11 @@ import type { JournalEntry } from '@/types/execution'
 interface RequestJournalProps {
   defaultOpen?: boolean
   standalone?: boolean
+  endpointId?: string
   onLoadIntoRun?: (entry: JournalEntry) => void
 }
 
-export function RequestJournal({ defaultOpen = false, standalone = false, onLoadIntoRun }: RequestJournalProps) {
+export function RequestJournal({ defaultOpen = false, standalone = false, endpointId, onLoadIntoRun }: RequestJournalProps) {
   const entries = useJournalStore((s) => s.entries)
   const clearJournal = useJournalStore((s) => s.clearJournal)
   const [open, setOpen] = useState(standalone ? true : defaultOpen)
@@ -42,7 +43,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, onLoad
             </div>
           ) : (
             entries.map((entry) => (
-            <JournalRow key={entry.id} entry={entry} onLoadIntoRun={onLoadIntoRun} />
+            <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} />
           ))
           )}
         </div>
@@ -90,7 +91,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, onLoad
             </div>
           ) : (
             entries.map((entry) => (
-            <JournalRow key={entry.id} entry={entry} onLoadIntoRun={onLoadIntoRun} />
+            <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} />
           ))
           )}
         </div>

@@ -312,3 +312,143 @@ describe('SaveAsExampleModal', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 })
+
+// ── Prefill path (called from history row) ────────────────────────────────────
+
+describe('SaveAsExampleModal — prefill', () => {
+  beforeEach(() => {
+    resetUIStore()
+    resetExecutionStore()
+  })
+
+  it('uses prefill request headers and response status when store has no data', async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({
+          data: {
+            id: mockCreatedExampleId,
+            endpoint_id: ENDPOINT.id,
+            name: 'From History',
+            request_headers: { Authorization: 'Bearer prefill-token' },
+            request_query_params: null,
+            request_body: { email: 'pre@fill.com' },
+            response_status_code: 201,
+            response_body: { id: 42 },
+            order: 0,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        })
+      }),
+    )
+
+    const onClose = vi.fn()
+    renderWithProviders(
+      <SaveAsExampleModal
+        open={true}
+        onClose={onClose}
+        endpointId={ENDPOINT.id}
+        prefill={{
+          request: {
+            method: 'POST',
+            url: 'http://localhost/api/test',
+            headers: { Authorization: 'Bearer prefill-token' },
+            body: '{"email":"pre@fill.com"}',
+          },
+          response: {
+            status: 201,
+            statusText: 'Created',
+            headers: {},
+            body: '{"id":42}',
+            durationMs: 30,
+          },
+        }}
+      />,
+    )
+
+    await user.type(screen.getByLabelText('Example name'), 'From History')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(capturedBody).toMatchObject({
+      request_headers: { Authorization: 'Bearer prefill-token' },
+      request_body: { email: 'pre@fill.com' },
+      response_status_code: 201,
+      response_body: { id: 42 },
+    })
+  })
+
+  it('ignores store state when prefill is provided', async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({
+          data: {
+            id: mockCreatedExampleId,
+            endpoint_id: ENDPOINT.id,
+            name: 'Prefill Wins',
+            request_headers: null,
+            request_query_params: null,
+            request_body: null,
+            response_status_code: 200,
+            response_body: null,
+            order: 0,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        })
+      }),
+    )
+
+    // Seed store with different data — prefill should win
+    seedState({
+      headers: [{ id: 'h1', key: 'X-Store-Header', value: 'from-store', enabled: true }],
+      body: '{"from":"store"}',
+      responseStatus: 500,
+    })
+
+    const onClose = vi.fn()
+    renderWithProviders(
+      <SaveAsExampleModal
+        open={true}
+        onClose={onClose}
+        endpointId={ENDPOINT.id}
+        tabId={TAB_ID}
+        prefill={{
+          request: {
+            method: 'GET',
+            url: 'http://localhost/api/users',
+            headers: {},
+            body: null,
+          },
+          response: {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            body: '',
+            durationMs: 10,
+          },
+        }}
+      />,
+    )
+
+    await user.type(screen.getByLabelText('Example name'), 'Prefill Wins')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    // Store had X-Store-Header, prefill had none — null should win
+    expect(capturedBody).toMatchObject({
+      request_headers: null,
+      request_body: null,
+      response_status_code: 200,
+    })
+    expect(capturedBody).not.toMatchObject({ request_headers: { 'X-Store-Header': 'from-store' } })
+  })
+})

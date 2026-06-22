@@ -12,15 +12,17 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 
 interface SaveAsExampleModalProps {
   open: boolean
   onClose: () => void
   endpointId: string
-  tabId: string
+  tabId?: string
+  prefill?: { request: ExecutionRequest; response: ExecutionResponse }
 }
 
-export function SaveAsExampleModal({ open, onClose, endpointId, tabId }: SaveAsExampleModalProps) {
+export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', prefill }: SaveAsExampleModalProps) {
   const [name, setName] = useState('')
   const draft = useUIStore((s) => s.requestDrafts[tabId])
   const result = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
@@ -32,7 +34,9 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId }: SaveAsE
     if (!trimmedName) return
 
     const requestHeaders: Record<string, string> = {}
-    if (draft) {
+    if (prefill) {
+      Object.assign(requestHeaders, prefill.request.headers)
+    } else if (draft) {
       for (const h of draft.headers) {
         if (h.enabled && h.key.trim()) {
           requestHeaders[h.key.trim()] = h.value
@@ -41,7 +45,15 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId }: SaveAsE
     }
 
     let requestBody: Record<string, unknown> | null = null
-    if (draft?.body.trim()) {
+    if (prefill) {
+      if (prefill.request.body) {
+        try {
+          requestBody = JSON.parse(prefill.request.body) as Record<string, unknown>
+        } catch {
+          requestBody = null
+        }
+      }
+    } else if (draft?.body.trim()) {
       try {
         requestBody = JSON.parse(draft.body) as Record<string, unknown>
       } catch {
@@ -50,13 +62,18 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId }: SaveAsE
     }
 
     let responseBody: Record<string, unknown> | null = null
-    if (result?.body.trim()) {
+    const responseSource = prefill?.response.body ?? result?.body
+    if (responseSource?.trim()) {
       try {
-        responseBody = JSON.parse(result.body) as Record<string, unknown>
+        responseBody = JSON.parse(responseSource) as Record<string, unknown>
       } catch {
         responseBody = null
       }
     }
+
+    const responseStatus = prefill
+      ? (prefill.response.status > 0 ? prefill.response.status : null)
+      : (result && result.status > 0 ? result.status : null)
 
     createExample(
       {
@@ -64,7 +81,7 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId }: SaveAsE
         request_headers: Object.keys(requestHeaders).length ? requestHeaders : null,
         request_query_params: null,
         request_body: requestBody,
-        response_status_code: result && result.status > 0 ? result.status : null,
+        response_status_code: responseStatus,
         response_body: responseBody,
       },
       {

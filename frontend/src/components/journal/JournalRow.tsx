@@ -3,14 +3,17 @@ import { ArrowUpFromLine } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { JournalEntry } from '@/types/execution'
 import { statusColorClass, methodColorClass, formatTimestamp } from './journalUtils'
+import { SaveAsExampleModal } from '@/features/request/components/SaveAsExampleModal'
 
 interface JournalRowProps {
   entry: JournalEntry
+  endpointId?: string
   onLoadIntoRun?: (entry: JournalEntry) => void
 }
 
-export function JournalRow({ entry, onLoadIntoRun }: JournalRowProps) {
+export function JournalRow({ entry, endpointId, onLoadIntoRun }: JournalRowProps) {
   const [expanded, setExpanded] = useState(false)
+  const [saveModalOpen, setSaveModalOpen] = useState(false)
 
   return (
     <div className="border-b border-border/40 last:border-0">
@@ -78,9 +81,20 @@ export function JournalRow({ entry, onLoadIntoRun }: JournalRowProps) {
           </div>
 
           <div>
-            <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-              Response
-            </span>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+                Response
+              </span>
+              {endpointId && (
+                <button
+                  className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  onClick={(e) => { e.stopPropagation(); setSaveModalOpen(true) }}
+                  title="Save as Example"
+                >
+                  Save as Example
+                </button>
+              )}
+            </div>
             <div className="mt-1 flex flex-col gap-1">
               <div className="flex items-center gap-2 text-xs font-mono">
                 <span className={statusColorClass(entry.response.status)}>
@@ -97,6 +111,15 @@ export function JournalRow({ entry, onLoadIntoRun }: JournalRowProps) {
             </div>
           </div>
         </div>
+      )}
+
+      {endpointId && (
+        <SaveAsExampleModal
+          open={saveModalOpen}
+          onClose={() => setSaveModalOpen(false)}
+          endpointId={endpointId}
+          prefill={{ request: entry.request, response: entry.response }}
+        />
       )}
     </div>
   )

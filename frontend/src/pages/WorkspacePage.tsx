@@ -252,6 +252,7 @@ export function WorkspacePage() {
                   {viewMode === 'history' && (
                     <RequestJournal
                       standalone
+                      endpointId={activeTab?.endpointId}
                       onLoadIntoRun={activeTab ? (entry) => {
                         loadFromHistory(activeTab.id, entry, projectHeaderKeys)
                         setViewMode('run')

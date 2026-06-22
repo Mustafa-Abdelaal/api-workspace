@@ -126,10 +126,10 @@ RESPONSE PREVIEW  ·  200 OK
 ```
 The REQUEST section is collapsible. Response section remains as-is.
 
-- `[ ]` **`Save as Example` in history rows** — `SaveAsExampleModal` call from `HistoryEntry` component. Pass `{ request: entry.request, response: entry.response }` directly — no re-execution needed.
-- `[ ]` **Verify `examples` table stores request body + headers** — Check the `Example` model and `ExampleService::create`. If `request_body` and `request_headers` are already persisted (they should be from Phase 4), no backend change is needed.
-- `[ ]` **REQUEST section in `ExampleManager`** — Add a collapsible REQUEST block above the existing RESPONSE PREVIEW. Shows method + resolved URL + headers (excluding inherited project headers) + body. Uses the same `JsonTreeNode` component as the response tree for JSON bodies, plain `<pre>` for raw text.
-- `[ ]` **Fix the "0" icon rendering bug** — In the Examples tab list, each row begins with the text "0" instead of an icon. Debug `ExampleManager.tsx` — likely a `{count}` or icon component that is rendering its fallback text node. Fix the icon reference.
+- `[x]` **`Save as Example` in history rows** — `SaveAsExampleModal` call from `HistoryEntry` component. Pass `{ request: entry.request, response: entry.response }` directly — no re-execution needed.
+- `[x]` **Verify `examples` table stores request body + headers** — Check the `Example` model and `ExampleService::create`. If `request_body` and `request_headers` are already persisted (they should be from Phase 4), no backend change is needed.
+- `[x]` **REQUEST section in `ExampleManager`** — Add a collapsible REQUEST block above the existing RESPONSE PREVIEW. Shows method + resolved URL + headers (excluding inherited project headers) + body. Uses the same `JsonTreeNode` component as the response tree for JSON bodies, plain `<pre>` for raw text.
+- `[x]` **Fix the "0" icon rendering bug** — In the Examples tab list, each row begins with the text "0" instead of an icon. Debug `ExampleManager.tsx` — likely a `{count}` or icon component that is rendering its fallback text node. Fix the icon reference.
 
 ---
 
@@ -422,9 +422,9 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 - `[x]` Contract tab RESPONSE RESOURCE section has a live resource-selector combobox; selecting an existing resource links it without opening the endpoint edit modal
 - `[x]` New Endpoint modal has a "Response Resource" dropdown (renamed from "Resource schema") and a "Request Schema (DTO)" dropdown
 - `[x]` History rows have a `↑ Load into Run` button that restores request state and switches to the Run tab
-- `[ ]` History rows have a `Save as Example` button
-- `[ ]` Example detail view shows REQUEST section (method, URL, headers, body) above the existing RESPONSE PREVIEW
-- `[ ]` The "0" prefix bug on example list rows is fixed
+- `[x]` History rows have a `Save as Example` button
+- `[x]` Example detail view shows REQUEST section (method, URL, headers, body) above the existing RESPONSE PREVIEW
+- `[x]` The "0" prefix bug on example list rows is fixed
 
 **Feedback & State**
 - `[ ]` Every mutation in the system fires a success toast; every network-error mutation fires an error toast

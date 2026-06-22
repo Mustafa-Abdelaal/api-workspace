@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Plus, X, Pencil, Trash2 } from 'lucide-react'
+import { Plus, X, Pencil, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUIStore } from '@/lib/store'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { useDeleteExample } from '@/features/examples/queries/useExampleMutations'
+import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { methodColorClass } from '@/components/journal/journalUtils'
 import { ExampleFormModal } from './ExampleFormModal'
 import type { WorkspaceTab } from '@/lib/store'
 import type { EndpointExample } from '@/types/example'
@@ -26,10 +28,14 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
   const loadExampleIntoDraft = useUIStore((s) => s.loadExampleIntoDraft)
   const deleteExample = useDeleteExample(tab.endpointId)
 
+  const { data: endpoints } = useEndpointList(tab.projectId)
+  const endpoint = endpoints?.find(e => e.id === tab.endpointId)
+
   const [modalOpen, setModalOpen] = useState(false)
   const [editingExample, setEditingExample] = useState<EndpointExample | undefined>(undefined)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [selectedExampleId, setSelectedExampleId] = useState<string | null>(null)
+  const [requestOpen, setRequestOpen] = useState(true)
 
   const sorted = examples ? [...examples].sort((a, b) => a.order - b.order) : []
 
@@ -120,7 +126,7 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
             >
               {/* Order badge */}
               <span className="shrink-0 text-[10px] font-mono text-muted-foreground w-4 text-right">
-                {example.order}
+                {example.order + 1}
               </span>
 
               {/* Name */}
@@ -185,26 +191,69 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
           ))}
       </div>
 
-      {/* Response preview */}
+      {/* Request + Response preview */}
       {selectedExample && (
-        <div className="mx-2 mb-2 border border-border rounded p-2 flex flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-              Response Preview
-            </span>
-            {selectedExample.response_status_code != null && (
-              <span className={cn('font-mono text-xs font-medium', statusCodeColor(selectedExample.response_status_code))}>
-                {selectedExample.response_status_code}
-              </span>
+        <div className="mx-2 mb-2 flex flex-col gap-1.5">
+          {/* REQUEST section */}
+          <div className="border border-border rounded p-2 flex flex-col gap-1.5">
+            <button
+              className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground transition-colors w-full text-left"
+              onClick={() => setRequestOpen(v => !v)}
+            >
+              {requestOpen ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
+              Request
+            </button>
+            {requestOpen && (
+              <div className="flex flex-col gap-1">
+                {endpoint && (
+                  <div className="flex gap-2 text-xs font-mono">
+                    <span className={methodColorClass(endpoint.method)}>{endpoint.method}</span>
+                    <span className="text-foreground/80 break-all">{endpoint.path}</span>
+                  </div>
+                )}
+                {selectedExample.request_headers != null && Object.keys(selectedExample.request_headers).length > 0 && (
+                  <table className="w-full text-xs font-mono">
+                    <tbody>
+                      {Object.entries(selectedExample.request_headers).map(([k, v]) => (
+                        <tr key={k} className="leading-5">
+                          <td className="pr-3 text-muted-foreground whitespace-nowrap align-top">{k}</td>
+                          <td className="text-foreground break-all">{v}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {selectedExample.request_body != null ? (
+                  <pre className="text-[10px] font-mono text-foreground/80 bg-muted/20 rounded p-1.5 overflow-auto max-h-32 whitespace-pre-wrap break-all">
+                    {JSON.stringify(selectedExample.request_body, null, 2)}
+                  </pre>
+                ) : (
+                  <p className="text-xs text-muted-foreground italic">No request body.</p>
+                )}
+              </div>
             )}
           </div>
-          {selectedExample.response_body != null ? (
-            <pre className="text-[10px] font-mono text-foreground/80 bg-muted/20 rounded p-1.5 overflow-auto max-h-40 whitespace-pre-wrap break-all">
-              {JSON.stringify(selectedExample.response_body, null, 2)}
-            </pre>
-          ) : (
-            <p className="text-xs text-muted-foreground italic">No response body saved.</p>
-          )}
+
+          {/* RESPONSE PREVIEW section */}
+          <div className="border border-border rounded p-2 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                Response Preview
+              </span>
+              {selectedExample.response_status_code != null && (
+                <span className={cn('font-mono text-xs font-medium', statusCodeColor(selectedExample.response_status_code))}>
+                  {selectedExample.response_status_code}
+                </span>
+              )}
+            </div>
+            {selectedExample.response_body != null ? (
+              <pre className="text-[10px] font-mono text-foreground/80 bg-muted/20 rounded p-1.5 overflow-auto max-h-40 whitespace-pre-wrap break-all">
+                {JSON.stringify(selectedExample.response_body, null, 2)}
+              </pre>
+            ) : (
+              <p className="text-xs text-muted-foreground italic">No response body saved.</p>
+            )}
+          </div>
         </div>
       )}
 
