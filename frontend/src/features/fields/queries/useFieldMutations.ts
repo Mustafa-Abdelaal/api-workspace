@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import {
   createFieldForDTO,
   createFieldForResource,
   updateField,
   deleteField,
 } from '@/features/fields/api'
+import { toastApiError } from '@/lib/toastError'
 import type { CreateFieldPayload, UpdateFieldPayload } from '@/types/field'
 import { fieldListForDTOQueryKey, fieldListForResourceQueryKey } from './useFieldList'
 
@@ -14,7 +16,9 @@ export function useCreateFieldForDTO(dtoId: string) {
     mutationFn: (payload: CreateFieldPayload) => createFieldForDTO(dtoId, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: fieldListForDTOQueryKey(dtoId) })
+      toast.success('Field added')
     },
+    onError: (error) => { toastApiError(error) },
   })
 }
 
@@ -24,7 +28,9 @@ export function useCreateFieldForResource(resourceId: string) {
     mutationFn: (payload: CreateFieldPayload) => createFieldForResource(resourceId, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: fieldListForResourceQueryKey(resourceId) })
+      toast.success('Field added')
     },
+    onError: (error) => { toastApiError(error) },
   })
 }
 
@@ -45,6 +51,8 @@ export function useDeleteField(invalidateKey: readonly string[]) {
     mutationFn: (id: string) => deleteField(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: invalidateKey })
+      toast.success('Field deleted')
     },
+    onError: (error) => { toastApiError(error) },
   })
 }

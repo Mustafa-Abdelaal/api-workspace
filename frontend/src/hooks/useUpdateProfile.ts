@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { updateProfile } from '@/features/auth/api'
+import { toastApiError } from '@/lib/toastError'
 import { useAuthStore } from '@/lib/authStore'
 
 export function useUpdateProfile() {
@@ -11,6 +13,8 @@ export function useUpdateProfile() {
     onSuccess: (data) => {
       setUser(data.user)
       void qc.invalidateQueries({ queryKey: ['auth', 'me'] })
+      toast.success('Profile updated')
     },
+    onError: (error) => { toastApiError(error) },
   })
 }

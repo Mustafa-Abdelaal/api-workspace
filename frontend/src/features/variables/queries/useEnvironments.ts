@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { toastApiError } from '@/lib/toastError'
 import {
   listEnvironments,
   createEnvironment,
@@ -36,7 +38,9 @@ export function useCreateEnvironment(projectId: string) {
     mutationFn: (payload: { name: string }) => createEnvironment(projectId, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(projectId) })
+      toast.success('Environment added')
     },
+    onError: (error) => { toastApiError(error) },
   })
 }
 
@@ -46,7 +50,9 @@ export function useRenameEnvironment(projectId: string) {
     mutationFn: ({ id, name }: { id: string; name: string }) => updateEnvironment(id, { name }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(projectId) })
+      toast.success('Environment renamed')
     },
+    onError: (error) => { toastApiError(error) },
   })
 }
 
@@ -56,7 +62,9 @@ export function useDeleteEnvironment(projectId: string) {
     mutationFn: (id: string) => deleteEnvironment(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(projectId) })
+      toast.success('Environment deleted')
     },
+    onError: (error) => { toastApiError(error) },
   })
 }
 
@@ -87,7 +95,9 @@ export function useCreateEnvironmentVariable(envId: string) {
       createEnvironmentVariable(envId, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
+      toast.success('Variable saved')
     },
+    onError: (error) => { toastApiError(error) },
   })
 }
 
@@ -98,7 +108,9 @@ export function useUpdateEnvironmentVariable(envId: string) {
       updateEnvironmentVariable(id, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
+      toast.success('Variable saved')
     },
+    onError: (error) => { toastApiError(error) },
   })
 }
 
@@ -108,7 +120,9 @@ export function useDeleteEnvironmentVariable(envId: string) {
     mutationFn: (id: string) => deleteEnvironmentVariable(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
+      toast.success('Variable removed')
     },
+    onError: (error) => { toastApiError(error) },
   })
 }
 

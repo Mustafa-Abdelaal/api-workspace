@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { createExample, updateExample, deleteExample } from '@/features/examples/api'
+import { toastApiError } from '@/lib/toastError'
 import type { CreateExamplePayload, UpdateExamplePayload } from '@/types/example'
 
 export function exampleListQueryKey(endpointId: string) {
@@ -12,7 +14,9 @@ export function useCreateExample(endpointId: string) {
     mutationFn: (payload: CreateExamplePayload) => createExample(endpointId, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: exampleListQueryKey(endpointId) })
+      toast.success('Example saved')
     },
+    onError: (error) => { toastApiError(error) },
   })
 }
 

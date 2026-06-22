@@ -166,9 +166,9 @@ Toasts that should exist:
 | Change password | `Password changed` |
 | Import collection (success) | `Imported {n} endpoints into "{project}"` |
 
-- `[ ]` **Wire `Sonner` (or existing toast) to all mutations listed above** — Audit every `useMutation` call in `frontend/src/features/*/queries/` and `frontend/src/features/auth/`. Add `onSuccess` toast calls where missing.
-- `[ ]` **Regenerate token toast** — Special case: use a `sonner.info()` with a longer duration (6s) because losing the old token is irreversible.
-- `[ ]` **Error toasts** — Any mutation `onError` with a network-level failure (not a 422 — those show inline) fires `"Something went wrong. Try again."` with the HTTP status code in muted text.
+- `[x]` **Wire `Sonner` (or existing toast) to all mutations listed above** — Audit every `useMutation` call in `frontend/src/features/*/queries/` and `frontend/src/features/auth/`. Add `onSuccess` toast calls where missing.
+- `[x]` **Regenerate token toast** — Special case: use a `sonner.info()` with a longer duration (6s) because losing the old token is irreversible.
+- `[x]` **Error toasts** — Any mutation `onError` with a network-level failure (not a 422 — those show inline) fires `"Something went wrong. Try again."` with the HTTP status code in muted text.
 
 ---
 
@@ -427,7 +427,7 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 - `[x]` The "0" prefix bug on example list rows is fixed
 
 **Feedback & State**
-- `[ ]` Every mutation in the system fires a success toast; every network-error mutation fires an error toast
+- `[x]` Every mutation in the system fires a success toast; every network-error mutation fires an error toast
 - `[ ]` The tab dirty dot has a clear definition with a tooltip, or is removed for ephemeral state — decision documented in this section
 - `[ ]` `{{variable}}` chips in the URL bar re-evaluate color in real-time on variable add/edit/delete/environment-switch without requiring a request send
 - `[ ]` "No resource linked" banner does not appear on the Run tab; appears only on the Contract tab

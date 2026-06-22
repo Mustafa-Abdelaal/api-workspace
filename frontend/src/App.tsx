@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { Toaster } from 'sonner'
 import { GuestGuard } from '@/components/auth/GuestGuard'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { useMe } from '@/features/auth/queries/useAuthMutations'
@@ -37,6 +38,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AppRoutes />
+      <Toaster position="bottom-right" theme="system" richColors />
     </BrowserRouter>
   )
 }

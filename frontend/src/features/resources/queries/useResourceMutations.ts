@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { createResource, updateResource, deleteResource } from '@/features/resources/api'
+import { toastApiError } from '@/lib/toastError'
 import type { CreateResourcePayload, UpdateResourcePayload } from '@/types/resource'
 import { resourcesQueryKey } from './useResourceList'
 
@@ -9,7 +11,9 @@ export function useCreateResource(projectId: string) {
     mutationFn: (payload: CreateResourcePayload) => createResource(projectId, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: resourcesQueryKey(projectId) })
+      toast.success('Resource created')
     },
+    onError: (error) => { toastApiError(error) },
   })
 }
 

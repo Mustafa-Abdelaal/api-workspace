@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -133,6 +134,10 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
       setSelectedProject(importResult.projectId)
       setResult(importResult)
       setPhase('done')
+      const projectDisplayName = destinationMode === 'new'
+        ? (projectName.trim() || plan.collectionName)
+        : (projects.find(p => p.id === existingProjectId)?.name ?? 'project')
+      toast.success(`Imported ${importResult.endpointCount} endpoints into "${projectDisplayName}"`)
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Import failed'
       setImportError(msg)
