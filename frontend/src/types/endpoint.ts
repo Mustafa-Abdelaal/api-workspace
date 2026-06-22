@@ -10,6 +10,7 @@ export interface Endpoint {
   folder_id: string | null
   order: number
   resource_id: string | null
+  request_schema_id: string | null
   method: HttpMethod
   path: string
   name: string | null
@@ -28,6 +29,7 @@ export interface CreateEndpointPayload {
   auth_type?: EndpointAuthType
   auth_config?: AuthConfig | null
   resource_id?: string | null
+  request_schema_id?: string | null
   folder_id?: string | null
 }
 
@@ -39,6 +41,7 @@ export interface UpdateEndpointPayload {
   auth_type?: EndpointAuthType
   auth_config?: AuthConfig | null
   resource_id?: string | null
+  request_schema_id?: string | null
   folder_id?: string | null
   order?: number
 }

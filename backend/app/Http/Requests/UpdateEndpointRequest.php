@@ -24,6 +24,7 @@ class UpdateEndpointRequest extends FormRequest
             'auth_type' => ['sometimes', 'required', Rule::enum(AuthType::class)],
             'auth_config' => ['sometimes', 'nullable', 'array'],
             'resource_id' => ['sometimes', 'nullable', 'string'],
+            'request_schema_id' => ['sometimes', 'nullable', 'string'],
             'folder_id' => ['sometimes', 'nullable', 'string'],
             'order' => ['sometimes', 'required', 'integer', 'min:0'],
         ];

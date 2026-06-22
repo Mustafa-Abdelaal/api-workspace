@@ -79,10 +79,10 @@ On Create: resource is created with the selected fields as its field set. The en
 
 **Naming note:** The existing `Resource schema` label in the modal is misleading — it sounds like a request schema. Rename it to `Response Resource` to match the Contract tab label and eliminate the ambiguity.
 
-- `[ ]` **Rename "Resource schema" → "Response Resource"** in `EndpointFormModal.tsx` and any associated i18n or aria labels.
-- `[ ]` **Add `request_schema_id` field** to the `New Endpoint` modal — same `Select or create…` combobox pattern. Populated by a `useDTOList(projectId)` query. `+ Create new…` opens `New DTO` modal inline.
-- `[ ]` **Backend `endpoints.request_schema_id`** — Verify `EndpointController::store` already accepts and persists `request_schema_id` from the request body. If not, add it to the validation rules and update `EndpointService::create`.
-- `[ ]` **`useDTOList(projectId)` query** — If this query does not already exist as a standalone hook, extract it from the Contract tab's data loading.
+- `[x]` **Rename "Resource schema" → "Response Resource"** in `EndpointFormModal.tsx` and any associated i18n or aria labels.
+- `[x]` **Add `request_schema_id` field** to the `New Endpoint` modal — same `Select or create…` combobox pattern. Populated by a `useDTOList(projectId)` query. `+ Create new…` opens `New DTO` modal inline.
+- `[x]` **Backend `endpoints.request_schema_id`** — Verify `EndpointController::store` already accepts and persists `request_schema_id` from the request body. If not, add it to the validation rules and update `EndpointService::create`.
+- `[x]` **`useDTOList(projectId)` query** — If this query does not already exist as a standalone hook, extract it from the Contract tab's data loading.
 
 ---
 
@@ -420,7 +420,7 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 **Workflow Gaps**
 - `[x]` After a `200 OK` response, "→ Extract as Resource" appears and creates a resource with selected fields in one flow; resource is immediately linked to the endpoint
 - `[x]` Contract tab RESPONSE RESOURCE section has a live resource-selector combobox; selecting an existing resource links it without opening the endpoint edit modal
-- `[ ]` New Endpoint modal has a "Response Resource" dropdown (renamed from "Resource schema") and a "Request Schema (DTO)" dropdown
+- `[x]` New Endpoint modal has a "Response Resource" dropdown (renamed from "Resource schema") and a "Request Schema (DTO)" dropdown
 - `[ ]` History rows have a `↑ Load into Run` button that restores request state and switches to the Run tab
 - `[ ]` History rows have a `Save as Example` button
 - `[ ]` Example detail view shows REQUEST section (method, URL, headers, body) above the existing RESPONSE PREVIEW

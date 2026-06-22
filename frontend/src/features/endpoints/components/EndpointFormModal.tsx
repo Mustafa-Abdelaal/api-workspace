@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/select'
 import { useCreateEndpoint, useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
+import { useDTOList } from '@/features/dtos/queries/useDTOList'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
 import { METHOD_COLORS } from '@/components/MethodBadge'
@@ -84,6 +85,7 @@ interface FormState {
   auth_type: EndpointAuthType
   credential_variable: string
   resource_id: string
+  request_schema_id: string
   folder_id: string | null
 }
 
@@ -96,6 +98,7 @@ function defaultForm(endpoint?: Endpoint, defaultFolderId?: string | null): Form
     auth_type: endpoint?.auth_type ?? 'inherit',
     credential_variable: getCredentialVariable(endpoint),
     resource_id: endpoint?.resource_id || '',
+    request_schema_id: endpoint?.request_schema_id || '',
     folder_id: endpoint?.folder_id ?? defaultFolderId ?? null,
   }
 }
@@ -111,6 +114,7 @@ export function EndpointFormModal({
   const isEditMode = !!endpoint
   const [form, setForm] = useState<FormState>(() => defaultForm(endpoint, defaultFolderId))
   const { data: resources } = useResourceList(projectId)
+  const { data: projectDTOs } = useDTOList(projectId)
   const { data: folders } = useFolderList(projectId)
 
   const createEndpoint = useCreateEndpoint(projectId)
@@ -157,6 +161,7 @@ export function EndpointFormModal({
       auth_type: form.auth_type,
       auth_config: authConfig,
       resource_id: form.resource_id.trim() || null,
+      request_schema_id: form.request_schema_id.trim() || null,
       folder_id: form.folder_id || null,
     }
 
@@ -302,10 +307,10 @@ export function EndpointFormModal({
             </div>
           )}
 
-          {/* Resource */}
+          {/* Response Resource */}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="endpoint-resource" className="text-xs text-muted-foreground">
-              Resource schema
+              Response Resource
               <span className="ml-1 text-muted-foreground/60">(optional)</span>
             </Label>
             <Select
@@ -314,7 +319,7 @@ export function EndpointFormModal({
                 setForm((s): FormState => ({ ...s, resource_id: v && v !== '__none__' ? v : '' }))
               }
             >
-              <SelectTrigger id="endpoint-resource" className="h-8 text-xs" aria-label="Resource schema">
+              <SelectTrigger id="endpoint-resource" className="h-8 text-xs" aria-label="Response Resource">
                 <SelectValue placeholder="None" />
               </SelectTrigger>
               <SelectContent>
@@ -324,6 +329,34 @@ export function EndpointFormModal({
                 {(resources ?? []).map((r) => (
                   <SelectItem key={r.id} value={r.id} className="text-xs font-mono">
                     {r.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Request Schema (DTO) */}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="endpoint-request-schema" className="text-xs text-muted-foreground">
+              Request Schema (DTO)
+              <span className="ml-1 text-muted-foreground/60">(optional)</span>
+            </Label>
+            <Select
+              value={form.request_schema_id || '__none__'}
+              onValueChange={(v) =>
+                setForm((s): FormState => ({ ...s, request_schema_id: v && v !== '__none__' ? v : '' }))
+              }
+            >
+              <SelectTrigger id="endpoint-request-schema" className="h-8 text-xs" aria-label="Request Schema (DTO)">
+                <SelectValue placeholder="None" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__" className="text-xs text-muted-foreground">
+                  None
+                </SelectItem>
+                {(projectDTOs ?? []).map((d) => (
+                  <SelectItem key={d.id} value={d.id} className="text-xs font-mono">
+                    {d.endpoint.name ?? `${d.endpoint.method} ${d.endpoint.path}`}
                   </SelectItem>
                 ))}
               </SelectContent>

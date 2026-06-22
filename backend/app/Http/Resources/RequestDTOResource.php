@@ -13,6 +13,11 @@ class RequestDTOResource extends JsonResource
             'id' => $this->id,
             'endpoint_id' => $this->endpoint_id,
             'description' => $this->description,
+            'endpoint' => $this->whenLoaded('endpoint', fn () => [
+                'name' => $this->endpoint->name,
+                'method' => $this->endpoint->method->value,
+                'path' => $this->endpoint->path,
+            ]),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

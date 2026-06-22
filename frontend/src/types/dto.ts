@@ -6,6 +6,17 @@ export interface RequestDTO {
   updated_at: string
 }
 
+export interface ProjectDTOListItem {
+  id: string
+  endpoint_id: string
+  description: string | null
+  endpoint: {
+    name: string | null
+    method: string
+    path: string
+  }
+}
+
 export interface CreateDTOPayload {
   description?: string | null
 }

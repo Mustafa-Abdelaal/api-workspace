@@ -19,6 +19,7 @@ class Endpoint extends BaseULIDModel
         'project_id',
         'folder_id',
         'resource_id',
+        'request_schema_id',
         'method',
         'path',
         'name',
@@ -46,6 +47,11 @@ class Endpoint extends BaseULIDModel
     public function requestDTO(): HasOne
     {
         return $this->hasOne(RequestDTO::class);
+    }
+
+    public function requestSchema(): BelongsTo
+    {
+        return $this->belongsTo(RequestDTO::class, 'request_schema_id');
     }
 
     public function resource(): BelongsTo

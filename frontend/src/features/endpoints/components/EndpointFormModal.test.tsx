@@ -245,7 +245,6 @@ describe('EndpointFormModal — edit mode', () => {
 
   it('pre-fills the method select with the existing endpoint method', () => {
     renderEditModal(mockEndpoints[0]) // method: 'GET'
-    // The modal now has two selects (Method + Resource schema).
     // Target the method combobox by its label association.
     expect(screen.getByRole('combobox', { name: /method/i })).toHaveTextContent('GET')
   })

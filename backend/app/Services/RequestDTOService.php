@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\DataTransferObjects\EndpointSchemaDTO;
 use App\Models\Endpoint;
+use App\Models\Project;
 use App\Models\RequestDTO;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
@@ -19,6 +21,19 @@ class RequestDTOService extends BaseService
     public function getModel(): Model
     {
         return $this->requestDTO;
+    }
+
+    public function listForProject(User $user, Project $project): Collection
+    {
+        abort_unless(
+            $project->members()->where('user_id', $user->id)->exists(),
+            404,
+        );
+
+        return $this->getQuery()
+            ->whereHas('endpoint', fn ($q) => $q->where('project_id', $project->id))
+            ->with('endpoint:id,name,method,path')
+            ->get();
     }
 
     public function findForEndpoint(User $user, string $endpointId): ?RequestDTO

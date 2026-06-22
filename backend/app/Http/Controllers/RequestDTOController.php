@@ -6,6 +6,7 @@ use App\DataTransferObjects\EndpointSchemaDTO;
 use App\Http\Requests\StoreRequestDTORequest;
 use App\Http\Requests\UpdateRequestDTORequest;
 use App\Http\Resources\RequestDTOResource;
+use App\Models\Project;
 use App\Services\RequestDTOService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,6 +15,13 @@ use Illuminate\Http\Response;
 class RequestDTOController extends BaseController
 {
     public function __construct(private readonly RequestDTOService $requestDTOService) {}
+
+    public function indexForProject(Request $request, Project $project): JsonResponse
+    {
+        $dtos = $this->requestDTOService->listForProject($request->user(), $project);
+
+        return RequestDTOResource::collection($dtos)->response();
+    }
 
     public function show(Request $request, string $endpoint): JsonResponse
     {

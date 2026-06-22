@@ -15,6 +15,7 @@ class EndpointResource extends JsonResource
             'folder_id' => $this->folder_id,
             'order' => $this->order,
             'resource_id' => $this->resource_id,
+            'request_schema_id' => $this->request_schema_id,
             'method' => $this->method->value,
             'path' => $this->path,
             'name' => $this->name,

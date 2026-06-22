@@ -64,6 +64,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('projects.endpoints', EndpointController::class)
         ->shallow();
 
+    Route::get('projects/{project}/dtos', [RequestDTOController::class, 'indexForProject']);
     Route::get('endpoints/{endpoint}/dto', [RequestDTOController::class, 'show']);
     Route::post('endpoints/{endpoint}/dto', [RequestDTOController::class, 'store']);
     Route::put('dtos/{dto}', [RequestDTOController::class, 'update']);

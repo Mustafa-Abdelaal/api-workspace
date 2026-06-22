@@ -165,6 +165,7 @@ export const mockEndpoints: Endpoint[] = [
     project_id: mockProjects[0].id,
     folder_id: null,
     resource_id: null,
+    request_schema_id: null,
     order: 0,
     method: 'GET',
     path: '/users',
@@ -180,6 +181,7 @@ export const mockEndpoints: Endpoint[] = [
     project_id: mockProjects[0].id,
     folder_id: null,
     resource_id: null,
+    request_schema_id: null,
     order: 1,
     method: 'POST',
     path: '/users',
@@ -370,6 +372,7 @@ export const handlers = [
       auth_type?: Endpoint['auth_type']
       auth_config?: Endpoint['auth_config']
       resource_id?: string | null
+      request_schema_id?: string | null
       folder_id?: string | null
     }
     if (!body.path) {
@@ -383,6 +386,7 @@ export const handlers = [
       project_id: params.projectId as string,
       folder_id: body.folder_id ?? null,
       resource_id: body.resource_id ?? null,
+      request_schema_id: body.request_schema_id ?? null,
       order: 0,
       method: (body.method as Endpoint['method']) ?? 'GET',
       path: body.path,
@@ -423,6 +427,14 @@ export const handlers = [
   }),
 
   // ── DTOs ──────────────────────────────────────────────────────────────────────
+
+  http.get(`${API}/projects/:projectId/dtos`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: [] })
+  }),
 
   http.get(`${API}/endpoints/:endpointId/dto`, ({ params, request }) => {
     const auth = request.headers.get('Authorization')
