@@ -97,10 +97,10 @@ On Create: resource is created with the selected fields as its field set. The en
 4. Switches the view to the Run tab.
 5. Does **not** auto-send — the user reviews and sends manually.
 
-- `[ ]` **`↑ Load into Run` button** in `HistoryEntry` expanded view. Ghost style, `ArrowUpFromLine` lucide icon.
-- `[ ]` **`useRequestStore` setter** — A `loadFromHistory(entry: HistoryEntry)` action that populates the endpoint's in-memory request state (URL override, body mode, body content, extra headers) without persisting to the backend.
-- `[ ]` **Switch to Run tab** after load — Call the tab view setter to switch the active view mode to `run`.
-- `[ ]` **Scope:** Load only works for the endpoint whose History tab is open. Cross-endpoint loads are out of scope.
+- `[x]` **`↑ Load into Run` button** in `HistoryEntry` expanded view. Ghost style, `ArrowUpFromLine` lucide icon.
+- `[x]` **`useRequestStore` setter** — A `loadFromHistory(entry: HistoryEntry)` action that populates the endpoint's in-memory request state (URL override, body mode, body content, extra headers) without persisting to the backend.
+- `[x]` **Switch to Run tab** after load — Call the tab view setter to switch the active view mode to `run`.
+- `[x]` **Scope:** Load only works for the endpoint whose History tab is open. Cross-endpoint loads are out of scope.
 
 ---
 
@@ -421,7 +421,7 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 - `[x]` After a `200 OK` response, "→ Extract as Resource" appears and creates a resource with selected fields in one flow; resource is immediately linked to the endpoint
 - `[x]` Contract tab RESPONSE RESOURCE section has a live resource-selector combobox; selecting an existing resource links it without opening the endpoint edit modal
 - `[x]` New Endpoint modal has a "Response Resource" dropdown (renamed from "Resource schema") and a "Request Schema (DTO)" dropdown
-- `[ ]` History rows have a `↑ Load into Run` button that restores request state and switches to the Run tab
+- `[x]` History rows have a `↑ Load into Run` button that restores request state and switches to the Run tab
 - `[ ]` History rows have a `Save as Example` button
 - `[ ]` Example detail view shows REQUEST section (method, URL, headers, body) above the existing RESPONSE PREVIEW
 - `[ ]` The "0" prefix bug on example list rows is fixed

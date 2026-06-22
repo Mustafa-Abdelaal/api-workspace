@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useJournalStore } from '@/stores/journalStore'
 import { JournalRow } from './JournalRow'
+import type { JournalEntry } from '@/types/execution'
 
 interface RequestJournalProps {
   defaultOpen?: boolean
   standalone?: boolean
+  onLoadIntoRun?: (entry: JournalEntry) => void
 }
 
-export function RequestJournal({ defaultOpen = false, standalone = false }: RequestJournalProps) {
+export function RequestJournal({ defaultOpen = false, standalone = false, onLoadIntoRun }: RequestJournalProps) {
   const entries = useJournalStore((s) => s.entries)
   const clearJournal = useJournalStore((s) => s.clearJournal)
   const [open, setOpen] = useState(standalone ? true : defaultOpen)
@@ -39,7 +41,9 @@ export function RequestJournal({ defaultOpen = false, standalone = false }: Requ
               No requests recorded yet. Send a request to see it here.
             </div>
           ) : (
-            entries.map((entry) => <JournalRow key={entry.id} entry={entry} />)
+            entries.map((entry) => (
+            <JournalRow key={entry.id} entry={entry} onLoadIntoRun={onLoadIntoRun} />
+          ))
           )}
         </div>
       </div>
@@ -85,7 +89,9 @@ export function RequestJournal({ defaultOpen = false, standalone = false }: Requ
               No requests yet.
             </div>
           ) : (
-            entries.map((entry) => <JournalRow key={entry.id} entry={entry} />)
+            entries.map((entry) => (
+            <JournalRow key={entry.id} entry={entry} onLoadIntoRun={onLoadIntoRun} />
+          ))
           )}
         </div>
       )}

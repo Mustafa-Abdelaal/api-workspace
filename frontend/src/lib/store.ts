@@ -3,6 +3,7 @@ import type { HttpMethod } from '@/types/endpoint'
 import type { RequestDraft, RequestHeader, FormBodyRow } from '@/types/request'
 import type { Field } from '@/types/field'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
+import type { JournalEntry } from '@/types/execution'
 import { useExecutionStore } from '@/stores/executionStore'
 
 // ── Theme initialization (runs at module load, before first render) ───────────
@@ -124,6 +125,14 @@ interface RequestState {
    * No-ops if the draft for tabId does not exist yet.
    */
   loadExampleIntoDraft: (tabId: string, headers: RequestHeader[], body: string) => void
+
+  /**
+   * Restore request state from a journal entry into the tab's draft.
+   * Forces body mode to 'raw'. Excludes keys listed in projectHeaderKeys
+   * to avoid duplicating inherited project-level headers.
+   * No-ops if the draft for tabId does not exist yet.
+   */
+  loadFromHistory: (tabId: string, entry: JournalEntry, projectHeaderKeys?: string[]) => void
 
   /** Remove all request/response state for this tab. Called by closeTab. */
   clearDraft: (tabId: string) => void
@@ -437,6 +446,25 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         ...formRows,
         [tabId]: newFormRows,
       },
+    })
+  },
+
+  loadFromHistory: (tabId, entry, projectHeaderKeys = []) => {
+    const { requestDrafts, formRows, bodyModes } = get()
+    const existing = requestDrafts[tabId]
+    if (!existing) return
+
+    const headers: RequestHeader[] = Object.entries(entry.request.headers)
+      .filter(([k]) => !projectHeaderKeys.includes(k))
+      .map(([k, v]) => ({ id: crypto.randomUUID(), key: k, value: v, enabled: true }))
+
+    set({
+      requestDrafts: {
+        ...requestDrafts,
+        [tabId]: { ...existing, url: entry.request.url, body: entry.request.body ?? '', headers },
+      },
+      bodyModes: { ...bodyModes, [tabId]: 'raw' },
+      formRows: { ...formRows, [tabId]: [] },
     })
   },
 

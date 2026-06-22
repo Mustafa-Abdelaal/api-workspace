@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Play, FileCode2, BookOpen, Clock, Globe, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { TopBar } from '@/components/workspace/TopBar'
@@ -15,6 +15,7 @@ import { GlobalVariablesPanel } from '@/features/variables/components/GlobalVari
 import { useUIStore, useActiveTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 
 type ViewMode = 'run' | 'contract' | 'examples' | 'history'
 
@@ -91,6 +92,7 @@ export function WorkspacePage() {
   const setVariablesPanelWidth = useUIStore((s) => s.setVariablesPanelWidth)
   const sidebarWidth = useUIStore((s) => s.sidebarWidth)
   const setSidebarWidth = useUIStore((s) => s.setSidebarWidth)
+  const loadFromHistory = useUIStore((s) => s.loadFromHistory)
   const activeTab = useActiveTab()
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
@@ -148,6 +150,12 @@ export function WorkspacePage() {
   const { data: projects } = useProjectList()
   const activeProject = projects?.find((p) => p.id === activeTab?.projectId)
   const resolvedBaseUrl = activeProject?.base_url ?? ''
+
+  const { data: projectDefaultHeaders } = useProjectDefaultHeaders(activeTab?.projectId ?? '')
+  const projectHeaderKeys = useMemo(
+    () => projectDefaultHeaders?.map((h) => h.key) ?? [],
+    [projectDefaultHeaders],
+  )
 
   const [viewMode, setViewMode] = useState<ViewMode>('run')
 
@@ -242,7 +250,13 @@ export function WorkspacePage() {
                     />
                   )}
                   {viewMode === 'history' && (
-                    <RequestJournal standalone />
+                    <RequestJournal
+                      standalone
+                      onLoadIntoRun={activeTab ? (entry) => {
+                        loadFromHistory(activeTab.id, entry, projectHeaderKeys)
+                        setViewMode('run')
+                      } : undefined}
+                    />
                   )}
                 </div>
               </>

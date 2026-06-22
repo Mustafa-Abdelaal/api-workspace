@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -133,6 +133,49 @@ describe('RequestJournal', () => {
 
     expect(useJournalStore.getState().entries).toHaveLength(0)
     expect(screen.getByText('No requests yet.')).toBeInTheDocument()
+  })
+
+  // ── Load into Run ─────────────────────────────────────────────────────────
+
+  it('shows Load into Run button in standalone mode when onLoadIntoRun is provided and row is expanded', async () => {
+    const user = userEvent.setup()
+    const entry = makeEntry({ url: 'https://api.example.com/users' })
+    useJournalStore.getState().addEntry(entry)
+
+    renderWithProviders(<RequestJournal standalone onLoadIntoRun={vi.fn()} />)
+
+    const rowButton = screen.getByRole('button', { expanded: false })
+    await user.click(rowButton)
+
+    expect(screen.getByTitle('Load into Run tab')).toBeInTheDocument()
+  })
+
+  it('calls onLoadIntoRun with the entry when Load into Run is clicked', async () => {
+    const user = userEvent.setup()
+    const onLoadIntoRun = vi.fn()
+    const entry = makeEntry({ url: 'https://api.example.com/users' })
+    useJournalStore.getState().addEntry(entry)
+
+    renderWithProviders(<RequestJournal standalone onLoadIntoRun={onLoadIntoRun} />)
+
+    const rowButton = screen.getByRole('button', { expanded: false })
+    await user.click(rowButton)
+    await user.click(screen.getByTitle('Load into Run tab'))
+
+    expect(onLoadIntoRun).toHaveBeenCalledOnce()
+    expect(onLoadIntoRun).toHaveBeenCalledWith(expect.objectContaining({ id: entry.id }))
+  })
+
+  it('does not show Load into Run button when onLoadIntoRun is not provided', async () => {
+    const user = userEvent.setup()
+    useJournalStore.getState().addEntry(makeEntry())
+
+    renderWithProviders(<RequestJournal standalone />)
+
+    const rowButton = screen.getByRole('button', { expanded: false })
+    await user.click(rowButton)
+
+    expect(screen.queryByTitle('Load into Run tab')).not.toBeInTheDocument()
   })
 
   // ── Live reactivity ───────────────────────────────────────────────────────

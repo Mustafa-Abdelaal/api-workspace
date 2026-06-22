@@ -1,13 +1,15 @@
 import { useState } from 'react'
+import { ArrowUpFromLine } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { JournalEntry } from '@/types/execution'
 import { statusColorClass, methodColorClass, formatTimestamp } from './journalUtils'
 
 interface JournalRowProps {
   entry: JournalEntry
+  onLoadIntoRun?: (entry: JournalEntry) => void
 }
 
-export function JournalRow({ entry }: JournalRowProps) {
+export function JournalRow({ entry, onLoadIntoRun }: JournalRowProps) {
   const [expanded, setExpanded] = useState(false)
 
   return (
@@ -35,9 +37,21 @@ export function JournalRow({ entry }: JournalRowProps) {
       {expanded && (
         <div className="px-3 pb-3 flex flex-col gap-2">
           <div>
-            <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-              Request
-            </span>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+                Request
+              </span>
+              {onLoadIntoRun && (
+                <button
+                  className="flex items-center gap-1 h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  onClick={(e) => { e.stopPropagation(); onLoadIntoRun(entry) }}
+                  title="Load into Run tab"
+                >
+                  <ArrowUpFromLine size={11} />
+                  Load into Run
+                </button>
+              )}
+            </div>
             <div className="mt-1 flex flex-col gap-1">
               <div className="flex gap-2 text-xs font-mono">
                 <span className={methodColorClass(entry.request.method)}>{entry.request.method}</span>
