@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Braces, Moon, ShieldCheck, Sun, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { useServerHealth } from '@/hooks/useServerHealth'
 import {
   Select,
   SelectContent,
@@ -14,6 +15,7 @@ import { useLogout } from '@/features/auth/queries/useAuthMutations'
 import { useUIStore } from '@/lib/store'
 import { useEnvironmentList } from '@/features/variables/queries/useEnvironments'
 import { ImportPreviewDialog } from '@/components/workspace/ImportPreviewDialog'
+import { ColdStartPanel } from '@/components/ColdStartPanel'
 
 const NO_ENV_VALUE = '__none__'
 
@@ -32,6 +34,34 @@ export function TopBar() {
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
 
   const { data: environments = [] } = useEnvironmentList(selectedProjectId)
+
+  const { status: healthStatus, refetch: retryHealth, backendOnline, dbOnline } = useServerHealth()
+
+  const healthTitle =
+    backendOnline && dbOnline
+      ? 'Backend online'
+      : backendOnline
+        ? 'Database warming up (~5 min) — click for details'
+        : healthStatus === 'pending'
+          ? 'Checking backend…'
+          : 'Backend offline — click to retry'
+
+  const [coldStartOpen, setColdStartOpen] = useState(false)
+  const hasAutoOpened = useRef(false)
+
+  useEffect(() => {
+    if (!hasAutoOpened.current && (!backendOnline || !dbOnline)) {
+      setColdStartOpen(true)
+      hasAutoOpened.current = true
+    }
+  }, [backendOnline, dbOnline])
+
+  useEffect(() => {
+    if (backendOnline && dbOnline) {
+      const t = setTimeout(() => setColdStartOpen(false), 500)
+      return () => clearTimeout(t)
+    }
+  }, [backendOnline, dbOnline])
 
   const [importOpen, setImportOpen] = useState(false)
   const [importFiles, setImportFiles] = useState<File[] | null>(null)
@@ -128,6 +158,35 @@ export function TopBar() {
             aria-pressed={globalVariablesPanelOpen}>
             <Braces size={14} />
           </Button>
+
+          <div className="relative">
+            <Button variant="ghost" size="sm"
+              className="h-6 w-6 p-0 flex items-center justify-center"
+              onClick={() => backendOnline && !dbOnline
+                ? setColdStartOpen((o) => !o)
+                : backendOnline && dbOnline
+                  ? setColdStartOpen((o) => !o)
+                  : retryHealth()
+              }
+              title={healthTitle}
+              aria-label={healthTitle}>
+              <span className={cn(
+                'w-1.5 h-1.5 rounded-full',
+                backendOnline && dbOnline
+                  ? 'bg-green-400'
+                  : backendOnline
+                    ? 'bg-amber-400'
+                    : 'bg-red-500',
+              )} />
+            </Button>
+            {coldStartOpen && (
+              <ColdStartPanel
+                backendOnline={backendOnline}
+                dbOnline={dbOnline}
+                onClose={() => setColdStartOpen(false)}
+              />
+            )}
+          </div>
         </div>
 
         <div className="w-px h-4 bg-border/60 mx-1 shrink-0" />
@@ -147,7 +206,7 @@ export function TopBar() {
           {user && (
             <Link
               to="/profile"
-              className="text-xs text-muted-foreground/70 truncate max-w-[180px] hover:text-foreground transition-colors"
+              className="text-xs text-muted-foreground/70 truncate max-w-45 hover:text-foreground transition-colors"
               title="Profile"
             >
               {user.email}

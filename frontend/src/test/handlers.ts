@@ -252,6 +252,12 @@ export const mockFolders: Folder[] = [
 const API = 'http://localhost:8000/api'
 
 export const handlers = [
+  // ── Health ──────────────────────────────────────────────────────────────────
+
+  http.get(`${API}/health`, () => {
+    return HttpResponse.json({ status: 'ok', timestamp: '2026-01-01T00:00:00.000000Z' })
+  }),
+
   // ── Auth ────────────────────────────────────────────────────────────────────
 
   http.post(`${API}/auth/register`, () => {

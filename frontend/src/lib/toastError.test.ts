@@ -19,32 +19,35 @@ describe('toastApiError', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
-  // ── Allowed path — non-422 fires error toast ──────────────────────────────
+  // ── Allowed path — full unmasked message shown ────────────────────────────
 
-  it('fires toast.error for a 500 ApiError with the status as description', () => {
+  it('fires toast.error for a 500 ApiError with status + full message', () => {
     toastApiError(new ApiError(500, { message: 'Server error' }))
     expect(toast.error).toHaveBeenCalledOnce()
-    expect(toast.error).toHaveBeenCalledWith(
-      'Something went wrong. Try again.',
-      { description: '500' },
-    )
+    expect(toast.error).toHaveBeenCalledWith('500 — Server error', { description: undefined })
   })
 
-  it('fires toast.error for a 401 ApiError', () => {
+  it('fires toast.error for a 401 ApiError with status + full message', () => {
     toastApiError(new ApiError(401, { message: 'Unauthorized' }))
     expect(toast.error).toHaveBeenCalledOnce()
+    expect(toast.error).toHaveBeenCalledWith('401 — Unauthorized', { description: undefined })
+  })
+
+  it('includes validation field errors as description when present', () => {
+    toastApiError(new ApiError(500, {
+      message: 'The given data was invalid.',
+      errors: { email: ['Already taken.'], name: ['Required.'] },
+    }))
+    expect(toast.error).toHaveBeenCalledOnce()
     expect(toast.error).toHaveBeenCalledWith(
-      'Something went wrong. Try again.',
-      { description: '401' },
+      '500 — The given data was invalid.',
+      { description: 'email: Already taken. · name: Required.' },
     )
   })
 
-  it('fires toast.error for a non-ApiError (network failure) with no description', () => {
+  it('fires toast.error for a non-ApiError (network failure) with raw message', () => {
     toastApiError(new Error('Failed to fetch'))
     expect(toast.error).toHaveBeenCalledOnce()
-    expect(toast.error).toHaveBeenCalledWith(
-      'Something went wrong. Try again.',
-      { description: undefined },
-    )
+    expect(toast.error).toHaveBeenCalledWith('Failed to fetch')
   })
 })

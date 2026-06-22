@@ -168,7 +168,7 @@ Toasts that should exist:
 
 - `[x]` **Wire `Sonner` (or existing toast) to all mutations listed above** — Audit every `useMutation` call in `frontend/src/features/*/queries/` and `frontend/src/features/auth/`. Add `onSuccess` toast calls where missing.
 - `[x]` **Regenerate token toast** — Special case: use a `sonner.info()` with a longer duration (6s) because losing the old token is irreversible.
-- `[x]` **Error toasts** — Any mutation `onError` with a network-level failure (not a 422 — those show inline) fires `"Something went wrong. Try again."` with the HTTP status code in muted text.
+- `[x]` **Error toasts** — Any mutation `onError` with a network-level failure (not a 422 — those show inline) fires a toast showing the actual HTTP status code and the full `payload.message` from the API response (e.g. `"500 — Server error"`). Field-level `errors` appear as the toast description. Non-ApiError failures show the raw JS error message.
 
 ---
 
@@ -210,6 +210,53 @@ Toasts that should exist:
 - `[ ]` **Remove the banner from `RequestPanel` / Run tab JSX.**
 - `[ ]` **Add drift status to response display** — After a response arrives and a resource IS linked, show a one-line `✓ Response matches contract` or `⚠ Drift detected: {n} field(s)` below the status bar. When no resource is linked, show nothing (the Contract tab handles it).
 - `[ ]` **Keep the banner on the Contract tab** — The RESPONSE RESOURCE section already shows a message; that is the correct location.
+
+---
+
+#### 2e. Backend Health Status Indicator
+
+**Current state:** There is no visual signal in the app that the backend (Render free tier) or database (Aiven) is reachable. Cold starts can take up to 60 seconds with no feedback — the app just hangs silently.
+
+**Target state:** A small `w-1.5 h-1.5 rounded-full` colored dot lives in TopBar Zone 2, after the Variables panel toggle. It starts red on page load. A single `GET /api/health` request fires immediately on mount with a 90-second timeout. Once the backend responds `200`, the dot turns green and polling stops. If the request fails or times out, the dot stays red and retries every 15 seconds automatically. Clicking the red dot triggers an immediate manual retry. A `title` tooltip shows one of: `"Backend online"`, `"Checking backend…"`, or `"Backend offline — click to retry"`.
+
+The health endpoint (`GET /api/health`) is already implemented and requires no auth. No backend changes needed.
+
+- `[x]` **`useServerHealth` hook** — `src/hooks/useServerHealth.ts`. TanStack Query, `queryKey: ['server-health']`, plain `fetch` with 90s `AbortController` timeout. `retry: false`. `refetchInterval` returns `15_000` while status ≠ `success`, `false` once green.
+- `[x]` **Health dot in `TopBar.tsx`** — Zone 2, after Variables button. `bg-green-400` on success, `bg-red-500` on pending/error. Click calls `refetch()`.
+
+---
+
+#### 2f. Cold-Start Status Panel
+
+**Context:** The app is hosted on Render free tier (backend cold start ~60 s) and Aiven free tier (MySQL cold start ~5 min). All users are developers on a closed testing team — verbose internal status is acceptable and preferred over silent loading. The existing health dot (2e) turns green once the backend responds, but gives no feedback about the two-stage wake-up sequence or how long to expect to wait.
+
+**Target state:** When the health dot is red (backend not yet up) or amber (backend up, DB not yet up), clicking it — or having it auto-open on first load if not healthy — shows a `ColdStartPanel` popover attached to the TopBar dot. The panel:
+
+- Shows two rows, one per service:
+  - **Backend** (Render) — spinner → green check once `/api/health` responds
+  - **Database** (Aiven MySQL) — spinner → green check once health response includes `"db": "ok"`
+- Shows elapsed time since page load (ticks every second via `setInterval`)
+- Shows a fixed expected-wait hint per service: `~60 s` for backend, `~5 min` for database
+- Includes a scrollable `<pre>` log area (max 8 lines, monospace, muted) that appends timestamped internal probe entries: e.g. `[00:03] Probing backend…`, `[01:02] Backend online`, `[01:02] Probing database…`, `[04:55] Database online`
+- Auto-closes (and collapses back to the green dot) once both services are confirmed online
+- Has a manual `×` close button so it can be dismissed early
+
+**Dot colour semantics (extends 2e):**
+- `bg-red-500` — backend not yet responding
+- `bg-amber-400` — backend up, DB not yet up
+- `bg-green-400` — both online
+
+**Backend change (minimal):** Enhance `GET /api/health` response to include a `db` field:
+```json
+{ "status": "ok", "db": "ok", "timestamp": "…" }
+```
+If the DB connection fails, respond `200` with `"db": "error"` (not `500` — the backend is up, only the DB is lagging). This avoids masking the backend-online event behind a DB failure.
+
+- `[x]` **Enhance `GET /api/health`** — add a `DB::connection()->getPdo()` check wrapped in try/catch. Return `{ status, db: "ok"|"error", timestamp }`. Still always `200`.
+- `[x]` **Update `useServerHealth` hook** — parse `db` field from response. Expose `backendOnline: boolean` and `dbOnline: boolean` separately. `staleTime: Infinity` once both are true; `refetchInterval: 8_000` while either is false.
+- `[x]` **Amber dot state in `TopBar.tsx`** — `bg-amber-400` when `backendOnline && !dbOnline`.
+- `[x]` **`ColdStartPanel` component** — `frontend/src/components/ColdStartPanel.tsx`. Popover anchored to the health dot. Two service rows, elapsed timer, log area. Auto-open when health is not fully green on mount. Auto-close when both are green (500 ms delay for UX). Manual `×` dismiss.
+- `[x]` **Log accumulation** — pure `useState<string[]>` in the hook or panel. Append entries as state transitions occur: probe sent, backend online, db online. Format: `[MM:SS] message`.
 
 ---
 
@@ -428,6 +475,8 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 
 **Feedback & State**
 - `[x]` Every mutation in the system fires a success toast; every network-error mutation fires an error toast
+- `[x]` TopBar shows a red/green health dot; red on load, turns green once `GET /api/health` returns 200; stops polling on success; click retries when red
+- `[ ]` Health dot has three states (red / amber / green) mapping to backend-down / db-down / all-online; clicking while unhealthy opens `ColdStartPanel` with per-service status rows, elapsed timer, and a timestamped probe log; panel auto-closes when fully online
 - `[ ]` The tab dirty dot has a clear definition with a tooltip, or is removed for ephemeral state — decision documented in this section
 - `[ ]` `{{variable}}` chips in the URL bar re-evaluate color in real-time on variable add/edit/delete/environment-switch without requiring a request send
 - `[ ]` "No resource linked" banner does not appear on the Run tab; appears only on the Contract tab
