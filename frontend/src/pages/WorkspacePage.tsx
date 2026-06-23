@@ -175,7 +175,11 @@ export function WorkspacePage() {
     }
   }, [activeTab, endpoints, activeEndpoint, closeTab])
 
-  // Ctrl+W / Cmd+W — close active tab (guard: no-op when only one tab open)
+  // Ctrl+W / Cmd+W — close active tab (guard: no-op when only one tab open).
+  // Web: keydown listener (preventDefault blocks browser tab close).
+  // Electron: before-input-event in main.js intercepts the native menu shortcut
+  //           and sends IPC 'close-active-tab'; the keydown path is unreachable
+  //           on macOS Electron because the native handler fires first.
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'w') {
@@ -188,6 +192,23 @@ export function WorkspacePage() {
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [activeTabId, openTabs.length, closeTab])
+
+  // Electron desktop: IPC path for Cmd+W / Ctrl+W (native menu intercepted in main.js).
+  // The ref holds the latest close logic so the IPC listener is registered once
+  // with a stable function reference — no re-registration on dep changes.
+  const ipcCloseLogicRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    ipcCloseLogicRef.current = () => {
+      if (activeTabId && openTabs.length > 1) closeTab(activeTabId)
+    }
+  }, [activeTabId, openTabs.length, closeTab])
+
+  useEffect(() => {
+    if (!window.electronAPI?.onCloseActiveTab) return
+    const handler = () => ipcCloseLogicRef.current()
+    window.electronAPI.onCloseActiveTab(handler)
+    return () => window.electronAPI?.removeCloseActiveTab?.(handler)
+  }, []) // register once — logic updates via ref
 
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-background text-foreground">

@@ -416,7 +416,7 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 
 - `[x]` **Global keydown listener** for `(e.metaKey || e.ctrlKey) && e.key === 'w'` — `e.preventDefault()` (to block browser tab close in web mode) and close the currently active workspace tab.
 - `[x]` **Guard:** if only one tab is open, do nothing (or close and show the empty workspace home state).
-- `[ ]` **Note for Electron:** `Cmd+W` closes the window in Electron by default. Override this in `electron/main.js` to instead send an IPC message `close-active-tab` to the renderer, which the React layer handles.
+- `[x]` **Note for Electron:** `Cmd+W` closes the window in Electron by default. Override this in `electron/main.js` to instead send an IPC message `close-active-tab` to the renderer, which the React layer handles.
 
 ---
 

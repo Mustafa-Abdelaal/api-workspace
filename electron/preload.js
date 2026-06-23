@@ -14,4 +14,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Allow renderer to request certificate error decisions from main
   onCertificateError: (callback) => ipcRenderer.on('certificate-error', callback),
   acceptCertificate: (fingerprint) => ipcRenderer.send('accept-certificate', fingerprint),
+  // Desktop Cmd+W / Ctrl+W: main intercepts the native shortcut and relays it
+  // here so the renderer can close the active tab instead of the window.
+  onCloseActiveTab: (callback) => ipcRenderer.on('close-active-tab', callback),
+  removeCloseActiveTab: (callback) => ipcRenderer.removeListener('close-active-tab', callback),
 })
