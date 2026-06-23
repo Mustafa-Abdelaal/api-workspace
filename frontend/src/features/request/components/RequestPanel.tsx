@@ -63,10 +63,14 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
         e.preventDefault()
         execute()
       }
+      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+        e.preventDefault()
+        if (isDirty) updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod!, path: draftUrl! } })
+      }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [execute])
+  }, [execute, isDirty, draftMethod, draftUrl, tab.endpointId, updateEndpoint])
 
   if (!endpoint) {
     return (

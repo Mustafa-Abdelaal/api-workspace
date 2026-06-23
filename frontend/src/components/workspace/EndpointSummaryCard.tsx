@@ -1,10 +1,11 @@
-import { FileCode2, Layers, Shield, ShieldCheck, AlertTriangle, Lock, Unlock } from 'lucide-react'
+import { FileCode2, Layers, ShieldCheck, AlertTriangle, Lock, Unlock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
 import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
+import { useExecutionStore } from '@/stores/executionStore'
 import type { Endpoint } from '@/types/endpoint'
 
 interface EndpointSummaryCardProps {
@@ -128,39 +129,24 @@ function ContractHealthBadge({
   tabId: string
   resourceId: string | null
 }) {
+  const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
   const violations = useDriftValidation(tabId, resourceId)
-  const { data: tabExec } = { data: null } // just for type inference placeholder
-  void tabExec
 
-  if (!resourceId) {
-    return (
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground/60">
-        <Shield size={12} />
-        <span>No resource linked — contract validation unavailable</span>
-      </div>
-    )
-  }
-
-  // The execution store will have response data if a request was run.
-  // violations.length reflects the last run.
-  // We detect "not yet run" by checking if violations is empty AND execution hasn't happened —
-  // but useDriftValidation returns [] for both "no response yet" and "0 violations".
-  // Since we can't distinguish without accessing executionStore here, we show the badge
-  // optimistically: ShieldCheck if 0, warning if > 0. Users understand this after first run.
-
-  if (violations.length === 0) {
-    return (
-      <div className="flex items-center gap-1.5 text-xs text-green-400">
-        <ShieldCheck size={12} />
-        <span>Contract Valid</span>
-      </div>
-    )
-  }
+  if (!resourceId || !response) return null
 
   return (
-    <div className="flex items-center gap-1.5 text-xs text-yellow-400">
-      <AlertTriangle size={12} />
-      <span>{violations.length} Drift {violations.length === 1 ? 'Violation' : 'Violations'}</span>
+    <div className="border-t border-border/40 pt-1.5">
+      {violations.length === 0 ? (
+        <div className="flex items-center gap-1.5 text-xs text-green-400">
+          <ShieldCheck size={12} />
+          <span>Response matches contract</span>
+        </div>
+      ) : (
+        <div className="flex items-center gap-1.5 text-xs text-yellow-400">
+          <AlertTriangle size={12} />
+          <span>Drift detected: {violations.length} field{violations.length === 1 ? '' : 's'}</span>
+        </div>
+      )}
     </div>
   )
 }
@@ -189,10 +175,8 @@ export function EndpointSummaryCard({
         <AuthSummary authType={endpoint.auth_type} />
       </div>
 
-      {/* Contract health strip */}
-      <div className="border-t border-border/40 pt-1.5">
-        <ContractHealthBadge tabId={tabId} resourceId={endpoint.resource_id} />
-      </div>
+      {/* Contract health strip — renders nothing when no resource or no response yet */}
+      <ContractHealthBadge tabId={tabId} resourceId={endpoint.resource_id} />
     </div>
   )
 }

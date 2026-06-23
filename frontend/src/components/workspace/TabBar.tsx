@@ -4,6 +4,7 @@ import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import type { WorkspaceTab } from '@/lib/store'
 import type { HttpMethod } from '@/types/endpoint'
 
@@ -48,6 +49,7 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
   const draft = useUIStore((s) => s.requestDrafts[tab.id])
+  const updateEndpoint = useUpdateEndpoint(tab.projectId)
   const isDirty = !!endpoint && !!draft &&
     (draft.url !== endpoint.path || draft.method !== endpoint.method)
 
@@ -79,7 +81,15 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
             <span className="font-mono max-w-32 truncate">{endpoint.path}</span>
           )}
           {isDirty && (
-            <span className="w-1.5 h-1.5 rounded-full border border-amber-400 shrink-0" title="Unsaved changes" />
+            <button
+              className="w-1.5 h-1.5 rounded-full border border-amber-400 shrink-0 hover:bg-amber-400/30 transition-colors"
+              title="Unsaved endpoint changes — click to save (⌘S / Ctrl+S)"
+              onClick={(e) => {
+                e.stopPropagation()
+                updateEndpoint.mutate({ id: tab.endpointId!, payload: { method: draft.method, path: draft.url } })
+              }}
+              aria-label="Save unsaved endpoint changes"
+            />
           )}
           <StatusDot tabId={tab.id} />
         </>

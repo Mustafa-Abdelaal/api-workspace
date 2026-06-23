@@ -183,9 +183,9 @@ Toasts that should exist:
 - If the dot tracks ephemeral in-memory request state (body values, header values) → **remove the dot**. These are transient and should never imply "you have unsaved work".
 - If the dot is ambiguous (tracks both) → split into two signals: a definition-level save button (like VS Code's dot) and no indicator for body state.
 
-- `[ ]` **Investigate the dirty flag** — Read the store logic and determine what sets it.
-- `[ ]` **Implement the decision** — Either add a descriptive tooltip + clear action, or remove the dot for ephemeral state.
-- `[ ]` **If kept:** add `title="Unsaved changes — click to save"` to the dot itself or the tab. Add a keyboard shortcut `⌘S` / `Ctrl+S` that saves the endpoint definition.
+- `[x]` **Investigate the dirty flag** — Read the store logic and determine what sets it.
+- `[x]` **Implement the decision** — Either add a descriptive tooltip + clear action, or remove the dot for ephemeral state.
+- `[x]` **If kept:** add `title="Unsaved changes — click to save"` to the dot itself or the tab. Add a keyboard shortcut `⌘S` / `Ctrl+S` that saves the endpoint definition.
 
 ---
 
@@ -207,9 +207,9 @@ Toasts that should exist:
 
 **Target state:** The banner is only shown on the **Contract tab** (where it is actionable — the user is already in the right place to link a resource). On the Run tab, drift detection status is shown only *after* a request is sent, as part of the response display — not as a preemptive warning before the user has done anything.
 
-- `[ ]` **Remove the banner from `RequestPanel` / Run tab JSX.**
-- `[ ]` **Add drift status to response display** — After a response arrives and a resource IS linked, show a one-line `✓ Response matches contract` or `⚠ Drift detected: {n} field(s)` below the status bar. When no resource is linked, show nothing (the Contract tab handles it).
-- `[ ]` **Keep the banner on the Contract tab** — The RESPONSE RESOURCE section already shows a message; that is the correct location.
+- `[x]` **Remove the banner from `RequestPanel` / Run tab JSX.**
+- `[x]` **Add drift status to response display** — After a response arrives and a resource IS linked, show a one-line `✓ Response matches contract` or `⚠ Drift detected: {n} field(s)` below the status bar. When no resource is linked, show nothing (the Contract tab handles it).
+- `[x]` **Keep the banner on the Contract tab** — The RESPONSE RESOURCE section already shows a message; that is the correct location.
 
 ---
 
@@ -476,10 +476,10 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 **Feedback & State**
 - `[x]` Every mutation in the system fires a success toast; every network-error mutation fires an error toast
 - `[x]` TopBar shows a red/green health dot; red on load, turns green once `GET /api/health` returns 200; stops polling on success; click retries when red
-- `[ ]` Health dot has three states (red / amber / green) mapping to backend-down / db-down / all-online; clicking while unhealthy opens `ColdStartPanel` with per-service status rows, elapsed timer, and a timestamped probe log; panel auto-closes when fully online
-- `[ ]` The tab dirty dot has a clear definition with a tooltip, or is removed for ephemeral state — decision documented in this section
+- `[x]` Health dot has three states (red / amber / green) mapping to backend-down / db-down / all-online; clicking while unhealthy opens `ColdStartPanel` with per-service status rows, elapsed timer, and a timestamped probe log; panel auto-closes when fully online
+- `[x]` The tab dirty dot has a clear definition with a tooltip, or is removed for ephemeral state — decision documented in this section
 - `[ ]` `{{variable}}` chips in the URL bar re-evaluate color in real-time on variable add/edit/delete/environment-switch without requiring a request send
-- `[ ]` "No resource linked" banner does not appear on the Run tab; appears only on the Contract tab
+- `[x]` "No resource linked" banner does not appear on the Run tab; appears only on the Contract tab
 
 **Onboarding & Access**
 - `[ ]` Login page shows "Don't have an account? Contact your admin." below the Sign In button
