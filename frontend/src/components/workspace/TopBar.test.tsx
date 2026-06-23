@@ -232,18 +232,13 @@ describe('TopBar', () => {
     expect(screen.getAllByRole('button', { name: 'Import Collection' })).toHaveLength(2)
   })
 
-  it('clicking Import Collection opens the hidden file input', async () => {
+  it('clicking Import Collection opens the import entrypoint dialog', async () => {
     const user = userEvent.setup()
     renderTopBar()
 
-    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement
-    expect(fileInput).not.toBeNull()
-    // The input uses Tailwind's `hidden` class to stay out of the layout
-    expect(fileInput).toHaveClass('hidden')
-
-    // Clicking the button should programmatically click the file input
-    const clickSpy = vi.spyOn(fileInput, 'click')
     await user.click(screen.getByRole('button', { name: 'Import Collection' }))
-    expect(clickSpy).toHaveBeenCalled()
+
+    expect(screen.getByText('Import a Postman Collection')).toBeInTheDocument()
+    expect(screen.getByText(/Supports Postman Collection v2\.0 and v2\.1/)).toBeInTheDocument()
   })
 })

@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { Globe, FolderPlus, Plus } from 'lucide-react'
+import { useCallback, useRef, useState } from 'react'
+import { Globe, FolderPlus, Plus, Search, X } from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -62,6 +62,9 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
   const [isCreatingRootFolder, setIsCreatingRootFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const [activeEndpoint, setActiveEndpoint] = useState<Endpoint | null>(null)
+  const [showSearch, setShowSearch] = useState(false)
+  const [filterQuery, setFilterQuery] = useState('')
+  const searchInputRef = useRef<HTMLInputElement>(null)
 
   const createFolder = useCreateFolder(projectId)
   const moveEndpoint = useMoveEndpoint()
@@ -79,13 +82,21 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
   const subFoldersOf = (parentId: string) =>
     [...(folders ?? [])].filter((f) => f.parent_id === parentId).sort((a, b) => a.order - b.order)
 
+  const q = filterQuery.trim().toLowerCase()
+  const isFiltering = q.length > 0
+
   const endpointsInFolder = useCallback(
-    (folderId: string) => (endpoints ?? []).filter((e) => e.folder_id === folderId),
-    [endpoints],
+    (folderId: string) => {
+      const all = (endpoints ?? []).filter((e) => e.folder_id === folderId)
+      if (!isFiltering) return all
+      return all.filter((e) => (e.name ?? '').toLowerCase().includes(q) || e.path.toLowerCase().includes(q))
+    },
+    [endpoints, isFiltering, q],
   )
 
   const ungroupedEndpoints = [...(endpoints ?? [])]
     .filter((e) => e.folder_id === null)
+    .filter((e) => !isFiltering || (e.name ?? '').toLowerCase().includes(q) || e.path.toLowerCase().includes(q))
     .sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
 
   const ungroupedIds = ungroupedEndpoints.map((e) => e.id)
@@ -123,6 +134,21 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
           enabled: true,
         })),
       })
+    }
+  }
+
+  function closeSearch() {
+    setShowSearch(false)
+    setFilterQuery('')
+  }
+
+  function toggleSearch() {
+    if (showSearch) {
+      closeSearch()
+    } else {
+      setShowSearch(true)
+      // Focus via ref after render
+      requestAnimationFrame(() => searchInputRef.current?.focus())
     }
   }
 
@@ -216,6 +242,17 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
           </span>
           <span className="flex gap-0.5">
             <button
+              className={cn(
+                'p-0.5 rounded-sm',
+                showSearch ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+              )}
+              onClick={toggleSearch}
+              aria-label={showSearch ? 'Close search' : 'Search endpoints'}
+              title={showSearch ? 'Close search' : 'Search endpoints'}
+            >
+              <Search size={12} />
+            </button>
+            <button
               className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
               onClick={() => { setIsCreatingRootFolder(true) }}
               aria-label="New folder"
@@ -235,6 +272,33 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
           </span>
         </div>
 
+        {/* Search input */}
+        {showSearch && (
+          <div className="px-2 py-1 border-b border-border/40 flex items-center gap-1">
+            <input
+              ref={searchInputRef}
+              className="flex-1 h-6 text-xs bg-background border border-border rounded-sm px-2 outline-none focus:border-muted-foreground"
+              placeholder="Filter endpoints…"
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') { e.preventDefault(); closeSearch() }
+              }}
+              aria-label="Filter endpoints"
+            />
+            {filterQuery && (
+              <button
+                className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm shrink-0"
+                onClick={() => setFilterQuery('')}
+                aria-label="Clear filter"
+                title="Clear filter"
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Tree */}
         <div className="px-1 space-y-0.5">
           {isLoading && (
@@ -252,21 +316,31 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
           {!isLoading && !isError && (
             <>
               {/* Root folders */}
-              {rootFolders.map((folder) => (
-                <FolderRow
-                  key={folder.id}
-                  folder={folder}
-                  endpoints={endpointsInFolder(folder.id)}
-                  subFolders={subFoldersOf(folder.id)}
-                  endpointsInSubFolder={endpointsInFolder}
-                  activeTabId={activeTabId}
-                  projectId={projectId}
-                  onOpenEndpoint={handleOpenEndpoint}
-                  onEditEndpoint={handleEditEndpoint}
-                  onEndpointDeleted={handleEndpointDeleted}
-                  onAddEndpoint={handleAddEndpoint}
-                />
-              ))}
+              {rootFolders
+                .filter((folder) => {
+                  if (!isFiltering) return true
+                  const directMatch = endpointsInFolder(folder.id).length > 0
+                  const subMatch = subFoldersOf(folder.id).some(
+                    (sf) => endpointsInFolder(sf.id).length > 0,
+                  )
+                  return directMatch || subMatch
+                })
+                .map((folder) => (
+                  <FolderRow
+                    key={folder.id}
+                    folder={folder}
+                    endpoints={endpointsInFolder(folder.id)}
+                    subFolders={subFoldersOf(folder.id)}
+                    endpointsInSubFolder={endpointsInFolder}
+                    activeTabId={activeTabId}
+                    projectId={projectId}
+                    onOpenEndpoint={handleOpenEndpoint}
+                    onEditEndpoint={handleEditEndpoint}
+                    onEndpointDeleted={handleEndpointDeleted}
+                    onAddEndpoint={handleAddEndpoint}
+                    forceExpand={isFiltering}
+                  />
+                ))}
 
               {/* Inline new root folder */}
               {isCreatingRootFolder && (

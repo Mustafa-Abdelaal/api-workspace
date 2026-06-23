@@ -15,6 +15,7 @@ import { useLogout } from '@/features/auth/queries/useAuthMutations'
 import { useUIStore } from '@/lib/store'
 import { useEnvironmentList } from '@/features/variables/queries/useEnvironments'
 import { ImportPreviewDialog } from '@/components/workspace/ImportPreviewDialog'
+import { ImportEntrypointDialog } from '@/features/request/components/ImportEntrypointDialog'
 import { ColdStartPanel } from '@/components/ColdStartPanel'
 
 const NO_ENV_VALUE = '__none__'
@@ -63,9 +64,9 @@ export function TopBar() {
     }
   }, [backendOnline, dbOnline])
 
+  const [entrypointOpen, setEntrypointOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importFiles, setImportFiles] = useState<File[] | null>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const activeEnvName =
     activeEnvironmentId != null
@@ -76,17 +77,9 @@ export function TopBar() {
     setActiveEnvironment(value == null || value === NO_ENV_VALUE ? null : value)
   }
 
-  function handleUploadClick() {
-    fileInputRef.current?.click()
-  }
-
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    if (!e.target.files?.length) return
-    // Copy into a plain array before clearing — FileList is a live DOM object
-    // that becomes empty the moment e.target.value is reset below.
-    setImportFiles(Array.from(e.target.files))
+  function handleEntrypointFileSelected(files: File[]) {
+    setImportFiles(files)
     setImportOpen(true)
-    e.target.value = ''
   }
 
   function handleImportOpenChange(open: boolean) {
@@ -129,20 +122,11 @@ export function TopBar() {
         <div className="flex items-center gap-0.5">
           <Button variant="ghost" size="sm"
             className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
-            onClick={handleUploadClick}
+            onClick={() => setEntrypointOpen(true)}
             aria-label="Import Collection"
             title="Import Collection">
             <Upload size={14} />
           </Button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json"
-            multiple
-            className="hidden"
-            aria-hidden="true"
-            onChange={handleFileChange}
-          />
 
           <Button variant="ghost" size="sm"
             className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
@@ -220,6 +204,11 @@ export function TopBar() {
         </div>
       </header>
 
+      <ImportEntrypointDialog
+        open={entrypointOpen}
+        onOpenChange={setEntrypointOpen}
+        onFileSelected={handleEntrypointFileSelected}
+      />
       <ImportPreviewDialog
         open={importOpen}
         onOpenChange={handleImportOpenChange}

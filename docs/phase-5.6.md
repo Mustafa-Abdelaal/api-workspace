@@ -195,9 +195,9 @@ Toasts that should exist:
 
 **Target state:** The chip color is reactive to the variable store. `{{base_url}}` renders amber when unresolved (no matching variable in the active environment or global/project scope) and renders with a neutral or green tint when resolved. This re-evaluates on: environment change, variable add/edit/delete, tab change, and URL field blur.
 
-- `[ ]` **`VariableInput` / URL chip renderer** — Review `VariableInput.tsx` and `URLBar.tsx`. Find where chip color is determined. Replace any dependency on last-request state with a live `useIsVariableResolved(varName, projectId)` selector.
-- `[ ]` **`useIsVariableResolved(key, projectId)` selector** — Reads from all three scopes (global, project, active environment) and returns `boolean`. Memo-ized to avoid re-renders.
-- `[ ]` **Test:** add a variable → chip goes neutral/green. Delete it → chip goes amber. No request needed.
+- `[x]` **`VariableInput` / URL chip renderer** — `ChipSpan` in `URLBar.tsx` derives `isResolved` from existing `suggestions` + `sessionOverrides`; applies amber classes when unresolved, emerald when resolved.
+- `[x]` **`useIsVariableResolved(key, projectId)` selector** — No separate hook needed: `useAllVariableSuggestions()` is already reactive across all scopes. `isResolved = hasOverride || suggestion !== undefined`.
+- `[x]` **Test:** add a variable → chip goes green. No variable → chip is amber. No request needed.
 
 ---
 
@@ -300,9 +300,9 @@ If the DB connection fails, respond `200` with `"db": "error"` (not `500` — th
 
 After file selection, the existing `ImportPreviewDialog` opens as-is. The entrypoint dialog is dismissed.
 
-- `[ ]` **`ImportEntrypointDialog` component** at `frontend/src/features/request/components/ImportEntrypointDialog.tsx`. Uses `react-dropzone` (if already a dependency) or a plain `<input type="file" accept=".json">` with a styled drop zone.
-- `[ ]` **Replace direct `<input type="file">` trigger** in `TopBar.tsx` with a button that opens `ImportEntrypointDialog`.
-- `[ ]` **Drag-and-drop:** `onDrop` handler accepts `.json` files only, passes the file directly to the existing `handleImportFile` function.
+- `[x]` **`ImportEntrypointDialog` component** at `frontend/src/features/request/components/ImportEntrypointDialog.tsx`. Uses native HTML5 drag events + plain `<input type="file" accept=".json">` with a styled drop zone.
+- `[x]` **Replace direct `<input type="file">` trigger** in `TopBar.tsx` with a button that opens `ImportEntrypointDialog`.
+- `[x]` **Drag-and-drop:** `onDrop` handler accepts `.json` files only, calls `onFileSelected` which feeds the existing `ImportPreviewDialog` flow.
 
 ---
 
@@ -354,10 +354,10 @@ Improvements beyond bug-fixes that meaningfully raise the tool's daily-use value
 
 **Target state:** A small search input appears below the ENDPOINTS section header (toggle via a `Search` icon button next to the `+` buttons, or always visible). Typing filters the visible endpoint rows in real-time across all folders (folders auto-expand to show matching children). Clearing the input restores the original tree.
 
-- `[ ]` **Search toggle button** (`Search` lucide icon) in the `EndpointPanel` header row.
-- `[ ]` **`endpointFilter` state** in `useWorkspaceStore` or local `useState` in `EndpointPanel`.
-- `[ ]` **Filter logic** — case-insensitive match on `endpoint.name` and `endpoint.path`. Folders with no matching children are hidden. Folders with matching children auto-expand.
-- `[ ]` **Clear on Escape** when the search input is focused.
+- `[x]` **Search toggle button** (`Search` lucide icon) in the `EndpointPanel` header row.
+- `[x]` **`endpointFilter` state** in `useWorkspaceStore` or local `useState` in `EndpointPanel`.
+- `[x]` **Filter logic** — case-insensitive match on `endpoint.name` and `endpoint.path`. Folders with no matching children are hidden. Folders with matching children auto-expand.
+- `[x]` **Clear on Escape** when the search input is focused.
 
 ---
 
@@ -478,14 +478,14 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 - `[x]` TopBar shows a red/green health dot; red on load, turns green once `GET /api/health` returns 200; stops polling on success; click retries when red
 - `[x]` Health dot has three states (red / amber / green) mapping to backend-down / db-down / all-online; clicking while unhealthy opens `ColdStartPanel` with per-service status rows, elapsed timer, and a timestamped probe log; panel auto-closes when fully online
 - `[x]` The tab dirty dot has a clear definition with a tooltip, or is removed for ephemeral state — decision documented in this section
-- `[ ]` `{{variable}}` chips in the URL bar re-evaluate color in real-time on variable add/edit/delete/environment-switch without requiring a request send
+- `[x]` `{{variable}}` chips in the URL bar re-evaluate color in real-time on variable add/edit/delete/environment-switch without requiring a request send
 - `[x]` "No resource linked" banner does not appear on the Run tab; appears only on the Contract tab
 
 **Onboarding & Access**
 - `[x]` Login page shows "Don't have an account? Contact your admin." below the Sign In button
 - `[x]` Navigating to `/register` when `VITE_REGISTRATION_ENABLED` is false shows a locked state or redirect immediately — no form-then-reject flow
 - `[x]` Profile page ACCESS TOKEN section has a copy button; clicking it copies without revealing; Check icon confirms for 1.5s
-- `[ ]` Import Collection button opens a pre-dialog with a drag-and-drop zone and format note before triggering the file picker
+- `[x]` Import Collection button opens a pre-dialog with a drag-and-drop zone and format note before triggering the file picker
 
 **Micro-Bugs**
 - `[x]` Variable value inputs do not visually wrap long URLs; they truncate with ellipsis and expand on focus
@@ -493,7 +493,7 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 - `[x]` Expanded history rows have a copy button for the response body
 
 **Quality-of-Life**
-- `[ ]` Endpoint search in sidebar filters across all folders in real-time; Escape clears
+- `[x]` Endpoint search in sidebar filters across all folders in real-time; Escape clears
 - `[ ]` "Save as Request Schema" button appears in Form body mode; creates DTO from typed keys
 - `[ ]` "Duplicate Endpoint" action available on hover; opens copy in new tab
 - `[ ]` `?` key or TopBar button opens ShortcutsDialog with current implemented shortcuts only

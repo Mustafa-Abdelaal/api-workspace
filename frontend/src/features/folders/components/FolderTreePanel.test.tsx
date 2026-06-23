@@ -188,6 +188,136 @@ describe('FolderTreePanel', () => {
     expect(useUIStore.getState().activeTabId).toBe(mockEndpoints[0].id)
   })
 
+  // ── Endpoint search ───────────────────────────────────────────────────────
+
+  it('shows the filter input when the search button is clicked', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getAllByText('/users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    expect(screen.getByRole('textbox', { name: /filter endpoints/i })).toBeInTheDocument()
+  })
+
+  it('hides the filter input when search button is clicked again', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getAllByText('/users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /close search/i }))
+    expect(screen.queryByRole('textbox', { name: /filter endpoints/i })).not.toBeInTheDocument()
+  })
+
+  it('filters ungrouped endpoints by path as the user types', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], path: '/users', name: null, folder_id: null },
+            { ...mockEndpoints[1], id: '01JRTEST000000ENDP0000099', path: '/posts', name: null, folder_id: null },
+          ],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('/posts'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'post')
+    expect(screen.getByText('/posts')).toBeInTheDocument()
+    expect(screen.queryByText('/users')).not.toBeInTheDocument()
+  })
+
+  it('filters endpoints by name when a name is present', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], path: '/ep1', name: 'Create User', folder_id: null },
+            { ...mockEndpoints[1], id: '01JRTEST000000ENDP0000099', path: '/ep2', name: 'List Posts', folder_id: null },
+          ],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Create User'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'post')
+    expect(screen.getByText('List Posts')).toBeInTheDocument()
+    expect(screen.queryByText('Create User')).not.toBeInTheDocument()
+  })
+
+  it('shows no endpoints when the filter matches nothing', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...mockEndpoints[0], folder_id: null }] }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('/users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'zzznomatch')
+    expect(screen.queryByText('/users')).not.toBeInTheDocument()
+  })
+
+  it('hides a folder whose endpoints do not match the filter', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], folder_id: mockFolders[0].id, path: '/users', name: null },
+          ],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'payments')
+    expect(screen.queryByText('Users')).not.toBeInTheDocument()
+  })
+
+  it('auto-expands a folder that contains a matching endpoint', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], folder_id: mockFolders[0].id, path: '/users', name: null },
+          ],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'users')
+    expect(screen.getByText('/users')).toBeInTheDocument()
+  })
+
+  it('clears filter and hides search on Escape', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...mockEndpoints[0], folder_id: null }] }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('/users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    const input = screen.getByRole('textbox', { name: /filter endpoints/i })
+    await user.type(input, 'xyz')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('textbox', { name: /filter endpoints/i })).not.toBeInTheDocument()
+    expect(screen.getByText('/users')).toBeInTheDocument()
+  })
+
   // ── Cache reactivity ──────────────────────────────────────────────────────
 
   it('reacts to query cache updates — new folder appears without remount', async () => {

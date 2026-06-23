@@ -36,6 +36,7 @@ interface FolderRowProps {
   onEditEndpoint: (endpoint: Endpoint) => void
   onEndpointDeleted: (id: string) => void
   onAddEndpoint: (folderId: string) => void
+  forceExpand?: boolean
 }
 
 interface SubFolderRowProps {
@@ -46,6 +47,7 @@ interface SubFolderRowProps {
   onOpenEndpoint: (endpoint: Endpoint) => void
   onEditEndpoint: (endpoint: Endpoint) => void
   onEndpointDeleted: (id: string) => void
+  forceExpand?: boolean
 }
 
 function SubFolderRow({
@@ -56,8 +58,10 @@ function SubFolderRow({
   onOpenEndpoint,
   onEditEndpoint,
   onEndpointDeleted,
+  forceExpand,
 }: SubFolderRowProps) {
   const [isExpanded, setIsExpanded] = useState(false)
+  const expanded = isExpanded || !!forceExpand
   const [isEditing, setIsEditing] = useState(false)
   const [editName, setEditName] = useState(folder.name)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
@@ -128,8 +132,8 @@ function SubFolderRow({
             onDoubleClick={(e) => { e.stopPropagation(); startRename() }}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
           >
-            <span className={cn('shrink-0 text-muted-foreground w-3 flex items-center', !isExpanded && 'invisible')}>
-              {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+            <span className={cn('shrink-0 text-muted-foreground w-3 flex items-center', !expanded && 'invisible')}>
+              {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
             </span>
             <span className="flex-1 truncate text-xs text-muted-foreground">{folder.name}</span>
           </div>
@@ -146,7 +150,7 @@ function SubFolderRow({
         </ContextMenuContent>
       </ContextMenu>
 
-      {isExpanded && (
+      {expanded && (
         <div className="ml-3 border-l border-border/50 pl-1">
           <SortableContext items={endpointIds} strategy={verticalListSortingStrategy}>
             {sortedEndpoints.map((ep) => (
@@ -202,8 +206,10 @@ export function FolderRow({
   onOpenEndpoint,
   onEditEndpoint,
   onEndpointDeleted,
+  forceExpand,
 }: FolderRowProps) {
   const [isExpanded, setIsExpanded] = useState(false)
+  const expanded = isExpanded || !!forceExpand
   const [isEditing, setIsEditing] = useState(false)
   const [editName, setEditName] = useState(folder.name)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
@@ -301,8 +307,8 @@ export function FolderRow({
             onDoubleClick={(e) => { e.stopPropagation(); startRename() }}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
           >
-            <span className={cn('shrink-0 text-muted-foreground w-3 flex items-center', !isExpanded && 'invisible')}>
-              {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+            <span className={cn('shrink-0 text-muted-foreground w-3 flex items-center', !expanded && 'invisible')}>
+              {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
             </span>
             <span className="flex-1 truncate text-xs font-medium">{folder.name}</span>
           </div>
@@ -320,9 +326,12 @@ export function FolderRow({
         </ContextMenuContent>
       </ContextMenu>
 
-      {isExpanded && (
+      {expanded && (
         <div className="ml-3 border-l border-border/50 pl-1">
-          {subFolders.map((sub) => (
+          {(forceExpand
+            ? subFolders.filter((sf) => endpointsInSubFolder(sf.id).length > 0)
+            : subFolders
+          ).map((sub) => (
             <SubFolderRow
               key={sub.id}
               folder={sub}
@@ -332,6 +341,7 @@ export function FolderRow({
               onOpenEndpoint={onOpenEndpoint}
               onEditEndpoint={onEditEndpoint}
               onEndpointDeleted={onEndpointDeleted}
+              forceExpand={forceExpand}
             />
           ))}
 

@@ -53,6 +53,7 @@ function ChipSpan({ varKey, suggestions }: ChipSpanProps) {
   const overrideValue = sessionOverrides[varKey] ?? ''
   const suggestion = suggestions.find((s) => s.key === varKey)
   const resolvedLabel = hasOverride ? overrideValue : (suggestion?.value ?? null)
+  const isResolved = hasOverride || suggestion !== undefined
 
   const show = useCallback(() => {
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
@@ -112,7 +113,12 @@ function ChipSpan({ varKey, suggestions }: ChipSpanProps) {
     <>
       <span
         ref={chipRef}
-        className="inline-flex items-center px-1 rounded text-[11px] font-mono bg-yellow-500/15 text-yellow-600 dark:text-yellow-400 border border-yellow-400/30 cursor-default pointer-events-auto shrink-0"
+        className={cn(
+          'inline-flex items-center px-1 rounded text-[11px] font-mono border cursor-default pointer-events-auto shrink-0',
+          isResolved
+            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-400/30 dark:border-emerald-400/30'
+            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-400/30 dark:border-amber-400/30',
+        )}
         onMouseEnter={show}
         onMouseLeave={scheduleHide}
         tabIndex={-1}

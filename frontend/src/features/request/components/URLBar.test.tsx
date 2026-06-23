@@ -104,24 +104,31 @@ describe('URLBar', () => {
 
   // ── Chip rendering ─────────────────────────────────────────────────────────
 
-  it('renders a chip overlay when the URL contains {{varName}} and is not focused', async () => {
+  it('renders an amber chip when the URL contains an unresolved {{varName}}', async () => {
     seedDraft('{{baseUrl}}/v1/users')
     renderBar()
-    // The chip overlay (aria-hidden) should contain the chip text
-    // The underlying input is always in the DOM for accessibility
     expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('{{baseUrl}}/v1/users')
-    // Chip spans are aria-hidden so we verify via DOM query
-    const chip = document.querySelector('.bg-yellow-500\\/15')
+    const chip = document.querySelector('.bg-amber-500\\/15')
     expect(chip).toBeInTheDocument()
     expect(chip?.textContent).toBe('{{baseUrl}}')
+  })
+
+  it('renders a green chip when the URL contains a resolved {{varName}}', async () => {
+    seedDraft('{{baseUrl}}/v1/users')
+    useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'baseUrl', value: 'https://api.example.com' }] })
+    renderBar()
+    const chip = document.querySelector('.bg-emerald-500\\/15')
+    expect(chip).toBeInTheDocument()
+    expect(chip?.textContent).toBe('{{baseUrl}}')
+    expect(document.querySelector('.bg-amber-500\\/15')).not.toBeInTheDocument()
   })
 
   it('does NOT render chip overlay when the URL has no {{}} tokens', () => {
     seedDraft('https://api.example.com/v1/users')
     renderBar()
     expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('https://api.example.com/v1/users')
-    // Plain URL — no chip overlay rendered, so no yellow chip span
-    expect(document.querySelector('.bg-yellow-500\\/15')).not.toBeInTheDocument()
+    expect(document.querySelector('.bg-amber-500\\/15')).not.toBeInTheDocument()
+    expect(document.querySelector('.bg-emerald-500\\/15')).not.toBeInTheDocument()
   })
 
   it('shows the input normally when the URL is plain (no chip overlay occludes it)', () => {
