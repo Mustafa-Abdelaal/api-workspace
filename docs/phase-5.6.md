@@ -64,10 +64,10 @@ On Create: resource is created with the selected fields as its field set. The en
 - If a resource is linked: shows the resource name + a `Unlink` ghost button and a `→ View` link that navigates to the resource fields manager (same Contract tab section, expanded).
 - No modal round-trip for linking an existing resource.
 
-- `[ ]` **`ResourceLinker` component** — Replaces the static paragraph in `ContractView.tsx`. Uses a `Combobox` (shadcn) populated by `useResourceList(projectId)`. On selection fires `useLinkResource(endpointId, resourceId)` mutation.
-- `[ ]` **`useLinkResource` mutation** — `PATCH /api/projects/{project}/endpoints/{endpoint}` with `{ resource_id }`. Invalidates endpoint cache. No new backend endpoint required — `EndpointController::update` already accepts `resource_id`.
-- `[ ]` **`useUnlinkResource` mutation** — Same PATCH with `{ resource_id: null }`. Triggers `AlertDialog` confirmation: "Unlink resource? Drift detection will be disabled for this endpoint."
-- `[ ]` **Remove the static paragraph** — Delete the "Edit the endpoint to link a resource." text from `ContractView.tsx` once the linker is in place.
+- `[x]` **`ResourceLinker` component** — Replaces the static paragraph in `ContractView.tsx`. Uses a `Combobox` (shadcn) populated by `useResourceList(projectId)`. On selection fires `useLinkResource(endpointId, resourceId)` mutation.
+- `[x]` **`useLinkResource` mutation** — `PATCH /api/projects/{project}/endpoints/{endpoint}` with `{ resource_id }`. Invalidates endpoint cache. No new backend endpoint required — `EndpointController::update` already accepts `resource_id`.
+- `[x]` **`useUnlinkResource` mutation** — Same PATCH with `{ resource_id: null }`. Triggers `AlertDialog` confirmation: "Unlink resource? Drift detection will be disabled for this endpoint."
+- `[x]` **Remove the static paragraph** — Delete the "Edit the endpoint to link a resource." text from `ContractView.tsx` once the linker is in place.
 
 ---
 
@@ -504,4 +504,4 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 **Code quality**
 - `[ ]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
 - `[ ]` Backend test suite: no regressions; new endpoints covered at 4-tier coverage
-- `[ ]` `ExtractResourceDialog`, `ResourceLinker`, `ImportEntrypointDialog`, `ShortcutsDialog` each have at least a smoke test (renders, closes)
+- `[x]` `ExtractResourceDialog`, `ResourceLinker`, `ImportEntrypointDialog`, `ShortcutsDialog` each have at least a smoke test (renders, closes)
