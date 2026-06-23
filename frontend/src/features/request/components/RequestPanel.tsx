@@ -23,9 +23,10 @@ type SubTab = 'headers' | 'body' | 'scripts'
 interface RequestPanelProps {
   tab: WorkspaceTab
   resolvedBaseUrl?: string
+  onNavigateToContract?: () => void
 }
 
-export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
+export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }: RequestPanelProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
 
@@ -174,7 +175,7 @@ export function RequestPanel({ tab, resolvedBaseUrl = '' }: RequestPanelProps) {
 
       {/* ── Sub-tab content ───────────────────────────────────────────────── */}
       {subTab === 'headers' && <HeadersEditor tabId={tab.id} projectDefaultHeaders={projectDefaultHeaders} />}
-      {subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} />}
+      {subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
       {subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}
 
       {/* ── Response section ─────────────────────────────────────────────── */}

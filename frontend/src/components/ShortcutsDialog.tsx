@@ -1,0 +1,64 @@
+import { Keyboard } from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+
+interface Shortcut {
+  action: string
+  mac: string
+  win: string
+}
+
+const SHORTCUTS: Shortcut[] = [
+  { action: 'Send request',             mac: '⌘↵',  win: 'Ctrl+↵' },
+  { action: 'Save endpoint definition', mac: '⌘S',  win: 'Ctrl+S' },
+  { action: 'Close active tab',         mac: '⌘W',  win: 'Ctrl+W' },
+]
+
+interface ShortcutsDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+export function ShortcutsDialog({ open, onOpenChange }: ShortcutsDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
+            <Keyboard size={14} className="text-muted-foreground" />
+            Keyboard Shortcuts
+          </DialogTitle>
+        </DialogHeader>
+
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="border-b border-border">
+              <th className="text-left pb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground font-medium">
+                Action
+              </th>
+              <th className="text-right pb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground font-medium w-16">
+                Mac
+              </th>
+              <th className="text-right pb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground font-medium w-24">
+                Win / Linux
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {SHORTCUTS.map(({ action, mac, win }) => (
+              <tr key={action} className="border-b border-border/40 last:border-0">
+                <td className="py-1.5 text-foreground">{action}</td>
+                <td className="py-1.5 text-right font-mono text-muted-foreground">{mac}</td>
+                <td className="py-1.5 text-right font-mono text-muted-foreground">{win}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </DialogContent>
+    </Dialog>
+  )
+}

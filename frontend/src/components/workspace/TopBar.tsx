@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Braces, Moon, ShieldCheck, Sun, Upload } from 'lucide-react'
+import { Braces, Keyboard, Moon, ShieldCheck, Sun, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useServerHealth } from '@/hooks/useServerHealth'
@@ -17,6 +17,7 @@ import { useEnvironmentList } from '@/features/variables/queries/useEnvironments
 import { ImportPreviewDialog } from '@/components/workspace/ImportPreviewDialog'
 import { ImportEntrypointDialog } from '@/features/request/components/ImportEntrypointDialog'
 import { ColdStartPanel } from '@/components/ColdStartPanel'
+import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 
 const NO_ENV_VALUE = '__none__'
 
@@ -64,9 +65,27 @@ export function TopBar() {
     }
   }, [backendOnline, dbOnline])
 
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [entrypointOpen, setEntrypointOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importFiles, setImportFiles] = useState<File[] | null>(null)
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === '?' && !e.metaKey && !e.ctrlKey) {
+        const target = e.target as Element
+        if (
+          target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target.hasAttribute('contenteditable')
+        ) return
+        e.preventDefault()
+        setShortcutsOpen((o) => !o)
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   const activeEnvName =
     activeEnvironmentId != null
@@ -143,6 +162,14 @@ export function TopBar() {
             <Braces size={14} />
           </Button>
 
+          <Button variant="ghost" size="sm"
+            className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
+            onClick={() => setShortcutsOpen((o) => !o)}
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)">
+            <Keyboard size={14} />
+          </Button>
+
           <div className="relative">
             <Button variant="ghost" size="sm"
               className="h-6 w-6 p-0 flex items-center justify-center"
@@ -214,6 +241,7 @@ export function TopBar() {
         onOpenChange={handleImportOpenChange}
         initialFiles={importFiles}
       />
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </>
   )
 }

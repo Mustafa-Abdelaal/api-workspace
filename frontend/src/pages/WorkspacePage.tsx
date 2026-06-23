@@ -94,6 +94,9 @@ export function WorkspacePage() {
   const setSidebarWidth = useUIStore((s) => s.setSidebarWidth)
   const loadFromHistory = useUIStore((s) => s.loadFromHistory)
   const activeTab = useActiveTab()
+  const closeTab = useUIStore((s) => s.closeTab)
+  const openTabs = useUIStore((s) => s.openTabs)
+  const activeTabId = useUIStore((s) => s.activeTabId)
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
   const handlePanelDragStart = useCallback((e: React.MouseEvent) => {
@@ -164,6 +167,20 @@ export function WorkspacePage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setViewMode('run')
   }, [activeTab?.id])
+
+  // Ctrl+W / Cmd+W — close active tab (guard: no-op when only one tab open)
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'w') {
+        e.preventDefault()
+        if (activeTabId && openTabs.length > 1) {
+          closeTab(activeTabId)
+        }
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [activeTabId, openTabs.length, closeTab])
 
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-background text-foreground">
@@ -239,7 +256,7 @@ export function WorkspacePage() {
                 )}
 
                 <div className="flex-1 overflow-auto">
-                  {viewMode === 'run' && <RequestPanel tab={activeTab} resolvedBaseUrl={resolvedBaseUrl} />}
+                  {viewMode === 'run' && <RequestPanel tab={activeTab} resolvedBaseUrl={resolvedBaseUrl} onNavigateToContract={() => setViewMode('contract')} />}
                   {viewMode === 'contract' && activeEndpoint && (
                     <ContractView endpoint={activeEndpoint} />
                   )}

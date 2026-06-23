@@ -369,9 +369,9 @@ Improvements beyond bug-fixes that meaningfully raise the tool's daily-use value
 1. Opens a simple dialog: "Create Request Schema" with a name pre-filled (`{EndpointName}DTO`) and a preview list of the keys that will become fields.
 2. On confirm: creates the DTO with those fields and links it to the endpoint. Switches to the Contract tab.
 
-- `[ ]` **`Save as Request Schema` button** in `FormBodyEditor.tsx` — shown only when `rows.length > 0` and `endpoint.request_schema_id === null`.
-- `[ ]` **`CreateDTOFromBodyDialog`** — name input + field preview list. On confirm: calls `useCreateDTO` mutation with the inferred fields, then links it via PATCH endpoint. Invalidate endpoint cache. Navigate to Contract tab.
-- `[ ]` **Type inference** — Reuse the `inferJsonTypes` utility from §1a but applied to form row values instead of a parsed JSON body.
+- `[x]` **`Save as Request Schema` button** in `FormBodyEditor.tsx` — shown only when `rows.length > 0` and `endpoint.request_schema_id === null`.
+- `[x]` **`CreateDTOFromBodyDialog`** — name input + field preview list. On confirm: calls `useCreateDTO` mutation with the inferred fields, then links it via PATCH endpoint. Invalidate endpoint cache. Navigate to Contract tab.
+- `[x]` **Type inference** — Reuse the `inferJsonTypes` utility from §1a but applied to form row values instead of a parsed JSON body.
 
 ---
 
@@ -403,10 +403,10 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 | Toggle variables panel | ⌘⇧V | Ctrl+Shift+V |
 | Toggle theme | — | — |
 
-- `[ ]` **`ShortcutsDialog` component** at `frontend/src/components/ShortcutsDialog.tsx`.
-- `[ ]` **Global `?` keydown listener** — fires only when focus is not inside an input, textarea, or contenteditable.
-- `[ ]` **`Keyboard` icon button** in TopBar Zone 2 (rightmost before the separator). Same style as Import, Theme, Variables buttons.
-- `[ ]` **Only list shortcuts that are wired at time of shipping.** Update this table as shortcuts are added.
+- `[x]` **`ShortcutsDialog` component** at `frontend/src/components/ShortcutsDialog.tsx`.
+- `[x]` **Global `?` keydown listener** — fires only when focus is not inside an input, textarea, or contenteditable.
+- `[x]` **`Keyboard` icon button** in TopBar Zone 2 (rightmost before the separator). Same style as Import, Theme, Variables buttons.
+- `[x]` **Only list shortcuts that are wired at time of shipping.** Update this table as shortcuts are added.
 
 ---
 
@@ -414,8 +414,8 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 
 **Current state:** Closing a tab requires clicking the `×` button with the mouse. Developer reflex is `Cmd+W`.
 
-- `[ ]` **Global keydown listener** for `(e.metaKey || e.ctrlKey) && e.key === 'w'` — `e.preventDefault()` (to block browser tab close in web mode) and close the currently active workspace tab.
-- `[ ]` **Guard:** if only one tab is open, do nothing (or close and show the empty workspace home state).
+- `[x]` **Global keydown listener** for `(e.metaKey || e.ctrlKey) && e.key === 'w'` — `e.preventDefault()` (to block browser tab close in web mode) and close the currently active workspace tab.
+- `[x]` **Guard:** if only one tab is open, do nothing (or close and show the empty workspace home state).
 - `[ ]` **Note for Electron:** `Cmd+W` closes the window in Electron by default. Override this in `electron/main.js` to instead send an IPC message `close-active-tab` to the renderer, which the React layer handles.
 
 ---
@@ -494,10 +494,10 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 
 **Quality-of-Life**
 - `[x]` Endpoint search in sidebar filters across all folders in real-time; Escape clears
-- `[ ]` "Save as Request Schema" button appears in Form body mode; creates DTO from typed keys
+- `[x]` "Save as Request Schema" button appears in Form body mode; creates DTO from typed keys
 - `[ ]` "Duplicate Endpoint" action available on hover; opens copy in new tab
-- `[ ]` `?` key or TopBar button opens ShortcutsDialog with current implemented shortcuts only
-- `[ ]` `Cmd/Ctrl+W` closes active tab (Electron: overrides window close)
+- `[x]` `?` key or TopBar button opens ShortcutsDialog with current implemented shortcuts only
+- `[x]` `Cmd/Ctrl+W` closes active tab (Electron: overrides window close)
 - `[ ]` Open tabs survive page refresh; deleted endpoints are silently pruned from restored state
 - `[ ]` Request/response pane has a draggable vertical splitter with `min-height: 200px` on the response area; position persists to localStorage
 

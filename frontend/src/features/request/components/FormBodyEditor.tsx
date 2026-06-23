@@ -1,6 +1,8 @@
-import { Plus, X } from 'lucide-react'
+import { useState } from 'react'
+import { Plus, X, FileCode2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { CreateDTOFromBodyDialog } from '@/features/dtos/components/CreateDTOFromBodyDialog'
 import type { Field, FieldType } from '@/types/field'
 import type { FormBodyRow } from '@/types/request'
 
@@ -9,6 +11,11 @@ const EMPTY_ROWS: FormBodyRow[] = []
 interface FormBodyEditorProps {
   tabId: string
   dtoFields: Field[]
+  endpointId?: string
+  endpointName?: string | null
+  projectId?: string
+  hasDTO?: boolean
+  onNavigateToContract?: () => void
 }
 
 const TYPE_COLOR: Record<FieldType, string> = {
@@ -21,14 +28,25 @@ const TYPE_COLOR: Record<FieldType, string> = {
   enum:    'text-green-400',
 }
 
-export function FormBodyEditor({ tabId, dtoFields }: FormBodyEditorProps) {
-  const rows        = useUIStore((s) => s.formRows[tabId] ?? EMPTY_ROWS)
-  const addFormRow  = useUIStore((s) => s.addFormRow)
+export function FormBodyEditor({
+  tabId,
+  dtoFields,
+  endpointId,
+  endpointName,
+  projectId,
+  hasDTO,
+  onNavigateToContract,
+}: FormBodyEditorProps) {
+  const rows          = useUIStore((s) => s.formRows[tabId] ?? EMPTY_ROWS)
+  const addFormRow    = useUIStore((s) => s.addFormRow)
   const updateFormRow = useUIStore((s) => s.updateFormRow)
   const removeFormRow = useUIStore((s) => s.removeFormRow)
 
-  // Build a lookup map from field name → Field for metadata display
+  const [dialogOpen, setDialogOpen] = useState(false)
+
   const fieldByName = new Map<string, Field>(dtoFields.map((f) => [f.name, f]))
+  const filledRows = rows.filter((r) => r.enabled && r.key.trim() !== '')
+  const showSaveButton = filledRows.length > 0 && !hasDTO && !!endpointId && !!projectId
 
   return (
     <div className="flex flex-col gap-0">
@@ -105,8 +123,8 @@ export function FormBodyEditor({ tabId, dtoFields }: FormBodyEditorProps) {
         )
       })}
 
-      {/* Add row */}
-      <div className="px-2 py-2">
+      {/* Footer actions */}
+      <div className="flex items-center gap-2 px-2 py-2">
         <button
           type="button"
           onClick={() => addFormRow(tabId)}
@@ -115,7 +133,30 @@ export function FormBodyEditor({ tabId, dtoFields }: FormBodyEditorProps) {
           <Plus size={11} />
           Add Row
         </button>
+
+        {showSaveButton && (
+          <button
+            type="button"
+            onClick={() => setDialogOpen(true)}
+            className="flex items-center gap-1 h-7 px-3 text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
+          >
+            <FileCode2 size={11} />
+            Save as Request Schema
+          </button>
+        )}
       </div>
+
+      {dialogOpen && endpointId && projectId && (
+        <CreateDTOFromBodyDialog
+          open={dialogOpen}
+          onClose={() => setDialogOpen(false)}
+          endpointId={endpointId}
+          endpointName={endpointName ?? null}
+          projectId={projectId}
+          rows={rows}
+          onSuccess={() => onNavigateToContract?.()}
+        />
+      )}
     </div>
   )
 }

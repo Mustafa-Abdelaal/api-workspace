@@ -10,6 +10,9 @@ interface BodyEditorProps {
   tabId: string
   method: HttpMethod
   endpointId?: string
+  endpointName?: string | null
+  projectId?: string
+  onNavigateToContract?: () => void
 }
 
 /**
@@ -21,7 +24,7 @@ interface BodyEditorProps {
  * Raw→Form parses JSON to rows (or seeds from DTO fields on first switch).
  * PUT requests are sent as-is with the correct HTTP verb — no method override.
  */
-export function BodyEditor({ tabId, method, endpointId }: BodyEditorProps) {
+export function BodyEditor({ tabId, method, endpointId, endpointName, projectId, onNavigateToContract }: BodyEditorProps) {
   const body        = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
   const setDraftBody = useUIStore((s) => s.setDraftBody)
   const bodyMode    = useUIStore((s) => s.bodyModes[tabId] ?? 'raw')
@@ -92,7 +95,15 @@ export function BodyEditor({ tabId, method, endpointId }: BodyEditorProps) {
 
       {/* Form mode */}
       {bodyMode === 'form' && (
-        <FormBodyEditor tabId={tabId} dtoFields={dtoFields} />
+        <FormBodyEditor
+          tabId={tabId}
+          dtoFields={dtoFields}
+          endpointId={endpointId}
+          endpointName={endpointName}
+          projectId={projectId}
+          hasDTO={!!dto}
+          onNavigateToContract={onNavigateToContract}
+        />
       )}
 
       {/* Raw mode */}

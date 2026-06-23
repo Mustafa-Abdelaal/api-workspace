@@ -1,0 +1,39 @@
+import { describe, it, expect, vi } from 'vitest'
+import { screen, fireEvent } from '@testing-library/react'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { ShortcutsDialog } from './ShortcutsDialog'
+
+describe('ShortcutsDialog', () => {
+  it('renders nothing when closed', () => {
+    renderWithProviders(<ShortcutsDialog open={false} onOpenChange={vi.fn()} />)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('renders the dialog when open', () => {
+    renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByText('Keyboard Shortcuts')).toBeInTheDocument()
+  })
+
+  it('shows all three wired shortcuts', () => {
+    renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
+    expect(screen.getByText('Send request')).toBeInTheDocument()
+    expect(screen.getByText('Save endpoint definition')).toBeInTheDocument()
+    expect(screen.getByText('Close active tab')).toBeInTheDocument()
+  })
+
+  it('shows Mac and Win/Linux columns', () => {
+    renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
+    expect(screen.getByText('Mac')).toBeInTheDocument()
+    expect(screen.getByText('Win / Linux')).toBeInTheDocument()
+  })
+
+  it('calls onOpenChange(false) when the dialog close button is clicked', () => {
+    const onOpenChange = vi.fn()
+    renderWithProviders(<ShortcutsDialog open={true} onOpenChange={onOpenChange} />)
+    const closeBtn = screen.getByRole('button', { name: /close/i })
+    fireEvent.click(closeBtn)
+    expect(onOpenChange).toHaveBeenCalled()
+    expect(onOpenChange.mock.calls[0][0]).toBe(false)
+  })
+})
