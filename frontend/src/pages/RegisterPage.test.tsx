@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -26,6 +26,19 @@ describe('RegisterPage', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: null, user: null })
     localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  // ── Registration gate ─────────────────────────────────────────────────────
+
+  it('redirects to /login immediately when VITE_REGISTRATION_ENABLED is not "true"', () => {
+    vi.stubEnv('VITE_REGISTRATION_ENABLED', 'false')
+    renderRegisterPage()
+    expect(screen.getByText('Login Page')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Create account' })).not.toBeInTheDocument()
   })
 
   // ── Rendering ─────────────────────────────────────────────────────────────

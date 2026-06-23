@@ -18,6 +18,10 @@ export function RegisterPage() {
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
 
+  if (import.meta.env.VITE_REGISTRATION_ENABLED !== 'true') {
+    return <Navigate to="/login" replace />
+  }
+
   // Already authenticated — redirect away immediately
   if (isAuthenticated) {
     return <Navigate to="/workspace" replace />

@@ -184,6 +184,10 @@ export function LoginPage() {
             </Button>
           </form>
         )}
+
+        <p className="text-xs text-muted-foreground/60 text-center mt-3">
+          Don't have an account? Contact your admin.
+        </p>
       </div>
     </AuthLayout>
   )

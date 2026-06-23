@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Eye, EyeOff, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Eye, EyeOff, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -31,6 +31,7 @@ export function ProfilePage() {
   const [passwordSuccess, setPasswordSuccess] = useState(false)
 
   const [showToken, setShowToken] = useState(false)
+  const [copied, setCopied] = useState(false)
   const maskedToken = token ? `${token.slice(0, 8)}${'•'.repeat(24)}` : '—'
 
   function handleProfileSubmit(e: FormEvent) {
@@ -244,6 +245,22 @@ export function ProfilePage() {
               <code className="flex-1 font-mono text-xs text-muted-foreground bg-muted/30 border border-border/50 rounded px-2 h-8 flex items-center overflow-hidden">
                 {showToken ? token : maskedToken}
               </code>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 p-0 shrink-0"
+                onClick={() => {
+                  if (token) {
+                    void navigator.clipboard.writeText(token)
+                    setCopied(true)
+                    setTimeout(() => setCopied(false), 1500)
+                  }
+                }}
+                title="Copy token"
+                aria-label="Copy token"
+              >
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+              </Button>
               <Button
                 variant="ghost"
                 size="sm"

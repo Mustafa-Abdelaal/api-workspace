@@ -58,8 +58,11 @@ export function HeadersEditor({ tabId, projectDefaultHeaders }: HeadersEditorPro
                 >
                   {ph.value}
                 </span>
-                <span className="text-[9px] text-muted-foreground/40 shrink-0 w-7 text-right select-none">
-                  proj
+                <span
+                  className="text-[9px] text-muted-foreground/40 shrink-0 text-right select-none"
+                  title="Inherited from project"
+                >
+                  project
                 </span>
               </div>
             )

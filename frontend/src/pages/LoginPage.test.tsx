@@ -254,6 +254,13 @@ describe('LoginPage', () => {
     await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
   })
 
+  // ── Admin contact copy ────────────────────────────────────────────────────
+
+  it('shows admin contact text below the sign-in form', () => {
+    renderLoginPage()
+    expect(screen.getByText("Don't have an account? Contact your admin.")).toBeInTheDocument()
+  })
+
   // ── Error state reset ────────────────────────────────────────────────────
 
   it('clears previous field errors on a new submission attempt', async () => {

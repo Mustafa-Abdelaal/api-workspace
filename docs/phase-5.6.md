@@ -272,8 +272,8 @@ If the DB connection fails, respond `200` with `"db": "error"` (not `500` — th
 1. Add a single line below the Sign In button on the login page: *"Don't have an account? Contact your admin."* — plain muted text, no link. This is visible to all users and sets expectations without exposing `/register`.
 2. In `RegisterPage.tsx`, show the "Registration is closed." message **immediately on page load** (before any form interaction) when `VITE_REGISTRATION_ENABLED !== 'true'`. The form fields are rendered but disabled, and a banner at the top explains: `"Account registration is by invitation only. Ask your admin to create your account at /admin/users."` Alternatively, redirect immediately to `/login?notice=registration-closed` and show the message as a banner there.
 
-- `[ ]` **Login page copy** — Add `<p class="text-xs text-muted-foreground/60 text-center mt-3">Don't have an account? Contact your admin.</p>` below the Sign In button in `LoginPage.tsx`.
-- `[ ]` **Register page early gate** — Check `import.meta.env.VITE_REGISTRATION_ENABLED` in `RegisterPage.tsx` on mount. If false (or absent), redirect to `/login` with a query param or show a locked state immediately. Do not wait for form submission.
+- `[x]` **Login page copy** — Add `<p class="text-xs text-muted-foreground/60 text-center mt-3">Don't have an account? Contact your admin.</p>` below the Sign In button in `LoginPage.tsx`.
+- `[x]` **Register page early gate** — Check `import.meta.env.VITE_REGISTRATION_ENABLED` in `RegisterPage.tsx` on mount. If false (or absent), redirect to `/login` with a query param or show a locked state immediately. Do not wait for form submission.
 
 ---
 
@@ -283,7 +283,7 @@ If the DB connection fails, respond `200` with `"db": "error"` (not `500` — th
 
 **Target state:** A `Copy` icon button (`lucide-react: Copy`) sits between the masked input and the eye button. Clicking it copies the full token value to the clipboard (without revealing it visually). Shows a `Check` icon for 1.5s as confirmation.
 
-- `[ ]` **Copy button in `ProfilePage.tsx`** — `navigator.clipboard.writeText(token)`. Transient `copied` state via `useState<boolean>`. Use `Copy` / `Check` icons from lucide-react. Add `title="Copy token"` for accessibility.
+- `[x]` **Copy button in `ProfilePage.tsx`** — `navigator.clipboard.writeText(token)`. Transient `copied` state via `useState<boolean>`. Use `Copy` / `Check` icons from lucide-react. Add `title="Copy token"` for accessibility.
 
 ---
 
@@ -318,7 +318,7 @@ Small bugs that look unprofessional and erode trust.
 
 **Fix:** The variable value `<input>` should have `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` when not focused. On focus, expand to show the full value (either via `overflow: visible` or by rendering a wider popover input). This is purely CSS — no logic change.
 
-- `[ ]` **Add `truncate` class (Tailwind) to the variable value input in `EnvironmentVariableRow.tsx`** when the input is not focused. Remove truncation on focus via `onFocus`/`onBlur` class toggle or a `data-focused` attribute.
+- `[x]` **Add `truncate` class (Tailwind) to the variable value input in `EnvironmentVariableRow.tsx`** when the input is not focused. Remove truncation on focus via `onFocus`/`onBlur` class toggle or a `data-focused` attribute.
 
 ---
 
@@ -328,7 +328,7 @@ Small bugs that look unprofessional and erode trust.
 
 **Fix:** The badge should read `project` (full word) but use `text-[10px]` and `truncate` to handle narrow widths gracefully, or use an abbreviated `P` with a tooltip. Confirm the badge width is constrained by a parent flex container and give it `shrink-0` so it doesn't collapse.
 
-- `[ ]` **Investigate the `proj` badge in `HeadersEditor.tsx`** — find the element, confirm its max-width, add `shrink-0` and a `title="Inherited from project"` tooltip. Change label text to `project` if space allows, or `P` with tooltip if not.
+- `[x]` **Investigate the `proj` badge in `HeadersEditor.tsx`** — find the element, confirm its max-width, add `shrink-0` and a `title="Inherited from project"` tooltip. Change label text to `project` if space allows, or `P` with tooltip if not.
 
 ---
 
@@ -338,7 +338,7 @@ Small bugs that look unprofessional and erode trust.
 
 **Fix:** Add a `Copy` icon button to the RESPONSE section header of the expanded history row — same pattern as the copy button in the Run tab's response display.
 
-- `[ ]` **Copy button in `HistoryEntry` expanded view** — Mirror the existing `CopyResponseButton` component (or inline a `navigator.clipboard.writeText` call). Positioned top-right of the RESPONSE section.
+- `[x]` **Copy button in `HistoryEntry` expanded view** — Mirror the existing `CopyResponseButton` component (or inline a `navigator.clipboard.writeText` call). Positioned top-right of the RESPONSE section.
 
 ---
 
@@ -482,15 +482,15 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 - `[x]` "No resource linked" banner does not appear on the Run tab; appears only on the Contract tab
 
 **Onboarding & Access**
-- `[ ]` Login page shows "Don't have an account? Contact your admin." below the Sign In button
-- `[ ]` Navigating to `/register` when `VITE_REGISTRATION_ENABLED` is false shows a locked state or redirect immediately — no form-then-reject flow
-- `[ ]` Profile page ACCESS TOKEN section has a copy button; clicking it copies without revealing; Check icon confirms for 1.5s
+- `[x]` Login page shows "Don't have an account? Contact your admin." below the Sign In button
+- `[x]` Navigating to `/register` when `VITE_REGISTRATION_ENABLED` is false shows a locked state or redirect immediately — no form-then-reject flow
+- `[x]` Profile page ACCESS TOKEN section has a copy button; clicking it copies without revealing; Check icon confirms for 1.5s
 - `[ ]` Import Collection button opens a pre-dialog with a drag-and-drop zone and format note before triggering the file picker
 
 **Micro-Bugs**
-- `[ ]` Variable value inputs do not visually wrap long URLs; they truncate with ellipsis and expand on focus
-- `[ ]` "proj" / "project" badge in Headers tab is readable and has a tooltip
-- `[ ]` Expanded history rows have a copy button for the response body
+- `[x]` Variable value inputs do not visually wrap long URLs; they truncate with ellipsis and expand on focus
+- `[x]` "proj" / "project" badge in Headers tab is readable and has a tooltip
+- `[x]` Expanded history rows have a copy button for the response body
 
 **Quality-of-Life**
 - `[ ]` Endpoint search in sidebar filters across all folders in real-time; Escape clears

@@ -42,38 +42,6 @@ interface LocalVariableListProps {
   emptyMessage: string
 }
 
-function AutoGrowTextarea({
-  value,
-  onChange,
-  placeholder,
-  'aria-label': ariaLabel,
-}: {
-  value: string
-  onChange: (v: string) => void
-  placeholder?: string
-  'aria-label'?: string
-}) {
-  return (
-    <textarea
-      rows={1}
-      value={value}
-      placeholder={placeholder}
-      aria-label={ariaLabel}
-      className="flex-1 min-h-7 font-mono text-xs border border-input bg-input/30 rounded-lg px-2 py-1 text-foreground placeholder:text-muted-foreground/50 outline-none focus:border-ring resize-none overflow-hidden leading-5"
-      style={{ height: 'auto' }}
-      onChange={(e) => {
-        e.target.style.height = 'auto'
-        e.target.style.height = `${e.target.scrollHeight}px`
-        onChange(e.target.value)
-      }}
-      onFocus={(e) => {
-        e.target.style.height = 'auto'
-        e.target.style.height = `${e.target.scrollHeight}px`
-      }}
-    />
-  )
-}
-
 function LocalVariableList({ rows, onAdd, onUpdate, onRemove, emptyMessage }: LocalVariableListProps) {
   return (
     <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
@@ -81,16 +49,17 @@ function LocalVariableList({ rows, onAdd, onUpdate, onRemove, emptyMessage }: Lo
         <p className="text-xs text-muted-foreground px-1 py-2">{emptyMessage}</p>
       )}
       {rows.map((row) => (
-        <div key={row.id} className="flex items-start gap-1">
+        <div key={row.id} className="flex items-center gap-1">
           <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name"
             value={row.key} onChange={(e) => onUpdate(row.id, { key: e.target.value })} aria-label="Variable name" />
-          <AutoGrowTextarea
-            value={row.value}
-            onChange={(value) => onUpdate(row.id, { value })}
+          <Input
+            className="flex-1 h-7 font-mono text-xs truncate"
             placeholder="value"
+            value={row.value}
+            onChange={(e) => onUpdate(row.id, { value: e.target.value })}
             aria-label="Variable value"
           />
-          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0 mt-0"
+          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
             onClick={() => onRemove(row.id)} aria-label="Remove variable">
             <X className="w-3 h-3" />
           </Button>
@@ -166,18 +135,15 @@ function ProjectTab() {
         <p className="text-xs text-muted-foreground px-1 py-2">No project variables yet. Add one below.</p>
       )}
       {vars.map((v) => (
-        <div key={v.id} className="flex items-start gap-1">
+        <div key={v.id} className="flex items-center gap-1">
           <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key}
             onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
             aria-label="Variable name" />
-          <textarea
-            rows={1}
-            className="flex-1 min-h-7 font-mono text-xs border border-input bg-input/30 rounded-lg px-2 py-1 text-foreground placeholder:text-muted-foreground/50 outline-none focus:border-ring resize-none overflow-hidden leading-5"
+          <Input
+            className="flex-1 h-7 font-mono text-xs truncate"
             placeholder="value"
             defaultValue={v.value ?? ''}
             onBlur={(e) => { if (e.target.value !== (v.value ?? '')) update.mutate({ id: v.id, payload: { value: e.target.value || null } }) }}
-            onFocus={(e) => { e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px` }}
-            onChange={(e) => { e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px` }}
             aria-label="Variable value"
           />
           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
@@ -187,7 +153,7 @@ function ProjectTab() {
         </div>
       ))}
       {pending.map((pr) => (
-        <div key={pr.id} className="flex items-start gap-1">
+        <div key={pr.id} className="flex items-center gap-1">
           <Input
             className="flex-1 h-7 font-mono text-xs"
             placeholder="variable_name"
@@ -198,16 +164,11 @@ function ProjectTab() {
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
             aria-label="Variable name"
           />
-          <textarea
-            rows={1}
-            className="flex-1 min-h-7 font-mono text-xs border border-input bg-input/30 rounded-lg px-2 py-1 text-foreground placeholder:text-muted-foreground/50 outline-none focus:border-ring resize-none overflow-hidden leading-5"
+          <Input
+            className="flex-1 h-7 font-mono text-xs truncate"
             placeholder="value"
             value={pr.value}
-            onChange={(e) => {
-              updatePending(pr.id, { value: e.target.value })
-              e.target.style.height = 'auto'
-              e.target.style.height = `${e.target.scrollHeight}px`
-            }}
+            onChange={(e) => updatePending(pr.id, { value: e.target.value })}
             aria-label="Variable value"
           />
           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
@@ -256,18 +217,15 @@ function EnvVariables({ envId }: { envId: string }) {
         <p className="text-xs text-muted-foreground px-1 py-1">No variables yet.</p>
       )}
       {vars.map((v) => (
-        <div key={v.id} className="flex items-start gap-1">
+        <div key={v.id} className="flex items-center gap-1">
           <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key}
             onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
             aria-label="Variable name" />
-          <textarea
-            rows={1}
-            className="flex-1 min-h-7 font-mono text-xs border border-input bg-input/30 rounded-lg px-2 py-1 text-foreground placeholder:text-muted-foreground/50 outline-none focus:border-ring resize-none overflow-hidden leading-5"
+          <Input
+            className="flex-1 h-7 font-mono text-xs truncate"
             placeholder="value"
             defaultValue={v.value ?? ''}
             onBlur={(e) => { if (e.target.value !== (v.value ?? '')) update.mutate({ id: v.id, payload: { value: e.target.value || null } }) }}
-            onFocus={(e) => { e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px` }}
-            onChange={(e) => { e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px` }}
             aria-label="Variable value"
           />
           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
@@ -277,7 +235,7 @@ function EnvVariables({ envId }: { envId: string }) {
         </div>
       ))}
       {pending.map((pr) => (
-        <div key={pr.id} className="flex items-start gap-1">
+        <div key={pr.id} className="flex items-center gap-1">
           <Input
             className="flex-1 h-7 font-mono text-xs"
             placeholder="variable_name"
@@ -288,16 +246,11 @@ function EnvVariables({ envId }: { envId: string }) {
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
             aria-label="Variable name"
           />
-          <textarea
-            rows={1}
-            className="flex-1 min-h-7 font-mono text-xs border border-input bg-input/30 rounded-lg px-2 py-1 text-foreground placeholder:text-muted-foreground/50 outline-none focus:border-ring resize-none overflow-hidden leading-5"
+          <Input
+            className="flex-1 h-7 font-mono text-xs truncate"
             placeholder="value"
             value={pr.value}
-            onChange={(e) => {
-              updatePending(pr.id, { value: e.target.value })
-              e.target.style.height = 'auto'
-              e.target.style.height = `${e.target.scrollHeight}px`
-            }}
+            onChange={(e) => updatePending(pr.id, { value: e.target.value })}
             aria-label="Variable value"
           />
           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"

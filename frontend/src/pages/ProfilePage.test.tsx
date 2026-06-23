@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -130,6 +130,23 @@ describe('ProfilePage', () => {
     await waitFor(() =>
       expect(screen.getByText(/Token regenerated/i)).toBeInTheDocument(),
     )
+  })
+
+  // ── Copy token button ──────────────────────────────────────────────────────
+
+  it('copies the token to clipboard without revealing it when Copy button is clicked', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+
+    const user = userEvent.setup()
+    renderProfilePage()
+
+    await user.click(screen.getByRole('button', { name: 'Copy token' }))
+
+    expect(writeText).toHaveBeenCalledWith(mockToken)
+    // Token must not be revealed visually
+    expect(screen.queryByText(mockToken)).not.toBeInTheDocument()
+
+    writeText.mockRestore()
   })
 
   // ── My Projects section ────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowUpFromLine } from 'lucide-react'
+import { ArrowUpFromLine, Check, Copy } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { JournalEntry } from '@/types/execution'
 import { statusColorClass, methodColorClass, formatTimestamp } from './journalUtils'
@@ -14,6 +14,7 @@ interface JournalRowProps {
 export function JournalRow({ entry, endpointId, onLoadIntoRun }: JournalRowProps) {
   const [expanded, setExpanded] = useState(false)
   const [saveModalOpen, setSaveModalOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   return (
     <div className="border-b border-border/40 last:border-0">
@@ -85,15 +86,32 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun }: JournalRowProps
               <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
                 Response
               </span>
-              {endpointId && (
-                <button
-                  className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                  onClick={(e) => { e.stopPropagation(); setSaveModalOpen(true) }}
-                  title="Save as Example"
-                >
-                  Save as Example
-                </button>
-              )}
+              <div className="flex items-center gap-1">
+                {entry.response.body && (
+                  <button
+                    className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void navigator.clipboard.writeText(entry.response.body!)
+                      setCopied(true)
+                      setTimeout(() => setCopied(false), 1500)
+                    }}
+                    title="Copy response body"
+                    aria-label="Copy response body"
+                  >
+                    {copied ? <Check size={11} /> : <Copy size={11} />}
+                  </button>
+                )}
+                {endpointId && (
+                  <button
+                    className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={(e) => { e.stopPropagation(); setSaveModalOpen(true) }}
+                    title="Save as Example"
+                  >
+                    Save as Example
+                  </button>
+                )}
+              </div>
             </div>
             <div className="mt-1 flex flex-col gap-1">
               <div className="flex items-center gap-2 text-xs font-mono">
