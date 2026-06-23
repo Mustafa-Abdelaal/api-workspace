@@ -426,9 +426,9 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 
 **Target state:** The list of open tab IDs (and the active tab ID) is persisted to `localStorage` via the existing Zustand `persist` middleware. On startup, the workspace reopens these tabs (fetching endpoint data from the API). The active tab is restored.
 
-- `[ ]` **Add `openTabs` and `activeTabId` to the `useWorkspaceStore` `persist` config** — verify these keys are currently excluded from persistence and include them.
-- `[ ]` **Stale tab recovery** — If a persisted tab's endpoint ID no longer exists (was deleted), silently remove it from the restored list instead of crashing.
-- `[ ]` **Per-project scope** — Tabs belong to a project. Only restore tabs whose project is still accessible to the user. On project delete, clear that project's tabs from persisted state.
+- `[x]` **Persist `openTabs` and `activeTabId`** — uses the same manual `localStorage` pattern as `theme`/`sidebarWidth`/`activeEnvironmentId` (keys `postboy:open-tabs`, `postboy:active-tab-id`). Zustand `persist` middleware was not used — the store does not use it.
+- `[x]` **Stale tab recovery** — If a persisted tab's endpoint ID no longer exists (was deleted), silently remove it from the restored list instead of crashing.
+- `[x]` **Per-project scope** — Tabs belong to a project. Only restore tabs whose project is still accessible to the user. On project delete, clear that project's tabs from persisted state.
 
 ---
 
@@ -498,7 +498,7 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 - `[x]` "Duplicate Endpoint" action available on hover; opens copy in new tab
 - `[x]` `?` key or TopBar button opens ShortcutsDialog with current implemented shortcuts only
 - `[x]` `Cmd/Ctrl+W` closes active tab (Electron: overrides window close)
-- `[ ]` Open tabs survive page refresh; deleted endpoints are silently pruned from restored state
+- `[x]` Open tabs survive page refresh; deleted endpoints are silently pruned from restored state
 - `[ ]` Request/response pane has a draggable vertical splitter with `min-height: 200px` on the response area; position persists to localStorage
 
 **Code quality**

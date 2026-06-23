@@ -16,6 +16,33 @@ document.documentElement.classList.toggle('dark', _storedTheme === 'dark')
 const _storedVariablesPanelWidth = Number(localStorage.getItem('variablesPanelWidth') || '256')
 const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256')
 
+// ── Tab persistence helpers ───────────────────────────────────────────────────
+
+const TABS_KEY = 'postboy:open-tabs'
+const ACTIVE_TAB_KEY = 'postboy:active-tab-id'
+
+function _readPersistedTabs(): { openTabs: WorkspaceTab[]; activeTabId: string | null } {
+  try {
+    const raw = localStorage.getItem(TABS_KEY)
+    const openTabs: WorkspaceTab[] = raw ? (JSON.parse(raw) as WorkspaceTab[]) : []
+    const activeTabId = localStorage.getItem(ACTIVE_TAB_KEY) ?? null
+    return { openTabs, activeTabId }
+  } catch {
+    return { openTabs: [], activeTabId: null }
+  }
+}
+
+function _persistTabs(openTabs: WorkspaceTab[], activeTabId: string | null): void {
+  localStorage.setItem(TABS_KEY, JSON.stringify(openTabs))
+  if (activeTabId != null) {
+    localStorage.setItem(ACTIVE_TAB_KEY, activeTabId)
+  } else {
+    localStorage.removeItem(ACTIVE_TAB_KEY)
+  }
+}
+
+const _restoredTabs = _readPersistedTabs()
+
 // ── UI State ──────────────────────────────────────────────────────────────────
 
 interface UIState {
@@ -78,6 +105,9 @@ interface TabState {
   closeTab: (id: string) => void
 
   setActiveTab: (id: string) => void
+
+  /** Remove all tabs belonging to the given project. Called on project delete. */
+  clearProjectTabs: (projectId: string) => void
 }
 
 // ── Request State ─────────────────────────────────────────────────────────────
@@ -243,17 +273,20 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   // ── Tabs ─────────────────────────────────────────────────────────────────────
-  openTabs: [],
-  activeTabId: null,
+  openTabs: _restoredTabs.openTabs,
+  activeTabId: _restoredTabs.activeTabId,
 
   openTab: (tab) => {
     const { openTabs } = get()
     const existing = openTabs.find((t) => t.id === tab.id)
     if (existing) {
+      _persistTabs(openTabs, existing.id)
       set({ activeTabId: existing.id })
       return
     }
-    set({ openTabs: [...openTabs, tab], activeTabId: tab.id })
+    const next = [...openTabs, tab]
+    _persistTabs(next, tab.id)
+    set({ openTabs: next, activeTabId: tab.id })
   },
 
   closeTab: (id) => {
@@ -283,6 +316,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     delete nextDisabledProjectHeaders[id]
 
     useExecutionStore.getState().clearTab(id)
+    _persistTabs(next, nextActiveId)
 
     set({
       openTabs: next,
@@ -295,7 +329,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     })
   },
 
-  setActiveTab: (id) => set({ activeTabId: id }),
+  setActiveTab: (id) => {
+    _persistTabs(get().openTabs, id)
+    set({ activeTabId: id })
+  },
+
+  clearProjectTabs: (projectId) => {
+    const { openTabs, activeTabId } = get()
+    const remaining = openTabs.filter((t) => t.projectId !== projectId)
+    const nextActiveId = remaining.find((t) => t.id === activeTabId)?.id ?? remaining[0]?.id ?? null
+    _persistTabs(remaining, nextActiveId)
+    set({ openTabs: remaining, activeTabId: nextActiveId })
+  },
 
   // ── Request State ─────────────────────────────────────────────────────────────
   requestDrafts: {},
@@ -676,6 +721,8 @@ export function resetUIStore() {
   localStorage.removeItem('theme')
   localStorage.removeItem('variablesPanelWidth')
   localStorage.removeItem('sidebarWidth')
+  localStorage.removeItem(TABS_KEY)
+  localStorage.removeItem(ACTIVE_TAB_KEY)
   document.documentElement.classList.add('dark')
   useUIStore.setState({
     openTabs: [],

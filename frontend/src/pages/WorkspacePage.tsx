@@ -168,6 +168,13 @@ export function WorkspacePage() {
     setViewMode('run')
   }, [activeTab?.id])
 
+  // Prune stale persisted tabs whose endpoint no longer exists
+  useEffect(() => {
+    if (activeTab?.type === 'endpoint' && endpoints !== undefined && activeEndpoint === undefined) {
+      closeTab(activeTab.id)
+    }
+  }, [activeTab, endpoints, activeEndpoint, closeTab])
+
   // Ctrl+W / Cmd+W — close active tab (guard: no-op when only one tab open)
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
