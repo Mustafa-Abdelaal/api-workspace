@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -26,6 +26,9 @@ interface RequestPanelProps {
   onNavigateToContract?: () => void
 }
 
+const MIN_REQUEST_HEIGHT = 100
+const MIN_RESPONSE_HEIGHT = 200
+
 export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }: RequestPanelProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
@@ -33,6 +36,8 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
   const initDraft = useUIStore((s) => s.initDraft)
   const draftMethod = useUIStore((s) => s.requestDrafts[tab.id]?.method)
   const draftUrl = useUIStore((s) => s.requestDrafts[tab.id]?.url)
+  const requestResponseSplit = useUIStore((s) => s.requestResponseSplit)
+  const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
 
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
   const updateEndpoint = useUpdateEndpoint(tab.projectId)
@@ -52,6 +57,9 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
   const [subTab, setSubTab] = useState<SubTab>('headers')
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [extractOpen, setExtractOpen] = useState(false)
+
+  const containerRef = useRef<HTMLDivElement>(null)
+  const isDraggingRef = useRef(false)
 
   useEffect(() => {
     if (!endpoint) return
@@ -73,9 +81,31 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [execute, isDirty, draftMethod, draftUrl, tab.endpointId, updateEndpoint])
 
+  function handleDragStart(e: React.MouseEvent) {
+    isDraggingRef.current = true
+    e.preventDefault()
+
+    function onMove(me: MouseEvent) {
+      if (!isDraggingRef.current || !containerRef.current) return
+      const rect = containerRef.current.getBoundingClientRect()
+      const newHeight = me.clientY - rect.top
+      const clamped = Math.max(MIN_REQUEST_HEIGHT, Math.min(rect.height - MIN_RESPONSE_HEIGHT, newHeight))
+      setRequestResponseSplit(clamped)
+    }
+
+    function onUp() {
+      isDraggingRef.current = false
+      document.removeEventListener('mousemove', onMove)
+      document.removeEventListener('mouseup', onUp)
+    }
+
+    document.addEventListener('mousemove', onMove)
+    document.addEventListener('mouseup', onUp)
+  }
+
   if (!endpoint) {
     return (
-      <div className="flex items-center justify-center py-12">
+      <div className="flex items-center justify-center py-12 h-full">
         <span className="text-xs text-muted-foreground">Loading endpoint…</span>
       </div>
     )
@@ -87,100 +117,116 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
   const showBody = BODY_METHODS.has(activeMethod)
 
   return (
-    <div className="flex flex-col">
-      {/* ── Endpoint context row — only visible when there's metadata to show ── */}
-      {(endpoint.description || endpoint.auth_type !== 'none' || isDirty) && (
-        <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px]">
-          {endpoint.description && (
-            <span className="text-xs text-muted-foreground/70 truncate flex-1">
-              {endpoint.description}
-            </span>
-          )}
-          {!endpoint.description && <div className="flex-1" />}
-          {endpoint.auth_type !== 'none' && (
-            <span className="text-[10px] text-yellow-400 font-mono border border-yellow-400/30 rounded px-1 py-0.5 shrink-0">
-              auth
-            </span>
-          )}
-          {isDirty && (
-            <button
-              className="shrink-0 h-6 px-2 text-[10px] font-medium text-amber-400 border border-amber-400/40 rounded hover:bg-amber-400/10 transition-colors disabled:opacity-50"
-              onClick={() => updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod, path: draftUrl } })}
-              disabled={updateEndpoint.isPending}
-              aria-label="Save endpoint changes"
-            >
-              {updateEndpoint.isPending ? 'Saving…' : 'Save'}
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* ── Execution row ─────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
-        <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
-          <MethodSelector tabId={tab.id} />
-          <div className="w-px bg-border/50 self-stretch shrink-0" />
-          <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" />
-        </div>
-      </div>
-
-      {/* ── Sub-tab strip ─────────────────────────────────────────────────── */}
+    <div ref={containerRef} className="flex flex-col h-full">
+      {/* ── Request pane ──────────────────────────────────────────────────── */}
       <div
-        className="flex items-center h-8 border-b border-border px-3 gap-0.5"
-        role="tablist"
-        aria-label="Request sections"
+        className="flex flex-col overflow-y-auto shrink-0"
+        style={{ height: requestResponseSplit }}
       >
-        <button
-          role="tab"
-          aria-selected={subTab === 'headers'}
-          className={cn(
-            'px-2.5 h-6 rounded text-xs font-medium transition-colors',
-            subTab === 'headers'
-              ? 'bg-muted text-foreground'
-              : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
-          )}
-          onClick={() => setSubTab('headers')}
+        {/* ── Endpoint context row ────────────────────────────────────────── */}
+        {(endpoint.description || endpoint.auth_type !== 'none' || isDirty) && (
+          <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px] shrink-0">
+            {endpoint.description && (
+              <span className="text-xs text-muted-foreground/70 truncate flex-1">
+                {endpoint.description}
+              </span>
+            )}
+            {!endpoint.description && <div className="flex-1" />}
+            {endpoint.auth_type !== 'none' && (
+              <span className="text-[10px] text-yellow-400 font-mono border border-yellow-400/30 rounded px-1 py-0.5 shrink-0">
+                auth
+              </span>
+            )}
+            {isDirty && (
+              <button
+                className="shrink-0 h-6 px-2 text-[10px] font-medium text-amber-400 border border-amber-400/40 rounded hover:bg-amber-400/10 transition-colors disabled:opacity-50"
+                onClick={() => updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod, path: draftUrl } })}
+                disabled={updateEndpoint.isPending}
+                aria-label="Save endpoint changes"
+              >
+                {updateEndpoint.isPending ? 'Saving…' : 'Save'}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* ── Execution row ───────────────────────────────────────────────── */}
+        <div className="flex items-center gap-2 px-3 py-2 border-b border-border shrink-0">
+          <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
+            <MethodSelector tabId={tab.id} />
+            <div className="w-px bg-border/50 self-stretch shrink-0" />
+            <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" />
+          </div>
+        </div>
+
+        {/* ── Sub-tab strip ───────────────────────────────────────────────── */}
+        <div
+          className="flex items-center h-8 border-b border-border px-3 gap-0.5 shrink-0"
+          role="tablist"
+          aria-label="Request sections"
         >
-          Headers
-        </button>
-        <button
-          role="tab"
-          aria-selected={subTab === 'body'}
-          disabled={!showBody}
-          className={cn(
-            'px-2.5 h-6 rounded text-xs font-medium transition-colors',
-            'disabled:opacity-40 disabled:cursor-default',
-            subTab === 'body'
-              ? 'bg-muted text-foreground'
-              : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
-          )}
-          onClick={() => { if (showBody) setSubTab('body') }}
-        >
-          Body
-        </button>
-        <button
-          role="tab"
-          aria-selected={subTab === 'scripts'}
-          className={cn(
-            'px-2.5 h-6 rounded text-xs font-medium transition-colors',
-            subTab === 'scripts'
-              ? 'bg-muted text-foreground'
-              : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
-          )}
-          onClick={() => setSubTab('scripts')}
-        >
-          Scripts
-        </button>
+          <button
+            role="tab"
+            aria-selected={subTab === 'headers'}
+            className={cn(
+              'px-2.5 h-6 rounded text-xs font-medium transition-colors',
+              subTab === 'headers'
+                ? 'bg-muted text-foreground'
+                : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
+            )}
+            onClick={() => setSubTab('headers')}
+          >
+            Headers
+          </button>
+          <button
+            role="tab"
+            aria-selected={subTab === 'body'}
+            disabled={!showBody}
+            className={cn(
+              'px-2.5 h-6 rounded text-xs font-medium transition-colors',
+              'disabled:opacity-40 disabled:cursor-default',
+              subTab === 'body'
+                ? 'bg-muted text-foreground'
+                : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
+            )}
+            onClick={() => { if (showBody) setSubTab('body') }}
+          >
+            Body
+          </button>
+          <button
+            role="tab"
+            aria-selected={subTab === 'scripts'}
+            className={cn(
+              'px-2.5 h-6 rounded text-xs font-medium transition-colors',
+              subTab === 'scripts'
+                ? 'bg-muted text-foreground'
+                : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
+            )}
+            onClick={() => setSubTab('scripts')}
+          >
+            Scripts
+          </button>
+        </div>
+
+        {/* ── Sub-tab content ─────────────────────────────────────────────── */}
+        {subTab === 'headers' && <HeadersEditor tabId={tab.id} projectDefaultHeaders={projectDefaultHeaders} />}
+        {subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
+        {subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}
       </div>
 
-      {/* ── Sub-tab content ───────────────────────────────────────────────── */}
-      {subTab === 'headers' && <HeadersEditor tabId={tab.id} projectDefaultHeaders={projectDefaultHeaders} />}
-      {subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
-      {subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}
+      {/* ── Drag handle ───────────────────────────────────────────────────── */}
+      <div
+        className="h-1 shrink-0 cursor-row-resize bg-border/40 hover:bg-primary/40 active:bg-primary/60 transition-colors"
+        onMouseDown={handleDragStart}
+        title="Drag to resize"
+      />
 
-      {/* ── Response section ─────────────────────────────────────────────── */}
-      <div className="border-t border-border mt-2">
-        <div className="flex items-center px-3 py-1 border-b border-border/50">
+      {/* ── Response pane ─────────────────────────────────────────────────── */}
+      <div
+        className="flex-1 flex flex-col overflow-hidden border-t border-border"
+        style={{ minHeight: MIN_RESPONSE_HEIGHT }}
+      >
+        <div className="flex items-center px-3 py-1 border-b border-border/50 shrink-0">
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">
             Response
           </span>
@@ -206,7 +252,9 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
             </div>
           )}
         </div>
-        <ResponseViewer tabId={tab.id} resourceId={endpoint.resource_id} />
+        <div className="flex-1 overflow-auto">
+          <ResponseViewer tabId={tab.id} resourceId={endpoint.resource_id} />
+        </div>
       </div>
 
       <SaveAsExampleModal

@@ -15,6 +15,7 @@ document.documentElement.classList.toggle('dark', _storedTheme === 'dark')
 
 const _storedVariablesPanelWidth = Number(localStorage.getItem('variablesPanelWidth') || '256')
 const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256')
+const _storedRequestResponseSplit = Number(localStorage.getItem('postboy:request-response-split') || '300')
 
 // ── Tab persistence helpers ───────────────────────────────────────────────────
 
@@ -69,6 +70,10 @@ interface UIState {
   /** Left sidebar width in px, persisted to localStorage key `sidebarWidth`. */
   sidebarWidth: number
   setSidebarWidth: (width: number) => void
+
+  /** Request/response split height in px, persisted to localStorage key `postboy:request-response-split`. */
+  requestResponseSplit: number
+  setRequestResponseSplit: (px: number) => void
 }
 
 // ── Tab State ─────────────────────────────────────────────────────────────────
@@ -270,6 +275,12 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   setSidebarWidth: (width) => {
     localStorage.setItem('sidebarWidth', String(width))
     set({ sidebarWidth: width })
+  },
+
+  requestResponseSplit: _storedRequestResponseSplit,
+  setRequestResponseSplit: (px) => {
+    localStorage.setItem('postboy:request-response-split', String(px))
+    set({ requestResponseSplit: px })
   },
 
   // ── Tabs ─────────────────────────────────────────────────────────────────────
@@ -721,6 +732,7 @@ export function resetUIStore() {
   localStorage.removeItem('theme')
   localStorage.removeItem('variablesPanelWidth')
   localStorage.removeItem('sidebarWidth')
+  localStorage.removeItem('postboy:request-response-split')
   localStorage.removeItem(TABS_KEY)
   localStorage.removeItem(ACTIVE_TAB_KEY)
   document.documentElement.classList.add('dark')
@@ -740,5 +752,6 @@ export function resetUIStore() {
     sessionOverrides: {},
     variablesPanelWidth: 256,
     sidebarWidth: 256,
+    requestResponseSplit: 300,
   })
 }

@@ -438,9 +438,9 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 
 **Target state:** The request/response pane uses a vertical splitter. The response section has a `min-height` of `200px` so it is always partially visible. The splitter is draggable (similar to the existing sidebar resize separator). The split position is persisted to `localStorage`.
 
-- `[ ]` **Vertical splitter between request and response sections** in `RequestPanel.tsx` — use the same resizable separator pattern already used for the sidebar.
-- `[ ]` **`min-height: 200px`** on the response pane regardless of splitter position.
-- `[ ]` **Persist split position** to `localStorage` under key `postboy:request-response-split`.
+- `[x]` **Vertical splitter between request and response sections** in `RequestPanel.tsx` — use the same resizable separator pattern already used for the sidebar.
+- `[x]` **`min-height: 200px`** on the response pane regardless of splitter position.
+- `[x]` **Persist split position** to `localStorage` under key `postboy:request-response-split`.
 
 ---
 
@@ -499,9 +499,9 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 - `[x]` `?` key or TopBar button opens ShortcutsDialog with current implemented shortcuts only
 - `[x]` `Cmd/Ctrl+W` closes active tab (Electron: overrides window close)
 - `[x]` Open tabs survive page refresh; deleted endpoints are silently pruned from restored state
-- `[ ]` Request/response pane has a draggable vertical splitter with `min-height: 200px` on the response area; position persists to localStorage
+- `[x]` Request/response pane has a draggable vertical splitter with `min-height: 200px` on the response area; position persists to localStorage
 
 **Code quality**
-- `[ ]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
-- `[ ]` Backend test suite: no regressions; new endpoints covered at 4-tier coverage
+- `[x]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
+- `[x]` Backend test suite: no regressions; new endpoints covered at 4-tier coverage
 - `[x]` `ExtractResourceDialog`, `ResourceLinker`, `ImportEntrypointDialog`, `ShortcutsDialog` each have at least a smoke test (renders, closes)

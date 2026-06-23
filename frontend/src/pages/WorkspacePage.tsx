@@ -262,7 +262,7 @@ export function WorkspacePage() {
                   />
                 )}
 
-                <div className="flex-1 overflow-auto">
+                <div className="flex-1 overflow-hidden flex flex-col">
                   {viewMode === 'run' && <RequestPanel tab={activeTab} resolvedBaseUrl={resolvedBaseUrl} onNavigateToContract={() => setViewMode('contract')} />}
                   {viewMode === 'contract' && activeEndpoint && (
                     <ContractView endpoint={activeEndpoint} />
