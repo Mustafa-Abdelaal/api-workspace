@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { createEndpoint, updateEndpoint, deleteEndpoint } from '@/features/endpoints/api'
+import { createEndpoint, updateEndpoint, deleteEndpoint, duplicateEndpoint } from '@/features/endpoints/api'
 import { endpointListQueryKey } from './useEndpointList'
+import { useUIStore } from '@/lib/store'
 import type { CreateEndpointPayload, UpdateEndpointPayload } from '@/types/endpoint'
 
 export function useCreateEndpoint(projectId: string) {
@@ -30,6 +31,18 @@ export function useDeleteEndpoint(projectId: string) {
     mutationFn: (id: string) => deleteEndpoint(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
+    },
+  })
+}
+
+export function useDuplicateEndpoint(projectId: string) {
+  const queryClient = useQueryClient()
+  const openTab = useUIStore((s) => s.openTab)
+  return useMutation({
+    mutationFn: (id: string) => duplicateEndpoint(id),
+    onSuccess: (endpoint) => {
+      void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
+      openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
     },
   })
 }

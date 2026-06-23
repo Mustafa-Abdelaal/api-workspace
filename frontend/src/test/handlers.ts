@@ -53,6 +53,9 @@ export const mockProjects: Project[] = [
 /** Stable ID returned by the POST /projects/:id/endpoints MSW handler. */
 export const mockCreatedEndpointId = '01JRTEST000000ENDP9999999'
 
+/** Stable ID returned by the POST /endpoints/:id/duplicate MSW handler. */
+export const mockDuplicatedEndpointId = '01JRTEST000000ENDP9999998'
+
 // ── Resources ──────────────────────────────────────────────────────────────────
 
 /** Stable ID returned by POST /projects/:id/resources MSW handler. */
@@ -430,6 +433,25 @@ export const handlers = [
       return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
     }
     return new HttpResponse(null, { status: 204 })
+  }),
+
+  http.post(`${API}/endpoints/:id/duplicate`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const source = mockEndpoints.find((e) => e.id === params.id)
+    if (!source) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    const copy: Endpoint = {
+      ...source,
+      id: mockDuplicatedEndpointId,
+      name: source.name ? `${source.name} (copy)` : source.name,
+      created_at: '2026-06-23T00:00:00.000000Z',
+      updated_at: '2026-06-23T00:00:00.000000Z',
+    }
+    return HttpResponse.json({ data: copy }, { status: 201 })
   }),
 
   // ── DTOs ──────────────────────────────────────────────────────────────────────

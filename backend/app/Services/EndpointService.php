@@ -60,6 +60,26 @@ class EndpointService extends BaseService
         $endpoint->delete();
     }
 
+    public function duplicate(Endpoint $source): Endpoint
+    {
+        $maxOrder = $source->project->endpoints()
+            ->where('folder_id', $source->folder_id)
+            ->max('order') ?? -1;
+
+        return $source->project->endpoints()->create([
+            'folder_id' => $source->folder_id,
+            'resource_id' => $source->resource_id,
+            'request_schema_id' => $source->request_schema_id,
+            'method' => $source->method,
+            'path' => $source->path,
+            'name' => $source->name.' (copy)',
+            'description' => $source->description,
+            'auth_type' => $source->auth_type,
+            'auth_config' => $source->auth_config,
+            'order' => $maxOrder + 1,
+        ]);
+    }
+
     protected function validateBeforeCreate(Project $project, EndpointDTO $dto): void
     {
         Validator::validate($dto->toArray(), [

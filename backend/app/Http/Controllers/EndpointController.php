@@ -66,4 +66,13 @@ class EndpointController extends BaseController
 
         return response()->noContent();
     }
+
+    public function duplicate(Request $request, string $endpoint): JsonResponse
+    {
+        $source = $this->endpointService->findForUser($request->user(), $endpoint);
+        $copy = $this->endpointService->duplicate($source);
+        $resource = new EndpointResource($copy);
+
+        return $resource->response()->setStatusCode(201);
+    }
 }

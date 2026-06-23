@@ -39,3 +39,8 @@ export async function updateEndpoint(
 export async function deleteEndpoint(id: string): Promise<void> {
   await apiFetch<void>(`/endpoints/${id}`, { method: 'DELETE' })
 }
+
+export async function duplicateEndpoint(id: string): Promise<Endpoint> {
+  const res = await apiFetch<EndpointResponse>(`/endpoints/${id}/duplicate`, { method: 'POST' })
+  return res.data
+}

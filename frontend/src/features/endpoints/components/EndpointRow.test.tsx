@@ -5,7 +5,8 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockEndpoints } from '@/test/handlers'
+import { useUIStore } from '@/lib/store'
+import { mockUser, mockEndpoints, mockDuplicatedEndpointId } from '@/test/handlers'
 import { EndpointRow } from './EndpointRow'
 
 const API = 'http://localhost:8000/api'
@@ -42,6 +43,7 @@ describe('EndpointRow', () => {
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
     )
+    useUIStore.setState({ openTabs: [], activeTabId: null })
   })
 
   // ── Display ────────────────────────────────────────────────────────────────
@@ -154,5 +156,45 @@ describe('EndpointRow', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument(),
     )
+  })
+
+  // ── Duplicate flow ─────────────────────────────────────────────────────────
+
+  it('renders a duplicate button', () => {
+    renderRow()
+    expect(screen.getByRole('button', { name: `Duplicate ${endpoint.path}` })).toBeInTheDocument()
+  })
+
+  it('does not call onOpen when the duplicate button is clicked', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    renderRow({ onOpen })
+    await user.click(screen.getByRole('button', { name: `Duplicate ${endpoint.path}` }))
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('opens the duplicated endpoint in a new tab on success', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: `Duplicate ${endpoint.path}` }))
+    await waitFor(() => {
+      const tabs = useUIStore.getState().openTabs
+      expect(tabs.some((t) => t.id === mockDuplicatedEndpointId)).toBe(true)
+    })
+  })
+
+  it('does not open a tab when the duplicate API call fails', async () => {
+    server.use(
+      http.post(`${API}/endpoints/${endpoint.id}/duplicate`, () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: `Duplicate ${endpoint.path}` }))
+    await waitFor(() => {
+      const tabs = useUIStore.getState().openTabs
+      expect(tabs.some((t) => t.id === mockDuplicatedEndpointId)).toBe(false)
+    })
   })
 })

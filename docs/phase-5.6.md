@@ -381,9 +381,9 @@ Improvements beyond bug-fixes that meaningfully raise the tool's daily-use value
 
 **Target state:** The endpoint row's hover-reveal actions gain a `Duplicate` button (stacked icon, between Edit and Delete). Clicking it creates a copy of the endpoint — same method, path, name (suffixed ` (copy)`), DTO, resource, and folder. No confirmation dialog. Opens the copy in a new tab immediately.
 
-- `[ ]` **`Duplicate` button in `EndpointRow.tsx`** — `Copy` lucide icon. Confirm aria-label: `"Duplicate {name}"`.
-- `[ ]` **`POST /api/projects/{project}/endpoints/{endpoint}/duplicate` endpoint** — or handle client-side by POSTing to `endpoints` with the source endpoint's data. Backend: `EndpointService::duplicate(Endpoint $source): Endpoint` — copies all fields, appends ` (copy)` to the name.
-- `[ ]` **Open the duplicate in a new tab** on success — call `useWorkspaceStore.openTab(newEndpointId)`.
+- `[x]` **`Duplicate` button in `EndpointRow.tsx`** — `Copy` lucide icon. Confirm aria-label: `"Duplicate {name}"`.
+- `[x]` **`POST /api/projects/{project}/endpoints/{endpoint}/duplicate` endpoint** — or handle client-side by POSTing to `endpoints` with the source endpoint's data. Backend: `EndpointService::duplicate(Endpoint $source): Endpoint` — copies all fields, appends ` (copy)` to the name.
+- `[x]` **Open the duplicate in a new tab** on success — call `useWorkspaceStore.openTab(newEndpointId)`.
 
 ---
 
@@ -495,7 +495,7 @@ Phase 5.5 documented `Cmd/Ctrl+Enter` to send. As more shortcuts accumulate they
 **Quality-of-Life**
 - `[x]` Endpoint search in sidebar filters across all folders in real-time; Escape clears
 - `[x]` "Save as Request Schema" button appears in Form body mode; creates DTO from typed keys
-- `[ ]` "Duplicate Endpoint" action available on hover; opens copy in new tab
+- `[x]` "Duplicate Endpoint" action available on hover; opens copy in new tab
 - `[x]` `?` key or TopBar button opens ShortcutsDialog with current implemented shortcuts only
 - `[x]` `Cmd/Ctrl+W` closes active tab (Electron: overrides window close)
 - `[ ]` Open tabs survive page refresh; deleted endpoints are silently pruned from restored state

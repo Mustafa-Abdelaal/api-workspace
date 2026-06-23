@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { GripVertical, Pencil, Trash2 } from 'lucide-react'
+import { Copy, GripVertical, Pencil, Trash2 } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
-import { useDeleteEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
+import { useDeleteEndpoint, useDuplicateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { EndpointRowDeleteConfirm } from './EndpointRowDeleteConfirm'
 import type { Endpoint } from '@/types/endpoint'
 
@@ -19,6 +19,7 @@ interface EndpointRowProps {
 export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: EndpointRowProps) {
   const [isPendingDelete, setIsPendingDelete] = useState(false)
   const deleteEndpoint = useDeleteEndpoint(endpoint.project_id)
+  const duplicateEndpoint = useDuplicateEndpoint(endpoint.project_id)
   const rowRef = useRef<HTMLDivElement>(null)
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -91,6 +92,18 @@ export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: E
           title="Edit"
         >
           <Pencil size={11} />
+        </button>
+        <button
+          className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+          onClick={(e) => {
+            e.stopPropagation()
+            duplicateEndpoint.mutate(endpoint.id)
+          }}
+          aria-label={`Duplicate ${endpoint.name ?? endpoint.path}`}
+          title="Duplicate"
+          disabled={duplicateEndpoint.isPending}
+        >
+          <Copy size={11} />
         </button>
         <button
           className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
