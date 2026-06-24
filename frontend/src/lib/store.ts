@@ -17,6 +17,11 @@ const _storedVariablesPanelWidth = Number(localStorage.getItem('variablesPanelWi
 const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256')
 const _storedRequestResponseSplit = Number(localStorage.getItem('postboy:request-response-split') || '300')
 
+// ── Active environment (runs at module load, before first render) ─────────────
+
+const ACTIVE_ENV_KEY = 'postboy:active-environment-id'
+const _storedActiveEnvironmentId = localStorage.getItem(ACTIVE_ENV_KEY)
+
 // ── Tab persistence helpers ───────────────────────────────────────────────────
 
 const TABS_KEY = 'postboy:open-tabs'
@@ -671,12 +676,12 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   setGlobalVariablesPanelTab: (tab) => set({ globalVariablesPanelTab: tab }),
 
   // ── Environment State ───────────────────────────────────────────────────────
-  activeEnvironmentId: localStorage.getItem('activeEnvironmentId') ?? null,
+  activeEnvironmentId: _storedActiveEnvironmentId,
   setActiveEnvironment: (id) => {
     if (id == null) {
-      localStorage.removeItem('activeEnvironmentId')
+      localStorage.removeItem(ACTIVE_ENV_KEY)
     } else {
-      localStorage.setItem('activeEnvironmentId', id)
+      localStorage.setItem(ACTIVE_ENV_KEY, id)
     }
     set({ activeEnvironmentId: id })
   },
@@ -749,7 +754,7 @@ export function useActiveTab(): WorkspaceTab | null {
 
 /** Reset all mutable per-session UI state. Call in beforeEach to prevent cross-test pollution. */
 export function resetUIStore() {
-  localStorage.removeItem('activeEnvironmentId')
+  localStorage.removeItem(ACTIVE_ENV_KEY)
   localStorage.removeItem('theme')
   localStorage.removeItem('variablesPanelWidth')
   localStorage.removeItem('sidebarWidth')

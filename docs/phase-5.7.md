@@ -86,8 +86,8 @@ An auth type selector (dropdown or segmented control) sits at the top of the Aut
 
 **Target state:** The active environment selection survives all navigation events within the app, page refreshes, and cross-tab opens of the same app. `{{variable}}` chips in the URL bar never silently lose their resolved value due to a navigation event.
 
-- `[ ]` **Diagnose hydration order** — The Zustand store likely initializes before the localStorage value is read, causing a race that defaults to `null`. Fix by ensuring `activeEnvironmentId` is read from `localStorage` synchronously before first render (use the same manual pattern as `theme` and `sidebarWidth`).
-- `[ ]` **Verify key** — Confirm `postboy:active-environment-id` is written on every `setActiveEnvironment` call and read on store init.
+- `[x]` **Diagnose hydration order** — The Zustand store likely initializes before the localStorage value is read, causing a race that defaults to `null`. Fix by ensuring `activeEnvironmentId` is read from `localStorage` synchronously before first render (use the same manual pattern as `theme` and `sidebarWidth`).
+- `[x]` **Verify key** — Confirm `postboy:active-environment-id` is written on every `setActiveEnvironment` call and read on store init.
 - `[ ]` **Cross-project scoping** — If the active environment belongs to a project that is no longer accessible, silently fall back to "No Environment" rather than crashing.
 - `[ ]` **Regression test** — E2E: select an environment, navigate to `/profile`, navigate back, assert the environment selector still shows the selected environment and `{{base_url}}` chips are green.
 
@@ -224,7 +224,7 @@ Identified directly from the audit. Lower scope than Track A — mostly renames,
 **Fix:** Rename the tab label from "Scripts" to **"Extractions"**. Update the section header inside the panel from "POST-REQUEST EXTRACTIONS" to "Post-Request Extractions" (sentence case, consistent with other section headers). No functional change.
 
 - `[x]` Tab label: `"Scripts"` → `"Extractions"` in `RequestPanel.tsx`.
-- `[ ]` Section header inside panel: update in `ExtractionRulesPanel.tsx` (or wherever the section header is rendered).
+- `[x]` Section header inside panel: update in `ExtractionRulesPanel.tsx` (or wherever the section header is rendered).
 
 ---
 
@@ -291,7 +291,7 @@ This is purely a UI affordance — under the hood it reads/writes the `base_url`
 
 **Fix:** On successful `POST /api/.../examples`, fire a success toast: `"Example saved"` with a `BookOpen` icon.
 
-- `[ ]` **Toast in `useSaveExample` mutation** — `onSuccess` callback fires `toast.success("Example saved")`. Matches the existing toast pattern.
+- `[x]` **Toast in `useSaveExample` mutation** — `onSuccess` callback fires `toast.success("Example saved")`. Matches the existing toast pattern.
 
 ---
 
@@ -301,7 +301,7 @@ This is purely a UI affordance — under the hood it reads/writes the `base_url`
 
 **Fix:** Identify the source of the "1" rendering — it is likely a `list-style` CSS value on an `<ol>` or a leftover index render. Remove it. Example rows should show: `[method badge?] [name] [status code]` with no numeric prefix.
 
-- `[ ]` **Root cause** — Inspect `ExampleList.tsx`. The number is likely from an `<ol>` list-item marker or an accidental `index + 1` render in the row. Remove whichever is the cause.
+- `[x]` **Root cause** — Inspect `ExampleList.tsx`. The number is likely from an `<ol>` list-item marker or an accidental `index + 1` render in the row. Remove whichever is the cause.
 
 ---
 
@@ -325,7 +325,7 @@ This is purely a UI affordance — under the hood it reads/writes the `base_url`
 
 **Fix:** Wrap the delete action in a shadcn `AlertDialog`. Title: "Delete Request Schema?" Body: "This will permanently delete the schema and all its fields. This cannot be undone." Buttons: Cancel + "Delete" (destructive variant).
 
-- `[ ]` **`AlertDialog` wrapper** in `ContractView.tsx` around the Delete Schema trigger.
+- `[x]` **`AlertDialog` wrapper** in `DTOManager.tsx` around the Delete Schema trigger.
 
 ---
 
@@ -384,7 +384,7 @@ Three shortcuts listed in the Phase 5.6 DOD table were not wired at ship time. W
 - `[ ]` Params tab is present in the request section; key/value rows sync bidirectionally with the URL bar; param count badge shows
 - `[ ]` Auth tab is present in the request section; Bearer, Basic, API Key, None, and Inherit modes all render correctly; auth-derived header appears in Headers tab as a locked row; info bar AUTHENTICATION chip navigates to Auth tab on click
 - `[ ]` Saving an example stores the actual executed request state (resolved URL, actual method, actual headers, actual body); example detail view REQUEST section displays this snapshot — not the endpoint definition
-- `[ ]` Active environment selection survives `/profile` navigation and page refresh; `{{variable}}` chips remain green after navigation
+- `[x]` Active environment selection survives `/profile` navigation and page refresh; `{{variable}}` chips remain green after navigation
 
 **Track B — cURL**
 - `[ ]` Pasting a valid cURL into the Import dialog populates method, URL, headers, body, params, and auth correctly for all patterns in the §2a table
@@ -395,15 +395,15 @@ Three shortcuts listed in the Phase 5.6 DOD table were not wired at ship time. W
 - `[ ]` Scratchpad tab opens when "Run Only" is used with no active endpoint tab; shows a "Save as Endpoint…" CTA
 
 **UX Fixes**
-- `[ ]` "Scripts" tab is renamed to "Extractions" everywhere
+- `[x]` "Scripts" tab is renamed to "Extractions" everywhere
 - `[ ]` Unresolved variable chips are red; resolved chips are green; tooltips show the variable value or "not defined" message
 - `[ ]` Environment dropdown includes "New environment…" option that opens Variables panel to Environments tab
 - `[ ]` Variables panel Project tab shows a dedicated Base URL row above the general variables list
-- `[ ]` "Save as Example" fires a success toast
-- `[ ]` "1" prefix is gone from example list rows
+- `[x]` "Save as Example" fires a success toast
+- `[x]` "1" prefix is gone from example list rows
 - `[ ]` Invalid JSON in Raw body shows an amber warning label (non-blocking)
-- `[ ]` Delete Schema requires confirmation via AlertDialog
-- `[ ]` Auth info bar chip navigates to Auth tab on click
+- `[x]` Delete Schema requires confirmation via AlertDialog
+- `[x]` Auth info bar chip navigates to Auth tab on click
 
 **Quality-of-Life**
 - `[ ]` `Ctrl+Shift+V`, `Ctrl+K`, `Ctrl+Shift+T` are wired and listed in ShortcutsDialog
