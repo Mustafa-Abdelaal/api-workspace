@@ -4,6 +4,12 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export type EndpointAuthType = 'inherit' | 'none' | 'bearer' | 'basic' | 'api_key'
 
+export interface QueryParamRow {
+  key: string
+  value: string
+  enabled: boolean
+}
+
 export interface Endpoint {
   id: string
   project_id: string
@@ -17,6 +23,7 @@ export interface Endpoint {
   description: string | null
   auth_type: EndpointAuthType
   auth_config: AuthConfig | null
+  query_params: QueryParamRow[] | null
   created_at: string
   updated_at: string
 }
@@ -31,6 +38,7 @@ export interface CreateEndpointPayload {
   resource_id?: string | null
   request_schema_id?: string | null
   folder_id?: string | null
+  query_params?: QueryParamRow[] | null
 }
 
 export interface UpdateEndpointPayload {
@@ -44,4 +52,5 @@ export interface UpdateEndpointPayload {
   request_schema_id?: string | null
   folder_id?: string | null
   order?: number
+  query_params?: QueryParamRow[] | null
 }

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useCreateExample } from '@/features/examples/queries/useExampleMutations'
 import {
@@ -24,7 +23,7 @@ interface SaveAsExampleModalProps {
 
 export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', prefill }: SaveAsExampleModalProps) {
   const [name, setName] = useState('')
-  const draft = useUIStore((s) => s.requestDrafts[tabId])
+  const lastExecutedRequest = useExecutionStore((s) => s.tabs[tabId]?.lastExecutedRequest ?? null)
   const result = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
   const { mutate: createExample, isPending } = useCreateExample(endpointId)
 
@@ -33,29 +32,18 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
     const trimmedName = name.trim()
     if (!trimmedName) return
 
+    // Use the actual executed request snapshot (resolved variables, injected auth)
+    const sourceRequest = prefill?.request ?? lastExecutedRequest
+
     const requestHeaders: Record<string, string> = {}
-    if (prefill) {
-      Object.assign(requestHeaders, prefill.request.headers)
-    } else if (draft) {
-      for (const h of draft.headers) {
-        if (h.enabled && h.key.trim()) {
-          requestHeaders[h.key.trim()] = h.value
-        }
-      }
+    if (sourceRequest?.headers) {
+      Object.assign(requestHeaders, sourceRequest.headers)
     }
 
     let requestBody: Record<string, unknown> | null = null
-    if (prefill) {
-      if (prefill.request.body) {
-        try {
-          requestBody = JSON.parse(prefill.request.body) as Record<string, unknown>
-        } catch {
-          requestBody = null
-        }
-      }
-    } else if (draft?.body.trim()) {
+    if (sourceRequest?.body) {
       try {
-        requestBody = JSON.parse(draft.body) as Record<string, unknown>
+        requestBody = JSON.parse(sourceRequest.body) as Record<string, unknown>
       } catch {
         requestBody = null
       }
@@ -78,6 +66,8 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
     createExample(
       {
         name: trimmedName,
+        request_method: sourceRequest?.method ?? null,
+        request_url: sourceRequest?.url ?? null,
         request_headers: Object.keys(requestHeaders).length ? requestHeaders : null,
         request_query_params: null,
         request_body: requestBody,

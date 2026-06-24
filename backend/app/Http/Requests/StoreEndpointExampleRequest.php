@@ -15,6 +15,8 @@ class StoreEndpointExampleRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
+            'request_method' => ['nullable', 'string', 'max:10'],
+            'request_url' => ['nullable', 'string', 'max:2048'],
             'request_headers' => ['nullable', 'array'],
             'request_query_params' => ['nullable', 'array'],
             'request_body' => ['nullable', 'array'],

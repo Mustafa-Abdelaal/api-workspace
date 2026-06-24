@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { X } from 'lucide-react'
+import { Check, Terminal, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { SendButton } from '@/components/request/SendButton'
@@ -117,7 +117,7 @@ function ChipSpan({ varKey, suggestions }: ChipSpanProps) {
           'inline-flex items-center px-1 rounded text-[11px] font-mono border cursor-default pointer-events-auto shrink-0',
           isResolved
             ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-400/30 dark:border-emerald-400/30'
-            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-400/30 dark:border-amber-400/30',
+            : 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-400/30 dark:border-red-400/30',
         )}
         onMouseEnter={show}
         onMouseLeave={scheduleHide}
@@ -139,11 +139,14 @@ interface URLBarProps {
   isLoading: boolean
   resolvedBaseUrl?: string
   inputClassName?: string
+  onCopyCurl?: () => void
+  curlCopied?: boolean
 }
 
-export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputClassName }: URLBarProps) {
+export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputClassName, onCopyCurl, curlCopied }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
+  const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
   const suggestions = useAllVariableSuggestions()
   const varInputRef = useRef<HTMLInputElement>(null)
   const [focused, setFocused] = useState(false)
@@ -212,6 +215,31 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
         )}
       </div>
 
+      {!url && (
+        <button
+          type="button"
+          className="shrink-0 h-7 px-2 flex items-center justify-center font-mono text-[10px] text-muted-foreground/50 hover:text-muted-foreground border border-dashed border-border/50 hover:border-border rounded transition-colors"
+          onClick={() => setCurlImportDialogOpen(true)}
+          aria-label="Import from cURL"
+          title="Paste a cURL command"
+        >
+          {'>_'}
+        </button>
+      )}
+      {onCopyCurl && (
+        <button
+          type="button"
+          className="shrink-0 h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+          onClick={onCopyCurl}
+          aria-label="Copy as cURL"
+          title="Copy as cURL"
+        >
+          {curlCopied
+            ? <Check className="h-3.5 w-3.5 text-emerald-500" />
+            : <Terminal className="h-3.5 w-3.5" />
+          }
+        </button>
+      )}
       <SendButton onSend={onSend} isLoading={isLoading} />
     </div>
   )

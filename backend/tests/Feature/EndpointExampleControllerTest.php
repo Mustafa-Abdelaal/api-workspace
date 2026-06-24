@@ -36,6 +36,7 @@ class EndpointExampleControllerTest extends TestCase
             ->assertJsonStructure([
                 'data' => [[
                     'id', 'endpoint_id', 'name',
+                    'request_method', 'request_url',
                     'request_headers', 'request_query_params', 'request_body',
                     'response_status_code', 'response_body', 'order',
                     'created_at', 'updated_at',
@@ -107,6 +108,7 @@ class EndpointExampleControllerTest extends TestCase
             ->assertJsonPath('data.order', 0)
             ->assertJsonStructure(['data' => [
                 'id', 'endpoint_id', 'name',
+                'request_method', 'request_url',
                 'request_headers', 'request_query_params', 'request_body',
                 'response_status_code', 'response_body', 'order',
                 'created_at', 'updated_at',
@@ -118,6 +120,50 @@ class EndpointExampleControllerTest extends TestCase
             'name' => 'Happy Path',
             'response_status_code' => 200,
         ]);
+    }
+
+    public function test_store_persists_executed_request_snapshot(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'Executed Snapshot',
+            'request_method' => 'POST',
+            'request_url' => 'https://api.example.com/api/auth/login',
+            'request_headers' => ['Authorization' => 'Bearer resolved-token'],
+            'request_body' => ['email' => 'user@example.com'],
+            'response_status_code' => 200,
+            'response_body' => ['token' => 'abc123'],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.request_method', 'POST')
+            ->assertJsonPath('data.request_url', 'https://api.example.com/api/auth/login');
+
+        $this->assertDatabaseHas('endpoint_examples', [
+            'endpoint_id' => $endpoint->id,
+            'request_method' => 'POST',
+            'request_url' => 'https://api.example.com/api/auth/login',
+        ]);
+    }
+
+    public function test_store_allows_null_executed_request_fields(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'Minimal',
+            'request_method' => null,
+            'request_url' => null,
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.request_method', null)
+            ->assertJsonPath('data.request_url', null);
     }
 
     public function test_store_creates_example_with_null_json_fields(): void
@@ -132,6 +178,8 @@ class EndpointExampleControllerTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('data.name', 'Minimal Example')
+            ->assertJsonPath('data.request_method', null)
+            ->assertJsonPath('data.request_url', null)
             ->assertJsonPath('data.request_headers', null)
             ->assertJsonPath('data.request_query_params', null)
             ->assertJsonPath('data.request_body', null)

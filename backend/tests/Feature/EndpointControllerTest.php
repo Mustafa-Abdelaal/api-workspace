@@ -35,7 +35,7 @@ class EndpointControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonCount(3, 'data')
             ->assertJsonStructure([
-                'data' => [['id', 'project_id', 'folder_id', 'order', 'resource_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'created_at', 'updated_at']],
+                'data' => [['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'created_at', 'updated_at']],
             ]);
     }
 
@@ -107,7 +107,7 @@ class EndpointControllerTest extends TestCase
             ->assertJsonPath('data.description', 'Create a new user.')
             ->assertJsonPath('data.auth_type', 'bearer')
             ->assertJsonPath('data.auth_config', null)
-            ->assertJsonStructure(['data' => ['id', 'project_id', 'resource_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'created_at', 'updated_at']]);
+            ->assertJsonStructure(['data' => ['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'created_at', 'updated_at']]);
 
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
         $this->assertDatabaseHas('endpoints', [
@@ -151,6 +151,46 @@ class EndpointControllerTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('data.auth_type', 'none')
             ->assertJsonPath('data.auth_config', null);
+    }
+
+    public function test_store_persists_query_params(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $params = [
+            ['key' => 'page', 'value' => '1', 'enabled' => true],
+            ['key' => 'per_page', 'value' => '20', 'enabled' => false],
+        ];
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/users',
+            'auth_type' => 'none',
+            'query_params' => $params,
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.query_params.0.key', 'page')
+            ->assertJsonPath('data.query_params.0.value', '1')
+            ->assertJsonPath('data.query_params.0.enabled', true)
+            ->assertJsonPath('data.query_params.1.key', 'per_page')
+            ->assertJsonPath('data.query_params.1.enabled', false);
+    }
+
+    public function test_store_defaults_query_params_to_null(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/users',
+            'auth_type' => 'none',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.query_params', null);
     }
 
     public function test_store_persists_name_field(): void
@@ -418,6 +458,39 @@ class EndpointControllerTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('data.auth_type', 'bearer')
             ->assertJsonPath('data.auth_config.tokenVariable', 'my_token');
+    }
+
+    public function test_update_sets_query_params(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $params = [
+            ['key' => 'sort', 'value' => 'name', 'enabled' => true],
+        ];
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['query_params' => $params])
+            ->assertStatus(200)
+            ->assertJsonPath('data.query_params.0.key', 'sort')
+            ->assertJsonPath('data.query_params.0.value', 'name')
+            ->assertJsonPath('data.query_params.0.enabled', true);
+    }
+
+    public function test_update_clears_query_params(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create([
+            'project_id' => $project->id,
+            'query_params' => [['key' => 'page', 'value' => '1', 'enabled' => true]],
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['query_params' => null])
+            ->assertStatus(200)
+            ->assertJsonPath('data.query_params', null);
     }
 
     public function test_update_returns_404_for_another_users_endpoint(): void

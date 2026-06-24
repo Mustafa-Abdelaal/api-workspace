@@ -124,11 +124,6 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
               )}
               onClick={() => setSelectedExampleId(selectedExampleId === example.id ? null : example.id)}
             >
-              {/* Order badge */}
-              <span className="shrink-0 text-[10px] font-mono text-muted-foreground w-4 text-right">
-                {example.order + 1}
-              </span>
-
               {/* Name */}
               <span className="flex-1 truncate text-xs text-foreground" title={example.name}>
                 {example.name}
@@ -205,7 +200,12 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
             </button>
             {requestOpen && (
               <div className="flex flex-col gap-1">
-                {endpoint && (
+                {(selectedExample.request_method && selectedExample.request_url) ? (
+                  <div className="flex gap-2 text-xs font-mono">
+                    <span className={methodColorClass(selectedExample.request_method)}>{selectedExample.request_method}</span>
+                    <span className="text-foreground/80 break-all">{selectedExample.request_url}</span>
+                  </div>
+                ) : endpoint && (
                   <div className="flex gap-2 text-xs font-mono">
                     <span className={methodColorClass(endpoint.method)}>{endpoint.method}</span>
                     <span className="text-foreground/80 break-all">{endpoint.path}</span>

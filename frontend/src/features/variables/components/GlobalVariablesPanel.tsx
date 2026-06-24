@@ -18,6 +18,8 @@ import {
   useUpdateProjectVariable,
   useDeleteProjectVariable,
 } from '@/features/variables/queries/useProjectVariables'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
 import {
   useEnvironmentList,
   useCreateEnvironment,
@@ -98,6 +100,9 @@ interface PendingVar { id: string; key: string; value: string }
 function ProjectTab() {
   const [pending, setPending] = useState<PendingVar[]>([])
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const { data: projects = [] } = useProjectList()
+  const activeProject = projects.find((p) => p.id === selectedProjectId)
+  const updateProject = useUpdateProject()
   const { data: vars = [], isLoading } = useProjectVariableList(selectedProjectId)
   const create = useCreateProjectVariable(selectedProjectId ?? '')
   const update = useUpdateProjectVariable(selectedProjectId ?? '')
@@ -130,7 +135,26 @@ function ProjectTab() {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
+    <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-2">
+      {/* Base URL row */}
+      {activeProject && (
+        <div className="flex flex-col gap-1 pb-2 border-b border-border/50">
+          <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide px-1">Base URL</span>
+          <Input
+            className="h-7 font-mono text-xs"
+            placeholder="https://api.example.com"
+            defaultValue={activeProject.base_url ?? ''}
+            onBlur={(e) => {
+              const val = e.target.value.trim() || null
+              if (val !== (activeProject.base_url ?? null)) {
+                updateProject.mutate({ id: activeProject.id, payload: { base_url: val } })
+              }
+            }}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+            aria-label="Project base URL"
+          />
+        </div>
+      )}
       {vars.length === 0 && pending.length === 0 && (
         <p className="text-xs text-muted-foreground px-1 py-2">No project variables yet. Add one below.</p>
       )}
@@ -427,7 +451,8 @@ const TABS: { id: PanelTab; label: string }[] = [
 ]
 
 export function GlobalVariablesPanel() {
-  const [activeTab, setActiveTab] = useState<PanelTab>('global')
+  const activeTab = useUIStore((s) => s.globalVariablesPanelTab)
+  const setActiveTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
 
   return (

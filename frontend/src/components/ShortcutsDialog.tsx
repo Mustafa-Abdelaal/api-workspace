@@ -13,9 +13,16 @@ interface Shortcut {
 }
 
 const SHORTCUTS: Shortcut[] = [
-  { action: 'Send request',             mac: '⌘↵',  win: 'Ctrl+↵' },
-  { action: 'Save endpoint definition', mac: '⌘S',  win: 'Ctrl+S' },
-  { action: 'Close active tab',         mac: '⌘W',  win: 'Ctrl+W' },
+  { action: 'Send request',           mac: '⌘↵',   win: 'Ctrl+↵' },
+  { action: 'Save endpoint',          mac: '⌘S',   win: 'Ctrl+S' },
+  { action: 'Close active tab',       mac: '⌘W',   win: 'Ctrl+W' },
+  { action: 'Search endpoints',       mac: '⌘K',   win: 'Ctrl+K' },
+  { action: 'Toggle theme',           mac: '⌘⇧T',  win: 'Ctrl+Shift+T' },
+  { action: 'Toggle Variables panel', mac: '⌘⇧V',  win: 'Ctrl+Shift+V' },
+  { action: 'Import from cURL',       mac: '⌘⇧U',  win: 'Ctrl+Shift+U' },
+  { action: 'Copy as cURL',           mac: '⌘⇧C',  win: 'Ctrl+Shift+C' },
+  { action: 'Edit as cURL',           mac: '⌘E',   win: 'Ctrl+E' },
+  { action: 'Keyboard shortcuts',     mac: '?',    win: '?' },
 ]
 
 interface ShortcutsDialogProps {

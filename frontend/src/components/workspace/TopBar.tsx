@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Braces, Keyboard, Moon, ShieldCheck, Sun, Upload } from 'lucide-react'
+import { Braces, Keyboard, Moon, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useServerHealth } from '@/hooks/useServerHealth'
@@ -8,6 +8,7 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
 } from '@/components/ui/select'
 import { useAuthStore } from '@/lib/authStore'
@@ -16,10 +17,12 @@ import { useUIStore } from '@/lib/store'
 import { useEnvironmentList } from '@/features/variables/queries/useEnvironments'
 import { ImportPreviewDialog } from '@/components/workspace/ImportPreviewDialog'
 import { ImportEntrypointDialog } from '@/features/request/components/ImportEntrypointDialog'
+import { CurlImportDialog } from '@/features/request/components/CurlImportDialog'
 import { ColdStartPanel } from '@/components/ColdStartPanel'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 
 const NO_ENV_VALUE = '__none__'
+const NEW_ENV_VALUE = '__new_env__'
 
 export function TopBar() {
   const user = useAuthStore((s) => s.user)
@@ -65,6 +68,10 @@ export function TopBar() {
     }
   }, [backendOnline, dbOnline])
 
+  const curlImportOpen = useUIStore((s) => s.curlImportDialogOpen)
+  const setCurlImportOpen = useUIStore((s) => s.setCurlImportDialogOpen)
+  const setGlobalVariablesPanelTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
+
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [entrypointOpen, setEntrypointOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -82,10 +89,15 @@ export function TopBar() {
         e.preventDefault()
         setShortcutsOpen((o) => !o)
       }
+
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'U') {
+        e.preventDefault()
+        setCurlImportOpen((o) => !o)
+      }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [setCurlImportOpen])
 
   const activeEnvName =
     activeEnvironmentId != null
@@ -93,6 +105,11 @@ export function TopBar() {
       : 'No Environment'
 
   function handleEnvChange(value: string | null) {
+    if (value === NEW_ENV_VALUE) {
+      if (!globalVariablesPanelOpen) toggleGlobalVariablesPanel()
+      setGlobalVariablesPanelTab('environments')
+      return
+    }
     setActiveEnvironment(value == null || value === NO_ENV_VALUE ? null : value)
   }
 
@@ -132,6 +149,14 @@ export function TopBar() {
                 {env.name}
               </SelectItem>
             ))}
+            {selectedProjectId && (
+              <>
+                <SelectSeparator />
+                <SelectItem value={NEW_ENV_VALUE} className="text-xs font-mono text-muted-foreground">
+                  + New environment…
+                </SelectItem>
+              </>
+            )}
           </SelectContent>
         </Select>
 
@@ -145,6 +170,14 @@ export function TopBar() {
             aria-label="Import Collection"
             title="Import Collection">
             <Upload size={14} />
+          </Button>
+
+          <Button variant="ghost" size="sm"
+            className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
+            onClick={() => setCurlImportOpen(true)}
+            aria-label="Import cURL"
+            title="Import from cURL">
+            <Terminal size={14} />
           </Button>
 
           <Button variant="ghost" size="sm"
@@ -242,6 +275,7 @@ export function TopBar() {
         initialFiles={importFiles}
       />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <CurlImportDialog open={curlImportOpen} onOpenChange={setCurlImportOpen} />
     </>
   )
 }

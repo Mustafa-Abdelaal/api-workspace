@@ -97,6 +97,9 @@ export function WorkspacePage() {
   const closeTab = useUIStore((s) => s.closeTab)
   const openTabs = useUIStore((s) => s.openTabs)
   const activeTabId = useUIStore((s) => s.activeTabId)
+  const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
+  const toggleTheme = useUIStore((s) => s.toggleTheme)
+  const triggerSidebarSearch = useUIStore((s) => s.triggerSidebarSearch)
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
   const handlePanelDragStart = useCallback((e: React.MouseEvent) => {
@@ -182,16 +185,40 @@ export function WorkspacePage() {
   //           on macOS Electron because the native handler fires first.
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'w') {
+      if (!(e.metaKey || e.ctrlKey)) return
+
+      if (e.key === 'w') {
         e.preventDefault()
         if (activeTabId && openTabs.length > 1) {
           closeTab(activeTabId)
         }
+        return
+      }
+
+      // Ctrl+K — focus sidebar endpoint search
+      if (!e.shiftKey && e.key === 'k') {
+        e.preventDefault()
+        triggerSidebarSearch()
+        return
+      }
+
+      // Ctrl+Shift+V — toggle Variables panel
+      if (e.shiftKey && e.key === 'V') {
+        e.preventDefault()
+        toggleGlobalVariablesPanel()
+        return
+      }
+
+      // Ctrl+Shift+T — toggle theme
+      if (e.shiftKey && e.key === 'T') {
+        e.preventDefault()
+        toggleTheme()
+        return
       }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [activeTabId, openTabs.length, closeTab])
+  }, [activeTabId, openTabs.length, closeTab, toggleGlobalVariablesPanel, toggleTheme, triggerSidebarSearch])
 
   // Electron desktop: IPC path for Cmd+W / Ctrl+W (native menu intercepted in main.js).
   // The ref holds the latest close logic so the IPC listener is registered once

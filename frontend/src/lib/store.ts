@@ -74,6 +74,14 @@ interface UIState {
   /** Request/response split height in px, persisted to localStorage key `postboy:request-response-split`. */
   requestResponseSplit: number
   setRequestResponseSplit: (px: number) => void
+
+  /** Bumped each time Ctrl+K is pressed — FolderTreePanel watches this to show + focus the search input. */
+  sidebarSearchTrigger: number
+  triggerSidebarSearch: () => void
+
+  /** Controls the cURL Import dialog globally so both TopBar and URLBar can open it. */
+  curlImportDialogOpen: boolean
+  setCurlImportDialogOpen: (open: boolean) => void
 }
 
 // ── Tab State ─────────────────────────────────────────────────────────────────
@@ -203,6 +211,8 @@ export interface VariableRow {
 /** @deprecated Use VariableRow */
 export type GlobalVariableRow = VariableRow
 
+type PanelTab = 'global' | 'project' | 'environments'
+
 interface VariableState {
   globalVariables: VariableRow[]
   addGlobalVariable: () => void
@@ -210,6 +220,8 @@ interface VariableState {
   removeGlobalVariable: (id: string) => void
   globalVariablesPanelOpen: boolean
   toggleGlobalVariablesPanel: () => void
+  globalVariablesPanelTab: PanelTab
+  setGlobalVariablesPanelTab: (tab: PanelTab) => void
 }
 
 interface EnvironmentState {
@@ -282,6 +294,12 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     localStorage.setItem('postboy:request-response-split', String(px))
     set({ requestResponseSplit: px })
   },
+
+  sidebarSearchTrigger: 0,
+  triggerSidebarSearch: () => set((s) => ({ sidebarSearchTrigger: s.sidebarSearchTrigger + 1 })),
+
+  curlImportDialogOpen: false,
+  setCurlImportDialogOpen: (open) => set({ curlImportDialogOpen: open }),
 
   // ── Tabs ─────────────────────────────────────────────────────────────────────
   openTabs: _restoredTabs.openTabs,
@@ -649,6 +667,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set((s) => ({ globalVariablesPanelOpen: !s.globalVariablesPanelOpen }))
   },
 
+  globalVariablesPanelTab: 'global',
+  setGlobalVariablesPanelTab: (tab) => set({ globalVariablesPanelTab: tab }),
+
   // ── Environment State ───────────────────────────────────────────────────────
   activeEnvironmentId: localStorage.getItem('activeEnvironmentId') ?? null,
   setActiveEnvironment: (id) => {
@@ -744,6 +765,9 @@ export function resetUIStore() {
     disabledProjectHeaders: {},
     globalVariables: [],
     globalVariablesPanelOpen: false,
+    globalVariablesPanelTab: 'global',
+    sidebarSearchTrigger: 0,
+    curlImportDialogOpen: false,
     activeEnvironmentId: null,
     chainRules: {},
     bodyModes: {},

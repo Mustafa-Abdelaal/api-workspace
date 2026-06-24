@@ -15,6 +15,8 @@ class UpdateEndpointExampleRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'request_method' => ['sometimes', 'nullable', 'string', 'max:10'],
+            'request_url' => ['sometimes', 'nullable', 'string', 'max:2048'],
             'request_headers' => ['sometimes', 'nullable', 'array'],
             'request_query_params' => ['sometimes', 'nullable', 'array'],
             'request_body' => ['sometimes', 'nullable', 'array'],

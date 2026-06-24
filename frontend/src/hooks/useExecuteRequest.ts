@@ -25,10 +25,11 @@ interface UseExecuteRequestOptions {
   authConfig?: AuthConfig | null
   endpointName?: string | null
   projectBaseUrl?: string
+  queryParams?: Array<{ key: string; value: string; enabled: boolean }> | null
 }
 
 export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptions = {}) {
-  const { authType, authConfig, endpointName, projectBaseUrl = '' } = options
+  const { authType, authConfig, endpointName, projectBaseUrl = '', queryParams } = options
 
   const draft = useUIStore((s) => s.requestDrafts[tabId])
   const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'raw')
@@ -54,6 +55,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const setLoading = useExecutionStore((s) => s.setLoading)
   const setSuccess = useExecutionStore((s) => s.setSuccess)
   const setError = useExecutionStore((s) => s.setError)
+  const setLastExecutedRequest = useExecutionStore((s) => s.setLastExecutedRequest)
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
 
   const addEntry = useJournalStore((s) => s.addEntry)
@@ -125,9 +127,19 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // Resolve base URL: env `baseUrl` variable takes precedence over project.base_url
     const envBaseUrl = flatVariableMap['baseUrl'] ?? ''
     const effectiveBase = envBaseUrl || projectBaseUrl
-    const resolvedUrl = effectiveBase && !rawUrl.match(/^https?:\/\//)
+    let resolvedUrl = effectiveBase && !rawUrl.match(/^https?:\/\//)
       ? effectiveBase.replace(/\/$/, '') + '/' + rawUrl.replace(/^\//, '')
       : rawUrl
+
+    // Append enabled query params from endpoint definition
+    const enabledParams = (queryParams ?? []).filter((p) => p.enabled && p.key.trim())
+    if (enabledParams.length > 0) {
+      const separator = resolvedUrl.includes('?') ? '&' : '?'
+      const qs = enabledParams
+        .map((p) => `${encodeURIComponent(p.key)}=${encodeURIComponent(interpolate(p.value, scopes))}`)
+        .join('&')
+      resolvedUrl = resolvedUrl + separator + qs
+    }
     const resolvedBody = effectiveBody ? interpolate(effectiveBody, scopes) : null
 
     const request: ExecutionRequest = {
@@ -137,6 +149,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       body: resolvedBody,
     }
 
+    setLastExecutedRequest(tabId, request)
     const result = await dispatch(request)
 
     if (result.response.status === 0) {
@@ -209,10 +222,12 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     authConfig,
     endpointName,
     projectBaseUrl,
+    queryParams,
     chainRules,
     setLoading,
     setSuccess,
     setError,
+    setLastExecutedRequest,
     addEntry,
     upsertGlobalVariable,
     upsertProjectVariable,

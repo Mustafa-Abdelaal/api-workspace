@@ -23,6 +23,7 @@ class StoreEndpointRequest extends FormRequest
             'description' => ['nullable', 'string'],
             'auth_type' => ['required', Rule::enum(AuthType::class)],
             'auth_config' => ['nullable', 'array'],
+            'query_params' => ['nullable', 'array'],
             'resource_id' => ['nullable', 'string'],
             'request_schema_id' => ['nullable', 'string'],
             'folder_id' => ['nullable', 'string'],

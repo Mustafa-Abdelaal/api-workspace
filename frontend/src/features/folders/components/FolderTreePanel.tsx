@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Globe, FolderPlus, Plus, Search, X } from 'lucide-react'
 import {
   DndContext,
@@ -65,6 +65,15 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
   const [showSearch, setShowSearch] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
   const searchInputRef = useRef<HTMLInputElement>(null)
+
+  const sidebarSearchTrigger = useUIStore((s) => s.sidebarSearchTrigger)
+  useEffect(() => {
+    if (sidebarSearchTrigger === 0) return
+    requestAnimationFrame(() => {
+      setShowSearch(true)
+      searchInputRef.current?.focus()
+    })
+  }, [sidebarSearchTrigger])
 
   const createFolder = useCreateFolder(projectId)
   const moveEndpoint = useMoveEndpoint()

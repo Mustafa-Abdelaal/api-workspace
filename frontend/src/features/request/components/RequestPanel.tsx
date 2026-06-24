@@ -13,12 +13,15 @@ import { URLBar } from './URLBar'
 import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ScriptsEditor } from './ScriptsEditor'
+import { ParamsEditor } from './ParamsEditor'
+import { AuthPanel } from './AuthPanel'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
 import { ArrowRight } from 'lucide-react'
+import { buildCurl } from '@/lib/buildCurl'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
 
-type SubTab = 'headers' | 'body' | 'scripts'
+type SubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts'
 
 interface RequestPanelProps {
   tab: WorkspaceTab
@@ -50,16 +53,38 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
     authConfig: endpoint?.auth_config,
     endpointName: endpoint?.name,
     projectBaseUrl: resolvedBaseUrl,
+    queryParams: endpoint?.query_params,
   })
 
   const responseResult = useExecutionStore((s) => s.tabs[tab.id]?.response ?? null)
+  const lastExecutedRequest = useExecutionStore((s) => s.tabs[tab.id]?.lastExecutedRequest ?? null)
 
   const [subTab, setSubTab] = useState<SubTab>('headers')
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [extractOpen, setExtractOpen] = useState(false)
+  const [curlCopied, setCurlCopied] = useState(false)
+  const [draftParamCount, setDraftParamCount] = useState(0)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const isDraggingRef = useRef(false)
+  const curlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  function handleCopyCurl() {
+    const request = lastExecutedRequest ?? {
+      method: draftMethod ?? endpoint.method,
+      url: (resolvedBaseUrl || '') + (draftUrl ?? endpoint.path),
+      headers: {},
+      body: null,
+    }
+    void navigator.clipboard.writeText(buildCurl(request))
+    if (curlTimerRef.current) clearTimeout(curlTimerRef.current)
+    setCurlCopied(true)
+    curlTimerRef.current = setTimeout(() => setCurlCopied(false), 1500)
+  }
+
+  useEffect(() => {
+    return () => { if (curlTimerRef.current) clearTimeout(curlTimerRef.current) }
+  }, [])
 
   useEffect(() => {
     if (!endpoint) return
@@ -124,38 +149,44 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
         style={{ height: requestResponseSplit }}
       >
         {/* ── Endpoint context row ────────────────────────────────────────── */}
-        {(endpoint.description || endpoint.auth_type !== 'none' || isDirty) && (
-          <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px] shrink-0">
-            {endpoint.description && (
-              <span className="text-xs text-muted-foreground/70 truncate flex-1">
-                {endpoint.description}
-              </span>
+        <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px] shrink-0">
+          {endpoint.description && (
+            <span className="text-xs text-muted-foreground/70 truncate flex-1">
+              {endpoint.description}
+            </span>
+          )}
+          {!endpoint.description && <div className="flex-1" />}
+          <button
+            className={cn(
+              'text-[10px] font-mono border rounded px-1 py-0.5 shrink-0 transition-colors',
+              endpoint.auth_type !== 'none'
+                ? 'text-yellow-400 border-yellow-400/30 hover:bg-yellow-400/10'
+                : 'text-muted-foreground/40 border-border/30 hover:text-muted-foreground hover:border-border/60',
             )}
-            {!endpoint.description && <div className="flex-1" />}
-            {endpoint.auth_type !== 'none' && (
-              <span className="text-[10px] text-yellow-400 font-mono border border-yellow-400/30 rounded px-1 py-0.5 shrink-0">
-                auth
-              </span>
-            )}
-            {isDirty && (
-              <button
-                className="shrink-0 h-6 px-2 text-[10px] font-medium text-amber-400 border border-amber-400/40 rounded hover:bg-amber-400/10 transition-colors disabled:opacity-50"
-                onClick={() => updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod, path: draftUrl } })}
-                disabled={updateEndpoint.isPending}
-                aria-label="Save endpoint changes"
-              >
-                {updateEndpoint.isPending ? 'Saving…' : 'Save'}
-              </button>
-            )}
-          </div>
-        )}
+            onClick={() => setSubTab('auth')}
+            aria-label="Switch to Auth tab"
+            title={endpoint.auth_type !== 'none' ? 'Auth configured — click to edit' : 'Click to configure auth'}
+          >
+            auth
+          </button>
+          {isDirty && (
+            <button
+              className="shrink-0 h-6 px-2 text-[10px] font-medium text-amber-400 border border-amber-400/40 rounded hover:bg-amber-400/10 transition-colors disabled:opacity-50"
+              onClick={() => updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod, path: draftUrl } })}
+              disabled={updateEndpoint.isPending}
+              aria-label="Save endpoint changes"
+            >
+              {updateEndpoint.isPending ? 'Saving…' : 'Save'}
+            </button>
+          )}
+        </div>
 
         {/* ── Execution row ───────────────────────────────────────────────── */}
         <div className="flex items-center gap-2 px-3 py-2 border-b border-border shrink-0">
           <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
             <MethodSelector tabId={tab.id} />
             <div className="w-px bg-border/50 self-stretch shrink-0" />
-            <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" />
+            <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} />
           </div>
         </div>
 
@@ -165,6 +196,24 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
           role="tablist"
           aria-label="Request sections"
         >
+          <button
+            role="tab"
+            aria-selected={subTab === 'params'}
+            className={cn(
+              'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
+              subTab === 'params'
+                ? 'bg-muted text-foreground'
+                : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
+            )}
+            onClick={() => setSubTab('params')}
+          >
+            Params
+            {draftParamCount > 0 && (
+              <span className="px-1 rounded bg-primary/20 text-primary text-[9px] font-mono">
+                {draftParamCount}
+              </span>
+            )}
+          </button>
           <button
             role="tab"
             aria-selected={subTab === 'headers'}
@@ -195,6 +244,19 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
           </button>
           <button
             role="tab"
+            aria-selected={subTab === 'auth'}
+            className={cn(
+              'px-2.5 h-6 rounded text-xs font-medium transition-colors',
+              subTab === 'auth'
+                ? 'bg-muted text-foreground'
+                : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
+            )}
+            onClick={() => setSubTab('auth')}
+          >
+            Auth
+          </button>
+          <button
+            role="tab"
             aria-selected={subTab === 'scripts'}
             className={cn(
               'px-2.5 h-6 rounded text-xs font-medium transition-colors',
@@ -204,13 +266,15 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
             )}
             onClick={() => setSubTab('scripts')}
           >
-            Scripts
+            Extractions
           </button>
         </div>
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
+        {subTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} onCountChange={setDraftParamCount} />}
         {subTab === 'headers' && <HeadersEditor tabId={tab.id} projectDefaultHeaders={projectDefaultHeaders} />}
         {subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
+        {subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} />}
         {subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}
       </div>
 
@@ -230,27 +294,29 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">
             Response
           </span>
-          {responseResult && responseResult.status > 0 && (
-            <div className="flex items-center gap-1">
-              {responseResult.status >= 200 && responseResult.status < 300 && (
+          <div className="flex items-center gap-1">
+            {responseResult && responseResult.status > 0 && (
+              <>
+                {responseResult.status >= 200 && responseResult.status < 300 && (
+                  <button
+                    className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={() => setExtractOpen(true)}
+                    aria-label="Extract as resource"
+                  >
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                    Extract as Resource
+                  </button>
+                )}
                 <button
                   className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                  onClick={() => setExtractOpen(true)}
-                  aria-label="Extract as resource"
+                  onClick={() => setSaveModalOpen(true)}
+                  aria-label="Save as example"
                 >
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                  Extract as Resource
+                  Save as Example
                 </button>
-              )}
-              <button
-                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                onClick={() => setSaveModalOpen(true)}
-                aria-label="Save as example"
-              >
-                Save as Example
-              </button>
-            </div>
-          )}
+              </>
+            )}
+          </div>
         </div>
         <div className="flex-1 overflow-auto">
           <ResponseViewer tabId={tab.id} resourceId={endpoint.resource_id} />

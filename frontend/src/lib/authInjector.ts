@@ -1,12 +1,29 @@
+import { interpolate } from '@/lib/interpolation'
+
 export type AuthType = 'bearer' | 'basic' | 'api_key' | 'none'
 
 export interface AuthConfig {
   type: AuthType
-  /** Variable name holding the bearer token. Defaults to 'token'. */
+  /**
+   * Bearer token value. Supports {{variable}} syntax.
+   * Takes precedence over the legacy `tokenVariable` field.
+   */
+  token?: string
+  /** @deprecated Use `token` with {{variable}} syntax instead. */
   tokenVariable?: string
-  /** Variable name holding the Basic auth username. Defaults to 'username'. */
+  /**
+   * Basic auth username value. Supports {{variable}} syntax.
+   * Takes precedence over the legacy `usernameVariable` field.
+   */
+  username?: string
+  /** @deprecated Use `username` with {{variable}} syntax instead. */
   usernameVariable?: string
-  /** Variable name holding the Basic auth password. Defaults to 'password'. */
+  /**
+   * Basic auth password value. Supports {{variable}} syntax.
+   * Takes precedence over the legacy `passwordVariable` field.
+   */
+  password?: string
+  /** @deprecated Use `password` with {{variable}} syntax instead. */
   passwordVariable?: string
   /** Variable name holding the API key value. Defaults to 'api_key'. */
   keyVariable?: string
@@ -23,22 +40,34 @@ export function buildAuthHeaders(
   config: AuthConfig,
   variables: Record<string, string>,
 ): Record<string, string> {
+  const scopes = [variables]
+
   switch (config.type) {
     case 'bearer': {
+      if (config.token) {
+        const token = interpolate(config.token, scopes)
+        return token ? { Authorization: `Bearer ${token}` } : {}
+      }
+      // Legacy: tokenVariable is a plain variable key name (no {{}} syntax)
       const varKey = config.tokenVariable ?? 'token'
       const token = variables[varKey]
-      if (!token) return {}
-      return { Authorization: `Bearer ${token}` }
+      return token ? { Authorization: `Bearer ${token}` } : {}
     }
 
     case 'basic': {
+      if (config.username) {
+        const username = interpolate(config.username, scopes)
+        const password = config.password ? interpolate(config.password, scopes) : ''
+        if (!username) return {}
+        return { Authorization: `Basic ${btoa(`${username}:${password}`)}` }
+      }
+      // Legacy: variable name lookup
       const uKey = config.usernameVariable ?? 'username'
       const pKey = config.passwordVariable ?? 'password'
       const username = variables[uKey]
       const password = variables[pKey] ?? ''
       if (!username) return {}
-      const encoded = btoa(`${username}:${password}`)
-      return { Authorization: `Basic ${encoded}` }
+      return { Authorization: `Basic ${btoa(`${username}:${password}`)}` }
     }
 
     case 'api_key': {

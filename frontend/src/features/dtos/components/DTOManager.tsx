@@ -3,6 +3,16 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { FieldTable } from '@/features/fields/components/FieldTable'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useCreateDTO, useUpdateDTO, useDeleteDTO } from '@/features/dtos/queries/useDTOMutations'
@@ -71,7 +81,7 @@ interface DTOEditorProps {
 
 function DTOEditor({ endpointId, dtoId, description }: DTOEditorProps) {
   const [descInput, setDescInput] = useState(description ?? '')
-  const [isPendingDelete, setIsPendingDelete] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
 
   // Keep input in sync if the parent re-renders with fresh data (e.g., after cache invalidation)
   useEffect(() => {
@@ -88,33 +98,29 @@ function DTOEditor({ endpointId, dtoId, description }: DTOEditorProps) {
   const updateField = useUpdateField(invalidateKey)
   const deleteField = useDeleteField(invalidateKey)
 
-  if (isPendingDelete) {
-    return (
-      <div className="flex items-center gap-3 p-4">
-        <span className="text-xs text-muted-foreground">Delete this schema and all its fields?</span>
-        <Button
-          variant="destructive"
-          size="sm"
-          className="h-7 px-3 text-xs"
-          onClick={() => deleteDTO.mutate()}
-          disabled={deleteDTO.isPending}
-        >
-          {deleteDTO.isPending ? 'Deleting…' : 'Delete'}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 px-2 text-xs"
-          onClick={() => setIsPendingDelete(false)}
-          disabled={deleteDTO.isPending}
-        >
-          Cancel
-        </Button>
-      </div>
-    )
-  }
-
   return (
+    <>
+    <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete schema</AlertDialogTitle>
+          <AlertDialogDescription>
+            This will permanently delete the request schema and all its fields. This action cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={() => deleteDTO.mutate()}
+            disabled={deleteDTO.isPending}
+          >
+            {deleteDTO.isPending ? 'Deleting…' : 'Delete'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
     <div className="flex flex-col gap-4 p-4">
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -125,7 +131,7 @@ function DTOEditor({ endpointId, dtoId, description }: DTOEditorProps) {
           variant="ghost"
           size="sm"
           className="h-6 px-2 text-[10px] text-muted-foreground hover:text-red-400"
-          onClick={() => setIsPendingDelete(true)}
+          onClick={() => setDeleteDialogOpen(true)}
         >
           Delete Schema
         </Button>
@@ -171,5 +177,6 @@ function DTOEditor({ endpointId, dtoId, description }: DTOEditorProps) {
         />
       </div>
     </div>
+    </>
   )
 }

@@ -18,6 +18,8 @@ class EndpointExample extends BaseULIDModel
     protected $fillable = [
         'endpoint_id',
         'name',
+        'request_method',
+        'request_url',
         'request_headers',
         'request_query_params',
         'request_body',

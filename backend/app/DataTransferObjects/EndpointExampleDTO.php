@@ -6,6 +6,8 @@ class EndpointExampleDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $name = null,
+        public readonly ?string $requestMethod = null,
+        public readonly ?string $requestUrl = null,
         public readonly mixed $requestHeaders = null,
         public readonly mixed $requestQueryParams = null,
         public readonly mixed $requestBody = null,
@@ -19,6 +21,8 @@ class EndpointExampleDTO extends BaseDTO
     {
         return new self(
             name: $data['name'] ?? null,
+            requestMethod: $data['request_method'] ?? null,
+            requestUrl: $data['request_url'] ?? null,
             requestHeaders: $data['request_headers'] ?? null,
             requestQueryParams: $data['request_query_params'] ?? null,
             requestBody: $data['request_body'] ?? null,
@@ -33,6 +37,8 @@ class EndpointExampleDTO extends BaseDTO
     {
         return array_intersect_key([
             'name' => $this->name,
+            'request_method' => $this->requestMethod,
+            'request_url' => $this->requestUrl,
             'request_headers' => $this->requestHeaders,
             'request_query_params' => $this->requestQueryParams,
             'request_body' => $this->requestBody,
@@ -46,6 +52,8 @@ class EndpointExampleDTO extends BaseDTO
     {
         return [
             'name' => ['sometimes', 'string', 'max:255'],
+            'request_method' => ['sometimes', 'nullable', 'string', 'max:10'],
+            'request_url' => ['sometimes', 'nullable', 'string', 'max:2048'],
             'request_headers' => ['sometimes', 'nullable', 'array'],
             'request_query_params' => ['sometimes', 'nullable', 'array'],
             'request_body' => ['sometimes', 'nullable', 'array'],

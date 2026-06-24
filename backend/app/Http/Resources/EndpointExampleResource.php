@@ -13,6 +13,8 @@ class EndpointExampleResource extends JsonResource
             'id' => $this->id,
             'endpoint_id' => $this->endpoint_id,
             'name' => $this->name,
+            'request_method' => $this->request_method,
+            'request_url' => $this->request_url,
             'request_headers' => $this->request_headers,
             'request_query_params' => $this->request_query_params,
             'request_body' => $this->request_body,
