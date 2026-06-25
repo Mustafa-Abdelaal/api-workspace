@@ -41,6 +41,7 @@ function seedState(opts: {
           durationMs: 55,
         },
         error: null,
+        lastExecutedRequest: null,
       },
     },
   })
@@ -218,7 +219,7 @@ describe('SaveAsExampleModal', () => {
     })
     useExecutionStore.setState({
       tabs: {
-        [TAB_ID]: { status: 'error', response: { status: 0, statusText: 'Failed to fetch', headers: {}, body: '', durationMs: 5 }, error: 'Failed to fetch' },
+        [TAB_ID]: { status: 'error', response: { status: 0, statusText: 'Failed to fetch', headers: {}, body: '', durationMs: 5 }, error: 'Failed to fetch', lastExecutedRequest: null },
       },
     })
     const { onClose } = renderModal()

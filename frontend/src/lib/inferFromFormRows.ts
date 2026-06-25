@@ -21,6 +21,5 @@ export function inferFromFormRows(rows: FormBodyRow[]): CreateFieldPayload[] {
     type: f.type,
     required: false,
     nullable: f.nullable,
-    description: null,
   }))
 }

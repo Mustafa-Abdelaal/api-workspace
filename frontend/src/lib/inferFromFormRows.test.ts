@@ -90,9 +90,8 @@ describe('inferFromFormRows', () => {
     expect(result[2]).toMatchObject({ name: 'verified', type: 'boolean' })
   })
 
-  it('sets required: false and description: null on every field', () => {
+  it('sets required: false on every field', () => {
     const [f] = inferFromFormRows([row({ key: 'x', value: 'y' })])
     expect(f.required).toBe(false)
-    expect(f.description).toBeNull()
   })
 })

@@ -64,10 +64,14 @@ describe('RequestPanel', () => {
     expect(screen.getByText('auth')).toBeInTheDocument()
   })
 
-  it('hides the auth badge when auth_type is none', async () => {
+  it('shows the auth button in muted style when auth_type is none', async () => {
+    // The auth button is always rendered (navigates to Auth tab); only its styling
+    // changes — yellow when auth is configured, muted when auth_type is 'none'.
     renderWithProviders(<RequestPanel tab={tab(ep2)} />)
     await waitForEndpointLoaded()
-    expect(screen.queryByText('auth')).not.toBeInTheDocument()
+    const btn = screen.getByRole('button', { name: 'Switch to Auth tab' })
+    expect(btn).toBeInTheDocument()
+    expect(btn).toHaveClass('text-muted-foreground/40')
   })
 
   it('shows the description when one is present', async () => {
@@ -271,7 +275,7 @@ describe('RequestPanel', () => {
       activeTabId: ep1.id,
     })
     // Simulate an in-flight execution state
-    useExecutionStore.setState({ tabs: { [ep1.id]: { status: 'loading', response: null, error: null } } })
+    useExecutionStore.setState({ tabs: { [ep1.id]: { status: 'loading', response: null, error: null, lastExecutedRequest: null } } })
 
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
 

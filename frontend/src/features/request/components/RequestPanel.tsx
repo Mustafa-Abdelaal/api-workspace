@@ -14,6 +14,7 @@ import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ScriptsEditor } from './ScriptsEditor'
 import { ParamsEditor } from './ParamsEditor'
+import { getParamsBasePath } from '@/lib/urlUtils'
 import { AuthPanel } from './AuthPanel'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
 import { ArrowRight } from 'lucide-react'
@@ -45,15 +46,17 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
   const updateEndpoint = useUpdateEndpoint(tab.projectId)
 
+  // Compare base path only — draftUrl may include ?params from ParamsEditor sync.
   const isDirty = !!endpoint && !!draftMethod && !!draftUrl &&
-    (draftUrl !== endpoint.path || draftMethod !== endpoint.method)
+    (getParamsBasePath(draftUrl) !== endpoint.path || draftMethod !== endpoint.method)
 
   const { execute, isLoading } = useExecuteRequest(tab.id, {
     authType: endpoint?.auth_type,
     authConfig: endpoint?.auth_config,
     endpointName: endpoint?.name,
     projectBaseUrl: resolvedBaseUrl,
-    queryParams: endpoint?.query_params,
+    // queryParams intentionally omitted: ParamsEditor syncs rows into the URL bar
+    // draft directly (?key=val), so useExecuteRequest resolves them via interpolate(url).
   })
 
   const responseResult = useExecutionStore((s) => s.tabs[tab.id]?.response ?? null)
@@ -71,8 +74,8 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
 
   function handleCopyCurl() {
     const request = lastExecutedRequest ?? {
-      method: draftMethod ?? endpoint.method,
-      url: (resolvedBaseUrl || '') + (draftUrl ?? endpoint.path),
+      method: draftMethod ?? endpoint?.method ?? 'GET',
+      url: (resolvedBaseUrl || '') + (draftUrl ?? endpoint?.path ?? ''),
       headers: {},
       body: null,
     }
@@ -88,7 +91,12 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
 
   useEffect(() => {
     if (!endpoint) return
-    initDraft(tab.id, { method: endpoint.method, url: endpoint.path })
+    // Serialize persisted query params into the initial URL so ParamsEditor and the
+    // URL bar start in sync. initDraft is idempotent — existing drafts are preserved.
+    const enabledParams = (endpoint.query_params ?? []).filter((p) => p.enabled && p.key.trim())
+    const qs = enabledParams.map((p) => `${p.key.trim()}=${p.value}`).join('&')
+    const url = qs ? `${endpoint.path}?${qs}` : endpoint.path
+    initDraft(tab.id, { method: endpoint.method, url })
   }, [tab.id, endpoint, initDraft])
 
   useEffect(() => {
@@ -99,7 +107,7 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault()
-        if (isDirty) updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod!, path: draftUrl! } })
+        if (isDirty) updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod!, path: getParamsBasePath(draftUrl!) } })
       }
     }
     document.addEventListener('keydown', handleKeyDown)
@@ -172,7 +180,7 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
           {isDirty && (
             <button
               className="shrink-0 h-6 px-2 text-[10px] font-medium text-amber-400 border border-amber-400/40 rounded hover:bg-amber-400/10 transition-colors disabled:opacity-50"
-              onClick={() => updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod, path: draftUrl } })}
+              onClick={() => updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod, path: getParamsBasePath(draftUrl!) } })}
               disabled={updateEndpoint.isPending}
               aria-label="Save endpoint changes"
             >
@@ -271,8 +279,8 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
         </div>
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
-        {subTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} onCountChange={setDraftParamCount} />}
-        {subTab === 'headers' && <HeadersEditor tabId={tab.id} projectDefaultHeaders={projectDefaultHeaders} />}
+        {subTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} onCountChange={setDraftParamCount} />}
+        {subTab === 'headers' && <HeadersEditor tabId={tab.id} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} />}
         {subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
         {subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} />}
         {subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}

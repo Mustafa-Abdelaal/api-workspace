@@ -92,12 +92,12 @@ export function TopBar() {
 
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'U') {
         e.preventDefault()
-        setCurlImportOpen((o) => !o)
+        setCurlImportOpen(!curlImportOpen)
       }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [setCurlImportOpen])
+  }, [setCurlImportOpen, curlImportOpen])
 
   const activeEnvName =
     activeEnvironmentId != null

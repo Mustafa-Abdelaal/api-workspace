@@ -11,7 +11,7 @@ const TAB_ID = 'response-display-test-tab'
 
 function seedResult(result: ExecutionResponse | null) {
   if (result) {
-    useExecutionStore.setState({ tabs: { [TAB_ID]: { status: 'success', response: result, error: null } } })
+    useExecutionStore.setState({ tabs: { [TAB_ID]: { status: 'success', response: result, error: null, lastExecutedRequest: null } } })
   }
 }
 
@@ -129,6 +129,7 @@ describe('ResponseDisplay', () => {
           status: 'success',
           response: { status: 201, statusText: 'Created', headers: {}, body: '{"id":"new-resource"}', durationMs: 55 },
           error: null,
+          lastExecutedRequest: null,
         },
       },
     })

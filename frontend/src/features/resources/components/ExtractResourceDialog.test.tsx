@@ -30,6 +30,7 @@ function seedResponse(body = SAMPLE_RESPONSE_BODY, status = 200) {
         status: 'success',
         response: { status, statusText: 'OK', headers: {}, body, durationMs: 42 },
         error: null,
+        lastExecutedRequest: null,
       },
     },
   })

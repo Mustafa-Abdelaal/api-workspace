@@ -1,4 +1,4 @@
-import { X, Plus } from 'lucide-react'
+import { X, Plus, Lock } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -6,16 +6,46 @@ import { VariableInput } from './VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { RequestHeader } from '@/types/request'
 import type { ProjectDefaultHeader } from '@/types/project'
+import type { EndpointAuthType } from '@/types/endpoint'
+import type { AuthConfig } from '@/lib/authInjector'
 
 interface HeadersEditorProps {
   tabId: string
   projectDefaultHeaders?: ProjectDefaultHeader[]
+  authType?: EndpointAuthType
+  authConfig?: AuthConfig | null
+}
+
+function getAuthHeaderRow(
+  authType: EndpointAuthType | undefined,
+  config: AuthConfig | null | undefined,
+): { key: string; value: string } | null {
+  if (!authType || authType === 'none' || authType === 'inherit') return null
+  switch (authType) {
+    case 'bearer':
+      return {
+        key: 'Authorization',
+        value: `Bearer ${config?.token ?? (config?.tokenVariable ? `{{${config.tokenVariable}}}` : '<token>')}`,
+      }
+    case 'basic':
+      return {
+        key: 'Authorization',
+        value: `Basic <encoded ${config?.username ?? (config?.usernameVariable ? `{{${config.usernameVariable}}}` : 'username')}>`,
+      }
+    case 'api_key':
+      return {
+        key: config?.keyHeader ?? 'X-API-Key',
+        value: `{{${config?.keyVariable ?? 'api_key'}}}`,
+      }
+    default:
+      return null
+  }
 }
 
 const EMPTY_HEADERS: RequestHeader[] = []
 const EMPTY_DISABLED: string[] = []
 
-export function HeadersEditor({ tabId, projectDefaultHeaders }: HeadersEditorProps) {
+export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConfig }: HeadersEditorProps) {
   const headers = useUIStore((s) => s.requestDrafts[tabId]?.headers ?? EMPTY_HEADERS)
   const addHeader = useUIStore((s) => s.addHeader)
   const removeHeader = useUIStore((s) => s.removeHeader)
@@ -32,8 +62,41 @@ export function HeadersEditor({ tabId, projectDefaultHeaders }: HeadersEditorPro
     (ph) => !draftHeaderKeys.has(ph.key.trim().toLowerCase()),
   )
 
+  const authHeaderRow = getAuthHeaderRow(authType, authConfig)
+
   return (
     <div className="flex flex-col gap-1 p-2">
+      {/* Auth-derived header — locked read-only row, managed via Auth tab */}
+      {authHeaderRow && (
+        <>
+          <div className="flex items-center gap-2">
+            <div className="w-4 h-4 shrink-0" />
+            <span
+              className="flex-1 h-7 font-mono text-xs text-muted-foreground/70 flex items-center px-2 rounded border border-dashed border-yellow-400/20 truncate select-none"
+              title={authHeaderRow.key}
+            >
+              {authHeaderRow.key}
+            </span>
+            <span
+              className="flex-1 h-7 font-mono text-xs text-muted-foreground/70 flex items-center px-2 rounded border border-dashed border-yellow-400/20 truncate select-none"
+              title={authHeaderRow.value}
+            >
+              {authHeaderRow.value}
+            </span>
+            <span
+              className="shrink-0 flex items-center"
+              title="Derived from Auth tab — edit in Auth tab"
+              aria-label="Auth-derived header"
+            >
+              <Lock size={9} className="text-yellow-400/50" />
+            </span>
+          </div>
+          {(visibleProjectDefaults.length > 0 || headers.length > 0) && (
+            <div className="h-px bg-border/20 my-0.5" />
+          )}
+        </>
+      )}
+
       {/* Project default headers — shown as inherited, toggleable */}
       {visibleProjectDefaults.length > 0 && (
         <>

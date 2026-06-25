@@ -426,7 +426,7 @@ describe('executeImport', () => {
     vi.mocked(createEndpoint).mockResolvedValue({
       id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: null, request_schema_id: null,
       order: 0, method: 'GET', path: '/users', name: 'Get Users', description: null,
-      auth_type: 'none', auth_config: null, created_at: '', updated_at: '',
+      auth_type: 'none', auth_config: null, query_params: null, created_at: '', updated_at: '',
     })
     vi.mocked(createDTO).mockResolvedValue({
       id: DTO_ID, endpoint_id: EP_ID, description: null, created_at: '', updated_at: '',
@@ -437,8 +437,8 @@ describe('executeImport', () => {
       example: null, enum_values: null, created_at: '', updated_at: '',
     })
     vi.mocked(createExample).mockResolvedValue({
-      id: 'ex-1', endpoint_id: EP_ID, name: 'Success', request_headers: null,
-      request_query_params: null, request_body: null, response_status_code: 200,
+      id: 'ex-1', endpoint_id: EP_ID, name: 'Success', request_method: null, request_url: null,
+      request_headers: null, request_query_params: null, request_body: null, response_status_code: 200,
       response_body: null, order: 0, created_at: '', updated_at: '',
     })
     vi.mocked(createEnvironment).mockResolvedValue({

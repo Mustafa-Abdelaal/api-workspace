@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { getParamsBasePath } from '@/lib/urlUtils'
+import { useUIStore } from '@/lib/store'
 import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from './VariableInput'
@@ -13,47 +15,101 @@ interface ParamsEditorRow extends QueryParamRow {
 interface ParamsEditorProps {
   endpoint: Endpoint
   projectId: string
+  tabId: string
   onCountChange?: (count: number) => void
 }
 
-export function ParamsEditor({ endpoint, projectId, onCountChange }: ParamsEditorProps) {
+// Simple parse — no decoding so {{variable}} tokens survive the round-trip.
+function parseQueryString(url: string): Omit<ParamsEditorRow, 'id'>[] {
+  const qIdx = url.indexOf('?')
+  if (qIdx === -1) return []
+  return url
+    .slice(qIdx + 1)
+    .split('&')
+    .filter(Boolean)
+    .map((pair) => {
+      const eqIdx = pair.indexOf('=')
+      return {
+        key: eqIdx === -1 ? pair : pair.slice(0, eqIdx),
+        value: eqIdx === -1 ? '' : pair.slice(eqIdx + 1),
+        enabled: true,
+      }
+    })
+}
+
+// No encoding so {{variable}} tokens survive the round-trip.
+function serializeRows(rows: ParamsEditorRow[]): string {
+  return rows
+    .filter((r) => r.enabled && r.key.trim())
+    .map((r) => `${r.key.trim()}=${r.value}`)
+    .join('&')
+}
+
+export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: ParamsEditorProps) {
+  const draftUrl = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
+  const setDraftUrl = useUIStore((s) => s.setDraftUrl)
+  const updateEndpoint = useUpdateEndpoint(projectId)
+  const suggestions = useAllVariableSuggestions()
+
   const [rows, setRows] = useState<ParamsEditorRow[]>(() =>
     (endpoint.query_params ?? []).map((p) => ({ ...p, id: crypto.randomUUID() })),
   )
-  const updateEndpoint = useUpdateEndpoint(projectId)
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isMountedRef = useRef(false)
-  const suggestions = useAllVariableSuggestions()
 
+  // Tracks whether the last draftUrl change originated from rows (to break the sync loop).
+  const sourceRef = useRef<'rows' | null>(null)
+  const urlMountedRef = useRef(false)
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // URL → rows: when the user manually types ?key=val directly into the URL bar.
   useEffect(() => {
-    if (!isMountedRef.current) {
-      isMountedRef.current = true
+    if (!urlMountedRef.current) {
+      urlMountedRef.current = true
       return
     }
+    if (sourceRef.current === 'rows') {
+      // This draftUrl change was triggered by applyRows — skip to avoid a loop.
+      sourceRef.current = null
+      return
+    }
+    const parsed = parseQueryString(draftUrl)
+    if (parsed.length > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRows(parsed.map((p) => ({ ...p, id: crypto.randomUUID() })))
+    }
+  }, [draftUrl])
+
+  useEffect(() => () => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+  }, [])
+
+  // Single mutation point: updates rows state, URL bar, and debounces backend save.
+  function applyRows(nextRows: ParamsEditorRow[]) {
+    sourceRef.current = 'rows'
+    setRows(nextRows)
+    const qs = serializeRows(nextRows)
+    const path = getParamsBasePath(draftUrl)
+    setDraftUrl(tabId, qs ? `${path}?${qs}` : path)
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => {
       updateEndpoint.mutate({
         id: endpoint.id,
         payload: {
-          query_params: rows.map(({ key, value, enabled }) => ({ key, value, enabled })),
+          query_params: nextRows.map(({ key, value, enabled }) => ({ key, value, enabled })),
         },
       })
     }, 500)
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-    }
-  }, [rows]) // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   function addRow() {
-    setRows((prev) => [...prev, { id: crypto.randomUUID(), key: '', value: '', enabled: true }])
+    applyRows([...rows, { id: crypto.randomUUID(), key: '', value: '', enabled: true }])
   }
 
   function removeRow(id: string) {
-    setRows((prev) => prev.filter((r) => r.id !== id))
+    applyRows(rows.filter((r) => r.id !== id))
   }
 
   function updateRow(id: string, patch: Partial<Omit<ParamsEditorRow, 'id'>>) {
-    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+    applyRows(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)))
   }
 
   const activeCount = rows.filter((r) => r.enabled && r.key.trim()).length

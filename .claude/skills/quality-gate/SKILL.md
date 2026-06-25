@@ -88,10 +88,10 @@ If lint, tests, or type checks fail in code unrelated to the current change:
 # Backend
 docker compose exec app ./vendor/bin/pint --test
 
-# Frontend
+# Frontend — ESLint (covers react-hooks/exhaustive-deps, unused vars, etc.)
 cd frontend && npm run lint
 
-# TypeScript — frontend (must be run from frontend/)
+# TypeScript — frontend source AND test files (must be run from frontend/)
 cd frontend && npx -p typescript tsc --noEmit --ignoreDeprecations 6.0
 
 # TypeScript — e2e release-gate suite (must be run from project root)
@@ -99,10 +99,18 @@ npx -p typescript tsc --noEmit --ignoreDeprecations 6.0
 ```
 
 * ESLint/Pint errors = `[IMPORTANT]`
-* TypeScript errors = `[IMPORTANT]` (type safety is enforced for both source and tests)
+* TypeScript errors = `[IMPORTANT]` (type safety is enforced for both source and tests — `.test.ts(x)` files are included)
 * Warnings = `[SUGGESTION]` unless correctness-related
 
 > Both tsc commands must exit with code 0. If either reports errors, the gate fails — do not approve until clean.
+
+### Common Patterns That Must Not Pass the Gate
+
+| Error | Source | Example |
+|---|---|---|
+| Property does not exist on type | tsc | Test asserts `f.description` but `CreateFieldPayload` has no `description` field |
+| Required property missing in object literal | tsc | Test seeds store state without `lastExecutedRequest` but `TabExecution` requires it |
+| `react-hooks/exhaustive-deps` | ESLint | `useEffect` closes over state value (`curlImportOpen`) not listed in its dep array — causes stale-closure bugs |
 
 ---
 
