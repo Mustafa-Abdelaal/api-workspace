@@ -5,12 +5,20 @@
  *   - Create / rename / delete environments
  *   - Activate environment → shown in topbar selector
  *   - Active environment ID restored after page reload (localStorage persistence)
+ *   - Active environment + {{base_url}} chip resolution survive /profile navigation (Phase 5.7 §1d)
  */
 
 import { test, expect } from './fixtures/test';
-import { createEnvironment, uniqueName } from './helpers/api-client';
+import {
+  createEnvironment,
+  createEnvironmentVariable,
+  createEndpoint,
+  uniqueName,
+} from './helpers/api-client';
 import {
   selectProject,
+  expandProject,
+  openEndpoint,
   openVariablesPanel,
   switchVariableTab,
   selectEnvironment,
@@ -153,5 +161,60 @@ test.describe('Environment deletion', () => {
     await page.getByRole('button', { name: `Remove environment ${envName}` }).click();
 
     await expect(page.getByRole('button', { name: `Select environment ${envName}` })).toHaveCount(0);
+  });
+});
+
+test.describe('Environment persistence across navigation', () => {
+  /**
+   * Phase 5.7 §1d regression test.
+   *
+   * Bug: selecting an environment then navigating to /profile and back reset
+   * activeEnvironmentId to null despite localStorage persistence being declared.
+   * Fix: activeEnvironmentId is now read from localStorage synchronously before
+   * first render (same pattern as theme and sidebarWidth).
+   */
+  test('active environment and {{base_url}} chip survive /profile navigation', async ({
+    projectPage: page,
+    user,
+    project,
+  }) => {
+    // Seed: environment with a base_url variable + endpoint whose URL uses it
+    const env = await createEnvironment(user.token, project.id, uniqueName('NavEnv'));
+    await createEnvironmentVariable(user.token, env.id, 'base_url', 'https://httpbin.org');
+    const ep = await createEndpoint(user.token, project.id, {
+      name: uniqueName('NavEp'),
+      method: 'GET',
+      path: '{{base_url}}/get',
+    });
+
+    // Select project, activate the environment, open the endpoint
+    await selectProject(page, project.name);
+    await selectEnvironment(page, env.name);
+    await expandProject(page, project.name);
+    await openEndpoint(page, ep.method, ep.path);
+
+    // Pre-navigation: chip must be green (base_url is defined in the active env)
+    const chipBefore = page.locator('span').filter({ hasText: /^\{\{base_url}}$/ }).first();
+    await expect(chipBefore).toHaveClass(/bg-emerald-500/);
+
+    // Navigate to /profile then back — this is the regression path
+    await page.goto('/profile');
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+
+    await page.goto('/workspace');
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page
+      .getByRole('button', { name: `Select project ${project.name}` })
+      .waitFor({ state: 'visible', timeout: 10_000 });
+
+    // Assert 1: environment selector still shows the selected environment
+    await expect(page.getByLabel('Active environment')).toContainText(env.name);
+
+    // Assert 2: re-open the endpoint; chip must remain green (env still active)
+    await selectProject(page, project.name);
+    await openEndpoint(page, ep.method, ep.path);
+
+    const chipAfter = page.locator('span').filter({ hasText: /^\{\{base_url}}$/ }).first();
+    await expect(chipAfter).toHaveClass(/bg-emerald-500/);
   });
 });

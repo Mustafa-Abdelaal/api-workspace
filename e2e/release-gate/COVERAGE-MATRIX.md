@@ -81,15 +81,16 @@ in this table **blocks phase completion**.
 
 ## environments.spec.ts
 
-| Test                                     | DOD / Requirement                        |
-|------------------------------------------|------------------------------------------|
-| creates environment via panel            | Environment management                   |
-| creates via + Add Environment button     | Environment UI creation                  |
-| renames environment inline               | Environment rename                       |
-| activating env shows in topbar selector  | Environment switch UX                    |
-| switching envs updates topbar            | **Hierarchical Overrides Pass** (DOD §7) |
-| active environment restored after reload | **State Layer Sanity** — localStorage    |
-| deleting env removes from panel          | Environment delete                       |
+| Test                                                              | DOD / Requirement                                |
+|-------------------------------------------------------------------|--------------------------------------------------|
+| creates environment via panel                                     | Environment management                           |
+| creates via + Add Environment button                              | Environment UI creation                          |
+| renames environment inline                                        | Environment rename                               |
+| activating env shows in topbar selector                           | Environment switch UX                            |
+| switching envs updates topbar                                     | **Hierarchical Overrides Pass** (DOD §7)         |
+| active environment restored after reload                          | **State Layer Sanity** — localStorage            |
+| deleting env removes from panel                                   | Environment delete                               |
+| active environment and {{base_url}} chip survive /profile nav     | **Phase 5.7 §1d** — env persistence regression  |
 
 ---
 

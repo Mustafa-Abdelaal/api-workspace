@@ -89,7 +89,7 @@ An auth type selector (dropdown or segmented control) sits at the top of the Aut
 - `[x]` **Diagnose hydration order** — The Zustand store likely initializes before the localStorage value is read, causing a race that defaults to `null`. Fix by ensuring `activeEnvironmentId` is read from `localStorage` synchronously before first render (use the same manual pattern as `theme` and `sidebarWidth`).
 - `[x]` **Verify key** — Confirm `postboy:active-environment-id` is written on every `setActiveEnvironment` call and read on store init.
 - `[x]` **Cross-project scoping** — If the active environment belongs to a project that is no longer accessible, silently fall back to "No Environment" rather than crashing.
-- `[ ]` **Regression test** — E2E: select an environment, navigate to `/profile`, navigate back, assert the environment selector still shows the selected environment and `{{base_url}}` chips are green.
+- `[x]` **Regression test** — E2E: select an environment, navigate to `/profile`, navigate back, assert the environment selector still shows the selected environment and `{{base_url}}` chips are green.
 
 ---
 
