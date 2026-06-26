@@ -4,8 +4,8 @@
 
 | Key                | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 |:-------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Phase**          | 5.6 — Post-Launch UX Hardening                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| **Phase DOD**      | `docs/phase-5.6.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Phase**          | 5.7 — Request Power Tools & UX Correctness                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **Phase DOD**      | `docs/phase-5.7.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **Backend**        | Laravel 12 · PHP · Sanctum · MySQL (Dockerized)                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | **Frontend**       | React 18 · TypeScript · Vite · TanStack Query · Zustand · shadcn/ui · Tailwind CSS · lucide-react                                                                                                                                                                                                                                                                                                                                                                                              |
 | **Schema Alert**   | `projects.created_by` — not `user_id`. Use `created_by` everywhere.                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -39,7 +39,7 @@
 | Frontend scaffold (panel/page/hook)         | `docs/rules/frontend.md` · `docs/rules/postman-ui.md` · `docs/rules/testing.md` · `docs/rules/naming.md`     |
 | Writing or reviewing tests                  | `docs/rules/testing.md`                                                                                      |
 | UI / visual design / styling                | `docs/rules/postman-ui.md` · `docs/rules/frontend.md`                                                        |
-| Phase or DOD alignment                      | `docs/phase-5.6.md`                                                                                          |
+| Phase or DOD alignment                      | `docs/phase-5.7.md`                                                                                          |
 | Naming a class, hook, or file               | `docs/rules/naming.md`                                                                                       |
 
 ---
@@ -49,7 +49,7 @@
 ```
 UNDERSTAND   → Read task. Identify domain, layer, and affected files.
 LOAD         → Apply the Task Loading Matrix. Load relevant rule files.
-ALIGN        → Verify the task is in scope for Phase 5.6 (docs/phase-5.6.md).
+ALIGN        → Verify the task is in scope for Phase 5.7 (docs/phase-5.7.md).
 PLAN         → State affected files. Note dependency risks. Confirm approach.
 IMPLEMENT    → Bottom-up: migration → model → service → controller → resource → tests.
 TEST         → Run targeted test subset: docker compose exec app php artisan test --filter=...
@@ -84,6 +84,7 @@ These files must never be loaded during active Phase 5 development. Loading them
 | `docs/archive/phase-4.md`   | Completed phase — historical record only                                           |
 | `docs/archive/phase-5.md`   | Completed phase — historical record only                                           |
 | `docs/archive/phase-5.5.md` | Completed phase — historical record only                                           |
+| `docs/phase-5.6.md`         | Completed phase — historical record only                                           |
 | `docs/phase-6.md`           | Future phase (QA & Concurrency Tooling)                                            |
 | `docs/product-vision.md`    | Product planning reference — load only for phase scoping, never for implementation |
 

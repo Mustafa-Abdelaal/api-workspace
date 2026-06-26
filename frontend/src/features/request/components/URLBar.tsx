@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Terminal, X } from 'lucide-react'
+import { Check, ChevronDown, Terminal, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { SendButton } from '@/components/request/SendButton'
@@ -147,9 +147,11 @@ interface URLBarProps {
   inputClassName?: string
   onCopyCurl?: () => void
   curlCopied?: boolean
+  onToggleCurlPreview?: () => void
+  curlPreviewOpen?: boolean
 }
 
-export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputClassName, onCopyCurl, curlCopied }: URLBarProps) {
+export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
@@ -233,18 +235,34 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
         </button>
       )}
       {onCopyCurl && (
-        <button
-          type="button"
-          className="shrink-0 h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-          onClick={onCopyCurl}
-          aria-label="Copy as cURL"
-          title="Copy as cURL"
-        >
-          {curlCopied
-            ? <Check className="h-3.5 w-3.5 text-emerald-500" />
-            : <Terminal className="h-3.5 w-3.5" />
-          }
-        </button>
+        <div className="shrink-0 flex items-center">
+          <button
+            type="button"
+            className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+            onClick={onCopyCurl}
+            aria-label="Copy as cURL"
+            title="Copy as cURL"
+          >
+            {curlCopied
+              ? <Check className="h-3.5 w-3.5 text-emerald-500" />
+              : <Terminal className="h-3.5 w-3.5" />
+            }
+          </button>
+          {onToggleCurlPreview && (
+            <button
+              type="button"
+              className={cn(
+                'h-7 w-4 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors',
+                curlPreviewOpen && 'text-foreground',
+              )}
+              onClick={onToggleCurlPreview}
+              aria-label="Toggle cURL preview"
+              title="Show cURL preview"
+            >
+              <ChevronDown className={cn('h-3 w-3 transition-transform', curlPreviewOpen && 'rotate-180')} />
+            </button>
+          )}
+        </div>
       )}
       <SendButton onSend={onSend} isLoading={isLoading} />
     </div>

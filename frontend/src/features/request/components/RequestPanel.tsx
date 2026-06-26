@@ -21,6 +21,7 @@ import { ArrowRight } from 'lucide-react'
 import { buildCurl } from '@/lib/buildCurl'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
+import { CurlPreviewPanel } from './CurlPreviewPanel'
 
 type SubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts'
 
@@ -66,6 +67,7 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [extractOpen, setExtractOpen] = useState(false)
   const [curlCopied, setCurlCopied] = useState(false)
+  const [curlPreviewOpen, setCurlPreviewOpen] = useState(false)
   const [draftParamCount, setDraftParamCount] = useState(0)
 
   const containerRef = useRef<HTMLDivElement>(null)
@@ -194,9 +196,22 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
           <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
             <MethodSelector tabId={tab.id} />
             <div className="w-px bg-border/50 self-stretch shrink-0" />
-            <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} />
+            <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} />
           </div>
         </div>
+
+        {/* ── cURL preview panel (opens via ChevronDown next to Terminal button) */}
+        {curlPreviewOpen && (
+          <CurlPreviewPanel
+            curl={buildCurl(lastExecutedRequest ?? {
+              method: draftMethod ?? endpoint?.method ?? 'GET',
+              url: (resolvedBaseUrl || '') + (draftUrl ?? endpoint?.path ?? ''),
+              headers: {},
+              body: null,
+            })}
+            onClose={() => setCurlPreviewOpen(false)}
+          />
+        )}
 
         {/* ── Sub-tab strip ───────────────────────────────────────────────── */}
         <div

@@ -5,6 +5,9 @@ import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
 import { BODY_METHODS } from '@/lib/constants'
 import { FormBodyEditor } from './FormBodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
+import type { RequestHeader } from '@/types/request'
+
+const EMPTY_HEADERS: RequestHeader[] = []
 
 interface BodyEditorProps {
   tabId: string
@@ -25,10 +28,11 @@ interface BodyEditorProps {
  * PUT requests are sent as-is with the correct HTTP verb — no method override.
  */
 export function BodyEditor({ tabId, method, endpointId, endpointName, projectId, onNavigateToContract }: BodyEditorProps) {
-  const body        = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
+  const body         = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
   const setDraftBody = useUIStore((s) => s.setDraftBody)
-  const bodyMode    = useUIStore((s) => s.bodyModes[tabId] ?? 'raw')
-  const setBodyMode = useUIStore((s) => s.setBodyMode)
+  const bodyMode     = useUIStore((s) => s.bodyModes[tabId] ?? 'raw')
+  const setBodyMode  = useUIStore((s) => s.setBodyMode)
+  const draftHeaders = useUIStore((s) => s.requestDrafts[tabId]?.headers ?? EMPTY_HEADERS)
 
   const { data: dto } = useDTOQuery(endpointId ?? '')
   const { data: dtoFields = [] } = useFieldListForDTO(dto?.id)
@@ -43,9 +47,14 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
     setBodyMode(tabId, 'raw')
   }
 
+  const effectiveContentType = draftHeaders
+    .find((h) => h.enabled && h.key.toLowerCase() === 'content-type')
+    ?.value ?? ''
+  const isJsonContentType = effectiveContentType.toLowerCase().includes('application/json')
+
   let isValidJson = true
   let missingRequired: string[] = []
-  if (bodyMode === 'raw' && body.trim()) {
+  if (bodyMode === 'raw' && isJsonContentType && body.trim()) {
     try {
       const parsed = JSON.parse(body)
       if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -110,7 +119,12 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
       {bodyMode === 'raw' && (
         <div className="flex flex-col gap-1.5 px-2 pb-2">
           <textarea
-            className="w-full min-h-36 bg-muted/30 border border-border rounded px-2 py-1.5 font-mono text-xs text-foreground resize-y focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+            className={cn(
+              'w-full min-h-36 bg-muted/30 border rounded px-2 py-1.5 font-mono text-xs text-foreground resize-y focus:outline-none focus:ring-1 placeholder:text-muted-foreground',
+              !isValidJson
+                ? 'border-amber-400/50 focus:ring-amber-400/50'
+                : 'border-border focus:ring-ring',
+            )}
             placeholder={'{\n  "key": "value"\n}'}
             value={body}
             onChange={(e) => setDraftBody(tabId, e.target.value)}
@@ -118,7 +132,7 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
             spellCheck={false}
           />
           {!isValidJson && (
-            <p className="text-xs text-yellow-400" role="alert">
+            <p className="text-xs text-amber-400" role="alert">
               Invalid JSON — the body will be sent as-is
             </p>
           )}

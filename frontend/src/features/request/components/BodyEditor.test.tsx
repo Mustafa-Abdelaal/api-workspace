@@ -12,12 +12,18 @@ import type { HttpMethod } from '@/types/endpoint'
 
 const TAB_ID = 'body-editor-test-tab'
 
-function seedDraft(body = '') {
+const JSON_CT = { id: 'ct', key: 'Content-Type', value: 'application/json', enabled: true }
+
+function seedDraft(body = '', headers: typeof JSON_CT[] = []) {
   useUIStore.setState({
     requestDrafts: {
-      [TAB_ID]: { method: 'POST', url: '/test', headers: [], body },
+      [TAB_ID]: { method: 'POST', url: '/test', headers, body },
     },
   })
+}
+
+function seedDraftJson(body = '') {
+  seedDraft(body, [JSON_CT])
 }
 
 function renderEditor(method: HttpMethod = 'POST') {
@@ -106,7 +112,7 @@ describe('BodyEditor', () => {
   // ── JSON validation warning ────────────────────────────────────────────────
 
   it('does NOT show the JSON warning when the body is empty', () => {
-    seedDraft('')
+    seedDraftJson('')
     renderEditor()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -115,25 +121,25 @@ describe('BodyEditor', () => {
     // body.trim() === '' → JSON.parse is never called → isValidJson stays true.
     // Removing the trim() guard would cause JSON.parse('   ') to throw (SyntaxError)
     // and show a spurious warning on an effectively absent body.
-    seedDraft('   ')
+    seedDraftJson('   ')
     renderEditor()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('does NOT show the JSON warning when the body is valid JSON', () => {
-    seedDraft('{"key":"value"}')
+    seedDraftJson('{"key":"value"}')
     renderEditor()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows the JSON warning when the body is invalid JSON', () => {
-    seedDraft('{broken')
+    seedDraftJson('{broken')
     renderEditor()
     expect(screen.getByRole('alert')).toHaveTextContent('Invalid JSON')
   })
 
   it('hides the JSON warning after the textarea is updated to valid JSON', () => {
-    seedDraft('{broken')
+    seedDraftJson('{broken')
     renderEditor()
 
     // Warning is showing
@@ -244,7 +250,7 @@ describe('BodyEditor', () => {
     })
 
     it('shows warning when a required field is absent from the body', async () => {
-      seedDraft('{"role":"admin"}') // email is required but missing
+      seedDraftJson('{"role":"admin"}') // email is required but missing; CT header enables validation
       renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
       await waitFor(() => {
         const alert = screen.getByRole('alert', { name: 'Missing required fields' })
@@ -263,7 +269,7 @@ describe('BodyEditor', () => {
           }),
         ),
       )
-      seedDraft('{}') // both required fields absent
+      seedDraftJson('{}') // both required fields absent; CT header enables validation
       renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
       await waitFor(() => {
         const alert = screen.getByRole('alert', { name: 'Missing required fields' })
@@ -274,7 +280,7 @@ describe('BodyEditor', () => {
     })
 
     it('does not show missing-fields warning when body is malformed JSON', async () => {
-      seedDraft('{not valid json}')
+      seedDraftJson('{not valid json}') // CT header enables validation
       renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
       // The invalid-JSON alert fires, not the missing-fields one
       expect(screen.queryByRole('alert', { name: 'Missing required fields' })).not.toBeInTheDocument()
@@ -282,7 +288,7 @@ describe('BodyEditor', () => {
     })
 
     it('clears the warning once the missing required field is added to the body', async () => {
-      seedDraft('{"role":"admin"}') // email absent → warning shown
+      seedDraftJson('{"role":"admin"}') // email absent → warning shown; CT header enables validation
       renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
       await waitFor(() =>
         expect(screen.getByRole('alert', { name: 'Missing required fields' })).toBeInTheDocument(),

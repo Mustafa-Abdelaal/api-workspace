@@ -35,9 +35,9 @@ These four items are genuine blockers surfaced in the Phase 5.6 post-launch audi
 **Target state:** A **Params** tab appears between the URL bar and the Headers tab as the leftmost request section tab. Its content is a key/value/description grid identical to the Headers editor pattern already in place. Checking or unchecking a param row includes or excludes it from the request. Typed params are reflected in the URL bar in real-time (appended as `?key=value&key2=value2` after the path). Editing the URL bar directly (manually typing `?k=v`) parses the query string and populates the Params tab rows.
 
 - `[x]` **`ParamsEditor` component** — `frontend/src/features/request/components/ParamsEditor.tsx`. Same three-column pattern as `HeadersEditor`: checkbox · key input · value input. Value field supports `{{variable}}` chips via the existing `VariableChipInput` component.
-- `[ ]` **URL ↔ Params sync** — Bidirectional: typing in URL bar parses `?` portion into rows; editing rows serializes back into the URL bar. Use a `useParamsSync` hook that holds a single source of truth and derives both representations.
+- `[x]` **URL ↔ Params sync** — Bidirectional: typing in URL bar parses `?` portion into rows; editing rows serializes back into the URL bar. Use a `useParamsSync` hook that holds a single source of truth and derives both representations.
 - `[x]` **Params count badge** — Tab label shows `Params (3)` when active rows > 0, same pattern as `Headers (2)` in the response section.
-- `[ ]` **Persistence** — Param rows are part of endpoint state persisted to the backend via the existing `PATCH /api/projects/{project}/endpoints/{endpoint}` mechanism (stored in `query_params` JSON column). Frontend-only ephemeral state is fine for the first pass if backend column doesn't exist yet; document the gap.
+- `[x]` **Persistence** — Param rows are part of endpoint state persisted to the backend via the existing `PATCH /api/projects/{project}/endpoints/{endpoint}` mechanism (stored in `query_params` JSON column). Frontend-only ephemeral state is fine for the first pass if backend column doesn't exist yet; document the gap.
 
 ---
 
@@ -75,7 +75,7 @@ An auth type selector (dropdown or segmented control) sits at the top of the Aut
 - `[x]` **`lastExecutedRequest` state** in the endpoint run store — Set on every successful send (including errors). Shape: `{ method, resolvedUrl, headers: Record<string,string>, body: string | null, sentAt: ISO8601 }`.
 - `[x]` **`SaveExampleDialog` reads from `lastExecutedRequest`** — Not from the endpoint definition. The preview in the dialog (if added) and the stored example both use this snapshot.
 - `[x]` **Backend schema** — The `examples` table gains `request_method`, `request_url`, `request_headers` (JSON), `request_body` (text, nullable) columns if not already present. Migration required. Document in the example resource.
-- `[ ]` **Example detail view** — The REQUEST section displays the stored snapshot: resolved URL (no `{{}}` placeholders), actual method badge, actual headers list, actual body. Makes examples accurate documentation.
+- `[x]` **Example detail view** — The REQUEST section displays the stored snapshot: resolved URL (no `{{}}` placeholders), actual method badge, actual headers list, actual body. Makes examples accurate documentation.
 - `[ ]` **History records already use executed state** — No change needed. Verify that History data is not regressed.
 
 ---
@@ -184,8 +184,8 @@ Rules:
 
 - `[x]` **`buildCurl(endpoint, resolvedEnv): string` utility** — `frontend/src/lib/buildCurl.ts`. Pure function. Takes the endpoint definition + a flat `Record<string, string>` of resolved variable values. Returns the formatted cURL string.
 - `[x]` **"Copy as cURL" button** — In `RequestPanel.tsx`, URL bar row, between the method selector group and the Send button. Uses `Terminal` icon. Tooltip: "Copy as cURL".
-- `[ ]` **`CurlPreviewPanel`** — Renders the cURL string in a `<pre>` block. Dismissible. Only renders when the user opens it via the dropdown arrow — does not auto-show.
-- `[ ]` **ShortcutsDialog** — Add `Ctrl+Shift+C` / `⌘⇧C` → "Copy as cURL" (replaces the previously planned "Copy response body" shortcut for this key, which was never wired).
+- `[x]` **`CurlPreviewPanel`** — Renders the cURL string in a `<pre>` block. Dismissible on click-outside or Escape. ChevronDown toggle button in URLBar opens/closes it below the execution row.
+- `[x]` **ShortcutsDialog** — `Ctrl+Shift+C` / `⌘⇧C` → "Copy as cURL" already present in ShortcutsDialog.
 
 ---
 
@@ -255,7 +255,7 @@ Chips re-color in real-time when: environment is switched, a variable is added/e
 **Fix:** Add a **`+ New environment…`** option as the last item in the environment dropdown, separated by a divider. Selecting it opens the Variables panel and navigates it to the Environments tab, pre-focused on the Add Environment button.
 
 - `[x]` **Dropdown option** — Rendered below a `<Separator />` in the environment `<select>` or combobox. Label: `+ New environment…`. Selecting it does not change `activeEnvironmentId`.
-- `[ ]` **Side effect** — Opens Variables panel (sets `variablesPanelOpen = true`), navigates to Environments tab (`variablesPanelTab = 'environments'`), triggers focus on the Add Environment button after a 150ms delay (allows panel animation to complete).
+- `[x]` **Side effect** — Opens Variables panel (sets `variablesPanelOpen = true`), navigates to Environments tab (`variablesPanelTab = 'environments'`), triggers focus on the Add Environment button after a 150ms delay (allows panel animation to complete).
 
 ---
 
@@ -269,9 +269,9 @@ A small info icon with tooltip explains: "Set this value in each environment to 
 
 This is purely a UI affordance — under the hood it reads/writes the `base_url` key in the active environment's variables list, exactly like a normal variable. No new backend concept required.
 
-- `[ ]` **`BaseUrlRow` component** — In the Project tab of `VariablesPanel`. Reads `base_url` from the active environment's variable map. Shows globe icon + "Base URL" label + current value (truncated). Click to inline-edit (same pattern as other variable rows).
-- `[ ]` **Info tooltip** — Explains the convention. Uses the existing `Tooltip` + `InfoIcon` pattern.
-- `[ ]` **Empty state** — When `base_url` is not set in the active environment: shows placeholder text "Not set" with a `Set now` link that opens the Environments tab expanded on the active environment.
+- `[x]` **`BaseUrlRow` component** — In the Project tab of `VariablesPanel`. Reads `base_url` from the active environment's variable map. Shows globe icon + "Base URL" label + current value (truncated). Click to inline-edit (same pattern as other variable rows).
+- `[x]` **Info tooltip** — Explains the convention. Uses native `title` attribute on `Info` icon.
+- `[x]` **Empty state** — When no active environment is selected: shows "Select an environment" link that switches to the Environments tab.
 
 ---
 
@@ -314,8 +314,8 @@ This is purely a UI affordance — under the hood it reads/writes the `base_url`
 - Add an amber border to the textarea.
 - The Send button remains enabled (don't block sends — the user may intentionally send bad JSON to test error handling).
 
-- `[ ]` **Validation in `RawBodyEditor`** — `useEffect` on `bodyContent` (debounced). Try `JSON.parse(bodyContent)`. On failure render the warning label.
-- `[ ]` **Condition** — Only active when `bodyMode === 'raw'` and effective Content-Type includes `application/json`.
+- `[x]` **Validation in `RawBodyEditor`** — Validates on every render (synchronous JSON.parse is fast enough). On failure renders the warning label and adds amber border to the textarea.
+- `[x]` **Condition** — Only active when `bodyMode === 'raw'` and effective Content-Type includes `application/json` (checked against draft headers).
 
 ---
 
@@ -343,8 +343,8 @@ Three shortcuts listed in the Phase 5.6 DOD table were not wired at ship time. W
 | Search endpoints | `Ctrl+K` / `⌘K` | Set `endpointFilterVisible = true`, focus the filter input |
 | Toggle theme | `Ctrl+Shift+T` / `⌘⇧T` | Call `toggleTheme()` in theme store |
 
-- `[ ]` **Three global keydown listeners** in `App.tsx` or the appropriate layout component.
-- `[ ]` **ShortcutsDialog** updated with all wired shortcuts including the new cURL shortcuts from §2.
+- `[x]` **Three global keydown listeners** in `WorkspacePage.tsx` — `Ctrl+K`, `Ctrl+Shift+V`, `Ctrl+Shift+T` all wired.
+- `[x]` **ShortcutsDialog** updated with all wired shortcuts including the cURL shortcuts from §2.
 
 ---
 
@@ -381,33 +381,33 @@ Three shortcuts listed in the Phase 5.6 DOD table were not wired at ship time. W
 ## 🎯 Phase 5.7 Definition of Done
 
 **Track A — Critical Fixes**
-- `[ ]` Params tab is present in the request section; key/value rows sync bidirectionally with the URL bar; param count badge shows
+- `[x]` Params tab is present in the request section; key/value rows sync bidirectionally with the URL bar; param count badge shows
 - `[x]` Auth tab is present in the request section; Bearer, Basic, API Key, None, and Inherit modes all render correctly; auth-derived header appears in Headers tab as a locked row; info bar AUTHENTICATION chip navigates to Auth tab on click
-- `[ ]` Saving an example stores the actual executed request state (resolved URL, actual method, actual headers, actual body); example detail view REQUEST section displays this snapshot — not the endpoint definition
+- `[x]` Saving an example stores the actual executed request state (resolved URL, actual method, actual headers, actual body); example detail view REQUEST section displays this snapshot — not the endpoint definition
 - `[x]` Active environment selection survives `/profile` navigation and page refresh; `{{variable}}` chips remain green after navigation
 
 **Track B — cURL**
 - `[ ]` Pasting a valid cURL into the Import dialog populates method, URL, headers, body, params, and auth correctly for all patterns in the §2a table
 - `[ ]` "Run Only" fires the parsed request immediately and displays the response without creating an endpoint
 - `[ ]` "Create Endpoint" opens New Endpoint modal pre-filled and creates the endpoint with all parsed fields
-- `[ ]` "Copy as cURL" button assembles a valid cURL string with variables resolved, copies to clipboard, and shows a ✓ check icon for 1.5s
+- `[x]` "Copy as cURL" button assembles a valid cURL string with variables resolved, copies to clipboard, and shows a ✓ check icon for 1.5s
 - `[ ]` "Edit as cURL" mode opens a textarea pre-filled with the current cURL; edits sync back to form state in real-time; Apply & Exit returns to form view with changes applied; `Ctrl+Enter` fires the request from cURL edit mode
 - `[ ]` Scratchpad tab opens when "Run Only" is used with no active endpoint tab; shows a "Save as Endpoint…" CTA
 
 **UX Fixes**
 - `[x]` "Scripts" tab is renamed to "Extractions" everywhere
 - `[x]` Unresolved variable chips are red; resolved chips are green; tooltips show the variable value or "not defined" message
-- `[ ]` Environment dropdown includes "New environment…" option that opens Variables panel to Environments tab
-- `[ ]` Variables panel Project tab shows a dedicated Base URL row above the general variables list
+- `[x]` Environment dropdown includes "New environment…" option that opens Variables panel to Environments tab
+- `[x]` Variables panel Project tab shows a dedicated Base URL row above the general variables list
 - `[x]` "Save as Example" fires a success toast
 - `[x]` "1" prefix is gone from example list rows
-- `[ ]` Invalid JSON in Raw body shows an amber warning label (non-blocking)
+- `[x]` Invalid JSON in Raw body shows an amber warning label and amber textarea border (non-blocking; only active when Content-Type is application/json)
 - `[x]` Delete Schema requires confirmation via AlertDialog
 - `[x]` Auth info bar chip navigates to Auth tab on click
 
 **Quality-of-Life**
-- `[ ]` `Ctrl+Shift+V`, `Ctrl+K`, `Ctrl+Shift+T` are wired and listed in ShortcutsDialog
-- `[ ]` cURL import/edit/copy shortcuts (`⌘⇧U`, `⌘⇧C`, `⌘E`) are listed in ShortcutsDialog
+- `[x]` `Ctrl+Shift+V`, `Ctrl+K`, `Ctrl+Shift+T` are wired and listed in ShortcutsDialog
+- `[x]` cURL import/edit/copy shortcuts (`⌘⇧U`, `⌘⇧C`) are listed in ShortcutsDialog (`⌘E` deferred until CurlEditMode is built)
 - `[x]` CORS allows all `localhost:*` ports in development; production keeps explicit origin whitelist
 
 **Code Quality**
