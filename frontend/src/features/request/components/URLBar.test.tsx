@@ -104,11 +104,11 @@ describe('URLBar', () => {
 
   // ── Chip rendering ─────────────────────────────────────────────────────────
 
-  it('renders an amber chip when the URL contains an unresolved {{varName}}', async () => {
+  it('renders a red chip when the URL contains an unresolved {{varName}}', async () => {
     seedDraft('{{baseUrl}}/v1/users')
     renderBar()
     expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('{{baseUrl}}/v1/users')
-    const chip = document.querySelector('.bg-amber-500\\/15')
+    const chip = document.querySelector('.bg-red-500\\/15')
     expect(chip).toBeInTheDocument()
     expect(chip?.textContent).toBe('{{baseUrl}}')
   })
@@ -120,14 +120,14 @@ describe('URLBar', () => {
     const chip = document.querySelector('.bg-emerald-500\\/15')
     expect(chip).toBeInTheDocument()
     expect(chip?.textContent).toBe('{{baseUrl}}')
-    expect(document.querySelector('.bg-amber-500\\/15')).not.toBeInTheDocument()
+    expect(document.querySelector('.bg-red-500\\/15')).not.toBeInTheDocument()
   })
 
   it('does NOT render chip overlay when the URL has no {{}} tokens', () => {
     seedDraft('https://api.example.com/v1/users')
     renderBar()
     expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('https://api.example.com/v1/users')
-    expect(document.querySelector('.bg-amber-500\\/15')).not.toBeInTheDocument()
+    expect(document.querySelector('.bg-red-500\\/15')).not.toBeInTheDocument()
     expect(document.querySelector('.bg-emerald-500\\/15')).not.toBeInTheDocument()
   })
 

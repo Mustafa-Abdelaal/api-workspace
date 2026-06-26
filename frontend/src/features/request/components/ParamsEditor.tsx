@@ -13,7 +13,7 @@ interface ParamsEditorRow extends QueryParamRow {
 }
 
 interface ParamsEditorProps {
-  endpoint: Endpoint
+  endpoint: Endpoint | null
   projectId: string
   tabId: string
   onCountChange?: (count: number) => void
@@ -52,7 +52,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
   const suggestions = useAllVariableSuggestions()
 
   const [rows, setRows] = useState<ParamsEditorRow[]>(() =>
-    (endpoint.query_params ?? []).map((p) => ({ ...p, id: crypto.randomUUID() })),
+    (endpoint?.query_params ?? []).map((p) => ({ ...p, id: crypto.randomUUID() })),
   )
 
   // Tracks whether the last draftUrl change originated from rows (to break the sync loop).
@@ -89,15 +89,17 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
     const qs = serializeRows(nextRows)
     const path = getParamsBasePath(draftUrl)
     setDraftUrl(tabId, qs ? `${path}?${qs}` : path)
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-    saveTimerRef.current = setTimeout(() => {
-      updateEndpoint.mutate({
-        id: endpoint.id,
-        payload: {
-          query_params: nextRows.map(({ key, value, enabled }) => ({ key, value, enabled })),
-        },
-      })
-    }, 500)
+    if (endpoint) {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = setTimeout(() => {
+        updateEndpoint.mutate({
+          id: endpoint.id,
+          payload: {
+            query_params: nextRows.map(({ key, value, enabled }) => ({ key, value, enabled })),
+          },
+        })
+      }, 500)
+    }
   }
 
   function addRow() {

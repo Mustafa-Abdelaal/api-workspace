@@ -39,7 +39,7 @@ function _readPersistedTabs(): { openTabs: WorkspaceTab[]; activeTabId: string |
 }
 
 function _persistTabs(openTabs: WorkspaceTab[], activeTabId: string | null): void {
-  localStorage.setItem(TABS_KEY, JSON.stringify(openTabs))
+  localStorage.setItem(TABS_KEY, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad')))
   if (activeTabId != null) {
     localStorage.setItem(ACTIVE_TAB_KEY, activeTabId)
   } else {
@@ -87,13 +87,17 @@ interface UIState {
   /** Controls the cURL Import dialog globally so both TopBar and URLBar can open it. */
   curlImportDialogOpen: boolean
   setCurlImportDialogOpen: (open: boolean) => void
+
+  /** Pre-populated input for the cURL import dialog. Cleared after being consumed. */
+  curlImportInitialInput: string | null
+  setCurlImportInitialInput: (input: string | null) => void
 }
 
 // ── Tab State ─────────────────────────────────────────────────────────────────
 
 export interface WorkspaceTab {
   /** Discriminates endpoint tabs from project-settings tabs. */
-  type: 'endpoint' | 'project'
+  type: 'endpoint' | 'project' | 'scratchpad'
   /** For endpoint tabs: endpointId. For project tabs: projectId. */
   id: string
   /** Only meaningful for endpoint tabs; empty string for project tabs. */
@@ -126,6 +130,9 @@ interface TabState {
 
   /** Remove all tabs belonging to the given project. Called on project delete. */
   clearProjectTabs: (projectId: string) => void
+
+  /** Open (or reactivate) the single Scratchpad tab. Initialises an empty draft. */
+  openScratchpad: () => void
 }
 
 // ── Request State ─────────────────────────────────────────────────────────────
@@ -184,6 +191,9 @@ interface RequestState {
 
   /** Remove all request/response state for this tab. Called by closeTab. */
   clearDraft: (tabId: string) => void
+
+  /** Unconditionally replace (or create) the draft for `tabId`. Used by CurlEditMode and Run Only. */
+  replaceDraft: (tabId: string, draft: RequestDraft) => void
 
   // ── Body form mode ─────────────────────────────────────────────────────────
 
@@ -305,6 +315,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   curlImportDialogOpen: false,
   setCurlImportDialogOpen: (open) => set({ curlImportDialogOpen: open }),
+  curlImportInitialInput: null,
+  setCurlImportInitialInput: (input) => set({ curlImportInitialInput: input }),
 
   // ── Tabs ─────────────────────────────────────────────────────────────────────
   openTabs: _restoredTabs.openTabs,
@@ -374,6 +386,21 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextActiveId = remaining.find((t) => t.id === activeTabId)?.id ?? remaining[0]?.id ?? null
     _persistTabs(remaining, nextActiveId)
     set({ openTabs: remaining, activeTabId: nextActiveId })
+  },
+
+  openScratchpad: () => {
+    const { openTabs, requestDrafts } = get()
+    const existing = openTabs.find((t) => t.id === 'scratchpad')
+    if (existing) {
+      _persistTabs(openTabs, 'scratchpad')
+      set({ activeTabId: 'scratchpad' })
+      return
+    }
+    const scratchpad: WorkspaceTab = { type: 'scratchpad', id: 'scratchpad', endpointId: '', projectId: '' }
+    const next = [...openTabs, scratchpad]
+    const draft: RequestDraft = requestDrafts['scratchpad'] ?? { method: 'GET', url: '', headers: [], body: '' }
+    _persistTabs(next, 'scratchpad')
+    set({ openTabs: next, activeTabId: 'scratchpad', requestDrafts: { ...requestDrafts, scratchpad: draft } })
   },
 
   // ── Request State ─────────────────────────────────────────────────────────────
@@ -559,6 +586,10 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     delete nextFormRows[tabId]
     useExecutionStore.getState().clearTab(tabId)
     set({ requestDrafts: nextDrafts, chainRules: nextChainRules, bodyModes: nextBodyModes, formRows: nextFormRows })
+  },
+
+  replaceDraft: (tabId, draft) => {
+    set((s) => ({ requestDrafts: { ...s.requestDrafts, [tabId]: draft } }))
   },
 
   // ── Body form mode ─────────────────────────────────────────────────────────
@@ -773,6 +804,7 @@ export function resetUIStore() {
     globalVariablesPanelTab: 'global',
     sidebarSearchTrigger: 0,
     curlImportDialogOpen: false,
+    curlImportInitialInput: null,
     activeEnvironmentId: null,
     chainRules: {},
     bodyModes: {},

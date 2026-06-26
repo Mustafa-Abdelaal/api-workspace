@@ -1,6 +1,12 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown, Terminal, X } from 'lucide-react'
+import { Check, ChevronDown, Pencil, Terminal, X } from 'lucide-react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { SendButton } from '@/components/request/SendButton'
@@ -149,9 +155,10 @@ interface URLBarProps {
   curlCopied?: boolean
   onToggleCurlPreview?: () => void
   curlPreviewOpen?: boolean
+  onEditCurl?: () => void
 }
 
-export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen }: URLBarProps) {
+export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
@@ -248,7 +255,29 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
               : <Terminal className="h-3.5 w-3.5" />
             }
           </button>
-          {onToggleCurlPreview && (
+          {onEditCurl ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                className="h-7 w-4 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                aria-label="cURL actions menu"
+              >
+                <ChevronDown className="h-3 w-3" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-[160px]">
+                {onToggleCurlPreview && (
+                  <DropdownMenuItem onClick={onToggleCurlPreview} className="text-xs gap-2">
+                    <Terminal size={11} />
+                    {curlPreviewOpen ? 'Hide preview' : 'Show preview'}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={onEditCurl} className="text-xs gap-2">
+                  <Pencil size={11} />
+                  Edit as cURL
+                  <span className="ml-auto text-muted-foreground/60 font-mono text-[10px]">⌘E</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : onToggleCurlPreview ? (
             <button
               type="button"
               className={cn(
@@ -261,7 +290,7 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
             >
               <ChevronDown className={cn('h-3 w-3 transition-transform', curlPreviewOpen && 'rotate-180')} />
             </button>
-          )}
+          ) : null}
         </div>
       )}
       <SendButton onSend={onSend} isLoading={isLoading} />

@@ -1,4 +1,4 @@
-import { Settings, X } from 'lucide-react'
+import { Settings, Terminal, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -152,9 +152,46 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   )
 }
 
+function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
+  return (
+    <div
+      role="tab"
+      aria-selected={isActive}
+      tabIndex={0}
+      className={cn(
+        'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
+        'rounded-t-md text-xs select-none group transition-colors',
+        isActive
+          ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
+          : 'text-muted-foreground/70 hover:bg-muted/40 hover:text-muted-foreground',
+      )}
+      onClick={() => onActivate(tab.id)}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+    >
+      <Terminal size={11} className="shrink-0 text-muted-foreground" />
+      <span className="italic max-w-32 truncate">Scratchpad</span>
+      <button
+        className={cn(
+          'ml-1 shrink-0 rounded-sm w-4 h-4 flex items-center justify-center',
+          'text-muted-foreground/60 hover:text-foreground hover:bg-muted',
+          'opacity-0 group-hover:opacity-100',
+          isActive && 'opacity-100',
+        )}
+        onClick={(e) => { e.stopPropagation(); onClose(tab.id) }}
+        aria-label="Close Scratchpad"
+      >
+        <X size={10} />
+      </button>
+    </div>
+  )
+}
+
 function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   if (tab.type === 'project') {
     return <ProjectTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
+  }
+  if (tab.type === 'scratchpad') {
+    return <ScratchpadTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
   }
   return <EndpointTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
 }

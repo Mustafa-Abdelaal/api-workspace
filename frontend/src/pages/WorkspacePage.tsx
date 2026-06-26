@@ -8,6 +8,7 @@ import { ProjectPanel } from '@/features/projects/components/ProjectPanel'
 import { ProjectSettingsView } from '@/features/projects/components/ProjectSettingsView'
 import { ResourcePanel } from '@/features/resources/components/ResourcePanel'
 import { RequestPanel } from '@/features/request/components/RequestPanel'
+import { ScratchpadPanel } from '@/features/request/components/ScratchpadPanel'
 import { ContractView } from '@/features/dtos/components/ContractView'
 import { ExampleManager } from '@/features/examples/components/ExampleManager'
 import { RequestJournal } from '@/components/journal/RequestJournal'
@@ -270,7 +271,11 @@ export function WorkspacePage() {
             <TabBar />
 
             {activeTab ? (
-              activeTab.type === 'project' ? (
+              activeTab.type === 'scratchpad' ? (
+                <div className="flex-1 overflow-hidden">
+                  <ScratchpadPanel />
+                </div>
+              ) : activeTab.type === 'project' ? (
                 <div className="flex-1 overflow-hidden">
                   <ProjectSettingsView projectId={activeTab.projectId} />
                 </div>

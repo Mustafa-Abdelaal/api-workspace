@@ -22,6 +22,8 @@ import { buildCurl } from '@/lib/buildCurl'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
 import { CurlPreviewPanel } from './CurlPreviewPanel'
+import { CurlEditMode } from './CurlEditMode'
+import type { ParsedCurl } from '@/lib/parseCurl'
 
 type SubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts'
 
@@ -39,6 +41,7 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
 
   const initDraft = useUIStore((s) => s.initDraft)
+  const replaceDraft = useUIStore((s) => s.replaceDraft)
   const draftMethod = useUIStore((s) => s.requestDrafts[tab.id]?.method)
   const draftUrl = useUIStore((s) => s.requestDrafts[tab.id]?.url)
   const requestResponseSplit = useUIStore((s) => s.requestResponseSplit)
@@ -68,11 +71,31 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
   const [extractOpen, setExtractOpen] = useState(false)
   const [curlCopied, setCurlCopied] = useState(false)
   const [curlPreviewOpen, setCurlPreviewOpen] = useState(false)
+  const [curlEditMode, setCurlEditMode] = useState(false)
   const [draftParamCount, setDraftParamCount] = useState(0)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const isDraggingRef = useRef(false)
   const curlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  function handleApplyCurl(parsed: ParsedCurl) {
+    const headers = Object.entries(parsed.headers).map(
+      ([key, value]) => ({ id: crypto.randomUUID(), key, value, enabled: true }),
+    )
+    replaceDraft(tab.id, {
+      method: parsed.method as import('@/types/endpoint').HttpMethod,
+      url: parsed.url,
+      headers,
+      body: parsed.body ?? '',
+    })
+    setCurlEditMode(false)
+  }
+
+  function handleSendFromCurl(parsed: ParsedCurl) {
+    handleApplyCurl(parsed)
+    // execute is called via the Ctrl+Enter listener after state settles
+    setTimeout(() => execute(), 0)
+  }
 
   function handleCopyCurl() {
     const request = lastExecutedRequest ?? {
@@ -110,6 +133,14 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault()
         if (isDirty) updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod!, path: getParamsBasePath(draftUrl!) } })
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'e') {
+        const target = e.target as Element
+        const inRequestArea = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+        if (inRequestArea) {
+          e.preventDefault()
+          setCurlEditMode((v) => !v)
+        }
       }
     }
     document.addEventListener('keydown', handleKeyDown)
@@ -192,16 +223,33 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
         </div>
 
         {/* ── Execution row ───────────────────────────────────────────────── */}
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-border shrink-0">
-          <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
-            <MethodSelector tabId={tab.id} />
-            <div className="w-px bg-border/50 self-stretch shrink-0" />
-            <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} />
+        {!curlEditMode && (
+          <div className="flex items-center gap-2 px-3 py-2 border-b border-border shrink-0">
+            <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
+              <MethodSelector tabId={tab.id} />
+              <div className="w-px bg-border/50 self-stretch shrink-0" />
+              <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} />
+            </div>
           </div>
-        </div>
+        )}
+
+        {/* ── cURL edit mode — replaces execution row + sub-tabs ──────────── */}
+        {curlEditMode && (
+          <CurlEditMode
+            initialCurl={buildCurl(lastExecutedRequest ?? {
+              method: draftMethod ?? endpoint?.method ?? 'GET',
+              url: (resolvedBaseUrl || '') + (draftUrl ?? endpoint?.path ?? ''),
+              headers: {},
+              body: null,
+            })}
+            onApply={handleApplyCurl}
+            onCancel={() => setCurlEditMode(false)}
+            onSend={handleSendFromCurl}
+          />
+        )}
 
         {/* ── cURL preview panel (opens via ChevronDown next to Terminal button) */}
-        {curlPreviewOpen && (
+        {!curlEditMode && curlPreviewOpen && (
           <CurlPreviewPanel
             curl={buildCurl(lastExecutedRequest ?? {
               method: draftMethod ?? endpoint?.method ?? 'GET',
@@ -214,7 +262,7 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
         )}
 
         {/* ── Sub-tab strip ───────────────────────────────────────────────── */}
-        <div
+        {!curlEditMode && <div
           className="flex items-center h-8 border-b border-border px-3 gap-0.5 shrink-0"
           role="tablist"
           aria-label="Request sections"
@@ -291,14 +339,14 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
           >
             Extractions
           </button>
-        </div>
+        </div>}
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
-        {subTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} onCountChange={setDraftParamCount} />}
-        {subTab === 'headers' && <HeadersEditor tabId={tab.id} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} />}
-        {subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
-        {subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} />}
-        {subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}
+        {!curlEditMode && subTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} onCountChange={setDraftParamCount} />}
+        {!curlEditMode && subTab === 'headers' && <HeadersEditor tabId={tab.id} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} />}
+        {!curlEditMode && subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
+        {!curlEditMode && subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} />}
+        {!curlEditMode && subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}
       </div>
 
       {/* ── Drag handle ───────────────────────────────────────────────────── */}

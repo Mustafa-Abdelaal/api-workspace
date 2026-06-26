@@ -35,8 +35,13 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
 
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const activeTabId = useUIStore((s) => s.activeTabId)
+  const openTabs = useUIStore((s) => s.openTabs)
   const openTab = useUIStore((s) => s.openTab)
+  const openScratchpad = useUIStore((s) => s.openScratchpad)
+  const replaceDraft = useUIStore((s) => s.replaceDraft)
   const loadExampleIntoDraft = useUIStore((s) => s.loadExampleIntoDraft)
+  const curlImportInitialInput = useUIStore((s) => s.curlImportInitialInput)
+  const setCurlImportInitialInput = useUIStore((s) => s.setCurlImportInitialInput)
 
   const createEndpoint = useCreateEndpoint(selectedProjectId ?? '')
   const updateEndpoint = useUpdateEndpoint(selectedProjectId ?? '')
@@ -46,6 +51,15 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
   const setError = useExecutionStore((s) => s.setError)
   const setLastExecutedRequest = useExecutionStore((s) => s.setLastExecutedRequest)
   const addEntry = useJournalStore((s) => s.addEntry)
+
+  // Pre-populate from store when triggered via "Save as Endpoint…" from scratchpad
+  useEffect(() => {
+    if (open && curlImportInitialInput) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot trigger: curlImportInitialInput is set once and immediately cleared, so there is no cascading render risk
+      setInput(curlImportInitialInput)
+      setCurlImportInitialInput(null)
+    }
+  }, [open, curlImportInitialInput, setCurlImportInitialInput])
 
   // Debounced auto-parse on input change
   useEffect(() => {
@@ -82,9 +96,24 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
       body: parsed.body,
     }
 
-    const tabId = activeTabId ?? 'curl-run-only'
+    // If active tab is not an endpoint tab, open scratchpad and populate it
+    const isEndpointTab = activeTabId != null && openTabs.find((t) => t.id === activeTabId)?.type === 'endpoint'
+    if (!isEndpointTab) {
+      openScratchpad()
+      const draftHeaders: RequestHeader[] = Object.entries(parsed.headers).map(
+        ([key, value]) => ({ id: crypto.randomUUID(), key, value, enabled: true }),
+      )
+      replaceDraft('scratchpad', {
+        method: parsed.method as import('@/types/endpoint').HttpMethod,
+        url: parsed.url,
+        headers: draftHeaders,
+        body: parsed.body ?? '',
+      })
+    }
+
+    const tabId = isEndpointTab ? activeTabId! : 'scratchpad'
     setIsRunning(true)
-    if (activeTabId) setLoading(activeTabId)
+    if (isEndpointTab && activeTabId) setLoading(activeTabId)
     setLastExecutedRequest(tabId, request)
 
     try {

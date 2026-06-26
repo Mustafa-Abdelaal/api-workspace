@@ -99,6 +99,14 @@ export function TopBar() {
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [setCurlImportOpen, curlImportOpen])
 
+  // If persisted env ID no longer exists in this project's environments, clear it
+  useEffect(() => {
+    if (activeEnvironmentId != null && environments.length > 0) {
+      const found = environments.some((e) => e.id === activeEnvironmentId)
+      if (!found) setActiveEnvironment(null)
+    }
+  }, [activeEnvironmentId, environments, setActiveEnvironment])
+
   const activeEnvName =
     activeEnvironmentId != null
       ? (environments.find((e) => e.id === activeEnvironmentId)?.name ?? 'No Environment')
