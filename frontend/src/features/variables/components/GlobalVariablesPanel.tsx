@@ -155,10 +155,9 @@ function ProjectTab() {
         <div className="flex items-center gap-1 px-1">
           <Globe className="h-3 w-3 text-muted-foreground shrink-0" />
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">Base URL</span>
-          <Info
-            className="h-3 w-3 text-muted-foreground/50 cursor-default shrink-0"
-            title="Set this value in each environment to define the root URL for all requests in this project. Referenced as {{base_url}} in the URL bar."
-          />
+          <span title="Set this value in each environment to define the root URL for all requests in this project. Referenced as {{base_url}} in the URL bar.">
+            <Info className="h-3 w-3 text-muted-foreground/50 cursor-default shrink-0" />
+          </span>
         </div>
         {!activeEnvironmentId ? (
           <p className="text-xs text-muted-foreground px-1">
