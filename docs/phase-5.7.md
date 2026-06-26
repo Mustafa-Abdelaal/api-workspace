@@ -76,7 +76,7 @@ An auth type selector (dropdown or segmented control) sits at the top of the Aut
 - `[x]` **`SaveExampleDialog` reads from `lastExecutedRequest`** — Not from the endpoint definition. The preview in the dialog (if added) and the stored example both use this snapshot.
 - `[x]` **Backend schema** — The `examples` table gains `request_method`, `request_url`, `request_headers` (JSON), `request_body` (text, nullable) columns if not already present. Migration required. Document in the example resource.
 - `[x]` **Example detail view** — The REQUEST section displays the stored snapshot: resolved URL (no `{{}}` placeholders), actual method badge, actual headers list, actual body. Makes examples accurate documentation.
-- `[ ]` **History records already use executed state** — No change needed. Verify that History data is not regressed.
+- `[x]` **History records already use executed state** — No change needed. Verify that History data is not regressed.
 
 ---
 
@@ -88,7 +88,7 @@ An auth type selector (dropdown or segmented control) sits at the top of the Aut
 
 - `[x]` **Diagnose hydration order** — The Zustand store likely initializes before the localStorage value is read, causing a race that defaults to `null`. Fix by ensuring `activeEnvironmentId` is read from `localStorage` synchronously before first render (use the same manual pattern as `theme` and `sidebarWidth`).
 - `[x]` **Verify key** — Confirm `postboy:active-environment-id` is written on every `setActiveEnvironment` call and read on store init.
-- `[ ]` **Cross-project scoping** — If the active environment belongs to a project that is no longer accessible, silently fall back to "No Environment" rather than crashing.
+- `[x]` **Cross-project scoping** — If the active environment belongs to a project that is no longer accessible, silently fall back to "No Environment" rather than crashing.
 - `[ ]` **Regression test** — E2E: select an environment, navigate to `/profile`, navigate back, assert the environment selector still shows the selected environment and `{{base_url}}` chips are green.
 
 ---
@@ -148,9 +148,9 @@ Clicking either opens the **cURL Import Dialog**:
 - `[x]` **`parseCurl(raw: string): ParsedCurl` utility** — `frontend/src/lib/parseCurl.ts`. Pure function, no side effects. Returns `{ method, url, headers, body, bodyMode, params, authType, authConfig }`. Handles all patterns in the table above. Throws a typed `CurlParseError` for completely unparseable input.
 - `[x]` **`CurlImportDialog` component** — `frontend/src/features/request/components/CurlImportDialog.tsx`. Textarea + debounced parse + preview + Run Only / Create Endpoint buttons.
 - `[x]` **`Terminal` icon button in TopBar** — Between the existing Import and Theme buttons. Aria-label: "Import from cURL".
-- `[ ]` **`>_` ghost button in URL bar** — Rendered when `resolvedUrl === ''`. Hidden once a URL is typed.
-- `[ ]` **Scratchpad tab** — A tab type that is not backed by a saved endpoint. Has a "Save as Endpoint…" button that opens the New Endpoint modal pre-populated. Displayed in the tab bar with an italic label "Scratchpad". Only one Scratchpad tab allowed at a time.
-- `[ ]` **ShortcutsDialog** — Add `Ctrl+Shift+U` / `⌘⇧U` → "Import from cURL" to the shortcuts table.
+- `[x]` **`>_` ghost button in URL bar** — Rendered when `resolvedUrl === ''`. Hidden once a URL is typed.
+- `[x]` **Scratchpad tab** — A tab type that is not backed by a saved endpoint. Has a "Save as Endpoint…" button that opens the New Endpoint modal pre-populated. Displayed in the tab bar with an italic label "Scratchpad". Only one Scratchpad tab allowed at a time.
+- `[x]` **ShortcutsDialog** — Add `Ctrl+Shift+U` / `⌘⇧U` → "Import from cURL" to the shortcuts table.
 
 ---
 
@@ -203,11 +203,11 @@ Rules:
 
 This mode is intentionally **not the default** — it is a power-user escape hatch, not the primary interaction model.
 
-- `[ ]` **`CurlEditMode` component** — `frontend/src/features/request/components/CurlEditMode.tsx`. Renders the textarea, parse indicator, and Apply/Cancel buttons. Takes current endpoint state as initial value; emits a `ParsedCurl` diff on Apply.
-- `[ ]` **Toggle button** — Dropdown arrow on the "Copy as cURL" button opens a menu: `Copy as cURL` (default click action) / `Edit as cURL`. Selecting "Edit as cURL" activates `CurlEditMode`.
-- `[ ]` **Real-time parse feedback** — Calls `parseCurl()` on every keystroke (debounced 300ms). Shows `✓ Valid — GET https://api.example.com` or `✗ Unexpected token at position 42`.
-- `[ ]` **Apply & Exit** — Merges the `ParsedCurl` result into the endpoint's ephemeral run state (marks dirty; does not auto-save to the backend).
-- `[ ]` **`Ctrl+E` / `⌘E` shortcut** — Global listener, fires only when focus is in the URL bar or request section. Added to ShortcutsDialog.
+- `[x]` **`CurlEditMode` component** — `frontend/src/features/request/components/CurlEditMode.tsx`. Renders the textarea, parse indicator, and Apply/Cancel buttons. Takes current endpoint state as initial value; emits a `ParsedCurl` diff on Apply.
+- `[x]` **Toggle button** — Dropdown arrow on the "Copy as cURL" button opens a menu: `Copy as cURL` (default click action) / `Edit as cURL`. Selecting "Edit as cURL" activates `CurlEditMode`.
+- `[x]` **Real-time parse feedback** — Calls `parseCurl()` on every keystroke (debounced 300ms). Shows `✓ Valid — GET https://api.example.com` or `✗ Unexpected token at position 42`.
+- `[x]` **Apply & Exit** — Merges the `ParsedCurl` result into the endpoint's ephemeral run state (marks dirty; does not auto-save to the backend).
+- `[x]` **`Ctrl+E` / `⌘E` shortcut** — Global listener, fires only when focus is in the URL bar or request section. Added to ShortcutsDialog.
 
 ---
 
@@ -387,12 +387,12 @@ Three shortcuts listed in the Phase 5.6 DOD table were not wired at ship time. W
 - `[x]` Active environment selection survives `/profile` navigation and page refresh; `{{variable}}` chips remain green after navigation
 
 **Track B — cURL**
-- `[ ]` Pasting a valid cURL into the Import dialog populates method, URL, headers, body, params, and auth correctly for all patterns in the §2a table
-- `[ ]` "Run Only" fires the parsed request immediately and displays the response without creating an endpoint
-- `[ ]` "Create Endpoint" opens New Endpoint modal pre-filled and creates the endpoint with all parsed fields
+- `[x]` Pasting a valid cURL into the Import dialog populates method, URL, headers, body, params, and auth correctly for all patterns in the §2a table
+- `[x]` "Run Only" fires the parsed request immediately and displays the response without creating an endpoint
+- `[x]` "Create Endpoint" opens New Endpoint modal pre-filled and creates the endpoint with all parsed fields
 - `[x]` "Copy as cURL" button assembles a valid cURL string with variables resolved, copies to clipboard, and shows a ✓ check icon for 1.5s
-- `[ ]` "Edit as cURL" mode opens a textarea pre-filled with the current cURL; edits sync back to form state in real-time; Apply & Exit returns to form view with changes applied; `Ctrl+Enter` fires the request from cURL edit mode
-- `[ ]` Scratchpad tab opens when "Run Only" is used with no active endpoint tab; shows a "Save as Endpoint…" CTA
+- `[x]` "Edit as cURL" mode opens a textarea pre-filled with the current cURL; edits sync back to form state in real-time; Apply & Exit returns to form view with changes applied; `Ctrl+Enter` fires the request from cURL edit mode
+- `[x]` Scratchpad tab opens when "Run Only" is used with no active endpoint tab; shows a "Save as Endpoint…" CTA
 
 **UX Fixes**
 - `[x]` "Scripts" tab is renamed to "Extractions" everywhere
@@ -411,8 +411,8 @@ Three shortcuts listed in the Phase 5.6 DOD table were not wired at ship time. W
 - `[x]` CORS allows all `localhost:*` ports in development; production keeps explicit origin whitelist
 
 **Code Quality**
-- `[ ]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
-- `[ ]` `parseCurl` has unit tests covering all patterns in the §2a table plus malformed input
-- `[ ]` `buildCurl` has unit tests: resolved vars, unresolved vars, GET (no `-X`), Bearer auth, multi-header format
-- `[ ]` `ParamsEditor`, `AuthPanel`, `CurlImportDialog`, `CurlPreviewPanel`, `CurlEditMode` each have a smoke test (renders, submits, closes)
-- `[ ]` Backend: new migration covered; `ExampleController` covered at 4-tier coverage for any new response fields
+- `[x]` All checks pass: `pint --test`, `npm run lint`, `tsc --noEmit`
+- `[x]` `parseCurl` has unit tests covering all patterns in the §2a table plus malformed input
+- `[x]` `buildCurl` has unit tests: resolved vars, unresolved vars, GET (no `-X`), Bearer auth, multi-header format
+- `[x]` `ParamsEditor`, `AuthPanel`, `CurlImportDialog`, `CurlPreviewPanel`, `CurlEditMode` each have a smoke test (renders, submits, closes)
+- `[x]` Backend: new migration covered; `ExampleController` covered at 4-tier coverage for any new response fields
