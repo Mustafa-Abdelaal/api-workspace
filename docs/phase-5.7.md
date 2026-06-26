@@ -59,9 +59,9 @@ An auth type selector (dropdown or segmented control) sits at the top of the Aut
 
 - `[x]` **Auth tab** added to `tablist "Request sections"` in `RequestPanel.tsx`. Positioned after Scripts.
 - `[x]` **`AuthPanel` component** — `frontend/src/features/request/components/AuthPanel.tsx`. Renders based on `endpoint.auth_type`. Dispatches `useUpdateEndpointAuth` mutation on Save.
-- `[ ]` **Auth type selector** — Dropdown options: None, Inherit, Bearer Token, Basic Auth, API Key. Changing type immediately switches the panel content.
-- `[ ]` **Inherited header row** — When Bearer or Basic auth is active, the resolved `Authorization` header appears in the Headers tab as a locked, read-only row labeled "auth" (same pattern as the existing "project" rows). Cannot be deleted from the Headers tab — only from the Auth tab.
-- `[ ]` **`useUpdateEndpointAuth` mutation** — `PATCH /api/projects/{project}/endpoints/{endpoint}` with `{ auth_type, auth_config }`. `auth_config` is a JSON blob: `{ token: "..." }` for Bearer, `{ username, password }` for Basic, `{ key, value, location }` for API Key.
+- `[x]` **Auth type selector** — Dropdown options: None, Inherit, Bearer Token, Basic Auth, API Key. Changing type immediately switches the panel content.
+- `[x]` **Inherited header row** — When Bearer or Basic auth is active, the resolved `Authorization` header appears in the Headers tab as a locked, read-only row labeled "auth" (same pattern as the existing "project" rows). Cannot be deleted from the Headers tab — only from the Auth tab.
+- `[x]` **`useUpdateEndpointAuth` mutation** — `PATCH /api/projects/{project}/endpoints/{endpoint}` with `{ auth_type, auth_config }`. `auth_config` is a JSON blob: `{ token: "..." }` for Bearer, `{ username, password }` for Basic, `{ key, value, location }` for API Key.
 - `[x]` **Auth type clickable in info bar** — The "AUTHENTICATION: None / Public" info bar chip is made clickable and navigates to the Auth tab. This closes the discoverability gap identified in the audit.
 
 ---
@@ -242,9 +242,9 @@ Tooltip on hover:
 
 Chips re-color in real-time when: environment is switched, a variable is added/edited/deleted in the Variables panel, or the URL bar content changes.
 
-- `[ ]` **`VariableChip` component** — Accepts the variable key. Reads resolved value from `useActiveEnvironmentVariables()` hook. Applies color class based on resolution status.
-- `[ ]` **Tooltip** — Use the existing shadcn `Tooltip` component. Show resolved value or "not defined" message.
-- `[ ]` **Re-evaluation trigger** — The chip's color is reactive to `useActiveEnvironmentVariables`. When the variables store changes, all mounted chips re-render automatically via React's reactivity model.
+- `[x]` **`VariableChip` component** — Accepts the variable key. Reads resolved value from `useActiveEnvironmentVariables()` hook. Applies color class based on resolution status.
+- `[x]` **Tooltip** — Use the existing shadcn `Tooltip` component. Show resolved value or "not defined" message.
+- `[x]` **Re-evaluation trigger** — The chip's color is reactive to `useActiveEnvironmentVariables`. When the variables store changes, all mounted chips re-render automatically via React's reactivity model.
 
 ---
 
@@ -382,7 +382,7 @@ Three shortcuts listed in the Phase 5.6 DOD table were not wired at ship time. W
 
 **Track A — Critical Fixes**
 - `[ ]` Params tab is present in the request section; key/value rows sync bidirectionally with the URL bar; param count badge shows
-- `[ ]` Auth tab is present in the request section; Bearer, Basic, API Key, None, and Inherit modes all render correctly; auth-derived header appears in Headers tab as a locked row; info bar AUTHENTICATION chip navigates to Auth tab on click
+- `[x]` Auth tab is present in the request section; Bearer, Basic, API Key, None, and Inherit modes all render correctly; auth-derived header appears in Headers tab as a locked row; info bar AUTHENTICATION chip navigates to Auth tab on click
 - `[ ]` Saving an example stores the actual executed request state (resolved URL, actual method, actual headers, actual body); example detail view REQUEST section displays this snapshot — not the endpoint definition
 - `[x]` Active environment selection survives `/profile` navigation and page refresh; `{{variable}}` chips remain green after navigation
 
@@ -396,7 +396,7 @@ Three shortcuts listed in the Phase 5.6 DOD table were not wired at ship time. W
 
 **UX Fixes**
 - `[x]` "Scripts" tab is renamed to "Extractions" everywhere
-- `[ ]` Unresolved variable chips are red; resolved chips are green; tooltips show the variable value or "not defined" message
+- `[x]` Unresolved variable chips are red; resolved chips are green; tooltips show the variable value or "not defined" message
 - `[ ]` Environment dropdown includes "New environment…" option that opens Variables panel to Environments tab
 - `[ ]` Variables panel Project tab shows a dedicated Base URL row above the general variables list
 - `[x]` "Save as Example" fires a success toast

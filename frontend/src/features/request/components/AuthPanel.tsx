@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
@@ -46,15 +47,21 @@ export function AuthPanel({ endpoint, projectId }: AuthPanelProps) {
     JSON.stringify(config) !== JSON.stringify(migrateConfig(endpoint.auth_config, endpoint.auth_type))
 
   function handleSave() {
-    updateEndpoint.mutate({
-      id: endpoint.id,
-      payload: {
-        auth_type: authType,
-        auth_config: authType === 'none' || authType === 'inherit'
-          ? null
-          : { ...config, type: authType as AuthConfig['type'] },
+    updateEndpoint.mutate(
+      {
+        id: endpoint.id,
+        payload: {
+          auth_type: authType,
+          auth_config: authType === 'none' || authType === 'inherit'
+            ? null
+            : { ...config, type: authType as AuthConfig['type'] },
+        },
       },
-    })
+      {
+        onSuccess: () => toast.success('Auth saved'),
+        onError: () => toast.error('Failed to save auth'),
+      },
+    )
   }
 
   function patch(update: Partial<AuthConfig>) {

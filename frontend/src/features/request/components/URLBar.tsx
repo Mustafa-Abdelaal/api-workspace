@@ -43,6 +43,7 @@ function ChipSpan({ varKey, suggestions }: ChipSpanProps) {
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const setSessionOverride = useUIStore((s) => s.setSessionOverride)
   const clearSessionOverride = useUIStore((s) => s.clearSessionOverride)
+  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
 
   const chipRef = useRef<HTMLSpanElement>(null)
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -82,8 +83,13 @@ function ChipSpan({ varKey, suggestions }: ChipSpanProps) {
           >
             <div className="text-[10px] text-muted-foreground font-mono truncate">
               {resolvedLabel !== null && resolvedLabel !== ''
-                ? resolvedLabel
-                : <span className="italic">not set</span>}
+                ? `${varKey} = ${resolvedLabel}`
+                : <span className="italic">
+                    {activeEnvironmentId
+                      ? `${varKey} is not defined in the active environment`
+                      : 'No environment selected'}
+                  </span>
+              }
             </div>
             <input
               className="h-6 text-xs border border-input rounded-md px-1.5 font-mono bg-input/30 outline-none focus:border-ring"
