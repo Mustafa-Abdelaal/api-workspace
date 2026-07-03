@@ -30,7 +30,7 @@ test.describe('Global variables', () => {
     await openVariablesPanel(page);
     // Already on Global tab by default
 
-    await page.getByRole('button', { name: '+ Add Variable' }).click();
+    await page.getByRole('button', { name: 'Add Variable' }).click();
 
     const nameInputs = page.getByLabel('Variable name');
     const valueInputs = page.getByLabel('Variable value');
@@ -97,7 +97,7 @@ test.describe('Variable interpolation', () => {
   }) => {
     // Set a global variable that contains the httpbin base URL
     await openVariablesPanel(page);
-    await page.getByRole('button', { name: '+ Add Variable' }).click();
+    await page.getByRole('button', { name: 'Add Variable' }).click();
     await page.getByLabel('Variable name').last().fill('httpbin_base');
     await page.getByLabel('Variable value').last().fill('https://httpbin.org');
 

@@ -37,7 +37,7 @@ test.describe('Environment creation', () => {
     await openVariablesPanel(page);
     await switchVariableTab(page, 'Environments');
 
-    await expect(page.getByRole('button', { name: `Select environment ${envName}` })).toBeVisible();
+    await expect(page.getByRole('button', { name: `Activate ${envName}` })).toBeVisible();
   });
 
   test('creates an environment via the panel + Add Environment button', async ({
@@ -48,10 +48,10 @@ test.describe('Environment creation', () => {
     await openVariablesPanel(page);
     await switchVariableTab(page, 'Environments');
 
-    await page.getByRole('button', { name: '+ Add Environment' }).click();
+    await page.getByRole('button', { name: 'Add Environment' }).click();
 
     // A new environment row should appear with a default name
-    const rows = page.getByRole('button', { name: /Select environment/ });
+    const rows = page.getByRole('button', { name: /^Activate / });
     await expect(rows.first()).toBeVisible();
   });
 });
@@ -69,7 +69,7 @@ test.describe('Environment rename', () => {
     await openVariablesPanel(page);
     await switchVariableTab(page, 'Environments');
 
-    const envRow = page.getByRole('button', { name: `Select environment ${originalName}` });
+    const envRow = page.getByRole('button', { name: `Toggle ${originalName} variables` });
     await envRow.click(); // expand to show variables
 
     // Name is an inline input within the env row
@@ -158,9 +158,9 @@ test.describe('Environment deletion', () => {
     await openVariablesPanel(page);
     await switchVariableTab(page, 'Environments');
 
-    await page.getByRole('button', { name: `Remove environment ${envName}` }).click();
+    await page.getByRole('button', { name: `Delete environment ${envName}` }).click();
 
-    await expect(page.getByRole('button', { name: `Select environment ${envName}` })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `Activate ${envName}` })).toHaveCount(0);
   });
 });
 
@@ -199,7 +199,7 @@ test.describe('Environment persistence across navigation', () => {
 
     // Navigate to /profile then back — this is the regression path
     await page.goto('/profile');
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('link', { name: 'Back to workspace' }).waitFor({ state: 'visible' });
 
     await page.goto('/workspace');
     await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
@@ -207,11 +207,14 @@ test.describe('Environment persistence across navigation', () => {
       .getByRole('button', { name: `Select project ${project.name}` })
       .waitFor({ state: 'visible', timeout: 10_000 });
 
-    // Assert 1: environment selector still shows the selected environment
+    // Re-select the project so the environment list loads (selectedProjectId is session-only).
+    // Once the project is selected, activeEnvironmentId from localStorage should auto-restore.
+    await selectProject(page, project.name);
+
+    // Assert 1: environment selector now shows the previously active environment
     await expect(page.getByLabel('Active environment')).toContainText(env.name);
 
     // Assert 2: re-open the endpoint; chip must remain green (env still active)
-    await selectProject(page, project.name);
     await openEndpoint(page, ep.method, ep.path);
 
     const chipAfter = page.locator('span').filter({ hasText: /^\{\{base_url}}$/ }).first();

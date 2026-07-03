@@ -46,9 +46,12 @@ test('missing required field triggers a drift warning', async ({
   await page.getByRole('button', { name: 'Send request' }).click();
   await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
-  // The Body tab should show the drift count badge
+  // The Validation tab button shows the drift count badge
   const driftBadge = page.getByLabel(/drift violations?/);
   await expect(driftBadge).toBeVisible();
+
+  // Click Validation tab to reveal the DriftReport content
+  await page.getByRole('tab', { name: /Validation/ }).click();
 
   // The DriftReport component shows "Missing Required" for that field
   await expect(page.getByText('Missing Required')).toBeVisible();
@@ -88,6 +91,7 @@ test('type mismatch triggers a drift warning', async ({
   await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
   await expect(page.getByLabel(/drift violations?/)).toBeVisible();
+  await page.getByRole('tab', { name: /Validation/ }).click();
   await expect(page.getByText('Type Mismatch', { exact: true })).toBeVisible();
   await expect(page.getByText('url', { exact: true })).toBeVisible();
 });
@@ -126,6 +130,7 @@ test('enum breach triggers a drift warning', async ({
   await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
 
   await expect(page.getByLabel(/drift violations?/)).toBeVisible();
+  await page.getByRole('tab', { name: /Validation/ }).click();
   await expect(page.getByText('Enum Breach', { exact: true })).toBeVisible();
 });
 

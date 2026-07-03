@@ -13,7 +13,7 @@ import { createEndpoint, createEnvironment, uniqueName } from './helpers/api-cli
 import {
   expandProject,
   openEndpoint,
-  openScriptsTab,
+  openExtractionsTab,
   openVariablesPanel,
   switchVariableTab,
   selectProject,
@@ -30,7 +30,7 @@ test.describe('Extraction rule management', () => {
   }) => {
     await expandProject(page, project.name);
     await openEndpoint(page, endpoint.method, endpoint.path);
-    await openScriptsTab(page);
+    await openExtractionsTab(page);
 
     await page.getByRole('button', { name: 'Add extraction rule' }).click();
 
@@ -47,7 +47,7 @@ test.describe('Extraction rule management', () => {
   }) => {
     await expandProject(page, project.name);
     await openEndpoint(page, endpoint.method, endpoint.path);
-    await openScriptsTab(page);
+    await openExtractionsTab(page);
 
     for (const scope of ['Env', 'Project', 'Global'] as const) {
       await page.getByRole('button', { name: 'Add extraction rule' }).click();
@@ -65,7 +65,7 @@ test.describe('Extraction rule management', () => {
   }) => {
     await expandProject(page, project.name);
     await openEndpoint(page, endpoint.method, endpoint.path);
-    await openScriptsTab(page);
+    await openExtractionsTab(page);
 
     await page.getByRole('button', { name: 'Add extraction rule' }).click();
     await expect(page.getByLabel('JSON path')).toBeVisible();
@@ -91,7 +91,7 @@ test.describe('Extraction after request execution', () => {
     await selectEnvironment(page, env.name);
     await expandProject(page, project.name);
     await openEndpoint(page, endpoint.method, endpoint.path);
-    await openScriptsTab(page);
+    await openExtractionsTab(page);
 
     await page.getByRole('button', { name: 'Add extraction rule' }).click();
     // httpbin /get returns { "url": "https://httpbin.org/get", ... }
@@ -109,7 +109,7 @@ test.describe('Extraction after request execution', () => {
     await switchVariableTab(page, 'Environments');
 
     // Expand the ChainEnv environment to see its variables
-    await page.getByRole('button', { name: `Select environment ${env.name}` }).click();
+    await page.getByRole('button', { name: `Toggle ${env.name} variables` }).click();
     await expect(page.locator(`input[value="${varKey}"]`)).toBeVisible();
   });
 
@@ -122,7 +122,7 @@ test.describe('Extraction after request execution', () => {
 
     await expandProject(page, project.name);
     await openEndpoint(page, endpoint.method, endpoint.path);
-    await openScriptsTab(page);
+    await openExtractionsTab(page);
 
     await page.getByRole('button', { name: 'Add extraction rule' }).click();
     await page.getByLabel('JSON path').fill('url');
@@ -184,7 +184,7 @@ test.describe('Chaining lifecycle', () => {
     await bodyArea.fill(JSON.stringify({ token: tokenValue }));
 
     // Add extraction rule: json.token → auth_token (global)
-    await openScriptsTab(page);
+    await openExtractionsTab(page);
     await page.getByRole('button', { name: 'Add extraction rule' }).click();
     await page.getByLabel('JSON path').fill('json.token');
     await page.getByLabel('Variable key').fill(varKey);
@@ -228,7 +228,7 @@ test.describe('Invalid extraction path', () => {
   }) => {
     await expandProject(page, project.name);
     await openEndpoint(page, endpoint.method, endpoint.path);
-    await openScriptsTab(page);
+    await openExtractionsTab(page);
 
     await page.getByRole('button', { name: 'Add extraction rule' }).click();
     await page.getByLabel('JSON path').fill('this.path.does.not.exist');

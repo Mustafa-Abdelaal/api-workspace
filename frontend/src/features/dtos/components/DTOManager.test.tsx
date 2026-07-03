@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -106,14 +107,17 @@ describe('DTOManager — DTO exists', () => {
   })
 
   it('Cancel in delete confirm restores normal view', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} />)
     await waitFor(() => screen.getByText(/request schema \(dto\)/i))
 
-    fireEvent.click(screen.getByRole('button', { name: /delete schema/i }))
-    fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
+    await user.click(screen.getByRole('button', { name: /delete schema/i }))
+    await user.click(screen.getByRole('button', { name: /cancel/i }))
 
     expect(screen.getByText(/request schema \(dto\)/i)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
+    )
   })
 
   it('Save description button is disabled when the description has not changed', async () => {

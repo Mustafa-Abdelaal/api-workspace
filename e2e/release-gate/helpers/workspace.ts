@@ -18,9 +18,9 @@ export async function expandProject(page: Page, projectName: string): Promise<vo
 }
 
 export async function renameProject(page: Page, currentName: string, newName: string): Promise<void> {
+  // Rename is triggered by double-clicking the project name span (no hover-reveal button)
   const row = page.getByRole('button', { name: `Select project ${currentName}` });
-  await row.hover();
-  await page.getByRole('button', { name: `Rename ${currentName}` }).click();
+  await row.getByText(currentName).dblclick();
   await page.getByRole('textbox').fill(newName);
   await page.keyboard.press('Enter');
 }
@@ -63,8 +63,8 @@ export async function openBodyTab(page: Page): Promise<void> {
   await page.getByRole('tablist', { name: 'Request sections' }).getByRole('tab', { name: 'Body' }).click();
 }
 
-export async function openScriptsTab(page: Page): Promise<void> {
-  await page.getByRole('tablist', { name: 'Request sections' }).getByRole('tab', { name: 'Scripts' }).click();
+export async function openExtractionsTab(page: Page): Promise<void> {
+  await page.getByRole('tablist', { name: 'Request sections' }).getByRole('tab', { name: 'Extractions' }).click();
 }
 
 // ── Variables panel ───────────────────────────────────────────────────────────

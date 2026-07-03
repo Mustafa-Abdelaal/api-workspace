@@ -59,10 +59,8 @@ test.describe('Folder rename', () => {
 
     await expandProject(page, project.name);
 
-    const folderRow = page.getByText(folderName).first();
-    // Hover to reveal rename action
-    await folderRow.hover();
-    await page.getByRole('button', { name: `Rename ${folderName}` }).click();
+    // Rename is triggered by double-clicking the folder row (no hover-reveal rename button)
+    await page.getByRole('button', { name: `Toggle folder ${folderName}` }).dblclick();
 
     const newName = uniqueName('RenamedFolder');
     await page.getByRole('textbox').fill(newName);
@@ -98,11 +96,11 @@ test.describe('Folder deletion', () => {
     await expandProject(page, project.name);
     await expect(page.getByText(folderName)).toBeVisible();
 
-    // Delete the folder
-    const folderRow = page.getByText(folderName).first();
-    await folderRow.hover();
-    await page.getByRole('button', { name: `Delete ${folderName}` }).click();
-    await page.getByRole('button', { name: 'Confirm delete' }).first().click();
+    // Delete via right-click context menu (no hover-reveal delete button)
+    await page.getByRole('button', { name: `Toggle folder ${folderName}` }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    // AlertDialog confirm button says "Delete"
+    await page.getByRole('button', { name: 'Delete' }).click();
 
     // Folder is gone
     await expect(page.getByText(folderName)).toHaveCount(0);

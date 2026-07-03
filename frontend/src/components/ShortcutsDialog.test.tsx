@@ -18,7 +18,7 @@ describe('ShortcutsDialog', () => {
   it('shows all three wired shortcuts', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
     expect(screen.getByText('Send request')).toBeInTheDocument()
-    expect(screen.getByText('Save endpoint definition')).toBeInTheDocument()
+    expect(screen.getByText('Save endpoint')).toBeInTheDocument()
     expect(screen.getByText('Close active tab')).toBeInTheDocument()
   })
 

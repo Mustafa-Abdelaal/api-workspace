@@ -163,6 +163,7 @@ export async function createEndpoint(
       name: opts.name ?? uniqueName('Endpoint'),
       method: opts.method ?? 'GET',
       path: opts.path ?? 'https://httpbin.org/get',
+      auth_type: 'none',
       auth_required: false,
       folder_id: opts.folderId ?? null,
     },

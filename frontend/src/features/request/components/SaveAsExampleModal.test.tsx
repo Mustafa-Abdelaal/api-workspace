@@ -18,6 +18,7 @@ function seedState(opts: {
   body?: string
   responseStatus?: number
   responseBody?: string
+  lastExecutedRequest?: { method: string; url: string; headers: Record<string, string>; body: string | null } | null
 }) {
   useUIStore.setState({
     requestDrafts: {
@@ -41,7 +42,7 @@ function seedState(opts: {
           durationMs: 55,
         },
         error: null,
-        lastExecutedRequest: null,
+        lastExecutedRequest: opts.lastExecutedRequest ?? null,
       },
     },
   })
@@ -139,11 +140,12 @@ describe('SaveAsExampleModal', () => {
     )
 
     seedState({
-      headers: [
-        { id: 'h1', key: 'Authorization', value: 'Bearer token', enabled: true },
-        { id: 'h2', key: 'X-Ignored', value: 'nope', enabled: false },
-        { id: 'h3', key: '', value: 'no key', enabled: true },
-      ],
+      lastExecutedRequest: {
+        method: 'GET',
+        url: 'https://api.example.com/users',
+        headers: { Authorization: 'Bearer token' },
+        body: null,
+      },
     })
     const { onClose } = renderModal()
 
@@ -179,7 +181,15 @@ describe('SaveAsExampleModal', () => {
       }),
     )
 
-    seedState({ body: '{"email":"test@example.com"}', responseStatus: 201 })
+    seedState({
+      lastExecutedRequest: {
+        method: 'GET',
+        url: 'https://api.example.com/users',
+        headers: {},
+        body: '{"email":"test@example.com"}',
+      },
+      responseStatus: 201,
+    })
     const { onClose } = renderModal()
 
     await user.type(screen.getByLabelText('Example name'), 'With Body')
