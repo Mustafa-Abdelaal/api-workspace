@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,14 +10,12 @@ import { ApiError } from '@/lib/api'
 import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
 import { SANCTUM_DEVICE_NAME } from '@/lib/constants'
 import { useLogin } from '@/features/auth/queries/useAuthMutations'
-import { useTokenLogin } from '@/hooks/useTokenLogin'
 
 type LoginTab = 'credentials' | 'token'
 
 export function LoginPage() {
   const isAuthenticated = useAuthStore(selectIsAuthenticated)
   const login = useLogin()
-  const { loginWithToken, isPending: tokenPending, error: tokenError } = useTokenLogin()
 
   const [activeTab, setActiveTab] = useState<LoginTab>('credentials')
 
@@ -26,6 +24,7 @@ export function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
 
   const [tokenValue, setTokenValue] = useState('')
+  const [tokenFieldError, setTokenFieldError] = useState<string | null>(null)
 
   if (isAuthenticated) {
     return <Navigate to="/workspace" replace />
@@ -48,11 +47,32 @@ export function LoginPage() {
 
   function handleTokenSubmit(e: FormEvent) {
     e.preventDefault()
-    void loginWithToken(tokenValue)
+    const trimmed = tokenValue.trim()
+    if (!trimmed) {
+      setTokenFieldError('Token cannot be empty.')
+      return
+    }
+    setTokenFieldError(null)
+    login.mutate(
+      { token: trimmed, device_name: SANCTUM_DEVICE_NAME },
+      {
+        onError: (err) => {
+          if (err instanceof ApiError && err.status === 422) {
+            setTokenFieldError(
+              err.payload.errors?.token?.[0] ?? 'Invalid token. Please check and try again.',
+            )
+          }
+        },
+      },
+    )
   }
 
+  const tokenPending = activeTab === 'token' && login.isPending
+
   const globalError =
-    login.isError && !(login.error instanceof ApiError && login.error.status === 422)
+    login.isError &&
+    activeTab === 'credentials' &&
+    !(login.error instanceof ApiError && login.error.status === 422)
       ? (login.error instanceof ApiError ? login.error.payload.message : 'An unexpected error occurred.')
       : null
 
@@ -169,9 +189,9 @@ export function LoginPage() {
                 autoFocus
               />
             </div>
-            {tokenError && (
+            {tokenFieldError && (
               <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                {tokenError}
+                {tokenFieldError}
               </div>
             )}
             <Button
@@ -186,7 +206,16 @@ export function LoginPage() {
         )}
 
         <p className="text-xs text-muted-foreground/60 text-center mt-3">
-          Don't have an account? Contact your admin.
+          {import.meta.env.VITE_REGISTRATION_ENABLED === 'true' ? (
+            <>
+              Don't have an account?{' '}
+              <Link to="/register" className="text-foreground underline-offset-2 hover:underline">
+                Create one
+              </Link>
+            </>
+          ) : (
+            "Don't have an account? Contact your admin."
+          )}
         </p>
       </div>
     </AuthLayout>

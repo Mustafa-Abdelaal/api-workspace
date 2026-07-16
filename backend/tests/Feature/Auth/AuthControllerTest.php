@@ -196,6 +196,47 @@ class AuthControllerTest extends TestCase
             ->assertJsonValidationErrors(['email', 'password', 'device_name']);
     }
 
+    public function test_login_returns_token_for_valid_access_token(): void
+    {
+        $user = User::factory()->create();
+        $existingToken = $user->createToken('original-device')->plainTextToken;
+
+        $response = $this->postJson('/api/auth/login', [
+            'token' => $existingToken,
+            'device_name' => 'test-device',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonStructure([
+                'user' => ['id', 'name', 'email', 'created_at'],
+                'token',
+            ])
+            ->assertJsonPath('user.id', $user->id);
+
+        $this->assertDatabaseCount('personal_access_tokens', 2);
+        $this->assertNotEmpty($response->json('token'));
+    }
+
+    public function test_login_rejects_invalid_access_token(): void
+    {
+        $this->postJson('/api/auth/login', [
+            'token' => 'bogus-token-value',
+            'device_name' => 'test-device',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['token']);
+    }
+
+    public function test_login_via_token_does_not_require_email_or_password(): void
+    {
+        $user = User::factory()->create();
+        $existingToken = $user->createToken('original-device')->plainTextToken;
+
+        $this->postJson('/api/auth/login', [
+            'token' => $existingToken,
+            'device_name' => 'test-device',
+        ])->assertStatus(200);
+    }
+
     // -------------------------------------------------------------------------
     // POST /api/auth/logout
     // -------------------------------------------------------------------------

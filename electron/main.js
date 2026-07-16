@@ -54,8 +54,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      // webSecurity must stay true — CORS for localhost is handled by
-      // installLocalhostCorsHeaders() via session.webRequest, not by disabling security.
+      // webSecurity must stay true — CORS is handled by
+      // installCorsHeaders() via session.webRequest, not by disabling security.
       webSecurity: true,
     },
   })
@@ -95,17 +95,46 @@ function createWindow() {
 
 // ── App lifecycle ─────────────────────────────────────────────────────────────
 
-// ── Localhost CORS passthrough ────────────────────────────────────────────────
+// ── CORS passthrough ────────────────────────────────────────────────────────────
 // In production the renderer loads from file://, so outbound fetch requests
-// carry Origin: null.  The backend CORS allow-list doesn't include null, which
-// causes every API call to fail.  We intercept responses from localhost /
-// 127.0.0.1 and inject the required CORS headers so the renderer accepts them.
-// This runs only inside the desktop process — the backend is never modified.
-function installLocalhostCorsHeaders() {
+// carry Origin: null. The backend CORS allow-list doesn't include null, which
+// causes every API call to fail. Beyond the bundled backend, any third-party
+// API the user points Postboy at is unlikely to have localhost:5174 (or
+// Origin: null) in its own CORS allow-list either — desktop tools like Postman
+// don't hit this wall because they aren't running inside a browser sandbox.
+// We intercept responses on all outbound traffic and inject the required CORS
+// headers — only when the target didn't already send its own policy — so the
+// renderer accepts them. This runs only inside the desktop process; the
+// backend and the target API are never modified.
+// Preflight (OPTIONS) requests carry the renderer's actual requested headers/
+// method in Access-Control-Request-Headers / -Method. Chromium checks the
+// preflight response's Access-Control-Allow-Headers/-Methods against those
+// exact values — a static allowlist (e.g. just Content-Type/Authorization)
+// fails for any request using a header or verb outside that list. We stash
+// the requested values per request id in onBeforeSendHeaders and reflect them
+// back in onHeadersReceived so any header/method the user's request actually
+// sends is always permitted.
+const pendingPreflightRequests = new Map()
+
+function installCorsHeaders() {
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['<all_urls>'] },
+    (details, callback) => {
+      const requestedHeaders = details.requestHeaders['Access-Control-Request-Headers']
+      const requestedMethod = details.requestHeaders['Access-Control-Request-Method']
+      if (requestedHeaders || requestedMethod) {
+        pendingPreflightRequests.set(details.id, { requestedHeaders, requestedMethod })
+      }
+      callback({ requestHeaders: details.requestHeaders })
+    }
+  )
+
   session.defaultSession.webRequest.onHeadersReceived(
-    { urls: ['http://localhost/*', 'http://127.0.0.1/*', 'https://localhost/*', 'https://127.0.0.1/*'] },
+    { urls: ['<all_urls>'] },
     (details, callback) => {
       const headers = { ...details.responseHeaders }
+      const preflight = pendingPreflightRequests.get(details.id)
+      pendingPreflightRequests.delete(details.id)
 
       // Only inject when the header is absent — don't override an explicit value.
       if (!headers['access-control-allow-origin']) {
@@ -115,7 +144,14 @@ function installLocalhostCorsHeaders() {
         headers['access-control-allow-credentials'] = ['true']
       }
       if (!headers['access-control-allow-headers']) {
-        headers['access-control-allow-headers'] = ['Content-Type, Authorization, X-Requested-With']
+        headers['access-control-allow-headers'] = [
+          preflight?.requestedHeaders || 'Content-Type, Authorization, X-Requested-With',
+        ]
+      }
+      if (!headers['access-control-allow-methods']) {
+        headers['access-control-allow-methods'] = [
+          preflight?.requestedMethod || 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+        ]
       }
 
       callback({ responseHeaders: headers })
@@ -124,7 +160,7 @@ function installLocalhostCorsHeaders() {
 }
 
 app.whenReady().then(() => {
-  installLocalhostCorsHeaders()
+  installCorsHeaders()
   createWindow()
 
   app.on('activate', () => {

@@ -1,13 +1,38 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { dispatch } from './requestDispatcher'
 
 const URL = 'https://api.example.com/dispatch-test'
+// .env.test sets VITE_API_BASE_URL=http://localhost:8000/api — must match src/test/handlers.ts.
+const PROXY_API = 'http://localhost:8000/api'
 
-// ── Happy path ────────────────────────────────────────────────────────────────
+function mockElectron(): void {
+  window.electronAPI = {
+    versions: { node: '20', chrome: '120', electron: '30' },
+    isDesktop: true,
+    onCertificateError: vi.fn(),
+    acceptCertificate: vi.fn(),
+    onCloseActiveTab: vi.fn(),
+    removeCloseActiveTab: vi.fn(),
+  }
+}
 
-describe('dispatch', () => {
+function clearElectron(): void {
+  delete (window as { electronAPI?: unknown }).electronAPI
+}
+
+// ── Electron build: direct fetch() ──────────────────────────────────────────────
+
+describe('dispatch — electron (direct fetch)', () => {
+  beforeEach(() => {
+    mockElectron()
+  })
+
+  afterEach(() => {
+    clearElectron()
+  })
+
   it('returns status, body, and headers for a 200 response', async () => {
     server.use(http.get(URL, () => HttpResponse.json({ ok: true })))
 
@@ -110,5 +135,89 @@ describe('dispatch', () => {
     } finally {
       globalThis.fetch = original
     }
+  })
+})
+
+// ── Browser build: backend proxy ────────────────────────────────────────────────
+
+describe('dispatch — browser (backend proxy)', () => {
+  beforeEach(() => {
+    clearElectron()
+  })
+
+  it('POSTs the request spec to /proxy/dispatch and returns the mapped response', async () => {
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, async ({ request }) => {
+        const body = await request.json()
+        expect(body).toEqual({ method: 'GET', url: URL, headers: {}, body: null })
+
+        return HttpResponse.json({
+          status: 200,
+          statusText: 'OK',
+          headers: { 'x-a': '1' },
+          body: '{"ok":true}',
+          durationMs: 42,
+        })
+      }),
+    )
+
+    const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+
+    expect(result.response.status).toBe(200)
+    expect(result.response.body).toBe('{"ok":true}')
+    expect(result.response.headers['x-a']).toBe('1')
+    expect(result.response.durationMs).toBe(42)
+  })
+
+  it('never calls fetch() directly against the target URL', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, () =>
+        HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 1 }),
+      ),
+    )
+
+    await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+
+    expect(fetchSpy).not.toHaveBeenCalledWith(URL, expect.anything())
+    fetchSpy.mockRestore()
+  })
+
+  it('passes through a non-2xx target status embedded in the proxy response without throwing', async () => {
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, () =>
+        HttpResponse.json({ status: 404, statusText: 'Not Found', headers: {}, body: '', durationMs: 5 }),
+      ),
+    )
+
+    const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+
+    expect(result.response.status).toBe(404)
+  })
+
+  it('returns status 0 when the proxy endpoint itself rejects the request (e.g. SSRF guard)', async () => {
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, () =>
+        HttpResponse.json({ message: 'Refusing to proxy request: private IP.' }, { status: 403 }),
+      ),
+    )
+
+    const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+
+    expect(result.response.status).toBe(0)
+    expect(result.response.statusText).toContain('Refusing to proxy')
+  })
+
+  it('echoes back the request in the result', async () => {
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, () =>
+        HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 1 }),
+      ),
+    )
+
+    const req = { method: 'GET', url: URL, headers: { 'x-tag': 'val' }, body: null }
+    const result = await dispatch(req)
+
+    expect(result.request).toEqual(req)
   })
 })

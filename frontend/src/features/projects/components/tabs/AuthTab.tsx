@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import { Label } from '@/components/ui/label'
-import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -10,20 +9,20 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
+import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { VariableInput } from '@/features/request/components/VariableInput'
+import { migrateAuthConfig } from '@/lib/authInjector'
+import type { AuthConfig } from '@/lib/authInjector'
 import type { Project, ProjectRole } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
 
-const AUTH_TYPE_LABELS: Record<Exclude<EndpointAuthType, 'inherit'>, string> = {
+type ProjectAuthType = Exclude<EndpointAuthType, 'inherit'>
+
+const AUTH_TYPE_LABELS: Record<ProjectAuthType, string> = {
   none: 'No Auth',
   bearer: 'Bearer Token',
   basic: 'Basic Auth',
   api_key: 'API Key',
-}
-
-const CREDENTIAL_VARIABLE_LABEL: Partial<Record<EndpointAuthType, string>> = {
-  bearer: 'Token variable',
-  basic: 'Username variable',
-  api_key: 'Key variable',
 }
 
 const CAN_EDIT: ProjectRole[] = ['owner', 'backend']
@@ -34,33 +33,29 @@ interface AuthTabProps {
 
 export function AuthTab({ project }: AuthTabProps) {
   const canEdit = project.my_role !== null && CAN_EDIT.includes(project.my_role)
-  const currentType = (project.default_auth_type === 'inherit' ? 'none' : project.default_auth_type) as Exclude<EndpointAuthType, 'inherit'>
-  const currentCredVar = (project.default_auth_config as Record<string, string> | null)?.tokenVariable
-    ?? (project.default_auth_config as Record<string, string> | null)?.usernameVariable
-    ?? (project.default_auth_config as Record<string, string> | null)?.keyVariable
-    ?? ''
+  const currentType = (project.default_auth_type === 'inherit' ? 'none' : project.default_auth_type) as ProjectAuthType
 
-  const [authType, setAuthType] = useState<Exclude<EndpointAuthType, 'inherit'>>(currentType)
-  const [credVar, setCredVar] = useState(currentCredVar)
+  const [authType, setAuthType] = useState<ProjectAuthType>(currentType)
+  const [config, setConfig] = useState<AuthConfig>(() =>
+    migrateAuthConfig(project.default_auth_config as AuthConfig | null, currentType),
+  )
 
   const updateProject = useUpdateProject()
+  const suggestions = useAllVariableSuggestions()
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAuthType((project.default_auth_type === 'inherit' ? 'none' : project.default_auth_type) as Exclude<EndpointAuthType, 'inherit'>)
-     
-    setCredVar(currentCredVar)
+    setAuthType(currentType)
+    setConfig(migrateAuthConfig(project.default_auth_config as AuthConfig | null, currentType))
     // Intentional setState in effect: project.id change means a different project tab is active.
-  }, [project.id, project.default_auth_type, currentCredVar])
+  }, [project.id, project.default_auth_type, project.default_auth_config, currentType])
 
-  const showCredField = authType === 'bearer' || authType === 'basic' || authType === 'api_key'
+  const isDirty =
+    authType !== currentType ||
+    JSON.stringify(config) !== JSON.stringify(migrateAuthConfig(project.default_auth_config as AuthConfig | null, currentType))
 
-  function buildAuthConfig() {
-    const trimmed = credVar.trim()
-    if (authType === 'bearer') return trimmed ? { type: 'bearer', tokenVariable: trimmed } : null
-    if (authType === 'basic') return trimmed ? { type: 'basic', usernameVariable: trimmed } : null
-    if (authType === 'api_key') return trimmed ? { type: 'api_key', keyVariable: trimmed } : null
-    return null
+  function patch(update: Partial<AuthConfig>) {
+    setConfig((c) => ({ ...c, ...update }))
   }
 
   function handleSave() {
@@ -68,7 +63,9 @@ export function AuthTab({ project }: AuthTabProps) {
       id: project.id,
       payload: {
         default_auth_type: authType,
-        default_auth_config: buildAuthConfig() as Record<string, string> | null,
+        default_auth_config: authType === 'none'
+          ? null
+          : ({ ...config, type: authType } as unknown as Record<string, string>),
       },
     })
   }
@@ -90,36 +87,91 @@ export function AuthTab({ project }: AuthTabProps) {
         <Label className="text-xs text-muted-foreground">Default Auth Type</Label>
         <Select
           value={authType}
-          onValueChange={(v) => setAuthType(v as Exclude<EndpointAuthType, 'inherit'>)}
+          onValueChange={(v) => setAuthType(v as ProjectAuthType)}
           disabled={updateProject.isPending}
         >
           <SelectTrigger className="h-8 text-xs max-w-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {(Object.entries(AUTH_TYPE_LABELS) as [Exclude<EndpointAuthType, 'inherit'>, string][]).map(([value, label]) => (
+            {(Object.entries(AUTH_TYPE_LABELS) as [ProjectAuthType, string][]).map(([value, label]) => (
               <SelectItem key={value} value={value} className="text-xs">{label}</SelectItem>
             ))}
           </SelectContent>
         </Select>
+        <p className="text-[11px] text-muted-foreground">
+          Endpoints with auth type "Inherit from Project" use this configuration.
+        </p>
       </div>
 
-      {showCredField && (
+      {authType === 'bearer' && (
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="auth-cred-var" className="text-xs text-muted-foreground">
-            {CREDENTIAL_VARIABLE_LABEL[authType]}
-          </Label>
-          <Input
-            id="auth-cred-var"
-            className="h-8 text-xs font-mono max-w-xs"
-            placeholder="token"
-            value={credVar}
-            onChange={(e) => setCredVar(e.target.value)}
-            disabled={updateProject.isPending}
+          <Label className="text-xs text-muted-foreground">Token</Label>
+          <VariableInput
+            className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 max-w-xs"
+            placeholder="{{access_token}} or paste literal token"
+            value={config.token ?? ''}
+            onChange={(v) => patch({ token: v || undefined })}
+            suggestions={suggestions}
+            aria-label="Bearer token"
           />
           <p className="text-[11px] text-muted-foreground">
-            Variable name resolved from session / environment / project scope.
+            Use <code className="font-mono">{'{{variable}}'}</code> to reference an environment variable, or paste a literal token.
           </p>
+        </div>
+      )}
+
+      {authType === 'basic' && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Username</Label>
+            <VariableInput
+              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 max-w-xs"
+              placeholder="{{username}} or literal value"
+              value={config.username ?? ''}
+              onChange={(v) => patch({ username: v || undefined })}
+              suggestions={suggestions}
+              aria-label="Basic auth username"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Password</Label>
+            <VariableInput
+              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 max-w-xs"
+              placeholder="{{password}} or literal value"
+              value={config.password ?? ''}
+              onChange={(v) => patch({ password: v || undefined })}
+              suggestions={suggestions}
+              aria-label="Basic auth password"
+            />
+          </div>
+        </div>
+      )}
+
+      {authType === 'api_key' && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Key Variable</Label>
+            <VariableInput
+              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 max-w-xs"
+              placeholder="api_key"
+              value={config.keyVariable ?? ''}
+              onChange={(v) => patch({ keyVariable: v || undefined })}
+              suggestions={suggestions}
+              aria-label="API key variable name"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Header Name</Label>
+            <VariableInput
+              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 max-w-xs"
+              placeholder="X-API-Key"
+              value={config.keyHeader ?? ''}
+              onChange={(v) => patch({ keyHeader: v || undefined })}
+              suggestions={suggestions}
+              aria-label="API key header name"
+            />
+          </div>
         </div>
       )}
 
@@ -128,7 +180,7 @@ export function AuthTab({ project }: AuthTabProps) {
           size="sm"
           className="h-7 px-3 text-xs"
           onClick={handleSave}
-          disabled={updateProject.isPending}
+          disabled={!isDirty || updateProject.isPending}
         >
           {updateProject.isPending ? 'Saving…' : 'Save'}
         </Button>

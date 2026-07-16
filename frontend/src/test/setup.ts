@@ -19,3 +19,23 @@ Object.defineProperty(navigator, 'clipboard', {
 beforeAll(() => server.listen({ onUnhandledRequest: 'warn' }))
 afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
+
+// Most existing tests were written assuming requestDispatcher's direct-fetch
+// path (mocking the target URL itself via MSW) — that's the Electron build's
+// behavior. Default every test to that path; requestDispatcher.test.ts is the
+// one place that explicitly exercises both the Electron and browser-proxy
+// branches, and it manages its own window.electronAPI per describe block.
+beforeEach(() => {
+  window.electronAPI = {
+    versions: { node: 'test', chrome: 'test', electron: 'test' },
+    isDesktop: true,
+    onCertificateError: () => {},
+    acceptCertificate: () => {},
+    onCloseActiveTab: () => {},
+    removeCloseActiveTab: () => {},
+  }
+})
+
+afterEach(() => {
+  delete (window as { electronAPI?: unknown }).electronAPI
+})

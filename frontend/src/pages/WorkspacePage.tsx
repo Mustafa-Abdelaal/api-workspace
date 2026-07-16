@@ -17,6 +17,7 @@ import { useUIStore, useActiveTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
+import type { AuthConfig } from '@/lib/authInjector'
 
 type ViewMode = 'run' | 'contract' | 'examples' | 'history'
 
@@ -316,7 +317,15 @@ export function WorkspacePage() {
                 )}
 
                 <div className="flex-1 overflow-hidden flex flex-col">
-                  {viewMode === 'run' && <RequestPanel tab={activeTab} resolvedBaseUrl={resolvedBaseUrl} onNavigateToContract={() => setViewMode('contract')} />}
+                  {viewMode === 'run' && (
+                    <RequestPanel
+                      tab={activeTab}
+                      resolvedBaseUrl={resolvedBaseUrl}
+                      projectDefaultAuthType={activeProject?.default_auth_type}
+                      projectDefaultAuthConfig={activeProject?.default_auth_config as AuthConfig | null | undefined}
+                      onNavigateToContract={() => setViewMode('contract')}
+                    />
+                  )}
                   {viewMode === 'contract' && activeEndpoint && (
                     <ContractView endpoint={activeEndpoint} />
                   )}

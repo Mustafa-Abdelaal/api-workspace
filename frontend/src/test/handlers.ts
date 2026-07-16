@@ -274,7 +274,19 @@ export const handlers = [
   }),
 
   http.post(`${API}/auth/login`, async ({ request }) => {
-    const body = (await request.json()) as { email?: string; password?: string }
+    const body = (await request.json()) as { email?: string; password?: string; token?: string }
+    if (body.token !== undefined) {
+      if (body.token !== mockToken) {
+        return HttpResponse.json(
+          {
+            message: 'The provided token is invalid.',
+            errors: { token: ['The provided token is invalid.'] },
+          },
+          { status: 422 },
+        )
+      }
+      return HttpResponse.json({ user: mockUser, token: mockToken })
+    }
     if (body.password === 'wrongpassword') {
       return HttpResponse.json(
         {

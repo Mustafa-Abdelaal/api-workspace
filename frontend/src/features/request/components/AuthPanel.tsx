@@ -6,6 +6,7 @@ import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutat
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from './VariableInput'
 import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
+import { migrateAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 
 const AUTH_TYPES: { value: EndpointAuthType; label: string }[] = [
@@ -16,19 +17,6 @@ const AUTH_TYPES: { value: EndpointAuthType; label: string }[] = [
   { value: 'api_key', label: 'API Key' },
 ]
 
-/** Migrate a legacy variable-name config to the new literal/{{var}} model for display. */
-function migrateConfig(config: AuthConfig | null | undefined, authType: EndpointAuthType): AuthConfig {
-  const base = config ?? { type: authType as AuthConfig['type'] }
-  return {
-    ...base,
-    // Bearer: if only legacy tokenVariable is set, seed the new token field
-    token: base.token ?? (base.tokenVariable ? `{{${base.tokenVariable}}}` : undefined),
-    // Basic: seed new username/password fields from legacy variable-name fields
-    username: base.username ?? (base.usernameVariable ? `{{${base.usernameVariable}}}` : undefined),
-    password: base.password ?? (base.passwordVariable ? `{{${base.passwordVariable}}}` : undefined),
-  }
-}
-
 interface AuthPanelProps {
   endpoint: Endpoint
   projectId: string
@@ -37,14 +25,14 @@ interface AuthPanelProps {
 export function AuthPanel({ endpoint, projectId }: AuthPanelProps) {
   const [authType, setAuthType] = useState<EndpointAuthType>(endpoint.auth_type)
   const [config, setConfig] = useState<AuthConfig>(() =>
-    migrateConfig(endpoint.auth_config, endpoint.auth_type),
+    migrateAuthConfig(endpoint.auth_config, endpoint.auth_type as AuthConfig['type']),
   )
   const updateEndpoint = useUpdateEndpoint(projectId)
   const suggestions = useAllVariableSuggestions()
 
   const isDirty =
     authType !== endpoint.auth_type ||
-    JSON.stringify(config) !== JSON.stringify(migrateConfig(endpoint.auth_config, endpoint.auth_type))
+    JSON.stringify(config) !== JSON.stringify(migrateAuthConfig(endpoint.auth_config, endpoint.auth_type as AuthConfig['type']))
 
   function handleSave() {
     updateEndpoint.mutate(

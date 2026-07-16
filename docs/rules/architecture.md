@@ -58,6 +58,19 @@ Why:
 * Local/VPN/private network access
 * Deterministic concurrency behavior
 
+**Narrow exception (Phase 5.8 — `ProxyController`/`ProxyService`):** The browser
+build has no CORS escape hatch — unlike the desktop build, it cannot bypass a
+target API's CORS policy from inside the renderer. `POST /api/proxy/dispatch`
+opaquely relays one outbound request server-side (mirroring how Postman's own
+web client works) so the browser build isn't limited to whatever APIs happen
+to allow `localhost:5174` as an origin. This does not reopen the door to
+runtime relaying generally: the endpoint is a single opaque byte-relay (no
+response parsing, no domain modeling, no caching), gated by SSRF guardrails
+(`docs/phase-5.8.md` §1b), and the desktop build still uses the direct path
+via its own CORS passthrough (`docs/rules/architecture.md` still applies
+there without exception). Do not generalize this into other backend-mediated
+runtime features.
+
 ---
 
 # Response Shape Philosophy

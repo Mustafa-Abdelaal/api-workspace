@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -26,6 +26,10 @@ describe('LoginPage', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: null, user: null })
     localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
   })
 
   // ── Rendering ────────────────────────────────────────────────────────────
@@ -206,10 +210,37 @@ describe('LoginPage', () => {
     })
   })
 
-  it('shows an error message when an invalid token returns 401', async () => {
+  it('sends the token and device_name to the login endpoint', async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
     server.use(
-      http.get(`${API}/auth/me`, () =>
-        HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 }),
+      http.post(`${API}/auth/login`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ user: mockUser, token: mockToken })
+      }),
+    )
+    renderLoginPage()
+    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.type(screen.getByLabelText('Access Token'), mockToken)
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    const loginBody = capturedBody as unknown as Record<string, unknown>
+    expect(loginBody.token).toBe(mockToken)
+    expect(loginBody.email).toBeUndefined()
+    expect(loginBody.password).toBeUndefined()
+    expect(typeof loginBody.device_name).toBe('string')
+  })
+
+  it('shows an error message when an invalid token returns a 422', async () => {
+    server.use(
+      http.post(`${API}/auth/login`, () =>
+        HttpResponse.json(
+          {
+            message: 'The provided token is invalid.',
+            errors: { token: ['The provided token is invalid.'] },
+          },
+          { status: 422 },
+        ),
       ),
     )
     const user = userEvent.setup()
@@ -218,7 +249,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Access Token'), 'invalid-token')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() =>
-      expect(screen.getByText('Invalid token. Please check and try again.')).toBeInTheDocument(),
+      expect(screen.getByText('The provided token is invalid.')).toBeInTheDocument(),
     )
   })
 
@@ -233,12 +264,12 @@ describe('LoginPage', () => {
   })
 
   it('shows "Validating…" and disables the button while the token request is in flight', async () => {
-    let resolveMe!: () => void
+    let resolveLogin!: () => void
     server.use(
-      http.get(`${API}/auth/me`, () =>
+      http.post(`${API}/auth/login`, () =>
         new Promise<Response>((resolve) => {
-          resolveMe = () =>
-            resolve(HttpResponse.json({ user: mockUser }) as Response)
+          resolveLogin = () =>
+            resolve(HttpResponse.json({ user: mockUser, token: mockToken }) as Response)
         }),
       ),
     )
@@ -250,15 +281,26 @@ describe('LoginPage', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /Validating/i })).toBeDisabled(),
     )
-    resolveMe()
+    resolveLogin()
     await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
   })
 
-  // ── Admin contact copy ────────────────────────────────────────────────────
+  // ── Admin contact copy / register link ────────────────────────────────────
 
-  it('shows admin contact text below the sign-in form', () => {
+  it('shows admin contact text when registration is disabled', () => {
+    vi.stubEnv('VITE_REGISTRATION_ENABLED', 'false')
     renderLoginPage()
     expect(screen.getByText("Don't have an account? Contact your admin.")).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Create one' })).not.toBeInTheDocument()
+  })
+
+  it('shows a link to the register page when registration is enabled', () => {
+    vi.stubEnv('VITE_REGISTRATION_ENABLED', 'true')
+    renderLoginPage()
+    expect(
+      screen.queryByText("Don't have an account? Contact your admin."),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Create one' })).toHaveAttribute('href', '/register')
   })
 
   // ── Error state reset ────────────────────────────────────────────────────

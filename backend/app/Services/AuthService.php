@@ -6,6 +6,7 @@ use App\DataTransferObjects\ChangePasswordDTO;
 use App\DataTransferObjects\LoginDTO;
 use App\DataTransferObjects\RegisterDTO;
 use App\DataTransferObjects\UpdateProfileDTO;
+use App\Models\PersonalAccessToken;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
@@ -42,14 +43,9 @@ class AuthService extends BaseService
 
     public function login(LoginDTO $dto): array
     {
-        /** @var User|null $user */
-        $user = $this->getQuery()->where('email', $dto->email)->first();
-
-        if (! $user || ! Hash::check($dto->password, $user->password)) {
-            throw ValidationException::withMessages([
-                'email' => ['The provided credentials are incorrect.'],
-            ]);
-        }
+        $user = $dto->token
+            ? $this->resolveUserFromToken($dto->token)
+            : $this->resolveUserFromCredentials($dto->email, $dto->password);
 
         $user->tokens()->where('name', $dto->deviceName)->delete();
 
@@ -57,6 +53,33 @@ class AuthService extends BaseService
             'user' => $user,
             'token' => $user->createToken($dto->deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')))->plainTextToken,
         ];
+    }
+
+    private function resolveUserFromCredentials(?string $email, ?string $password): User
+    {
+        /** @var User|null $user */
+        $user = $this->getQuery()->where('email', $email)->first();
+
+        if (! $user || ! Hash::check($password, $user->password)) {
+            throw ValidationException::withMessages([
+                'email' => ['The provided credentials are incorrect.'],
+            ]);
+        }
+
+        return $user;
+    }
+
+    private function resolveUserFromToken(string $token): User
+    {
+        $accessToken = PersonalAccessToken::getToken($token);
+
+        if (! $accessToken || ! $accessToken->tokenable instanceof User) {
+            throw ValidationException::withMessages([
+                'token' => ['The provided token is invalid.'],
+            ]);
+        }
+
+        return $accessToken->tokenable;
     }
 
     public function updateProfile(User $user, UpdateProfileDTO $dto): User

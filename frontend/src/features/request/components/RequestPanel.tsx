@@ -24,19 +24,29 @@ import { ExtractResourceDialog } from '@/features/resources/components/ExtractRe
 import { CurlPreviewPanel } from './CurlPreviewPanel'
 import { CurlEditMode } from './CurlEditMode'
 import type { ParsedCurl } from '@/lib/parseCurl'
+import type { EndpointAuthType } from '@/types/endpoint'
+import type { AuthConfig } from '@/lib/authInjector'
 
 type SubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts'
 
 interface RequestPanelProps {
   tab: WorkspaceTab
   resolvedBaseUrl?: string
+  projectDefaultAuthType?: EndpointAuthType | null
+  projectDefaultAuthConfig?: AuthConfig | null
   onNavigateToContract?: () => void
 }
 
 const MIN_REQUEST_HEIGHT = 100
 const MIN_RESPONSE_HEIGHT = 200
 
-export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }: RequestPanelProps) {
+export function RequestPanel({
+  tab,
+  resolvedBaseUrl = '',
+  projectDefaultAuthType,
+  projectDefaultAuthConfig,
+  onNavigateToContract,
+}: RequestPanelProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
 
@@ -57,6 +67,8 @@ export function RequestPanel({ tab, resolvedBaseUrl = '', onNavigateToContract }
   const { execute, isLoading } = useExecuteRequest(tab.id, {
     authType: endpoint?.auth_type,
     authConfig: endpoint?.auth_config,
+    projectDefaultAuthType,
+    projectDefaultAuthConfig,
     endpointName: endpoint?.name,
     projectBaseUrl: resolvedBaseUrl,
     // queryParams intentionally omitted: ParamsEditor syncs rows into the URL bar

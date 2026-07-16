@@ -14,6 +14,7 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDefaultHeaderController;
 use App\Http\Controllers\ProjectMemberController;
 use App\Http\Controllers\ProjectVariableController;
+use App\Http\Controllers\ProxyController;
 use App\Http\Controllers\RequestDTOController;
 use App\Http\Controllers\ResourceController;
 use App\Http\Controllers\ScenarioSuiteController;
@@ -42,6 +43,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('users', [AdminUserController::class, 'store']);
         Route::delete('users/{user}', [AdminUserController::class, 'destroy']);
     });
+
+    Route::post('proxy/dispatch', [ProxyController::class, 'dispatch'])->middleware('throttle:proxy');
 
     Route::get('teams', [TeamController::class, 'index']);
 

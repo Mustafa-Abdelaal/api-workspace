@@ -8,11 +8,9 @@ export interface RegisterPayload {
   password_confirmation: string
 }
 
-export interface LoginPayload {
-  email: string
-  password: string
-  device_name: string
-}
+export type LoginPayload =
+  | { email: string; password: string; device_name: string }
+  | { token: string; device_name: string }
 
 export function register(payload: RegisterPayload): Promise<AuthResponse> {
   return apiFetch<AuthResponse>('/auth/register', {

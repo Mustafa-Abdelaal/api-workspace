@@ -23,13 +23,25 @@ const EMPTY_DISABLED_HEADERS: string[] = []
 interface UseExecuteRequestOptions {
   authType?: EndpointAuthType
   authConfig?: AuthConfig | null
+  /** Project's default auth type, used to resolve authType: 'inherit'. */
+  projectDefaultAuthType?: EndpointAuthType | null
+  /** Project's default auth config, used to resolve authType: 'inherit'. */
+  projectDefaultAuthConfig?: AuthConfig | null
   endpointName?: string | null
   projectBaseUrl?: string
   queryParams?: Array<{ key: string; value: string; enabled: boolean }> | null
 }
 
 export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptions = {}) {
-  const { authType, authConfig, endpointName, projectBaseUrl = '', queryParams } = options
+  const {
+    authType,
+    authConfig,
+    projectDefaultAuthType,
+    projectDefaultAuthConfig,
+    endpointName,
+    projectBaseUrl = '',
+    queryParams,
+  } = options
 
   const draft = useUIStore((s) => s.requestDrafts[tabId])
   const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'raw')
@@ -82,10 +94,11 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     const hasAuthHeader = draft.headers.some(
       (h) => h.enabled && h.key.trim().toLowerCase() === 'authorization',
     )
-    if (authType && authType !== 'none' && !hasAuthHeader) {
-      // 'inherit' falls back to bearer until project default resolution is implemented
-      const effectiveType = authType === 'inherit' ? 'bearer' : authType
-      const config: AuthConfig = authConfig ?? { type: effectiveType }
+    // 'inherit' resolves to the project's default auth configuration.
+    const effectiveType = authType === 'inherit' ? (projectDefaultAuthType ?? 'none') : authType
+    const effectiveConfig = authType === 'inherit' ? projectDefaultAuthConfig : authConfig
+    if (effectiveType && effectiveType !== 'none' && effectiveType !== 'inherit' && !hasAuthHeader) {
+      const config: AuthConfig = effectiveConfig ?? { type: effectiveType }
       const injected = buildAuthHeaders(config, flatVariableMap)
       Object.assign(headers, injected)
     }
@@ -220,6 +233,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     disabledProjectHeaders,
     authType,
     authConfig,
+    projectDefaultAuthType,
+    projectDefaultAuthConfig,
     endpointName,
     projectBaseUrl,
     queryParams,

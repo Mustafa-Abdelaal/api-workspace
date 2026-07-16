@@ -31,6 +31,19 @@ export interface AuthConfig {
   keyHeader?: string
 }
 
+/** Migrate a legacy variable-name config to the new literal/{{var}} model for display. */
+export function migrateAuthConfig(config: AuthConfig | null | undefined, authType: AuthType): AuthConfig {
+  const base = config ?? { type: authType }
+  return {
+    ...base,
+    // Bearer: if only legacy tokenVariable is set, seed the new token field
+    token: base.token ?? (base.tokenVariable ? `{{${base.tokenVariable}}}` : undefined),
+    // Basic: seed new username/password fields from legacy variable-name fields
+    username: base.username ?? (base.usernameVariable ? `{{${base.usernameVariable}}}` : undefined),
+    password: base.password ?? (base.passwordVariable ? `{{${base.passwordVariable}}}` : undefined),
+  }
+}
+
 /**
  * Returns an auth header object derived from the given config and resolved
  * variable scope. Returns an empty object when the auth type is 'none' or

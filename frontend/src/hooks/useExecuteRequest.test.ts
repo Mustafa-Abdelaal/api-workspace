@@ -183,7 +183,7 @@ describe('useExecuteRequest', () => {
     expect(capturedAuth).toBe('Bearer my-secret-token')
   })
 
-  it('injects Authorization: Bearer header when authType=inherit (fallback to bearer)', async () => {
+  it('injects Authorization header when authType=inherit, using the project default auth config', async () => {
     let capturedAuth: string | null = null
     server.use(
       http.get(TEST_URL, ({ request }) => {
@@ -196,7 +196,34 @@ describe('useExecuteRequest', () => {
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
       },
-      globalVariables: [{ id: 'v1', key: 'token', value: 'inherited-token' }],
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, {
+        authType: 'inherit',
+        projectDefaultAuthType: 'bearer',
+        projectDefaultAuthConfig: { type: 'bearer', token: 'inherited-token' },
+      }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedAuth).toBe('Bearer inherited-token')
+  })
+
+  it('does not inject an Authorization header when authType=inherit and the project has no default auth', async () => {
+    let capturedAuth: string | null = null
+    server.use(
+      http.get(TEST_URL, ({ request }) => {
+        capturedAuth = request.headers.get('Authorization')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
+      },
+      globalVariables: [{ id: 'v1', key: 'token', value: 'unrelated-token' }],
     })
 
     const { result } = renderHookWithProviders(() =>
@@ -204,7 +231,7 @@ describe('useExecuteRequest', () => {
     )
     await act(async () => { await result.current.execute() })
 
-    expect(capturedAuth).toBe('Bearer inherited-token')
+    expect(capturedAuth).toBeNull()
   })
 
   it('uses custom tokenVariable from authConfig when provided', async () => {

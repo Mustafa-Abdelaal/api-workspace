@@ -11,6 +11,7 @@
 
 
 * **The Lean Backend:** Limit the backend to storing contracts, metadata, auth, and orchestration. It must never proxy runtime API requests or handle speculative, future-phase features (like websockets, runtime engines, or collaboration syncing).
+* *Exception (Phase 5.8):* `ProxyController`/`ProxyService` opaquely relay one outbound request for the browser build only, as a CORS escape hatch — see `docs/rules/architecture.md` § Runtime Execution Philosophy for the full rationale and boundary. This is a single, SSRF-guarded, non-domain endpoint, not a general license to proxy runtime traffic.
 
 
 * **No Speculative Abstractions:** Implement only what the active phase requires. Strictly forbidden: repositories, query interfaces, abstract factories, CQRS, event sourcing, plugin systems, and future-phase extensibility hooks.
