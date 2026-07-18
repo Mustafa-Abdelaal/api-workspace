@@ -90,7 +90,7 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
               title="Derived from Auth tab — edit in Auth tab"
               aria-label="Auth-derived header"
             >
-              <Lock size={9} className="text-yellow-400/50" />
+              <Lock size={9} className="text-yellow-600/50 dark:text-yellow-400/50" />
             </span>
           </div>
           {(visibleProjectDefaults.length > 0 || headers.length > 0) && (
@@ -138,7 +138,7 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
       )}
 
       {headers.map((header) => (
-        <div key={header.id} className="flex items-center gap-2">
+        <div key={header.id} className="group flex items-center gap-2">
           <Checkbox
             id={`header-enabled-${header.id}`}
             checked={header.enabled}
@@ -154,13 +154,17 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
             placeholder="Header name"
             aria-label="Header name"
           />
-          <VariableInput
-            value={header.value}
-            onChange={(value) => updateHeader(tabId, header.id, { value })}
-            suggestions={suggestions}
-            placeholder="Value"
-            aria-label="Header value"
-          />
+          <div className="flex-1 min-w-0 h-7 flex items-center gap-1 px-2 rounded border border-input bg-input/30">
+            <VariableInput
+              value={header.value}
+              onChange={(value) => updateHeader(tabId, header.id, { value })}
+              suggestions={suggestions}
+              placeholder="Value"
+              aria-label="Header value"
+              className="flex-1 min-w-0 bg-transparent border-0 shadow-none focus-visible:ring-0 p-0 h-7 text-xs font-mono text-foreground"
+            />
+            <CopyValueButton value={header.value} />
+          </div>
           <Button
             variant="ghost"
             size="sm"

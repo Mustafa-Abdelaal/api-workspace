@@ -24,7 +24,7 @@ export function ResponseHeadersView({ headers }: ResponseHeadersViewProps) {
           {entries.map(([key, value]) => (
             <tr key={key} className="group border-b border-border/40 last:border-0">
               <td className="py-1 pr-3 text-muted-foreground whitespace-nowrap truncate" title={key}>{key}</td>
-              <td className="py-1 text-foreground">
+              <td className="py-1 text-foreground whitespace-nowrap overflow-hidden">
                 <div className="flex items-center gap-1 min-w-0" title={value}>
                   <span className="truncate">{value}</span>
                   <CopyValueButton value={value} />

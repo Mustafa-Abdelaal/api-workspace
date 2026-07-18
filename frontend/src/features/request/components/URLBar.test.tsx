@@ -240,4 +240,51 @@ describe('URLBar', () => {
     expect(input).not.toHaveClass('opacity-0')
   })
 
+  // ── Resolved-URL preview (base + path combined, overlap-aware) ───────────────
+
+  it('shows the combined, de-duplicated full URL in the preview while focused', async () => {
+    const user = userEvent.setup()
+    seedDraft('/isupply-development/api/v1/dashboard/?start_date=2025-05-01')
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api/"
+      />,
+    )
+    await user.click(screen.getByRole('textbox', { name: 'Request URL' }))
+    expect(
+      await screen.findByText('→ https://rx-dev.isupply.tech/isupply-development/api/v1/dashboard/?start_date=2025-05-01'),
+    ).toBeInTheDocument()
+  })
+
+  it('concatenates base and path in the preview when there is no overlap', async () => {
+    const user = userEvent.setup()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/api/" />,
+    )
+    await user.click(screen.getByRole('textbox', { name: 'Request URL' }))
+    expect(await screen.findByText('→ https://rx-dev.isupply.tech/api/v1/dashboard')).toBeInTheDocument()
+  })
+
+  it('falls back to naive concatenation in the preview when the base URL is an unresolved variable', async () => {
+    const user = userEvent.setup()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="{{baseUrl}}" />,
+    )
+    await user.click(screen.getByRole('textbox', { name: 'Request URL' }))
+    expect(await screen.findByText('→ {{baseUrl}}/v1/dashboard')).toBeInTheDocument()
+  })
+
+  it('does not show a preview line when unfocused', () => {
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/api/" />,
+    )
+    expect(screen.queryByText(/^→ /)).not.toBeInTheDocument()
+  })
+
 })

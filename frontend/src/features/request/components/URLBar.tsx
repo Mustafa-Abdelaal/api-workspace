@@ -175,6 +175,27 @@ function stripBaseOverlap(path: string, basePathname: string): string {
   return path
 }
 
+/** Combine base URL + path for preview, handling overlap like a real URL resolver. */
+function combineBaseAndPath(baseUrl: string, path: string): string {
+  if (!baseUrl) return path
+  // Unresolved variable (e.g. {{baseUrl}}) — can't compute full URL
+  if (/^\{\{[^}]+}}$/.test(baseUrl.trim())) return `${baseUrl}${path}`
+  try {
+    const base = new URL(baseUrl)
+    const basePath = base.pathname.replace(/\/+$/, '')
+    // If path already contains the base path, strip the overlap
+    const relativePath = stripBaseOverlap(path, basePath)
+    // Ensure single slash between base and path
+    const baseWithSlash = base.href.endsWith('/') ? base.href : base.href + '/'
+    // Avoid double slash if relativePath starts with /
+    const combinedPath = relativePath.startsWith('/') ? relativePath.slice(1) : relativePath
+    return `${baseWithSlash}${combinedPath}`
+  } catch {
+    // Invalid base URL — fall back to naive concat
+    return `${baseUrl}${path}`
+  }
+}
+
 interface BaseUrlChipProps {
   resolvedBaseUrl: string
   onOpenSettings?: () => void
@@ -371,7 +392,7 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
             className="z-40 text-[10px] font-mono text-muted-foreground/80 bg-popover border border-border rounded px-2 py-1 truncate"
             aria-hidden
           >
-            → {resolvedBaseUrl}{url}
+            → {combineBaseAndPath(resolvedBaseUrl, url)}
           </div>,
           document.body,
         )}

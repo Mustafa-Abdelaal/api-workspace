@@ -186,4 +186,32 @@ describe('HeadersEditor', () => {
     renderEditor()
     expect(screen.queryByRole('button', { name: 'Copy header value' })).not.toBeInTheDocument()
   })
+
+  // ── Editable header rows: copy affordance ─────────────────────────────────
+
+  it('shows a copy button for a manually-added header row and copies its value on click', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    seedDraft()
+    renderEditor()
+
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
+    await user.type(screen.getByRole('textbox', { name: 'Header value' }), 'application/json')
+
+    const copyButton = screen.getByRole('button', { name: 'Copy header value' })
+    await user.click(copyButton)
+
+    expect(writeText).toHaveBeenCalledWith('application/json')
+  })
+
+  it('gives each header row its own independent copy button', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor()
+
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
+
+    expect(screen.getAllByRole('button', { name: 'Copy header value' })).toHaveLength(2)
+  })
 })
