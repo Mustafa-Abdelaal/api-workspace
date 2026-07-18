@@ -386,4 +386,54 @@ describe('RequestPanel', () => {
       expect(screen.getByLabelText('Response status')).toHaveTextContent('200'),
     )
   })
+
+  // ── Post-response contract nudge ──────────────────────────────────────────
+
+  describe('contract nudge', () => {
+    function seedSuccessResponse(endpointId: string) {
+      useExecutionStore.setState({
+        tabs: {
+          [endpointId]: {
+            status: 'success',
+            response: { status: 200, statusText: 'OK', headers: {}, body: '{"id":1}', durationMs: 5 },
+            error: null,
+            lastExecutedRequest: null,
+          },
+        },
+      })
+    }
+
+    it('shows the dismissible nudge after a 2xx response when no resource is linked', async () => {
+      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      seedSuccessResponse(ep1.id)
+
+      expect(
+        await screen.findByText(/save this response shape as your contract/i),
+      ).toBeInTheDocument()
+    })
+
+    it('does not show the nudge before any response exists', async () => {
+      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+
+      expect(
+        screen.queryByText(/save this response shape as your contract/i),
+      ).not.toBeInTheDocument()
+    })
+
+    it('dismisses the nudge and keeps it hidden on re-render', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      seedSuccessResponse(ep1.id)
+
+      await screen.findByText(/save this response shape as your contract/i)
+      await user.click(screen.getByRole('button', { name: /dismiss contract nudge/i }))
+
+      expect(
+        screen.queryByText(/save this response shape as your contract/i),
+      ).not.toBeInTheDocument()
+    })
+  })
 })

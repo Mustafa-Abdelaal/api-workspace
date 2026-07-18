@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { FileCode2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -16,6 +17,8 @@ import {
 import { FieldTable } from '@/features/fields/components/FieldTable'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useCreateDTO, useUpdateDTO, useDeleteDTO } from '@/features/dtos/queries/useDTOMutations'
+import { GenerateDTODialog } from './GenerateDTODialog'
+import { useUIStore } from '@/lib/store'
 import {
   useFieldListForDTO,
   fieldListForDTOQueryKey,
@@ -28,12 +31,18 @@ import {
 
 interface DTOManagerProps {
   endpointId: string
+  tabId: string
+  /** Suppresses this component's own empty state — used when ContractView already
+   *  shows a combined guided empty state covering both DTO and Resource. */
+  hideEmptyState?: boolean
 }
 
-export function DTOManager({ endpointId }: DTOManagerProps) {
+export function DTOManager({ endpointId, tabId, hideEmptyState }: DTOManagerProps) {
   const { data: dto, isLoading } = useDTOQuery(endpointId)
+  const body = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
 
   const createDTO = useCreateDTO(endpointId)
+  const [generateOpen, setGenerateOpen] = useState(false)
 
   if (isLoading) {
     return (
@@ -46,28 +55,57 @@ export function DTOManager({ endpointId }: DTOManagerProps) {
   }
 
   if (!dto) {
+    if (hideEmptyState) return null
+
     return (
-      <div className="flex flex-col items-start gap-3 p-4">
-        <p className="text-xs text-muted-foreground">
-          No request schema defined for this endpoint.
+      <div className="flex flex-col items-start gap-2 p-4">
+        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1">
+          <FileCode2 size={10} />
+          Request Schema
+        </span>
+        <p className="text-[11px] text-muted-foreground/80 leading-relaxed -mt-1">
+          What your API expects in the body — used to catch bad requests before you send them.
         </p>
-        <Button
-          size="sm"
-          className="h-7 px-3 text-xs"
-          onClick={() => createDTO.mutate({})}
-          disabled={createDTO.isPending}
-        >
-          {createDTO.isPending ? 'Creating…' : 'Create Schema'}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            className="h-7 px-3 text-xs"
+            onClick={() => setGenerateOpen(true)}
+            disabled={!body.trim()}
+          >
+            Generate from body
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-3 text-xs text-muted-foreground"
+            onClick={() => createDTO.mutate({})}
+            disabled={createDTO.isPending}
+          >
+            {createDTO.isPending ? 'Creating…' : 'Start blank'}
+          </Button>
+        </div>
+        {!body.trim() && (
+          <p className="text-[10px] text-muted-foreground/60">
+            Add a request body in the Run tab to generate from it.
+          </p>
+        )}
         {createDTO.isError && (
           <p className="text-xs text-red-400" role="alert">Failed to create schema.</p>
         )}
+
+        <GenerateDTODialog
+          open={generateOpen}
+          onClose={() => setGenerateOpen(false)}
+          endpointId={endpointId}
+          bodySource={body}
+        />
       </div>
     )
   }
 
   // DTO exists — render the full editor
-  return <DTOEditor endpointId={endpointId} dtoId={dto.id} description={dto.description} />
+  return <DTOEditor endpointId={endpointId} dtoId={dto.id} description={dto.description} bodySource={body} />
 }
 
 // ── DTOEditor ─────────────────────────────────────────────────────────────────
@@ -77,11 +115,13 @@ interface DTOEditorProps {
   endpointId: string
   dtoId: string
   description: string | null
+  bodySource: string
 }
 
-function DTOEditor({ endpointId, dtoId, description }: DTOEditorProps) {
+function DTOEditor({ endpointId, dtoId, description, bodySource }: DTOEditorProps) {
   const [descInput, setDescInput] = useState(description ?? '')
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [generateOpen, setGenerateOpen] = useState(false)
 
   // Keep input in sync if the parent re-renders with fresh data (e.g., after cache invalidation)
   useEffect(() => {
@@ -97,6 +137,8 @@ function DTOEditor({ endpointId, dtoId, description }: DTOEditorProps) {
   const createField = useCreateFieldForDTO(dtoId)
   const updateField = useUpdateField(invalidateKey)
   const deleteField = useDeleteField(invalidateKey)
+
+  const hasNoFields = !fieldsLoading && (!fields || fields.length === 0)
 
   return (
     <>
@@ -124,9 +166,14 @@ function DTOEditor({ endpointId, dtoId, description }: DTOEditorProps) {
     <div className="flex flex-col gap-4 p-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-          Request Schema (DTO)
-        </span>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+            Request Schema (DTO)
+          </span>
+          <span className="text-[11px] text-muted-foreground/70">
+            What your API expects in the body — used to catch bad requests before you send them.
+          </span>
+        </div>
         <Button
           variant="ghost"
           size="sm"
@@ -163,9 +210,21 @@ function DTOEditor({ endpointId, dtoId, description }: DTOEditorProps) {
 
       {/* Fields */}
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-          Fields
-        </span>
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+            Fields{hasNoFields ? ' — started, no fields yet' : ''}
+          </span>
+          {hasNoFields && bodySource.trim() && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
+              onClick={() => setGenerateOpen(true)}
+            >
+              Generate from body
+            </Button>
+          )}
+        </div>
         <FieldTable
           fields={fields}
           isLoading={fieldsLoading}
@@ -177,6 +236,14 @@ function DTOEditor({ endpointId, dtoId, description }: DTOEditorProps) {
         />
       </div>
     </div>
+
+    <GenerateDTODialog
+      open={generateOpen}
+      onClose={() => setGenerateOpen(false)}
+      endpointId={endpointId}
+      existingDtoId={dtoId}
+      bodySource={bodySource}
+    />
     </>
   )
 }

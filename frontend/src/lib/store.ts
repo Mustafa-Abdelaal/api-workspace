@@ -213,6 +213,12 @@ interface RequestState {
   addFormRow: (tabId: string) => void
   updateFormRow: (tabId: string, rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>) => void
   removeFormRow: (tabId: string, rowId: string) => void
+
+  // ── Contract onboarding nudge ───────────────────────────────────────────────
+
+  /** Per-tab dismissal of the post-response "save as contract" nudge. */
+  dismissedContractNudges: Record<string, boolean>
+  dismissContractNudge: (tabId: string) => void
 }
 
 // ── Variable State ────────────────────────────────────────────────────────────
@@ -678,6 +684,14 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     }))
   },
 
+  // ── Contract onboarding nudge ─────────────────────────────────────────────
+
+  dismissedContractNudges: {},
+
+  dismissContractNudge: (tabId) => {
+    set((s) => ({ dismissedContractNudges: { ...s.dismissedContractNudges, [tabId]: true } }))
+  },
+
   // ── Variable State ──────────────────────────────────────────────────────────
   globalVariables: [],
   globalVariablesPanelOpen: false,
@@ -809,6 +823,7 @@ export function resetUIStore() {
     chainRules: {},
     bodyModes: {},
     formRows: {},
+    dismissedContractNudges: {},
     theme: 'dark',
     sessionOverrides: {},
     variablesPanelWidth: 256,

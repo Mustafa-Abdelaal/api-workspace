@@ -3,6 +3,7 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useCreateResourceWithFields } from '@/features/resources/queries/useCreateResourceWithFields'
 import { inferJsonTypes } from '@/lib/inferJsonTypes'
+import { FIELD_TYPE_COLOR } from '@/lib/constants'
 import {
   Dialog,
   DialogContent,
@@ -29,16 +30,6 @@ interface ExtractResourceDialogProps {
   endpointId: string
   endpointName: string | null
   projectId: string
-}
-
-const TYPE_COLOR: Record<string, string> = {
-  string: 'text-blue-400',
-  integer: 'text-orange-400',
-  number: 'text-orange-400',
-  boolean: 'text-yellow-400',
-  array: 'text-purple-400',
-  object: 'text-purple-400',
-  enum: 'text-green-400',
 }
 
 function defaultName(endpointName: string | null): string {
@@ -181,7 +172,7 @@ export function ExtractResourceDialog({
                       className="h-3.5 w-3.5"
                     />
                     <span className="text-xs font-mono flex-1 truncate">{field.key}</span>
-                    <span className={`text-[10px] font-mono shrink-0 ${TYPE_COLOR[field.type] ?? 'text-muted-foreground'}`}>
+                    <span className={`text-[10px] font-mono shrink-0 ${FIELD_TYPE_COLOR[field.type] ?? 'text-muted-foreground'}`}>
                       {field.type}
                       {field.nullable && <span className="text-muted-foreground ml-0.5">?</span>}
                     </span>

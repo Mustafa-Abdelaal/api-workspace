@@ -135,6 +135,52 @@ describe('WorkspacePage', () => {
   })
 })
 
+// ── First-run clarity: auto-open the only project ───────────────────────────
+
+describe('WorkspacePage — single-project auto-select', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({
+      selectedProjectId: null,
+      openTabs: [],
+      activeTabId: null,
+      requestDrafts: {},
+    })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('auto-selects the only project when exactly one exists and none is selected', async () => {
+    server.use(
+      http.get(`${API}/projects`, () => HttpResponse.json({ data: [mockProjects[0]] })),
+    )
+    renderWithProviders(<WorkspacePage />)
+
+    await waitFor(() => expect(useUIStore.getState().selectedProjectId).toBe(mockProjects[0].id))
+    expect(screen.queryByText('Select a project to get started')).not.toBeInTheDocument()
+  })
+
+  it('does not override an existing selection', async () => {
+    server.use(
+      http.get(`${API}/projects`, () => HttpResponse.json({ data: [mockProjects[0]] })),
+    )
+    useUIStore.setState({ selectedProjectId: mockProjects[1].id })
+    renderWithProviders(<WorkspacePage />)
+
+    await waitFor(() => expect(screen.getByText('Alpha API')).toBeInTheDocument())
+    expect(useUIStore.getState().selectedProjectId).toBe(mockProjects[1].id)
+  })
+
+  it('does not auto-select when more than one project exists', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Beta Service')).toBeInTheDocument())
+    expect(useUIStore.getState().selectedProjectId).toBeNull()
+    expect(screen.getByText('Select a project to get started')).toBeInTheDocument()
+  })
+})
+
 // ── Contract View Mode ─────────────────────────────────────────────────────────
 
 describe('WorkspacePage — Contract view mode', () => {
@@ -182,9 +228,9 @@ describe('WorkspacePage — Contract view mode', () => {
     expect(screen.getByRole('tab', { name: 'Contract' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'false')
 
-    // DTOManager empty state is visible
+    // Contract tab's guided empty state is visible
     await waitFor(() =>
-      expect(screen.getByText(/no request schema defined/i)).toBeInTheDocument(),
+      expect(screen.getByText(/generate the contract instead of typing it by hand/i)).toBeInTheDocument(),
     )
   })
 

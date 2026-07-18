@@ -29,6 +29,9 @@ export function DriftReport({ violations }: DriftReportProps) {
       <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
         {violations.length} drift {violations.length === 1 ? 'violation' : 'violations'}
       </span>
+      <p className="text-[11px] text-muted-foreground/70 -mt-0.5">
+        Drift: when the live response stops matching the shape you documented.
+      </p>
       <ul className="flex flex-col gap-1">
         {violations.map((v) => (
           <li key={v.key} className="flex items-baseline gap-2 text-xs font-mono">

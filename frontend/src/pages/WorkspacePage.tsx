@@ -89,6 +89,7 @@ function FeatureCard({
 
 export function WorkspacePage() {
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const setSelectedProject = useUIStore((s) => s.setSelectedProject)
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen)
   const variablesPanelWidth = useUIStore((s) => s.variablesPanelWidth)
   const setVariablesPanelWidth = useUIStore((s) => s.setVariablesPanelWidth)
@@ -159,6 +160,14 @@ export function WorkspacePage() {
   const { data: projects } = useProjectList()
   const activeProject = projects?.find((p) => p.id === activeTab?.projectId)
   const resolvedBaseUrl = activeProject?.base_url ?? ''
+
+  // First-run clarity: with exactly one project in the workspace, open it automatically
+  // instead of leaving the user on a "select a project" empty state every session.
+  useEffect(() => {
+    if (selectedProjectId === null && projects?.length === 1) {
+      setSelectedProject(projects[0].id)
+    }
+  }, [selectedProjectId, projects, setSelectedProject])
 
   const handleOpenBaseUrlSettings = useCallback(() => {
     if (!activeTab) return
@@ -334,7 +343,7 @@ export function WorkspacePage() {
                     />
                   )}
                   {viewMode === 'contract' && activeEndpoint && (
-                    <ContractView endpoint={activeEndpoint} />
+                    <ContractView endpoint={activeEndpoint} tabId={activeTab.id} />
                   )}
                   {viewMode === 'examples' && (
                     <ExampleManager

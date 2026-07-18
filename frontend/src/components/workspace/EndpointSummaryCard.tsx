@@ -38,7 +38,7 @@ function DTOSummary({
         <span className="text-xs text-foreground font-mono leading-tight">
           {dto.description || 'Request DTO'}
           <span className="text-muted-foreground font-sans ml-1">
-            · {fields?.length ?? 0} fields
+            {fields && fields.length > 0 ? `· ${fields.length} fields` : '· started, no fields yet'}
           </span>
         </span>
       ) : (

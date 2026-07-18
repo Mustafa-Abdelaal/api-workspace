@@ -1,22 +1,101 @@
+import { useState } from 'react'
+import { FileCode2, Layers } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { DTOManager } from './DTOManager'
+import { GenerateDTODialog } from './GenerateDTODialog'
 import { ResourceContractTree } from '@/features/resources/components/ResourceContractTree'
 import { ResourceLinker } from '@/features/resources/components/ResourceLinker'
+import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
+import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
+import { useUIStore } from '@/lib/store'
+import { useExecutionStore } from '@/stores/executionStore'
 import type { Endpoint } from '@/types/endpoint'
 
 interface ContractViewProps {
   endpoint: Endpoint
+  tabId: string
 }
 
-export function ContractView({ endpoint }: ContractViewProps) {
+export function ContractView({ endpoint, tabId }: ContractViewProps) {
   const { data: resources = [] } = useResourceList(endpoint.project_id)
+  const { data: dto, isLoading: dtoLoading } = useDTOQuery(endpoint.id)
   const linkedResource = endpoint.resource_id
     ? (resources.find((r) => r.id === endpoint.resource_id) ?? null)
     : null
 
+  const body = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
+  const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
+  const hasSuccessResponse = !!response && response.status >= 200 && response.status < 300
+
+  const [generateOpen, setGenerateOpen] = useState(false)
+  const [extractOpen, setExtractOpen] = useState(false)
+
+  // Nothing configured yet — teach instead of presenting two bare, unrelated empty panels.
+  const showGuidedEmptyState = !dtoLoading && !dto && !linkedResource
+
   return (
-    <div className="flex flex-col gap-0 divide-y divide-border">
-      <DTOManager endpointId={endpoint.id} />
+    <div className="flex flex-col gap-0 divide-y divide-border h-full overflow-y-auto">
+      {showGuidedEmptyState && (
+        <div className="p-4 flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <p className="text-xs text-foreground font-medium">
+              Contracts catch bad requests and drifted responses automatically — before your users do.
+            </p>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              A <span className="font-mono text-foreground/80">Request Schema</span> describes what your API
+              expects in the body. A <span className="font-mono text-foreground/80">Response Resource</span>{' '}
+              describes what it returns, so Postboy can flag <span className="font-mono text-foreground/80">drift</span> — when
+              a live response stops matching what you documented. The data already exists in your last
+              request and response; generate the contract instead of typing it by hand.
+            </p>
+          </div>
+
+          {/* Annotated example */}
+          <div className="rounded border border-border/60 bg-muted/20 p-2.5 font-mono text-[10px] leading-relaxed">
+            <div className="text-muted-foreground">{'{'}</div>
+            <div className="pl-3">
+              <span className="text-foreground">"id"</span>
+              <span className="text-orange-400 ml-2">integer</span>
+              <span className="text-muted-foreground/60 ml-2">// inferred from your JSON</span>
+            </div>
+            <div className="pl-3">
+              <span className="text-foreground">"email"</span>
+              <span className="text-blue-400 ml-2">string</span>
+            </div>
+            <div className="text-muted-foreground">{'}'}</div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              className="h-7 px-3 text-xs"
+              onClick={() => setGenerateOpen(true)}
+              disabled={!body.trim()}
+            >
+              <FileCode2 size={11} />
+              Generate from body
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 px-3 text-xs"
+              onClick={() => setExtractOpen(true)}
+              disabled={!hasSuccessResponse}
+            >
+              <Layers size={11} />
+              Extract from last response
+            </Button>
+          </div>
+          {!body.trim() && !hasSuccessResponse && (
+            <p className="text-[10px] text-muted-foreground/60">
+              Add a request body or run the request once in the Run tab to unlock either action.
+            </p>
+          )}
+        </div>
+      )}
+
+      <DTOManager endpointId={endpoint.id} tabId={tabId} hideEmptyState={showGuidedEmptyState} />
 
       <div className="p-4 flex flex-col gap-2">
         <ResourceLinker endpoint={endpoint} resources={resources} />
@@ -24,6 +103,22 @@ export function ContractView({ endpoint }: ContractViewProps) {
           <ResourceContractTree resourceId={linkedResource.id} allResources={resources} />
         )}
       </div>
+
+      <GenerateDTODialog
+        open={generateOpen}
+        onClose={() => setGenerateOpen(false)}
+        endpointId={endpoint.id}
+        existingDtoId={dto?.id}
+        bodySource={body}
+      />
+      <ExtractResourceDialog
+        open={extractOpen}
+        onClose={() => setExtractOpen(false)}
+        tabId={tabId}
+        endpointId={endpoint.id}
+        endpointName={endpoint.name}
+        projectId={endpoint.project_id}
+      />
     </div>
   )
 }

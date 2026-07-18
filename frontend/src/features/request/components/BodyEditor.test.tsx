@@ -300,4 +300,44 @@ describe('BodyEditor', () => {
       expect(screen.queryByRole('alert', { name: 'Missing required fields' })).not.toBeInTheDocument()
     })
   })
+
+  // ── Request→DTO symmetry ("Save this shape as the request schema") ────────
+
+  describe('save shape as request schema', () => {
+    const ENDPOINT_ID = mockDTO.endpoint_id
+
+    it('shows the action when the raw body is a JSON object and an endpointId is present', () => {
+      seedDraft('{"email":"a@b.com"}')
+      renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
+      expect(
+        screen.getByRole('button', { name: /save this shape as the request schema/i }),
+      ).toBeInTheDocument()
+    })
+
+    it('hides the action when there is no endpointId', () => {
+      seedDraft('{"email":"a@b.com"}')
+      renderEditor('POST')
+      expect(
+        screen.queryByRole('button', { name: /save this shape as the request schema/i }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('hides the action when the body is not a JSON object', () => {
+      seedDraft('[1,2,3]')
+      renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
+      expect(
+        screen.queryByRole('button', { name: /save this shape as the request schema/i }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('opens the GenerateDTODialog when clicked', async () => {
+      const user = userEvent.setup()
+      seedDraft('{"email":"a@b.com"}')
+      renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
+
+      await user.click(screen.getByRole('button', { name: /save this shape as the request schema/i }))
+
+      expect(screen.getByText('Generate Request Schema from Body')).toBeInTheDocument()
+    })
+  })
 })

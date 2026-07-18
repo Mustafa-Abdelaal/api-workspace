@@ -58,11 +58,16 @@ export function ResourceLinker({ endpoint, resources }: ResourceLinkerProps) {
 
   return (
     <>
-      <div className="flex items-center gap-1.5">
-        <Layers size={12} className="text-muted-foreground" />
-        <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-          Response Resource
-        </span>
+      <div className="flex flex-col gap-0.5">
+        <div className="flex items-center gap-1.5">
+          <Layers size={12} className="text-muted-foreground" />
+          <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+            Response Resource
+          </span>
+        </div>
+        <p className="text-[11px] text-muted-foreground/70">
+          The shape your API returns — Postboy checks live responses against it automatically.
+        </p>
       </div>
 
       {linkedResource ? (

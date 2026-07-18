@@ -17,7 +17,7 @@ import { ParamsEditor } from './ParamsEditor'
 import { getParamsBasePath } from '@/lib/urlUtils'
 import { AuthPanel } from './AuthPanel'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, X } from 'lucide-react'
 import { buildCurl } from '@/lib/buildCurl'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
@@ -58,6 +58,8 @@ export function RequestPanel({
   const draftUrl = useUIStore((s) => s.requestDrafts[tab.id]?.url)
   const requestResponseSplit = useUIStore((s) => s.requestResponseSplit)
   const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
+  const contractNudgeDismissed = useUIStore((s) => s.dismissedContractNudges[tab.id] ?? false)
+  const dismissContractNudge = useUIStore((s) => s.dismissContractNudge)
 
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
   const updateEndpoint = useUpdateEndpoint(tab.projectId)
@@ -391,6 +393,27 @@ export function RequestPanel({
             )}
           </div>
         </div>
+        {responseResult && responseResult.status >= 200 && responseResult.status < 300 &&
+          !endpoint.resource_id && !contractNudgeDismissed && (
+          <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border/50 bg-muted/20 shrink-0">
+            <span className="text-xs text-muted-foreground flex-1">
+              Save this response shape as your contract?
+            </span>
+            <button
+              className="h-6 px-2 text-[11px] font-medium text-foreground hover:bg-muted rounded transition-colors"
+              onClick={() => setExtractOpen(true)}
+            >
+              Save as Resource
+            </button>
+            <button
+              className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+              onClick={() => dismissContractNudge(tab.id)}
+              aria-label="Dismiss contract nudge"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )}
         <div className="flex-1 overflow-auto">
           <ResponseViewer tabId={tab.id} resourceId={endpoint.resource_id} />
         </div>

@@ -89,17 +89,17 @@ Two problems, both confirmed on screen:
 
 **Target state:** a Postman user never has to hand-build a contract, always understands what it's for, and is offered it at the moment they have the data — not confronted with jargon on an empty screen.
 
-- `[ ]` **Infer request schema from a real payload.** Add "Generate from body" (and/or "Paste JSON to infer fields") to the schema editor, reusing the existing `inferFieldType` / `extractDTOFields` inference. One click turns the current request body into a typed DTO. This is low-lift — the inference already ships in `importPostman.ts`; this exposes it in the UI.
-- `[ ]` **Symmetry with the response side.** `Extract as Resource` already exists on a 2xx response (`RequestPanel.tsx:385`). Mirror it for the request: from the Body tab, "Save this shape as the request schema." The two directions (request→DTO, response→Resource) should feel like one gesture.
-- `[ ]` **Plain-language framing at the point of jargon.** Every Postboy-native term gets a one-line, Postman-speak subtitle the first time it appears:
+- `[x]` **Infer request schema from a real payload.** Add "Generate from body" (and/or "Paste JSON to infer fields") to the schema editor, reusing the existing `inferFieldType` / `extractDTOFields` inference. One click turns the current request body into a typed DTO. This is low-lift — the inference already ships in `importPostman.ts`; this exposes it in the UI.
+- `[x]` **Symmetry with the response side.** `Extract as Resource` already exists on a 2xx response (`RequestPanel.tsx:385`). Mirror it for the request: from the Body tab, "Save this shape as the request schema." The two directions (request→DTO, response→Resource) should feel like one gesture.
+- `[x]` **Plain-language framing at the point of jargon.** Every Postboy-native term gets a one-line, Postman-speak subtitle the first time it appears:
   - *Request Schema* → "What your API expects in the body — used to catch bad requests before you send them."
   - *Response Resource* → "The shape your API returns — Postboy checks live responses against it automatically."
   - *Drift* → "When the live response stops matching the shape you documented."
   - Keep the technical term (it's the product identity per `docs/rules/postman-ui.md`), but never show it *alone* on first contact.
-- `[ ]` **Kill the dead space with a guided empty state.** The empty Contract tab should teach, not stare back. Show: a one-sentence value line, a small annotated example of a schema/resource, and the two primary actions ("Generate from body" / "Extract from last response") as real buttons — not a lone `Create Schema`. Confirmed on the second pass: roughly 550–700px of the 900px-tall viewport below "Add field" is unused canvas — same "unfinished screen" pattern as item below.
-- `[ ]` **Same pattern applies to first-load.** With exactly one project in the workspace, login still drops the user on a centered "Select a project to get started" empty state instead of auto-opening the only project (or the last-viewed one) — an extra dead click before any work is possible, every session. Where a project-selector screen is unavoidable (2+ projects), apply the same guided-empty-state treatment as the Contract tab rather than a bare centered prompt.
-- `[ ]` **Opportunistic offer, not a wall.** Run must stay 100% usable without ever opening Contract (progressive disclosure — `docs/rules/frontend.md` "Run = Discovery"). After a successful response with no linked resource, surface a *dismissible* inline nudge: "Save this response shape as your contract?" — so the feature is discovered by doing, not by reading an empty tab.
-- `[ ]` **No empty-DTO dead-ends.** Reproduced in audit: clicking `Create Schema` and leaving persists a `Request DTO · 0 fields` that then shows in the EndpointSummaryCard as if configured. An empty schema should either not persist, or render as "started, no fields yet" rather than a completed-looking `0 fields`.
+- `[x]` **Kill the dead space with a guided empty state.** The empty Contract tab should teach, not stare back. Show: a one-sentence value line, a small annotated example of a schema/resource, and the two primary actions ("Generate from body" / "Extract from last response") as real buttons — not a lone `Create Schema`. Confirmed on the second pass: roughly 550–700px of the 900px-tall viewport below "Add field" is unused canvas — same "unfinished screen" pattern as item below.
+- `[x]` **Same pattern applies to first-load.** With exactly one project in the workspace, login still drops the user on a centered "Select a project to get started" empty state instead of auto-opening the only project (or the last-viewed one) — an extra dead click before any work is possible, every session. Where a project-selector screen is unavoidable (2+ projects), apply the same guided-empty-state treatment as the Contract tab rather than a bare centered prompt.
+- `[x]` **Opportunistic offer, not a wall.** Run must stay 100% usable without ever opening Contract (progressive disclosure — `docs/rules/frontend.md` "Run = Discovery"). After a successful response with no linked resource, surface a *dismissible* inline nudge: "Save this response shape as your contract?" — so the feature is discovered by doing, not by reading an empty tab.
+- `[x]` **No empty-DTO dead-ends.** Reproduced in audit: clicking `Create Schema` and leaving persists a `Request DTO · 0 fields` that then shows in the EndpointSummaryCard as if configured. An empty schema should either not persist, or render as "started, no fields yet" rather than a completed-looking `0 fields`.
 
 **Design note (my recommendation):** the through-line for this whole track is *"the data already exists — stop asking the user to retype it."* The request body, the live response, and the imported examples are three payloads Postboy already holds. Every contract a user could want can be inferred from one of them. Position inference as the default path and hand-editing as the refinement, and the "not intuitive / not easy to use" problem largely dissolves.
 
@@ -183,11 +183,11 @@ You demo tomorrow; this is a full phase plan, not all shippable overnight. If yo
 - `[x]` Long values/body wrap or scroll internally (`min-w-0` / `table-fixed` in place); modal width is content-independent
 
 **Track C — Contract Onboarding**
-- `[ ]` Request schema can be inferred from the request body (and response→resource symmetry) in one action
-- `[ ]` Every Postboy-native term shows a Postman-speak subtitle on first contact
-- `[ ]` Empty Contract tab is a guided state with real actions, not a lone button in dead space
-- `[ ]` Post-response opportunistic (dismissible) nudge to save the contract; Run remains fully usable without opening Contract
-- `[ ]` No empty `0 fields` DTO dead-end
+- `[x]` Request schema can be inferred from the request body (and response→resource symmetry) in one action
+- `[x]` Every Postboy-native term shows a Postman-speak subtitle on first contact
+- `[x]` Empty Contract tab is a guided state with real actions, not a lone button in dead space
+- `[x]` Post-response opportunistic (dismissible) nudge to save the contract; Run remains fully usable without opening Contract
+- `[x]` No empty `0 fields` DTO dead-end
 
 **Track D — Import Fidelity**
 - `[ ]` Layered collection imports to non-overlapping base + relative paths; `{{baseUrl}}` recognized; re-import doesn't double the prefix
@@ -201,7 +201,7 @@ You demo tomorrow; this is a full phase plan, not all shippable overnight. If yo
 - `[ ]` Hover-reveal row actions and Pretty-view JSON tree unregressed
 
 **Code Quality**
-- `[ ]` All checks pass: `npm run lint`, `tsc --noEmit`, `vitest run`
+- `[x]` All checks pass: `npm run lint`, `tsc --noEmit`, `vitest run`
 - `[ ]` New/changed UI covered per `docs/rules/testing.md` (5-state frontend coverage where applicable)
 - `[ ]` No violations of `docs/rules/postman-ui.md` color semantics or `docs/rules/frontend.md` state-ownership tiers
 

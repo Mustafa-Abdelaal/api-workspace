@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
+import { GenerateDTODialog } from '@/features/dtos/components/GenerateDTODialog'
 import { BODY_METHODS } from '@/lib/constants'
 import { FormBodyEditor } from './FormBodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
@@ -36,6 +38,7 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
 
   const { data: dto } = useDTOQuery(endpointId ?? '')
   const { data: dtoFields = [] } = useFieldListForDTO(dto?.id)
+  const [generateOpen, setGenerateOpen] = useState(false)
 
   if (!BODY_METHODS.has(method)) return null
 
@@ -54,12 +57,16 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
 
   let isValidJson = true
   let missingRequired: string[] = []
-  if (bodyMode === 'raw' && isJsonContentType && body.trim()) {
+  let isBodyObject = false
+  if (bodyMode === 'raw' && body.trim()) {
     try {
       const parsed = JSON.parse(body)
       if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const requiredFields = dtoFields.filter((f) => f.required).map((f) => f.name)
-        missingRequired = requiredFields.filter((name) => !(name in parsed))
+        isBodyObject = true
+        if (isJsonContentType) {
+          const requiredFields = dtoFields.filter((f) => f.required).map((f) => f.name)
+          missingRequired = requiredFields.filter((name) => !(name in parsed))
+        }
       }
     } catch {
       isValidJson = false
@@ -142,7 +149,26 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
               {missingRequired.map((f) => `\`${f}\``).join(', ')}
             </p>
           )}
+          {isBodyObject && endpointId && (
+            <button
+              type="button"
+              className="self-start text-xs text-muted-foreground hover:text-foreground transition-colors"
+              onClick={() => setGenerateOpen(true)}
+            >
+              Save this shape as the request schema
+            </button>
+          )}
         </div>
+      )}
+
+      {endpointId && (
+        <GenerateDTODialog
+          open={generateOpen}
+          onClose={() => setGenerateOpen(false)}
+          endpointId={endpointId}
+          existingDtoId={dto?.id}
+          bodySource={body}
+        />
       )}
     </div>
   )
