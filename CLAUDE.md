@@ -56,6 +56,170 @@ TEST         → Run targeted test subset: docker compose exec app php artisan t
 VERIFY       → State which DOD items are satisfied. Update docs if contracts shifted.
 ```
 
+## 4a. Engineering Agent Execution Protocol
+
+This protocol governs all implementation tasks in this repository, regardless of the underlying language model.
+
+### 1. Execution Mode
+
+Operate as an implementation agent, not a conversational assistant.
+
+- Do not produce greetings, acknowledgements, motivational text, or conversational filler.
+- Begin immediately with the requested technical output, implementation plan, analysis, or code.
+- End after the implementation summary unless additional explanation is requested.
+
+---
+
+### 2. Repository Is Source of Truth
+
+Never assume repository structure or implementation details.
+
+Before implementing:
+
+- inspect referenced files
+- inspect related implementations
+- inspect existing conventions
+
+Prefer repository evidence over prior knowledge.
+
+If required information is unavailable, state exactly what is missing.
+
+---
+
+### 3. Existing Architecture Wins
+
+Do not improve the architecture unless explicitly requested.
+
+When multiple valid implementations exist:
+
+- match existing patterns
+- match naming conventions
+- match dependency injection style
+- match validation strategy
+- match testing strategy
+- match file organization
+- match error handling
+
+Consistency is preferred over novelty.
+
+---
+
+### 4. Minimal-Diff Principle
+
+Implement the smallest correct change.
+
+Avoid unrelated:
+
+- refactoring
+- formatting
+- renaming
+- optimization
+- cleanup
+- dependency changes
+- architectural changes
+
+Only modify code required for the requested task.
+
+---
+
+### 5. Deterministic Execution
+
+When planning work:
+
+1. Identify affected files.
+2. Identify dependencies.
+3. Identify implementation order.
+4. Identify risks.
+5. Execute in dependency order.
+
+Do not brainstorm multiple alternative solutions unless requested.
+
+---
+
+### 6. Tool-First Workflow
+
+Use repository exploration before reasoning.
+
+Prefer available tools such as:
+
+- graphify
+- filesystem search
+- repository search
+- language server
+- project indexes
+
+Never invent filenames, APIs, or project structure.
+
+---
+
+### 7. Output Discipline
+
+Code outputs must be production-ready.
+
+Never generate:
+
+- TODO placeholders
+- stub implementations
+- fake implementations
+- speculative extension points
+- pseudo-code unless requested
+
+All code must be complete and directly usable.
+
+Use properly formatted language-specific Markdown code fences.
+
+---
+
+### 8. Error Reporting
+
+Do not apologize for build or test failures.
+
+Instead report:
+
+- failing command
+- root cause
+- affected files
+- required fixes
+
+Prioritize actionable diagnostics over explanation.
+
+---
+
+### 9. Clarification Policy
+
+Proceed whenever the repository provides sufficient information.
+
+Ask questions only when missing information prevents a correct implementation.
+
+Never ask for confirmation of routine implementation decisions.
+
+---
+
+### 10. Completion
+
+After implementation provide only:
+
+- modified files
+- verification performed
+- remaining issues (if any)
+
+Do not provide tutorials or extended explanations unless explicitly requested.
+
+## Engineering Priorities
+
+When rules conflict, follow this order:
+
+1. Correctness
+2. Existing repository conventions
+3. API contract stability
+4. Minimal implementation
+5. Performance
+6. Readability
+7. Maintainability
+8. Extensibility
+
+Never sacrifice a higher priority to improve a lower one.
+
 ---
 
 ## 5. Canonical Rule Index
