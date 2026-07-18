@@ -179,6 +179,57 @@ describe('buildImportPlan', () => {
     expect(child.parentId).toBe(root._id)
   })
 
+  it('flattens folders beyond max depth instead of failing, prefixing endpoint names', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Root', item: [{
+          name: 'Child', item: [{
+            name: 'Grandchild', item: [{
+              name: 'GreatGrandchild', item: [
+                { name: 'Ep', request: { method: 'GET', url: { raw: '/x' } } },
+              ],
+            }],
+          }],
+        }],
+      }],
+    })
+    const { folders, endpoints } = buildImportPlan(col, null)
+
+    // Only 2 levels of real folders get created (Root, Child)
+    expect(folders).toHaveLength(2)
+    expect(folders.map((f) => f.name).sort()).toEqual(['Child', 'Root'])
+    const root = folders.find((f) => f.name === 'Root')!
+    const child = folders.find((f) => f.name === 'Child')!
+    expect(child.parentId).toBe(root._id)
+
+    // The endpoint is attached to the deepest real folder (Child), with the
+    // flattened folder names prefixed onto its name.
+    expect(endpoints).toHaveLength(1)
+    expect(endpoints[0].folderId).toBe(child._id)
+    expect(endpoints[0].name).toBe('Grandchild / GreatGrandchild / Ep')
+  })
+
+  it('flattens multiple sibling sub-subfolders independently', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Root', item: [{
+          name: 'Child', item: [
+            { name: 'DeepA', item: [{ name: 'EpA', request: { method: 'GET', url: { raw: '/a' } } }] },
+            { name: 'DeepB', item: [{ name: 'EpB', request: { method: 'GET', url: { raw: '/b' } } }] },
+          ],
+        }],
+      }],
+    })
+    const { folders, endpoints } = buildImportPlan(col, null)
+
+    expect(folders).toHaveLength(2)
+    const epA = endpoints.find((e) => e.name.includes('EpA'))!
+    const epB = endpoints.find((e) => e.name.includes('EpB'))!
+    expect(epA.name).toBe('DeepA / EpA')
+    expect(epB.name).toBe('DeepB / EpB')
+    expect(epA.folderId).toBe(epB.folderId)
+  })
+
   it('assigns unique _ids across folders within a single plan', () => {
     const col = makeCollection({
       item: [

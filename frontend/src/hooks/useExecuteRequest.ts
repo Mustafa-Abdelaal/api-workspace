@@ -30,6 +30,8 @@ interface UseExecuteRequestOptions {
   endpointName?: string | null
   projectBaseUrl?: string
   queryParams?: Array<{ key: string; value: string; enabled: boolean }> | null
+  /** Project the open tab belongs to. Falls back to the sidebar's globally selected project (e.g. scratchpad tabs with no fixed project). */
+  projectId?: string | null
 }
 
 export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptions = {}) {
@@ -41,6 +43,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     endpointName,
     projectBaseUrl = '',
     queryParams,
+    projectId,
   } = options
 
   const draft = useUIStore((s) => s.requestDrafts[tabId])
@@ -51,7 +54,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const chainRules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_CHAIN_RULES)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
 
-  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const globalSelectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const selectedProjectId = projectId ?? globalSelectedProjectId
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const disabledProjectHeaders = useUIStore((s) => s.disabledProjectHeaders[tabId] ?? EMPTY_DISABLED_HEADERS)
 

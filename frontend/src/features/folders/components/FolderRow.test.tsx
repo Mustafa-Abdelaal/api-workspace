@@ -65,6 +65,27 @@ describe('FolderRow', () => {
     expect(screen.queryByText('Admin')).not.toBeInTheDocument()
   })
 
+  // ── Collapsed-state affordance (Track E DEMO-CRITICAL) ────────────────────
+
+  it('always renders a chevron and a folder icon, even while collapsed', () => {
+    renderRow()
+    const row = screen.getByRole('button', { name: /toggle folder users/i })
+    expect(row.querySelector('.lucide-chevron-right')).not.toBeNull()
+    expect(row.querySelector('.lucide-folder, .lucide-folder-open')).not.toBeNull()
+    // The old pattern hid the chevron entirely via `invisible` — must not regress.
+    expect(row.querySelector('.invisible')).toBeNull()
+  })
+
+  it('rotates the chevron and swaps to the open-folder icon when expanded', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    const row = screen.getByRole('button', { name: /toggle folder users/i })
+    await user.click(row)
+    expect(row.querySelector('.lucide-chevron-right')).toHaveClass('rotate-90')
+    expect(row.querySelector('.lucide-folder-open')).not.toBeNull()
+    expect(row.querySelector('.lucide-folder:not(.lucide-folder-open)')).toBeNull()
+  })
+
   it('shows endpoint rows when expanded with endpoints', async () => {
     const user = userEvent.setup()
     const ep = { ...mockEndpoints[0], folder_id: rootFolder.id }

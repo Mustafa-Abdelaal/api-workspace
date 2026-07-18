@@ -97,6 +97,7 @@ export function WorkspacePage() {
   const loadFromHistory = useUIStore((s) => s.loadFromHistory)
   const activeTab = useActiveTab()
   const closeTab = useUIStore((s) => s.closeTab)
+  const openTab = useUIStore((s) => s.openTab)
   const openTabs = useUIStore((s) => s.openTabs)
   const activeTabId = useUIStore((s) => s.activeTabId)
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
@@ -158,6 +159,11 @@ export function WorkspacePage() {
   const { data: projects } = useProjectList()
   const activeProject = projects?.find((p) => p.id === activeTab?.projectId)
   const resolvedBaseUrl = activeProject?.base_url ?? ''
+
+  const handleOpenBaseUrlSettings = useCallback(() => {
+    if (!activeTab) return
+    openTab({ type: 'project', id: activeTab.projectId, endpointId: '', projectId: activeTab.projectId, label: activeProject?.name })
+  }, [activeTab, activeProject?.name, openTab])
 
   const { data: projectDefaultHeaders } = useProjectDefaultHeaders(activeTab?.projectId ?? '')
   const projectHeaderKeys = useMemo(
@@ -324,6 +330,7 @@ export function WorkspacePage() {
                       projectDefaultAuthType={activeProject?.default_auth_type}
                       projectDefaultAuthConfig={activeProject?.default_auth_config as AuthConfig | null | undefined}
                       onNavigateToContract={() => setViewMode('contract')}
+                      onOpenBaseUrlSettings={handleOpenBaseUrlSettings}
                     />
                   )}
                   {viewMode === 'contract' && activeEndpoint && (

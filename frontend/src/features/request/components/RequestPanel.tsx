@@ -35,6 +35,7 @@ interface RequestPanelProps {
   projectDefaultAuthType?: EndpointAuthType | null
   projectDefaultAuthConfig?: AuthConfig | null
   onNavigateToContract?: () => void
+  onOpenBaseUrlSettings?: () => void
 }
 
 const MIN_REQUEST_HEIGHT = 100
@@ -46,6 +47,7 @@ export function RequestPanel({
   projectDefaultAuthType,
   projectDefaultAuthConfig,
   onNavigateToContract,
+  onOpenBaseUrlSettings,
 }: RequestPanelProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
@@ -71,6 +73,7 @@ export function RequestPanel({
     projectDefaultAuthConfig,
     endpointName: endpoint?.name,
     projectBaseUrl: resolvedBaseUrl,
+    projectId: tab.projectId,
     // queryParams intentionally omitted: ParamsEditor syncs rows into the URL bar
     // draft directly (?key=val), so useExecuteRequest resolves them via interpolate(url).
   })
@@ -209,19 +212,6 @@ export function RequestPanel({
             </span>
           )}
           {!endpoint.description && <div className="flex-1" />}
-          <button
-            className={cn(
-              'text-[10px] font-mono border rounded px-1 py-0.5 shrink-0 transition-colors',
-              endpoint.auth_type !== 'none'
-                ? 'text-yellow-400 border-yellow-400/30 hover:bg-yellow-400/10'
-                : 'text-muted-foreground/40 border-border/30 hover:text-muted-foreground hover:border-border/60',
-            )}
-            onClick={() => setSubTab('auth')}
-            aria-label="Switch to Auth tab"
-            title={endpoint.auth_type !== 'none' ? 'Auth configured — click to edit' : 'Click to configure auth'}
-          >
-            auth
-          </button>
           {isDirty && (
             <button
               className="shrink-0 h-6 px-2 text-[10px] font-medium text-amber-400 border border-amber-400/40 rounded hover:bg-amber-400/10 transition-colors disabled:opacity-50"
@@ -240,7 +230,7 @@ export function RequestPanel({
             <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
               <MethodSelector tabId={tab.id} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} />
+              <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} authType={endpoint.auth_type} onSwitchToAuthTab={() => setSubTab('auth')} />
             </div>
           </div>
         )}

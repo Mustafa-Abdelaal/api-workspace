@@ -21,6 +21,7 @@ Completed phase documentation. These files are read-only historical records.
 | `phase-4.md`   | UX/UI Hardening & Developer Experience | Phase 5 start   | 362 tests / 1232 assertions  |
 | `phase-5.md`   | Polish, Import Fix & Desktop App       | Phase 5.5 start | All DOD items complete       |
 | `phase-5.5.md` | Pre-Launch Hardening                   | Phase 5.6 start | 398 tests / 1370 assertions  |
+| `phase-5.6.md` | Post-Launch UX Hardening               | Phase 5.7 start | All DOD items complete       |
 | `phase-5.7.md` | Request Power Tools & UX Correctness   | Phase 5.8 start | All DOD items complete       |
 
 ## When Transitioning Phases

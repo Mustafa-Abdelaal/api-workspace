@@ -147,4 +147,113 @@ describe('URLBar', () => {
     expect(input).toBeInTheDocument()
     expect(input).toHaveValue('{{token}}/resource')
   })
+
+  // ── Base URL chip ──────────────────────────────────────────────────────────
+
+  it('renders a compact host-only chip for a resolved base URL, not the full pill', () => {
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api/" />,
+    )
+    const chip = screen.getByRole('button', { name: /Base URL:/ })
+    expect(chip).toHaveTextContent('rx-dev.isupply.tech…')
+    expect(chip).not.toHaveTextContent('isupply-development')
+  })
+
+  it('shows the {{baseUrl}} token as the chip label when the base URL is an unresolved variable', () => {
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="{{baseUrl}}" />,
+    )
+    expect(screen.getByRole('button', { name: /Base URL:/ })).toHaveTextContent('{{baseUrl}}')
+  })
+
+  it('does not render the base URL chip when the path is already absolute (http/https)', () => {
+    seedDraft('https://other.example.com/x')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/api/" />,
+    )
+    expect(screen.queryByRole('button', { name: /Base URL:/ })).not.toBeInTheDocument()
+  })
+
+  it('reveals the full base URL in a tooltip on hover', async () => {
+    const user = userEvent.setup()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api/" />,
+    )
+    await user.hover(screen.getByRole('button', { name: /Base URL:/ }))
+    expect(await screen.findByText('https://rx-dev.isupply.tech/isupply-development/api/')).toBeInTheDocument()
+  })
+
+  it('calls onOpenBaseUrlSettings when the base URL chip is clicked', async () => {
+    const user = userEvent.setup()
+    const onOpenBaseUrlSettings = vi.fn()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        resolvedBaseUrl="https://rx-dev.isupply.tech/api/"
+        onOpenBaseUrlSettings={onOpenBaseUrlSettings}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /Base URL:/ }))
+    expect(onOpenBaseUrlSettings).toHaveBeenCalledOnce()
+  })
+
+  // ── Base/path overlap de-duplication (display only) ──────────────────────────
+
+  it('hides a path segment that duplicates the base URL path when unfocused', () => {
+    seedDraft('/isupply-development/api/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api" />,
+    )
+    // The real input still holds the full (non-deduped) URL — de-dup is display-only.
+    const input = screen.getByRole('textbox', { name: 'Request URL' })
+    expect(input).toHaveValue('/isupply-development/api/v1/dashboard')
+    expect(input).toHaveClass('opacity-0')
+    // The overlay renders only the de-duplicated remainder.
+    expect(screen.getByText('/v1/dashboard')).toBeInTheDocument()
+    expect(screen.queryByText('/isupply-development/api/v1/dashboard')).not.toBeInTheDocument()
+  })
+
+  it('shows the raw (non-deduped) URL once the input is focused for editing', async () => {
+    const user = userEvent.setup()
+    seedDraft('/isupply-development/api/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api" />,
+    )
+    const input = screen.getByRole('textbox', { name: 'Request URL' })
+    await user.click(input)
+    expect(input).not.toHaveClass('opacity-0')
+    expect(input).toHaveValue('/isupply-development/api/v1/dashboard')
+  })
+
+  it('does not de-duplicate when the path has no overlap with the base URL path', () => {
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api" />,
+    )
+    const input = screen.getByRole('textbox', { name: 'Request URL' })
+    expect(input).not.toHaveClass('opacity-0')
+  })
+
+  // ── Folded auth affordance ────────────────────────────────────────────────────
+
+  it('renders the auth affordance inside the URL bar cluster when authType is provided', () => {
+    seedDraft('/v1/users')
+    const onSwitchToAuthTab = vi.fn()
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} authType="bearer" onSwitchToAuthTab={onSwitchToAuthTab} />,
+    )
+    expect(screen.getByRole('button', { name: 'Switch to Auth tab' })).toBeInTheDocument()
+  })
+
+  it('does not render the auth affordance when no authType/handler is supplied', () => {
+    seedDraft('/v1/users')
+    renderBar()
+    expect(screen.queryByRole('button', { name: 'Switch to Auth tab' })).not.toBeInTheDocument()
+  })
 })

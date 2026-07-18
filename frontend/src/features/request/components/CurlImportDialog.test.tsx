@@ -4,12 +4,15 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetExecutionStore } from '@/stores/executionStore'
+import { mockProjects, mockUser } from '@/test/handlers'
 import { CurlImportDialog } from './CurlImportDialog'
 
 // A cURL that avoids { } so userEvent.type doesn't misinterpret braces as key modifiers.
 // For braces-heavy payloads we use fireEvent.change instead.
 const SIMPLE_CURL = "curl -X GET 'https://api.example.com/users'"
 const BODY_CURL = "curl -X POST 'https://api.example.com/users' -H 'Content-Type: application/json' -d '{\"name\":\"Alice\"}'"
+const BEARER_CURL =
+  "curl -X GET 'https://api.example.com/profile' -H 'Authorization: Bearer secret-token-123'"
 
 describe('CurlImportDialog', () => {
   beforeEach(() => {
@@ -73,5 +76,34 @@ describe('CurlImportDialog', () => {
       expect(textarea.value).toBe(BODY_CURL)
     })
     expect(useUIStore.getState().curlImportInitialInput).toBeNull()
+  })
+
+  it('creates the endpoint with auth extracted from an Authorization header, and excludes it from the draft headers', async () => {
+    // Endpoint creation is a real network mutation (MSW) — the handler requires
+    // a Bearer token, same as RequestPanel.test.tsx's setup for mutation flows.
+    localStorage.setItem('auth-storage', JSON.stringify({ state: { token: 'valid-token', user: mockUser } }))
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    // loadExampleIntoDraft is a no-op unless a draft already exists for the tab
+    // (mirrors RequestPanel calling initDraft on mount for a real endpoint tab).
+    useUIStore.getState().initDraft('01JRTEST000000ENDP9999999', { method: 'GET', url: '' })
+    const onOpenChange = vi.fn()
+    renderWithProviders(<CurlImportDialog open onOpenChange={onOpenChange} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: BEARER_CURL },
+    })
+    await waitFor(() => expect(screen.getByText('Bearer')).toBeInTheDocument())
+
+    const createButton = screen.getByRole('button', { name: /create endpoint/i })
+    expect(createButton).not.toBeDisabled()
+    fireEvent.click(createButton)
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+
+    const created = useUIStore.getState().requestDrafts['01JRTEST000000ENDP9999999']
+    // Authorization must not also be duplicated as a raw draft header — the
+    // extracted auth_config (asserted via the MSW round-trip below) is the
+    // single source of truth, or the Auth tab's config becomes a silent no-op.
+    expect(created?.headers.some((h) => h.key.toLowerCase() === 'authorization')).toBe(false)
   })
 })

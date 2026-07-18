@@ -46,6 +46,20 @@ describe('AuthPanel', () => {
     expect(screen.getByRole('textbox', { name: 'Bearer token' })).toBeInTheDocument()
   })
 
+  // ── Save Auth footer clipping (Track E DEMO-CRITICAL) ─────────────────────
+
+  it('renders the Save Auth button outside the scrollable content area, not inside it', () => {
+    renderWithProviders(
+      <AuthPanel endpoint={makeEndpoint({ auth_type: 'bearer' })} projectId={PROJECT_ID} />,
+    )
+    const saveButton = screen.getByRole('button', { name: 'Save Auth' })
+    // The button's own wrapper must not be the scrolling region — if the fixed
+    // footer collapses back into the `overflow-y-auto` flow, a short flex parent
+    // can push the button past the visible edge again (the original bug).
+    expect(saveButton.parentElement).not.toHaveClass('overflow-y-auto')
+    expect(saveButton.closest('.shrink-0')).not.toBeNull()
+  })
+
   it('shows Username and Password inputs for auth_type basic', () => {
     renderWithProviders(
       <AuthPanel endpoint={makeEndpoint({ auth_type: 'basic' })} projectId={PROJECT_ID} />,

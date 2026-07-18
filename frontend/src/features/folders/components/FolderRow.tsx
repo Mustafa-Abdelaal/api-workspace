@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronRight, Folder as FolderIcon, FolderOpen } from 'lucide-react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { cn } from '@/lib/utils'
@@ -132,9 +132,13 @@ function SubFolderRow({
             onDoubleClick={(e) => { e.stopPropagation(); startRename() }}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
           >
-            <span className={cn('shrink-0 text-muted-foreground w-3 flex items-center', !expanded && 'invisible')}>
-              {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-            </span>
+            <ChevronRight
+              size={11}
+              className={cn('shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')}
+            />
+            {expanded
+              ? <FolderOpen size={12} className="shrink-0 text-muted-foreground" />
+              : <FolderIcon size={12} className="shrink-0 text-muted-foreground" />}
             <span className="flex-1 truncate text-xs text-muted-foreground">{folder.name}</span>
           </div>
         </ContextMenuTrigger>
@@ -307,9 +311,13 @@ export function FolderRow({
             onDoubleClick={(e) => { e.stopPropagation(); startRename() }}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
           >
-            <span className={cn('shrink-0 text-muted-foreground w-3 flex items-center', !expanded && 'invisible')}>
-              {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-            </span>
+            <ChevronRight
+              size={11}
+              className={cn('shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')}
+            />
+            {expanded
+              ? <FolderOpen size={12} className="shrink-0 text-muted-foreground" />
+              : <FolderIcon size={12} className="shrink-0 text-muted-foreground" />}
             <span className="flex-1 truncate text-xs font-medium">{folder.name}</span>
           </div>
         </ContextMenuTrigger>

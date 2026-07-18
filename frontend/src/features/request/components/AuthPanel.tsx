@@ -57,7 +57,8 @@ export function AuthPanel({ endpoint, projectId }: AuthPanelProps) {
   }
 
   return (
-    <div className="flex flex-col gap-4 p-3 flex-1 overflow-y-auto">
+    <div className="flex flex-col flex-1 min-h-0">
+      <div className="flex flex-col gap-4 p-3 flex-1 overflow-y-auto min-h-0">
       {/* Auth type selector */}
       <div className="flex flex-col gap-1.5">
         <Label className="text-xs text-muted-foreground">Auth Type</Label>
@@ -166,15 +167,18 @@ export function AuthPanel({ endpoint, projectId }: AuthPanelProps) {
           No authentication headers will be sent with this request.
         </p>
       )}
+      </div>
 
-      <Button
-        size="sm"
-        className="h-7 px-3 text-xs self-start"
-        onClick={handleSave}
-        disabled={!isDirty || updateEndpoint.isPending}
-      >
-        {updateEndpoint.isPending ? 'Saving…' : 'Save Auth'}
-      </Button>
+      <div className="shrink-0 p-3 pt-2 border-t border-border/50 bg-background">
+        <Button
+          size="sm"
+          className="h-7 px-3 text-xs self-start"
+          onClick={handleSave}
+          disabled={!isDirty || updateEndpoint.isPending}
+        >
+          {updateEndpoint.isPending ? 'Saving…' : 'Save Auth'}
+        </Button>
+      </div>
     </div>
   )
 }

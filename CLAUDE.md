@@ -84,7 +84,7 @@ These files must never be loaded during active Phase 5 development. Loading them
 | `docs/archive/phase-4.md`   | Completed phase — historical record only                                           |
 | `docs/archive/phase-5.md`   | Completed phase — historical record only                                           |
 | `docs/archive/phase-5.5.md` | Completed phase — historical record only                                           |
-| `docs/phase-5.6.md`         | Completed phase — historical record only                                           |
+| `docs/archive/phase-5.6.md` | Completed phase — historical record only                                           |
 | `docs/archive/phase-5.7.md` | Completed phase — historical record only                                           |
 | `docs/phase-6.md`           | Future phase (QA & Concurrency Tooling)                                            |
 | `docs/product-vision.md`    | Product planning reference — load only for phase scoping, never for implementation |

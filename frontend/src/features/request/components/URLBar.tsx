@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown, Pencil, Terminal, X } from 'lucide-react'
+import { Check, ChevronDown, Copy, Link2, Lock, Pencil, Terminal, Unlock, X } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,6 +13,7 @@ import { SendButton } from '@/components/request/SendButton'
 import { VariableInput } from './VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
+import type { EndpointAuthType } from '@/types/endpoint'
 
 // ── Chip parsing ──────────────────────────────────────────────────────────────
 
@@ -143,6 +144,125 @@ function ChipSpan({ varKey, suggestions }: ChipSpanProps) {
   )
 }
 
+// ── Base URL chip ────────────────────────────────────────────────────────────
+
+/** Pathname of the resolved base URL, trailing slash stripped. '' if unresolvable (e.g. an unresolved {{var}}). */
+function getBasePathname(base: string): string {
+  if (!base) return ''
+  try {
+    return new URL(base).pathname.replace(/\/+$/, '')
+  } catch {
+    return ''
+  }
+}
+
+/** Compact chip label: the literal {{baseUrl}} token if that's the whole value, otherwise host-only, elided. */
+function getBaseChipLabel(base: string): string {
+  const trimmed = base.trim()
+  if (/^\{\{[^}]+}}$/.test(trimmed)) return trimmed
+  try {
+    return `${new URL(trimmed).hostname}…`
+  } catch {
+    const host = trimmed.replace(/^\/+/, '').split('/')[0]
+    return host ? `${host}…` : trimmed
+  }
+}
+
+/** Display-only de-dup: if `path` already starts with the base URL's own path segment, strip it. */
+function stripBaseOverlap(path: string, basePathname: string): string {
+  if (!basePathname || basePathname === '/') return path
+  if (path === basePathname) return '/'
+  if (path.startsWith(`${basePathname}/`)) return path.slice(basePathname.length)
+  return path
+}
+
+interface BaseUrlChipProps {
+  resolvedBaseUrl: string
+  onOpenSettings?: () => void
+}
+
+function BaseUrlChip({ resolvedBaseUrl, onOpenSettings }: BaseUrlChipProps) {
+  const chipRef = useRef<HTMLButtonElement>(null)
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [rect, setRect] = useState<DOMRect | null>(null)
+  const [open, setOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  const show = useCallback(() => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
+    if (chipRef.current) setRect(chipRef.current.getBoundingClientRect())
+    setOpen(true)
+  }, [])
+
+  const scheduleHide = useCallback(() => {
+    hideTimerRef.current = setTimeout(() => setOpen(false), 150)
+  }, [])
+
+  const cancelHide = useCallback(() => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
+  }, [])
+
+  useEffect(() => () => { if (hideTimerRef.current) clearTimeout(hideTimerRef.current) }, [])
+
+  function handleCopy() {
+    void navigator.clipboard.writeText(resolvedBaseUrl)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1200)
+  }
+
+  const label = getBaseChipLabel(resolvedBaseUrl)
+
+  const tooltip =
+    open && rect
+      ? createPortal(
+          <div
+            style={{ position: 'fixed', left: rect.left, top: rect.bottom + 4, minWidth: 220, maxWidth: 360 }}
+            className="z-50 bg-popover border border-border rounded-md shadow-lg p-2 flex flex-col gap-1.5"
+            onMouseEnter={cancelHide}
+            onMouseLeave={scheduleHide}
+          >
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] text-muted-foreground font-mono break-all flex-1">
+                {resolvedBaseUrl}
+              </span>
+              <button
+                type="button"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+                onClick={handleCopy}
+                aria-label="Copy base URL"
+                title="Copy base URL"
+              >
+                {copied ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+              </button>
+            </div>
+            {onOpenSettings && (
+              <span className="text-[10px] text-muted-foreground/70">Click to edit in Project Settings</span>
+            )}
+          </div>,
+          document.body,
+        )
+      : null
+
+  return (
+    <>
+      <button
+        type="button"
+        ref={chipRef}
+        className="shrink-0 inline-flex items-center gap-1 px-1.5 h-9 rounded-lg text-[11px] font-mono border border-border bg-muted/40 text-muted-foreground hover:bg-muted/60 transition-colors"
+        onMouseEnter={show}
+        onMouseLeave={scheduleHide}
+        onClick={onOpenSettings}
+        aria-label={`Base URL: ${resolvedBaseUrl}`}
+        title={resolvedBaseUrl}
+      >
+        <Link2 size={11} />
+        <span className="truncate max-w-[140px]">{label}</span>
+      </button>
+      {tooltip}
+    </>
+  )
+}
+
 // ── URLBar ────────────────────────────────────────────────────────────────────
 
 interface URLBarProps {
@@ -156,40 +276,57 @@ interface URLBarProps {
   onToggleCurlPreview?: () => void
   curlPreviewOpen?: boolean
   onEditCurl?: () => void
+  onOpenBaseUrlSettings?: () => void
+  authType?: EndpointAuthType
+  onSwitchToAuthTab?: () => void
 }
 
-export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl }: URLBarProps) {
+export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, authType, onSwitchToAuthTab }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
   const suggestions = useAllVariableSuggestions()
   const varInputRef = useRef<HTMLInputElement>(null)
+  const wrapperRef = useRef<HTMLDivElement>(null)
   const [focused, setFocused] = useState(false)
-
-  const chips = parseChips(url)
-  const hasChips = chips.some((p) => p.type === 'var')
-  // Chip mode: only active when not focused AND the URL actually contains {{vars}}.
-  // Plain text URLs show the input normally — no chip overlay, no duplicate DOM text.
-  const chipModeActive = !focused && hasChips
+  const [previewRect, setPreviewRect] = useState<DOMRect | null>(null)
 
   // Show base URL prefix when: a base URL is resolved, the path doesn't start with http(s)://
   const showPrefix = !!resolvedBaseUrl && !url.match(/^https?:\/\//)
 
+  // Display-only overlap fix: when the path already repeats the base URL's own path
+  // segment (import artifact — see Track D), hide the duplicate while unfocused.
+  // The raw `url` in the store is untouched; this only changes what renders.
+  const basePathname = showPrefix ? getBasePathname(resolvedBaseUrl) : ''
+  const dedupedUrl = stripBaseOverlap(url, basePathname)
+  const hasOverlap = dedupedUrl !== url
+
+  const displayUrl = !focused && hasOverlap ? dedupedUrl : url
+  const chips = parseChips(displayUrl)
+  const hasChips = chips.some((p) => p.type === 'var')
+  // Chip mode: active when not focused AND the URL has {{vars}} and/or a base-path overlap to hide.
+  // Plain text URLs with no overlap show the input normally — no overlay, no duplicate DOM text.
+  const chipModeActive = !focused && (hasChips || hasOverlap)
+
+  // Resolved-URL preview: while editing with an abbreviated base chip showing,
+  // surface the exact URL that will be sent (base + path, concatenated as-sent).
+  useEffect(() => {
+    if (focused && showPrefix && wrapperRef.current) {
+      setPreviewRect(wrapperRef.current.getBoundingClientRect())
+    } else {
+      setPreviewRect(null)
+    }
+  }, [focused, showPrefix])
+
   return (
-    <div className="flex items-center gap-2 flex-1 min-w-0">
+    <div ref={wrapperRef} className="flex items-center gap-2 flex-1 min-w-0">
       {/*
        * Outer wrapper is the positioning root for the chip overlay.
        * VariableInput always in DOM so getByRole('textbox') works in tests.
        * opacity-0 only applied when chip overlay replaces the visual input.
        */}
       {showPrefix && (
-        <span
-          className="shrink-0 text-xs font-mono text-muted-foreground/60 bg-muted/30 border border-border rounded-lg px-2 h-9 flex items-center whitespace-nowrap select-none"
-          title={`Base URL: ${resolvedBaseUrl}`}
-          aria-label="Base URL prefix"
-        >
-          {resolvedBaseUrl}
-        </span>
+        <BaseUrlChip resolvedBaseUrl={resolvedBaseUrl} onOpenSettings={onOpenBaseUrlSettings} />
       )}
       <div className="relative flex-1 min-w-0">
         <VariableInput
@@ -204,9 +341,9 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
           onBlur={() => setFocused(false)}
         />
 
-        {/* Chip overlay — only rendered when the URL has {{var}} tokens and is not focused.
-            pointer-events:none lets clicks pass through to the underlying input.
-            Chip spans use pointer-events:auto so hover tooltips still work. */}
+        {/* Chip overlay — rendered when the (possibly de-duplicated) URL has {{var}} tokens,
+            or when overlap was stripped for display. pointer-events:none lets clicks pass
+            through to the underlying input. Chip spans use pointer-events:auto for tooltips. */}
         {chipModeActive && (
           <div
             className="absolute inset-0 flex items-center px-3 pointer-events-none overflow-hidden rounded-lg"
@@ -229,6 +366,35 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
           </div>
         )}
       </div>
+
+      {previewRect &&
+        createPortal(
+          <div
+            style={{ position: 'fixed', left: previewRect.left, top: previewRect.bottom + 4, maxWidth: 640 }}
+            className="z-40 text-[10px] font-mono text-muted-foreground/80 bg-popover border border-border rounded px-2 py-1 truncate"
+            aria-hidden
+          >
+            → {resolvedBaseUrl}{url}
+          </div>,
+          document.body,
+        )}
+
+      {authType !== undefined && onSwitchToAuthTab && (
+        <button
+          type="button"
+          className={cn(
+            'shrink-0 h-7 w-7 flex items-center justify-center rounded transition-colors',
+            authType !== 'none'
+              ? 'text-yellow-400 hover:bg-yellow-400/10'
+              : 'text-muted-foreground/40 hover:text-muted-foreground',
+          )}
+          onClick={onSwitchToAuthTab}
+          aria-label="Switch to Auth tab"
+          title={authType !== 'none' ? 'Auth configured — click to edit' : 'Click to configure auth'}
+        >
+          {authType !== 'none' ? <Lock size={12} /> : <Unlock size={12} />}
+        </button>
+      )}
 
       {!url && (
         <button

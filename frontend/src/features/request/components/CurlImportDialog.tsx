@@ -155,8 +155,19 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
     const nameParts = path.split('/').filter(Boolean)
     const name = nameParts.length > 0 ? nameParts[nameParts.length - 1] : path
 
+    const endpointAuthType = parsed.authType
+    const endpointAuthConfig = parsed.authConfig
+      ? { type: endpointAuthType, ...parsed.authConfig }
+      : null
+
     createEndpoint.mutate(
-      { method, path, name: name.slice(0, 64) },
+      {
+        method,
+        path,
+        name: name.slice(0, 64),
+        auth_type: endpointAuthType,
+        auth_config: endpointAuthConfig,
+      },
       {
         onSuccess: (endpoint) => {
           // Open the tab
@@ -167,10 +178,13 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
             projectId: selectedProjectId,
           })
 
-          // Pre-populate draft headers (exclude Authorization — will be stored in auth or kept as-is)
-          const draftHeaders: RequestHeader[] = Object.entries(parsed.headers).map(
-            ([key, value]) => ({ id: crypto.randomUUID(), key, value, enabled: true }),
-          )
+          // Pre-populate draft headers, excluding Authorization when it was captured as
+          // endpoint auth config above — otherwise the raw header row always wins at send
+          // time (useExecuteRequest skips auth injection when an Authorization header is
+          // present), silently making the Auth tab's config a no-op.
+          const draftHeaders: RequestHeader[] = Object.entries(parsed.headers)
+            .filter(([key]) => !(endpointAuthConfig && key.trim().toLowerCase() === 'authorization'))
+            .map(([key, value]) => ({ id: crypto.randomUUID(), key, value, enabled: true }))
           loadExampleIntoDraft(endpoint.id, draftHeaders, parsed.body ?? '')
 
           // Persist query_params to the endpoint if any were extracted
@@ -186,12 +200,12 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose() }}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className={parsed ? 'sm:max-w-2xl w-full overflow-hidden' : 'sm:max-w-lg w-full overflow-hidden'}>
         <DialogHeader>
           <DialogTitle className="text-sm">Import from cURL</DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 min-w-0">
           <Textarea
             className="font-mono text-xs resize-none h-28"
             placeholder={'curl -X POST https://api.example.com/users \\\n  -H \'Content-Type: application/json\' \\\n  -d \'{"name":"Alice"}\''}
@@ -203,26 +217,30 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
           />
 
           {parsed && (
-            <div className="border border-border rounded p-2 flex flex-col gap-2 bg-muted/10">
-              <div className="flex items-center gap-2 text-xs font-mono">
-                <span className={methodColorClass(method)}>{method}</span>
-                <span className="text-foreground/80 break-all truncate">{parsed.url}</span>
+            <div className="border border-border rounded p-2 flex flex-col gap-2 bg-muted/10 min-w-0 max-w-full">
+              <div className="flex items-center gap-2 text-xs font-mono min-w-0">
+                <span className={`shrink-0 ${methodColorClass(method)}`}>{method}</span>
+                <span className="min-w-0 flex-1 text-foreground/80 break-all truncate">{parsed.url}</span>
                 {parsed.authType !== 'none' && (
-                  <span className="ml-auto shrink-0 text-[10px] text-yellow-400 border border-yellow-400/30 rounded px-1 py-0.5">
+                  <span className="ml-auto shrink-0 text-[10px] text-yellow-400 border border-yellow-400/30 rounded px-1 py-0.5 whitespace-nowrap">
                     {parsed.authType === 'bearer' ? 'Bearer' : 'Basic'}
                   </span>
                 )}
               </div>
 
               {parsed.params.length > 0 && (
-                <div className="flex flex-col gap-0.5">
+                <div className="flex flex-col gap-0.5 min-w-0">
                   <span className="text-[10px] text-muted-foreground uppercase tracking-wide">Params</span>
-                  <table className="w-full text-xs font-mono">
+                  <table className="w-full table-fixed text-xs font-mono">
+                    <colgroup>
+                      <col className="w-[35%]" />
+                      <col className="w-[65%]" />
+                    </colgroup>
                     <tbody>
                       {parsed.params.map((p, idx) => (
                         <tr key={idx} className="leading-5">
-                          <td className="pr-3 text-muted-foreground whitespace-nowrap align-top">{p.key}</td>
-                          <td className="text-foreground/80 break-all">{p.value}</td>
+                          <td className="pr-3 text-muted-foreground truncate align-top">{p.key}</td>
+                          <td className="text-foreground/80 break-all min-w-0">{p.value}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -231,12 +249,16 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
               )}
 
               {headerEntries.length > 0 && (
-                <table className="w-full text-xs font-mono">
+                <table className="w-full table-fixed text-xs font-mono">
+                  <colgroup>
+                    <col className="w-[35%]" />
+                    <col className="w-[65%]" />
+                  </colgroup>
                   <tbody>
                     {headerEntries.map(([k, v]) => (
                       <tr key={k} className="leading-5">
-                        <td className="pr-3 text-muted-foreground whitespace-nowrap align-top">{k}</td>
-                        <td className="text-foreground/80 break-all">{v}</td>
+                        <td className="pr-3 text-muted-foreground truncate align-top">{k}</td>
+                        <td className="text-foreground/80 break-all min-w-0">{v}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -244,7 +266,7 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
               )}
 
               {parsed.body && (
-                <pre className="text-[10px] font-mono bg-muted/20 rounded p-1.5 overflow-auto max-h-20 whitespace-pre-wrap break-all text-foreground/80">
+                <pre className="text-[10px] font-mono bg-muted/20 rounded p-1.5 overflow-auto max-h-20 max-w-full min-w-0 whitespace-pre-wrap break-all text-foreground/80">
                   {parsed.body}
                 </pre>
               )}

@@ -236,6 +236,11 @@ function extractExamples(responses: PostmanResponse[] | undefined): ImportPlanEx
   })
 }
 
+// Backend folders support at most 2 levels (root, then one level of sub-folders —
+// see FolderService::enforceMaxDepth). Anything nested deeper is flattened onto the
+// deepest creatable folder, with the excess folder names prepended to descendant names.
+const MAX_FOLDER_DEPTH = 2
+
 function traverseItems(
   items: PostmanItem[],
   parentFolderId: string | null,
@@ -243,18 +248,30 @@ function traverseItems(
   folders: ImportPlanFolder[],
   endpoints: ImportPlanEndpoint[],
   nextId: () => string,
+  namePrefix: string[] = [],
 ): void {
   for (const item of items) {
     if (Array.isArray(item.item)) {
       // Folder — skip if name missing or no child requests at any depth
       if (!item.name || item.item.length === 0) continue
-      const folderId = nextId()
-      folders.push({ _id: folderId, name: item.name, parentId: parentFolderId, depth })
-      traverseItems(item.item, folderId, depth + 1, folders, endpoints, nextId)
+      if (depth < MAX_FOLDER_DEPTH) {
+        const folderId = nextId()
+        folders.push({ _id: folderId, name: item.name, parentId: parentFolderId, depth })
+        traverseItems(item.item, folderId, depth + 1, folders, endpoints, nextId, [])
+      } else {
+        // Too deep to create as a real folder — flatten into the parent folder and
+        // carry the folder name forward as a prefix for whatever it contains.
+        traverseItems(item.item, parentFolderId, depth + 1, folders, endpoints, nextId, [
+          ...namePrefix,
+          item.name,
+        ])
+      }
     } else if (item.request) {
       const req = item.request
+      const baseName = item.name ?? 'Untitled'
+      const name = namePrefix.length > 0 ? `${namePrefix.join(' / ')} / ${baseName}` : baseName
       endpoints.push({
-        name: item.name ?? 'Untitled',
+        name,
         method: normalizeMethod(req.method),
         path: extractPath(req.url),
         authType: req.auth?.type === 'bearer' ? 'bearer' : 'none',
