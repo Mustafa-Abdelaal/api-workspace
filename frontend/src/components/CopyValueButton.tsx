@@ -1,0 +1,34 @@
+import { useState } from 'react'
+import { Check, Copy } from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+interface CopyValueButtonProps {
+  value: string
+  className?: string
+}
+
+/** Hover-reveal copy affordance for a truncated value — mirrors the "copy response body" icon pattern. */
+export function CopyValueButton({ value, className }: CopyValueButtonProps) {
+  const [copied, setCopied] = useState(false)
+
+  function handleCopy() {
+    void navigator.clipboard.writeText(value)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1200)
+  }
+
+  return (
+    <button
+      type="button"
+      className={cn(
+        'shrink-0 opacity-0 group-hover:opacity-100 text-muted-foreground/60 hover:text-foreground transition-colors p-0.5 rounded-sm',
+        className,
+      )}
+      onClick={handleCopy}
+      aria-label="Copy header value"
+      title="Copy value"
+    >
+      {copied ? <Check size={10} className="text-emerald-500" /> : <Copy size={10} />}
+    </button>
+  )
+}

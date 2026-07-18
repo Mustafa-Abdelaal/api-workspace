@@ -15,13 +15,13 @@ import { inferFromFormRows } from '@/lib/inferFromFormRows'
 import type { FormBodyRow } from '@/types/request'
 
 const TYPE_COLOR: Record<string, string> = {
-  string:  'text-blue-400',
-  integer: 'text-orange-400',
-  number:  'text-orange-400',
-  boolean: 'text-yellow-400',
-  array:   'text-purple-400',
-  object:  'text-purple-400',
-  enum:    'text-green-400',
+  string:  'text-blue-600 dark:text-blue-400',
+  integer: 'text-orange-600 dark:text-orange-400',
+  number:  'text-orange-600 dark:text-orange-400',
+  boolean: 'text-yellow-600 dark:text-yellow-400',
+  array:   'text-purple-600 dark:text-purple-400',
+  object:  'text-purple-600 dark:text-purple-400',
+  enum:    'text-green-600 dark:text-green-400',
 }
 
 function defaultDescription(endpointName: string | null): string {

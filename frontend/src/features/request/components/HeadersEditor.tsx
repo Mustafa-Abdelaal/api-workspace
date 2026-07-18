@@ -2,6 +2,7 @@ import { X, Plus, Lock } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { CopyValueButton } from '@/components/CopyValueButton'
 import { VariableInput } from './VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { RequestHeader } from '@/types/request'
@@ -69,19 +70,20 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
       {/* Auth-derived header — locked read-only row, managed via Auth tab */}
       {authHeaderRow && (
         <>
-          <div className="flex items-center gap-2">
+          <div className="group flex items-center gap-2 min-w-0">
             <div className="w-4 h-4 shrink-0" />
             <span
-              className="flex-1 h-7 font-mono text-xs text-muted-foreground/70 flex items-center px-2 rounded border border-dashed border-yellow-400/20 truncate select-none"
+              className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground/70 flex items-center px-2 rounded border border-dashed border-yellow-400/20 truncate select-none"
               title={authHeaderRow.key}
             >
               {authHeaderRow.key}
             </span>
             <span
-              className="flex-1 h-7 font-mono text-xs text-muted-foreground/70 flex items-center px-2 rounded border border-dashed border-yellow-400/20 truncate select-none"
+              className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground/70 flex items-center gap-1 px-2 rounded border border-dashed border-yellow-400/20 select-none"
               title={authHeaderRow.value}
             >
-              {authHeaderRow.value}
+              <span className="truncate">{authHeaderRow.value}</span>
+              <CopyValueButton value={authHeaderRow.value} />
             </span>
             <span
               className="shrink-0 flex items-center"
@@ -103,23 +105,24 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
           {visibleProjectDefaults.map((ph) => {
             const isDisabled = disabledProjectHeaders.includes(ph.id)
             return (
-              <div key={ph.id} className="flex items-center gap-2">
+              <div key={ph.id} className="group flex items-center gap-2 min-w-0">
                 <Checkbox
                   checked={!isDisabled}
                   onCheckedChange={() => toggleDisabledProjectHeader(tabId, ph.id)}
                   aria-label={`Enable project header ${ph.key}`}
                 />
                 <span
-                  className="flex-1 h-7 font-mono text-xs text-muted-foreground/70 flex items-center px-2 rounded border border-dashed border-border/40 truncate select-none"
+                  className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground/70 flex items-center px-2 rounded border border-dashed border-border/40 truncate select-none"
                   title={ph.key}
                 >
                   {ph.key}
                 </span>
                 <span
-                  className="flex-1 h-7 font-mono text-xs text-muted-foreground/70 flex items-center px-2 rounded border border-dashed border-border/40 truncate select-none"
+                  className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground/70 flex items-center gap-1 px-2 rounded border border-dashed border-border/40 select-none"
                   title={ph.value}
                 >
-                  {ph.value}
+                  <span className="truncate">{ph.value}</span>
+                  <CopyValueButton value={ph.value} />
                 </span>
                 <span
                   className="text-[9px] text-muted-foreground/40 shrink-0 text-right select-none"

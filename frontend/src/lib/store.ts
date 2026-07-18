@@ -219,7 +219,15 @@ interface RequestState {
   /** Per-tab dismissal of the post-response "save as contract" nudge. */
   dismissedContractNudges: Record<string, boolean>
   dismissContractNudge: (tabId: string) => void
+
+  // ── Request panel sub-tab (Params/Headers/Body/Auth/Extractions) ───────────
+
+  /** Per-tab active RequestPanel sub-tab. Lets the metadata strip's Auth chip jump straight to the Auth tab. */
+  activeSubTab: Record<string, RequestSubTab>
+  setActiveSubTab: (tabId: string, subTab: RequestSubTab) => void
 }
+
+export type RequestSubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts'
 
 // ── Variable State ────────────────────────────────────────────────────────────
 
@@ -692,6 +700,14 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set((s) => ({ dismissedContractNudges: { ...s.dismissedContractNudges, [tabId]: true } }))
   },
 
+  // ── Request panel sub-tab ─────────────────────────────────────────────────
+
+  activeSubTab: {},
+
+  setActiveSubTab: (tabId, subTab) => {
+    set((s) => ({ activeSubTab: { ...s.activeSubTab, [tabId]: subTab } }))
+  },
+
   // ── Variable State ──────────────────────────────────────────────────────────
   globalVariables: [],
   globalVariablesPanelOpen: false,
@@ -824,6 +840,7 @@ export function resetUIStore() {
     bodyModes: {},
     formRows: {},
     dismissedContractNudges: {},
+    activeSubTab: {},
     theme: 'dark',
     sessionOverrides: {},
     variablesPanelWidth: 256,

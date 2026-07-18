@@ -6,6 +6,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
+import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockUser, mockEndpoints, mockProjects } from '@/test/handlers'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { TabBar } from './TabBar'
@@ -39,6 +40,7 @@ describe('TabBar', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     useUIStore.setState({ openTabs: [], activeTabId: null, requestDrafts: {} })
+    resetExecutionStore()
     localStorage.setItem(
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
@@ -187,5 +189,41 @@ describe('TabBar', () => {
     const dotButton = screen.getByRole('button', { name: /unsaved endpoint changes/i })
     await user.click(dotButton)
     await waitFor(() => expect(patchCalled).toBe(true))
+  })
+
+  // ── Execution status dot labels ────────────────────────────────────────────
+  // Regression guard: each status dot must carry a title/aria-label so it isn't
+  // an unlabeled color-only affordance (Phase 5.9 Track E).
+
+  it('labels the in-flight status dot', () => {
+    useExecutionStore.setState({ tabs: { [ep1.id]: { status: 'loading', response: null, error: null, lastExecutedRequest: null } } })
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+    expect(screen.getByLabelText('Request in flight')).toBeInTheDocument()
+  })
+
+  it('labels the error status dot', () => {
+    useExecutionStore.setState({ tabs: { [ep1.id]: { status: 'error', response: null, error: 'Network error', lastExecutedRequest: null } } })
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+    expect(screen.getByLabelText('Request failed')).toBeInTheDocument()
+  })
+
+  it('labels the response status dot with the response status code', () => {
+    useExecutionStore.setState({
+      tabs: {
+        [ep1.id]: {
+          status: 'success',
+          response: { status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 10 },
+          error: null,
+          lastExecutedRequest: null,
+        },
+      },
+    })
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+    expect(screen.getByLabelText('Last response status 200')).toBeInTheDocument()
+  })
+
+  it('renders no status dot when the tab has never been executed', () => {
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+    expect(screen.queryByLabelText(/Request in flight|Request failed|Last response status/)).not.toBeInTheDocument()
   })
 })

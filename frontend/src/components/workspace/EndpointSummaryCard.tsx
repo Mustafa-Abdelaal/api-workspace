@@ -12,6 +12,7 @@ interface EndpointSummaryCardProps {
   endpoint: Endpoint
   tabId: string
   onNavigateToContract: () => void
+  onNavigateToAuth: () => void
 }
 
 // ── DTOSummary ─────────────────────────────────────────────────────────────────
@@ -105,18 +106,24 @@ const AUTH_TYPE_DISPLAY: Record<string, string> = {
   api_key: 'API Key',
 }
 
-function AuthSummary({ authType }: { authType: string }) {
+function AuthSummary({ authType, onNavigateToAuth }: { authType: string; onNavigateToAuth: () => void }) {
   const isProtected = authType !== 'none'
   return (
-    <div className="flex flex-col gap-0.5">
+    <button
+      type="button"
+      className="flex flex-col gap-0.5 text-left"
+      onClick={onNavigateToAuth}
+      aria-label="Edit authentication"
+      title={isProtected ? 'Auth configured — click to edit' : 'Click to configure auth'}
+    >
       <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1">
         {isProtected ? <Lock size={10} /> : <Unlock size={10} />}
         Authentication
       </span>
-      <span className={cn('text-xs', isProtected ? 'text-yellow-400' : 'text-muted-foreground/60')}>
+      <span className={cn('text-xs hover:underline underline-offset-2', isProtected ? 'text-yellow-600 dark:text-yellow-400' : 'text-muted-foreground/60')}>
         {AUTH_TYPE_DISPLAY[authType] ?? authType}
       </span>
-    </div>
+    </button>
   )
 }
 
@@ -137,12 +144,12 @@ function ContractHealthBadge({
   return (
     <div className="border-t border-border/40 pt-1.5">
       {violations.length === 0 ? (
-        <div className="flex items-center gap-1.5 text-xs text-green-400">
+        <div className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400">
           <ShieldCheck size={12} />
           <span>Response matches contract</span>
         </div>
       ) : (
-        <div className="flex items-center gap-1.5 text-xs text-yellow-400">
+        <div className="flex items-center gap-1.5 text-xs text-yellow-600 dark:text-yellow-400">
           <AlertTriangle size={12} />
           <span>Drift detected: {violations.length} field{violations.length === 1 ? '' : 's'}</span>
         </div>
@@ -157,6 +164,7 @@ export function EndpointSummaryCard({
   endpoint,
   tabId,
   onNavigateToContract,
+  onNavigateToAuth,
 }: EndpointSummaryCardProps) {
   return (
     <div className="shrink-0 border-b border-border bg-muted/10 px-3 py-2 flex flex-col gap-2">
@@ -172,7 +180,7 @@ export function EndpointSummaryCard({
           projectId={endpoint.project_id}
         />
         <div className="w-px bg-border/60 shrink-0" />
-        <AuthSummary authType={endpoint.auth_type} />
+        <AuthSummary authType={endpoint.auth_type} onNavigateToAuth={onNavigateToAuth} />
       </div>
 
       {/* Contract health strip — renders nothing when no resource or no response yet */}

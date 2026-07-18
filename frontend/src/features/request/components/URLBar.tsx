@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown, Copy, Link2, Lock, Pencil, Terminal, Unlock, X } from 'lucide-react'
+import { Check, ChevronDown, Copy, Link2, Pencil, Terminal, X } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,7 +13,6 @@ import { SendButton } from '@/components/request/SendButton'
 import { VariableInput } from './VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
-import type { EndpointAuthType } from '@/types/endpoint'
 
 // ── Chip parsing ──────────────────────────────────────────────────────────────
 
@@ -277,11 +276,9 @@ interface URLBarProps {
   curlPreviewOpen?: boolean
   onEditCurl?: () => void
   onOpenBaseUrlSettings?: () => void
-  authType?: EndpointAuthType
-  onSwitchToAuthTab?: () => void
 }
 
-export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, authType, onSwitchToAuthTab }: URLBarProps) {
+export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
@@ -378,23 +375,6 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
           </div>,
           document.body,
         )}
-
-      {authType !== undefined && onSwitchToAuthTab && (
-        <button
-          type="button"
-          className={cn(
-            'shrink-0 h-7 w-7 flex items-center justify-center rounded transition-colors',
-            authType !== 'none'
-              ? 'text-yellow-400 hover:bg-yellow-400/10'
-              : 'text-muted-foreground/40 hover:text-muted-foreground',
-          )}
-          onClick={onSwitchToAuthTab}
-          aria-label="Switch to Auth tab"
-          title={authType !== 'none' ? 'Auth configured — click to edit' : 'Click to configure auth'}
-        >
-          {authType !== 'none' ? <Lock size={12} /> : <Unlock size={12} />}
-        </button>
-      )}
 
       {!url && (
         <button

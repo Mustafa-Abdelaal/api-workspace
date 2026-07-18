@@ -32,15 +32,33 @@ function StatusDot({ tabId }: { tabId: string }) {
   if (!exec) return null
 
   if (exec.status === 'loading') {
-    return <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground animate-pulse shrink-0" />
+    return (
+      <span
+        className="w-1.5 h-1.5 rounded-full bg-muted-foreground animate-pulse shrink-0"
+        title="Request in flight"
+        aria-label="Request in flight"
+      />
+    )
   }
   if (exec.status === 'error') {
-    return <span className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" />
+    return (
+      <span
+        className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0"
+        title="Request failed"
+        aria-label="Request failed"
+      />
+    )
   }
   if (exec.response) {
     const s = exec.response.status
     const color = s < 300 ? 'bg-green-500' : s < 400 ? 'bg-blue-400' : s < 500 ? 'bg-yellow-400' : 'bg-red-500'
-    return <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', color)} />
+    return (
+      <span
+        className={cn('w-1.5 h-1.5 rounded-full shrink-0', color)}
+        title={`Last response: ${s}`}
+        aria-label={`Last response status ${s}`}
+      />
+    )
   }
   return null
 }

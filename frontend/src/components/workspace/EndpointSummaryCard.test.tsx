@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
@@ -25,12 +26,13 @@ function mockSuccessResponse(body: object): ExecutionResponse {
   }
 }
 
-function renderCard(endpoint: Endpoint) {
+function renderCard(endpoint: Endpoint, onNavigateToAuth: () => void = () => {}) {
   return renderWithProviders(
     <EndpointSummaryCard
       endpoint={endpoint}
       tabId={TAB_ID}
       onNavigateToContract={() => {}}
+      onNavigateToAuth={onNavigateToAuth}
     />,
   )
 }
@@ -91,5 +93,25 @@ describe('EndpointSummaryCard – ContractHealthBadge', () => {
     await waitFor(() =>
       expect(screen.getByText(/drift detected: 1 field$/i)).toBeInTheDocument(),
     )
+  })
+})
+
+describe('EndpointSummaryCard – AuthSummary', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetExecutionStore()
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('is the single auth affordance and jumps to the Auth tab on click', async () => {
+    const onNavigateToAuth = vi.fn()
+    renderCard(epNoResource, onNavigateToAuth)
+    const btn = screen.getByRole('button', { name: 'Edit authentication' })
+    expect(btn).toBeInTheDocument()
+    await userEvent.click(btn)
+    expect(onNavigateToAuth).toHaveBeenCalledTimes(1)
   })
 })

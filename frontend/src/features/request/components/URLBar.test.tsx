@@ -240,20 +240,4 @@ describe('URLBar', () => {
     expect(input).not.toHaveClass('opacity-0')
   })
 
-  // ── Folded auth affordance ────────────────────────────────────────────────────
-
-  it('renders the auth affordance inside the URL bar cluster when authType is provided', () => {
-    seedDraft('/v1/users')
-    const onSwitchToAuthTab = vi.fn()
-    renderWithProviders(
-      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} authType="bearer" onSwitchToAuthTab={onSwitchToAuthTab} />,
-    )
-    expect(screen.getByRole('button', { name: 'Switch to Auth tab' })).toBeInTheDocument()
-  })
-
-  it('does not render the auth affordance when no authType/handler is supplied', () => {
-    seedDraft('/v1/users')
-    renderBar()
-    expect(screen.queryByRole('button', { name: 'Switch to Auth tab' })).not.toBeInTheDocument()
-  })
 })

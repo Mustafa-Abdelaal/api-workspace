@@ -58,24 +58,6 @@ describe('RequestPanel', () => {
     expect(screen.getByDisplayValue('/users')).toBeInTheDocument()
   })
 
-  it('shows the auth badge when auth_type is bearer', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
-    await waitForEndpointLoaded()
-    const btn = screen.getByRole('button', { name: 'Switch to Auth tab' })
-    expect(btn).toBeInTheDocument()
-    expect(btn).toHaveClass('text-yellow-400')
-  })
-
-  it('shows the auth button in muted style when auth_type is none', async () => {
-    // The auth button is always rendered (navigates to Auth tab); only its styling
-    // changes — yellow when auth is configured, muted when auth_type is 'none'.
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
-    await waitForEndpointLoaded()
-    const btn = screen.getByRole('button', { name: 'Switch to Auth tab' })
-    expect(btn).toBeInTheDocument()
-    expect(btn).toHaveClass('text-muted-foreground/40')
-  })
-
   it('shows the description when one is present', async () => {
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
     await waitForEndpointLoaded()

@@ -91,7 +91,7 @@ export function DTOManager({ endpointId, tabId, hideEmptyState }: DTOManagerProp
           </p>
         )}
         {createDTO.isError && (
-          <p className="text-xs text-red-400" role="alert">Failed to create schema.</p>
+          <p className="text-xs text-red-600 dark:text-red-400" role="alert">Failed to create schema.</p>
         )}
 
         <GenerateDTODialog

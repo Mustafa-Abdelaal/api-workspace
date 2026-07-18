@@ -48,17 +48,17 @@ function EmptyState({ hasProject }: { hasProject: boolean }) {
       </div>
       <div className="grid grid-cols-3 gap-3 max-w-lg w-full">
         <FeatureCard
-          icon={<FileCode2 size={16} className="text-blue-400" />}
+          icon={<FileCode2 size={16} className="text-blue-600 dark:text-blue-400" />}
           title="Request Schemas"
           body="Define DTOs for request payloads and validate inputs before they hit your API."
         />
         <FeatureCard
-          icon={<ShieldCheck size={16} className="text-green-400" />}
+          icon={<ShieldCheck size={16} className="text-green-600 dark:text-green-400" />}
           title="Drift Detection"
           body="Validate live responses against your resource contract automatically on every run."
         />
         <FeatureCard
-          icon={<BookOpen size={16} className="text-purple-400" />}
+          icon={<BookOpen size={16} className="text-purple-600 dark:text-purple-400" />}
           title="Examples"
           body="Save and replay documented request/response pairs for every endpoint scenario."
         />
@@ -104,6 +104,7 @@ export function WorkspacePage() {
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const triggerSidebarSearch = useUIStore((s) => s.triggerSidebarSearch)
+  const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
   const handlePanelDragStart = useCallback((e: React.MouseEvent) => {
@@ -328,6 +329,10 @@ export function WorkspacePage() {
                     endpoint={activeEndpoint}
                     tabId={activeTab.id}
                     onNavigateToContract={() => setViewMode('contract')}
+                    onNavigateToAuth={() => {
+                      setViewMode('run')
+                      setActiveSubTab(activeTab.id, 'auth')
+                    }}
                   />
                 )}
 

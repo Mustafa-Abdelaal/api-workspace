@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import type { ComponentProps } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -15,8 +16,8 @@ function seedDraft() {
   })
 }
 
-function renderEditor() {
-  return renderWithProviders(<HeadersEditor tabId={TAB_ID} />)
+function renderEditor(props: Partial<ComponentProps<typeof HeadersEditor>> = {}) {
+  return renderWithProviders(<HeadersEditor tabId={TAB_ID} {...props} />)
 }
 
 describe('HeadersEditor', () => {
@@ -164,5 +165,25 @@ describe('HeadersEditor', () => {
     const headers = useUIStore.getState().requestDrafts[TAB_ID].headers
     expect(headers[0].key).toBe('First-Header')
     expect(headers[1].key).toBe('Second-Header')
+  })
+
+  // ── Locked auth/project-default rows: copy affordance ─────────────────────
+
+  it('shows a copy button for the auth-derived header value and copies it on click', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    seedDraft()
+    renderEditor({ authType: 'bearer', authConfig: { type: 'bearer', token: 'secret-token' } })
+
+    const copyButton = screen.getByRole('button', { name: 'Copy header value' })
+    await user.click(copyButton)
+
+    expect(writeText).toHaveBeenCalledWith('Bearer secret-token')
+  })
+
+  it('does not show a copy button when no auth or project default headers are present', () => {
+    seedDraft()
+    renderEditor()
+    expect(screen.queryByRole('button', { name: 'Copy header value' })).not.toBeInTheDocument()
   })
 })

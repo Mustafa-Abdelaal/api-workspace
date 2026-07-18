@@ -178,7 +178,7 @@ export function ResourceFieldManager({
             </div>
 
             {saveMetaError && (
-              <p className="text-xs text-red-400 leading-tight" role="alert">
+              <p className="text-xs text-red-600 dark:text-red-400 leading-tight" role="alert">
                 {saveMetaError}
               </p>
             )}

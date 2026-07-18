@@ -173,7 +173,7 @@ export function ResourceFormModal({
           </div>
 
           {errorMessage && (
-            <p className="text-xs text-red-400 leading-tight" role="alert">
+            <p className="text-xs text-red-600 dark:text-red-400 leading-tight" role="alert">
               {errorMessage}
             </p>
           )}

@@ -27,8 +27,6 @@ import type { ParsedCurl } from '@/lib/parseCurl'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
 
-type SubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts'
-
 interface RequestPanelProps {
   tab: WorkspaceTab
   resolvedBaseUrl?: string
@@ -60,6 +58,8 @@ export function RequestPanel({
   const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
   const contractNudgeDismissed = useUIStore((s) => s.dismissedContractNudges[tab.id] ?? false)
   const dismissContractNudge = useUIStore((s) => s.dismissContractNudge)
+  const subTab = useUIStore((s) => s.activeSubTab[tab.id] ?? 'headers')
+  const setSubTab = useUIStore((s) => s.setActiveSubTab)
 
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
   const updateEndpoint = useUpdateEndpoint(tab.projectId)
@@ -83,7 +83,6 @@ export function RequestPanel({
   const responseResult = useExecutionStore((s) => s.tabs[tab.id]?.response ?? null)
   const lastExecutedRequest = useExecutionStore((s) => s.tabs[tab.id]?.lastExecutedRequest ?? null)
 
-  const [subTab, setSubTab] = useState<SubTab>('headers')
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [extractOpen, setExtractOpen] = useState(false)
   const [curlCopied, setCurlCopied] = useState(false)
@@ -232,7 +231,7 @@ export function RequestPanel({
             <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
               <MethodSelector tabId={tab.id} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} authType={endpoint.auth_type} onSwitchToAuthTab={() => setSubTab('auth')} />
+              <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} />
             </div>
           </div>
         )}
@@ -280,7 +279,7 @@ export function RequestPanel({
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             )}
-            onClick={() => setSubTab('params')}
+            onClick={() => setSubTab(tab.id, 'params')}
           >
             Params
             {draftParamCount > 0 && (
@@ -298,7 +297,7 @@ export function RequestPanel({
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             )}
-            onClick={() => setSubTab('headers')}
+            onClick={() => setSubTab(tab.id, 'headers')}
           >
             Headers
           </button>
@@ -313,7 +312,7 @@ export function RequestPanel({
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             )}
-            onClick={() => { if (showBody) setSubTab('body') }}
+            onClick={() => { if (showBody) setSubTab(tab.id, 'body') }}
           >
             Body
           </button>
@@ -326,7 +325,7 @@ export function RequestPanel({
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             )}
-            onClick={() => setSubTab('auth')}
+            onClick={() => setSubTab(tab.id, 'auth')}
           >
             Auth
           </button>
@@ -339,7 +338,7 @@ export function RequestPanel({
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             )}
-            onClick={() => setSubTab('scripts')}
+            onClick={() => setSubTab(tab.id, 'scripts')}
           >
             Extractions
           </button>

@@ -222,7 +222,7 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
                 <span className={`shrink-0 ${methodColorClass(method)}`}>{method}</span>
                 <span className="min-w-0 flex-1 text-foreground/80 break-all truncate">{parsed.url}</span>
                 {parsed.authType !== 'none' && (
-                  <span className="ml-auto shrink-0 text-[10px] text-yellow-400 border border-yellow-400/30 rounded px-1 py-0.5 whitespace-nowrap">
+                  <span className="ml-auto shrink-0 text-[10px] text-yellow-600 dark:text-yellow-400 border border-yellow-400/30 rounded px-1 py-0.5 whitespace-nowrap">
                     {parsed.authType === 'bearer' ? 'Bearer' : 'Basic'}
                   </span>
                 )}
