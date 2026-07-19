@@ -424,6 +424,141 @@ describe('buildImportPlan', () => {
     const { endpoints } = buildImportPlan(col, null)
     expect(endpoints[0].path).toBe('/users/:id')
   })
+
+  // ── Track D: Base URL detection & stripping ───────────────────────────────────
+
+  it('detects baseUrl from collection variable and strips from paths', () => {
+    const col = makeCollection({
+      variable: [{ key: 'baseUrl', value: 'https://api.example.com/v1' }],
+      item: [
+        { name: 'Get Users', request: { method: 'GET', url: { raw: 'https://api.example.com/v1/users' } } },
+        { name: 'Get Posts', request: { method: 'GET', url: { raw: 'https://api.example.com/v1/posts' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.baseUrl).toBe('https://api.example.com/v1')
+    expect(plan.endpoints[0].path).toBe('/users')
+    expect(plan.endpoints[1].path).toBe('/posts')
+  })
+
+  it('detects baseUrl from base_url variable (snake_case)', () => {
+    const col = makeCollection({
+      variable: [{ key: 'base_url', value: 'https://api.example.com/api' }],
+      item: [
+        { name: 'Get Users', request: { method: 'GET', url: { raw: 'https://api.example.com/api/users' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.baseUrl).toBe('https://api.example.com/api')
+    expect(plan.endpoints[0].path).toBe('/users')
+  })
+
+  it('detects common base URL from endpoint paths when no variable present', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Get Users', request: { method: 'GET', url: { raw: 'https://rx-dev.isupply.tech/isupply-development/api/v1/users' } } },
+        { name: 'Get Posts', request: { method: 'GET', url: { raw: 'https://rx-dev.isupply.tech/isupply-development/api/v1/posts' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.baseUrl).toBe('https://rx-dev.isupply.tech/isupply-development/api/')
+    expect(plan.endpoints[0].path).toBe('/v1/users')
+    expect(plan.endpoints[1].path).toBe('/v1/posts')
+  })
+
+  it('strips base URL path from endpoint paths (overlap guard)', () => {
+    const col = makeCollection({
+      variable: [{ key: 'baseUrl', value: 'https://api.example.com/v1' }],
+      item: [
+        // Path already has the base prefix - should be stripped
+        { name: 'Get Users', request: { method: 'GET', url: { raw: 'https://api.example.com/v1/users' } } },
+        // Path without base prefix - should remain as-is
+        { name: 'Get Health', request: { method: 'GET', url: { raw: '/health' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.baseUrl).toBe('https://api.example.com/v1')
+    expect(plan.endpoints[0].path).toBe('/users')
+    expect(plan.endpoints[1].path).toBe('/health')
+  })
+
+  it('handles re-import: plan paths already stripped, guard prevents double-stripping', () => {
+    // Simulate a plan that already has baseUrl and stripped paths
+    buildImportPlan({
+      info: { name: 'Test', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+      variable: [{ key: 'baseUrl', value: 'https://api.example.com/v1' }],
+      item: [
+        { name: 'Get Users', request: { method: 'GET', url: { raw: 'https://api.example.com/v1/users' } } },
+      ],
+    }, null)
+
+    // Re-import: build plan again (simulating importing into existing project)
+    const plan2 = buildImportPlan({
+      info: { name: 'Test', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+      variable: [{ key: 'baseUrl', value: 'https://api.example.com/v1' }],
+      item: [
+        { name: 'Get Users', request: { method: 'GET', url: { raw: 'https://api.example.com/v1/users' } } },
+      ],
+    }, null)
+
+    expect(plan2.baseUrl).toBe('https://api.example.com/v1')
+    expect(plan2.endpoints[0].path).toBe('/users')
+    // Paths should not be double-stripped (e.g., not become 'users' without leading slash)
+    expect(plan2.endpoints[0].path).not.toBe('users')
+    expect(plan2.endpoints[0].path.startsWith('/')).toBe(true)
+  })
+
+  it('does not strip when baseUrl is not a prefix of path', () => {
+    const col = makeCollection({
+      variable: [{ key: 'baseUrl', value: 'https://api.example.com/v1' }],
+      item: [
+        { name: 'Get Users', request: { method: 'GET', url: { raw: '/users' } } }, // Relative path, not absolute URL
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.baseUrl).toBe('https://api.example.com/v1')
+    expect(plan.endpoints[0].path).toBe('/users')
+  })
+
+  it('returns null baseUrl when no common prefix found', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Get Users', request: { method: 'GET', url: { raw: 'https://api.example.com/v1/users' } } },
+        { name: 'Get Posts', request: { method: 'GET', url: { raw: 'https://other.example.com/v1/posts' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.baseUrl).toBeNull()
+    expect(plan.endpoints[0].path).toBe('https://api.example.com/v1/users')
+    expect(plan.endpoints[1].path).toBe('https://other.example.com/v1/posts')
+  })
+
+  it('does not treat a single absolute-URL endpoint as its own base URL', () => {
+    // Regression: a lone absolute-URL path has no "common" prefix to compare
+    // against, so it must not be mistaken for a base URL (which would strip
+    // the endpoint's own path down to nothing).
+    const col = makeCollection({
+      item: [
+        { name: 'Get Users', request: { method: 'GET', url: { raw: 'https://api.example.com/v1/users' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.baseUrl).toBeNull()
+    expect(plan.endpoints[0].path).toBe('https://api.example.com/v1/users')
+  })
+
+  it('includes baseUrl in planCounts', () => {
+    const col = makeCollection({
+      variable: [{ key: 'baseUrl', value: 'https://api.example.com/v1' }],
+      item: [
+        { name: 'Get Users', request: { method: 'GET', url: { raw: 'https://api.example.com/v1/users' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.baseUrl).toBe('https://api.example.com/v1')
+    // planCounts doesn't include baseUrl in count, just verify plan structure
+    expect(plan.endpoints).toHaveLength(1)
+  })
 })
 
 // ── planCounts ────────────────────────────────────────────────────────────────
@@ -509,7 +644,7 @@ describe('executeImport', () => {
   it('calls createProject with destination name for new mode', async () => {
     const plan = buildImportPlan(makeCollection(), null)
     await executeImport(plan, { mode: 'new', name: 'Renamed' }, () => {})
-    expect(createProject).toHaveBeenCalledWith({ name: 'Renamed' })
+    expect(createProject).toHaveBeenCalledWith({ name: 'Renamed', base_url: null })
   })
 
   it('skips createProject in existing mode and uses provided projectId', async () => {

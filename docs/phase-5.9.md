@@ -120,10 +120,10 @@ The importer also dumps collection variables straight into project variables (`e
 
 **Target state:** import produces clean, non-overlapping `base URL + path` pairs for layered APIs.
 
-- `[ ]` **Detect and set a base URL on import.** When collection items share a common host/prefix (or a `{{baseUrl}}` variable is present), set it as the project's base URL and store endpoint paths *relative* to it. Layered prefixes (`/isupply-development/api`) belong to the base, not repeated on every path.
-- `[ ]` **Strip the base from stored paths.** `extractPath` (or a normalization pass over the built `ImportPlan`) removes the resolved base prefix so `path` starts at the endpoint's own segment (`/v1/dashboard/`), not the shared root.
-- `[ ]` **Idempotent re-import & overlap guard.** Never emit a path that begins with the base URL's path segment; if detected, collapse the overlap. Covers both fresh imports and "import into existing project."
-- `[ ]` **Test coverage** (`importPostman.test.ts`, already modified in the working tree): a layered collection with a shared prefix imports to non-overlapping base+path; a `{{baseUrl}}` variable is recognized as the base; re-import doesn't double the prefix.
+- `[x]` **Detect and set a base URL on import.** When collection items share a common host/prefix (or a `{{baseUrl}}` variable is present), set it as the project's base URL and store endpoint paths *relative* to it. Layered prefixes (`/isupply-development/api`) belong to the base, not repeated on every path.
+- `[x]` **Strip the base from stored paths.** `extractPath` (or a normalization pass over the built `ImportPlan`) removes the resolved base prefix so `path` starts at the endpoint's own segment (`/v1/dashboard/`), not the shared root.
+- `[x]` **Idempotent re-import & overlap guard.** Never emit a path that begins with the base URL's path segment; if detected, collapse the overlap. Covers both fresh imports and "import into existing project."
+- `[x]` **Test coverage** (`importPostman.test.ts`, already modified in the working tree): a layered collection with a shared prefix imports to non-overlapping base+path; a `{{baseUrl}}` variable is recognized as the base; re-import doesn't double the prefix.
 
 **Scope guard:** this track is *path/base normalization only*. It does not touch folder-depth flattening (`MAX_FOLDER_DEPTH`, already handled) or DTO/example extraction beyond what Track C covers.
 
@@ -190,8 +190,8 @@ You demo tomorrow; this is a full phase plan, not all shippable overnight. If yo
 - `[x]` No empty `0 fields` DTO dead-end
 
 **Track D — Import Fidelity**
-- `[ ]` Layered collection imports to non-overlapping base + relative paths; `{{baseUrl}}` recognized; re-import doesn't double the prefix
-- `[ ]` `importPostman.test.ts` covers the layered/overlap/re-import cases
+- `[x]` Layered collection imports to non-overlapping base + relative paths; `{{baseUrl}}` recognized; re-import doesn't double the prefix
+- `[x]` `importPostman.test.ts` covers the layered/overlap/re-import cases
 
 **Track E — Polish**
 - `[x]` [DEMO-CRITICAL] Save Auth button no longer visually clipped

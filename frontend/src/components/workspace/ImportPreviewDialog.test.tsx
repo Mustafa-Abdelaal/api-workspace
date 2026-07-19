@@ -47,6 +47,7 @@ const MOCK_PLAN: ImportPlan = {
   collectionVariables: [],
   environmentName: null,
   environmentVariables: [],
+  baseUrl: null,
 }
 
 const MOCK_RESULT: ImportResult = {

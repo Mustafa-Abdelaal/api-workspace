@@ -129,6 +129,7 @@ export interface ImportPlan {
   collectionVariables: ImportPlanVariable[]
   environmentName: string | null
   environmentVariables: ImportPlanVariable[]
+  baseUrl: string | null
 }
 
 export interface ImportResult {
@@ -174,6 +175,161 @@ function extractPath(url: PostmanUrlObj | string | undefined): string {
   if (!url) return '/'
   if (typeof url === 'string') return url
   return url.raw ?? (url.path ? '/' + url.path.join('/') : '/')
+}
+
+function findCommonBaseUrl(paths: string[]): string | null {
+  if (paths.length === 0) return null
+
+  // Find common prefix among all paths
+  let commonPrefix = paths[0]
+  for (let i = 1; i < paths.length; i++) {
+    let j = 0
+    while (j < commonPrefix.length && j < paths[i].length && commonPrefix[j] === paths[i][j]) {
+      j++
+    }
+    commonPrefix = commonPrefix.slice(0, j)
+    // Find last complete path segment
+    const lastSlash = commonPrefix.lastIndexOf('/')
+    if (lastSlash > 0) {
+      commonPrefix = commonPrefix.slice(0, lastSlash + 1)
+    } else {
+      commonPrefix = ''
+    }
+    if (!commonPrefix) break
+  }
+
+  if (!commonPrefix || commonPrefix === '/') return null
+
+  // If common prefix is just the protocol (e.g., "https://"), there's no real common base
+  if (commonPrefix === 'https://' || commonPrefix === 'http://') return null
+
+  // Ensure it ends with / (needed for version segment detection regex)
+  if (!commonPrefix.endsWith('/')) {
+    commonPrefix += '/'
+  }
+
+  // Heuristic: if the common prefix ends with a version segment (e.g., /v1/, /v2/),
+  // trim it back to the segment before the version, as versions typically belong to
+  // the endpoint path, not the base URL
+  const versionSegmentMatch = commonPrefix.match(/\/v\d+\/$/i)
+  if (versionSegmentMatch) {
+    // Parse the common prefix as a URL to properly handle the origin and pathname
+    try {
+      const parsed = new URL(commonPrefix)
+      const pathSegments = parsed.pathname.split('/').filter(Boolean)
+      // Remove the version segment (last one if it matches v\d+)
+      if (pathSegments.length > 0 && /^v\d+$/i.test(pathSegments[pathSegments.length - 1])) {
+        pathSegments.pop()
+      }
+      // Reconstruct: origin + remaining path segments
+      commonPrefix = parsed.origin + '/' + pathSegments.join('/') + '/'
+    } catch {
+      // Fallback: simple string manipulation
+      const segments = commonPrefix.split('/').filter(Boolean)
+      if (segments.length > 0 && /^v\d+$/i.test(segments[segments.length - 1])) {
+        segments.pop()
+      }
+      // Try to preserve the origin (first two segments after protocol: https:, host)
+      // This is a best-effort fallback
+      if (segments.length >= 2 && segments[0].endsWith(':')) {
+        commonPrefix = segments[0] + '//' + segments[1] + '/' + segments.slice(2).join('/') + '/'
+      } else {
+        commonPrefix = '/' + segments.join('/') + '/'
+      }
+    }
+  }
+
+  return commonPrefix
+}
+
+function detectBaseUrlFromVariables(variables: ImportPlanVariable[]): string | null {
+  // Look for common base URL variable names
+  const baseUrlKeys = ['baseUrl', 'base_url', 'baseurl', 'host', 'apiUrl', 'api_url', 'apiurl']
+  for (const v of variables) {
+    if (baseUrlKeys.includes(v.key) && v.value) {
+      // Validate it looks like a URL
+      try {
+        new URL(v.value)
+        return v.value
+      } catch {
+        // Not a valid URL, continue
+      }
+    }
+  }
+  return null
+}
+
+function stripBaseUrlFromPath(path: string, baseUrl: string): string {
+  // Remove the base URL path portion from the path
+  // baseUrl could be full URL like "https://api.example.com/v1" or just path like "/v1/"
+  let basePath: string
+  try {
+    const parsed = new URL(baseUrl)
+    basePath = parsed.pathname
+  } catch {
+    // Not a full URL, treat as path prefix
+    basePath = baseUrl
+  }
+
+  // Normalize basePath to end with /
+  if (basePath && !basePath.endsWith('/')) {
+    basePath += '/'
+  }
+
+  // Normalize path to start with /
+  const normalizedPath = path.startsWith('/') ? path : '/' + path
+
+  // Check if path starts with basePath (case-sensitive)
+  if (basePath && normalizedPath.startsWith(basePath)) {
+    const stripped = normalizedPath.slice(basePath.length)
+    return stripped.startsWith('/') ? stripped : '/' + stripped
+  }
+
+  // Also check if the full baseUrl (as string) is a prefix of the path
+  // This handles cases where the path is the full URL (possibly with leading /)
+  if (baseUrl) {
+    // Check with leading slash (e.g., path="/https://api.example.com/v1/users", baseUrl="https://api.example.com/v1")
+    if (normalizedPath.startsWith('/' + baseUrl)) {
+      const stripped = normalizedPath.slice(('/' + baseUrl).length)
+      return stripped.startsWith('/') ? stripped : '/' + stripped
+    }
+    // Check without leading slash
+    if (normalizedPath.startsWith(baseUrl)) {
+      const stripped = normalizedPath.slice(baseUrl.length)
+      return stripped.startsWith('/') ? stripped : '/' + stripped
+    }
+  }
+
+  // No match — return the original, un-normalized path. Returning `normalizedPath`
+  // here would silently prepend '/' to an absolute-URL path that failed to strip,
+  // corrupting it (e.g. "https://x.com/a" -> "/https://x.com/a").
+  return path
+}
+
+function guardAgainstOverlap(path: string, baseUrl: string | null): string {
+  if (!baseUrl) return path
+  return stripBaseUrlFromPath(path, baseUrl)
+}
+
+function extractBaseUrlFromPaths(endpoints: ImportPlanEndpoint[]): string | null {
+  // Extract full URLs from paths that look like absolute URLs
+  const urls: string[] = []
+  for (const ep of endpoints) {
+    const path = ep.path
+    // Check if path looks like an absolute URL
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      urls.push(path)
+    }
+  }
+
+  // A "common" base requires at least two samples to compare — with only one
+  // absolute-URL endpoint, findCommonBaseUrl's comparison loop never runs and
+  // would otherwise return the endpoint's own full URL as its "base."
+  if (urls.length < 2) return null
+
+  // Find common base from full URLs
+  const baseFromUrls = findCommonBaseUrl(urls)
+  return baseFromUrls
 }
 
 function inferFieldType(value: unknown): FieldType {
@@ -303,9 +459,24 @@ export function buildImportPlan(
   const endpoints: ImportPlanEndpoint[] = []
   traverseItems(col.item ?? [], null, 0, folders, endpoints, nextId)
 
+  // Detect base URL from collection variables (e.g., {{baseUrl}})
   const collectionVariables: ImportPlanVariable[] = (col.variable ?? [])
     .filter((v) => !v.disabled && v.key)
     .map((v) => ({ key: v.key, value: v.value ?? null }))
+
+  let baseUrl = detectBaseUrlFromVariables(collectionVariables)
+
+  // If no base URL from variables, try to extract from endpoint paths
+  if (!baseUrl) {
+    baseUrl = extractBaseUrlFromPaths(endpoints)
+  }
+
+  // If we found a base URL, strip it from all endpoint paths
+  if (baseUrl) {
+    for (const ep of endpoints) {
+      ep.path = stripBaseUrlFromPath(ep.path, baseUrl)
+    }
+  }
 
   let environmentName: string | null = null
   let environmentVariables: ImportPlanVariable[] = []
@@ -325,6 +496,7 @@ export function buildImportPlan(
     collectionVariables,
     environmentName,
     environmentVariables,
+    baseUrl,
   }
 }
 
@@ -376,7 +548,7 @@ export async function executeImport(
   // ── Step 1: Project ──────────────────────────────────────────────────────
   let projectId: string
   if (destination.mode === 'new') {
-    const project = await createProject({ name: destination.name })
+    const project = await createProject({ name: destination.name, base_url: plan.baseUrl })
     projectId = project.id
     step('Created project')
   } else {
@@ -402,9 +574,11 @@ export async function executeImport(
   // ── Step 3: Endpoints, DTOs, Examples ───────────────────────────────────
   for (const ep of plan.endpoints) {
     const folderApiId = ep.folderId ? (folderIdMap.get(ep.folderId) ?? null) : null
+    // Re-import overlap guard: ensure path doesn't start with the base URL's path segment
+    const safePath = guardAgainstOverlap(ep.path, plan.baseUrl)
     const created = await createEndpoint(projectId, {
       method: ep.method,
-      path: ep.path,
+      path: safePath,
       name: ep.name,
       auth_type: ep.authType,
       folder_id: folderApiId,
