@@ -121,12 +121,14 @@ describe('ResponseViewer', () => {
 
   // ── Body tab (default) ─────────────────────────────────────────────────────
 
-  it('defaults to the Body tab with Raw mode', () => {
+  it('defaults to the Body tab with Pretty mode', () => {
     seedResponse(ok())
     render()
     expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: 'raw' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText('{"hello":"world"}')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'pretty' })).toHaveAttribute('aria-selected', 'true')
+    // In pretty mode, JSON is rendered as a tree with key/value pairs
+    expect(screen.getByText((content) => content.includes('hello'))).toBeInTheDocument()
+    expect(screen.getByText((content) => content.includes('world'))).toBeInTheDocument()
   })
 
   it('shows "(empty response)" in raw mode when body is empty', () => {

@@ -39,7 +39,7 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
   const violations = useDriftValidation(tabId, resourceId)
   const [viewTab, setViewTab] = useState<ViewTab>('body')
-  const [bodyMode, setBodyMode] = useState<BodyMode>('raw')
+  const [bodyMode, setBodyMode] = useState<BodyMode>('pretty')
   const [copied, setCopied] = useState(false)
 
   function handleCopy(body: string) {

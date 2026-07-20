@@ -105,11 +105,11 @@ function ProjectTab() {
   const update = useUpdateProjectVariable(selectedProjectId ?? '')
   const remove = useDeleteProjectVariable(selectedProjectId ?? '')
 
-  // Base URL: reads/writes the `base_url` key in the active environment's variable list.
+  // Base URL: reads/writes the `baseUrl` key in the active environment's variable list.
   const { data: envVars = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const createEnvVar = useCreateEnvironmentVariable(activeEnvironmentId ?? '')
   const updateEnvVar = useUpdateEnvironmentVariable(activeEnvironmentId ?? '')
-  const baseUrlVar = envVars.find((v) => v.key === 'base_url')
+  const baseUrlVar = envVars.find((v) => v.key === 'baseUrl')
 
   function handleBaseUrlBlur(value: string) {
     const trimmed = value.trim()
@@ -118,7 +118,7 @@ function ProjectTab() {
         updateEnvVar.mutate({ id: baseUrlVar.id, payload: { value: trimmed || null } })
       }
     } else if (trimmed && activeEnvironmentId) {
-      createEnvVar.mutate({ key: 'base_url', value: trimmed })
+      createEnvVar.mutate({ key: 'baseUrl', value: trimmed })
     }
   }
 
@@ -155,7 +155,7 @@ function ProjectTab() {
         <div className="flex items-center gap-1 px-1">
           <Globe className="h-3 w-3 text-muted-foreground shrink-0" />
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">Base URL</span>
-          <span title="Set this value in each environment to define the root URL for all requests in this project. Referenced as {{base_url}} in the URL bar.">
+          <span title="Set this value in each environment to define the root URL for all requests in this project. Referenced as {{baseUrl}} in the URL bar.">
             <Info className="h-3 w-3 text-muted-foreground/50 cursor-default shrink-0" />
           </span>
         </div>

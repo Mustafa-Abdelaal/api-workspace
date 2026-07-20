@@ -1,4 +1,5 @@
-import { X, Plus, Lock } from 'lucide-react'
+import { useState } from 'react'
+import { X, Plus, Lock, Eye, EyeOff } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -64,6 +65,15 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
   )
 
   const authHeaderRow = getAuthHeaderRow(authType, authConfig)
+  const [authHeaderRevealed, setAuthHeaderRevealed] = useState(false)
+
+  // Mask the auth header value when not revealed
+  const maskedAuthValue = authHeaderRow
+    ? authHeaderRow.value.replace(/^(Bearer|Basic)\s+.*$/i, (match) => {
+        const prefix = match.startsWith('Bearer') ? 'Bearer' : 'Basic'
+        return `${prefix} ${'•'.repeat(24)}`
+      })
+    : ''
 
   return (
     <div className="flex flex-col gap-1 p-2">
@@ -80,17 +90,26 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
             </span>
             <span
               className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground/70 flex items-center gap-1 px-2 rounded border border-dashed border-yellow-400/20 select-none"
-              title={authHeaderRow.value}
+              title={authHeaderRevealed ? authHeaderRow.value : 'Click to reveal'}
             >
-              <span className="truncate">{authHeaderRow.value}</span>
+              <span className="truncate">{authHeaderRevealed ? authHeaderRow.value : maskedAuthValue}</span>
               <CopyValueButton value={authHeaderRow.value} />
             </span>
             <span
-              className="shrink-0 flex items-center"
+              className="shrink-0 flex items-center gap-1"
               title="Derived from Auth tab — edit in Auth tab"
               aria-label="Auth-derived header"
             >
               <Lock size={9} className="text-yellow-600/50 dark:text-yellow-400/50" />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground"
+                onClick={() => setAuthHeaderRevealed((v) => !v)}
+                aria-label={authHeaderRevealed ? 'Hide authorization value' : 'Show authorization value'}
+              >
+                {authHeaderRevealed ? <EyeOff size={12} /> : <Eye size={12} />}
+              </Button>
             </span>
           </div>
           {(visibleProjectDefaults.length > 0 || headers.length > 0) && (
