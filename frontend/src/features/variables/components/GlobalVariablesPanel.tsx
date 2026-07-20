@@ -150,7 +150,7 @@ function ProjectTab() {
 
   return (
     <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-2">
-      {/* Base URL — pinned row that reads/writes {{base_url}} in the active environment */}
+      {/* Base URL — pinned row that reads/writes {{baseUrl}} in the active environment */}
       <div className="flex flex-col gap-1 pb-2 border-b border-border/50">
         <div className="flex items-center gap-1 px-1">
           <Globe className="h-3 w-3 text-muted-foreground shrink-0" />

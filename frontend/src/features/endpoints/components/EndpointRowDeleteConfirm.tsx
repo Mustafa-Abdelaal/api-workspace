@@ -1,14 +1,14 @@
 import { cn } from '@/lib/utils'
 
 interface EndpointRowDeleteConfirmProps {
-  endpointPath: string
+  endpointName: string
   isPending: boolean
   onConfirm: () => void
   onCancel: () => void
 }
 
 export function EndpointRowDeleteConfirm({
-  endpointPath,
+  endpointName,
   isPending,
   onConfirm,
   onCancel,
@@ -20,7 +20,7 @@ export function EndpointRowDeleteConfirm({
         'bg-red-950/40 border border-red-800/50',
       )}
     >
-      <span className="flex-1 truncate text-red-300 font-mono">Delete "{endpointPath}"?</span>
+      <span className="flex-1 truncate text-red-300 font-mono">Delete "{endpointName}"?</span>
       <button
         className="shrink-0 text-red-400 hover:text-red-300 font-medium"
         onClick={onConfirm}

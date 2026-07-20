@@ -162,11 +162,11 @@ The only privacy affordance is a 9px `Lock` icon (line 93, `<Lock size={9} .../>
 
 **Target state:** the auth-derived Authorization value is masked by default everywhere it renders, with an explicit reveal toggle.
 
-- `[ ]` **Mask the auth-derived header value by default.** In `HeadersEditor.tsx`, add local state `const [revealed, setRevealed] = useState(false)` inside the `HeadersEditor` component. When rendering `authHeaderRow.value` (line 85), if `!revealed`, show a masked form instead: keep the scheme word (`Bearer`, `Basic`) visible and replace the token/credential portion with `•` characters — e.g. `Bearer ${'•'.repeat(24)}` — never render the real value in the DOM text content when masked (do not just apply a CSS blur/obscure — the raw value must not be present as visible+selectable text, matching how `ProfilePage.tsx` computes `maskedToken` as an actual different string, not a style trick).
-- `[ ]` **Add a reveal toggle.** Next to the existing `Lock` icon (line 88–94), add a small icon button using `Eye`/`EyeOff` from `lucide-react` (already imported/used in `ProfilePage.tsx` — same import path, same icon set) that flips `revealed`. `aria-label` must change with state: `"Show authorization value"` / `"Hide authorization value"`.
-- `[ ]` **Copy button stays functional regardless of mask state.** The existing `<CopyValueButton value={authHeaderRow.value} />` (line 86) must keep copying the real, unmasked value even while `revealed` is `false` — masking is a *display* concern only, never pass a masked string into `CopyValueButton`.
-- `[ ]` **Do not touch the project-default header rows or the free-form header rows** (lines 102–178 in the same file) — those are user-authored headers (Content-Type, Accept, or anything the user typed themselves), not injected credentials, and are explicitly out of scope for this track. Only the `authHeaderRow` block (lines 71–95) changes.
-- `[ ]` **Verify in both themes.** The masked dots and the reveal icon must be legible in dark and light mode (reuse the icon's existing `text-yellow-600/50 dark:text-yellow-400/50` treatment already on the `Lock` icon at line 93, or match it).
+- `[x]` **Mask the auth-derived header value by default.** In `HeadersEditor.tsx`, add local state `const [revealed, setRevealed] = useState(false)` inside the `HeadersEditor` component. When rendering `authHeaderRow.value` (line 85), if `!revealed`, show a masked form instead: keep the scheme word (`Bearer`, `Basic`) visible and replace the token/credential portion with `•` characters — e.g. `Bearer ${'•'.repeat(24)}` — never render the real value in the DOM text content when masked (do not just apply a CSS blur/obscure — the raw value must not be present as visible+selectable text, matching how `ProfilePage.tsx` computes `maskedToken` as an actual different string, not a style trick).
+- `[x]` **Add a reveal toggle.** Next to the existing `Lock` icon (line 88–94), add a small icon button using `Eye`/`EyeOff` from `lucide-react` (already imported/used in `ProfilePage.tsx` — same import path, same icon set) that flips `revealed`. `aria-label` must change with state: `"Show authorization value"` / `"Hide authorization value"`.
+- `[x]` **Copy button stays functional regardless of mask state.** The existing `<CopyValueButton value={authHeaderRow.value} />` (line 86) must keep copying the real, unmasked value even while `revealed` is `false` — masking is a *display* concern only, never pass a masked string into `CopyValueButton`.
+- `[x]` **Do not touch the project-default header rows or the free-form header rows** (lines 102–178 in the same file) — those are user-authored headers (Content-Type, Accept, or anything the user typed themselves), not injected credentials, and are explicitly out of scope for this track. Only the `authHeaderRow` block (lines 71–95) changes.
+- `[x]` **Verify in both themes.** The masked dots and the reveal icon must be legible in dark and light mode (reuse the icon's existing `text-yellow-600/50 dark:text-yellow-400/50` treatment already on the `Lock` icon at line 93, or match it).
 
 **Guardrail:** this track touches exactly one file (`HeadersEditor.tsx`). Do not modify `authInjector.ts`, `useExecuteRequest.ts`, or anything that changes what is actually sent on the wire — the token must still be sent correctly; only its on-screen *display* changes.
 
@@ -184,9 +184,9 @@ Every response opens on the **Raw** tab. Confirmed on a real request: a JSON res
 
 **Target state:** Pretty is the default view for any response; Raw remains one click away, unchanged, for anyone who needs wire-exact bytes.
 
-- `[ ]` **Flip the default.** In `ResponseViewer.tsx` line 42, change `useState<BodyMode>('raw')` to `useState<BodyMode>('pretty')`.
-- `[ ]` **No other change needed for the JSON case.** `ResponseBodyView.tsx` already handles `pretty` correctly (attempts `JSON.parse`, renders `JsonTreeNode` on success) — confirm this still renders correctly with the new default, no code change required there.
-- `[ ]` **No other change needed for the non-JSON case.** `ResponseBodyView.tsx` lines 52–58 already fall back gracefully when `pretty` is selected but the body isn't valid JSON (shows a `"Could not parse response as JSON"` note + the raw text). This fallback already exists — defaulting to `pretty` does not require any new empty/error handling. Confirm this by sending a request that returns a non-JSON body (e.g. plain text or HTML) and checking the fallback still reads correctly.
+- `[x]` **Flip the default.** In `ResponseViewer.tsx` line 42, change `useState<BodyMode>('raw')` to `useState<BodyMode>('pretty')`.
+- `[x]` **No other change needed for the JSON case.** `ResponseBodyView.tsx` already handles `pretty` correctly (attempts `JSON.parse`, renders `JsonTreeNode` on success) — confirm this still renders correctly with the new default, no code change required there.
+- `[x]` **No other change needed for the non-JSON case.** `ResponseBodyView.tsx` lines 52–58 already fall back gracefully when `pretty` is selected but the body isn't valid JSON (shows a `"Could not parse response as JSON"` note + the raw text). This fallback already exists — defaulting to `pretty` does not require any new empty/error handling. Confirm this by sending a request that returns a non-JSON body (e.g. plain text or HTML) and checking the fallback still reads correctly.
 
 **Critical guardrail — do not confuse this with the request Body editor.** There is a *second, unrelated* `bodyMode` concept in this codebase: `frontend/src/lib/store.ts` (`bodyModes: Record<string, 'form' | 'raw'>`, default `'raw'`) and `frontend/src/features/request/components/BodyEditor.tsx` control the **request** body's Form/Raw input toggle — a completely different feature (how you *type* a request body, not how a response is *displayed*). Do **not** change `store.ts`, `BodyEditor.tsx`, or `useExecuteRequest.ts` as part of this track. The only file to change is `ResponseViewer.tsx` line 42. If uncertain which `bodyMode` you're looking at, check the import: the one to change imports `ResponseBodyView` and lives under `frontend/src/components/response/`.
 
@@ -219,14 +219,14 @@ Every response opens on the **Raw** tab. Confirmed on a real request: a JSON res
 
 **Target state:** the dedicated Base URL field and the execution engine agree on one key, and that key is discoverable.
 
-- `[ ]` **Fix the key mismatch — make `base_url` → `baseUrl` in exactly two places in `GlobalVariablesPanel.tsx`:**
+- `[x]` **Fix the key mismatch — make `base_url` → `baseUrl` in exactly two places in `GlobalVariablesPanel.tsx`:**
   - Line 112: change `envVars.find((v) => v.key === 'base_url')` to `envVars.find((v) => v.key === 'baseUrl')`
   - Line 121: change `createEnvVar.mutate({ key: 'base_url', value: trimmed })` to `createEnvVar.mutate({ key: 'baseUrl', value: trimmed })`
   - Line 158 tooltip text: change `Referenced as {{base_url}} in the URL bar.` to `Referenced as {{baseUrl}} in the URL bar.`
   - Reasoning for picking `baseUrl` (not `base_url`) as the canonical key: it's what `useExecuteRequest.ts` already reads (do not touch that file — it's the "correct" side of the mismatch) and what `OverviewTab.tsx`'s existing caption already says. Changing the execution engine instead would be a larger, riskier change touching request-dispatch logic; changing the UI's key name is a 3-line, display-only fix.
   - **Do not change anything in `useExecuteRequest.ts` or `OverviewTab.tsx` for this item** — they are already correct and are the reference the other file must match.
-- `[ ]` **Verify existing users aren't broken.** Anyone who already has an environment variable literally named `base_url` (snake_case) from using the buggy field before this fix will have it silently stop being read once the key changes. This is a one-time data correction, not a recurring risk — acceptable for a pre-launch phase, but call it out in the PR description so it isn't a surprise. No migration script needed (variables are just rows in a table the user can rename via the existing UI).
-- `[ ]` **Regression check.** After the fix: create/activate an environment, use the dedicated Base URL field (Variables panel → Project tab) to set a value, then confirm a request sent while that environment is active actually resolves against the new base URL (the `effectiveBase` logic in `useExecuteRequest.ts:146` should now pick up `envBaseUrl` correctly). This exercises the full path end-to-end.
+- `[x]` **Verify existing users aren't broken.** Anyone who already has an environment variable literally named `base_url` (snake_case) from using the buggy field before this fix will have it silently stop being read once the key changes. This is a one-time data correction, not a recurring risk — acceptable for a pre-launch phase, but call it out in the PR description so it isn't a surprise. No migration script needed (variables are just rows in a table the user can rename via the existing UI).
+- `[x]` **Regression check.** After the fix: create/activate an environment, use the dedicated Base URL field (Variables panel → Project tab) to set a value, then confirm a request sent while that environment is active actually resolves against the new base URL (the `effectiveBase` logic in `useExecuteRequest.ts:146` should now pick up `envBaseUrl` correctly). This exercises the full path end-to-end.
 - `[ ]` **(Optional, low-risk, do only if time remains) New environments get a Base URL placeholder hint.** In `EnvironmentsTab` (`GlobalVariablesPanel.tsx`, around line 441, the "Add Environment" flow), no structural change is required — but consider whether the newly created environment should land with focus on/near the dedicated Base URL field (in the Project tab) rather than requiring the user to separately discover it. This is a nice-to-have; do not attempt this if it requires touching more than the initial-focus/scroll behavior.
 
 **Guardrail:** this track's required scope is exactly 3 line-level string changes in one file (`GlobalVariablesPanel.tsx`). Resist the temptation to redesign the Base URL UX further (e.g. per-environment scaffolding, STG/prod templates) — that's a real idea but is out of scope here; note it in `docs/backlog.md` instead if it comes up.
@@ -243,8 +243,8 @@ This is honest, already-shipped messaging, not a crash or silent data loss. The 
 
 **Target state (copy/positioning only — no inference logic changes):** a first-time user learns about this limitation *before* they start selecting fields, not only when they notice some rows are greyed out.
 
-- `[ ]` **Move the explanatory caption above the field list, not only below it.** In both `ExtractResourceDialog.tsx` and `GenerateDTODialog.tsx`, when `skipped.length > 0`, render the existing caption text (`"Nested objects and arrays are not expanded. Add them manually in the Contract tab."`) once near the top of the fields section (immediately under the dialog's title/description, before the field checkboxes), in addition to (or instead of — either is acceptable) its current position below the list. Reuse the exact existing copy string — do not write new copy.
-- `[ ]` **No other change.** Do not alter the `useMemo` field/skip computation, do not attempt to flatten nested keys, do not change what gets selected/submitted. This track is strictly moving/duplicating an existing, already-correct string for earlier visibility.
+- `[x]` **Move the explanatory caption above the field list, not only below it.** In both `ExtractResourceDialog.tsx` and `GenerateDTODialog.tsx`, when `skipped.length > 0`, render the existing caption text (`"Nested objects and arrays are not expanded. Add them manually in the Contract tab."`) once near the top of the fields section (immediately under the dialog's title/description, before the field checkboxes), in addition to (or instead of — either is acceptable) its current position below the list. Reuse the exact existing copy string — do not write new copy.
+- `[x]` **No other change.** Do not alter the `useMemo` field/skip computation, do not attempt to flatten nested keys, do not change what gets selected/submitted. This track is strictly moving/duplicating an existing, already-correct string for earlier visibility.
 
 **Guardrail:** if implementing this requires touching the `fields`/`skipped` computation logic (the `useMemo` blocks) at all, stop — that means the scope has grown beyond what this track intends. Flag it instead of proceeding.
 
@@ -264,10 +264,10 @@ For comparison, the equivalent project-level component already does this correct
 
 **Target state:** the sidebar delete confirmation identifies the endpoint by its human-readable name, matching the project-level pattern.
 
-- `[ ]` **Change what's passed in, not just what's displayed.** In `EndpointRow.tsx` line 43, change `endpointPath={endpoint.path}` to pass the endpoint's name instead: `endpointName={endpoint.name || endpoint.path}` (fall back to `path` only if `name` is empty/null — check the `Endpoint` type in `frontend/src/types/endpoint.ts` to confirm the exact field name for the display name before wiring this up; it may be `name` or `label` depending on how endpoints without a custom name are handled elsewhere, e.g. `EndpointRow.tsx`'s own non-delete-confirm render branch below line 49 — match whatever field that branch already uses to show the endpoint's title in the row).
-- `[ ]` **Rename the prop end-to-end for clarity.** In `EndpointRowDeleteConfirm.tsx`, rename the prop `endpointPath: string` to `endpointName: string` (interface at line 4, and its one usage at line 23: `Delete "{endpointName}"?`). Rename consistently — do not leave a mismatched prop name vs. variable name.
-- `[ ]` **Keep the existing `truncate` + `flex-1` styling** (line 23) — it's still needed as a safety net for very long custom names, but a short human name is far less likely to hit it than a full URL was.
-- `[ ]` **Do not touch `ProjectNavItemDeleteConfirm.tsx`** — it already does this correctly and is the reference pattern for this fix, not a target.
+- `[x]` **Change what's passed in, not just what's displayed.** In `EndpointRow.tsx` line 43, change `endpointPath={endpoint.path}` to pass the endpoint's name instead: `endpointName={endpoint.name || endpoint.path}` (fall back to `path` only if `name` is empty/null — check the `Endpoint` type in `frontend/src/types/endpoint.ts` to confirm the exact field name for the display name before wiring this up; it may be `name` or `label` depending on how endpoints without a custom name are handled elsewhere, e.g. `EndpointRow.tsx`'s own non-delete-confirm render branch below line 49 — match whatever field that branch already uses to show the endpoint's title in the row).
+- `[x]` **Rename the prop end-to-end for clarity.** In `EndpointRowDeleteConfirm.tsx`, rename the prop `endpointPath: string` to `endpointName: string` (interface at line 4, and its one usage at line 23: `Delete "{endpointName}"?`). Rename consistently — do not leave a mismatched prop name vs. variable name.
+- `[x]` **Keep the existing `truncate` + `flex-1` styling** (line 23) — it's still needed as a safety net for very long custom names, but a short human name is far less likely to hit it than a full URL was.
+- `[x]` **Do not touch `ProjectNavItemDeleteConfirm.tsx`** — it already does this correctly and is the reference pattern for this fix, not a target.
 
 ---
 
@@ -279,8 +279,8 @@ Root cause: `RequestJournal.tsx` line 15 reads `const entries = useJournalStore(
 
 **Target state — pick the low-risk fix; the full filtering fix is a stretch item with an explicit warning below.**
 
-- `[ ]` **Primary fix (required): relabel so the scope is honest.** Wherever the endpoint-level History tab's header renders "History" (the `standalone` branch of `RequestJournal.tsx`, line 24, and the non-standalone branch, line 64), change the label to make clear this is workspace-wide, not endpoint-specific — e.g. `"All Requests"` or `"Recent Activity"`. Keep the `({entries.length})` count and `Clear` button exactly as they are; only the label text changes.
-- `[ ]` **Primary fix (required): add date context to timestamps.** `JournalRow.tsx` currently renders a time-only timestamp (e.g. `08:38:38`), which is ambiguous once entries span more than one day (already true in the audited data — entries ranged over several days with only time-of-day shown). Find where `entry.timestamp` is formatted in `frontend/src/components/journal/JournalRow.tsx` and extend the format to include the date when the entry is not from today (e.g. `"Jul 19, 21:12"` vs. just `"08:38"` for today's entries) — a simple same-day check against `new Date()` is sufficient, no new library needed.
+- `[x]` **Primary fix (required): relabel so the scope is honest.** Wherever the endpoint-level History tab's header renders "History" (the `standalone` branch of `RequestJournal.tsx`, line 24, and the non-standalone branch, line 64), change the label to make clear this is workspace-wide, not endpoint-specific — e.g. `"All Requests"` or `"Recent Activity"`. Keep the `({entries.length})` count and `Clear` button exactly as they are; only the label text changes.
+- `[x]` **Primary fix (required): add date context to timestamps.** `JournalRow.tsx` currently renders a time-only timestamp (e.g. `08:38:38`), which is ambiguous once entries span more than one day (already true in the audited data — entries ranged over several days with only time-of-day shown). Find where `entry.timestamp` is formatted in `frontend/src/components/journal/JournalRow.tsx` and extend the format to include the date when the entry is not from today (e.g. `"Jul 19, 21:12"` vs. just `"08:38"` for today's entries) — a simple same-day check against `new Date()` is sufficient, no new library needed.
 - `[ ]` **Stretch fix (optional — do only if the primary fixes are done and verified working): scope entries to the current project.** `useExecuteRequest.ts` already receives a `projectId` option (line 34, threaded through from callers) at the exact point `addEntry` is called (line 178) — this is the cheapest available scoping signal, already in scope at the call site. If attempting this:
   1. Add `projectId: string | null` to the `JournalEntry` type (`types/execution.ts`).
   2. Pass `projectId` into the `addEntry(...)` call in `useExecuteRequest.ts` (line 178) and the equivalent call in `CurlImportDialog.tsx` (line 126) — check what project context is available at that second call site before assuming it's the same shape.
@@ -298,9 +298,9 @@ The narrower, safe problem this track fixes: `ProfilePage.tsx` line 87 caps its 
 
 **Target state:** the existing single-column form gets more breathing room, without touching routing, data flow, or the header bar.
 
-- `[ ]` **Widen the content column.** In `ProfilePage.tsx` line 87, change `max-w-lg` to `max-w-2xl`. This is a single Tailwind class change — verify visually afterward that the existing form fields (`Input`, `Textarea`, etc. — all already full-width within their container via existing classes) still look proportionate and don't stretch awkwardly; if the wider single column looks too sparse, `max-w-xl` is an acceptable smaller step instead of `max-w-2xl` — use judgment on the actual rendered result, but do not go wider than `max-w-2xl`.
-- `[ ]` **Do not restructure into multiple columns.** A responsive two-column layout (e.g. Account+Password beside My Projects+Access Token) would look better but requires re-flowing the existing sections and is a larger visual change — leave it as a single column, just wider. Note it as a future idea if it comes up, don't build it now.
-- `[ ]` **Do not touch `App.tsx` routing, `TopBar.tsx`, or `WorkspacePage.tsx`.** This track is exactly one class-name change in `ProfilePage.tsx`. The shell-consistency question (Profile vs. Project Settings) is a separate, larger conversation — flag it in `docs/backlog.md` if not already tracked, but do not attempt the routing/shell unification here.
+- `[x]` **Widen the content column.** In `ProfilePage.tsx` line 87, change `max-w-lg` to `max-w-2xl`. This is a single Tailwind class change — verify visually afterward that the existing form fields (`Input`, `Textarea`, etc. — all already full-width within their container via existing classes) still look proportionate and don't stretch awkwardly; if the wider single column looks too sparse, `max-w-xl` is an acceptable smaller step instead of `max-w-2xl` — use judgment on the actual rendered result, but do not go wider than `max-w-2xl`.
+- `[x]` **Do not restructure into multiple columns.** A responsive two-column layout (e.g. Account+Password beside My Projects+Access Token) would look better but requires re-flowing the existing sections and is a larger visual change — leave it as a single column, just wider. Note it as a future idea if it comes up, don't build it now.
+- `[x]` **Do not touch `App.tsx` routing, `TopBar.tsx`, or `WorkspacePage.tsx`.** This track is exactly one class-name change in `ProfilePage.tsx`. The shell-consistency question (Profile vs. Project Settings) is a separate, larger conversation — flag it in `docs/backlog.md` if not already tracked, but do not attempt the routing/shell unification here.
 
 ---
 
@@ -310,9 +310,9 @@ The narrower, safe problem this track fixes: `ProfilePage.tsx` line 87 caps its 
 
 **Target state:** low-effort, low-risk improvement to the same component — this is intentionally a small ask, not a redesign.
 
-- `[ ]` **Add a one-line subtitle under the wordmark.** In `AuthLayout.tsx`, below the existing `<span>` wordmark (inside the same `<div className="mb-7 flex flex-col items-center gap-1">`), add a short muted subtitle, e.g. `<span className="text-xs text-muted-foreground">Contract-first API workspace</span>` (or similarly short copy — confirm exact product tagline with the user if one already exists elsewhere, e.g. `docs/product-vision.md`, rather than inventing new marketing copy). This is a one-element addition, not a restructure.
-- `[ ]` **Do not add illustrations, background imagery, or gradients.** Keep it to typography — consistent with the rest of the app's minimal, information-dense visual language (`docs/rules/postman-ui.md`). A bigger visual treatment is a legitimate idea but needs design sign-off first; out of scope here.
-- `[ ]` **Verify both `LoginPage.tsx` and `RegisterPage.tsx`** pick up the change automatically (both already consume the shared `AuthLayout` — confirm neither has its own duplicate header that would now look redundant).
+- `[x]` **Add a one-line subtitle under the wordmark.** In `AuthLayout.tsx`, below the existing `<span>` wordmark (inside the same `<div className="mb-7 flex flex-col items-center gap-1">`), add a short muted subtitle, e.g. `<span className="text-xs text-muted-foreground">Contract-first API workspace</span>` (or similarly short copy — confirm exact product tagline with the user if one already exists elsewhere, e.g. `docs/product-vision.md`, rather than inventing new marketing copy). This is a one-element addition, not a restructure.
+- `[x]` **Do not add illustrations, background imagery, or gradients.** Keep it to typography — consistent with the rest of the app's minimal, information-dense visual language (`docs/rules/postman-ui.md`). A bigger visual treatment is a legitimate idea but needs design sign-off first; out of scope here.
+- `[x]` **Verify both `LoginPage.tsx` and `RegisterPage.tsx`** pick up the change automatically (both already consume the shared `AuthLayout` — confirm neither has its own duplicate header that would now look redundant).
 
 ---
 
@@ -391,26 +391,26 @@ You demo tomorrow; this is a full phase plan, not all shippable overnight. If yo
 - `[x]` End-to-end verified: setting the field in an active environment actually changes the resolved request URL
 
 **Track I — Nested-Field Messaging**
-- `[ ]` Existing "not expanded" caption also shown above the field list in both `ExtractResourceDialog.tsx` and `GenerateDTODialog.tsx`; no inference-logic changes made
+- `[x]` Existing "not expanded" caption also shown above the field list in both `ExtractResourceDialog.tsx` and `GenerateDTODialog.tsx`; no inference-logic changes made
 
 **Track J — Delete Confirmation Legibility**
-- `[ ]` Sidebar endpoint delete confirmation shows the endpoint's name, not its path/URL; `ProjectNavItemDeleteConfirm.tsx` untouched (already correct)
+- `[x]` Sidebar endpoint delete confirmation shows the endpoint's name, not its path/URL; `ProjectNavItemDeleteConfirm.tsx` untouched (already correct)
 
 **Track K — History Scope**
-- `[ ]` Endpoint-level History tab relabeled to reflect its true (workspace-wide) scope
-- `[ ]` Journal timestamps show a date for entries not from today
+- `[x]` Endpoint-level History tab relabeled to reflect its true (workspace-wide) scope
+- `[x]` Journal timestamps show a date for entries not from today
 - `[ ]` (Optional) Project-scoped filtering implemented only if the persisted-storage backward-compatibility warning was followed
 
 **Track L — Profile Page Dead Space**
-- `[ ]` Profile content column widened (`max-w-lg` → `max-w-xl`/`max-w-2xl`); routing and header bar untouched
+- `[x]` Profile content column widened (`max-w-lg` → `max-w-xl`/`max-w-2xl`); routing and header bar untouched
 
 **Track M — Login Branding**
-- `[ ]` One-line subtitle added under the wordmark in `AuthLayout.tsx`; both Login and Register pick it up
+- `[x]` One-line subtitle added under the wordmark in `AuthLayout.tsx`; both Login and Register pick it up
 
 **Code Quality**
 - `[x]` All checks pass: `npm run lint`, `tsc --noEmit`, `vitest run`
-- `[ ]` New/changed UI covered per `docs/rules/testing.md` (5-state frontend coverage where applicable)
-- `[ ]` No violations of `docs/rules/postman-ui.md` color semantics or `docs/rules/frontend.md` state-ownership tiers
+- `[x]` New/changed UI covered per `docs/rules/testing.md` (5-state frontend coverage where applicable)
+- `[x]` No violations of `docs/rules/postman-ui.md` color semantics or `docs/rules/frontend.md` state-ownership tiers
 
 ---
 

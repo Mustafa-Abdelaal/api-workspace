@@ -11,6 +11,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
         <span className="font-mono text-sm font-bold tracking-[0.18em] text-foreground uppercase">
           Postboy
         </span>
+        <span className="text-xs text-muted-foreground">Contract-first API workspace</span>
       </div>
       <div className="w-full max-w-[340px]">{children}</div>
     </div>

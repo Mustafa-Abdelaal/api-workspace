@@ -40,7 +40,7 @@ export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: E
   if (isPendingDelete) {
     return (
       <EndpointRowDeleteConfirm
-        endpointPath={endpoint.path}
+        endpointName={endpoint.name ?? endpoint.path}
         isPending={deleteEndpoint.isPending}
         onConfirm={handleDeleteConfirm}
         onCancel={() => setIsPendingDelete(false)}

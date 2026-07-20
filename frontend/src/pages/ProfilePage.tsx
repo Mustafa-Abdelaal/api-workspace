@@ -84,7 +84,7 @@ export function ProfilePage() {
         <span className="text-xs font-medium">Profile</span>
       </div>
 
-      <div className="max-w-lg mx-auto py-8 px-4 flex flex-col gap-5">
+      <div className="max-w-2xl mx-auto py-8 px-4 flex flex-col gap-5">
         {/* Account */}
         <section className="rounded-lg border border-border bg-muted/10 p-4">
           <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">

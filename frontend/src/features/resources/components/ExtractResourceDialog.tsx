@@ -135,6 +135,12 @@ export function ExtractResourceDialog({
         </DialogHeader>
 
         <div className="flex flex-col gap-4 py-1">
+          {skipped.length > 0 && (
+            <p className="text-[10px] text-muted-foreground/60">
+              Nested objects and arrays are not expanded. Add them manually in the Contract tab.
+            </p>
+          )}
+
           {/* Name */}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="resource-name" className="text-xs">

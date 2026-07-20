@@ -187,6 +187,41 @@ describe('HeadersEditor', () => {
     expect(screen.queryByRole('button', { name: 'Copy header value' })).not.toBeInTheDocument()
   })
 
+  // ── Locked auth row: masking ───────────────────────────────────────────────
+
+  it('masks the auth-derived header value by default', () => {
+    seedDraft()
+    renderEditor({ authType: 'bearer', authConfig: { type: 'bearer', token: 'secret-token' } })
+
+    expect(screen.queryByText('Bearer secret-token')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show authorization value' })).toBeInTheDocument()
+  })
+
+  it('reveals the real auth-derived value when the toggle is clicked, and can hide it again', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor({ authType: 'bearer', authConfig: { type: 'bearer', token: 'secret-token' } })
+
+    await user.click(screen.getByRole('button', { name: 'Show authorization value' }))
+    expect(screen.getByText('Bearer secret-token')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Hide authorization value' }))
+    expect(screen.queryByText('Bearer secret-token')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show authorization value' })).toBeInTheDocument()
+  })
+
+  it('keeps the copy button copying the real value while the auth row is masked', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    seedDraft()
+    renderEditor({ authType: 'bearer', authConfig: { type: 'bearer', token: 'secret-token' } })
+
+    expect(screen.queryByText('Bearer secret-token')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Copy header value' }))
+
+    expect(writeText).toHaveBeenCalledWith('Bearer secret-token')
+  })
+
   // ── Editable header rows: copy affordance ─────────────────────────────────
 
   it('shows a copy button for a manually-added header row and copies its value on click', async () => {

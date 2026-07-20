@@ -21,7 +21,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
       <div className="flex flex-col h-full">
         <div className="flex items-center px-3 py-2 border-b border-border shrink-0">
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">
-            History
+            All Requests
             {entries.length > 0 && (
               <span className="font-mono text-muted-foreground/60 ml-1">({entries.length})</span>
             )}
@@ -61,7 +61,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
           aria-label="Toggle history"
         >
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-            History
+            All Requests
           </span>
           {entries.length > 0 && (
             <span className="text-[10px] font-mono text-muted-foreground/60">

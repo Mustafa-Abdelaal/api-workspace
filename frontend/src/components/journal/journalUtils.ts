@@ -19,7 +19,14 @@ export function methodColorClass(method: string): string {
 
 export function formatTimestamp(iso: string): string {
   try {
-    return new Date(iso).toLocaleTimeString(undefined, { hour12: false })
+    const date = new Date(iso)
+    if (Number.isNaN(date.getTime())) return iso
+    const now = new Date()
+    const isToday = date.toDateString() === now.toDateString()
+    const time = date.toLocaleTimeString(undefined, { hour12: false })
+    if (isToday) return time
+    const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    return `${day}, ${time}`
   } catch {
     return iso
   }
