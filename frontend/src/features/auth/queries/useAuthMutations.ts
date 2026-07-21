@@ -5,6 +5,8 @@ import { login, logout, me, register } from '../api'
 import { ApiError } from '@/lib/api'
 import { useAuthStore } from '@/lib/authStore'
 import { useHasHydrated } from '@/hooks/useHasHydrated'
+import { resetUIStore } from '@/lib/store'
+import { useJournalStore } from '@/stores/journalStore'
 
 // ─── Mutations ───────────────────────────────────────────────────────────────
 
@@ -36,6 +38,7 @@ export function useRegister() {
 
 export function useLogout() {
   const clearAuth = useAuthStore((s) => s.clearAuth)
+  const clearJournal = useJournalStore((s) => s.clearJournal)
   const navigate = useNavigate()
   // Use useQueryClient() — the contextual client injected by QueryClientProvider —
   // NOT the global singleton from queryClient.ts. In tests, renderWithProviders creates
@@ -48,7 +51,12 @@ export function useLogout() {
     onSettled: () => {
       // Clear auth and all cached server state regardless of logout success/failure.
       // A failed logout (e.g., already-expired token) should still sign the user out locally.
+      // Also reset per-session UI state (open tabs, active env) and the request journal —
+      // otherwise the next person to log in on this machine inherits the previous
+      // account's tabs and request history.
       clearAuth()
+      resetUIStore()
+      clearJournal()
       qc.clear()
       navigate('/login')
     },
