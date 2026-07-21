@@ -84,6 +84,7 @@ class FieldController extends BaseController
     {
         $model = $this->fieldService->update(
             $this->fieldService->findForUser($request->user(), $field),
+            $request->user(),
             FieldDTO::fromArray($request->validated())
         );
 
@@ -93,7 +94,8 @@ class FieldController extends BaseController
     public function destroy(Request $request, string $field): Response
     {
         $this->fieldService->delete(
-            $this->fieldService->findForUser($request->user(), $field)
+            $this->fieldService->findForUser($request->user(), $field),
+            $request->user()
         );
 
         return response()->noContent();

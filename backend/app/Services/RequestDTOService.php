@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\EndpointSchemaDTO;
+use App\Enums\ProjectRole;
 use App\Models\Endpoint;
 use App\Models\Project;
 use App\Models\RequestDTO;
@@ -16,6 +17,7 @@ class RequestDTOService extends BaseService
     public function __construct(
         private readonly RequestDTO $requestDTO,
         private readonly EndpointService $endpointService,
+        private readonly ProjectMemberService $projectMemberService,
     ) {}
 
     public function getModel(): Model
@@ -46,6 +48,7 @@ class RequestDTOService extends BaseService
     public function create(User $user, string $endpointId, EndpointSchemaDTO $dto): RequestDTO
     {
         $endpoint = $this->endpointService->findForUser($user, $endpointId);
+        $this->projectMemberService->assertRole($endpoint->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $this->validateBeforeCreate($endpoint);
 
         return $endpoint->requestDTO()->create($dto->toArray());
@@ -59,15 +62,17 @@ class RequestDTOService extends BaseService
             ->findOrFail($dtoId);
     }
 
-    public function update(RequestDTO $requestDTO, EndpointSchemaDTO $dto): RequestDTO
+    public function update(RequestDTO $requestDTO, User $user, EndpointSchemaDTO $dto): RequestDTO
     {
+        $this->projectMemberService->assertRole($requestDTO->endpoint->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $requestDTO->update($dto->toArray());
 
         return $requestDTO;
     }
 
-    public function delete(RequestDTO $requestDTO): void
+    public function delete(RequestDTO $requestDTO, User $user): void
     {
+        $this->projectMemberService->assertRole($requestDTO->endpoint->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $requestDTO->delete();
     }
 

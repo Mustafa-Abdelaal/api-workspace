@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\FolderDTO;
+use App\Enums\ProjectRole;
 use App\Models\Folder;
 use App\Models\Project;
 use App\Models\User;
@@ -14,7 +15,10 @@ use Illuminate\Validation\ValidationException;
 
 class FolderService extends BaseService
 {
-    public function __construct(private readonly Folder $folder) {}
+    public function __construct(
+        private readonly Folder $folder,
+        private readonly ProjectMemberService $projectMemberService,
+    ) {}
 
     public function getModel(): Model
     {
@@ -26,8 +30,9 @@ class FolderService extends BaseService
         return $project->folders()->orderBy('order')->get();
     }
 
-    public function create(Project $project, FolderDTO $dto): Folder
+    public function create(Project $project, User $user, FolderDTO $dto): Folder
     {
+        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $this->validateBeforeCreate($project, $dto);
 
         return $project->folders()->create($dto->toArray());
@@ -41,16 +46,18 @@ class FolderService extends BaseService
             ->findOrFail($id);
     }
 
-    public function update(Folder $folder, FolderDTO $dto): Folder
+    public function update(Folder $folder, User $user, FolderDTO $dto): Folder
     {
+        $this->projectMemberService->assertRole($folder->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $this->validateBeforeUpdate($folder, $dto);
         $folder->update($dto->toArray());
 
         return $folder;
     }
 
-    public function delete(Folder $folder): void
+    public function delete(Folder $folder, User $user): void
     {
+        $this->projectMemberService->assertRole($folder->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $folder->delete();
     }
 

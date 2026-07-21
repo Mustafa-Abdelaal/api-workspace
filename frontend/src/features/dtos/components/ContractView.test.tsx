@@ -17,8 +17,8 @@ const bareEndpoint = mockEndpoints[0]
 // Has a DTO (endpoint_id matches mockDTO.endpoint_id), no linked resource
 const endpointWithDTO = mockEndpoints[1]
 
-function renderContractView(endpoint = bareEndpoint) {
-  return renderWithProviders(<ContractView endpoint={endpoint} tabId={TAB_ID} />)
+function renderContractView(endpoint = bareEndpoint, canEdit = true) {
+  return renderWithProviders(<ContractView endpoint={endpoint} tabId={TAB_ID} canEdit={canEdit} />)
 }
 
 describe('ContractView', () => {
@@ -100,5 +100,16 @@ describe('ContractView', () => {
         screen.getByText(/the shape your api returns — postboy checks live responses/i),
       ).toBeInTheDocument(),
     )
+  })
+
+  it('hides Generate from body / Extract from last response in the guided empty state when canEdit is false', async () => {
+    renderContractView(bareEndpoint, false)
+    await waitFor(() =>
+      expect(
+        screen.getByText(/generate the contract instead of typing it by hand/i),
+      ).toBeInTheDocument(),
+    )
+    expect(screen.queryByRole('button', { name: /generate from body/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /extract from last response/i })).not.toBeInTheDocument()
   })
 })

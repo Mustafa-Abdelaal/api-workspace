@@ -28,9 +28,10 @@ const CREATE_NEW = '__create_new__'
 interface ResourceLinkerProps {
   endpoint: Endpoint
   resources: Resource[]
+  canEdit: boolean
 }
 
-export function ResourceLinker({ endpoint, resources }: ResourceLinkerProps) {
+export function ResourceLinker({ endpoint, resources, canEdit }: ResourceLinkerProps) {
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showUnlinkAlert, setShowUnlinkAlert] = useState(false)
   const linkResource = useLinkResource(endpoint.project_id)
@@ -73,16 +74,20 @@ export function ResourceLinker({ endpoint, resources }: ResourceLinkerProps) {
       {linkedResource ? (
         <div className="flex items-center gap-2">
           <span className="text-xs font-mono text-foreground">{linkedResource.name}</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-xs text-muted-foreground hover:text-destructive"
-            onClick={() => setShowUnlinkAlert(true)}
-            disabled={linkResource.isPending}
-          >
-            Unlink
-          </Button>
+          {canEdit && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-xs text-muted-foreground hover:text-destructive"
+              onClick={() => setShowUnlinkAlert(true)}
+              disabled={linkResource.isPending}
+            >
+              Unlink
+            </Button>
+          )}
         </div>
+      ) : !canEdit ? (
+        <span className="text-xs text-muted-foreground">Not set</span>
       ) : (
         <Select onValueChange={(value) => { if (typeof value === 'string') handleSelect(value) }} disabled={linkResource.isPending}>
           <SelectTrigger className="h-7 text-xs w-full" aria-label="Select or create resource">

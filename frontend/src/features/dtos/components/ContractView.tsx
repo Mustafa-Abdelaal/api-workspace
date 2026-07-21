@@ -15,9 +15,10 @@ import type { Endpoint } from '@/types/endpoint'
 interface ContractViewProps {
   endpoint: Endpoint
   tabId: string
+  canEdit: boolean
 }
 
-export function ContractView({ endpoint, tabId }: ContractViewProps) {
+export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
   const { data: resources = [] } = useResourceList(endpoint.project_id)
   const { data: dto, isLoading: dtoLoading } = useDTOQuery(endpoint.id)
   const linkedResource = endpoint.resource_id
@@ -66,28 +67,34 @@ export function ContractView({ endpoint, tabId }: ContractViewProps) {
             <div className="text-muted-foreground">{'}'}</div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              className="h-7 px-3 text-xs"
-              onClick={() => setGenerateOpen(true)}
-              disabled={!body.trim()}
-            >
-              <FileCode2 size={11} />
-              Generate from body
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 px-3 text-xs"
-              onClick={() => setExtractOpen(true)}
-              disabled={!hasSuccessResponse}
-            >
-              <Layers size={11} />
-              Extract from last response
-            </Button>
-          </div>
-          {!body.trim() && !hasSuccessResponse && (
+          {canEdit ? (
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                className="h-7 px-3 text-xs"
+                onClick={() => setGenerateOpen(true)}
+                disabled={!body.trim()}
+              >
+                <FileCode2 size={11} />
+                Generate from body
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 px-3 text-xs"
+                onClick={() => setExtractOpen(true)}
+                disabled={!hasSuccessResponse}
+              >
+                <Layers size={11} />
+                Extract from last response
+              </Button>
+            </div>
+          ) : (
+            <p className="text-[10px] text-muted-foreground/60">
+              Nothing configured yet — ask a project Owner or Backend member to set up the contract.
+            </p>
+          )}
+          {canEdit && !body.trim() && !hasSuccessResponse && (
             <p className="text-[10px] text-muted-foreground/60">
               Add a request body or run the request once in the Run tab to unlock either action.
             </p>
@@ -95,10 +102,10 @@ export function ContractView({ endpoint, tabId }: ContractViewProps) {
         </div>
       )}
 
-      <DTOManager endpointId={endpoint.id} tabId={tabId} hideEmptyState={showGuidedEmptyState} />
+      <DTOManager endpointId={endpoint.id} tabId={tabId} canEdit={canEdit} hideEmptyState={showGuidedEmptyState} />
 
       <div className="p-4 flex flex-col gap-2">
-        <ResourceLinker endpoint={endpoint} resources={resources} />
+        <ResourceLinker endpoint={endpoint} resources={resources} canEdit={canEdit} />
         {linkedResource && (
           <ResourceContractTree resourceId={linkedResource.id} allResources={resources} />
         )}

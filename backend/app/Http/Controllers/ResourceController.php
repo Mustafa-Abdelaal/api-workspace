@@ -34,6 +34,7 @@ class ResourceController extends BaseController
         $project = $this->projectService->findForUser($request->user(), $project);
         $resource = $this->resourceService->create(
             $project,
+            $request->user(),
             ResourceDTO::fromArray($request->validated())
         );
         $apiResource = new ResourceResource($resource);
@@ -52,6 +53,7 @@ class ResourceController extends BaseController
     {
         $model = $this->resourceService->update(
             $this->resourceService->findForUser($request->user(), $resource),
+            $request->user(),
             ResourceDTO::fromArray($request->validated())
         );
 
@@ -61,7 +63,8 @@ class ResourceController extends BaseController
     public function destroy(Request $request, string $resource): Response
     {
         $this->resourceService->delete(
-            $this->resourceService->findForUser($request->user(), $resource)
+            $this->resourceService->findForUser($request->user(), $resource),
+            $request->user()
         );
 
         return response()->noContent();

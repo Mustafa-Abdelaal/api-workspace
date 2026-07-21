@@ -32,6 +32,7 @@ interface FolderRowProps {
   endpointsInSubFolder: (folderId: string) => Endpoint[]
   activeTabId: string | null
   projectId: string
+  canEdit: boolean
   onOpenEndpoint: (endpoint: Endpoint) => void
   onEditEndpoint: (endpoint: Endpoint) => void
   onEndpointDeleted: (id: string) => void
@@ -44,6 +45,7 @@ interface SubFolderRowProps {
   endpoints: Endpoint[]
   activeTabId: string | null
   projectId: string
+  canEdit: boolean
   onOpenEndpoint: (endpoint: Endpoint) => void
   onEditEndpoint: (endpoint: Endpoint) => void
   onEndpointDeleted: (id: string) => void
@@ -55,6 +57,7 @@ function SubFolderRow({
   endpoints,
   activeTabId,
   projectId,
+  canEdit,
   onOpenEndpoint,
   onEditEndpoint,
   onEndpointDeleted,
@@ -129,7 +132,7 @@ function SubFolderRow({
             tabIndex={0}
             aria-label={`Toggle folder ${folder.name}`}
             onClick={() => setIsExpanded((v) => !v)}
-            onDoubleClick={(e) => { e.stopPropagation(); startRename() }}
+            onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename() }}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
           >
             <ChevronRight
@@ -142,16 +145,18 @@ function SubFolderRow({
             <span className="flex-1 truncate text-xs text-muted-foreground">{folder.name}</span>
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem onClick={startRename}>Rename</ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem
-            className="text-red-400 focus:text-red-400"
-            onClick={() => setShowDeleteDialog(true)}
-          >
-            Delete
-          </ContextMenuItem>
-        </ContextMenuContent>
+        {canEdit && (
+          <ContextMenuContent>
+            <ContextMenuItem onClick={startRename}>Rename</ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              className="text-red-400 focus:text-red-400"
+              onClick={() => setShowDeleteDialog(true)}
+            >
+              Delete
+            </ContextMenuItem>
+          </ContextMenuContent>
+        )}
       </ContextMenu>
 
       {expanded && (
@@ -162,6 +167,7 @@ function SubFolderRow({
                 key={ep.id}
                 endpoint={ep}
                 isActive={activeTabId === ep.id}
+                canEdit={canEdit}
                 onOpen={onOpenEndpoint}
                 onEdit={onEditEndpoint}
                 onDeleted={onEndpointDeleted}
@@ -207,6 +213,7 @@ export function FolderRow({
   endpointsInSubFolder,
   activeTabId,
   projectId,
+  canEdit,
   onOpenEndpoint,
   onEditEndpoint,
   onEndpointDeleted,
@@ -308,7 +315,7 @@ export function FolderRow({
             tabIndex={0}
             aria-label={`Toggle folder ${folder.name}`}
             onClick={() => setIsExpanded((v) => !v)}
-            onDoubleClick={(e) => { e.stopPropagation(); startRename() }}
+            onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename() }}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
           >
             <ChevronRight
@@ -321,17 +328,19 @@ export function FolderRow({
             <span className="flex-1 truncate text-xs font-medium">{folder.name}</span>
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem onClick={startRename}>Rename</ContextMenuItem>
-          <ContextMenuItem onClick={startNewSubFolder}>New Subfolder</ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem
-            className="text-red-400 focus:text-red-400"
-            onClick={() => setShowDeleteDialog(true)}
-          >
-            Delete
-          </ContextMenuItem>
-        </ContextMenuContent>
+        {canEdit && (
+          <ContextMenuContent>
+            <ContextMenuItem onClick={startRename}>Rename</ContextMenuItem>
+            <ContextMenuItem onClick={startNewSubFolder}>New Subfolder</ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              className="text-red-400 focus:text-red-400"
+              onClick={() => setShowDeleteDialog(true)}
+            >
+              Delete
+            </ContextMenuItem>
+          </ContextMenuContent>
+        )}
       </ContextMenu>
 
       {expanded && (
@@ -346,6 +355,7 @@ export function FolderRow({
               endpoints={endpointsInSubFolder(sub.id)}
               activeTabId={activeTabId}
               projectId={projectId}
+              canEdit={canEdit}
               onOpenEndpoint={onOpenEndpoint}
               onEditEndpoint={onEditEndpoint}
               onEndpointDeleted={onEndpointDeleted}
@@ -353,7 +363,7 @@ export function FolderRow({
             />
           ))}
 
-          {isCreatingSubFolder && (
+          {canEdit && isCreatingSubFolder && (
             <input
               autoFocus
               className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm outline-none focus:border-muted-foreground"
@@ -375,6 +385,7 @@ export function FolderRow({
                 key={ep.id}
                 endpoint={ep}
                 isActive={activeTabId === ep.id}
+                canEdit={canEdit}
                 onOpen={onOpenEndpoint}
                 onEdit={onEditEndpoint}
                 onDeleted={onEndpointDeleted}

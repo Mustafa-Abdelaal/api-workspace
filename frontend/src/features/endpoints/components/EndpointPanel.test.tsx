@@ -13,7 +13,7 @@ const API = 'http://localhost:8000/api'
 const projectId = mockProjects[0].id
 
 function renderPanel() {
-  return renderWithProviders(<EndpointPanel projectId={projectId} />)
+  return renderWithProviders(<EndpointPanel projectId={projectId} canEdit />)
 }
 
 /** Wait until the endpoint list has loaded by checking for the first endpoint path. */

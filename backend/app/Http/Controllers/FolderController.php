@@ -34,6 +34,7 @@ class FolderController extends BaseController
         $project = $this->projectService->findForUser($request->user(), $project);
         $folder = $this->folderService->create(
             $project,
+            $request->user(),
             FolderDTO::fromArray($request->validated())
         );
         $resource = new FolderResource($folder);
@@ -52,6 +53,7 @@ class FolderController extends BaseController
     {
         $model = $this->folderService->update(
             $this->folderService->findForUser($request->user(), $folder),
+            $request->user(),
             FolderDTO::fromArray($request->validated())
         );
 
@@ -61,7 +63,8 @@ class FolderController extends BaseController
     public function destroy(Request $request, string $folder): Response
     {
         $this->folderService->delete(
-            $this->folderService->findForUser($request->user(), $folder)
+            $this->folderService->findForUser($request->user(), $folder),
+            $request->user()
         );
 
         return response()->noContent();

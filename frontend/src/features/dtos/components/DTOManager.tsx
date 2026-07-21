@@ -32,12 +32,13 @@ import {
 interface DTOManagerProps {
   endpointId: string
   tabId: string
+  canEdit: boolean
   /** Suppresses this component's own empty state — used when ContractView already
    *  shows a combined guided empty state covering both DTO and Resource. */
   hideEmptyState?: boolean
 }
 
-export function DTOManager({ endpointId, tabId, hideEmptyState }: DTOManagerProps) {
+export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState }: DTOManagerProps) {
   const { data: dto, isLoading } = useDTOQuery(endpointId)
   const body = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
 
@@ -56,6 +57,20 @@ export function DTOManager({ endpointId, tabId, hideEmptyState }: DTOManagerProp
 
   if (!dto) {
     if (hideEmptyState) return null
+
+    if (!canEdit) {
+      return (
+        <div className="flex flex-col items-start gap-2 p-4">
+          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1">
+            <FileCode2 size={10} />
+            Request Schema
+          </span>
+          <p className="text-[11px] text-muted-foreground/80 leading-relaxed -mt-1">
+            No request schema defined yet.
+          </p>
+        </div>
+      )
+    }
 
     return (
       <div className="flex flex-col items-start gap-2 p-4">
@@ -105,7 +120,7 @@ export function DTOManager({ endpointId, tabId, hideEmptyState }: DTOManagerProp
   }
 
   // DTO exists — render the full editor
-  return <DTOEditor endpointId={endpointId} dtoId={dto.id} description={dto.description} bodySource={body} />
+  return <DTOEditor endpointId={endpointId} dtoId={dto.id} description={dto.description} bodySource={body} canEdit={canEdit} />
 }
 
 // ── DTOEditor ─────────────────────────────────────────────────────────────────
@@ -116,9 +131,10 @@ interface DTOEditorProps {
   dtoId: string
   description: string | null
   bodySource: string
+  canEdit: boolean
 }
 
-function DTOEditor({ endpointId, dtoId, description, bodySource }: DTOEditorProps) {
+function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit }: DTOEditorProps) {
   const [descInput, setDescInput] = useState(description ?? '')
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [generateOpen, setGenerateOpen] = useState(false)
@@ -174,14 +190,16 @@ function DTOEditor({ endpointId, dtoId, description, bodySource }: DTOEditorProp
             What your API expects in the body — used to catch bad requests before you send them.
           </span>
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-6 px-2 text-[10px] text-muted-foreground hover:text-red-400"
-          onClick={() => setDeleteDialogOpen(true)}
-        >
-          Delete Schema
-        </Button>
+        {canEdit && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 px-2 text-[10px] text-muted-foreground hover:text-red-400"
+            onClick={() => setDeleteDialogOpen(true)}
+          >
+            Delete Schema
+          </Button>
+        )}
       </div>
 
       {/* Description */}
@@ -189,23 +207,31 @@ function DTOEditor({ endpointId, dtoId, description, bodySource }: DTOEditorProp
         <Label htmlFor="dto-description" className="text-xs text-muted-foreground shrink-0">
           Description
         </Label>
-        <Input
-          id="dto-description"
-          className="h-7 text-xs flex-1"
-          value={descInput}
-          onChange={(e) => setDescInput(e.target.value)}
-          placeholder="Describe the request payload…"
-          disabled={updateDTO.isPending}
-          aria-label="DTO description"
-        />
-        <Button
-          size="sm"
-          className="h-7 px-3 text-xs shrink-0"
-          onClick={() => updateDTO.mutate({ description: descInput.trim() || null })}
-          disabled={updateDTO.isPending || descInput === (description ?? '')}
-        >
-          {updateDTO.isPending ? 'Saving…' : 'Save'}
-        </Button>
+        {canEdit ? (
+          <>
+            <Input
+              id="dto-description"
+              className="h-7 text-xs flex-1"
+              value={descInput}
+              onChange={(e) => setDescInput(e.target.value)}
+              placeholder="Describe the request payload…"
+              disabled={updateDTO.isPending}
+              aria-label="DTO description"
+            />
+            <Button
+              size="sm"
+              className="h-7 px-3 text-xs shrink-0"
+              onClick={() => updateDTO.mutate({ description: descInput.trim() || null })}
+              disabled={updateDTO.isPending || descInput === (description ?? '')}
+            >
+              {updateDTO.isPending ? 'Saving…' : 'Save'}
+            </Button>
+          </>
+        ) : (
+          <span className="text-xs text-muted-foreground flex-1 truncate">
+            {description || 'No description'}
+          </span>
+        )}
       </div>
 
       {/* Fields */}
@@ -214,7 +240,7 @@ function DTOEditor({ endpointId, dtoId, description, bodySource }: DTOEditorProp
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
             Fields{hasNoFields ? ' — started, no fields yet' : ''}
           </span>
-          {hasNoFields && bodySource.trim() && (
+          {canEdit && hasNoFields && bodySource.trim() && (
             <Button
               variant="ghost"
               size="sm"
@@ -228,6 +254,7 @@ function DTOEditor({ endpointId, dtoId, description, bodySource }: DTOEditorProp
         <FieldTable
           fields={fields}
           isLoading={fieldsLoading}
+          canEdit={canEdit}
           onCreate={(payload) => createField.mutate(payload)}
           onUpdate={(id, payload) => updateField.mutate({ id, payload })}
           onDelete={(id) => deleteField.mutate(id)}

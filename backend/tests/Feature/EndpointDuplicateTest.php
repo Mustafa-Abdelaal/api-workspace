@@ -7,6 +7,7 @@ use App\Enums\HttpMethod;
 use App\Models\Endpoint;
 use App\Models\Folder;
 use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -107,6 +108,21 @@ class EndpointDuplicateTest extends TestCase
         $endpoint = Endpoint::factory()->create(['project_id' => $otherProject->id]);
 
         $this->actingAs($user)
+            ->postJson("/api/endpoints/{$endpoint->id}/duplicate")
+            ->assertStatus(404);
+
+        $this->assertDatabaseCount('endpoints', 1);
+    }
+
+    public function test_duplicate_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($qa)
             ->postJson("/api/endpoints/{$endpoint->id}/duplicate")
             ->assertStatus(404);
 

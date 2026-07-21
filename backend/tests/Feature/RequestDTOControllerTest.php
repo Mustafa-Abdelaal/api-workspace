@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Endpoint;
 use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\RequestDTO;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -135,6 +136,19 @@ class RequestDTOControllerTest extends TestCase
             ->assertStatus(404);
     }
 
+    public function test_store_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($qa)
+            ->postJson("/api/endpoints/{$endpoint->id}/dto", [])
+            ->assertStatus(404);
+    }
+
     public function test_store_requires_authentication(): void
     {
         $endpoint = Endpoint::factory()->create();
@@ -200,6 +214,20 @@ class RequestDTOControllerTest extends TestCase
             ->assertStatus(404);
     }
 
+    public function test_update_returns_404_for_frontend_role(): void
+    {
+        $owner = User::factory()->create();
+        $frontend = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->frontend()->create(['project_id' => $project->id, 'user_id' => $frontend->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($frontend)
+            ->putJson("/api/dtos/{$dto->id}", ['description' => 'Hack'])
+            ->assertStatus(404);
+    }
+
     public function test_update_requires_authentication(): void
     {
         $dto = RequestDTO::factory()->create();
@@ -234,6 +262,22 @@ class RequestDTOControllerTest extends TestCase
         $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
 
         $this->actingAs($user)
+            ->deleteJson("/api/dtos/{$dto->id}")
+            ->assertStatus(404);
+
+        $this->assertDatabaseHas('request_dtos', ['id' => $dto->id]);
+    }
+
+    public function test_destroy_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($qa)
             ->deleteJson("/api/dtos/{$dto->id}")
             ->assertStatus(404);
 

@@ -26,6 +26,7 @@ describe('FieldTable', () => {
       <FieldTable
         fields={undefined}
         isLoading
+        canEdit
         onCreate={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
@@ -41,6 +42,7 @@ describe('FieldTable', () => {
       <FieldTable
         fields={[]}
         isLoading={false}
+        canEdit
         onCreate={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
@@ -54,6 +56,7 @@ describe('FieldTable', () => {
       <FieldTable
         fields={fields}
         isLoading={false}
+        canEdit
         onCreate={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
@@ -68,6 +71,7 @@ describe('FieldTable', () => {
       <FieldTable
         fields={fields}
         isLoading={false}
+        canEdit
         onCreate={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
@@ -81,6 +85,7 @@ describe('FieldTable', () => {
       <FieldTable
         fields={fields}
         isLoading={false}
+        canEdit
         onCreate={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
@@ -97,6 +102,7 @@ describe('FieldTable', () => {
       <FieldTable
         fields={fields}
         isLoading={false}
+        canEdit
         onCreate={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
@@ -114,6 +120,7 @@ describe('FieldTable', () => {
       <FieldTable
         fields={fields}
         isLoading={false}
+        canEdit
         onCreate={onCreate}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
@@ -135,6 +142,7 @@ describe('FieldTable', () => {
       <FieldTable
         fields={fields}
         isLoading={false}
+        canEdit
         onCreate={vi.fn()}
         onUpdate={onUpdate}
         onDelete={onDelete}
@@ -151,6 +159,7 @@ describe('FieldTable', () => {
       <FieldTable
         fields={fields}
         isLoading={false}
+        canEdit
         onCreate={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
@@ -161,11 +170,27 @@ describe('FieldTable', () => {
       <FieldTable
         fields={newFields}
         isLoading={false}
+        canEdit
         onCreate={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
     )
     await waitFor(() => expect(screen.getByText('phone')).toBeInTheDocument())
+  })
+
+  it('hides Add field button and per-row edit/delete controls when canEdit is false', () => {
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        canEdit={false}
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: /add field/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /delete field email/i })).not.toBeInTheDocument()
   })
 })

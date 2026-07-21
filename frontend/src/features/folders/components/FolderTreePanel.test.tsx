@@ -12,8 +12,8 @@ import { FolderTreePanel } from './FolderTreePanel'
 const API = 'http://localhost:8000/api'
 const PROJECT_ID = mockProjects[0].id
 
-function renderPanel() {
-  return renderWithProviders(<FolderTreePanel projectId={PROJECT_ID} />)
+function renderPanel(canEdit = true) {
+  return renderWithProviders(<FolderTreePanel projectId={PROJECT_ID} canEdit={canEdit} />)
 }
 
 describe('FolderTreePanel', () => {
@@ -330,5 +330,14 @@ describe('FolderTreePanel', () => {
     ])
 
     await waitFor(() => expect(screen.getByText('LiveAdded')).toBeInTheDocument())
+  })
+
+  // ── Role gating ────────────────────────────────────────────────────────────
+
+  it('hides New folder / New endpoint header buttons when canEdit is false', async () => {
+    renderPanel(false)
+    await waitFor(() => screen.getByText('Users'))
+    expect(screen.queryByRole('button', { name: /new folder/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /new endpoint/i })).not.toBeInTheDocument()
   })
 })

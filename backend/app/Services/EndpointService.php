@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\EndpointDTO;
+use App\Enums\ProjectRole;
 use App\Models\Endpoint;
 use App\Models\Project;
 use App\Models\User;
@@ -13,7 +14,10 @@ use Illuminate\Validation\Rule;
 
 class EndpointService extends BaseService
 {
-    public function __construct(private readonly Endpoint $endpoint) {}
+    public function __construct(
+        private readonly Endpoint $endpoint,
+        private readonly ProjectMemberService $projectMemberService,
+    ) {}
 
     public function getModel(): Model
     {
@@ -25,8 +29,9 @@ class EndpointService extends BaseService
         return $project->endpoints()->orderBy('order')->orderBy('created_at')->get();
     }
 
-    public function create(Project $project, EndpointDTO $dto): Endpoint
+    public function create(Project $project, User $user, EndpointDTO $dto): Endpoint
     {
+        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $this->validateBeforeCreate($project, $dto);
 
         $data = $dto->toArray();
@@ -47,21 +52,25 @@ class EndpointService extends BaseService
             ->findOrFail($id);
     }
 
-    public function update(Endpoint $endpoint, EndpointDTO $dto): Endpoint
+    public function update(Endpoint $endpoint, User $user, EndpointDTO $dto): Endpoint
     {
+        $this->projectMemberService->assertRole($endpoint->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $this->validateBeforeUpdate($endpoint, $dto);
         $endpoint->update($dto->toArray());
 
         return $endpoint;
     }
 
-    public function delete(Endpoint $endpoint): void
+    public function delete(Endpoint $endpoint, User $user): void
     {
+        $this->projectMemberService->assertRole($endpoint->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $endpoint->delete();
     }
 
-    public function duplicate(Endpoint $source): Endpoint
+    public function duplicate(Endpoint $source, User $user): Endpoint
     {
+        $this->projectMemberService->assertRole($source->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+
         $maxOrder = $source->project->endpoints()
             ->where('folder_id', $source->folder_id)
             ->max('order') ?? -1;

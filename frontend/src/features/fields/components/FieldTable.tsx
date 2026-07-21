@@ -9,6 +9,7 @@ import type { Field, CreateFieldPayload, UpdateFieldPayload } from '@/types/fiel
 interface FieldTableProps {
   fields: Field[] | undefined
   isLoading: boolean
+  canEdit: boolean
   onCreate: (payload: CreateFieldPayload) => void
   onUpdate: (id: string, payload: UpdateFieldPayload) => void
   onDelete: (id: string) => void
@@ -19,6 +20,7 @@ interface FieldTableProps {
 export function FieldTable({
   fields,
   isLoading,
+  canEdit,
   onCreate,
   onUpdate,
   onDelete,
@@ -63,6 +65,7 @@ export function FieldTable({
           <FieldRow
             key={field.id}
             field={field}
+            canEdit={canEdit}
             onUpdate={onUpdate}
             onDelete={onDelete}
             isPending={isPending}
@@ -70,7 +73,7 @@ export function FieldTable({
         ))}
 
       {/* New-field row */}
-      {isAddingNew && (
+      {canEdit && isAddingNew && (
         <NewFieldRow
           onCreate={handleCreate}
           onCancel={() => setIsAddingNew(false)}
@@ -79,7 +82,7 @@ export function FieldTable({
       )}
 
       {/* Add button */}
-      {!isAddingNew && (
+      {canEdit && !isAddingNew && (
         <div className="px-2 pt-1">
           <Button
             variant="ghost"

@@ -20,12 +20,13 @@ import { TYPE_COLORS, defaultForm, type FieldForm } from './fieldFormUtils'
 
 interface FieldRowProps {
   field: Field
+  canEdit: boolean
   onUpdate: (id: string, payload: UpdateFieldPayload) => void
   onDelete: (id: string) => void
   isPending?: boolean
 }
 
-export function FieldRow({ field, onUpdate, onDelete, isPending }: FieldRowProps) {
+export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending }: FieldRowProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [form, setForm] = useState<FieldForm>(() => defaultForm(field))
 
@@ -70,28 +71,30 @@ export function FieldRow({ field, onUpdate, onDelete, isPending }: FieldRowProps
           </span>
         )}
         <span className="flex-1" />
-        <span className="hidden group-hover:flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-xs"
-            onClick={() => setIsEditing(true)}
-            disabled={isPending}
-            aria-label={`Edit field ${field.name}`}
-          >
-            Edit
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-red-400"
-            onClick={() => onDelete(field.id)}
-            disabled={isPending}
-            aria-label={`Delete field ${field.name}`}
-          >
-            <Trash2 size={12} />
-          </Button>
-        </span>
+        {canEdit && (
+          <span className="hidden group-hover:flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-xs"
+              onClick={() => setIsEditing(true)}
+              disabled={isPending}
+              aria-label={`Edit field ${field.name}`}
+            >
+              Edit
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-red-400"
+              onClick={() => onDelete(field.id)}
+              disabled={isPending}
+              aria-label={`Delete field ${field.name}`}
+            >
+              <Trash2 size={12} />
+            </Button>
+          </span>
+        )}
       </div>
     )
   }

@@ -31,7 +31,7 @@ describe('DTOManager — no DTO (empty state)', () => {
   })
 
   it('shows the guided empty state with a plain-language subtitle and actions', async () => {
-    renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} />)
+    renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} canEdit />)
     await waitFor(() =>
       expect(screen.getByText(/what your api expects in the body/i)).toBeInTheDocument(),
     )
@@ -42,7 +42,7 @@ describe('DTOManager — no DTO (empty state)', () => {
   it('renders the empty state without logging any console errors', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} />)
+      renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} canEdit />)
       await waitFor(() =>
         expect(screen.getByText(/what your api expects in the body/i)).toBeInTheDocument(),
       )
@@ -53,7 +53,7 @@ describe('DTOManager — no DTO (empty state)', () => {
   })
 
   it('clicking Start blank fires POST and shows field editor', async () => {
-    renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} />)
+    renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} canEdit />)
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /^start blank$/i })).toBeInTheDocument(),
     )
@@ -79,7 +79,7 @@ describe('DTOManager — no DTO (empty state)', () => {
   })
 
   it('disables "Generate from body" when there is no request body draft for the tab', async () => {
-    renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} />)
+    renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} canEdit />)
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /generate from body/i })).toBeInTheDocument(),
     )
@@ -93,7 +93,7 @@ describe('DTOManager — DTO exists', () => {
   })
 
   it('shows DTO description and field table', async () => {
-    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} />)
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
     await waitFor(() =>
       expect(screen.getByText(/request schema \(dto\)/i)).toBeInTheDocument(),
     )
@@ -101,7 +101,7 @@ describe('DTOManager — DTO exists', () => {
   })
 
   it('loads and renders DTO fields', async () => {
-    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} />)
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
     await waitFor(() => {
       const emailField = screen.queryByText('email')
       expect(emailField).toBeInTheDocument()
@@ -109,7 +109,7 @@ describe('DTOManager — DTO exists', () => {
   })
 
   it('Delete Schema triggers confirm UI', async () => {
-    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} />)
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
     await waitFor(() => screen.getByText(/request schema \(dto\)/i))
 
     fireEvent.click(screen.getByRole('button', { name: /delete schema/i }))
@@ -119,7 +119,7 @@ describe('DTOManager — DTO exists', () => {
 
   it('Cancel in delete confirm restores normal view', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} />)
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
     await waitFor(() => screen.getByText(/request schema \(dto\)/i))
 
     await user.click(screen.getByRole('button', { name: /delete schema/i }))
@@ -132,14 +132,14 @@ describe('DTOManager — DTO exists', () => {
   })
 
   it('Save description button is disabled when the description has not changed', async () => {
-    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} />)
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
     await waitFor(() => screen.getByLabelText('DTO description'))
     // descInput initialises to mockDTO.description — no change → disabled
     expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled()
   })
 
   it('Save description button enables after editing the description', async () => {
-    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} />)
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
     await waitFor(() => screen.getByLabelText('DTO description'))
 
     fireEvent.change(screen.getByLabelText('DTO description'), {
@@ -159,7 +159,7 @@ describe('DTOManager — DTO exists', () => {
       }),
     )
 
-    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} />)
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
     await waitFor(() => screen.getByLabelText('DTO description'))
 
     fireEvent.change(screen.getByLabelText('DTO description'), {
@@ -184,7 +184,7 @@ describe('DTOManager — DTO exists', () => {
       ),
     )
 
-    renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} />)
+    renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} canEdit />)
     await waitFor(() => screen.getByRole('button', { name: /^start blank$/i }))
 
     fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
@@ -196,7 +196,7 @@ describe('DTOManager — DTO exists', () => {
 
   it('cache reactivity: setQueryData with DTO fields triggers re-render', async () => {
     const { queryClient } = renderWithProviders(
-      <DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} />,
+      <DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />,
     )
     await waitFor(() => screen.getByText(/request schema \(dto\)/i))
 
@@ -232,8 +232,37 @@ describe('DTOManager — loading state', () => {
         await new Promise(() => { /* never resolves */ })
       }),
     )
-    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} />)
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
     // DTOManager renders Skeleton while fetching — expect the content to not be there yet
     expect(screen.queryByText(/request schema \(dto\)/i)).not.toBeInTheDocument()
+  })
+})
+
+describe('DTOManager — role gating', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/dto`, ({ params }) => {
+        if (params.endpointId === endpointWithoutDTO.id) {
+          return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+        }
+        return HttpResponse.json({ data: mockDTO })
+      }),
+    )
+  })
+
+  it('empty state hides Start blank / Generate from body when canEdit is false', async () => {
+    renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} canEdit={false} />)
+    await waitFor(() => expect(screen.getByText(/no request schema defined yet/i)).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: /^start blank$/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /generate from body/i })).not.toBeInTheDocument()
+  })
+
+  it('existing DTO hides Delete Schema and Save, shows read-only description when canEdit is false', async () => {
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit={false} />)
+    await waitFor(() => screen.getByText(/request schema \(dto\)/i))
+    expect(screen.queryByRole('button', { name: /delete schema/i })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('DTO description')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /add field/i })).not.toBeInTheDocument()
   })
 })

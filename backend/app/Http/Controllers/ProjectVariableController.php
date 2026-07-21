@@ -34,6 +34,7 @@ class ProjectVariableController extends BaseController
         $project = $this->projectService->findForUser($request->user(), $project);
         $variable = $this->projectVariableService->create(
             $project,
+            $request->user(),
             ProjectVariableDTO::fromArray($request->validated())
         );
         $resource = new ProjectVariableResource($variable);
@@ -52,6 +53,7 @@ class ProjectVariableController extends BaseController
     {
         $model = $this->projectVariableService->update(
             $this->projectVariableService->findForUser($request->user(), $variable),
+            $request->user(),
             ProjectVariableDTO::fromArray($request->validated())
         );
 
@@ -61,7 +63,8 @@ class ProjectVariableController extends BaseController
     public function destroy(Request $request, string $variable): Response
     {
         $this->projectVariableService->delete(
-            $this->projectVariableService->findForUser($request->user(), $variable)
+            $this->projectVariableService->findForUser($request->user(), $variable),
+            $request->user()
         );
 
         return response()->noContent();

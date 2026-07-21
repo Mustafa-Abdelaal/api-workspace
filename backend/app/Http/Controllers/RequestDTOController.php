@@ -48,6 +48,7 @@ class RequestDTOController extends BaseController
     {
         $model = $this->requestDTOService->update(
             $this->requestDTOService->findForUser($request->user(), $dto),
+            $request->user(),
             EndpointSchemaDTO::fromArray($request->validated())
         );
 
@@ -57,7 +58,8 @@ class RequestDTOController extends BaseController
     public function destroy(Request $request, string $dto): Response
     {
         $this->requestDTOService->delete(
-            $this->requestDTOService->findForUser($request->user(), $dto)
+            $this->requestDTOService->findForUser($request->user(), $dto),
+            $request->user()
         );
 
         return response()->noContent();

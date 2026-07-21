@@ -6,6 +6,7 @@ use App\Enums\FieldType;
 use App\Models\Endpoint;
 use App\Models\Field;
 use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\RequestDTO;
 use App\Models\Resource;
 use App\Models\User;
@@ -269,6 +270,20 @@ class FieldControllerTest extends TestCase
             ->assertStatus(404);
     }
 
+    public function test_store_for_dto_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($qa)
+            ->postJson("/api/dtos/{$dto->id}/fields", ['name' => 'hack', 'type' => 'string'])
+            ->assertStatus(404);
+    }
+
     public function test_store_for_dto_requires_authentication(): void
     {
         $project = Project::factory()->create();
@@ -364,6 +379,19 @@ class FieldControllerTest extends TestCase
 
         $this->actingAs($user)
             ->postJson("/api/resources/{$resource->id}/fields", ['name' => 'hijack', 'type' => 'string'])
+            ->assertStatus(404);
+    }
+
+    public function test_store_for_resource_returns_404_for_frontend_role(): void
+    {
+        $owner = User::factory()->create();
+        $frontend = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->frontend()->create(['project_id' => $project->id, 'user_id' => $frontend->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($frontend)
+            ->postJson("/api/resources/{$resource->id}/fields", ['name' => 'hack', 'type' => 'string'])
             ->assertStatus(404);
     }
 
@@ -609,6 +637,23 @@ class FieldControllerTest extends TestCase
             ->assertStatus(404);
     }
 
+    public function test_update_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+        ]);
+
+        $this->actingAs($qa)
+            ->putJson("/api/fields/{$field->id}", ['name' => 'hack'])
+            ->assertStatus(404);
+    }
+
     public function test_update_requires_authentication(): void
     {
         $resource = Resource::factory()->create();
@@ -671,6 +716,25 @@ class FieldControllerTest extends TestCase
         ]);
 
         $this->actingAs($user)
+            ->deleteJson("/api/fields/{$field->id}")
+            ->assertStatus(404);
+
+        $this->assertDatabaseHas('fields', ['id' => $field->id]);
+    }
+
+    public function test_destroy_returns_404_for_frontend_role(): void
+    {
+        $owner = User::factory()->create();
+        $frontend = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->frontend()->create(['project_id' => $project->id, 'user_id' => $frontend->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+        ]);
+
+        $this->actingAs($frontend)
             ->deleteJson("/api/fields/{$field->id}")
             ->assertStatus(404);
 
@@ -774,6 +838,23 @@ class FieldControllerTest extends TestCase
         $this->actingAs($user)
             ->postJson("/api/resources/{$resource->id}/fields/batch", [
                 'fields' => [['name' => 'hijack', 'type' => 'string']],
+            ])
+            ->assertStatus(404);
+
+        $this->assertDatabaseCount('fields', 0);
+    }
+
+    public function test_store_batch_for_resource_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($qa)
+            ->postJson("/api/resources/{$resource->id}/fields/batch", [
+                'fields' => [['name' => 'hack', 'type' => 'string']],
             ])
             ->assertStatus(404);
 

@@ -18,6 +18,9 @@ import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import type { AuthConfig } from '@/lib/authInjector'
+import type { ProjectRole } from '@/types/project'
+
+const CAN_EDIT: ProjectRole[] = ['owner', 'backend']
 
 type ViewMode = 'run' | 'contract' | 'examples' | 'history'
 
@@ -161,6 +164,9 @@ export function WorkspacePage() {
   const { data: projects } = useProjectList()
   const activeProject = projects?.find((p) => p.id === activeTab?.projectId)
   const resolvedBaseUrl = activeProject?.base_url ?? ''
+  const canEditActiveProject = activeProject?.my_role != null && CAN_EDIT.includes(activeProject.my_role)
+  const selectedProject = projects?.find((p) => p.id === selectedProjectId)
+  const canEditSelectedProject = selectedProject?.my_role != null && CAN_EDIT.includes(selectedProject.my_role)
 
   // First-run clarity: with exactly one project in the workspace, open it automatically
   // instead of leaving the user on a "select a project" empty state every session.
@@ -266,7 +272,7 @@ export function WorkspacePage() {
             <div className="flex-1 overflow-y-auto">
               <ProjectPanel />
               {selectedProjectId && (
-                <ResourcePanel projectId={selectedProjectId} />
+                <ResourcePanel projectId={selectedProjectId} canEdit={canEditSelectedProject} />
               )}
             </div>
           </div>
@@ -348,7 +354,7 @@ export function WorkspacePage() {
                     />
                   )}
                   {viewMode === 'contract' && activeEndpoint && (
-                    <ContractView endpoint={activeEndpoint} tabId={activeTab.id} />
+                    <ContractView endpoint={activeEndpoint} tabId={activeTab.id} canEdit={canEditActiveProject} />
                   )}
                   {viewMode === 'examples' && (
                     <ExampleManager

@@ -22,6 +22,7 @@ function renderRow(overrides?: Partial<Parameters<typeof FolderRow>[0]>) {
       endpointsInSubFolder={() => []}
       activeTabId={null}
       projectId={PROJECT_ID}
+      canEdit
       onOpenEndpoint={vi.fn()}
       onEditEndpoint={vi.fn()}
       onEndpointDeleted={vi.fn()}
@@ -421,6 +422,7 @@ describe('FolderRow', () => {
         endpointsInSubFolder={() => []}
         activeTabId={outsideId}
         projectId={PROJECT_ID}
+        canEdit
         onOpenEndpoint={vi.fn()}
         onEditEndpoint={vi.fn()}
         onEndpointDeleted={vi.fn()}
@@ -442,5 +444,25 @@ describe('FolderRow', () => {
     expect(await screen.findByText(ep.path)).toBeInTheDocument()
     // Unrelated endpoint is never rendered inside this FolderRow
     expect(screen.queryByText(unrelatedPath)).not.toBeInTheDocument()
+  })
+
+  // ── Role gating ────────────────────────────────────────────────────────────
+
+  it('hides Rename/New Subfolder/Delete context menu items when canEdit is false', async () => {
+    const user = userEvent.setup()
+    renderRow({ canEdit: false })
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.queryByRole('menuitem', { name: /^delete$/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /new subfolder/i })).not.toBeInTheDocument()
+    // Double-click does not open the rename input
+    await user.dblClick(screen.getByText('Users'))
+    expect(screen.queryByRole('textbox', { name: /rename folder/i })).not.toBeInTheDocument()
+  })
+
+  it('still allows expand/collapse when canEdit is false', async () => {
+    const user = userEvent.setup()
+    renderRow({ canEdit: false })
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.getByText('Admin')).toBeInTheDocument()
   })
 })

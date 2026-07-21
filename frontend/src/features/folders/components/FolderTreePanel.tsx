@@ -42,9 +42,10 @@ function RootDropZone() {
 
 interface FolderTreePanelProps {
   projectId: string
+  canEdit: boolean
 }
 
-export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
+export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const { data: folders, isLoading: foldersLoading, isError: foldersError } = useFolderList(projectId)
   const { data: endpoints, isLoading: endpointsLoading, isError: endpointsError } = useEndpointList(projectId)
   const isError = foldersError || endpointsError
@@ -261,23 +262,27 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
             >
               <Search size={12} />
             </button>
-            <button
-              className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-              onClick={() => { setIsCreatingRootFolder(true) }}
-              aria-label="New folder"
-              title="New folder"
-              disabled={isCreatingRootFolder}
-            >
-              <FolderPlus size={12} />
-            </button>
-            <button
-              className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-              onClick={() => handleAddEndpoint(null)}
-              aria-label="New endpoint"
-              title="New endpoint"
-            >
-              <Plus size={13} />
-            </button>
+            {canEdit && (
+              <button
+                className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+                onClick={() => { setIsCreatingRootFolder(true) }}
+                aria-label="New folder"
+                title="New folder"
+                disabled={isCreatingRootFolder}
+              >
+                <FolderPlus size={12} />
+              </button>
+            )}
+            {canEdit && (
+              <button
+                className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+                onClick={() => handleAddEndpoint(null)}
+                aria-label="New endpoint"
+                title="New endpoint"
+              >
+                <Plus size={13} />
+              </button>
+            )}
           </span>
         </div>
 
@@ -343,6 +348,7 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
                     endpointsInSubFolder={endpointsInFolder}
                     activeTabId={activeTabId}
                     projectId={projectId}
+                    canEdit={canEdit}
                     onOpenEndpoint={handleOpenEndpoint}
                     onEditEndpoint={handleEditEndpoint}
                     onEndpointDeleted={handleEndpointDeleted}
@@ -352,7 +358,7 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
                 ))}
 
               {/* Inline new root folder */}
-              {isCreatingRootFolder && (
+              {canEdit && isCreatingRootFolder && (
                 <input
                   autoFocus
                   className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm outline-none focus:border-muted-foreground"
@@ -375,6 +381,7 @@ export function FolderTreePanel({ projectId }: FolderTreePanelProps) {
                     key={endpoint.id}
                     endpoint={endpoint}
                     isActive={activeTabId === endpoint.id}
+                    canEdit={canEdit}
                     onOpen={handleOpenEndpoint}
                     onEdit={handleEditEndpoint}
                     onDeleted={handleEndpointDeleted}

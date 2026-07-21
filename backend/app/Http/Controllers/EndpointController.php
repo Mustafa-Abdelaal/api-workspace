@@ -34,6 +34,7 @@ class EndpointController extends BaseController
         $project = $this->projectService->findForUser($request->user(), $project);
         $endpoint = $this->endpointService->create(
             $project,
+            $request->user(),
             EndpointDTO::fromArray($request->validated())
         );
         $resource = new EndpointResource($endpoint);
@@ -52,6 +53,7 @@ class EndpointController extends BaseController
     {
         $model = $this->endpointService->update(
             $this->endpointService->findForUser($request->user(), $endpoint),
+            $request->user(),
             EndpointDTO::fromArray($request->validated())
         );
 
@@ -61,7 +63,8 @@ class EndpointController extends BaseController
     public function destroy(Request $request, string $endpoint): Response
     {
         $this->endpointService->delete(
-            $this->endpointService->findForUser($request->user(), $endpoint)
+            $this->endpointService->findForUser($request->user(), $endpoint),
+            $request->user()
         );
 
         return response()->noContent();
@@ -70,7 +73,7 @@ class EndpointController extends BaseController
     public function duplicate(Request $request, string $endpoint): JsonResponse
     {
         $source = $this->endpointService->findForUser($request->user(), $endpoint);
-        $copy = $this->endpointService->duplicate($source);
+        $copy = $this->endpointService->duplicate($source, $request->user());
         $resource = new EndpointResource($copy);
 
         return $resource->response()->setStatusCode(201);

@@ -7,6 +7,7 @@ use App\Enums\HttpMethod;
 use App\Models\Endpoint;
 use App\Models\Folder;
 use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\Resource;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -234,6 +235,20 @@ class EndpointControllerTest extends TestCase
         $project = Project::factory()->create(['created_by' => $other->id]);
 
         $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/users',
+            'auth_type' => 'none',
+        ])->assertStatus(404);
+    }
+
+    public function test_store_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+
+        $this->actingAs($qa)->postJson("/api/projects/{$project->id}/endpoints", [
             'method' => 'GET',
             'path' => '/api/users',
             'auth_type' => 'none',
@@ -505,6 +520,19 @@ class EndpointControllerTest extends TestCase
             ->assertStatus(404);
     }
 
+    public function test_update_returns_404_for_frontend_role(): void
+    {
+        $owner = User::factory()->create();
+        $frontend = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->frontend()->create(['project_id' => $project->id, 'user_id' => $frontend->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($frontend)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['method' => 'GET'])
+            ->assertStatus(404);
+    }
+
     public function test_update_requires_authentication(): void
     {
         $endpoint = Endpoint::factory()->create();
@@ -561,6 +589,21 @@ class EndpointControllerTest extends TestCase
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
+            ->deleteJson("/api/endpoints/{$endpoint->id}")
+            ->assertStatus(404);
+
+        $this->assertDatabaseHas('endpoints', ['id' => $endpoint->id]);
+    }
+
+    public function test_destroy_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($qa)
             ->deleteJson("/api/endpoints/{$endpoint->id}")
             ->assertStatus(404);
 

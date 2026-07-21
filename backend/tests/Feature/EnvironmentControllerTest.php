@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Environment;
 use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -111,6 +112,18 @@ class EnvironmentControllerTest extends TestCase
             ->assertStatus(401);
     }
 
+    public function test_store_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+
+        $this->actingAs($qa)
+            ->postJson("/api/projects/{$project->id}/environments", ['name' => 'Hack'])
+            ->assertStatus(404);
+    }
+
     public function test_store_requires_name(): void
     {
         $user = User::factory()->create();
@@ -187,6 +200,19 @@ class EnvironmentControllerTest extends TestCase
             ->assertStatus(404);
     }
 
+    public function test_update_returns_404_for_frontend_role(): void
+    {
+        $owner = User::factory()->create();
+        $frontend = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->frontend()->create(['project_id' => $project->id, 'user_id' => $frontend->id]);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($frontend)
+            ->putJson("/api/environments/{$environment->id}", ['name' => 'Hack'])
+            ->assertStatus(404);
+    }
+
     public function test_update_requires_authentication(): void
     {
         $environment = Environment::factory()->create();
@@ -233,6 +259,21 @@ class EnvironmentControllerTest extends TestCase
         $this->actingAs($user)
             ->deleteJson("/api/environments/{$environment->id}")
             ->assertStatus(404);
+    }
+
+    public function test_destroy_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($qa)
+            ->deleteJson("/api/environments/{$environment->id}")
+            ->assertStatus(404);
+
+        $this->assertDatabaseHas('environments', ['id' => $environment->id]);
     }
 
     public function test_destroy_requires_authentication(): void

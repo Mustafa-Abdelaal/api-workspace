@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Endpoint;
 use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\Resource;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -164,6 +165,18 @@ class ResourceControllerTest extends TestCase
         $this->postJson("/api/projects/{$project->id}/resources", [])->assertStatus(401);
     }
 
+    public function test_store_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+
+        $this->actingAs($qa)
+            ->postJson("/api/projects/{$project->id}/resources", ['name' => 'Hack'])
+            ->assertStatus(404);
+    }
+
     public function test_store_rejects_missing_name(): void
     {
         $user = User::factory()->create();
@@ -315,6 +328,19 @@ class ResourceControllerTest extends TestCase
             ->assertStatus(404);
     }
 
+    public function test_update_returns_404_for_frontend_role(): void
+    {
+        $owner = User::factory()->create();
+        $frontend = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->frontend()->create(['project_id' => $project->id, 'user_id' => $frontend->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($frontend)
+            ->patchJson("/api/resources/{$resource->id}", ['name' => 'Hack'])
+            ->assertStatus(404);
+    }
+
     public function test_update_requires_authentication(): void
     {
         $resource = Resource::factory()->create();
@@ -379,6 +405,21 @@ class ResourceControllerTest extends TestCase
         $this->actingAs($user)
             ->deleteJson("/api/resources/{$resource->id}")
             ->assertStatus(404);
+    }
+
+    public function test_destroy_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($qa)
+            ->deleteJson("/api/resources/{$resource->id}")
+            ->assertStatus(404);
+
+        $this->assertDatabaseHas('resources', ['id' => $resource->id]);
     }
 
     public function test_destroy_requires_authentication(): void

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Environment;
 use App\Models\EnvironmentVariable;
 use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -155,6 +156,19 @@ class EnvironmentVariableControllerTest extends TestCase
             ->assertStatus(401);
     }
 
+    public function test_store_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($qa)
+            ->postJson("/api/environments/{$environment->id}/variables", ['key' => 'hack', 'value' => 'x'])
+            ->assertStatus(404);
+    }
+
     public function test_store_requires_key(): void
     {
         $user = User::factory()->create();
@@ -257,6 +271,20 @@ class EnvironmentVariableControllerTest extends TestCase
             ->assertStatus(404);
     }
 
+    public function test_update_returns_404_for_frontend_role(): void
+    {
+        $owner = User::factory()->create();
+        $frontend = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->frontend()->create(['project_id' => $project->id, 'user_id' => $frontend->id]);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+        $variable = EnvironmentVariable::factory()->create(['environment_id' => $environment->id]);
+
+        $this->actingAs($frontend)
+            ->putJson("/api/environment-variables/{$variable->id}", ['value' => 'hack'])
+            ->assertStatus(404);
+    }
+
     public function test_update_requires_authentication(): void
     {
         $variable = EnvironmentVariable::factory()->create();
@@ -307,6 +335,22 @@ class EnvironmentVariableControllerTest extends TestCase
         $this->actingAs($user)
             ->deleteJson("/api/environment-variables/{$variable->id}")
             ->assertStatus(404);
+    }
+
+    public function test_destroy_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+        $variable = EnvironmentVariable::factory()->create(['environment_id' => $environment->id]);
+
+        $this->actingAs($qa)
+            ->deleteJson("/api/environment-variables/{$variable->id}")
+            ->assertStatus(404);
+
+        $this->assertDatabaseHas('environment_variables', ['id' => $variable->id]);
     }
 
     public function test_destroy_requires_authentication(): void

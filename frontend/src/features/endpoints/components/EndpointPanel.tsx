@@ -8,9 +8,10 @@ import type { Endpoint } from '@/types/endpoint'
 
 interface EndpointPanelProps {
   projectId: string
+  canEdit: boolean
 }
 
-export function EndpointPanel({ projectId }: EndpointPanelProps) {
+export function EndpointPanel({ projectId, canEdit }: EndpointPanelProps) {
   const { data: endpoints, isLoading, isError } = useEndpointList(projectId)
   const activeTabId = useUIStore((s) => s.activeTabId)
   const openTab = useUIStore((s) => s.openTab)
@@ -53,14 +54,16 @@ export function EndpointPanel({ projectId }: EndpointPanelProps) {
         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
           Endpoints
         </span>
-        <button
-          className="text-muted-foreground hover:text-foreground text-xs leading-none"
-          onClick={handleAddNew}
-          aria-label="New endpoint"
-          title="New endpoint"
-        >
-          +
-        </button>
+        {canEdit && (
+          <button
+            className="text-muted-foreground hover:text-foreground text-xs leading-none"
+            onClick={handleAddNew}
+            aria-label="New endpoint"
+            title="New endpoint"
+          >
+            +
+          </button>
+        )}
       </div>
 
       {/* List */}
@@ -88,6 +91,7 @@ export function EndpointPanel({ projectId }: EndpointPanelProps) {
               key={endpoint.id}
               endpoint={endpoint}
               isActive={activeTabId === endpoint.id}
+              canEdit={canEdit}
               onOpen={handleOpen}
               onEdit={handleEdit}
               onDeleted={handleDeleted}

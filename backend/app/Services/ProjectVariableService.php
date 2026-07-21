@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\ProjectVariableDTO;
+use App\Enums\ProjectRole;
 use App\Models\Project;
 use App\Models\ProjectVariable;
 use App\Models\User;
@@ -15,6 +16,7 @@ class ProjectVariableService extends BaseService
 {
     public function __construct(
         private readonly ProjectVariable $projectVariable,
+        private readonly ProjectMemberService $projectMemberService,
     ) {}
 
     public function getModel(): Model
@@ -27,8 +29,9 @@ class ProjectVariableService extends BaseService
         return $project->variables()->orderBy('key')->get();
     }
 
-    public function create(Project $project, ProjectVariableDTO $dto): ProjectVariable
+    public function create(Project $project, User $user, ProjectVariableDTO $dto): ProjectVariable
     {
+        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $this->validateBeforeCreate($project, $dto);
 
         return $project->variables()->create($dto->toArray());
@@ -42,16 +45,18 @@ class ProjectVariableService extends BaseService
             ->findOrFail($id);
     }
 
-    public function update(ProjectVariable $projectVariable, ProjectVariableDTO $dto): ProjectVariable
+    public function update(ProjectVariable $projectVariable, User $user, ProjectVariableDTO $dto): ProjectVariable
     {
+        $this->projectMemberService->assertRole($projectVariable->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $this->validateBeforeUpdate($projectVariable, $dto);
         $projectVariable->update($dto->toArray());
 
         return $projectVariable;
     }
 
-    public function delete(ProjectVariable $projectVariable): void
+    public function delete(ProjectVariable $projectVariable, User $user): void
     {
+        $this->projectMemberService->assertRole($projectVariable->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $projectVariable->delete();
     }
 

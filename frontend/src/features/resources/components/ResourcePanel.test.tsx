@@ -16,7 +16,7 @@ describe('ResourcePanel', () => {
   })
 
   it('renders section header', () => {
-    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     expect(screen.getByText('Resources')).toBeInTheDocument()
   })
 
@@ -26,13 +26,13 @@ describe('ResourcePanel', () => {
         await new Promise(() => { /* never resolves */ })
       }),
     )
-    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     // Skeletons present — content not yet rendered
     expect(screen.queryByText('UserResource')).not.toBeInTheDocument()
   })
 
   it('renders resource list after fetch', async () => {
-    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     await waitFor(() => {
       expect(screen.getByText('UserResource')).toBeInTheDocument()
       expect(screen.getByText('AdminResource')).toBeInTheDocument()
@@ -40,7 +40,7 @@ describe('ResourcePanel', () => {
   })
 
   it('child resource shows parent inheritance arrow', async () => {
-    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('AdminResource'))
     expect(screen.getByText(/↳ UserResource/)).toBeInTheDocument()
   })
@@ -51,14 +51,14 @@ describe('ResourcePanel', () => {
         HttpResponse.json({ data: [] }),
       ),
     )
-    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     await waitFor(() =>
       expect(screen.getByText(/no resources yet/i)).toBeInTheDocument(),
     )
   })
 
   it('+ button opens the create modal', async () => {
-    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('UserResource'))
     fireEvent.click(screen.getByRole('button', { name: /new resource/i }))
     await waitFor(() =>
@@ -67,7 +67,7 @@ describe('ResourcePanel', () => {
   })
 
   it('delete button shows inline confirm', async () => {
-    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('UserResource'))
 
     const deleteBtn = screen.getAllByRole('button', { name: /delete resource/i })[0]
@@ -80,7 +80,7 @@ describe('ResourcePanel', () => {
   })
 
   it('cancel on delete confirm restores list', async () => {
-    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('UserResource'))
 
     const deleteBtn = screen.getAllByRole('button', { name: /delete resource/i })[0]
@@ -100,7 +100,7 @@ describe('ResourcePanel', () => {
       }),
     )
 
-    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     // Wait for the initial list to render
     await waitFor(() => screen.getByText('UserResource'))
 
@@ -131,7 +131,7 @@ describe('ResourcePanel', () => {
         HttpResponse.json({ data: [] }),
       ),
     )
-    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('UserResource'))
 
     fireEvent.click(screen.getByRole('button', { name: /open resource UserResource/i }))
@@ -144,14 +144,14 @@ describe('ResourcePanel', () => {
         HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
       ),
     )
-    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     await waitFor(() =>
       expect(screen.getByText(/failed to load resources/i)).toBeInTheDocument(),
     )
   })
 
   it('two resources are independently listed (multi-state regression)', async () => {
-    renderWithProviders(<ResourcePanel projectId={projectId} />)
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     await waitFor(() => {
       expect(screen.getByText('UserResource')).toBeInTheDocument()
       expect(screen.getByText('AdminResource')).toBeInTheDocument()
@@ -163,7 +163,7 @@ describe('ResourcePanel', () => {
   })
 
   it('cache reactivity: setQueryData update is reflected in the list', async () => {
-    const { queryClient } = renderWithProviders(<ResourcePanel projectId={projectId} />)
+    const { queryClient } = renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('UserResource'))
 
     queryClient.setQueryData(['resources', projectId], [
@@ -180,5 +180,13 @@ describe('ResourcePanel', () => {
     ])
 
     await waitFor(() => expect(screen.getByText('PaymentResource')).toBeInTheDocument())
+  })
+
+  it('hides New resource button and per-row Edit/Delete icons when canEdit is false', async () => {
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit={false} />)
+    await waitFor(() => screen.getByText('UserResource'))
+    expect(screen.queryByRole('button', { name: /new resource/i })).not.toBeInTheDocument()
+    expect(screen.queryAllByRole('button', { name: /delete resource/i })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: /edit resource/i })).toHaveLength(0)
   })
 })

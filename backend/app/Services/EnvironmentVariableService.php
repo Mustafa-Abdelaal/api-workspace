@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\EnvironmentVariableDTO;
+use App\Enums\ProjectRole;
 use App\Models\Environment;
 use App\Models\EnvironmentVariable;
 use App\Models\User;
@@ -15,6 +16,7 @@ class EnvironmentVariableService extends BaseService
 {
     public function __construct(
         private readonly EnvironmentVariable $environmentVariable,
+        private readonly ProjectMemberService $projectMemberService,
     ) {}
 
     public function getModel(): Model
@@ -27,8 +29,9 @@ class EnvironmentVariableService extends BaseService
         return $environment->variables()->orderBy('key')->get();
     }
 
-    public function create(Environment $environment, EnvironmentVariableDTO $dto): EnvironmentVariable
+    public function create(Environment $environment, User $user, EnvironmentVariableDTO $dto): EnvironmentVariable
     {
+        $this->projectMemberService->assertRole($environment->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $this->validateBeforeCreate($environment, $dto);
 
         return $environment->variables()->create($dto->toArray());
@@ -42,16 +45,18 @@ class EnvironmentVariableService extends BaseService
             ->findOrFail($id);
     }
 
-    public function update(EnvironmentVariable $environmentVariable, EnvironmentVariableDTO $dto): EnvironmentVariable
+    public function update(EnvironmentVariable $environmentVariable, User $user, EnvironmentVariableDTO $dto): EnvironmentVariable
     {
+        $this->projectMemberService->assertRole($environmentVariable->environment->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $this->validateBeforeUpdate($environmentVariable, $dto);
         $environmentVariable->update($dto->toArray());
 
         return $environmentVariable;
     }
 
-    public function delete(EnvironmentVariable $environmentVariable): void
+    public function delete(EnvironmentVariable $environmentVariable, User $user): void
     {
+        $this->projectMemberService->assertRole($environmentVariable->environment->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $environmentVariable->delete();
     }
 

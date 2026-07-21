@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\EnvironmentDTO;
+use App\Enums\ProjectRole;
 use App\Models\Environment;
 use App\Models\Project;
 use App\Models\User;
@@ -14,6 +15,7 @@ class EnvironmentService extends BaseService
 {
     public function __construct(
         private readonly Environment $environment,
+        private readonly ProjectMemberService $projectMemberService,
     ) {}
 
     public function getModel(): Model
@@ -26,8 +28,10 @@ class EnvironmentService extends BaseService
         return $project->environments()->orderBy('name')->get();
     }
 
-    public function create(Project $project, EnvironmentDTO $dto): Environment
+    public function create(Project $project, User $user, EnvironmentDTO $dto): Environment
     {
+        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+
         return $project->environments()->create($dto->toArray());
     }
 
@@ -39,15 +43,17 @@ class EnvironmentService extends BaseService
             ->findOrFail($id);
     }
 
-    public function update(Environment $environment, EnvironmentDTO $dto): Environment
+    public function update(Environment $environment, User $user, EnvironmentDTO $dto): Environment
     {
+        $this->projectMemberService->assertRole($environment->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $environment->update($dto->toArray());
 
         return $environment;
     }
 
-    public function delete(Environment $environment): void
+    public function delete(Environment $environment, User $user): void
     {
+        $this->projectMemberService->assertRole($environment->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $environment->delete();
     }
 

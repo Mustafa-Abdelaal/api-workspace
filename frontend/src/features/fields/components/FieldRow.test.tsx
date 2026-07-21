@@ -36,6 +36,7 @@ describe('FieldRow — view mode', () => {
     render(
       <FieldRow
         field={mockField}
+        canEdit
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
@@ -51,6 +52,7 @@ describe('FieldRow — edit mode', () => {
     const { container } = render(
       <FieldRow
         field={mockField}
+        canEdit
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
@@ -65,7 +67,7 @@ describe('FieldRow — edit mode', () => {
 
   it('Cancel returns to view mode without calling onUpdate', () => {
     const onUpdate = vi.fn()
-    render(<FieldRow field={mockField} onUpdate={onUpdate} onDelete={vi.fn()} />)
+    render(<FieldRow field={mockField} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
     fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
@@ -76,7 +78,7 @@ describe('FieldRow — edit mode', () => {
 
   it('Save calls onUpdate with the current form values', () => {
     const onUpdate = vi.fn()
-    render(<FieldRow field={mockField} onUpdate={onUpdate} onDelete={vi.fn()} />)
+    render(<FieldRow field={mockField} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
     fireEvent.change(screen.getByLabelText('Field name'), {
@@ -89,19 +91,19 @@ describe('FieldRow — edit mode', () => {
 
   it('Delete calls onDelete with the field id', () => {
     const onDelete = vi.fn()
-    render(<FieldRow field={mockField} onUpdate={vi.fn()} onDelete={onDelete} />)
+    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={onDelete} />)
     fireEvent.click(screen.getByRole('button', { name: /delete field email/i }))
     expect(onDelete).toHaveBeenCalledWith('field-1')
   })
 
   it('enum textarea only shown when type is enum', () => {
-    render(<FieldRow field={mockField} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
     expect(screen.queryByLabelText('Enum values (comma-separated)')).not.toBeInTheDocument()
   })
 
   it('enum field shows enum values input when type is enum', () => {
-    render(<FieldRow field={mockEnumField} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow field={mockEnumField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /edit field role/i }))
     expect(screen.getByLabelText('Enum values (comma-separated)')).toBeInTheDocument()
     expect(screen.getByDisplayValue('admin, user')).toBeInTheDocument()
@@ -111,7 +113,7 @@ describe('FieldRow — edit mode', () => {
 describe('FieldRow — array/object phase-3 constraint', () => {
   it('clicking a Phase 3 type option (array) does not change the selected type', async () => {
     const user = userEvent.setup()
-    render(<FieldRow field={mockField} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: /edit field email/i }))
 
@@ -130,7 +132,7 @@ describe('FieldRow — array/object phase-3 constraint', () => {
 
   it('clicking a Phase 3 type option (object) does not change the selected type', async () => {
     const user = userEvent.setup()
-    render(<FieldRow field={mockField} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: /edit field email/i }))
 
@@ -145,7 +147,7 @@ describe('FieldRow — array/object phase-3 constraint', () => {
 
   it('current-phase types CAN be selected from the type Select', async () => {
     const user = userEvent.setup()
-    render(<FieldRow field={mockField} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: /edit field email/i }))
 
@@ -160,8 +162,14 @@ describe('FieldRow — array/object phase-3 constraint', () => {
 
   it('nullable indicator is visible in view mode when field.nullable is true', () => {
     const nullableField: Field = { ...mockField, nullable: true }
-    render(<FieldRow field={nullableField} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow field={nullableField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
     expect(screen.getByText('null')).toBeInTheDocument()
+  })
+
+  it('hides Edit/Delete controls when canEdit is false', () => {
+    render(<FieldRow field={mockField} canEdit={false} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: /edit field email/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /delete field email/i })).not.toBeInTheDocument()
   })
 })
 

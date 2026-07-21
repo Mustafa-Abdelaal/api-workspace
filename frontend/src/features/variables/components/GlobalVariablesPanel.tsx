@@ -12,6 +12,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import type { VariableRow } from '@/lib/store'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
+import type { ProjectRole } from '@/types/project'
 import {
   useProjectVariableList,
   useCreateProjectVariable,
@@ -31,6 +33,8 @@ import {
 } from '@/features/variables/queries/useEnvironments'
 
 type PanelTab = 'global' | 'project' | 'environments'
+
+const CAN_EDIT: ProjectRole[] = ['owner', 'backend']
 
 // ── Shared row list (global tab — session-only, no backend) ───────────────────
 
@@ -100,6 +104,9 @@ function ProjectTab() {
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setGlobalVariablesPanelTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
+  const { data: projects } = useProjectList()
+  const project = projects?.find((p) => p.id === selectedProjectId)
+  const canEdit = project?.my_role != null && CAN_EDIT.includes(project.my_role)
   const { data: vars = [], isLoading } = useProjectVariableList(selectedProjectId)
   const create = useCreateProjectVariable(selectedProjectId ?? '')
   const update = useUpdateProjectVariable(selectedProjectId ?? '')
@@ -169,6 +176,10 @@ function ProjectTab() {
             </button>
             {' '}to set the base URL.
           </p>
+        ) : !canEdit ? (
+          <p className="text-xs font-mono text-muted-foreground px-1 truncate">
+            {baseUrlVar?.value || 'Not set'}
+          </p>
         ) : (
           <Input
             key={activeEnvironmentId + (baseUrlVar?.id ?? 'new')}
@@ -182,9 +193,15 @@ function ProjectTab() {
         )}
       </div>
       {vars.length === 0 && pending.length === 0 && (
-        <p className="text-xs text-muted-foreground px-1 py-2">No project variables yet. Add one below.</p>
+        <p className="text-xs text-muted-foreground px-1 py-2">No project variables yet{canEdit ? '. Add one below.' : '.'}</p>
       )}
-      {vars.map((v) => (
+      {!canEdit && vars.map((v) => (
+        <div key={v.id} className="flex items-center gap-1">
+          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate">{v.key}</span>
+          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate">{v.value ?? ''}</span>
+        </div>
+      ))}
+      {canEdit && vars.map((v) => (
         <div key={v.id} className="flex items-center gap-1">
           <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key}
             onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
@@ -202,7 +219,7 @@ function ProjectTab() {
           </Button>
         </div>
       ))}
-      {pending.map((pr) => (
+      {canEdit && pending.map((pr) => (
         <div key={pr.id} className="flex items-center gap-1">
           <Input
             className="flex-1 h-7 font-mono text-xs"
@@ -227,18 +244,20 @@ function ProjectTab() {
           </Button>
         </div>
       ))}
-      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground self-start flex items-center gap-1 mt-0.5"
-        onClick={addPending}>
-        <Plus size={11} />
-        Add Variable
-      </Button>
+      {canEdit && (
+        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground self-start flex items-center gap-1 mt-0.5"
+          onClick={addPending}>
+          <Plus size={11} />
+          Add Variable
+        </Button>
+      )}
     </div>
   )
 }
 
 // ── Environment variables sub-panel ──────────────────────────────────────────
 
-function EnvVariables({ envId }: { envId: string }) {
+function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
   const [pending, setPending] = useState<PendingVar[]>([])
   const { data: vars = [], isLoading } = useEnvironmentVariableList(envId)
   const create = useCreateEnvironmentVariable(envId)
@@ -266,7 +285,13 @@ function EnvVariables({ envId }: { envId: string }) {
       {vars.length === 0 && pending.length === 0 && (
         <p className="text-xs text-muted-foreground px-1 py-1">No variables yet.</p>
       )}
-      {vars.map((v) => (
+      {!canEdit && vars.map((v) => (
+        <div key={v.id} className="flex items-center gap-1">
+          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate">{v.key}</span>
+          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate">{v.value ?? ''}</span>
+        </div>
+      ))}
+      {canEdit && vars.map((v) => (
         <div key={v.id} className="flex items-center gap-1">
           <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key}
             onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
@@ -284,7 +309,7 @@ function EnvVariables({ envId }: { envId: string }) {
           </Button>
         </div>
       ))}
-      {pending.map((pr) => (
+      {canEdit && pending.map((pr) => (
         <div key={pr.id} className="flex items-center gap-1">
           <Input
             className="flex-1 h-7 font-mono text-xs"
@@ -309,11 +334,13 @@ function EnvVariables({ envId }: { envId: string }) {
           </Button>
         </div>
       ))}
-      <Button variant="ghost" size="sm" className="h-7 px-1 text-xs text-muted-foreground justify-start flex items-center gap-1 mt-0.5"
-        onClick={addPending}>
-        <Plus size={11} />
-        Add Variable
-      </Button>
+      {canEdit && (
+        <Button variant="ghost" size="sm" className="h-7 px-1 text-xs text-muted-foreground justify-start flex items-center gap-1 mt-0.5"
+          onClick={addPending}>
+          <Plus size={11} />
+          Add Variable
+        </Button>
+      )}
     </div>
   )
 }
@@ -327,6 +354,9 @@ function EnvironmentsTab() {
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
+  const { data: projects } = useProjectList()
+  const project = projects?.find((p) => p.id === selectedProjectId)
+  const canEdit = project?.my_role != null && CAN_EDIT.includes(project.my_role)
 
   const { data: environments = [], isLoading } = useEnvironmentList(selectedProjectId)
   const create = useCreateEnvironment(selectedProjectId ?? '')
@@ -391,19 +421,23 @@ function EnvironmentsTab() {
                   onClick={(e) => { e.stopPropagation(); handleActivate(env.id) }}
                   aria-label={activeEnvironmentId === env.id ? `Deactivate ${env.name}` : `Activate ${env.name}`}
                 />
-                <Input
-                  className="flex-1 h-7 font-mono text-xs border-0 bg-transparent shadow-none focus-visible:ring-0 px-1 cursor-text"
-                  defaultValue={env.name}
-                  onBlur={(e) => { if (e.target.value.trim() && e.target.value !== env.name) rename.mutate({ id: env.id, name: e.target.value.trim() }) }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                    if (e.key === 'Escape') {
-                      ;(e.target as HTMLInputElement).value = env.name
-                      ;(e.target as HTMLInputElement).blur()
-                    }
-                  }}
-                  aria-label="Environment name"
-                />
+                {canEdit ? (
+                  <Input
+                    className="flex-1 h-7 font-mono text-xs border-0 bg-transparent shadow-none focus-visible:ring-0 px-1 cursor-text"
+                    defaultValue={env.name}
+                    onBlur={(e) => { if (e.target.value.trim() && e.target.value !== env.name) rename.mutate({ id: env.id, name: e.target.value.trim() }) }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                      if (e.key === 'Escape') {
+                        ;(e.target as HTMLInputElement).value = env.name
+                        ;(e.target as HTMLInputElement).blur()
+                      }
+                    }}
+                    aria-label="Environment name"
+                  />
+                ) : (
+                  <span className="flex-1 h-7 flex items-center font-mono text-xs px-1 truncate">{env.name}</span>
+                )}
                 <button
                   className="shrink-0 text-muted-foreground p-0 hover:text-foreground"
                   onClick={(e) => { e.stopPropagation(); setExpandedEnvId(isExpanded ? null : env.id) }}
@@ -415,35 +449,39 @@ function EnvironmentsTab() {
                     : <ChevronRight size={12} />
                   }
                 </button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive shrink-0"
-                  onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(env.id) }}
-                  aria-label={`Delete environment ${env.name}`}
-                >
-                  <X className="w-3 h-3" />
-                </Button>
+                {canEdit && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive shrink-0"
+                    onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(env.id) }}
+                    aria-label={`Delete environment ${env.name}`}
+                  >
+                    <X className="w-3 h-3" />
+                  </Button>
+                )}
               </div>
               {isExpanded && (
                 <div className="px-2 pb-1 bg-muted/10">
-                  <EnvVariables envId={env.id} />
+                  <EnvVariables envId={env.id} canEdit={canEdit} />
                 </div>
               )}
             </div>
           )
         })}
         {/* Add Environment button inline after list — never separated by empty space */}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 px-3 text-xs text-muted-foreground justify-start flex items-center gap-1 mx-1 my-0.5"
-          onClick={() => create.mutate({ name: `Environment ${environments.length + 1}` })}
-          disabled={create.isPending}
-        >
-          <Plus size={11} />
-          Add Environment
-        </Button>
+        {canEdit && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-3 text-xs text-muted-foreground justify-start flex items-center gap-1 mx-1 my-0.5"
+            onClick={() => create.mutate({ name: `Environment ${environments.length + 1}` })}
+            disabled={create.isPending}
+          >
+            <Plus size={11} />
+            Add Environment
+          </Button>
+        )}
       </div>
 
       <Dialog open={deleteConfirmId != null} onOpenChange={(open) => { if (!open) setDeleteConfirmId(null) }}>

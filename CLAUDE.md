@@ -285,6 +285,10 @@ All locations that must be updated when Phase 5.8 completes and Phase 6 begins:
 - Composer schema warnings
 - Markdown annotator noise
 
+## 9. Tooling Quirks — Do Not Trust Blindly
+
+- `frontend/tsconfig.json` is a composite root (`{ "files": [], "references": [...] }`). A bare `cd frontend && tsc --noEmit` silently no-ops (exit 0, zero diagnostics) regardless of real type errors — it is not a valid clean signal. Use `npx tsc -b --force` (or `-p tsconfig.app.json`) from `frontend/` for an actual typecheck.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

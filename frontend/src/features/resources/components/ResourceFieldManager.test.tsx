@@ -22,6 +22,7 @@ describe('ResourceFieldManager', () => {
         resource={mockResources[0]}
         allResources={mockResources}
         projectId={projectId}
+        canEdit
         open
         onOpenChange={vi.fn()}
       />,
@@ -36,6 +37,7 @@ describe('ResourceFieldManager', () => {
         resource={mockResources[0]}
         allResources={mockResources}
         projectId={projectId}
+        canEdit
         open={false}
         onOpenChange={vi.fn()}
       />,
@@ -49,6 +51,7 @@ describe('ResourceFieldManager', () => {
         resource={mockResources[0]}
         allResources={mockResources}
         projectId={projectId}
+        canEdit
         open
         onOpenChange={vi.fn()}
       />,
@@ -62,6 +65,7 @@ describe('ResourceFieldManager', () => {
         resource={mockResources[0]}
         allResources={mockResources}
         projectId={projectId}
+        canEdit
         open
         onOpenChange={vi.fn()}
       />,
@@ -86,6 +90,7 @@ describe('ResourceFieldManager', () => {
         resource={mockResources[1]} // AdminResource with parent
         allResources={mockResources}
         projectId={projectId}
+        canEdit
         open
         onOpenChange={vi.fn()}
       />,
@@ -106,6 +111,7 @@ describe('ResourceFieldManager', () => {
         resource={mockResources[0]} // UserResource — no parent
         allResources={mockResources}
         projectId={projectId}
+        canEdit
         open
         onOpenChange={vi.fn()}
       />,
@@ -120,6 +126,7 @@ describe('ResourceFieldManager', () => {
         resource={mockResources[0]}
         allResources={mockResources}
         projectId={projectId}
+        canEdit
         open
         onOpenChange={vi.fn()}
       />,
@@ -136,6 +143,7 @@ describe('ResourceFieldManager', () => {
         resource={mockResources[0]}
         allResources={mockResources}
         projectId={projectId}
+        canEdit
         open
         onOpenChange={vi.fn()}
       />,
@@ -165,6 +173,7 @@ describe('ResourceFieldManager', () => {
         resource={mockResources[0]}
         allResources={mockResources}
         projectId={projectId}
+        canEdit
         open
         onOpenChange={vi.fn()}
       />,
@@ -200,6 +209,7 @@ describe('ResourceFieldManager', () => {
         resource={mockResources[0]}
         allResources={mockResources}
         projectId={projectId}
+        canEdit
         open
         onOpenChange={vi.fn()}
       />,
@@ -216,5 +226,22 @@ describe('ResourceFieldManager', () => {
     // Resolve so the test does not leave an open fetch
     resolve()
     await waitFor(() => expect(screen.queryByText('Saving…')).not.toBeInTheDocument())
+  })
+
+  it('hides meta editor and Add field when canEdit is false', async () => {
+    renderWithProviders(
+      <ResourceFieldManager
+        resource={mockResources[0]}
+        allResources={mockResources}
+        projectId={projectId}
+        canEdit={false}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    )
+    await waitFor(() => screen.getByText(/own fields/i))
+    expect(screen.queryByLabelText('Resource name')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^save$/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /add field/i })).not.toBeInTheDocument()
   })
 })

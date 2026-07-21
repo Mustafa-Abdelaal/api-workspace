@@ -14,6 +14,7 @@ const endpoint = mockEndpoints[0] // GET /users
 
 function renderRow(overrides?: {
   isActive?: boolean
+  canEdit?: boolean
   onOpen?: (e: typeof endpoint) => void
   onEdit?: (e: typeof endpoint) => void
   onDeleted?: (id: string) => void
@@ -22,6 +23,7 @@ function renderRow(overrides?: {
     <EndpointRow
       endpoint={endpoint}
       isActive={overrides?.isActive ?? false}
+      canEdit={overrides?.canEdit ?? true}
       onOpen={overrides?.onOpen ?? vi.fn()}
       onEdit={overrides?.onEdit ?? vi.fn()}
       onDeleted={overrides?.onDeleted ?? vi.fn()}
@@ -196,5 +198,22 @@ describe('EndpointRow', () => {
       const tabs = useUIStore.getState().openTabs
       expect(tabs.some((t) => t.id === mockDuplicatedEndpointId)).toBe(false)
     })
+  })
+
+  // ── Role gating ────────────────────────────────────────────────────────────
+
+  it('hides edit/duplicate/delete controls and the drag handle when canEdit is false', () => {
+    renderRow({ canEdit: false })
+    expect(screen.queryByRole('button', { name: `Edit ${endpoint.path}` })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: `Duplicate ${endpoint.path}` })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: `Delete ${endpoint.path}` })).not.toBeInTheDocument()
+  })
+
+  it('still calls onOpen when canEdit is false', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    renderRow({ canEdit: false, onOpen })
+    await user.click(screen.getByText('/users'))
+    expect(onOpen).toHaveBeenCalledWith(endpoint)
   })
 })

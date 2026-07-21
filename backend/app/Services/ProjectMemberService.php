@@ -116,4 +116,17 @@ class ProjectMemberService extends BaseService
             throw new ModelNotFoundException;
         }
     }
+
+    /**
+     * @param  array<ProjectRole>  $allowedRoles
+     */
+    public function assertRole(Project $project, User $user, array $allowedRoles): void
+    {
+        $members = $project->relationLoaded('members') ? $project->members : $project->members()->get();
+        $member = $members->where('user_id', $user->id)->first();
+
+        if (! $member || ! in_array($member->role, $allowedRoles)) {
+            throw new ModelNotFoundException;
+        }
+    }
 }

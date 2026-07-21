@@ -10,9 +10,10 @@ import type { Resource } from '@/types/resource'
 
 interface ResourcePanelProps {
   projectId: string
+  canEdit: boolean
 }
 
-export function ResourcePanel({ projectId }: ResourcePanelProps) {
+export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
   const { data: resources, isLoading, isError } = useResourceList(projectId)
 
   const deleteResource = useDeleteResource(projectId)
@@ -46,14 +47,16 @@ export function ResourcePanel({ projectId }: ResourcePanelProps) {
           <Layers size={11} />
           Resources
         </span>
-        <button
-          className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-          onClick={handleOpenCreate}
-          aria-label="New resource"
-          title="New resource"
-        >
-          <Plus size={13} />
-        </button>
+        {canEdit && (
+          <button
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+            onClick={handleOpenCreate}
+            aria-label="New resource"
+            title="New resource"
+          >
+            <Plus size={13} />
+          </button>
+        )}
       </div>
 
       {/* List */}
@@ -92,6 +95,7 @@ export function ResourcePanel({ projectId }: ResourcePanelProps) {
                 key={resource.id}
                 resource={resource}
                 allResources={resources}
+                canEdit={canEdit}
                 onOpen={() => setFieldManagerResource(resource)}
                 onEdit={() => handleOpenEdit(resource)}
                 onDelete={() => setDeletingId(resource.id)}
@@ -115,6 +119,7 @@ export function ResourcePanel({ projectId }: ResourcePanelProps) {
           resource={fieldManagerResource}
           allResources={resources ?? []}
           projectId={projectId}
+          canEdit={canEdit}
           open={!!fieldManagerResource}
           onOpenChange={(open) => { if (!open) setFieldManagerResource(null) }}
         />
@@ -128,12 +133,13 @@ export function ResourcePanel({ projectId }: ResourcePanelProps) {
 interface ResourceRowProps {
   resource: Resource
   allResources: Resource[]
+  canEdit: boolean
   onOpen: () => void
   onEdit: () => void
   onDelete: () => void
 }
 
-function ResourceRow({ resource, allResources, onOpen, onEdit, onDelete }: ResourceRowProps) {
+function ResourceRow({ resource, allResources, canEdit, onOpen, onEdit, onDelete }: ResourceRowProps) {
   const parent = allResources.find((r) => r.id === resource.parent_id)
 
   return (
@@ -151,22 +157,24 @@ function ResourceRow({ resource, allResources, onOpen, onEdit, onDelete }: Resou
           ↳ {parent.name}
         </span>
       )}
-      <span className="hidden group-hover:flex items-center gap-0.5 shrink-0">
-        <button
-          className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-          onClick={(e) => { e.stopPropagation(); onEdit() }}
-          aria-label={`Edit resource ${resource.name}`}
-        >
-          <Pencil size={11} />
-        </button>
-        <button
-          className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
-          onClick={(e) => { e.stopPropagation(); onDelete() }}
-          aria-label={`Delete resource ${resource.name}`}
-        >
-          <Trash2 size={11} />
-        </button>
-      </span>
+      {canEdit && (
+        <span className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+          <button
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+            onClick={(e) => { e.stopPropagation(); onEdit() }}
+            aria-label={`Edit resource ${resource.name}`}
+          >
+            <Pencil size={11} />
+          </button>
+          <button
+            className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
+            onClick={(e) => { e.stopPropagation(); onDelete() }}
+            aria-label={`Delete resource ${resource.name}`}
+          >
+            <Trash2 size={11} />
+          </button>
+        </span>
+      )}
     </div>
   )
 }

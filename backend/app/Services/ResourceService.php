@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\ResourceDTO;
+use App\Enums\ProjectRole;
 use App\Models\Project;
 use App\Models\Resource;
 use App\Models\User;
@@ -14,7 +15,10 @@ use Illuminate\Validation\ValidationException;
 
 class ResourceService extends BaseService
 {
-    public function __construct(private readonly Resource $resource) {}
+    public function __construct(
+        private readonly Resource $resource,
+        private readonly ProjectMemberService $projectMemberService,
+    ) {}
 
     public function getModel(): Model
     {
@@ -26,8 +30,9 @@ class ResourceService extends BaseService
         return $project->resources()->latest()->get();
     }
 
-    public function create(Project $project, ResourceDTO $dto): Resource
+    public function create(Project $project, User $user, ResourceDTO $dto): Resource
     {
+        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $this->validateBeforeCreate($project, $dto);
 
         return $project->resources()->create($dto->toArray());
@@ -41,16 +46,19 @@ class ResourceService extends BaseService
             ->findOrFail($id);
     }
 
-    public function update(Resource $resource, ResourceDTO $dto): Resource
+    public function update(Resource $resource, User $user, ResourceDTO $dto): Resource
     {
+        $this->projectMemberService->assertRole($resource->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $this->validateBeforeUpdate($resource, $dto);
         $resource->update($dto->toArray());
 
         return $resource;
     }
 
-    public function delete(Resource $resource): void
+    public function delete(Resource $resource, User $user): void
     {
+        $this->projectMemberService->assertRole($resource->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+
         if ($resource->children()->exists()) {
             throw ValidationException::withMessages([
                 'resource' => ['This resource cannot be deleted because other resources extend it.'],

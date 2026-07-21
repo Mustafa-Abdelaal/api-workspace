@@ -4,11 +4,29 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { mockUser } from '@/test/handlers'
 import type { Environment, ProjectVariable, EnvironmentVariable } from '@/types/variable'
+import type { Project, ProjectRole } from '@/types/project'
 import { GlobalVariablesPanel } from './GlobalVariablesPanel'
 
 const API = 'http://localhost:8000/api'
+
+function mockProject(myRole: ProjectRole | null): Project {
+  return {
+    id: 'proj-1',
+    name: 'Test Project',
+    description: null,
+    base_url: null,
+    default_auth_type: 'none',
+    default_auth_config: null,
+    my_role: myRole,
+    member_count: 1,
+    created_at: '',
+    updated_at: '',
+  }
+}
 
 function renderPanel() {
   return renderWithProviders(<GlobalVariablesPanel />)
@@ -29,6 +47,12 @@ function makeEnvVar(id: string, key: string, value: string): EnvironmentVariable
 describe('GlobalVariablesPanel', () => {
   beforeEach(() => {
     resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    // Default to an editable role (owner) so existing behavior tests are unaffected —
+    // role-gating tests below override this per-case.
+    server.use(
+      http.get(`${API}/projects`, () => HttpResponse.json({ data: [mockProject('owner')] })),
+    )
   })
 
   // ── Panel shell ───────────────────────────────────────────────────────────
@@ -599,5 +623,48 @@ describe('GlobalVariablesPanel', () => {
     // Project tab shows proj_key only
     await waitFor(() => expect(screen.getByDisplayValue('proj_key')).toBeInTheDocument())
     expect(screen.queryByDisplayValue('global_key')).not.toBeInTheDocument()
+  })
+
+  // ── Role gating (qa/frontend cannot edit project variables or environments) ──
+
+  describe('role gating', () => {
+    beforeEach(() => {
+      server.use(
+        http.get(`${API}/projects`, () => HttpResponse.json({ data: [mockProject('qa')] })),
+      )
+    })
+
+    it('renders project variables read-only and hides Add Variable for a qa-role member', async () => {
+      const user = userEvent.setup()
+      server.use(
+        http.get(`${API}/projects/proj-1/variables`, () =>
+          HttpResponse.json({ data: [makeProjectVar('pv1', 'proj_key', 'proj_val')] }),
+        ),
+      )
+      useUIStore.setState({ selectedProjectId: 'proj-1' })
+      renderPanel()
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+
+      await waitFor(() => expect(screen.getByText('proj_key')).toBeInTheDocument())
+      expect(screen.queryByDisplayValue('proj_key')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /add variable/i })).not.toBeInTheDocument()
+    })
+
+    it('hides rename/delete/Add Environment controls in the Environments tab for a qa-role member', async () => {
+      const user = userEvent.setup()
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () =>
+          HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+        ),
+      )
+      useUIStore.setState({ selectedProjectId: 'proj-1' })
+      renderPanel()
+      await user.click(screen.getByRole('tab', { name: 'Environments' }))
+
+      await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
+      expect(screen.queryByDisplayValue('Staging')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /delete environment/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /add environment/i })).not.toBeInTheDocument()
+    })
   })
 })

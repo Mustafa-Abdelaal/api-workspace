@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\DataTransferObjects\FieldDTO;
+use App\Enums\ProjectRole;
 use App\Models\Field;
+use App\Models\Project;
 use App\Models\RequestDTO;
 use App\Models\Resource;
 use App\Models\User;
@@ -19,6 +21,7 @@ class FieldService extends BaseService
         private readonly Field $field,
         private readonly RequestDTOService $requestDTOService,
         private readonly ResourceService $resourceService,
+        private readonly ProjectMemberService $projectMemberService,
     ) {}
 
     public function getModel(): Model
@@ -43,6 +46,7 @@ class FieldService extends BaseService
     public function createForDTO(User $user, string $dtoId, FieldDTO $fieldDTO): Field
     {
         $dto = $this->requestDTOService->findForUser($user, $dtoId);
+        $this->projectMemberService->assertRole($dto->endpoint->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
 
         return $dto->fields()->create($fieldDTO->toArray());
     }
@@ -50,6 +54,7 @@ class FieldService extends BaseService
     public function createForResource(User $user, string $resourceId, FieldDTO $fieldDTO): Field
     {
         $resource = $this->resourceService->findForUser($user, $resourceId);
+        $this->projectMemberService->assertRole($resource->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
 
         return $resource->fields()->create($fieldDTO->toArray());
     }
@@ -60,6 +65,7 @@ class FieldService extends BaseService
     public function createBatchForResource(User $user, string $resourceId, array $dtos): SupportCollection
     {
         $resource = $this->resourceService->findForUser($user, $resourceId);
+        $this->projectMemberService->assertRole($resource->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
 
         return DB::transaction(function () use ($resource, $dtos): SupportCollection {
             $fields = collect();
@@ -97,15 +103,26 @@ class FieldService extends BaseService
         return $field;
     }
 
-    public function update(Field $field, FieldDTO $dto): Field
+    public function update(Field $field, User $user, FieldDTO $dto): Field
     {
+        $this->projectMemberService->assertRole($this->resolveProject($field), $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $field->update($dto->toArray());
 
         return $field;
     }
 
-    public function delete(Field $field): void
+    public function delete(Field $field, User $user): void
     {
+        $this->projectMemberService->assertRole($this->resolveProject($field), $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $field->delete();
+    }
+
+    private function resolveProject(Field $field): Project
+    {
+        return match ($field->fieldable_type) {
+            RequestDTO::class => $field->fieldable->endpoint->project,
+            Resource::class => $field->fieldable->project,
+            default => throw new ModelNotFoundException,
+        };
     }
 }

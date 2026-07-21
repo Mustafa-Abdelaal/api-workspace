@@ -20,12 +20,14 @@ function projectAvatarColor(name: string): string {
   }
   return PROJECT_AVATAR_COLORS[Math.abs(hash) % PROJECT_AVATAR_COLORS.length]
 }
-import type { Project } from '@/types/project'
+import type { Project, ProjectRole } from '@/types/project'
 import { useUpdateProject, useDeleteProject } from '@/features/projects/queries/useProjectMutations'
 import { useUIStore } from '@/lib/store'
 import { FolderTreePanel } from '@/features/folders/components/FolderTreePanel'
 import { ProjectNavItemRenameInput } from './ProjectNavItemRenameInput'
 import { ProjectNavItemDeleteConfirm } from './ProjectNavItemDeleteConfirm'
+
+const CAN_EDIT: ProjectRole[] = ['owner', 'backend']
 
 interface ProjectNavItemProps {
   project: Project
@@ -53,6 +55,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
   const openTab = useUIStore((s) => s.openTab)
   const updateProject = useUpdateProject()
   const deleteProject = useDeleteProject()
+  const canEdit = project.my_role !== null && CAN_EDIT.includes(project.my_role)
 
   function handleRenameCommit(newName: string) {
     updateProject.mutate(
@@ -167,7 +170,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
           Both projects can be expanded simultaneously, just like VS Code / Postman. */}
       {isExpanded && (
         <div className="ml-3 border-l border-border/50 pl-1">
-          <FolderTreePanel projectId={project.id} />
+          <FolderTreePanel projectId={project.id} canEdit={canEdit} />
         </div>
       )}
     </div>

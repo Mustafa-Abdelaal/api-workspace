@@ -35,6 +35,7 @@ interface ResourceFieldManagerProps {
   /** All resources in the project — used for parent selector + InheritanceMatrix lookup. */
   allResources: Resource[]
   projectId: string
+  canEdit: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }
@@ -57,6 +58,7 @@ export function ResourceFieldManager({
   resource,
   allResources,
   projectId,
+  canEdit,
   open,
   onOpenChange,
 }: ResourceFieldManagerProps) {
@@ -115,6 +117,14 @@ export function ResourceFieldManager({
 
         <div className="flex flex-col gap-5 pt-1">
           {/* ── Meta editor ───────────────────────────────────────────────── */}
+          {!canEdit ? (
+            <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+              {resource.description && <p>{resource.description}</p>}
+              {parentOptions.find((r) => r.id === resource.parent_id) && (
+                <p>Parent: {parentOptions.find((r) => r.id === resource.parent_id)?.name}</p>
+              )}
+            </div>
+          ) : (
           <div className="flex flex-col gap-3">
             <div className="flex gap-2 items-end">
               <div className="flex flex-col gap-1.5 flex-1">
@@ -183,6 +193,7 @@ export function ResourceFieldManager({
               </p>
             )}
           </div>
+          )}
 
           {/* ── Own fields ────────────────────────────────────────────────── */}
           <div className="flex flex-col gap-2">
@@ -192,6 +203,7 @@ export function ResourceFieldManager({
             <FieldTable
               fields={fields}
               isLoading={fieldsLoading}
+              canEdit={canEdit}
               onCreate={(payload) => createField.mutate(payload)}
               onUpdate={(id, payload) => updateField.mutate({ id, payload })}
               onDelete={(id) => deleteField.mutate(id)}

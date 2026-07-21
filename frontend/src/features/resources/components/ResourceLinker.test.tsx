@@ -12,9 +12,9 @@ const endpointWithResource: Endpoint = {
   resource_id: mockResources[0].id,
 }
 
-function renderLinker(endpoint: Endpoint = endpointNoResource) {
+function renderLinker(endpoint: Endpoint = endpointNoResource, canEdit = true) {
   return renderWithProviders(
-    <ResourceLinker endpoint={endpoint} resources={mockResources} />,
+    <ResourceLinker endpoint={endpoint} resources={mockResources} canEdit={canEdit} />,
   )
 }
 
@@ -66,5 +66,17 @@ describe('ResourceLinker', () => {
   it('renders the Response Resource header label', () => {
     renderLinker(endpointNoResource)
     expect(screen.getByText('Response Resource')).toBeInTheDocument()
+  })
+
+  it('shows "Not set" instead of the Select when canEdit is false and no resource is linked', () => {
+    renderLinker(endpointNoResource, false)
+    expect(screen.queryByRole('combobox', { name: /select or create resource/i })).not.toBeInTheDocument()
+    expect(screen.getByText('Not set')).toBeInTheDocument()
+  })
+
+  it('hides the Unlink button when canEdit is false and a resource is linked', () => {
+    renderLinker(endpointWithResource, false)
+    expect(screen.getByText('UserResource')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /unlink/i })).not.toBeInTheDocument()
   })
 })

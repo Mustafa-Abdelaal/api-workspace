@@ -140,11 +140,11 @@ Authorization is scoped through membership (`whereHas('members', fn ($q) => $q->
 
 `ProjectRole` enum values: `owner` · `backend` · `frontend` · `qa`.
 
-Permission matrix enforced in services:
-- `owner` — full control including membership management and project deletion
-- `backend` — may update `default_auth_type`, `default_auth_config`, `project_default_headers`
-- `frontend` — create/update endpoint examples only
-- `qa` — read-only (runtime execution access deferred to Phase 5)
+Permission matrix enforced in services (`ProjectMemberService::assertRole`, Phase 5.10 Track B):
+- `owner`/`backend` — full write access: endpoints, folders, contracts (DTOs/Resources/Fields), environments, variables, `project_default_headers`, `default_auth_type`/`default_auth_config`. Only `owner` additionally controls membership management and project deletion.
+- `frontend`/`qa` — execute requests, view/copy/inspect responses, create/update endpoint examples, switch the active environment. Cannot mutate endpoints, folders, contracts, environments, or variables — including via the one-click "Generate from body"/"Extract as Resource" inference actions, which call the same gated create endpoints as manual authoring.
+
+All nine mutating services (`EndpointService`, `FolderService`, `ResourceService`, `RequestDTOService`, `FieldService`, `EnvironmentService`, `EnvironmentVariableService`, `ProjectVariableService`, `ProjectDefaultHeaderService`) call `ProjectMemberService::assertRole($project, $user, [Owner, Backend])` before mutating; wrong-role attempts get `ModelNotFoundException` (404), matching the hide-existence pattern. `EndpointExampleService` and `Environment::activate()` are intentionally ungated.
 
 ---
 

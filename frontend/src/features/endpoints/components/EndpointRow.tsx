@@ -11,12 +11,13 @@ import type { Endpoint } from '@/types/endpoint'
 interface EndpointRowProps {
   endpoint: Endpoint
   isActive: boolean
+  canEdit: boolean
   onOpen: (endpoint: Endpoint) => void
   onEdit: (endpoint: Endpoint) => void
   onDeleted: (id: string) => void
 }
 
-export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: EndpointRowProps) {
+export function EndpointRow({ endpoint, isActive, canEdit, onOpen, onEdit, onDeleted }: EndpointRowProps) {
   const [isPendingDelete, setIsPendingDelete] = useState(false)
   const deleteEndpoint = useDeleteEndpoint(endpoint.project_id)
   const duplicateEndpoint = useDuplicateEndpoint(endpoint.project_id)
@@ -67,56 +68,60 @@ export function EndpointRow({ endpoint, isActive, onOpen, onEdit, onDeleted }: E
       onClick={() => onOpen(endpoint)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpen(endpoint)}
     >
-      <span
-        className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 cursor-grab active:cursor-grabbing"
-        {...attributes}
-        {...listeners}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <GripVertical size={11} />
-      </span>
+      {canEdit && (
+        <span
+          className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 cursor-grab active:cursor-grabbing"
+          {...attributes}
+          {...listeners}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <GripVertical size={11} />
+        </span>
+      )}
       <MethodBadge method={endpoint.method} />
       {endpoint.name ? (
         <span className="flex-1 truncate text-xs">{endpoint.name}</span>
       ) : (
         <span className="flex-1 truncate font-mono text-xs text-muted-foreground">{endpoint.path}</span>
       )}
-      <span className="shrink-0 flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-        <button
-          className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-          onClick={(e) => {
-            e.stopPropagation()
-            onEdit(endpoint)
-          }}
-          aria-label={`Edit ${endpoint.name ?? endpoint.path}`}
-          title="Edit"
-        >
-          <Pencil size={11} />
-        </button>
-        <button
-          className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-          onClick={(e) => {
-            e.stopPropagation()
-            duplicateEndpoint.mutate(endpoint.id)
-          }}
-          aria-label={`Duplicate ${endpoint.name ?? endpoint.path}`}
-          title="Duplicate"
-          disabled={duplicateEndpoint.isPending}
-        >
-          <Copy size={11} />
-        </button>
-        <button
-          className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
-          onClick={(e) => {
-            e.stopPropagation()
-            setIsPendingDelete(true)
-          }}
-          aria-label={`Delete ${endpoint.name ?? endpoint.path}`}
-          title="Delete"
-        >
-          <Trash2 size={11} />
-        </button>
-      </span>
+      {canEdit && (
+        <span className="shrink-0 flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+          <button
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+            onClick={(e) => {
+              e.stopPropagation()
+              onEdit(endpoint)
+            }}
+            aria-label={`Edit ${endpoint.name ?? endpoint.path}`}
+            title="Edit"
+          >
+            <Pencil size={11} />
+          </button>
+          <button
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+            onClick={(e) => {
+              e.stopPropagation()
+              duplicateEndpoint.mutate(endpoint.id)
+            }}
+            aria-label={`Duplicate ${endpoint.name ?? endpoint.path}`}
+            title="Duplicate"
+            disabled={duplicateEndpoint.isPending}
+          >
+            <Copy size={11} />
+          </button>
+          <button
+            className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
+            onClick={(e) => {
+              e.stopPropagation()
+              setIsPendingDelete(true)
+            }}
+            aria-label={`Delete ${endpoint.name ?? endpoint.path}`}
+            title="Delete"
+          >
+            <Trash2 size={11} />
+          </button>
+        </span>
+      )}
     </div>
   )
 }

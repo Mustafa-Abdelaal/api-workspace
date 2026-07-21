@@ -34,6 +34,7 @@ class EnvironmentController extends BaseController
         $project = $this->projectService->findForUser($request->user(), $project);
         $environment = $this->environmentService->create(
             $project,
+            $request->user(),
             EnvironmentDTO::fromArray($request->validated())
         );
         $resource = new EnvironmentResource($environment);
@@ -52,6 +53,7 @@ class EnvironmentController extends BaseController
     {
         $model = $this->environmentService->update(
             $this->environmentService->findForUser($request->user(), $environment),
+            $request->user(),
             EnvironmentDTO::fromArray($request->validated())
         );
 
@@ -61,7 +63,8 @@ class EnvironmentController extends BaseController
     public function destroy(Request $request, string $environment): Response
     {
         $this->environmentService->delete(
-            $this->environmentService->findForUser($request->user(), $environment)
+            $this->environmentService->findForUser($request->user(), $environment),
+            $request->user()
         );
 
         return response()->noContent();

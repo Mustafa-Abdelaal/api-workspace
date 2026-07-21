@@ -9,11 +9,13 @@ use App\Models\ProjectDefaultHeader;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 class ProjectDefaultHeaderService extends BaseService
 {
-    public function __construct(private readonly ProjectDefaultHeader $projectDefaultHeader) {}
+    public function __construct(
+        private readonly ProjectDefaultHeader $projectDefaultHeader,
+        private readonly ProjectMemberService $projectMemberService,
+    ) {}
 
     public function getModel(): Model
     {
@@ -66,11 +68,6 @@ class ProjectDefaultHeaderService extends BaseService
 
     private function enforceEditAccess(Project $project, User $user): void
     {
-        $members = $project->relationLoaded('members') ? $project->members : $project->members()->get();
-        $member = $members->where('user_id', $user->id)->first();
-
-        if (! $member || ! in_array($member->role, [ProjectRole::Owner, ProjectRole::Backend])) {
-            throw new ModelNotFoundException;
-        }
+        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
     }
 }
