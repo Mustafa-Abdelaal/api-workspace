@@ -158,8 +158,8 @@ describe('TopBar', () => {
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderTopBar()
 
-    await waitFor(async () => {
-      await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    await waitFor(() => {
       expect(screen.getByRole('option', { name: 'Local' })).toBeInTheDocument()
     })
 
@@ -177,8 +177,8 @@ describe('TopBar', () => {
     useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
     renderTopBar()
 
-    await waitFor(async () => {
-      await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    await waitFor(() => {
       expect(screen.getByRole('option', { name: 'Staging' })).toBeInTheDocument()
     })
     await user.click(screen.getByRole('option', { name: 'Staging' }))
@@ -196,8 +196,8 @@ describe('TopBar', () => {
     useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
     renderTopBar()
 
-    await waitFor(async () => {
-      await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    await waitFor(() => {
       expect(screen.getByRole('option', { name: 'No Environment' })).toBeInTheDocument()
     })
     await user.click(screen.getByRole('option', { name: 'No Environment' }))
