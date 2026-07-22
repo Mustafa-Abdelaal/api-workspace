@@ -104,22 +104,38 @@ describe('WorkspacePage', () => {
     await waitFor(() => expect(screen.getByText('Endpoints')).toBeInTheDocument())
   })
 
-  it('shows "Select an endpoint or create one with +" when a project is selected but no tab is open', () => {
+  it('shows "Select an endpoint or create one with +" when a project is selected but no tab is open', async () => {
     useUIStore.setState({
       selectedProjectId: mockProjects[0].id,
       openTabs: [],
       activeTabId: null,
     })
     renderWithProviders(<WorkspacePage />)
-    expect(
-      screen.getByText('Select an endpoint or create one with +'),
-    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        screen.getByText('Select an endpoint or create one with +'),
+      ).toBeInTheDocument(),
+    )
   })
 
   it('shows "Select a project to get started" when no project is selected', () => {
     useUIStore.setState({ selectedProjectId: null })
     renderWithProviders(<WorkspacePage />)
     expect(screen.getByText('Select a project to get started')).toBeInTheDocument()
+  })
+
+  it('shows "Select a project to get started" when selectedProjectId refers to a project no longer in the list (stale/closed tabs regression)', async () => {
+    useUIStore.setState({
+      selectedProjectId: 'stale-project-id-not-in-list',
+      openTabs: [],
+      activeTabId: null,
+    })
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Alpha API')).toBeInTheDocument())
+    expect(screen.getByText('Select a project to get started')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Select an endpoint or create one with +'),
+    ).not.toBeInTheDocument()
   })
 
   it('renders the TabBar when a tab is open', async () => {

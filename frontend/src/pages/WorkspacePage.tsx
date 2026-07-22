@@ -400,7 +400,7 @@ export function WorkspacePage() {
               </>
               )
             ) : (
-              <EmptyState hasProject={!!selectedProjectId} onNewProject={() => setIsCreatingProject(true)} />
+              <EmptyState hasProject={!!selectedProject} onNewProject={() => setIsCreatingProject(true)} />
             )}
           </div>
 

@@ -179,8 +179,8 @@ None of these are gated on the frontend either — no component outside the five
 
 **Severity: Secondary.** Observed while reproducing Track A: manually closing the stale/ghost tabs one at a time (rather than a hard reload) leaves the main pane briefly showing "Select an endpoint or create one with +" — the intended *no-endpoint-open-within-a-project* copy — instead of the correct zero-project guided empty state, even though the project list is genuinely empty at that point. A hard reload immediately shows the correct state, pointing to a derived-state timing issue rather than a data problem.
 
-- `[ ]` **Root-cause the state-derivation order** in whatever component decides between the "no endpoint open" empty state and the "no projects" guided empty state (likely comparing `openTabs`/`selectedProjectId` before the projects list has settled after the last tab closes) and fix the ordering so both states agree without requiring a reload.
-- `[ ]` **This track becomes moot if Track A ships first** — with `resetUIStore()` wired to logout, the ghost-tab scenario that exposes this bug should no longer occur in the first place. Attempt this track only if it's still reproducible after Track A lands (e.g., via closing legitimately-empty tabs through normal use, not just the cross-account scenario).
+- `[x]` **Root-cause the state-derivation order** in whatever component decides between the "no endpoint open" empty state and the "no projects" guided empty state (likely comparing `openTabs`/`selectedProjectId` before the projects list has settled after the last tab closes) and fix the ordering so both states agree without requiring a reload. *(Root cause: `WorkspacePage.tsx`'s `EmptyState` derived `hasProject` from the raw `selectedProjectId` UI-store field, never cross-referenced against the fetched `projects` list — so a stale/no-longer-resolvable `selectedProjectId` (e.g. after closing tabs for a project the user lost access to) rendered the wrong copy. Fixed by reusing the already-computed `selectedProject = projects?.find(...)` — settled-query-derived — instead of the raw id, at `WorkspacePage.tsx:403`.)*
+- `[x]` **This track becomes moot if Track A ships first** — with `resetUIStore()` wired to logout, the ghost-tab scenario that exposes this bug should no longer occur in the first place. Attempt this track only if it's still reproducible after Track A lands (e.g., via closing legitimately-empty tabs through normal use, not just the cross-account scenario). *(Confirmed still reproducible on a single account independent of cross-account leakage — e.g. closing tabs after a stale `selectedProjectId` no longer resolves in the live project list — so the fix above was still required.)*
 
 ---
 
@@ -237,7 +237,7 @@ None of these are gated on the frontend either — no component outside the five
 - `[x]` TopBar admin link is labeled distinctly from project "Owner"; Members tab clarifies scope
 
 **Track G — Empty-State Copy Regression**
-- `[ ]` Confirmed moot post-Track-A, or fixed if still reproducible
+- `[x]` Confirmed moot post-Track-A, or fixed if still reproducible — still reproducible on a single account; fixed in `WorkspacePage.tsx`
 
 **Track H — Shortcuts**
 - `[x]` Tab-switching and new-project shortcuts added and documented in the shortcuts modal
