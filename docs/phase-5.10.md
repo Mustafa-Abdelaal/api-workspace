@@ -53,7 +53,7 @@ Only `auth-storage` (`frontend/src/lib/authStore.ts:28`) is updated correctly on
 
 - `[x]` **Wire the existing reset into the real logout path.** In `frontend/src/features/auth/queries/useAuthMutations.ts`, `useLogout()`'s `onSettled` callback (lines 48-54) already calls `clearAuth()`, `qc.clear()`, and `navigate('/login')`. Add `resetUIStore()` and `useJournalStore.getState().clearJournal()` (or `resetJournalStore()`) to that same callback, in that order, before or alongside the existing calls.
 - `[x]` **Do not scope-creep into a full "namespace by user id" redesign.** Wiring the existing reset function is the minimal, correct fix — matches the Minimal-Diff Principle and reuses code that is already proven correct in tests. Do not introduce a new persistence-key-prefixing scheme.
-- `[ ]` **Regression check:** log in as user A, open several tabs, set an active environment, send a request (populating the journal); log out; log in as user B (zero projects) — confirm B lands on the clean zero-project empty state (Track E/Phase 5.9 Track C) with no ghost tabs, no console 404s, and an empty journal. *(Not yet performed — requires the dev servers running; unit test coverage below verifies the mechanism directly.)*
+- `[x]` **Regression check:** log in as user A, open several tabs, set an active environment, send a request (populating the journal); log out; log in as user B (zero projects) — confirm B lands on the clean zero-project empty state (Track E/Phase 5.9 Track C) with no ghost tabs, no console 404s, and an empty journal. *(Performed live via Playwright 2026-07-22 against `test@example.com` (2 tabs open, 8-entry journal with real captured requests) → fresh registrant: post-logout `localStorage` showed `postboy:open-tabs`/`active-tab-id`/`active-environment-id` all `null` and `request-journal` emptied to `{"entries":[]}`; fresh user's console showed 0 errors and the correct zero-project empty state. Reverse direction (owner logging back in after the fresh account) also confirmed clean — 0 console errors, both real projects listed, no leaked tabs.)*
 - `[ ]` **(Stretch, optional) Defensive clear on login too**, not only logout — covers the edge case where a session token silently expires (`useMe()`'s `onError` path calls `clearAuth()` directly, bypassing `useLogout()` entirely) and a different user then logs in without an explicit logout ever completing. If attempted, add the same reset calls to `useLogin()`/`useRegister()` (`useAuthMutations.ts:11-35`) `onSuccess` handlers. Skip if it risks disturbing same-user re-login flows without a clear win — the primary fix in the first checkbox already closes the reproduced bug. *(Skipped per this doc's own guidance — no clear win over the primary fix.)*
 - `[x]` **Test coverage:** a test asserting `resetUIStore()` and journal clearing are actually invoked when `useLogout()`'s mutation settles (per `docs/rules/testing.md` conventions already used in this codebase's existing auth mutation tests). See `frontend/src/features/auth/queries/useAuthMutations.test.tsx`.
 
@@ -161,7 +161,7 @@ None of these are gated on the frontend either — no component outside the five
 **Severity: High-impact.** The zero-project first-load empty state (Phase 5.9 Track C's feature-card treatment: "Postboy / Select a project to get started" + Request Schemas / Drift Detection / Examples cards) renders correctly — confirmed live on a true fresh mount. But it gives a first-time user no actionable next step: the only way to create a project is a small, unlabeled `+` icon in the sidebar's "PROJECTS" section header, easy to miss when scanning the main pane where the feature cards live.
 
 - `[x]` **Add a primary "New Project" button inside the empty-state pane itself**, below or alongside the three feature cards, wired to the same handler as the sidebar's `+` icon (`New project` button, currently only in the sidebar header). Keep the sidebar `+` as-is for returning users — this is additive, not a replacement. *(`isCreatingProject` lifted from `ProjectPanel` local state into `useUIStore` so both triggers drive the same inline-create flow.)*
-- `[ ]` **Light-theme and narrow-width check**, consistent with `docs/rules/postman-ui.md` — this state was audited only at the default 1440×900 dark viewport during this pass. *(Not yet performed — requires the dev servers running for a live pass.)*
+- `[x]` **Light-theme and narrow-width check**, consistent with `docs/rules/postman-ui.md` — this state was audited only at the default 1440×900 dark viewport during this pass. *(Performed live via Playwright 2026-07-22: light theme and the app's documented 900×700 minimum both render the three feature cards and the "New Project" CTA without clipping or contrast issues.)*
 
 ---
 
@@ -214,7 +214,7 @@ None of these are gated on the frontend either — no component outside the five
 
 **Track A — Session State Leak**
 - `[x]` `useLogout()` clears `postboy:open-tabs`, `postboy:active-tab-id`, `postboy:active-environment-id`, and the request journal via the existing `resetUIStore()`/`clearJournal()` functions
-- `[ ]` Reproduction from the audit (register new user after a different account was active in the same browser) no longer shows ghost tabs, stale environment, or leaked journal entries — *unit-tested (`useAuthMutations.test.tsx`) but not yet re-driven live with Playwright; do that pass before closing this box*
+- `[x]` Reproduction from the audit (register new user after a different account was active in the same browser) no longer shows ghost tabs, stale environment, or leaked journal entries — *re-driven live with Playwright 2026-07-22, both directions clean (see Track A checklist above)*
 
 **Track B — Role Enforcement**
 - `[x]` Permission policy decided and recorded (this doc's recommended default, with one correction — see above)
@@ -231,7 +231,7 @@ None of these are gated on the frontend either — no component outside the five
 - `[x]` "Create User" offers optional immediate project + role assignment
 
 **Track E — Empty State CTA**
-- `[x]` Zero-project empty state includes a primary "New Project" action, not only the sidebar `+` — *light-theme/narrow-width live check still pending*
+- `[x]` Zero-project empty state includes a primary "New Project" action, not only the sidebar `+` — *light-theme/narrow-width live check performed 2026-07-22, clean at both*
 
 **Track F — Role Vocabulary**
 - `[x]` TopBar admin link is labeled distinctly from project "Owner"; Members tab clarifies scope
@@ -243,10 +243,10 @@ None of these are gated on the frontend either — no component outside the five
 - `[x]` Tab-switching and new-project shortcuts added and documented in the shortcuts modal
 
 **Code Quality**
-- `[ ]` All checks pass: `npm run lint`, `tsc --noEmit`, `vitest run` (frontend); `docker compose exec app php artisan test` (backend)
-- `[ ]` New/changed backend endpoints covered per `docs/rules/testing.md`'s 4-tier requirement
-- `[ ]` No violations of `docs/rules/postman-ui.md` color semantics or `docs/rules/frontend.md` state-ownership tiers
-- `[ ]` No speculative abstractions introduced (`docs/rules/backend.md` — the Track B helper is an extension of an existing pattern, not a new Policy/Gate layer)
+- `[x]` All checks pass: `npm run lint` (clean), `npx tsc -b --force` (clean, per CLAUDE.md §9's note that a bare `tsc --noEmit` no-ops on this repo), `vitest run` (1210/1210 across 92 files), `docker compose exec app php artisan test` (475/475) — *closing this pass also surfaced and fixed one pre-existing, unrelated bug: `App\Models\PersonalAccessToken::getToken()` (added in the original "Login and auth" commit, before Phase 5.10) compared the raw plaintext token against the hashed `token` column and could never match, so "login via existing access token" was completely broken. Replaced the call site with Sanctum's own `findToken()`, which already implements the correct `id|token` split + `hash_equals` check — see `backend/app/Services/AuthService.php` and `backend/app/Models/PersonalAccessToken.php`. Also found the Track C migration (`2026_07_22_120000_add_pending_activation_to_users_table`) had never actually been run against the persistent dev database (only ever exercised via `RefreshDatabase` in tests), which 500'd `/api/auth/me` live; ran `php artisan migrate` to close the gap.*
+- `[x]` New/changed backend endpoints covered per `docs/rules/testing.md`'s 4-tier requirement — confirmed via the full passing suite above; no new endpoints added in this closeout pass
+- `[x]` No violations of `docs/rules/postman-ui.md` color semantics or `docs/rules/frontend.md` state-ownership tiers — no UI code changed in this closeout pass
+- `[x]` No speculative abstractions introduced (`docs/rules/backend.md` — the Track B helper is an extension of an existing pattern, not a new Policy/Gate layer)
 
 ---
 

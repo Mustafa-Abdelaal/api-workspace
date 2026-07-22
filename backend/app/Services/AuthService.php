@@ -71,7 +71,7 @@ class AuthService extends BaseService
 
     private function resolveUserFromToken(string $token): User
     {
-        $accessToken = PersonalAccessToken::getToken($token);
+        $accessToken = PersonalAccessToken::findToken($token);
 
         if (! $accessToken || ! $accessToken->tokenable instanceof User) {
             throw ValidationException::withMessages([

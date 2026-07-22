@@ -288,6 +288,7 @@ All locations that must be updated when Phase 5.8 completes and Phase 6 begins:
 ## 9. Tooling Quirks — Do Not Trust Blindly
 
 - `frontend/tsconfig.json` is a composite root (`{ "files": [], "references": [...] }`). A bare `cd frontend && tsc --noEmit` silently no-ops (exit 0, zero diagnostics) regardless of real type errors — it is not a valid clean signal. Use `npx tsc -b --force` (or `-p tsconfig.app.json`) from `frontend/` for an actual typecheck.
+- `docker compose exec app php artisan test` passing is not proof the persistent dev database has current migrations — PHPUnit's `RefreshDatabase` migrates a separate test connection every run, independent of the dev DB that Playwright/manual sessions hit. After adding a migration, run `docker compose exec app php artisan migrate` before trusting a live/Playwright pass (missed once: the Phase 5.10 Track C migration passed 475/475 tests while 500ing `/api/auth/me` live because it was never applied to the dev DB).
 
 ## graphify
 
