@@ -234,6 +234,9 @@ export function MembersTab({ project }: MembersTabProps) {
 
   return (
     <div className="flex flex-col">
+      <p className="text-[10px] uppercase tracking-wide text-muted-foreground pb-2">
+        Roles apply to this project only. Site-wide access is managed separately.
+      </p>
       <div className="divide-y divide-border">
         {ownerMember && (
           <MemberRow

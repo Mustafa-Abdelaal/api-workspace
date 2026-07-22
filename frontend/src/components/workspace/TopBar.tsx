@@ -249,8 +249,8 @@ export function TopBar() {
             <Link
               to="/admin/users"
               className="text-muted-foreground/70 hover:text-yellow-400 transition-colors"
-              aria-label="Admin users"
-              title="Admin users"
+              aria-label="Site Admin"
+              title="Site Admin — manages all user accounts, separate from project roles"
             >
               <ShieldCheck size={14} />
             </Link>

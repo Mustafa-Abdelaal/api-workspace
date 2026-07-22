@@ -241,4 +241,20 @@ describe('TopBar', () => {
     expect(screen.getByText('Import a Postman Collection')).toBeInTheDocument()
     expect(screen.getByText(/Supports Postman Collection v2\.0 and v2\.1/)).toBeInTheDocument()
   })
+
+  // ── Site Admin link (Phase 5.10 Track F) ──────────────────────────────────
+
+  it('labels the admin link "Site Admin", distinct from a project "Owner", for admin users', () => {
+    useAuthStore.setState({ token: 'test-token', user: { ...mockUser, is_admin: true } })
+    renderTopBar()
+
+    expect(screen.getByRole('link', { name: 'Site Admin' })).toBeInTheDocument()
+  })
+
+  it('does not render the admin link for non-admin users', () => {
+    useAuthStore.setState({ token: 'test-token', user: { ...mockUser, is_admin: false } })
+    renderTopBar()
+
+    expect(screen.queryByRole('link', { name: 'Site Admin' })).not.toBeInTheDocument()
+  })
 })

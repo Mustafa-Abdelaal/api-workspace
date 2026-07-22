@@ -22,6 +22,12 @@ describe('ShortcutsDialog', () => {
     expect(screen.getByText('Close active tab')).toBeInTheDocument()
   })
 
+  it('shows the Track H tab-switching and new-project shortcuts', () => {
+    renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
+    expect(screen.getByText('Switch to tab 1–9')).toBeInTheDocument()
+    expect(screen.getByText('New project')).toBeInTheDocument()
+  })
+
   it('shows Mac and Win/Linux columns', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
     expect(screen.getByText('Mac')).toBeInTheDocument()

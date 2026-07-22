@@ -22,6 +22,8 @@ const SHORTCUTS: Shortcut[] = [
   { action: 'Import from cURL',       mac: '⌘⇧U',  win: 'Ctrl+Shift+U' },
   { action: 'Copy as cURL',           mac: '⌘⇧C',  win: 'Ctrl+Shift+C' },
   { action: 'Edit as cURL',           mac: '⌘E',   win: 'Ctrl+E' },
+  { action: 'Switch to tab 1–9',      mac: '⌘1–9', win: 'Ctrl+1–9' },
+  { action: 'New project',            mac: '⌘⇧N',  win: 'Ctrl+Shift+N' },
   { action: 'Keyboard shortcuts',     mac: '?',    win: '?' },
 ]
 

@@ -153,8 +153,8 @@ None of these are gated on the frontend either — no component outside the five
 
 **Severity: High-impact.** The zero-project first-load empty state (Phase 5.9 Track C's feature-card treatment: "Postboy / Select a project to get started" + Request Schemas / Drift Detection / Examples cards) renders correctly — confirmed live on a true fresh mount. But it gives a first-time user no actionable next step: the only way to create a project is a small, unlabeled `+` icon in the sidebar's "PROJECTS" section header, easy to miss when scanning the main pane where the feature cards live.
 
-- `[ ]` **Add a primary "New Project" button inside the empty-state pane itself**, below or alongside the three feature cards, wired to the same handler as the sidebar's `+` icon (`New project` button, currently only in the sidebar header). Keep the sidebar `+` as-is for returning users — this is additive, not a replacement.
-- `[ ]` **Light-theme and narrow-width check**, consistent with `docs/rules/postman-ui.md` — this state was audited only at the default 1440×900 dark viewport during this pass.
+- `[x]` **Add a primary "New Project" button inside the empty-state pane itself**, below or alongside the three feature cards, wired to the same handler as the sidebar's `+` icon (`New project` button, currently only in the sidebar header). Keep the sidebar `+` as-is for returning users — this is additive, not a replacement. *(`isCreatingProject` lifted from `ProjectPanel` local state into `useUIStore` so both triggers drive the same inline-create flow.)*
+- `[ ]` **Light-theme and narrow-width check**, consistent with `docs/rules/postman-ui.md` — this state was audited only at the default 1440×900 dark viewport during this pass. *(Not yet performed — requires the dev servers running for a live pass.)*
 
 ---
 
@@ -162,9 +162,9 @@ None of these are gated on the frontend either — no component outside the five
 
 **Severity: High-impact, copy/positioning only — no schema or permission changes.** The app has two independent role systems with no shared vocabulary: a single global `is_admin` boolean (site-wide user management, `EnsureAdmin` middleware) and a per-project `owner/backend/frontend/qa` enum (`ProjectRole`). There is no "workspace Admin" role — the closest per-project equivalent to "Admin" is "Owner." This is invisible to anyone reading the UI cold, and will trip up onboarding copy or support conversations that assume one unified role model.
 
-- `[ ]` **Label the TopBar admin link distinctly.** `frontend/src/components/workspace/TopBar.tsx:248-250` currently renders a bare icon link to `/admin/users` for `is_admin` users. Add a visible label or tooltip that says something like "Site Admin" (not just "Admin") to avoid implying it's the same concept as a project's "Owner."
-- `[ ]` **Add one clarifying line to the Members tab** (`MembersTab.tsx`) near the role list, e.g. a small muted caption: "Roles apply to this project only. Site-wide access is managed separately." — reuse the plain-language-framing pattern already established in Phase 5.9 Track C for Postboy-native jargon.
-- `[ ]` **No changes to `docs/product-vision.md` or the enum itself** — this track is UI copy only, confirming the two systems are intentionally separate rather than merging them.
+- `[x]` **Label the TopBar admin link distinctly.** `frontend/src/components/workspace/TopBar.tsx:248-250` currently renders a bare icon link to `/admin/users` for `is_admin` users. Add a visible label or tooltip that says something like "Site Admin" (not just "Admin") to avoid implying it's the same concept as a project's "Owner." *(`aria-label`/`title` updated to "Site Admin — manages all user accounts, separate from project roles".)*
+- `[x]` **Add one clarifying line to the Members tab** (`MembersTab.tsx`) near the role list, e.g. a small muted caption: "Roles apply to this project only. Site-wide access is managed separately." — reuse the plain-language-framing pattern already established in Phase 5.9 Track C for Postboy-native jargon.
+- `[x]` **No changes to `docs/product-vision.md` or the enum itself** — this track is UI copy only, confirming the two systems are intentionally separate rather than merging them.
 
 ---
 
@@ -181,9 +181,9 @@ None of these are gated on the frontend either — no component outside the five
 
 **Severity: Secondary.** The shortcuts panel (`?` in TopBar) is otherwise solid and Postman-parity: Send, Save, Close tab, Search endpoints, Toggle theme/variables, Import/Copy/Edit cURL. Missing: any way to switch between open tabs or create a new project without the mouse.
 
-- `[ ]` **Add tab-switching shortcuts** (e.g. `Ctrl/Cmd+1`–`9` for the first nine open tabs, or `Ctrl/Cmd+Tab`/`Ctrl/Cmd+Shift+Tab` to cycle) — match whichever convention is cheaper given the existing tab-store shape in `store.ts`.
-- `[ ]` **Add a "New Project" shortcut**, wired to the same handler as Track E's new button and the existing sidebar `+`.
-- `[ ]` **Update the shortcuts modal's table** with the new entries, matching its existing `ACTION / MAC / WIN·LINUX` format.
+- `[x]` **Add tab-switching shortcuts** (e.g. `Ctrl/Cmd+1`–`9` for the first nine open tabs, or `Ctrl/Cmd+Tab`/`Ctrl/Cmd+Shift+Tab` to cycle) — match whichever convention is cheaper given the existing tab-store shape in `store.ts`. *(`Ctrl/Cmd+1`–`9` added to `WorkspacePage.tsx`'s existing keydown handler, indexing into `openTabs`.)*
+- `[x]` **Add a "New Project" shortcut**, wired to the same handler as Track E's new button and the existing sidebar `+`. *(`Ctrl/Cmd+Shift+N` → `setIsCreatingProject(true)`.)*
+- `[x]` **Update the shortcuts modal's table** with the new entries, matching its existing `ACTION / MAC / WIN·LINUX` format.
 
 ---
 
@@ -224,16 +224,16 @@ None of these are gated on the frontend either — no component outside the five
 - `[ ]` "Create User" offers optional immediate project + role assignment
 
 **Track E — Empty State CTA**
-- `[ ]` Zero-project empty state includes a primary "New Project" action, not only the sidebar `+`
+- `[x]` Zero-project empty state includes a primary "New Project" action, not only the sidebar `+` — *light-theme/narrow-width live check still pending*
 
 **Track F — Role Vocabulary**
-- `[ ]` TopBar admin link is labeled distinctly from project "Owner"; Members tab clarifies scope
+- `[x]` TopBar admin link is labeled distinctly from project "Owner"; Members tab clarifies scope
 
 **Track G — Empty-State Copy Regression**
 - `[ ]` Confirmed moot post-Track-A, or fixed if still reproducible
 
 **Track H — Shortcuts**
-- `[ ]` Tab-switching and new-project shortcuts added and documented in the shortcuts modal
+- `[x]` Tab-switching and new-project shortcuts added and documented in the shortcuts modal
 
 **Code Quality**
 - `[ ]` All checks pass: `npm run lint`, `tsc --noEmit`, `vitest run` (frontend); `docker compose exec app php artisan test` (backend)

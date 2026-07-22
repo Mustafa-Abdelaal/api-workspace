@@ -18,7 +18,7 @@ function renderPanel() {
 describe('ProjectPanel', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    useUIStore.setState({ selectedProjectId: null })
+    useUIStore.setState({ selectedProjectId: null, isCreatingProject: false })
     localStorage.setItem(
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),

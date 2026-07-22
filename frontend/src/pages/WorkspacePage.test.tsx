@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor, act } from '@testing-library/react'
+import { screen, waitFor, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -19,6 +19,7 @@ describe('WorkspacePage', () => {
       openTabs: [],
       activeTabId: null,
       requestDrafts: {},
+      isCreatingProject: false,
     })
     localStorage.setItem(
       'auth-storage',
@@ -145,6 +146,7 @@ describe('WorkspacePage — single-project auto-select', () => {
       openTabs: [],
       activeTabId: null,
       requestDrafts: {},
+      isCreatingProject: false,
     })
     localStorage.setItem(
       'auth-storage',
@@ -191,6 +193,7 @@ describe('WorkspacePage — Contract view mode', () => {
       openTabs: [{ type: 'endpoint' as const, id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id }],
       activeTabId: mockEndpoints[0].id,
       requestDrafts: {},
+      isCreatingProject: false,
     })
     localStorage.setItem(
       'auth-storage',
@@ -244,6 +247,7 @@ describe('WorkspacePage — Contract view mode', () => {
       ],
       activeTabId: mockEndpoints[0].id,
       requestDrafts: {},
+      isCreatingProject: false,
     })
 
     server.use(
@@ -269,5 +273,89 @@ describe('WorkspacePage — Contract view mode', () => {
       expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true'),
     )
     expect(screen.getByRole('tab', { name: 'Contract' })).toHaveAttribute('aria-selected', 'false')
+  })
+})
+
+// ── Zero-project empty-state CTA (Phase 5.10 Track E) ──────────────────────
+
+describe('WorkspacePage — zero-project empty-state CTA', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({
+      selectedProjectId: null,
+      openTabs: [],
+      activeTabId: null,
+      requestDrafts: {},
+      isCreatingProject: false,
+    })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('shows a primary "New Project" button in the zero-project empty state', () => {
+    renderWithProviders(<WorkspacePage />)
+    expect(screen.getByRole('button', { name: 'New Project' })).toBeInTheDocument()
+  })
+
+  it('clicking the empty-state "New Project" button opens the same inline create form as the sidebar +', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => screen.getByText('Alpha API'))
+
+    await user.click(screen.getByRole('button', { name: 'New Project' }))
+
+    expect(screen.getByRole('textbox', { name: 'New project name' })).toBeInTheDocument()
+    expect(useUIStore.getState().isCreatingProject).toBe(true)
+  })
+})
+
+// ── Keyboard shortcuts (Phase 5.10 Track H) ─────────────────────────────────
+
+describe('WorkspacePage — Track H keyboard shortcuts', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({
+      selectedProjectId: mockProjects[0].id,
+      openTabs: [
+        { type: 'endpoint' as const, id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id },
+        { type: 'endpoint' as const, id: mockEndpoints[1].id, endpointId: mockEndpoints[1].id, projectId: mockProjects[0].id },
+      ],
+      activeTabId: mockEndpoints[0].id,
+      requestDrafts: {},
+      isCreatingProject: false,
+    })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('Ctrl+2 switches the active tab to the second open tab', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+
+    fireEvent.keyDown(document, { key: '2', ctrlKey: true })
+
+    expect(useUIStore.getState().activeTabId).toBe(mockEndpoints[1].id)
+  })
+
+  it('Ctrl+9 is a no-op when fewer than nine tabs are open', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+
+    fireEvent.keyDown(document, { key: '9', ctrlKey: true })
+
+    expect(useUIStore.getState().activeTabId).toBe(mockEndpoints[0].id)
+  })
+
+  it('Ctrl+Shift+N opens the new-project inline form', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+
+    fireEvent.keyDown(document, { key: 'N', ctrlKey: true, shiftKey: true })
+
+    expect(useUIStore.getState().isCreatingProject).toBe(true)
   })
 })

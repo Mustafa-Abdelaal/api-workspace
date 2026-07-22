@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Play, FileCode2, BookOpen, Clock, Globe, ShieldCheck } from 'lucide-react'
+import { Play, FileCode2, BookOpen, Clock, Globe, ShieldCheck, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import { TopBar } from '@/components/workspace/TopBar'
 import { TabBar } from '@/components/workspace/TabBar'
 import { EndpointSummaryCard } from '@/components/workspace/EndpointSummaryCard'
@@ -33,7 +34,7 @@ const VIEW_TABS: { id: ViewMode; label: string; Icon: React.ElementType }[] = [
 
 // ── Empty state shown when no project/endpoint is selected ────────────────────
 
-function EmptyState({ hasProject }: { hasProject: boolean }) {
+function EmptyState({ hasProject, onNewProject }: { hasProject: boolean; onNewProject: () => void }) {
   if (hasProject) {
     return (
       <div className="flex flex-col items-center justify-center gap-2 h-full text-center">
@@ -66,6 +67,10 @@ function EmptyState({ hasProject }: { hasProject: boolean }) {
           body="Save and replay documented request/response pairs for every endpoint scenario."
         />
       </div>
+      <Button size="sm" className="h-8 px-3 text-xs" onClick={onNewProject}>
+        <Plus size={12} className="mr-1.5" />
+        New Project
+      </Button>
     </div>
   )
 }
@@ -108,6 +113,8 @@ export function WorkspacePage() {
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const triggerSidebarSearch = useUIStore((s) => s.triggerSidebarSearch)
   const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
+  const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
+  const setActiveTab = useUIStore((s) => s.setActiveTab)
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
   const handlePanelDragStart = useCallback((e: React.MouseEvent) => {
@@ -239,10 +246,27 @@ export function WorkspacePage() {
         toggleTheme()
         return
       }
+
+      // Ctrl+Shift+N — new project
+      if (e.shiftKey && e.key === 'N') {
+        e.preventDefault()
+        setIsCreatingProject(true)
+        return
+      }
+
+      // Ctrl/Cmd+1-9 — switch to the Nth open tab
+      if (!e.shiftKey && e.key >= '1' && e.key <= '9') {
+        const tab = openTabs[Number(e.key) - 1]
+        if (tab) {
+          e.preventDefault()
+          setActiveTab(tab.id)
+        }
+        return
+      }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [activeTabId, openTabs.length, closeTab, toggleGlobalVariablesPanel, toggleTheme, triggerSidebarSearch])
+  }, [activeTabId, openTabs, closeTab, toggleGlobalVariablesPanel, toggleTheme, triggerSidebarSearch, setIsCreatingProject, setActiveTab])
 
   // Electron desktop: IPC path for Cmd+W / Ctrl+W (native menu intercepted in main.js).
   // The ref holds the latest close logic so the IPC listener is registered once
@@ -376,7 +400,7 @@ export function WorkspacePage() {
               </>
               )
             ) : (
-              <EmptyState hasProject={!!selectedProjectId} />
+              <EmptyState hasProject={!!selectedProjectId} onNewProject={() => setIsCreatingProject(true)} />
             )}
           </div>
 

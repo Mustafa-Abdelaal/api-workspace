@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { FolderKanban, Plus } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
@@ -10,7 +9,8 @@ export function ProjectPanel() {
   const { data: projects, isLoading, isError } = useProjectList()
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
-  const [isCreating, setIsCreating] = useState(false)
+  const isCreating = useUIStore((s) => s.isCreatingProject)
+  const setIsCreating = useUIStore((s) => s.setIsCreatingProject)
 
   function handleCreated(id: string) {
     setIsCreating(false)
