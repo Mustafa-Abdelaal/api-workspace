@@ -138,6 +138,20 @@ describe('BodyEditor', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Invalid JSON')
   })
 
+  it('shows the line and column of the JSON parse error for a single-line body', () => {
+    seedDraftJson('{"a":1,}')
+    renderEditor()
+    expect(screen.getByRole('alert')).toHaveTextContent('line 1, column 8')
+  })
+
+  it('shows the line and column of the JSON parse error for a multi-line body', () => {
+    seedDraftJson('{\n  "a": 1,\n  "b": 2,\n}')
+    renderEditor()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Invalid JSON')
+    expect(alert).toHaveTextContent(/line \d+, column \d+/)
+  })
+
   it('hides the JSON warning after the textarea is updated to valid JSON', () => {
     seedDraftJson('{broken')
     renderEditor()

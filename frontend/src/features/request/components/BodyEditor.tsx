@@ -5,6 +5,7 @@ import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
 import { GenerateDTODialog } from '@/features/dtos/components/GenerateDTODialog'
 import { BODY_METHODS } from '@/lib/constants'
+import { locateJsonError, type JsonErrorLocation } from '@/lib/jsonError'
 import { FormBodyEditor } from './FormBodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestHeader } from '@/types/request'
@@ -56,6 +57,7 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
   const isJsonContentType = effectiveContentType.toLowerCase().includes('application/json')
 
   let isValidJson = true
+  let jsonErrorLocation: JsonErrorLocation | null = null
   let missingRequired: string[] = []
   let isBodyObject = false
   if (bodyMode === 'raw' && body.trim()) {
@@ -68,8 +70,9 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
           missingRequired = requiredFields.filter((name) => !(name in parsed))
         }
       }
-    } catch {
+    } catch (err) {
       isValidJson = false
+      jsonErrorLocation = locateJsonError(body, err)
     }
   }
 
@@ -141,6 +144,7 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
           {!isValidJson && (
             <p className="text-xs text-amber-400" role="alert">
               Invalid JSON — the body will be sent as-is
+              {jsonErrorLocation && ` (line ${jsonErrorLocation.line}, column ${jsonErrorLocation.column})`}
             </p>
           )}
           {isValidJson && missingRequired.length > 0 && (
