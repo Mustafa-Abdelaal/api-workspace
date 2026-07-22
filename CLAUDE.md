@@ -4,8 +4,8 @@
 
 | Key                | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 |:-------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Phase**          | 5.8 — Cross-Origin Request Execution                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Phase DOD**      | `docs/phase-5.8.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Phase**          | 5.11 — Deep UI/UX Polish & Power-User Efficiency Roadmap                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **Phase DOD**      | `docs/phase-5.11.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **Backend**        | Laravel 12 · PHP · Sanctum · MySQL (Dockerized)                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | **Frontend**       | React 18 · TypeScript · Vite · TanStack Query · Zustand · shadcn/ui · Tailwind CSS · lucide-react                                                                                                                                                                                                                                                                                                                                                                                              |
 | **Schema Alert**   | `projects.created_by` — not `user_id`. Use `created_by` everywhere.                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -39,7 +39,7 @@
 | Frontend scaffold (panel/page/hook)         | `docs/rules/frontend.md` · `docs/rules/postman-ui.md` · `docs/rules/testing.md` · `docs/rules/naming.md`     |
 | Writing or reviewing tests                  | `docs/rules/testing.md`                                                                                      |
 | UI / visual design / styling                | `docs/rules/postman-ui.md` · `docs/rules/frontend.md`                                                        |
-| Phase or DOD alignment                      | `docs/phase-5.8.md`                                                                                          |
+| Phase or DOD alignment                      | `docs/phase-5.11.md`                                                                                         |
 | Naming a class, hook, or file               | `docs/rules/naming.md`                                                                                       |
 
 ---
@@ -49,7 +49,7 @@
 ```
 UNDERSTAND   → Read task. Identify domain, layer, and affected files.
 LOAD         → Apply the Task Loading Matrix. Load relevant rule files.
-ALIGN        → Verify the task is in scope for Phase 5.8 (docs/phase-5.8.md).
+ALIGN        → Verify the task is in scope for Phase 5.11 (docs/phase-5.11.md).
 PLAN         → State affected files. Note dependency risks. Confirm approach.
 IMPLEMENT    → Bottom-up: migration → model → service → controller → resource → tests.
 TEST         → Run targeted test subset: docker compose exec app php artisan test --filter=...
@@ -250,6 +250,9 @@ These files must never be loaded during active Phase 5 development. Loading them
 | `docs/archive/phase-5.5.md` | Completed phase — historical record only                                           |
 | `docs/archive/phase-5.6.md` | Completed phase — historical record only                                           |
 | `docs/archive/phase-5.7.md` | Completed phase — historical record only                                           |
+| `docs/archive/phase-5.8.md` | Completed phase — historical record only                                           |
+| `docs/archive/phase-5.9.md` | Completed phase — historical record only                                           |
+| `docs/archive/phase-5.10.md`| Completed phase — historical record only                                           |
 | `docs/phase-6.md`           | Future phase (QA & Concurrency Tooling)                                            |
 | `docs/product-vision.md`    | Product planning reference — load only for phase scoping, never for implementation |
 
@@ -257,22 +260,22 @@ These files must never be loaded during active Phase 5 development. Loading them
 
 ## 7. Phase Reference Index — Update When Transitioning Phases
 
-All locations that must be updated when Phase 5.8 completes and Phase 6 begins:
+All locations that must be updated when Phase 5.11 completes and Phase 6 begins:
 
 | File                                       | What to Change                                                                  |
 |:-------------------------------------------|:--------------------------------------------------------------------------------|
-| `CLAUDE.md` Section 1 Phase row            | `5.8 — Cross-Origin Request Execution` → `6 — QA & Concurrency Tooling`        |
-| `CLAUDE.md` Section 1 Phase DOD row        | `phase-5.8.md` → `phase-6.md`                                                  |
+| `CLAUDE.md` Section 1 Phase row            | `5.11 — Deep UI/UX Polish & Power-User Efficiency Roadmap` → `6 — QA & Concurrency Tooling` |
+| `CLAUDE.md` Section 1 Phase DOD row        | `phase-5.11.md` → `phase-6.md`                                                 |
 | `CLAUDE.md` Section 1 Scope Boundary row   | Update out-of-scope entities (Phase 7+ = future)                               |
-| `CLAUDE.md` Section 3 Task Matrix          | `phase-5.8.md` → `phase-6.md`                                                  |
-| `CLAUDE.md` Section 4 Workflow ALIGN step  | `Phase 5.8` → `Phase 6`                                                        |
-| `CLAUDE.md` Section 6 Do Not Load table    | Move `phase-5.8.md` to archive row; remove `phase-6.md` from future list       |
+| `CLAUDE.md` Section 3 Task Matrix          | `phase-5.11.md` → `phase-6.md`                                                 |
+| `CLAUDE.md` Section 4 Workflow ALIGN step  | `Phase 5.11` → `Phase 6`                                                       |
+| `CLAUDE.md` Section 6 Do Not Load table    | Move `phase-5.11.md` to archive row; remove `phase-6.md` from future list       |
 | `.claude/skills/project-planning/SKILL.md` | Load section + Phase Validation: update phase number and hard-stop entity list |
-| `.claude/skills/quality-gate/SKILL.md`     | Load section: `phase-5.8.md` → `phase-6.md`                                   |
+| `.claude/skills/quality-gate/SKILL.md`     | Load section: `phase-5.11.md` → `phase-6.md`                                  |
 | `.claude/skills/phase-gate/SKILL.md`       | Load section + Minimum Rules: update phase number and entity list              |
 | `.claude/skills/phase-complete/SKILL.md`   | Load section: update phase reference                                           |
-| `.claude/skills/docs-sync/SKILL.md`        | Active Documents table: `phase-5.8.md` → `phase-6.md`                         |
-| `docs/archive/README.md`                   | Contents table: add `phase-5.8.md` row                                         |
+| `.claude/skills/docs-sync/SKILL.md`        | Active Documents table: `phase-5.11.md` → `phase-6.md`                        |
+| `docs/archive/README.md`                   | Contents table: add `phase-5.11.md` row                                        |
 
 ---
 

@@ -100,58 +100,77 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
         </button>
       </div>
 
-      <div
-        className="flex items-stretch h-8 border-b border-border gap-0"
-        role="tablist"
-        aria-label="Response sections"
-      >
-        <button
-          role="tab"
-          aria-selected={viewTab === 'body'}
-          onClick={() => setViewTab('body')}
-          className={cn(
-            'px-3 text-xs font-medium border-b-2 transition-colors',
-            viewTab === 'body'
-              ? 'border-foreground text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground',
-          )}
-        >
-          Body
-        </button>
-        <button
-          role="tab"
-          aria-selected={viewTab === 'headers'}
-          onClick={() => setViewTab('headers')}
-          className={cn(
-            'px-3 text-xs font-medium border-b-2 transition-colors',
-            viewTab === 'headers'
-              ? 'border-foreground text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground',
-          )}
-        >
-          Headers ({headerCount})
-        </button>
-        {hasResource && (
+      <div className="flex items-stretch h-8 border-b border-border gap-0">
+        <div className="flex items-stretch gap-0" role="tablist" aria-label="Response sections">
           <button
             role="tab"
-            aria-selected={viewTab === 'validation'}
-            onClick={() => setViewTab('validation')}
+            aria-selected={viewTab === 'body'}
+            onClick={() => setViewTab('body')}
             className={cn(
-              'px-3 text-xs font-medium border-b-2 transition-colors flex items-center gap-1',
-              viewTab === 'validation'
+              'px-3 text-xs font-medium border-b-2 transition-colors',
+              viewTab === 'body'
                 ? 'border-foreground text-foreground'
                 : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
           >
-            Validation
-            {violations.length > 0 ? (
-              <span className="px-1 rounded text-[10px] bg-yellow-500/20 text-yellow-400" aria-label={`${violations.length} drift violations`}>
-                {violations.length}
-              </span>
-            ) : (
-              <ShieldCheck size={11} className="text-green-400" />
-            )}
+            Body
           </button>
+          <button
+            role="tab"
+            aria-selected={viewTab === 'headers'}
+            onClick={() => setViewTab('headers')}
+            className={cn(
+              'px-3 text-xs font-medium border-b-2 transition-colors',
+              viewTab === 'headers'
+                ? 'border-foreground text-foreground'
+                : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            Headers ({headerCount})
+          </button>
+          {hasResource && (
+            <button
+              role="tab"
+              aria-selected={viewTab === 'validation'}
+              onClick={() => setViewTab('validation')}
+              className={cn(
+                'px-3 text-xs font-medium border-b-2 transition-colors flex items-center gap-1',
+                viewTab === 'validation'
+                  ? 'border-foreground text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground',
+              )}
+            >
+              Validation
+              {violations.length > 0 ? (
+                <span className="px-1 rounded text-[10px] bg-yellow-500/20 text-yellow-400" aria-label={`${violations.length} drift violations`}>
+                  {violations.length}
+                </span>
+              ) : (
+                <ShieldCheck size={11} className="text-green-400" />
+              )}
+            </button>
+          )}
+        </div>
+
+        {viewTab === 'body' && (
+          <div className="flex items-stretch gap-0 ml-auto" role="tablist" aria-label="Body view mode">
+            {(['raw', 'pretty'] as BodyMode[]).map((m) => (
+              <button
+                key={m}
+                role="tab"
+                aria-selected={bodyMode === m}
+                onClick={() => setBodyMode(m)}
+                className={cn(
+                  'px-3 text-xs font-medium border-b-2 capitalize transition-colors',
+                  bodyMode === m
+                    ? 'border-foreground text-foreground'
+                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
@@ -159,7 +178,6 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
         <ResponseBodyView
           body={response.body}
           bodyMode={bodyMode}
-          setBodyMode={setBodyMode}
         />
       )}
       {viewTab === 'headers' && <ResponseHeadersView headers={response.headers} />}

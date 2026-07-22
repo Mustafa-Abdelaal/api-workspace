@@ -13,7 +13,7 @@ document.documentElement.classList.toggle('dark', _storedTheme === 'dark')
 
 // ── Panel width initialisation (runs at module load) ──────────────────────────
 
-const _storedVariablesPanelWidth = Number(localStorage.getItem('variablesPanelWidth') || '256')
+const _storedVariablesPanelWidth = Number(localStorage.getItem('variablesPanelWidth') || '340')
 const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256')
 const _storedRequestResponseSplit = Number(localStorage.getItem('postboy:request-response-split') || '300')
 
@@ -851,7 +851,7 @@ export function resetUIStore() {
     activeSubTab: {},
     theme: 'dark',
     sessionOverrides: {},
-    variablesPanelWidth: 256,
+    variablesPanelWidth: 340,
     sidebarWidth: 256,
     requestResponseSplit: 300,
   })

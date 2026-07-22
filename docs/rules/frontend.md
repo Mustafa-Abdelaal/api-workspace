@@ -187,7 +187,7 @@ When resolving `{{varName}}` in a URL, header, or any value field, apply this pr
 - Left sidebar and right variables panel are both user-resizable.
 - Each has a 4px drag handle (`cursor: col-resize`) on the edge facing the main content area.
 - Constraints: sidebar min 180px / max 50vw; variables panel min 200px / max 50vw.
-- Double-clicking the drag handle resets to the default width (sidebar: 256px; variables panel: 256px).
+- Double-clicking the drag handle resets to the default width (sidebar: 256px; variables panel: 340px).
 - Widths are persisted in `localStorage`: keys `sidebarWidth` and `variablesPanelWidth`.
 - Width is stored as `UIState` in Zustand and initialized from `localStorage` on module load (same pattern as `theme`).
 - Do **not** use `useEffect` to sync width — initialize from `localStorage` once in the Zustand store initializer.

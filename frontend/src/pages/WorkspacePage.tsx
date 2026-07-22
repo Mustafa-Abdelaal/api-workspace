@@ -411,7 +411,7 @@ export function WorkspacePage() {
               <div
                 className="w-1 shrink-0 cursor-col-resize hover:bg-accent/50 transition-colors border-l border-border"
                 onMouseDown={handlePanelDragStart}
-                onDoubleClick={() => setVariablesPanelWidth(256)}
+                onDoubleClick={() => setVariablesPanelWidth(340)}
                 title="Drag to resize · Double-click to reset"
                 role="separator"
                 aria-label="Resize variables panel"

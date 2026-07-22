@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown, Copy, Link2, Pencil, Terminal, X } from 'lucide-react'
+import { Check, Copy, Link2, Pencil, Terminal, X } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -408,58 +408,51 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
           {'>_'}
         </button>
       )}
-      {onCopyCurl && (
-        <div className="shrink-0 flex items-center">
-          <button
-            type="button"
-            className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-            onClick={onCopyCurl}
-            aria-label="Copy as cURL"
-            title="Copy as cURL"
+      {onCopyCurl && (onEditCurl || onToggleCurlPreview) ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className="shrink-0 h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+            aria-label="cURL actions menu"
           >
             {curlCopied
               ? <Check className="h-3.5 w-3.5 text-emerald-500" />
               : <Terminal className="h-3.5 w-3.5" />
             }
-          </button>
-          {onEditCurl ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                className="h-7 w-4 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-                aria-label="cURL actions menu"
-              >
-                <ChevronDown className="h-3 w-3" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-[160px]">
-                {onToggleCurlPreview && (
-                  <DropdownMenuItem onClick={onToggleCurlPreview} className="text-xs gap-2">
-                    <Terminal size={11} />
-                    {curlPreviewOpen ? 'Hide preview' : 'Show preview'}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={onEditCurl} className="text-xs gap-2">
-                  <Pencil size={11} />
-                  Edit as cURL
-                  <span className="ml-auto text-muted-foreground/60 font-mono text-[10px]">⌘E</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : onToggleCurlPreview ? (
-            <button
-              type="button"
-              className={cn(
-                'h-7 w-4 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors',
-                curlPreviewOpen && 'text-foreground',
-              )}
-              onClick={onToggleCurlPreview}
-              aria-label="Toggle cURL preview"
-              title="Show cURL preview"
-            >
-              <ChevronDown className={cn('h-3 w-3 transition-transform', curlPreviewOpen && 'rotate-180')} />
-            </button>
-          ) : null}
-        </div>
-      )}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-[160px]">
+            <DropdownMenuItem onClick={onCopyCurl} className="text-xs gap-2">
+              <Copy size={11} />
+              Copy as cURL
+            </DropdownMenuItem>
+            {onToggleCurlPreview && (
+              <DropdownMenuItem onClick={onToggleCurlPreview} className="text-xs gap-2">
+                <Terminal size={11} />
+                {curlPreviewOpen ? 'Hide preview' : 'Show preview'}
+              </DropdownMenuItem>
+            )}
+            {onEditCurl && (
+              <DropdownMenuItem onClick={onEditCurl} className="text-xs gap-2">
+                <Pencil size={11} />
+                Edit as cURL
+                <span className="ml-auto text-muted-foreground/60 font-mono text-[10px]">⌘E</span>
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : onCopyCurl ? (
+        <button
+          type="button"
+          className="shrink-0 h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+          onClick={onCopyCurl}
+          aria-label="Copy as cURL"
+          title="Copy as cURL"
+        >
+          {curlCopied
+            ? <Check className="h-3.5 w-3.5 text-emerald-500" />
+            : <Terminal className="h-3.5 w-3.5" />
+          }
+        </button>
+      ) : null}
       <SendButton onSend={onSend} isLoading={isLoading} />
     </div>
   )

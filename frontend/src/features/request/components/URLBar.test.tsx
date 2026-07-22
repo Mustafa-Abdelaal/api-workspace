@@ -287,4 +287,70 @@ describe('URLBar', () => {
     expect(screen.queryByText(/^→ /)).not.toBeInTheDocument()
   })
 
+  // ── cURL actions menu (merged copy/edit/preview trigger) ──────────────────
+
+  it('renders a single cURL actions trigger instead of separate copy/menu buttons', () => {
+    seedDraft()
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        onCopyCurl={vi.fn()}
+        onEditCurl={vi.fn()}
+        onToggleCurlPreview={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'cURL actions menu' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Copy as cURL' })).not.toBeInTheDocument()
+  })
+
+  it('copies the cURL command from within the actions menu', async () => {
+    const user = userEvent.setup()
+    const onCopyCurl = vi.fn()
+    seedDraft()
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        onCopyCurl={onCopyCurl}
+        onEditCurl={vi.fn()}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+    await user.click(await screen.findByText('Copy as cURL'))
+    expect(onCopyCurl).toHaveBeenCalledOnce()
+  })
+
+  it('edits as cURL from within the actions menu', async () => {
+    const user = userEvent.setup()
+    const onEditCurl = vi.fn()
+    seedDraft()
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        onCopyCurl={vi.fn()}
+        onEditCurl={onEditCurl}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+    await user.click(await screen.findByText('Edit as cURL'))
+    expect(onEditCurl).toHaveBeenCalledOnce()
+  })
+
+  it('falls back to a single copy button when no edit/preview handlers are provided', async () => {
+    const user = userEvent.setup()
+    const onCopyCurl = vi.fn()
+    seedDraft()
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} onCopyCurl={onCopyCurl} />,
+    )
+    const btn = screen.getByRole('button', { name: 'Copy as cURL' })
+    await user.click(btn)
+    expect(onCopyCurl).toHaveBeenCalledOnce()
+  })
+
 })
