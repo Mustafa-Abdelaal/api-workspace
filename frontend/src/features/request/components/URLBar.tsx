@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { getBasePathname, stripBaseOverlap, combineBaseAndPath } from '@/lib/urlUtils'
 import { SendButton } from '@/components/request/SendButton'
 import { VariableInput } from './VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
@@ -145,16 +146,6 @@ function ChipSpan({ varKey, suggestions }: ChipSpanProps) {
 
 // ── Base URL chip ────────────────────────────────────────────────────────────
 
-/** Pathname of the resolved base URL, trailing slash stripped. '' if unresolvable (e.g. an unresolved {{var}}). */
-function getBasePathname(base: string): string {
-  if (!base) return ''
-  try {
-    return new URL(base).pathname.replace(/\/+$/, '')
-  } catch {
-    return ''
-  }
-}
-
 /** Compact chip label: the literal {{baseUrl}} token if that's the whole value, otherwise host-only, elided. */
 function getBaseChipLabel(base: string): string {
   const trimmed = base.trim()
@@ -164,35 +155,6 @@ function getBaseChipLabel(base: string): string {
   } catch {
     const host = trimmed.replace(/^\/+/, '').split('/')[0]
     return host ? `${host}…` : trimmed
-  }
-}
-
-/** Display-only de-dup: if `path` already starts with the base URL's own path segment, strip it. */
-function stripBaseOverlap(path: string, basePathname: string): string {
-  if (!basePathname || basePathname === '/') return path
-  if (path === basePathname) return '/'
-  if (path.startsWith(`${basePathname}/`)) return path.slice(basePathname.length)
-  return path
-}
-
-/** Combine base URL + path for preview, handling overlap like a real URL resolver. */
-function combineBaseAndPath(baseUrl: string, path: string): string {
-  if (!baseUrl) return path
-  // Unresolved variable (e.g. {{baseUrl}}) — can't compute full URL
-  if (/^\{\{[^}]+}}$/.test(baseUrl.trim())) return `${baseUrl}${path}`
-  try {
-    const base = new URL(baseUrl)
-    const basePath = base.pathname.replace(/\/+$/, '')
-    // If path already contains the base path, strip the overlap
-    const relativePath = stripBaseOverlap(path, basePath)
-    // Ensure single slash between base and path
-    const baseWithSlash = base.href.endsWith('/') ? base.href : base.href + '/'
-    // Avoid double slash if relativePath starts with /
-    const combinedPath = relativePath.startsWith('/') ? relativePath.slice(1) : relativePath
-    return `${baseWithSlash}${combinedPath}`
-  } catch {
-    // Invalid base URL — fall back to naive concat
-    return `${baseUrl}${path}`
   }
 }
 

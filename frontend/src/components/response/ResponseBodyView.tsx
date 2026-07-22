@@ -5,6 +5,9 @@ export type BodyMode = 'raw' | 'pretty'
 interface ResponseBodyViewProps {
   body: string
   bodyMode: BodyMode
+  /** Forwarded to the root JsonTreeNode — see JsonTreeNodeProps for semantics. */
+  expandToken?: number
+  expandTarget?: boolean
 }
 
 function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
@@ -15,7 +18,7 @@ function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
   }
 }
 
-export function ResponseBodyView({ body, bodyMode }: ResponseBodyViewProps) {
+export function ResponseBodyView({ body, bodyMode, expandToken, expandTarget }: ResponseBodyViewProps) {
   const parsed = bodyMode === 'pretty' ? parseJSON(body) : null
 
   return (
@@ -26,7 +29,7 @@ export function ResponseBodyView({ body, bodyMode }: ResponseBodyViewProps) {
         </pre>
       ) : parsed && parsed.ok ? (
         <div className="bg-muted/30 rounded p-2 overflow-auto max-h-72" aria-label="Response tree">
-          <JsonTreeNode value={parsed.value} />
+          <JsonTreeNode value={parsed.value} expandToken={expandToken} expandTarget={expandTarget} />
         </div>
       ) : (
         <div className="flex flex-col gap-1">

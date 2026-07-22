@@ -159,6 +159,50 @@ describe('ResponseViewer', () => {
     expect(screen.getByText('not json at all')).toBeInTheDocument()
   })
 
+  // ── Expand all / Collapse all ──────────────────────────────────────────────
+
+  it('shows Expand all / Collapse all only in Body tab + Pretty mode', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ body: '{"a":{"b":1}}' }))
+    render()
+
+    expect(screen.getByLabelText('Expand all')).toBeInTheDocument()
+    expect(screen.getByLabelText('Collapse all')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'raw' }))
+    expect(screen.queryByLabelText('Expand all')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Collapse all')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /^Headers/ }))
+    expect(screen.queryByLabelText('Expand all')).not.toBeInTheDocument()
+  })
+
+  it('expands every nested node when Expand all is clicked', async () => {
+    const user = userEvent.setup()
+    // depth-2 nesting so the innermost key is not auto-expanded by default (useState(depth < 2))
+    seedResponse(ok({ body: '{"a":{"b":{"c":{"deep":"value"}}}}' }))
+    render()
+
+    expect(screen.queryByText((c) => c.includes('deep'))).not.toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('Expand all'))
+
+    expect(screen.getByText((c) => c.includes('deep'))).toBeInTheDocument()
+    expect(screen.getByText('"value"')).toBeInTheDocument()
+  })
+
+  it('collapses every node to the root when Collapse all is clicked', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ body: '{"a":{"b":1}}' }))
+    render()
+
+    expect(screen.getByText((c) => c.includes('b'))).toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('Collapse all'))
+
+    expect(screen.queryByText((c) => c.includes('"b"'))).not.toBeInTheDocument()
+  })
+
   // ── Headers tab ────────────────────────────────────────────────────────────
 
   it('shows the header count in the Headers tab label', () => {

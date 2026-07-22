@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
 import { interpolate, buildVariableMap } from '@/lib/interpolation'
+import { combineBaseAndPath } from '@/lib/urlUtils'
 import { buildAuthHeaders } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
@@ -145,7 +146,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     const envBaseUrl = flatVariableMap['baseUrl'] ?? ''
     const effectiveBase = envBaseUrl || projectBaseUrl
     let resolvedUrl = effectiveBase && !rawUrl.match(/^https?:\/\//)
-      ? effectiveBase.replace(/\/$/, '') + '/' + rawUrl.replace(/^\//, '')
+      ? combineBaseAndPath(effectiveBase, rawUrl)
       : rawUrl
 
     // Append enabled query params from endpoint definition

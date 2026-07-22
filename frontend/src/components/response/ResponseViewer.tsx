@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Copy, SendHorizonal, ShieldCheck } from 'lucide-react'
+import { Check, Copy, FoldVertical, SendHorizonal, ShieldCheck, UnfoldVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
@@ -41,11 +41,25 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
   const [viewTab, setViewTab] = useState<ViewTab>('body')
   const [bodyMode, setBodyMode] = useState<BodyMode>('pretty')
   const [copied, setCopied] = useState(false)
+  // undefined until the first Expand/Collapse-all click — JsonTreeNode falls back to its
+  // own depth-based default expansion while this stays undefined.
+  const [expandToken, setExpandToken] = useState<number | undefined>(undefined)
+  const [expandTarget, setExpandTarget] = useState(true)
 
   function handleCopy(body: string) {
     void navigator.clipboard.writeText(body)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
+  }
+
+  function handleExpandAll() {
+    setExpandTarget(true)
+    setExpandToken((t) => (t ?? 0) + 1)
+  }
+
+  function handleCollapseAll() {
+    setExpandTarget(false)
+    setExpandToken((t) => (t ?? 0) + 1)
   }
 
   const response = tabExecution?.response ?? null
@@ -90,8 +104,31 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
         <span className="font-mono text-muted-foreground/60" aria-label="Response size">
           {formatBodySize(response.body)}
         </span>
+        {viewTab === 'body' && bodyMode === 'pretty' && (
+          <>
+            <button
+              className="ml-auto text-muted-foreground/60 hover:text-foreground transition-colors p-0.5 rounded-sm"
+              onClick={handleExpandAll}
+              aria-label="Expand all"
+              title="Expand all"
+            >
+              <UnfoldVertical size={13} />
+            </button>
+            <button
+              className="text-muted-foreground/60 hover:text-foreground transition-colors p-0.5 rounded-sm"
+              onClick={handleCollapseAll}
+              aria-label="Collapse all"
+              title="Collapse all"
+            >
+              <FoldVertical size={13} />
+            </button>
+          </>
+        )}
         <button
-          className="ml-auto text-muted-foreground/60 hover:text-foreground transition-colors p-0.5 rounded-sm"
+          className={cn(
+            'text-muted-foreground/60 hover:text-foreground transition-colors p-0.5 rounded-sm',
+            !(viewTab === 'body' && bodyMode === 'pretty') && 'ml-auto',
+          )}
           onClick={() => handleCopy(response.body)}
           aria-label="Copy response body"
           title="Copy response body"
@@ -178,6 +215,8 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
         <ResponseBodyView
           body={response.body}
           bodyMode={bodyMode}
+          expandToken={expandToken}
+          expandTarget={expandTarget}
         />
       )}
       {viewTab === 'headers' && <ResponseHeadersView headers={response.headers} />}

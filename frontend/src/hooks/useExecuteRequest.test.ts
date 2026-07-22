@@ -352,6 +352,48 @@ describe('useExecuteRequest', () => {
     expect(useJournalStore.getState().entries).toHaveLength(0)
   })
 
+  // ── Base URL + path assembly ────────────────────────────────────────────────
+  //
+  // The sent URL must match what URLBar previews (Phase 5.11 Finding 2.1): both now go
+  // through the same `combineBaseAndPath` helper in `@/lib/urlUtils`, so an overlapping
+  // base-path segment is deduped on the wire, not just in the preview.
+
+  it('dedupes an overlapping base-path segment in the sent URL (RX regression)', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get('https://rx-dev.isupply.tech/isupply-development/api/v1/dashboard', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ url: '/isupply-development/api/v1/dashboard' })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://rx-dev.isupply.tech/isupply-development/api/' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://rx-dev.isupply.tech/isupply-development/api/v1/dashboard')
+  })
+
+  it('concatenates base URL and path normally when there is no overlap', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get('https://api.example.com/items', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ url: '/items' })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://api.example.com' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://api.example.com/items')
+  })
+
   // ── Scope resolution: env → project → global ──────────────────────────────
   //
   // Variable data now lives in TanStack Query (server state). Tests pre-populate

@@ -49,6 +49,12 @@ function _persistTabs(openTabs: WorkspaceTab[], activeTabId: string | null): voi
 
 const _restoredTabs = _readPersistedTabs()
 
+/** projectId of the tab with the given id, or null if not found / tab has no fixed project (e.g. scratchpad). */
+function _projectIdForTab(tabs: WorkspaceTab[], id: string | null): string | null {
+  if (!id) return null
+  return tabs.find((t) => t.id === id)?.projectId || null
+}
+
 // ── UI State ──────────────────────────────────────────────────────────────────
 
 interface UIState {
@@ -286,7 +292,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
 
-  selectedProjectId: null,
+  selectedProjectId: _projectIdForTab(_restoredTabs.openTabs, _restoredTabs.activeTabId),
   setSelectedProject: (id) => set({ selectedProjectId: id }),
 
   theme: _storedTheme,
@@ -344,16 +350,16 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   activeTabId: _restoredTabs.activeTabId,
 
   openTab: (tab) => {
-    const { openTabs } = get()
+    const { openTabs, selectedProjectId } = get()
     const existing = openTabs.find((t) => t.id === tab.id)
     if (existing) {
       _persistTabs(openTabs, existing.id)
-      set({ activeTabId: existing.id })
+      set({ activeTabId: existing.id, selectedProjectId: existing.projectId || selectedProjectId })
       return
     }
     const next = [...openTabs, tab]
     _persistTabs(next, tab.id)
-    set({ openTabs: next, activeTabId: tab.id })
+    set({ openTabs: next, activeTabId: tab.id, selectedProjectId: tab.projectId || selectedProjectId })
   },
 
   closeTab: (id) => {
@@ -388,6 +394,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set({
       openTabs: next,
       activeTabId: nextActiveId,
+      selectedProjectId: _projectIdForTab(next, nextActiveId) || get().selectedProjectId,
       requestDrafts: nextDrafts,
       chainRules: nextChainRules,
       bodyModes: nextBodyModes,
@@ -397,8 +404,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   setActiveTab: (id) => {
-    _persistTabs(get().openTabs, id)
-    set({ activeTabId: id })
+    const { openTabs, selectedProjectId } = get()
+    _persistTabs(openTabs, id)
+    set({ activeTabId: id, selectedProjectId: _projectIdForTab(openTabs, id) || selectedProjectId })
   },
 
   clearProjectTabs: (projectId) => {

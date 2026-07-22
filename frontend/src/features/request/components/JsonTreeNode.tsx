@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 
 // Static lookup keeps Tailwind's class scanner happy — inline styles are forbidden.
@@ -12,6 +12,10 @@ interface JsonTreeNodeProps {
   value: unknown
   keyName?: string
   depth?: number
+  /** Bumped by the parent's "Expand all" / "Collapse all" control. Every node reacts, regardless of its own local state. */
+  expandToken?: number
+  /** The expanded state to force when `expandToken` changes. */
+  expandTarget?: boolean
 }
 
 function LeafValue({ value }: { value: unknown }) {
@@ -48,8 +52,21 @@ function CollapsedSummary({ value }: { value: Record<string, unknown> | unknown[
   )
 }
 
-export function JsonTreeNode({ value, keyName, depth = 0 }: JsonTreeNodeProps) {
-  const [expanded, setExpanded] = useState(depth < 2)
+export function JsonTreeNode({ value, keyName, depth = 0, expandToken, expandTarget }: JsonTreeNodeProps) {
+  // Nodes created while an expand-all/collapse-all is already active (e.g. newly mounted
+  // descendants of a node that just expanded) start at that target instead of the depth default.
+  const [expanded, setExpanded] = useState(() => (expandToken !== undefined ? !!expandTarget : depth < 2))
+
+  // Reacts only when expandToken itself changes (an Expand/Collapse-all click) on an
+  // already-mounted node — freshly mounted nodes pick up the target via the initializer above,
+  // so this never stomps a manual per-node toggle the user made after the last click.
+  useEffect(() => {
+    if (expandToken !== undefined) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- driven by an explicit user click (token bump), not a render-triggered cascade
+      setExpanded(!!expandTarget)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- expandTarget is only meaningful alongside a new expandToken
+  }, [expandToken])
 
   if (value === null || typeof value !== 'object') {
     return (
@@ -87,7 +104,14 @@ export function JsonTreeNode({ value, keyName, depth = 0 }: JsonTreeNodeProps) {
       {expanded && (
         <div>
           {entries.map(([k, v]) => (
-            <JsonTreeNode key={k} value={v} keyName={k} depth={depth + 1} />
+            <JsonTreeNode
+              key={k}
+              value={v}
+              keyName={k}
+              depth={depth + 1}
+              expandToken={expandToken}
+              expandTarget={expandTarget}
+            />
           ))}
         </div>
       )}

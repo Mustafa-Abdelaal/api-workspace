@@ -88,3 +88,52 @@ describe('useUIStore.loadFromHistory', () => {
     expect(useUIStore.getState().requestDrafts['tab-1'].body).toBe('')
   })
 })
+
+// Phase 5.11 Finding 2.3 — the Environments/Variables panel reads `selectedProjectId`, but
+// nothing set it when an endpoint tab became active, requiring a redundant sidebar click.
+describe('useUIStore — selectedProjectId follows the active tab', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('openTab sets selectedProjectId to the new tab\'s projectId', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
+    expect(useUIStore.getState().selectedProjectId).toBe('proj-1')
+  })
+
+  it('openTab on an already-open tab still syncs selectedProjectId', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-2', endpointId: 'ep-2', projectId: 'proj-2' })
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
+    expect(useUIStore.getState().selectedProjectId).toBe('proj-1')
+  })
+
+  it('openTab on the scratchpad tab (no fixed project) leaves selectedProjectId unchanged', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
+    useUIStore.getState().openScratchpad()
+    expect(useUIStore.getState().selectedProjectId).toBe('proj-1')
+  })
+
+  it('setActiveTab updates selectedProjectId when switching between tabs from different projects', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-2', endpointId: 'ep-2', projectId: 'proj-2' })
+    expect(useUIStore.getState().selectedProjectId).toBe('proj-2')
+
+    useUIStore.getState().setActiveTab('ep-1')
+    expect(useUIStore.getState().selectedProjectId).toBe('proj-1')
+
+    useUIStore.getState().setActiveTab('ep-2')
+    expect(useUIStore.getState().selectedProjectId).toBe('proj-2')
+  })
+
+  it('closeTab syncs selectedProjectId to the successor tab that becomes active', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-2', endpointId: 'ep-2', projectId: 'proj-2' })
+    expect(useUIStore.getState().selectedProjectId).toBe('proj-2')
+
+    useUIStore.getState().closeTab('ep-2')
+
+    expect(useUIStore.getState().activeTabId).toBe('ep-1')
+    expect(useUIStore.getState().selectedProjectId).toBe('proj-1')
+  })
+})
