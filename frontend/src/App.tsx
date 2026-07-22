@@ -8,6 +8,7 @@ import { RegisterPage } from '@/pages/RegisterPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { AdminUsersPage } from '@/pages/AdminUsersPage'
+import { ActivatePasswordPage } from '@/pages/ActivatePasswordPage'
 
 function AppRoutes() {
   useMe()
@@ -25,6 +26,7 @@ function AppRoutes() {
         <Route path="/workspace" element={<WorkspacePage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/admin/users" element={<AdminUsersPage />} />
+        <Route path="/activate-password" element={<ActivatePasswordPage />} />
       </Route>
 
       {/* Fallbacks */}

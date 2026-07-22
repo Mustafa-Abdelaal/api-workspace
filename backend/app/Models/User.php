@@ -20,10 +20,13 @@ class User extends Authenticatable
         'email',
         'password',
         'is_admin',
+        'must_change_password',
+        'temp_password_encrypted',
     ];
 
     protected $hidden = [
         'password',
+        'temp_password_encrypted',
     ];
 
     protected function casts(): array
@@ -31,6 +34,7 @@ class User extends Authenticatable
         return [
             'password' => 'hashed',
             'is_admin' => 'boolean',
+            'must_change_password' => 'boolean',
         ];
     }
 

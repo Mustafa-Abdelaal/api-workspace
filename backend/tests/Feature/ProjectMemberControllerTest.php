@@ -208,6 +208,120 @@ class ProjectMemberControllerTest extends TestCase
             ->assertJsonValidationErrors(['user_id']);
     }
 
+    public function test_store_provisions_pending_user_by_name_and_email(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+
+        $response = $this->actingAs($owner)->postJson("/api/projects/{$project->id}/members", [
+            'name' => 'Jordan Q',
+            'email' => 'jordan.q@example.test',
+            'role' => 'qa',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.role', 'qa')
+            ->assertJsonPath('data.user.name', 'Jordan Q')
+            ->assertJsonPath('data.user.email', 'jordan.q@example.test')
+            ->assertJsonPath('data.user.must_change_password', true)
+            ->assertJsonPath('data.temp_password', fn ($value) => is_string($value) && strlen($value) === 16);
+
+        $this->assertDatabaseHas('users', [
+            'name' => 'Jordan Q',
+            'email' => 'jordan.q@example.test',
+            'must_change_password' => true,
+        ]);
+
+        $createdUser = User::where('email', 'jordan.q@example.test')->firstOrFail();
+        $this->assertNotNull($createdUser->temp_password_encrypted);
+        $this->assertDatabaseHas('project_members', [
+            'project_id' => $project->id,
+            'user_id' => $createdUser->id,
+            'role' => 'qa',
+        ]);
+    }
+
+    public function test_store_rejects_email_already_belonging_to_a_user(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $existing = User::factory()->create();
+
+        $this->actingAs($owner)
+            ->postJson("/api/projects/{$project->id}/members", [
+                'name' => 'Someone',
+                'email' => $existing->email,
+                'role' => 'qa',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
+    }
+
+    public function test_temp_password_is_hidden_from_non_owner_members(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+
+        $this->actingAs($owner)->postJson("/api/projects/{$project->id}/members", [
+            'name' => 'Jordan Q',
+            'email' => 'jordan.q2@example.test',
+            'role' => 'qa',
+        ]);
+
+        $backendMember = User::factory()->create();
+        ProjectMember::factory()->backend()->create([
+            'project_id' => $project->id,
+            'user_id' => $backendMember->id,
+        ]);
+
+        $response = $this->actingAs($backendMember)->getJson("/api/projects/{$project->id}/members");
+
+        $response->assertStatus(200);
+        foreach ($response->json('data') as $member) {
+            $this->assertArrayNotHasKey('temp_password', $member);
+        }
+    }
+
+    public function test_destroy_removes_pending_user_account_when_still_unactivated(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+
+        $this->actingAs($owner)->postJson("/api/projects/{$project->id}/members", [
+            'name' => 'Jordan Q',
+            'email' => 'jordan.q3@example.test',
+            'role' => 'qa',
+        ]);
+
+        $pendingUser = User::where('email', 'jordan.q3@example.test')->firstOrFail();
+        $projectMember = ProjectMember::where('user_id', $pendingUser->id)->firstOrFail();
+
+        $this->actingAs($owner)
+            ->deleteJson("/api/members/{$projectMember->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('project_members', ['id' => $projectMember->id]);
+        $this->assertDatabaseMissing('users', ['id' => $pendingUser->id]);
+    }
+
+    public function test_destroy_keeps_activated_user_account(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $member = User::factory()->create();
+        $projectMember = ProjectMember::factory()->qa()->create([
+            'project_id' => $project->id,
+            'user_id' => $member->id,
+        ]);
+
+        $this->actingAs($owner)
+            ->deleteJson("/api/members/{$projectMember->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('project_members', ['id' => $projectMember->id]);
+        $this->assertDatabaseHas('users', ['id' => $member->id]);
+    }
+
     // -------------------------------------------------------------------------
     // PUT /api/members/{member}
     // -------------------------------------------------------------------------

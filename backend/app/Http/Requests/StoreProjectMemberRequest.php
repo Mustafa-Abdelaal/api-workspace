@@ -21,7 +21,9 @@ class StoreProjectMemberRequest extends FormRequest
         );
 
         return [
-            'user_id' => ['required', 'string', Rule::exists('users', 'id')],
+            'user_id' => ['required_without_all:name,email', 'nullable', 'string', Rule::exists('users', 'id')],
+            'name' => ['required_with:email', 'nullable', 'string', 'max:255'],
+            'email' => ['required_without:user_id', 'nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
             'role' => ['required', 'string', Rule::in($assignableRoles)],
         ];
     }

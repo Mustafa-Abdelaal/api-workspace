@@ -7,6 +7,8 @@ class ProjectMemberDTO extends BaseDTO
     public function __construct(
         public readonly ?string $userId = null,
         public readonly ?string $role = null,
+        public readonly ?string $name = null,
+        public readonly ?string $email = null,
         private readonly array $provided = [],
     ) {}
 
@@ -15,6 +17,8 @@ class ProjectMemberDTO extends BaseDTO
         return new self(
             userId: $data['user_id'] ?? null,
             role: $data['role'] ?? null,
+            name: $data['name'] ?? null,
+            email: $data['email'] ?? null,
             provided: array_keys($data),
         );
     }
@@ -24,6 +28,8 @@ class ProjectMemberDTO extends BaseDTO
         return array_intersect_key([
             'user_id' => $this->userId,
             'role' => $this->role,
+            'name' => $this->name,
+            'email' => $this->email,
         ], array_flip($this->provided));
     }
 
@@ -32,6 +38,8 @@ class ProjectMemberDTO extends BaseDTO
         return [
             'user_id' => ['sometimes', 'string'],
             'role' => ['sometimes', 'string'],
+            'name' => ['sometimes', 'string'],
+            'email' => ['sometimes', 'string'],
         ];
     }
 }

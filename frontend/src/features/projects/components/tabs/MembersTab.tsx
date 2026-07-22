@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Trash2, UserPlus } from 'lucide-react'
+import { Check, Copy, Eye, EyeOff, Trash2, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   Select,
@@ -40,6 +41,8 @@ const ROLE_COLORS: Record<ProjectRole, string> = {
 }
 
 const ASSIGNABLE_ROLES: ProjectRole[] = ['backend', 'frontend', 'qa']
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 interface MemberRowProps {
   member: ProjectMember
@@ -116,6 +119,86 @@ function MemberRow({ member, projectId, isOwner, canEdit }: MemberRowProps) {
   )
 }
 
+interface PendingMemberRowProps {
+  member: ProjectMember
+  projectId: string
+}
+
+function PendingMemberRow({ member, projectId }: PendingMemberRowProps) {
+  const [removing, setRemoving] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const removeMember = useRemoveProjectMember(projectId)
+
+  return (
+    <>
+      <div className="flex items-center gap-3 py-2">
+        <div className="w-7 h-7 rounded-full flex items-center justify-center bg-muted/40 border border-dashed border-border" />
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-medium truncate">
+            {member.user.name}{' '}
+            <span className="text-[10px] font-normal uppercase tracking-wide text-muted-foreground">Pending</span>
+          </p>
+          <p className="text-[11px] text-muted-foreground truncate">{member.user.email}</p>
+        </div>
+        {member.temp_password && (
+          <div className="flex items-center gap-1">
+            <code className="font-mono text-[11px] bg-muted/30 border border-border/50 rounded px-1.5 h-6 flex items-center">
+              {showPassword ? member.temp_password : '•'.repeat(10)}
+            </code>
+            <button
+              className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? <EyeOff size={12} /> : <Eye size={12} />}
+            </button>
+            <button
+              className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+              onClick={() => {
+                void navigator.clipboard.writeText(member.temp_password ?? '')
+                setCopied(true)
+                setTimeout(() => setCopied(false), 1500)
+              }}
+              aria-label="Copy password"
+            >
+              {copied ? <Check size={12} /> : <Copy size={12} />}
+            </button>
+          </div>
+        )}
+        <span className={`text-xs font-medium ${ROLE_COLORS[member.role]}`}>{ROLE_LABELS[member.role]}</span>
+        <button
+          className="text-muted-foreground hover:text-destructive p-0.5 rounded-sm"
+          onClick={() => setRemoving(true)}
+          aria-label={`Cancel invite for ${member.user.name}`}
+        >
+          <Trash2 size={12} />
+        </button>
+      </div>
+      <AlertDialog open={removing} onOpenChange={setRemoving}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-sm">Cancel invite?</AlertDialogTitle>
+            <AlertDialogDescription className="text-xs">
+              This deletes the placeholder account for {member.user.email} — they will no longer be able to log in
+              with the temporary password.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-8 text-xs">Keep</AlertDialogCancel>
+            <AlertDialogAction
+              className="h-8 text-xs bg-destructive text-destructive-foreground"
+              onClick={() => removeMember.mutate(member.id, { onSettled: () => setRemoving(false) })}
+            >
+              Cancel invite
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
+
 interface InviteRowProps {
   projectId: string
   existingMemberIds: string[]
@@ -127,12 +210,18 @@ function InviteRow({ projectId, existingMemberIds }: InviteRowProps) {
   const [selectedUser, setSelectedUser] = useState<{ id: string; name: string; email: string } | null>(null)
   const [role, setRole] = useState<ProjectRole>('backend')
   const [searchTimeout, setSearchTimeout] = useState<ReturnType<typeof setTimeout> | null>(null)
+  const [searched, setSearched] = useState(false)
+  const [newUserName, setNewUserName] = useState('')
 
   const addMember = useAddProjectMember(projectId)
+
+  const looksLikeEmail = EMAIL_PATTERN.test(query.trim())
+  const showInviteNew = searched && !selectedUser && results.length === 0 && looksLikeEmail
 
   function handleQueryChange(value: string) {
     setQuery(value)
     setSelectedUser(null)
+    setSearched(false)
     if (searchTimeout) clearTimeout(searchTimeout)
     if (value.length < 2) { setResults([]); return }
     const t = setTimeout(async () => {
@@ -141,23 +230,29 @@ function InviteRow({ projectId, existingMemberIds }: InviteRowProps) {
         setResults(users.filter((u) => !existingMemberIds.includes(u.id)))
       } catch {
         setResults([])
+      } finally {
+        setSearched(true)
       }
     }, 300)
     setSearchTimeout(t)
   }
 
+  function resetForm() {
+    setQuery('')
+    setSelectedUser(null)
+    setResults([])
+    setSearched(false)
+    setNewUserName('')
+  }
+
   function handleAdd() {
     if (!selectedUser) return
-    addMember.mutate(
-      { user_id: selectedUser.id, role },
-      {
-        onSuccess: () => {
-          setQuery('')
-          setSelectedUser(null)
-          setResults([])
-        },
-      },
-    )
+    addMember.mutate({ user_id: selectedUser.id, role }, { onSuccess: resetForm })
+  }
+
+  function handleInviteNew() {
+    if (!newUserName.trim()) return
+    addMember.mutate({ name: newUserName.trim(), email: query.trim(), role }, { onSuccess: resetForm })
   }
 
   return (
@@ -198,16 +293,48 @@ function InviteRow({ projectId, existingMemberIds }: InviteRowProps) {
             ))}
           </SelectContent>
         </Select>
-        <Button
-          size="sm"
-          className="h-8 px-3 text-xs shrink-0"
-          onClick={handleAdd}
-          disabled={!selectedUser || addMember.isPending}
-        >
-          <UserPlus size={12} className="mr-1" />
-          Add
-        </Button>
+        {!showInviteNew && (
+          <Button
+            size="sm"
+            className="h-8 px-3 text-xs shrink-0"
+            onClick={handleAdd}
+            disabled={!selectedUser || addMember.isPending}
+          >
+            <UserPlus size={12} className="mr-1" />
+            Add
+          </Button>
+        )}
       </div>
+      {showInviteNew && (
+        <div className="flex flex-col gap-2 rounded-md border border-dashed border-border p-2">
+          <p className="text-[11px] text-muted-foreground">
+            No existing account for <span className="font-medium text-foreground">{query.trim()}</span> — provision
+            one with a generated temporary password.
+          </p>
+          <div className="flex gap-2 items-end">
+            <div className="flex-1 space-y-1">
+              <Label htmlFor="new-member-name" className="text-[10px] text-muted-foreground">Name</Label>
+              <Input
+                id="new-member-name"
+                className="h-8 text-xs"
+                placeholder="Full name"
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                disabled={addMember.isPending}
+              />
+            </div>
+            <Button
+              size="sm"
+              className="h-8 px-3 text-xs shrink-0"
+              onClick={handleInviteNew}
+              disabled={!newUserName.trim() || addMember.isPending}
+            >
+              <UserPlus size={12} className="mr-1" />
+              Invite {query.trim()}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -231,6 +358,8 @@ export function MembersTab({ project }: MembersTabProps) {
 
   const ownerMember = members?.find((m) => m.role === 'owner')
   const otherMembers = members?.filter((m) => m.role !== 'owner') ?? []
+  const activeMembers = otherMembers.filter((m) => !m.user.must_change_password)
+  const pendingMembers = otherMembers.filter((m) => m.user.must_change_password)
 
   return (
     <div className="flex flex-col">
@@ -247,10 +376,22 @@ export function MembersTab({ project }: MembersTabProps) {
             canEdit={isOwner}
           />
         )}
-        {otherMembers.map((m) => (
+        {activeMembers.map((m) => (
           <MemberRow key={m.id} member={m} projectId={project.id} isOwner={false} canEdit={isOwner} />
         ))}
       </div>
+      {isOwner && pendingMembers.length > 0 && (
+        <div className="flex flex-col mt-2">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground pb-1 pt-2 border-t border-border">
+            Pending — not yet signed in
+          </p>
+          <div className="divide-y divide-border">
+            {pendingMembers.map((m) => (
+              <PendingMemberRow key={m.id} member={m} projectId={project.id} />
+            ))}
+          </div>
+        </div>
+      )}
       {isOwner && (
         <InviteRow projectId={project.id} existingMemberIds={(members ?? []).map((m) => m.user_id)} />
       )}

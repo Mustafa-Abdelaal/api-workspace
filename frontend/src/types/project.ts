@@ -35,7 +35,10 @@ export interface ProjectMember {
     id: string
     name: string
     email: string
+    must_change_password: boolean
   }
+  /** Only present for the project owner, and only while the member is still pending activation. */
+  temp_password?: string
   created_at: string
   updated_at: string
 }

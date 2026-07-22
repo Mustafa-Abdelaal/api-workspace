@@ -10,13 +10,17 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ProjectMemberService extends BaseService
 {
-    public function __construct(private readonly ProjectMember $projectMember) {}
+    public function __construct(
+        private readonly ProjectMember $projectMember,
+        private readonly UserService $userService,
+    ) {}
 
     public function getModel(): Model
     {
@@ -25,7 +29,7 @@ class ProjectMemberService extends BaseService
 
     public function list(Project $project): Collection
     {
-        return $project->members()->with('user')->get();
+        return $project->members()->with(['user', 'project'])->get();
     }
 
     public function createOwner(Project $project, User $user): ProjectMember
@@ -42,17 +46,26 @@ class ProjectMemberService extends BaseService
     public function create(Project $project, User $actor, ProjectMemberDTO $dto): ProjectMember
     {
         $this->enforceOwner($project, $actor);
-        $this->validateBeforeCreate($project, $dto);
 
-        /** @var ProjectMember $member */
-        $member = $project->members()->create([
-            'user_id' => $dto->userId,
-            'role' => $dto->role,
-        ]);
+        return DB::transaction(function () use ($project, $dto): ProjectMember {
+            $userId = $dto->userId;
 
-        $member->load('user');
+            if ($userId === null && $dto->email !== null) {
+                $userId = $this->userService->createPending($dto->name, $dto->email)->id;
+            }
 
-        return $member;
+            $this->validateBeforeCreate($project, $userId);
+
+            /** @var ProjectMember $member */
+            $member = $project->members()->create([
+                'user_id' => $userId,
+                'role' => $dto->role,
+            ]);
+
+            $member->load('user');
+
+            return $member;
+        });
     }
 
     public function findWithOwnerCheck(User $actor, string $id): ProjectMember
@@ -87,12 +100,18 @@ class ProjectMemberService extends BaseService
             ]);
         }
 
+        $pendingUser = $member->user->must_change_password ? $member->user : null;
+
         $member->delete();
+
+        if ($pendingUser && ! $pendingUser->projectMemberships()->exists()) {
+            $pendingUser->delete();
+        }
     }
 
-    protected function validateBeforeCreate(Project $project, ProjectMemberDTO $dto): void
+    protected function validateBeforeCreate(Project $project, ?string $userId): void
     {
-        Validator::validate(['user_id' => $dto->userId], [
+        Validator::validate(['user_id' => $userId], [
             'user_id' => [
                 Rule::unique('project_members')->where('project_id', $project->id),
             ],

@@ -74,6 +74,27 @@ class ProfileControllerTest extends TestCase
         $this->assertTrue(Hash::check('new-password', $user->password));
     }
 
+    public function test_change_password_clears_pending_activation_state(): void
+    {
+        $user = User::factory()->create([
+            'password' => Hash::make('temp-password'),
+            'must_change_password' => true,
+            'temp_password_encrypted' => encrypt('temp-password'),
+        ]);
+
+        $response = $this->actingAs($user)->putJson('/api/auth/password', [
+            'current_password' => 'temp-password',
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ]);
+
+        $response->assertStatus(204);
+
+        $user->refresh();
+        $this->assertFalse($user->must_change_password);
+        $this->assertNull($user->temp_password_encrypted);
+    }
+
     public function test_change_password_requires_auth(): void
     {
         $this->putJson('/api/auth/password', [])->assertStatus(401);

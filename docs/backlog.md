@@ -42,3 +42,13 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 **Why deferred:** Chain rules cover the primary use-case (token extraction). A full JS scripting sandbox (like Postman's `pm.` API) is Phase 5+ territory — it requires a sandboxed execution environment (Web Worker or iframe), a script editor with syntax highlighting, and a defined `pm`-equivalent API surface.
 
 **QOL that is in Phase 4 scope:** The "Extract token from response" template button in ScriptsEditor inserts a pre-built chain rule — this is not a full script engine, just a convenience wrapper over the existing ChainRule system.
+
+---
+
+## Email Delivery for Team Invites
+
+**Deferred from:** Phase 5.10 Track C (2026-07-22)
+
+**Why deferred:** Track C's owner-provisioned-account flow (project owner enters a name + email, gets a system-generated temp password to hand off out-of-band) deliberately avoids needing outbound email — this codebase has no `Mail::` usage or mail-transport configuration anywhere in `backend/app`. Building that infrastructure (transactional mail provider, templates, queued sending, delivery-failure handling) is a larger, separate lift than the provisioning problem itself.
+
+**Design intent when implemented:** Once mail infrastructure exists, `ProjectMemberService::create()`'s new-account-provisioning path (see `UserService::createPending`) is the natural hook point — after creating the pending `User` and `temp_password_encrypted`, dispatch a queued `Mailable` with the plaintext password (already computed at that point, before it's discarded) and a link back to the app. This would let the "owner views/copies the password" UI in `MembersTab.tsx`'s pending-member rows become optional rather than the only distribution channel.

@@ -57,10 +57,9 @@ export interface UpdateProjectDefaultHeaderPayload {
   order?: number
 }
 
-export interface AddProjectMemberPayload {
-  user_id: string
-  role: string
-}
+export type AddProjectMemberPayload =
+  | { user_id: string; role: string }
+  | { name: string; email: string; role: string }
 
 export interface UpdateProjectMemberRolePayload {
   role: string

@@ -7,6 +7,7 @@ const mockUser: User = {
   name: 'Test User',
   email: 'test@example.com',
   is_admin: false,
+  must_change_password: false,
   created_at: '2026-01-01T00:00:00.000000Z',
 }
 

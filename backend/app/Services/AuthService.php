@@ -97,7 +97,11 @@ class AuthService extends BaseService
             ]);
         }
 
-        $user->update(['password' => $dto->password]);
+        $user->update([
+            'password' => $dto->password,
+            'must_change_password' => false,
+            'temp_password_encrypted' => null,
+        ]);
     }
 
     public function regenerateToken(User $user): string
