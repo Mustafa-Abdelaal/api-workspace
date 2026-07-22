@@ -920,7 +920,15 @@ export const handlers = [
     if (!auth?.startsWith('Bearer ')) {
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
-    return HttpResponse.json({ data: [mockUser] })
+    return HttpResponse.json({ data: [{ ...mockUser, projects: [] }] })
+  }),
+
+  http.get(`${API}/admin/projects`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: [{ id: 'mock-project-rx', name: 'RX' }] })
   }),
 
   http.post(`${API}/admin/users`, async ({ request }) => {
@@ -928,20 +936,23 @@ export const handlers = [
     if (!auth?.startsWith('Bearer ')) {
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
-    const body = (await request.json()) as { name?: string; email?: string; password?: string; password_confirmation?: string; is_admin?: boolean }
+    const body = (await request.json()) as { name?: string; email?: string; password?: string; password_confirmation?: string; is_admin?: boolean; project_id?: string; role?: string }
     if (!body.email) {
       return HttpResponse.json(
         { message: 'The email field is required.', errors: { email: ['The email field is required.'] } },
         { status: 422 },
       )
     }
-    const created: User = {
+    const created = {
       id: '01JRTEST000000USER99999999',
       name: body.name ?? '',
       email: body.email,
       is_admin: body.is_admin ?? false,
       must_change_password: false,
       created_at: '2026-06-01T00:00:00.000000Z',
+      projects: body.project_id
+        ? [{ id: body.project_id, name: 'RX', role: body.role }]
+        : [],
     }
     return HttpResponse.json(created, { status: 201 })
   }),

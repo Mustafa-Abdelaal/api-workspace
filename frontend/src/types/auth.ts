@@ -7,6 +7,16 @@ export interface User {
   created_at: string
 }
 
+export interface AdminProjectMembership {
+  id: string
+  name: string
+  role: string
+}
+
+export interface AdminUser extends User {
+  projects: AdminProjectMembership[]
+}
+
 export interface AuthResponse {
   user: User
   token: string

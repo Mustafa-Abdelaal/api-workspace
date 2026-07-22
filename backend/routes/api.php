@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminProjectController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EndpointController;
@@ -42,6 +43,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('users', [AdminUserController::class, 'index']);
         Route::post('users', [AdminUserController::class, 'store']);
         Route::delete('users/{user}', [AdminUserController::class, 'destroy']);
+        Route::get('projects', [AdminProjectController::class, 'index']);
     });
 
     Route::post('proxy/dispatch', [ProxyController::class, 'dispatch'])->middleware('throttle:proxy');

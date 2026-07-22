@@ -148,9 +148,9 @@ None of these are gated on the frontend either — no component outside the five
 
 **Target state:** the two provisioning paths (site admin, project owner) at least share visibility, even if they stay two separate screens.
 
-- `[ ]` **Add a name/email filter to the Admin Users table.** Client-side filter is sufficient at current scale; do not build server-side pagination unless the list is confirmed to be a real performance problem.
-- `[ ]` **Show project membership count (or a list) per user row**, e.g. "2 projects" with a hover/expand showing which ones — read-only is fine; this track does not need to let an admin *manage* project membership from this screen, only see it, closing the biggest "why can't I tell who's on what" gap.
-- `[ ]` **From "Create User," offer an optional immediate project assignment** (project + role dropdown, reusing the same `ASSIGNABLE_ROLES` list already defined in `MembersTab.tsx:42`) so an admin provisioning a new hire doesn't have to context-switch to a second screen for the most common next step.
+- `[x]` **Add a name/email filter to the Admin Users table.** Client-side filter is sufficient at current scale; do not build server-side pagination unless the list is confirmed to be a real performance problem. *(`filterQuery` state in `AdminUsersPage.tsx`.)*
+- `[x]` **Show project membership count (or a list) per user row**, e.g. "2 projects" with a hover/expand showing which ones — read-only is fine; this track does not need to let an admin *manage* project membership from this screen, only see it, closing the biggest "why can't I tell who's on what" gap. *(`AdminUserResource` eager-loads `projectMemberships.project`; table cell shows count with a `title` tooltip listing project + role.)*
+- `[x]` **From "Create User," offer an optional immediate project assignment** (project + role dropdown, reusing the same `ASSIGNABLE_ROLES` list already defined in `MembersTab.tsx:42`) so an admin provisioning a new hire doesn't have to context-switch to a second screen for the most common next step. *(`ASSIGNABLE_ROLES`/`ROLE_LABELS` lifted into `frontend/src/features/projects/constants.ts`, shared by both `MembersTab.tsx` and `AdminUsersPage.tsx`. New `GET /admin/projects` endpoint backs the dropdown; `ProjectMemberService::assignUser()` is the admin-authorized variant of `create()` that skips `enforceOwner` since the route is already gated by `EnsureAdmin`.)*
 
 **Guardrail:** do not build a general-purpose project-membership editor into the admin panel — the existing per-project Members tab remains the source of truth for ongoing role changes and removal. This track only closes the "I just created a user, now what" gap and the "which projects is this person on" visibility gap.
 
@@ -227,8 +227,8 @@ None of these are gated on the frontend either — no component outside the five
 - `[x]` Pending (not-yet-activated) members are visible and cancelable in the Members tab, with the owner able to view/copy the generated password; 28 backend tests and 4 new frontend tests passing for this flow
 
 **Track D — Admin/Team Visibility**
-- `[ ]` Admin Users table has a name/email filter and shows per-user project-membership visibility
-- `[ ]` "Create User" offers optional immediate project + role assignment
+- `[x]` Admin Users table has a name/email filter and shows per-user project-membership visibility
+- `[x]` "Create User" offers optional immediate project + role assignment
 
 **Track E — Empty State CTA**
 - `[x]` Zero-project empty state includes a primary "New Project" action, not only the sidebar `+` — *light-theme/narrow-width live check still pending*

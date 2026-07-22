@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\CreateAdminUserDTO;
+use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +13,11 @@ use Illuminate\Validation\ValidationException;
 
 class AdminUserService extends BaseService
 {
-    public function __construct(private readonly User $user) {}
+    public function __construct(
+        private readonly User $user,
+        private readonly Project $project,
+        private readonly ProjectMemberService $projectMemberService,
+    ) {}
 
     public function getModel(): Model
     {
@@ -21,7 +26,10 @@ class AdminUserService extends BaseService
 
     public function list(): Collection
     {
-        return $this->getQuery()->orderBy('created_at')->get();
+        return $this->getQuery()
+            ->with('projectMemberships.project')
+            ->orderBy('created_at')
+            ->get();
     }
 
     public function create(CreateAdminUserDTO $dto): User
@@ -31,7 +39,13 @@ class AdminUserService extends BaseService
         /** @var User $user */
         $user = $this->getQuery()->create($dto->toArray());
 
-        return $user;
+        if ($dto->projectId !== null) {
+            /** @var Project $project */
+            $project = $this->project->newQuery()->findOrFail($dto->projectId);
+            $this->projectMemberService->assignUser($project, $user, $dto->role);
+        }
+
+        return $user->load('projectMemberships.project');
     }
 
     protected function validateBeforeCreate(CreateAdminUserDTO $dto): void

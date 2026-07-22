@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\ProjectRole;
+use App\Models\Project;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -34,8 +36,24 @@ class AdminUserControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonCount(4, 'data')
             ->assertJsonStructure([
-                'data' => [['id', 'name', 'email', 'is_admin', 'created_at']],
+                'data' => [['id', 'name', 'email', 'is_admin', 'created_at', 'projects']],
             ]);
+    }
+
+    public function test_index_includes_project_memberships(): void
+    {
+        $admin = $this->admin();
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'createdBy')->create(['name' => 'RX']);
+        $project->members()->create(['user_id' => $owner->id, 'role' => ProjectRole::Owner]);
+        $project->members()->create(['user_id' => $admin->id, 'role' => ProjectRole::Qa]);
+
+        $response = $this->actingAs($admin)->getJson('/api/admin/users');
+
+        $adminEntry = collect($response->json('data'))->firstWhere('id', $admin->id);
+        $this->assertCount(1, $adminEntry['projects']);
+        $this->assertSame('RX', $adminEntry['projects'][0]['name']);
+        $this->assertSame('qa', $adminEntry['projects'][0]['role']);
     }
 
     public function test_index_requires_auth(): void
@@ -69,9 +87,84 @@ class AdminUserControllerTest extends TestCase
             ->assertJsonPath('data.name', 'New User')
             ->assertJsonPath('data.email', 'new@example.com')
             ->assertJsonPath('data.is_admin', false)
-            ->assertJsonStructure(['data' => ['id', 'name', 'email', 'is_admin', 'created_at']]);
+            ->assertJsonPath('data.projects', [])
+            ->assertJsonStructure(['data' => ['id', 'name', 'email', 'is_admin', 'created_at', 'projects']]);
 
         $this->assertDatabaseHas('users', ['email' => 'new@example.com']);
+    }
+
+    public function test_store_assigns_user_to_project_when_project_id_and_role_given(): void
+    {
+        $admin = $this->admin();
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'createdBy')->create(['name' => 'RX']);
+        $project->members()->create(['user_id' => $owner->id, 'role' => ProjectRole::Owner]);
+
+        $response = $this->actingAs($admin)->postJson('/api/admin/users', [
+            'name' => 'New Member',
+            'email' => 'newmember@example.com',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+            'project_id' => $project->id,
+            'role' => 'backend',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.projects.0.id', $project->id)
+            ->assertJsonPath('data.projects.0.name', 'RX')
+            ->assertJsonPath('data.projects.0.role', 'backend');
+
+        $user = User::where('email', 'newmember@example.com')->firstOrFail();
+        $this->assertDatabaseHas('project_members', [
+            'project_id' => $project->id,
+            'user_id' => $user->id,
+            'role' => 'backend',
+        ]);
+    }
+
+    public function test_store_requires_role_when_project_id_given(): void
+    {
+        $admin = $this->admin();
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'createdBy')->create();
+
+        $this->actingAs($admin)->postJson('/api/admin/users', [
+            'name' => 'New Member',
+            'email' => 'newmember2@example.com',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+            'project_id' => $project->id,
+        ])->assertStatus(422)->assertJsonValidationErrors(['role']);
+    }
+
+    public function test_store_validates_project_id_exists(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->postJson('/api/admin/users', [
+            'name' => 'New Member',
+            'email' => 'newmember3@example.com',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+            'project_id' => 'nonexistent-id',
+            'role' => 'backend',
+        ])->assertStatus(422)->assertJsonValidationErrors(['project_id']);
+    }
+
+    public function test_store_validates_role_is_a_valid_assignable_role(): void
+    {
+        $admin = $this->admin();
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'createdBy')->create();
+
+        $this->actingAs($admin)->postJson('/api/admin/users', [
+            'name' => 'New Member',
+            'email' => 'newmember4@example.com',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+            'project_id' => $project->id,
+            'role' => 'owner',
+        ])->assertStatus(422)->assertJsonValidationErrors(['role']);
     }
 
     public function test_store_requires_auth(): void

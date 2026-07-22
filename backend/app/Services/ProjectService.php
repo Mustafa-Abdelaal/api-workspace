@@ -32,6 +32,14 @@ class ProjectService extends BaseService
             ->get();
     }
 
+    public function listAllForAdmin(): Collection
+    {
+        return $this->getQuery()
+            ->select(['id', 'name'])
+            ->orderBy('name')
+            ->get();
+    }
+
     public function create(User $user, ProjectDTO $dto): Project
     {
         $this->validateBeforeCreate($dto);

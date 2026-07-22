@@ -6,6 +6,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   AlertDialog,
   AlertDialogContent,
   AlertDialogHeader,
@@ -17,10 +24,13 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useAuthStore } from '@/lib/authStore'
 import { useAdminUsers } from '@/hooks/useAdminUsers'
+import { useAdminProjects } from '@/hooks/useAdminProjects'
 import { useCreateAdminUser } from '@/hooks/useCreateAdminUser'
 import { useDeleteAdminUser } from '@/hooks/useDeleteAdminUser'
+import { ASSIGNABLE_ROLES, ROLE_LABELS } from '@/features/projects/constants'
 import { ApiError } from '@/lib/api'
-import type { User } from '@/types/auth'
+import type { AdminUser } from '@/types/auth'
+import type { ProjectRole } from '@/types/project'
 
 export function AdminUsersPage() {
   const currentUser = useAuthStore((s) => s.user)
@@ -34,25 +44,42 @@ export function AdminUsersPage() {
 
 function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
   const { data: users = [], isLoading } = useAdminUsers()
+  const { data: projects = [] } = useAdminProjects()
   const createUser = useCreateAdminUser()
   const deleteUser = useDeleteAdminUser()
 
+  const [filterQuery, setFilterQuery] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
+  const [assignProjectId, setAssignProjectId] = useState('')
+  const [assignRole, setAssignRole] = useState<ProjectRole>('backend')
   const [createErrors, setCreateErrors] = useState<Record<string, string[]>>({})
   const [createSuccess, setCreateSuccess] = useState(false)
 
-  const [deleteTarget, setDeleteTarget] = useState<User | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null)
+
+  const filteredUsers = users.filter((u) => {
+    const q = filterQuery.trim().toLowerCase()
+    if (!q) return true
+    return u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+  })
 
   function handleCreate(e: FormEvent) {
     e.preventDefault()
     setCreateErrors({})
     setCreateSuccess(false)
     createUser.mutate(
-      { name, email, password, password_confirmation: passwordConfirmation, is_admin: isAdmin },
+      {
+        name,
+        email,
+        password,
+        password_confirmation: passwordConfirmation,
+        is_admin: isAdmin,
+        ...(assignProjectId ? { project_id: assignProjectId, role: assignRole } : {}),
+      },
       {
         onSuccess: () => {
           setName('')
@@ -60,6 +87,8 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
           setPassword('')
           setPasswordConfirmation('')
           setIsAdmin(false)
+          setAssignProjectId('')
+          setAssignRole('backend')
           setCreateSuccess(true)
         },
         onError: (err) => {
@@ -94,14 +123,21 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
       <div className="max-w-2xl mx-auto py-8 px-4 flex flex-col gap-5">
         {/* Users table */}
         <section className="rounded-lg border border-border bg-muted/10 overflow-hidden">
-          <div className="px-4 py-3 border-b border-border">
+          <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
             <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60">
               Users
             </h2>
+            <Input
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+              placeholder="Filter by name or email…"
+              aria-label="Filter users"
+              className="h-7 w-56 text-xs"
+            />
           </div>
           {isLoading ? (
             <div className="px-4 py-6 text-xs text-muted-foreground">Loading…</div>
-          ) : users.length === 0 ? (
+          ) : filteredUsers.length === 0 ? (
             <div className="px-4 py-6 text-xs text-muted-foreground">No users found.</div>
           ) : (
             <table className="w-full text-xs">
@@ -110,12 +146,13 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
                   <th className="text-left px-4 py-2 font-medium text-muted-foreground">Name</th>
                   <th className="text-left px-4 py-2 font-medium text-muted-foreground">Email</th>
                   <th className="text-left px-4 py-2 font-medium text-muted-foreground">Admin</th>
+                  <th className="text-left px-4 py-2 font-medium text-muted-foreground">Projects</th>
                   <th className="text-left px-4 py-2 font-medium text-muted-foreground">Created</th>
                   <th className="w-8" />
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => (
+                {filteredUsers.map((u) => (
                   <tr key={u.id} className="border-b border-border/50 last:border-b-0 hover:bg-muted/10">
                     <td className="px-4 py-2 font-medium">{u.name}</td>
                     <td className="px-4 py-2 font-mono text-muted-foreground">{u.email}</td>
@@ -123,6 +160,17 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
                       {u.is_admin && (
                         <span className="text-[10px] font-mono text-yellow-400 border border-yellow-400/30 rounded px-1">
                           admin
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2 text-muted-foreground">
+                      {(u.projects ?? []).length === 0 ? (
+                        <span className="text-muted-foreground/50">No projects</span>
+                      ) : (
+                        <span
+                          title={u.projects.map((p) => `${p.name} (${ROLE_LABELS[p.role as ProjectRole] ?? p.role})`).join(', ')}
+                        >
+                          {u.projects.length} project{u.projects.length === 1 ? '' : 's'}
                         </span>
                       )}
                     </td>
@@ -219,6 +267,53 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
               <Label htmlFor="is_admin" className="text-xs text-muted-foreground cursor-pointer">
                 Grant admin privileges
               </Label>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="assign_project" className="text-xs text-muted-foreground">
+                  Assign to project (optional)
+                </Label>
+                <Select
+                  value={assignProjectId || undefined}
+                  onValueChange={(v) => setAssignProjectId(v ?? '')}
+                  disabled={createUser.isPending}
+                >
+                  <SelectTrigger id="assign_project" className="h-8 text-xs">
+                    <SelectValue placeholder="No project" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {projects.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="assign_role" className="text-xs text-muted-foreground">
+                  Role
+                </Label>
+                <Select
+                  value={assignRole}
+                  onValueChange={(v) => setAssignRole((v as ProjectRole) ?? 'backend')}
+                  disabled={createUser.isPending || !assignProjectId}
+                >
+                  <SelectTrigger id="assign_role" className="h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ASSIGNABLE_ROLES.map((role) => (
+                      <SelectItem key={role} value={role}>
+                        {ROLE_LABELS[role]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {createErrors.role && (
+                  <p className="text-xs text-destructive">{createErrors.role[0]}</p>
+                )}
+              </div>
             </div>
             {createSuccess && (
               <p className="text-xs text-green-400">User created successfully.</p>

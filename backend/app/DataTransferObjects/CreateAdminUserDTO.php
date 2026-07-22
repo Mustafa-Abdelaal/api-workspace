@@ -8,6 +8,8 @@ class CreateAdminUserDTO extends BaseDTO
         public readonly string $name,
         public readonly string $email,
         public readonly string $password,
+        public readonly ?string $projectId = null,
+        public readonly ?string $role = null,
     ) {}
 
     public static function fromArray(array $data): static
@@ -16,6 +18,8 @@ class CreateAdminUserDTO extends BaseDTO
             name: $data['name'],
             email: $data['email'],
             password: $data['password'],
+            projectId: $data['project_id'] ?? null,
+            role: $data['role'] ?? null,
         );
     }
 
@@ -34,6 +38,8 @@ class CreateAdminUserDTO extends BaseDTO
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'project_id' => ['sometimes', 'nullable', 'string', 'exists:projects,id'],
+            'role' => ['required_with:project_id', 'nullable', 'string', 'in:backend,frontend,qa'],
         ];
     }
 }

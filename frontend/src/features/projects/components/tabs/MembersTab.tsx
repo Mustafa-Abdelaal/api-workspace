@@ -24,23 +24,8 @@ import {
 import { useProjectMembers } from '@/features/projects/queries/useProjectMembers'
 import { useAddProjectMember, useUpdateProjectMemberRole, useRemoveProjectMember } from '@/features/projects/queries/useProjectMemberMutations'
 import { searchUsers } from '@/features/projects/api'
+import { ASSIGNABLE_ROLES, ROLE_COLORS, ROLE_LABELS } from '@/features/projects/constants'
 import type { Project, ProjectMember, ProjectRole } from '@/types/project'
-
-const ROLE_LABELS: Record<ProjectRole, string> = {
-  owner: 'Owner',
-  backend: 'Backend',
-  frontend: 'Frontend',
-  qa: 'QA',
-}
-
-const ROLE_COLORS: Record<ProjectRole, string> = {
-  owner: 'text-yellow-500 dark:text-yellow-400',
-  backend: 'text-blue-500 dark:text-blue-400',
-  frontend: 'text-purple-500 dark:text-purple-400',
-  qa: 'text-green-500 dark:text-green-400',
-}
-
-const ASSIGNABLE_ROLES: ProjectRole[] = ['backend', 'frontend', 'qa']
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 

@@ -157,6 +157,68 @@ describe('AdminUsersPage', () => {
     )
   })
 
+  // ── Filter ─────────────────────────────────────────────────────────────────
+
+  it('filters the users table by name or email', async () => {
+    server.use(
+      http.get(`${API}/admin/users`, () =>
+        HttpResponse.json({ data: [{ ...mockUser, projects: [] }, { ...otherUser, projects: [] }] }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText(otherUser.email)).toBeInTheDocument())
+    await user.type(screen.getByLabelText('Filter users'), 'Other')
+    expect(screen.getByText(otherUser.email)).toBeInTheDocument()
+    expect(screen.queryByText(mockUser.email)).not.toBeInTheDocument()
+  })
+
+  // ── Project membership visibility ───────────────────────────────────────────
+
+  it('shows project membership count per user', async () => {
+    server.use(
+      http.get(`${API}/admin/users`, () =>
+        HttpResponse.json({
+          data: [{ ...mockUser, projects: [{ id: 'p1', name: 'RX', role: 'qa' }] }],
+        }),
+      ),
+    )
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText('1 project')).toBeInTheDocument())
+  })
+
+  it('shows "No projects" for a user with no memberships', async () => {
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText('No projects')).toBeInTheDocument())
+  })
+
+  // ── Create with project assignment ──────────────────────────────────────────
+
+  it('submits project_id and role when a project is selected on create', async () => {
+    let capturedBody: Record<string, unknown> | undefined
+    server.use(
+      http.post(`${API}/admin/users`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(
+          { ...mockUser, id: 'new-id', projects: [] },
+          { status: 201 },
+        )
+      }),
+    )
+    const user = userEvent.setup()
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText(mockUser.email)).toBeInTheDocument())
+    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await user.type(screen.getByLabelText('Password'), 'secret1234')
+    await user.click(screen.getByLabelText('Assign to project (optional)'))
+    await user.click(await screen.findByText('RX'))
+    await user.click(screen.getByRole('button', { name: 'Create User' }))
+    await waitFor(() => expect(capturedBody).toBeDefined())
+    expect(capturedBody?.project_id).toBe('mock-project-rx')
+    expect(capturedBody?.role).toBe('backend')
+  })
+
   // ── Loading state ──────────────────────────────────────────────────────────
 
   it('shows "Loading…" while the user list is being fetched', async () => {

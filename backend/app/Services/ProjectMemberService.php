@@ -68,6 +68,19 @@ class ProjectMemberService extends BaseService
         });
     }
 
+    public function assignUser(Project $project, User $user, string $role): ProjectMember
+    {
+        $this->validateBeforeCreate($project, $user->id);
+
+        /** @var ProjectMember $member */
+        $member = $project->members()->create([
+            'user_id' => $user->id,
+            'role' => $role,
+        ]);
+
+        return $member;
+    }
+
     public function findWithOwnerCheck(User $actor, string $id): ProjectMember
     {
         /** @var ProjectMember $member */
