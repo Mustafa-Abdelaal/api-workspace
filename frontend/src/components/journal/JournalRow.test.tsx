@@ -12,6 +12,7 @@ function makeEntry(overrides: Partial<JournalEntry> = {}): JournalEntry {
   return {
     id: crypto.randomUUID(),
     endpointName: 'Login',
+    endpointId: ENDPOINT_ID,
     method: 'POST',
     url: 'http://localhost:8000/api/auth/login',
     status: 200,

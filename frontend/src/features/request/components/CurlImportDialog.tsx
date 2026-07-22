@@ -126,6 +126,7 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
       addEntry({
         id: crypto.randomUUID(),
         endpointName: null,
+        endpointId: null,
         method: request.method,
         url: request.url,
         status: result.response.status,

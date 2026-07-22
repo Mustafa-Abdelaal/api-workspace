@@ -14,22 +14,34 @@ interface RequestJournalProps {
 export function RequestJournal({ defaultOpen = false, standalone = false, endpointId, onLoadIntoRun }: RequestJournalProps) {
   const entries = useJournalStore((s) => s.entries)
   const clearJournal = useJournalStore((s) => s.clearJournal)
+  const clearEntries = useJournalStore((s) => s.clearEntries)
   const [open, setOpen] = useState(standalone ? true : defaultOpen)
+
+  // Endpoint tabs only see their own requests; without an endpointId (e.g. scratchpad) fall back to the full journal.
+  const scoped = endpointId ? entries.filter((e) => e.endpointId === endpointId) : entries
+  // Scoped views must only clear what they show — clearing the whole journal from an endpoint-scoped
+  // view would silently delete other endpoints'/projects' history the user can't currently see.
+  const handleClear = endpointId ? () => clearEntries(scoped.map((e) => e.id)) : clearJournal
+  const label = endpointId ? 'Requests' : 'All Requests'
+  const emptyLabelStandalone = endpointId
+    ? 'No requests recorded yet for this endpoint. Send a request to see it here.'
+    : 'No requests recorded yet. Send a request to see it here.'
+  const emptyLabelInline = endpointId ? 'No requests yet for this endpoint.' : 'No requests yet.'
 
   if (standalone) {
     return (
       <div className="flex flex-col h-full">
         <div className="flex items-center px-3 py-2 border-b border-border shrink-0">
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">
-            All Requests
-            {entries.length > 0 && (
-              <span className="font-mono text-muted-foreground/60 ml-1">({entries.length})</span>
+            {label}
+            {scoped.length > 0 && (
+              <span className="font-mono text-muted-foreground/60 ml-1">({scoped.length})</span>
             )}
           </span>
-          {entries.length > 0 && (
+          {scoped.length > 0 && (
             <button
               className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-              onClick={clearJournal}
+              onClick={handleClear}
               aria-label="Clear history"
             >
               Clear
@@ -37,12 +49,12 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
           )}
         </div>
         <div className="flex-1 overflow-y-auto">
-          {entries.length === 0 ? (
+          {scoped.length === 0 ? (
             <div className="px-3 py-8 text-xs text-muted-foreground text-center">
-              No requests recorded yet. Send a request to see it here.
+              {emptyLabelStandalone}
             </div>
           ) : (
-            entries.map((entry) => (
+            scoped.map((entry) => (
             <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} />
           ))
           )}
@@ -61,21 +73,21 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
           aria-label="Toggle history"
         >
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-            All Requests
+            {label}
           </span>
-          {entries.length > 0 && (
+          {scoped.length > 0 && (
             <span className="text-[10px] font-mono text-muted-foreground/60">
-              ({entries.length})
+              ({scoped.length})
             </span>
           )}
           <span className="text-muted-foreground/40 ml-1 flex items-center">
             {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
           </span>
         </button>
-        {open && entries.length > 0 && (
+        {open && scoped.length > 0 && (
           <button
             className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-            onClick={clearJournal}
+            onClick={handleClear}
             aria-label="Clear history"
           >
             Clear
@@ -85,12 +97,12 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
 
       {open && (
         <div className="overflow-y-auto max-h-64">
-          {entries.length === 0 ? (
+          {scoped.length === 0 ? (
             <div className="px-3 py-4 text-xs text-muted-foreground text-center">
-              No requests yet.
+              {emptyLabelInline}
             </div>
           ) : (
-            entries.map((entry) => (
+            scoped.map((entry) => (
             <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} />
           ))
           )}

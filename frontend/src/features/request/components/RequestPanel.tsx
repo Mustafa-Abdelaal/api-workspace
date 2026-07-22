@@ -74,6 +74,7 @@ export function RequestPanel({
     projectDefaultAuthType,
     projectDefaultAuthConfig,
     endpointName: endpoint?.name,
+    endpointId: endpoint?.id ?? null,
     projectBaseUrl: resolvedBaseUrl,
     projectId: tab.projectId,
     // queryParams intentionally omitted: ParamsEditor syncs rows into the URL bar

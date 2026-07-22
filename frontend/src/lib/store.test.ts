@@ -6,6 +6,7 @@ function makeEntry(overrides: Partial<JournalEntry> = {}): JournalEntry {
   return {
     id: crypto.randomUUID(),
     endpointName: null,
+    endpointId: null,
     method: 'POST',
     url: 'https://api.example.com/users',
     status: 200,

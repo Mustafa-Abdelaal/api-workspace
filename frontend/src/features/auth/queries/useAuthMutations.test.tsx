@@ -31,6 +31,7 @@ function seedSession() {
   useJournalStore.getState().addEntry({
     id: 'entry-1',
     endpointName: 'Get widget',
+    endpointId: 'ep-1',
     method: 'GET',
     url: 'https://api.example.com/widget',
     status: 200,

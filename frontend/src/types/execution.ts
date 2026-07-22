@@ -20,6 +20,7 @@ export interface ExecutionResponse {
 export interface JournalEntry {
   id: string
   endpointName: string | null
+  endpointId: string | null
   method: string
   url: string
   status: number

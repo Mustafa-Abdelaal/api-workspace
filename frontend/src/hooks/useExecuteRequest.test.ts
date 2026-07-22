@@ -157,6 +157,28 @@ describe('useExecuteRequest', () => {
     expect(useJournalStore.getState().entries[0].endpointName).toBeNull()
   })
 
+  it('stores the endpointId in the journal entry when provided', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({})))
+    seedDraft()
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { endpointId: '01JRTESTENDPOINTID000001' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(useJournalStore.getState().entries[0].endpointId).toBe('01JRTESTENDPOINTID000001')
+  })
+
+  it('stores null endpointId when option is not provided', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({})))
+    seedDraft()
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(useJournalStore.getState().entries[0].endpointId).toBeNull()
+  })
+
   // ── Auth injection ─────────────────────────────────────────────────────────
 
   it('injects Authorization: Bearer header when authType=bearer and token variable exists', async () => {

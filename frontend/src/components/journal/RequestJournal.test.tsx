@@ -10,6 +10,7 @@ function makeEntry(overrides: Partial<JournalEntry> = {}): JournalEntry {
   return {
     id: crypto.randomUUID(),
     endpointName: 'List Users',
+    endpointId: null,
     method: 'GET',
     url: 'https://api.example.com/users',
     status: 200,
@@ -201,5 +202,71 @@ describe('RequestJournal — Clear button guard', () => {
   it('does not show Clear when open but entries list is empty', () => {
     render(true)
     expect(screen.queryByRole('button', { name: 'Clear history' })).not.toBeInTheDocument()
+  })
+})
+
+// ── Per-endpoint filtering (Finding 2.2) ────────────────────────────────────────
+
+describe('RequestJournal — endpoint scoping', () => {
+  const ENDPOINT_A = '01JRTEST000000ENDPOINT0A'
+  const ENDPOINT_B = '01JRTEST000000ENDPOINT0B'
+
+  beforeEach(() => {
+    resetJournalStore()
+  })
+
+  it('only shows entries matching the given endpointId', () => {
+    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/a', endpointId: ENDPOINT_A }))
+    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/b', endpointId: ENDPOINT_B }))
+
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
+
+    expect(screen.getByText('https://api.example.com/a')).toBeInTheDocument()
+    expect(screen.queryByText('https://api.example.com/b')).not.toBeInTheDocument()
+  })
+
+  it('shows all entries (unfiltered) when no endpointId is given', () => {
+    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/a', endpointId: ENDPOINT_A }))
+    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/b', endpointId: ENDPOINT_B }))
+
+    renderWithProviders(<RequestJournal standalone />)
+
+    expect(screen.getByText('https://api.example.com/a')).toBeInTheDocument()
+    expect(screen.getByText('https://api.example.com/b')).toBeInTheDocument()
+  })
+
+  it('labels the header "Requests" (not "All Requests") when scoped to an endpoint', () => {
+    useJournalStore.getState().addEntry(makeEntry({ endpointId: ENDPOINT_A }))
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
+
+    expect(screen.getByText('Requests')).toBeInTheDocument()
+    expect(screen.queryByText('All Requests')).not.toBeInTheDocument()
+  })
+
+  it('keeps the "All Requests" label when unscoped', () => {
+    useJournalStore.getState().addEntry(makeEntry())
+    renderWithProviders(<RequestJournal standalone />)
+
+    expect(screen.getByText('All Requests')).toBeInTheDocument()
+  })
+
+  it('shows an endpoint-specific empty state when scoped and no entries match', () => {
+    useJournalStore.getState().addEntry(makeEntry({ endpointId: ENDPOINT_B }))
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
+
+    expect(screen.getByText('No requests recorded yet for this endpoint. Send a request to see it here.')).toBeInTheDocument()
+  })
+
+  it('clicking Clear in a scoped view only removes that endpoint\'s entries, leaving others intact', async () => {
+    const user = userEvent.setup()
+    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/a', endpointId: ENDPOINT_A }))
+    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/b', endpointId: ENDPOINT_B }))
+
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
+    await user.click(screen.getByRole('button', { name: 'Clear history' }))
+
+    const { entries } = useJournalStore.getState()
+    expect(entries).toHaveLength(1)
+    expect(entries[0].endpointId).toBe(ENDPOINT_B)
   })
 })

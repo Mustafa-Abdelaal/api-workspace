@@ -29,6 +29,7 @@ interface UseExecuteRequestOptions {
   /** Project's default auth config, used to resolve authType: 'inherit'. */
   projectDefaultAuthConfig?: AuthConfig | null
   endpointName?: string | null
+  endpointId?: string | null
   projectBaseUrl?: string
   queryParams?: Array<{ key: string; value: string; enabled: boolean }> | null
   /** Project the open tab belongs to. Falls back to the sidebar's globally selected project (e.g. scratchpad tabs with no fixed project). */
@@ -42,6 +43,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     projectDefaultAuthType,
     projectDefaultAuthConfig,
     endpointName,
+    endpointId,
     projectBaseUrl = '',
     queryParams,
     projectId,
@@ -179,6 +181,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     addEntry({
       id: crypto.randomUUID(),
       endpointName: endpointName ?? null,
+      endpointId: endpointId ?? null,
       method: draft.method,
       url: resolvedUrl,
       status: result.response.status,
@@ -241,6 +244,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     projectDefaultAuthType,
     projectDefaultAuthConfig,
     endpointName,
+    endpointId,
     projectBaseUrl,
     queryParams,
     chainRules,
