@@ -80,9 +80,9 @@ export function EndpointRow({ endpoint, isActive, canEdit, onOpen, onEdit, onDel
       )}
       <MethodBadge method={endpoint.method} />
       {endpoint.name ? (
-        <span className="flex-1 truncate text-xs">{endpoint.name}</span>
+        <span className="flex-1 truncate text-xs" title={endpoint.name}>{endpoint.name}</span>
       ) : (
-        <span className="flex-1 truncate font-mono text-xs text-muted-foreground">{endpoint.path}</span>
+        <span className="flex-1 truncate font-mono text-xs text-muted-foreground" title={endpoint.path}>{endpoint.path}</span>
       )}
       {canEdit && (
         <span className="shrink-0 flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">

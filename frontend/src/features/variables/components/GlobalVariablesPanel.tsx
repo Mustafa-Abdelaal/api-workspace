@@ -54,11 +54,12 @@ function LocalVariableList({ rows, onAdd, onUpdate, onRemove, emptyMessage }: Lo
       )}
       {rows.map((row) => (
         <div key={row.id} className="flex items-center gap-1">
-          <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name"
+          <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" title={row.key}
             value={row.key} onChange={(e) => onUpdate(row.id, { key: e.target.value })} aria-label="Variable name" />
           <Input
             className="flex-1 h-7 font-mono text-xs truncate"
             placeholder="value"
+            title={row.value}
             value={row.value}
             onChange={(e) => onUpdate(row.id, { value: e.target.value })}
             aria-label="Variable value"
@@ -186,6 +187,7 @@ function ProjectTab() {
             className="h-7 font-mono text-xs"
             placeholder="https://api.example.com"
             defaultValue={baseUrlVar?.value ?? ''}
+            title={baseUrlVar?.value ?? ''}
             onBlur={(e) => handleBaseUrlBlur(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
             aria-label="Base URL for active environment"
@@ -197,19 +199,20 @@ function ProjectTab() {
       )}
       {!canEdit && vars.map((v) => (
         <div key={v.id} className="flex items-center gap-1">
-          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate">{v.key}</span>
-          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate">{v.value ?? ''}</span>
+          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate" title={v.key}>{v.key}</span>
+          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate" title={v.value ?? ''}>{v.value ?? ''}</span>
         </div>
       ))}
       {canEdit && vars.map((v) => (
         <div key={v.id} className="flex items-center gap-1">
-          <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key}
+          <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key} title={v.key}
             onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
             aria-label="Variable name" />
           <Input
             className="flex-1 h-7 font-mono text-xs truncate"
             placeholder="value"
             defaultValue={v.value ?? ''}
+            title={v.value ?? ''}
             onBlur={(e) => { if (e.target.value !== (v.value ?? '')) update.mutate({ id: v.id, payload: { value: e.target.value || null } }) }}
             aria-label="Variable value"
           />
@@ -225,6 +228,7 @@ function ProjectTab() {
             className="flex-1 h-7 font-mono text-xs"
             placeholder="variable_name"
             value={pr.key}
+            title={pr.key}
             autoFocus
             onChange={(e) => updatePending(pr.id, { key: e.target.value })}
             onBlur={() => commitPending(pr.id)}
@@ -235,6 +239,7 @@ function ProjectTab() {
             className="flex-1 h-7 font-mono text-xs truncate"
             placeholder="value"
             value={pr.value}
+            title={pr.value}
             onChange={(e) => updatePending(pr.id, { value: e.target.value })}
             aria-label="Variable value"
           />
@@ -287,19 +292,20 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
       )}
       {!canEdit && vars.map((v) => (
         <div key={v.id} className="flex items-center gap-1">
-          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate">{v.key}</span>
-          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate">{v.value ?? ''}</span>
+          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate" title={v.key}>{v.key}</span>
+          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate" title={v.value ?? ''}>{v.value ?? ''}</span>
         </div>
       ))}
       {canEdit && vars.map((v) => (
         <div key={v.id} className="flex items-center gap-1">
-          <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key}
+          <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key} title={v.key}
             onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
             aria-label="Variable name" />
           <Input
             className="flex-1 h-7 font-mono text-xs truncate"
             placeholder="value"
             defaultValue={v.value ?? ''}
+            title={v.value ?? ''}
             onBlur={(e) => { if (e.target.value !== (v.value ?? '')) update.mutate({ id: v.id, payload: { value: e.target.value || null } }) }}
             aria-label="Variable value"
           />
@@ -315,6 +321,7 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
             className="flex-1 h-7 font-mono text-xs"
             placeholder="variable_name"
             value={pr.key}
+            title={pr.key}
             autoFocus
             onChange={(e) => updatePending(pr.id, { key: e.target.value })}
             onBlur={() => commitPending(pr.id)}
@@ -325,6 +332,7 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
             className="flex-1 h-7 font-mono text-xs truncate"
             placeholder="value"
             value={pr.value}
+            title={pr.value}
             onChange={(e) => updatePending(pr.id, { value: e.target.value })}
             aria-label="Variable value"
           />
@@ -425,6 +433,7 @@ function EnvironmentsTab() {
                   <Input
                     className="flex-1 h-7 font-mono text-xs border-0 bg-transparent shadow-none focus-visible:ring-0 px-1 cursor-text"
                     defaultValue={env.name}
+                    title={env.name}
                     onBlur={(e) => { if (e.target.value.trim() && e.target.value !== env.name) rename.mutate({ id: env.id, name: e.target.value.trim() }) }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
@@ -436,7 +445,7 @@ function EnvironmentsTab() {
                     aria-label="Environment name"
                   />
                 ) : (
-                  <span className="flex-1 h-7 flex items-center font-mono text-xs px-1 truncate">{env.name}</span>
+                  <span className="flex-1 h-7 flex items-center font-mono text-xs px-1 truncate" title={env.name}>{env.name}</span>
                 )}
                 <button
                   className="shrink-0 text-muted-foreground p-0 hover:text-foreground"

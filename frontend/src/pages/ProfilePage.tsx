@@ -84,217 +84,221 @@ export function ProfilePage() {
         <span className="text-xs font-medium">Profile</span>
       </div>
 
-      <div className="max-w-2xl mx-auto py-8 px-4 flex flex-col gap-5">
-        {/* Account */}
-        <section className="rounded-lg border border-border bg-muted/10 p-4">
-          <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
-            Account
-          </h2>
-          <form onSubmit={handleProfileSubmit} className="space-y-3">
-            <div className="space-y-1">
-              <Label htmlFor="name" className="text-xs text-muted-foreground">Name</Label>
-              <Input
-                id="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="h-8 text-xs"
-                disabled={updateProfile.isPending}
-              />
-              {profileErrors.name && (
-                <p className="text-xs text-destructive">{profileErrors.name[0]}</p>
+      <div className="max-w-5xl mx-auto py-8 px-4 grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="flex flex-col gap-5">
+          {/* Account */}
+          <section className="rounded-lg border border-border bg-muted/10 p-4">
+            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+              Account
+            </h2>
+            <form onSubmit={handleProfileSubmit} className="space-y-3">
+              <div className="space-y-1">
+                <Label htmlFor="name" className="text-xs text-muted-foreground">Name</Label>
+                <Input
+                  id="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="h-8 text-xs"
+                  disabled={updateProfile.isPending}
+                />
+                {profileErrors.name && (
+                  <p className="text-xs text-destructive">{profileErrors.name[0]}</p>
+                )}
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="email" className="text-xs text-muted-foreground">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="h-8 text-xs"
+                  disabled={updateProfile.isPending}
+                />
+                {profileErrors.email && (
+                  <p className="text-xs text-destructive">{profileErrors.email[0]}</p>
+                )}
+              </div>
+              {updateProfile.isSuccess && (
+                <p className="text-xs text-green-400">Profile updated.</p>
               )}
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="email" className="text-xs text-muted-foreground">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="h-8 text-xs"
-                disabled={updateProfile.isPending}
-              />
-              {profileErrors.email && (
-                <p className="text-xs text-destructive">{profileErrors.email[0]}</p>
-              )}
-            </div>
-            {updateProfile.isSuccess && (
-              <p className="text-xs text-green-400">Profile updated.</p>
-            )}
-            {updateProfile.isError && !(updateProfile.error instanceof ApiError && updateProfile.error.status === 422) && (
-              <p className="text-xs text-destructive">
-                {updateProfile.error instanceof ApiError
-                  ? updateProfile.error.payload.message
-                  : 'Failed to update profile.'}
-              </p>
-            )}
-            <Button type="submit" size="sm" className="h-7 px-3 text-xs" disabled={updateProfile.isPending}>
-              {updateProfile.isPending ? 'Saving…' : 'Save'}
-            </Button>
-          </form>
-        </section>
-
-        {/* Change Password */}
-        <section className="rounded-lg border border-border bg-muted/10 p-4">
-          <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
-            Change Password
-          </h2>
-          <form onSubmit={handlePasswordSubmit} className="space-y-3">
-            <div className="space-y-1">
-              <Label htmlFor="current_password" className="text-xs text-muted-foreground">
-                Current Password
-              </Label>
-              <Input
-                id="current_password"
-                type="password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="h-8 text-xs"
-                disabled={changePassword.isPending}
-              />
-              {passwordErrors.current_password && (
-                <p className="text-xs text-destructive">{passwordErrors.current_password[0]}</p>
-              )}
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="new_password" className="text-xs text-muted-foreground">
-                New Password
-              </Label>
-              <Input
-                id="new_password"
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="h-8 text-xs"
-                disabled={changePassword.isPending}
-              />
-              {passwordErrors.password && (
-                <p className="text-xs text-destructive">{passwordErrors.password[0]}</p>
-              )}
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="confirm_password" className="text-xs text-muted-foreground">
-                Confirm Password
-              </Label>
-              <Input
-                id="confirm_password"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="h-8 text-xs"
-                disabled={changePassword.isPending}
-              />
-              {passwordErrors.password_confirmation && (
+              {updateProfile.isError && !(updateProfile.error instanceof ApiError && updateProfile.error.status === 422) && (
                 <p className="text-xs text-destructive">
-                  {passwordErrors.password_confirmation[0]}
+                  {updateProfile.error instanceof ApiError
+                    ? updateProfile.error.payload.message
+                    : 'Failed to update profile.'}
                 </p>
               )}
-            </div>
-            {passwordSuccess && (
-              <p className="text-xs text-green-400">Password changed successfully.</p>
+              <Button type="submit" size="sm" className="h-7 px-3 text-xs" disabled={updateProfile.isPending}>
+                {updateProfile.isPending ? 'Saving…' : 'Save'}
+              </Button>
+            </form>
+          </section>
+
+          {/* Change Password */}
+          <section className="rounded-lg border border-border bg-muted/10 p-4">
+            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+              Change Password
+            </h2>
+            <form onSubmit={handlePasswordSubmit} className="space-y-3">
+              <div className="space-y-1">
+                <Label htmlFor="current_password" className="text-xs text-muted-foreground">
+                  Current Password
+                </Label>
+                <Input
+                  id="current_password"
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="h-8 text-xs"
+                  disabled={changePassword.isPending}
+                />
+                {passwordErrors.current_password && (
+                  <p className="text-xs text-destructive">{passwordErrors.current_password[0]}</p>
+                )}
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="new_password" className="text-xs text-muted-foreground">
+                  New Password
+                </Label>
+                <Input
+                  id="new_password"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="h-8 text-xs"
+                  disabled={changePassword.isPending}
+                />
+                {passwordErrors.password && (
+                  <p className="text-xs text-destructive">{passwordErrors.password[0]}</p>
+                )}
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="confirm_password" className="text-xs text-muted-foreground">
+                  Confirm Password
+                </Label>
+                <Input
+                  id="confirm_password"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="h-8 text-xs"
+                  disabled={changePassword.isPending}
+                />
+                {passwordErrors.password_confirmation && (
+                  <p className="text-xs text-destructive">
+                    {passwordErrors.password_confirmation[0]}
+                  </p>
+                )}
+              </div>
+              {passwordSuccess && (
+                <p className="text-xs text-green-400">Password changed successfully.</p>
+              )}
+              {changePassword.isError &&
+                !(changePassword.error instanceof ApiError && changePassword.error.status === 422) && (
+                  <p className="text-xs text-destructive">
+                    {changePassword.error instanceof ApiError
+                      ? changePassword.error.payload.message
+                      : 'Failed to change password.'}
+                  </p>
+                )}
+              <Button
+                type="submit"
+                size="sm"
+                className="h-7 px-3 text-xs"
+                disabled={changePassword.isPending}
+              >
+                {changePassword.isPending ? 'Changing…' : 'Change Password'}
+              </Button>
+            </form>
+          </section>
+        </div>
+
+        <div className="flex flex-col gap-5">
+          {/* My Projects */}
+          <section className="rounded-lg border border-border bg-muted/10 p-4">
+            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+              My Projects
+            </h2>
+            {projects.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No projects yet.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {projects.map((p) => (
+                  <li key={p.id} className="flex items-center gap-2 text-xs">
+                    <span className="font-medium text-foreground">{p.name}</span>
+                    {p.my_role && (
+                      <span className="text-[10px] font-mono text-muted-foreground/60 border border-border/40 rounded px-1">
+                        {p.my_role}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
-            {changePassword.isError &&
-              !(changePassword.error instanceof ApiError && changePassword.error.status === 422) && (
-                <p className="text-xs text-destructive">
-                  {changePassword.error instanceof ApiError
-                    ? changePassword.error.payload.message
-                    : 'Failed to change password.'}
+          </section>
+
+          {/* Access Token */}
+          <section className="rounded-lg border border-border bg-muted/10 p-4">
+            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+              Access Token
+            </h2>
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <code className="flex-1 font-mono text-xs text-muted-foreground bg-muted/30 border border-border/50 rounded px-2 h-8 flex items-center overflow-hidden">
+                  {showToken ? token : maskedToken}
+                </code>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 w-8 p-0 shrink-0"
+                  onClick={() => {
+                    if (token) {
+                      void navigator.clipboard.writeText(token)
+                      setCopied(true)
+                      setTimeout(() => setCopied(false), 1500)
+                    }
+                  }}
+                  title="Copy token"
+                  aria-label="Copy token"
+                >
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 w-8 p-0 shrink-0"
+                  onClick={() => setShowToken((v) => !v)}
+                  aria-label={showToken ? 'Hide token' : 'Show token'}
+                >
+                  {showToken ? <EyeOff size={14} /> : <Eye size={14} />}
+                </Button>
+              </div>
+              {regenerateToken.isSuccess && (
+                <p className="text-xs text-green-400">
+                  Token regenerated. Any sessions using the old token are now invalid.
                 </p>
               )}
-            <Button
-              type="submit"
-              size="sm"
-              className="h-7 px-3 text-xs"
-              disabled={changePassword.isPending}
-            >
-              {changePassword.isPending ? 'Changing…' : 'Change Password'}
-            </Button>
-          </form>
-        </section>
-
-        {/* My Projects */}
-        <section className="rounded-lg border border-border bg-muted/10 p-4">
-          <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
-            My Projects
-          </h2>
-          {projects.length === 0 ? (
-            <p className="text-xs text-muted-foreground">No projects yet.</p>
-          ) : (
-            <ul className="space-y-1.5">
-              {projects.map((p) => (
-                <li key={p.id} className="flex items-center gap-2 text-xs">
-                  <span className="font-medium text-foreground">{p.name}</span>
-                  {p.my_role && (
-                    <span className="text-[10px] font-mono text-muted-foreground/60 border border-border/40 rounded px-1">
-                      {p.my_role}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        {/* Access Token */}
-        <section className="rounded-lg border border-border bg-muted/10 p-4">
-          <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
-            Access Token
-          </h2>
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <code className="flex-1 font-mono text-xs text-muted-foreground bg-muted/30 border border-border/50 rounded px-2 h-8 flex items-center overflow-hidden">
-                {showToken ? token : maskedToken}
-              </code>
+              {regenerateToken.isError && (
+                <p className="text-xs text-destructive">
+                  {regenerateToken.error instanceof ApiError
+                    ? regenerateToken.error.payload.message
+                    : 'Failed to regenerate token.'}
+                </p>
+              )}
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                className="h-8 w-8 p-0 shrink-0"
-                onClick={() => {
-                  if (token) {
-                    void navigator.clipboard.writeText(token)
-                    setCopied(true)
-                    setTimeout(() => setCopied(false), 1500)
-                  }
-                }}
-                title="Copy token"
-                aria-label="Copy token"
+                className="h-7 px-3 text-xs gap-1.5"
+                onClick={() => regenerateToken.mutate()}
+                disabled={regenerateToken.isPending}
               >
-                {copied ? <Check size={14} /> : <Copy size={14} />}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 w-8 p-0 shrink-0"
-                onClick={() => setShowToken((v) => !v)}
-                aria-label={showToken ? 'Hide token' : 'Show token'}
-              >
-                {showToken ? <EyeOff size={14} /> : <Eye size={14} />}
+                <RefreshCw size={12} />
+                {regenerateToken.isPending ? 'Regenerating…' : 'Regenerate Token'}
               </Button>
             </div>
-            {regenerateToken.isSuccess && (
-              <p className="text-xs text-green-400">
-                Token regenerated. Any sessions using the old token are now invalid.
-              </p>
-            )}
-            {regenerateToken.isError && (
-              <p className="text-xs text-destructive">
-                {regenerateToken.error instanceof ApiError
-                  ? regenerateToken.error.payload.message
-                  : 'Failed to regenerate token.'}
-              </p>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 px-3 text-xs gap-1.5"
-              onClick={() => regenerateToken.mutate()}
-              disabled={regenerateToken.isPending}
-            >
-              <RefreshCw size={12} />
-              {regenerateToken.isPending ? 'Regenerating…' : 'Regenerate Token'}
-            </Button>
-          </div>
-        </section>
+          </section>
+        </div>
       </div>
     </div>
   )

@@ -138,6 +138,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
         </span>
         <span
           className="flex-1 truncate"
+          title={project.name}
           onDoubleClick={(e) => { e.stopPropagation(); setIsEditing(true) }}
         >
           {project.name}
