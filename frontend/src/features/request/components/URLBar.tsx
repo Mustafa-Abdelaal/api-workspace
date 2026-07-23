@@ -265,11 +265,18 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
+  const urlBarFocusTrigger = useUIStore((s) => s.urlBarFocusTrigger)
   const suggestions = useAllVariableSuggestions()
   const varInputRef = useRef<HTMLInputElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [focused, setFocused] = useState(false)
   const [previewRect, setPreviewRect] = useState<DOMRect | null>(null)
+
+  // Ctrl/Cmd+L (global handler in WorkspacePage) bumps this token — focus straight to the URL bar.
+  useEffect(() => {
+    if (urlBarFocusTrigger === 0) return
+    varInputRef.current?.focus()
+  }, [urlBarFocusTrigger])
 
   // Show base URL prefix when: a base URL is resolved, the path doesn't start with http(s)://
   const showPrefix = !!resolvedBaseUrl && !url.match(/^https?:\/\//)

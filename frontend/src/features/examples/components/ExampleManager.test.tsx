@@ -79,6 +79,33 @@ describe('ExampleManager', () => {
     await waitFor(() => expect(screen.getByText('No examples yet.')).toBeInTheDocument())
   })
 
+  it('shows a primary "New Example" CTA with an explanation in the empty state', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () =>
+        HttpResponse.json({ data: [] }),
+      ),
+    )
+    renderManager()
+    await waitFor(() => expect(screen.getByText('No examples yet.')).toBeInTheDocument())
+    expect(screen.getByText(/regression reference/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New Example' })).toBeInTheDocument()
+  })
+
+  it('clicking the empty-state "New Example" button opens the create form', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () =>
+        HttpResponse.json({ data: [] }),
+      ),
+    )
+    renderManager()
+    await waitFor(() => expect(screen.getByText('No examples yet.')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'New Example' }))
+
+    expect(screen.getByRole('heading', { name: 'New Example' })).toBeInTheDocument()
+  })
+
   // ── Error state ──────────────────────────────────────────────────────────────
 
   it('shows error message when the fetch fails', async () => {

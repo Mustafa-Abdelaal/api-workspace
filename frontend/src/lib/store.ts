@@ -90,6 +90,10 @@ interface UIState {
   sidebarSearchTrigger: number
   triggerSidebarSearch: () => void
 
+  /** Bumped each time Ctrl/Cmd+L is pressed — URLBar watches this to focus its input. */
+  urlBarFocusTrigger: number
+  triggerUrlBarFocus: () => void
+
   /** Controls the cURL Import dialog globally so both TopBar and URLBar can open it. */
   curlImportDialogOpen: boolean
   setCurlImportDialogOpen: (open: boolean) => void
@@ -184,6 +188,9 @@ interface RequestState {
   ) => void
 
   setDraftBody: (tabId: string, body: string) => void
+
+  /** Pretty-prints the draft body as JSON (2-space indent). No-op if the body is empty or invalid JSON. */
+  formatDraftBody: (tabId: string) => void
 
   /**
    * Replace the tab's headers and body from a saved example snapshot.
@@ -336,6 +343,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   sidebarSearchTrigger: 0,
   triggerSidebarSearch: () => set((s) => ({ sidebarSearchTrigger: s.sidebarSearchTrigger + 1 })),
+
+  urlBarFocusTrigger: 0,
+  triggerUrlBarFocus: () => set((s) => ({ urlBarFocusTrigger: s.urlBarFocusTrigger + 1 })),
 
   curlImportDialogOpen: false,
   setCurlImportDialogOpen: (open) => set({ curlImportDialogOpen: open }),
@@ -546,6 +556,23 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         [tabId]: { ...existing, body },
       },
     })
+  },
+
+  formatDraftBody: (tabId) => {
+    const { requestDrafts } = get()
+    const existing = requestDrafts[tabId]
+    if (!existing?.body) return
+    try {
+      const formatted = JSON.stringify(JSON.parse(existing.body), null, 2)
+      set({
+        requestDrafts: {
+          ...requestDrafts,
+          [tabId]: { ...existing, body: formatted },
+        },
+      })
+    } catch {
+      // Invalid JSON — leave the body untouched rather than surface a blocking error.
+    }
   },
 
   loadExampleIntoDraft: (tabId, headers, body) => {
@@ -848,6 +875,7 @@ export function resetUIStore() {
     globalVariablesPanelOpen: false,
     globalVariablesPanelTab: 'global',
     sidebarSearchTrigger: 0,
+    urlBarFocusTrigger: 0,
     curlImportDialogOpen: false,
     curlImportInitialInput: null,
     isCreatingProject: false,

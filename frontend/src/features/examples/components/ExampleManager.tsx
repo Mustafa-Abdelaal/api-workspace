@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Plus, X, Pencil, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
+import { BookOpen, Plus, X, Pencil, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUIStore } from '@/lib/store'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
@@ -108,7 +109,17 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
         )}
 
         {!isLoading && !isError && sorted.length === 0 && (
-          <p className="px-1 py-2 text-xs text-muted-foreground">No examples yet.</p>
+          <div className="flex flex-col items-center gap-2 py-6 px-3 text-center">
+            <BookOpen size={20} className="text-muted-foreground/40" />
+            <p className="text-xs text-muted-foreground">No examples yet.</p>
+            <p className="text-[11px] text-muted-foreground/70 max-w-[220px] leading-relaxed">
+              Save a request/response pair here to document expected behavior and reuse it as a regression reference.
+            </p>
+            <Button size="sm" className="h-7 px-3 text-xs mt-1" onClick={handleNew}>
+              <Plus size={11} className="mr-1.5" />
+              New Example
+            </Button>
+          </div>
         )}
 
         {!isLoading &&

@@ -28,6 +28,13 @@ describe('ShortcutsDialog', () => {
     expect(screen.getByText('New project')).toBeInTheDocument()
   })
 
+  it('shows the Phase 5.11 shortcuts (focus URL bar, format body, cycle environment)', () => {
+    renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
+    expect(screen.getByText('Focus URL bar')).toBeInTheDocument()
+    expect(screen.getByText('Format request body')).toBeInTheDocument()
+    expect(screen.getByText('Cycle active environment')).toBeInTheDocument()
+  })
+
   it('shows Mac and Win/Linux columns', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
     expect(screen.getByText('Mac')).toBeInTheDocument()

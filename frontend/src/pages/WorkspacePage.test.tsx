@@ -375,3 +375,91 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     expect(useUIStore.getState().isCreatingProject).toBe(true)
   })
 })
+
+// ── Keyboard shortcuts (Phase 5.11 Finding 4.2) ─────────────────────────────
+
+describe('WorkspacePage — Phase 5.11 keyboard shortcuts', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({
+      selectedProjectId: mockProjects[0].id,
+      openTabs: [
+        { type: 'endpoint' as const, id: mockEndpoints[0].id, endpointId: mockEndpoints[0].id, projectId: mockProjects[0].id },
+      ],
+      activeTabId: mockEndpoints[0].id,
+      requestDrafts: {
+        [mockEndpoints[0].id]: { method: 'POST', url: '/x', headers: [], body: '{"a":1}' },
+      },
+      isCreatingProject: false,
+      activeEnvironmentId: null,
+    })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('Ctrl+L focuses the URL bar', async () => {
+    renderWithProviders(<WorkspacePage />)
+    const urlInput = await screen.findByRole('textbox', { name: 'Request URL' })
+    expect(urlInput).not.toHaveFocus()
+
+    fireEvent.keyDown(document, { key: 'l', ctrlKey: true })
+
+    expect(urlInput).toHaveFocus()
+  })
+
+  it('Ctrl+Shift+F pretty-prints the active tab\'s JSON body', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('textbox', { name: 'Request URL' })
+
+    fireEvent.keyDown(document, { key: 'F', ctrlKey: true, shiftKey: true })
+
+    expect(useUIStore.getState().requestDrafts[mockEndpoints[0].id].body).toBe(
+      JSON.stringify({ a: 1 }, null, 2),
+    )
+  })
+
+  it('Ctrl+Shift+E cycles to the next environment and wraps around', async () => {
+    server.use(
+      http.get(`${API}/projects/${mockProjects[0].id}/environments`, () =>
+        HttpResponse.json({
+          data: [
+            { id: 'env-1', project_id: mockProjects[0].id, name: 'Local', is_active: false, created_at: '', updated_at: '' },
+            { id: 'env-2', project_id: mockProjects[0].id, name: 'Staging', is_active: false, created_at: '', updated_at: '' },
+          ],
+        }),
+      ),
+      http.post(`${API}/environments/:envId/activate`, ({ params }) =>
+        HttpResponse.json({
+          data: { id: params.envId, project_id: mockProjects[0].id, name: 'x', is_active: true, created_at: '', updated_at: '' },
+        }),
+      ),
+    )
+    const { queryClient } = renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('textbox', { name: 'Request URL' })
+    // Wait for the environments query to settle before pressing the cycle shortcut —
+    // otherwise the keydown handler's closure would still see an empty list and no-op.
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['environments', mockProjects[0].id])).toBeDefined(),
+    )
+
+    fireEvent.keyDown(document, { key: 'E', ctrlKey: true, shiftKey: true })
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-1'))
+
+    fireEvent.keyDown(document, { key: 'E', ctrlKey: true, shiftKey: true })
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-2'))
+
+    fireEvent.keyDown(document, { key: 'E', ctrlKey: true, shiftKey: true })
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-1'))
+  })
+
+  it('Ctrl+Shift+E is a no-op when the project has no environments', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('textbox', { name: 'Request URL' })
+
+    fireEvent.keyDown(document, { key: 'E', ctrlKey: true, shiftKey: true })
+
+    expect(useUIStore.getState().activeEnvironmentId).toBeNull()
+  })
+})

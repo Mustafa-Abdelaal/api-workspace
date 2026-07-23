@@ -18,6 +18,7 @@ import { useUIStore, useActiveTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
+import { useEnvironmentList, useActivateEnvironment } from '@/features/variables/queries/useEnvironments'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { ProjectRole } from '@/types/project'
 
@@ -115,6 +116,10 @@ export function WorkspacePage() {
   const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
   const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
   const setActiveTab = useUIStore((s) => s.setActiveTab)
+  const triggerUrlBarFocus = useUIStore((s) => s.triggerUrlBarFocus)
+  const formatDraftBody = useUIStore((s) => s.formatDraftBody)
+  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
   const handlePanelDragStart = useCallback((e: React.MouseEvent) => {
@@ -174,6 +179,10 @@ export function WorkspacePage() {
   const canEditActiveProject = activeProject?.my_role != null && CAN_EDIT.includes(activeProject.my_role)
   const selectedProject = projects?.find((p) => p.id === selectedProjectId)
   const canEditSelectedProject = selectedProject?.my_role != null && CAN_EDIT.includes(selectedProject.my_role)
+
+  // Ctrl/Cmd+Shift+E cycles through these — scoped to the project whose endpoint is active.
+  const { data: environments = [] } = useEnvironmentList(selectedProjectId)
+  const activateEnvironment = useActivateEnvironment(selectedProjectId ?? '')
 
   // First-run clarity: with exactly one project in the workspace, open it automatically
   // instead of leaving the user on a "select a project" empty state every session.
@@ -254,6 +263,32 @@ export function WorkspacePage() {
         return
       }
 
+      // Ctrl/Cmd+L — focus the URL bar
+      if (!e.shiftKey && e.key === 'l') {
+        e.preventDefault()
+        triggerUrlBarFocus()
+        return
+      }
+
+      // Ctrl+Shift+F — format (pretty-print) the active tab's JSON request body
+      if (e.shiftKey && e.key === 'F') {
+        e.preventDefault()
+        if (activeTabId) formatDraftBody(activeTabId)
+        return
+      }
+
+      // Ctrl+Shift+E — cycle to the next environment for the active project
+      if (e.shiftKey && e.key === 'E') {
+        e.preventDefault()
+        if (environments.length === 0) return
+        const currentIndex = environments.findIndex((env) => env.id === activeEnvironmentId)
+        const next = environments[(currentIndex + 1) % environments.length]
+        const previous = activeEnvironmentId
+        setActiveEnvironment(next.id)
+        activateEnvironment.mutate(next.id, { onError: () => setActiveEnvironment(previous) })
+        return
+      }
+
       // Ctrl/Cmd+1-9 — switch to the Nth open tab
       if (!e.shiftKey && e.key >= '1' && e.key <= '9') {
         const tab = openTabs[Number(e.key) - 1]
@@ -266,7 +301,22 @@ export function WorkspacePage() {
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [activeTabId, openTabs, closeTab, toggleGlobalVariablesPanel, toggleTheme, triggerSidebarSearch, setIsCreatingProject, setActiveTab])
+  }, [
+    activeTabId,
+    openTabs,
+    closeTab,
+    toggleGlobalVariablesPanel,
+    toggleTheme,
+    triggerSidebarSearch,
+    setIsCreatingProject,
+    setActiveTab,
+    triggerUrlBarFocus,
+    formatDraftBody,
+    environments,
+    activeEnvironmentId,
+    setActiveEnvironment,
+    activateEnvironment,
+  ])
 
   // Electron desktop: IPC path for Cmd+W / Ctrl+W (native menu intercepted in main.js).
   // The ref holds the latest close logic so the IPC listener is registered once

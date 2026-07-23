@@ -138,3 +138,43 @@ describe('useUIStore — selectedProjectId follows the active tab', () => {
     expect(useUIStore.getState().selectedProjectId).toBe('proj-1')
   })
 })
+
+// Phase 5.11 Finding 4.2 — Ctrl/Cmd+Shift+F "Format request body" shortcut.
+describe('useUIStore.formatDraftBody', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('pretty-prints a minified JSON body with 2-space indent', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/x' })
+    useUIStore.getState().setDraftBody('tab-1', '{"a":1,"b":{"c":2}}')
+
+    useUIStore.getState().formatDraftBody('tab-1')
+
+    expect(useUIStore.getState().requestDrafts['tab-1'].body).toBe(
+      JSON.stringify({ a: 1, b: { c: 2 } }, null, 2),
+    )
+  })
+
+  it('leaves the body untouched when it is invalid JSON', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/x' })
+    useUIStore.getState().setDraftBody('tab-1', '{broken')
+
+    useUIStore.getState().formatDraftBody('tab-1')
+
+    expect(useUIStore.getState().requestDrafts['tab-1'].body).toBe('{broken')
+  })
+
+  it('no-ops when the body is empty', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/x' })
+
+    useUIStore.getState().formatDraftBody('tab-1')
+
+    expect(useUIStore.getState().requestDrafts['tab-1'].body).toBe('')
+  })
+
+  it('no-ops when no draft exists for the tab', () => {
+    useUIStore.getState().formatDraftBody('nonexistent-tab')
+    expect(useUIStore.getState().requestDrafts['nonexistent-tab']).toBeUndefined()
+  })
+})

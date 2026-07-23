@@ -87,7 +87,7 @@ Live Playwright walkthrough of the running app (`localhost:5174` frontend, `loca
 - [x] JSON body validation surfaces a line/column, not just a generic message
 - [ ] Request Body editor has JSON syntax highlighting and line numbers at minimum
 - [x] Raw response view and Pretty response view render the same payload with consistent syntax coloring
-- [ ] Examples tab empty state has a real primary CTA, not only a corner icon
-- [ ] All text inputs correctly render RTL content (`dir="auto"` on shared input primitives)
-- [ ] Shortcuts modal documents the three new shortcuts (Focus URL bar, Format request body, Cycle active environment) alongside Phase 5.10 Track H's additions
-- [ ] Code Quality: `npm run lint`, `tsc --noEmit`, `vitest run` all pass; no violations of `docs/rules/postman-ui.md` color semantics or `docs/rules/frontend.md` state-ownership tiers; no speculative abstractions introduced beyond what's needed (e.g., the JSON editor upgrade stays a drop-in for the existing `BodyEditor.tsx`, not a new abstraction layer)
+- [x] Examples tab empty state has a real primary CTA, not only a corner icon
+- [x] All text inputs correctly render RTL content (`dir="auto"` on shared input primitives)
+- [x] Shortcuts modal documents the three new shortcuts (Focus URL bar, Format request body, Cycle active environment) alongside Phase 5.10 Track H's additions
+- [x] Code Quality: `npm run lint`, `tsc --noEmit`, `vitest run` all pass; no violations of `docs/rules/postman-ui.md` color semantics or `docs/rules/frontend.md` state-ownership tiers; no speculative abstractions introduced beyond what's needed (e.g., the JSON editor upgrade stays a drop-in for the existing `BodyEditor.tsx`, not a new abstraction layer)

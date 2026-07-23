@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
@@ -353,4 +353,24 @@ describe('URLBar', () => {
     expect(onCopyCurl).toHaveBeenCalledOnce()
   })
 
+  // ── Ctrl/Cmd+L focus (Phase 5.11 Finding 4.2) ──────────────────────────────
+
+  it('focuses the URL input when urlBarFocusTrigger is bumped', () => {
+    seedDraft()
+    renderBar()
+    const input = screen.getByRole('textbox', { name: 'Request URL' })
+    expect(input).not.toHaveFocus()
+
+    act(() => {
+      useUIStore.getState().triggerUrlBarFocus()
+    })
+
+    expect(input).toHaveFocus()
+  })
+
+  it('does not steal focus on initial mount (trigger still at 0)', () => {
+    seedDraft()
+    renderBar()
+    expect(screen.getByRole('textbox', { name: 'Request URL' })).not.toHaveFocus()
+  })
 })

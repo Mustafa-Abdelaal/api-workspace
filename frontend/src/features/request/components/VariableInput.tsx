@@ -233,6 +233,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
         <input
           ref={setRef}
           type="text"
+          dir="auto"
           value={value}
           placeholder={placeholder}
           autoFocus={autoFocus}
