@@ -1,0 +1,73 @@
+import { useRef } from 'react'
+import { cn } from '@/lib/utils'
+import { renderHighlightedJson } from '@/lib/jsonHighlight'
+
+interface JsonBodyEditorProps {
+  value: string
+  onChange: (value: string) => void
+  isInvalid: boolean
+  placeholder?: string
+}
+
+/**
+ * Syntax-highlighted, line-numbered JSON textarea. No CodeMirror/Monaco —
+ * a transparent-text textarea stacked over a colored <pre> overlay (same
+ * tokenizer as the Raw response view), plus a scroll-synced gutter. Lines
+ * render `whitespace-pre` (no soft-wrap) so one logical line is always one
+ * visual line, keeping the gutter trivially correct.
+ */
+export function JsonBodyEditor({ value, onChange, isInvalid, placeholder }: JsonBodyEditorProps) {
+  const gutterRef = useRef<HTMLDivElement>(null)
+  const overlayRef = useRef<HTMLPreElement>(null)
+
+  const lineCount = value.length === 0 ? 1 : value.split('\n').length
+
+  function handleScroll(e: React.UIEvent<HTMLTextAreaElement>) {
+    const { scrollTop, scrollLeft } = e.currentTarget
+    if (gutterRef.current) gutterRef.current.scrollTop = scrollTop
+    if (overlayRef.current) {
+      overlayRef.current.scrollTop = scrollTop
+      overlayRef.current.scrollLeft = scrollLeft
+    }
+  }
+
+  return (
+    // A pure absolute-positioning stack anchored to this box's own height (not
+    // its children's) — the gutter must never be in normal flow, or its full
+    // (unclipped) content height would stretch the whole box to fit every
+    // line instead of scrolling internally.
+    <div
+      className={cn(
+        'relative w-full h-36 bg-muted/30 border rounded resize-y overflow-hidden focus-within:ring-1',
+        isInvalid ? 'border-amber-400/50 focus-within:ring-amber-400/50' : 'border-border focus-within:ring-ring',
+      )}
+    >
+      <div
+        ref={gutterRef}
+        aria-hidden="true"
+        className="absolute inset-y-0 left-0 w-9 select-none overflow-hidden text-right pr-1.5 py-1.5 font-mono text-xs leading-5 text-muted-foreground/60"
+      >
+        {Array.from({ length: lineCount }, (_, i) => (
+          <div key={i}>{i + 1}</div>
+        ))}
+      </div>
+      <pre
+        ref={overlayRef}
+        aria-hidden="true"
+        className="absolute inset-y-0 left-9 right-0 overflow-auto pointer-events-none px-2 py-1.5 font-mono text-xs leading-5 whitespace-pre"
+      >
+        {renderHighlightedJson(value)}
+      </pre>
+      <textarea
+        className="absolute inset-y-0 left-9 right-0 bg-transparent text-transparent caret-foreground resize-none overflow-auto px-2 py-1.5 font-mono text-xs leading-5 whitespace-pre focus:outline-none placeholder:text-muted-foreground"
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onScroll={handleScroll}
+        aria-label="Request body"
+        spellCheck={false}
+        dir="auto"
+      />
+    </div>
+  )
+}

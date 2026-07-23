@@ -7,6 +7,7 @@ import { GenerateDTODialog } from '@/features/dtos/components/GenerateDTODialog'
 import { BODY_METHODS } from '@/lib/constants'
 import { locateJsonError, type JsonErrorLocation } from '@/lib/jsonError'
 import { FormBodyEditor } from './FormBodyEditor'
+import { JsonBodyEditor } from './JsonBodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestHeader } from '@/types/request'
 
@@ -128,18 +129,11 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
       {/* Raw mode */}
       {bodyMode === 'raw' && (
         <div className="flex flex-col gap-1.5 px-2 pb-2">
-          <textarea
-            className={cn(
-              'w-full min-h-36 bg-muted/30 border rounded px-2 py-1.5 font-mono text-xs text-foreground resize-y focus:outline-none focus:ring-1 placeholder:text-muted-foreground',
-              !isValidJson
-                ? 'border-amber-400/50 focus:ring-amber-400/50'
-                : 'border-border focus:ring-ring',
-            )}
-            placeholder={'{\n  "key": "value"\n}'}
+          <JsonBodyEditor
             value={body}
-            onChange={(e) => setDraftBody(tabId, e.target.value)}
-            aria-label="Request body"
-            spellCheck={false}
+            onChange={(value) => setDraftBody(tabId, value)}
+            isInvalid={!isValidJson}
+            placeholder={'{\n  "key": "value"\n}'}
           />
           {!isValidJson && (
             <p className="text-xs text-amber-400" role="alert">

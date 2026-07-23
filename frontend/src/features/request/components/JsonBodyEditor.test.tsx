@@ -1,0 +1,73 @@
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
+import { JsonBodyEditor } from './JsonBodyEditor'
+
+describe('JsonBodyEditor', () => {
+  // ── Happy path ────────────────────────────────────────────────────────────
+
+  it('calls onChange with the new value when typed into', () => {
+    const onChange = vi.fn()
+    render(<JsonBodyEditor value="" onChange={onChange} isInvalid={false} />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Request body' }), {
+      target: { value: '{"a":1}' },
+    })
+    expect(onChange).toHaveBeenCalledWith('{"a":1}')
+  })
+
+  it('renders colored tokens for valid JSON via the shared highlighter', () => {
+    const { container } = render(
+      <JsonBodyEditor value='{"name":"Alice"}' onChange={vi.fn()} isInvalid={false} />,
+    )
+    expect(container.querySelector('.text-green-400')).toHaveTextContent('"Alice"')
+    expect(container.querySelector('.text-foreground')).toHaveTextContent('"name":')
+  })
+
+  // ── Error handling ────────────────────────────────────────────────────────
+
+  it('stays editable and does not throw when the value is malformed JSON', () => {
+    const onChange = vi.fn()
+    render(<JsonBodyEditor value='{"a":' onChange={onChange} isInvalid={true} />)
+    const textbox = screen.getByRole('textbox', { name: 'Request body' })
+    fireEvent.change(textbox, { target: { value: '{"a": 1}' } })
+    expect(onChange).toHaveBeenCalledWith('{"a": 1}')
+  })
+
+  // ── Empty state ───────────────────────────────────────────────────────────
+
+  it('shows the placeholder and a single gutter line when value is empty', () => {
+    const { container } = render(
+      <JsonBodyEditor value="" onChange={vi.fn()} isInvalid={false} placeholder="type here" />,
+    )
+    expect(screen.getByRole('textbox', { name: 'Request body' })).toHaveAttribute(
+      'placeholder',
+      'type here',
+    )
+    const gutter = container.querySelector('[aria-hidden="true"].text-right')
+    expect(gutter?.children).toHaveLength(1)
+    expect(gutter?.textContent).toBe('1')
+  })
+
+  // ── Invalid-state boundary ────────────────────────────────────────────────
+
+  it('applies the amber invalid border only when isInvalid is true', () => {
+    const { container, rerender } = render(
+      <JsonBodyEditor value="not json" onChange={vi.fn()} isInvalid={true} />,
+    )
+    expect(container.querySelector('.border-amber-400\\/50')).toBeInTheDocument()
+
+    rerender(<JsonBodyEditor value="not json" onChange={vi.fn()} isInvalid={false} />)
+    expect(container.querySelector('.border-amber-400\\/50')).not.toBeInTheDocument()
+    expect(container.querySelector('.border-border')).toBeInTheDocument()
+  })
+
+  // ── Boundary edge case ────────────────────────────────────────────────────
+
+  it('renders one gutter line per source line for multi-line input', () => {
+    const value = Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n')
+    const { container } = render(<JsonBodyEditor value={value} onChange={vi.fn()} isInvalid={false} />)
+    const gutter = container.querySelector('[aria-hidden="true"].text-right')
+    expect(gutter?.children).toHaveLength(20)
+    expect(gutter?.firstChild).toHaveTextContent('1')
+    expect(gutter?.lastChild).toHaveTextContent('20')
+  })
+})
