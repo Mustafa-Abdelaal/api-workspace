@@ -7,12 +7,12 @@ Before implementing any feature, introducing a new model/pattern, or when scope 
 > Use the Read tool on every file below before doing any work. These files are the authoritative source for phase scope and DOD.
 
 - `CLAUDE.md` — active phase, scope boundaries
-- `docs/phase-5.11.md` — current DOD and deliverables
+- `docs/phase-5.12.md` — current DOD and deliverables
 
 ## Minimum Rules (fallback if files unavailable)
-- Current phase is Phase 5.11 (Deep UI/UX Polish & Power-User Efficiency Roadmap). Phase 6+ entities are out of scope.
-- Phase 6 is QA & Concurrency Tooling.
-- Hard stops for Phase 5.11: concurrency batch dispatchers, scenario suite execution engine, multi-thread assertion engine, distributed workers, WebSocket/realtime sync, offline-first sync, plugin systems, speculative abstractions (repositories, CQRS, event sourcing), full CodeMirror/Monaco migration (highlighting-only per phase doc), History IA redesign beyond filter/relabel.
+- Current phase is Phase 5.12 (pre-release hardening — scope TBD, see `docs/phase-5.12.md`). Phase 6+ entities are out of scope.
+- Phase 6 is QA & Concurrency Tooling, and is the post-release phase.
+- Hard stops for Phase 5.12: concurrency batch dispatchers, scenario suite execution engine, multi-thread assertion engine, distributed workers, WebSocket/realtime sync, offline-first sync, plugin systems, speculative abstractions (repositories, CQRS, event sourcing).
 - No speculative abstractions. Implement the smallest viable slice that satisfies the DOD item.
 - Irreversible decisions (schema drops, public contract changes) require explicit confirmation.
 - Do not partially implement deferred systems.

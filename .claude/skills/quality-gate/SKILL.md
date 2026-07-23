@@ -9,7 +9,7 @@ Run after implementation and before marking a DOD item complete or merging.
 * `docs/rules/testing.md`
 * `docs/rules/backend.md`
 * `docs/rules/architecture.md`
-* `docs/phase-5.11.md` — active phase DOD (update path when phase advances)
+* `docs/phase-5.12.md` — active phase DOD (update path when phase advances)
 
 ## Scope Protection:
 If lint, tests, or type checks fail in code unrelated to the current change:

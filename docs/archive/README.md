@@ -26,6 +26,7 @@ Completed phase documentation. These files are read-only historical records.
 | `phase-5.8.md` | Cross-Origin Request Execution         | Phase 5.9 start | Track B: 2 manual Electron-runtime verification items never signed off (no GUI runtime available); accepted as non-blocking |
 | `phase-5.9.md` | Postman-Parity UX & First-Run Clarity  | Phase 5.10 start | Track E: 2 items unticked (header-overflow alignment recheck, hover-reveal regression check — both non-blocking, low risk) |
 | `phase-5.10.md` | Team Integrity & Collaboration Onboarding | Phase 5.11 start | All DOD items complete; 475/475 backend, 1210/1210 frontend tests passing at closeout |
+| `phase-5.11.md` | Deep UI/UX Polish & Power-User Efficiency Roadmap | Phase 5.12 start | All DOD items complete; 475/475 backend, 1292/1292 frontend tests passing at closeout |
 
 ## When Transitioning Phases
 

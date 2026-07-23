@@ -8,7 +8,7 @@ Performs phase validation inline — replaces running phase-gate before every fe
 > Use the Read tool on every file below before doing any work. These files are the authoritative source for phase scope and DOD.
 
 - `CLAUDE.md` — active phase, scope boundaries
-- `docs/phase-5.11.md` — current DOD and deliverables
+- `docs/phase-5.12.md` — current DOD and deliverables
 
 ## Autonomy Protocol (no task specified)
 1. Read CLAUDE.md → identify active phase file.
@@ -19,7 +19,7 @@ Performs phase validation inline — replaces running phase-gate before every fe
 ## Phase Validation (run even when a task IS specified)
 Check against these gates. Output REJECTED if any fail — do not produce a blueprint.
 
-1. **Phase Boundary** — Is this strictly in Phase 5.11 (Deep UI/UX Polish & Power-User Efficiency Roadmap)? Hard stops: Phase 6 entities (concurrency batch dispatcher, scenario suite execution engine, multi-thread assertion engine), realtime/websocket, plugin systems, offline-first sync, speculative abstractions (CQRS, repositories, event sourcing). Also out of scope per `docs/phase-5.11.md`: full CodeMirror/Monaco migration for the body editor (highlighting-only), and any redesign of History's IA beyond filter/relabel.
+1. **Phase Boundary** — Is this strictly in Phase 5.12 (pre-release hardening — scope TBD, see `docs/phase-5.12.md`; if that file is still empty and the task isn't self-evidently pre-release polish, ask before proceeding)? Hard stops: Phase 6 entities (concurrency batch dispatcher, scenario suite execution engine, multi-thread assertion engine — post-release), realtime/websocket, plugin systems, offline-first sync, speculative abstractions (CQRS, repositories, event sourcing).
 2. **Scope Minimization** — Is this the leanest slice satisfying the immediate DOD item? Defer non-essential edge cases.
 3. **Dependency Check** — Are all prerequisite DOD items already complete?
 

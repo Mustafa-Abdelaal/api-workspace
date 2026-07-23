@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const DEV_URL = 'http://localhost:5173';
+const DEV_URL = 'http://localhost:5174';
 
 export default defineConfig({
   testDir: './tests/e2e',
