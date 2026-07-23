@@ -118,6 +118,16 @@ describe('WorkspacePage', () => {
     )
   })
 
+  // Regression: the sidebar's Projects/Endpoints tree wrapper must not consume the
+  // entire sidebar height and push the Resources section out of reach (Phase 5.12 Track 2).
+  it('renders the Resources section and its "New resource" control alongside Endpoints, not pushed out of the DOM', async () => {
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Endpoints')).toBeInTheDocument())
+    expect(screen.getByText('Resources')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New resource' })).toBeInTheDocument()
+  })
+
   it('shows "Select a project to get started" when no project is selected', () => {
     useUIStore.setState({ selectedProjectId: null })
     renderWithProviders(<WorkspacePage />)

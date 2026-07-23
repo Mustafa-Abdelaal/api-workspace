@@ -195,7 +195,7 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.getByDisplayValue('api_key')).toBeInTheDocument()
   })
 
-  it('Add Variable button creates a local pending row; API fires after typing a key and blurring', async () => {
+  it('Add Variable button creates a local pending row; API fires once the row is fully committed', async () => {
     const user = userEvent.setup()
     let capturedBody: unknown = null
     server.use(
@@ -217,12 +217,52 @@ describe('GlobalVariablesPanel', () => {
     expect(capturedBody).toBeNull()
     const nameInput = screen.getByRole('textbox', { name: 'Variable name' })
 
-    // Type a key and blur to commit
     await user.type(nameInput, 'api_url')
-    await user.tab()
+    await user.tab() // name -> value: still inside the row, must not commit yet
+    expect(capturedBody).toBeNull()
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Variable value' })))
+    await user.click(screen.getByText('Variables')) // leave the row entirely
 
     await waitFor(() => expect(capturedBody).not.toBeNull())
     expect((capturedBody as { key: string }).key).toBe('api_url')
+  })
+
+  // Regression for Phase 5.12 Track 2: pressing Tab to move from the value field to the
+  // adjacent Remove (x) button must not discard the just-typed value.
+  it('typing a key and a value in a new pending row commits both — the value is not silently discarded when advancing with Tab', async () => {
+    const user = userEvent.setup()
+    let capturedBody: unknown = null
+    server.use(
+      http.post(`${API}/projects/proj-1/variables`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({
+          data: makeProjectVar('new-pv', 'api_url', 'https://api.example.com'),
+        }, { status: 201 })
+      }),
+    )
+
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await user.click(screen.getByRole('button', { name: /add variable/i }))
+
+    const nameInput = screen.getByRole('textbox', { name: 'Variable name' })
+    await user.type(nameInput, 'api_url')
+    await user.tab()
+
+    const valueInput = screen.getByRole('textbox', { name: 'Variable value' })
+    await user.type(valueInput, 'https://api.example.com')
+    await user.tab() // value -> Remove button: still inside the row, must not commit yet
+    expect(capturedBody).toBeNull()
+
+    await user.click(screen.getByText('Variables')) // leave the row entirely to commit
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    expect(capturedBody).toEqual(
+      expect.objectContaining({ key: 'api_url', value: 'https://api.example.com' }),
+    )
   })
 
   it('Remove button fires a delete mutation for a project variable', async () => {
@@ -499,7 +539,7 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.getByText('No variables yet.')).toBeInTheDocument()
   })
 
-  it('Add Variable inside an environment creates a local pending row; API fires after typing a key and blurring', async () => {
+  it('Add Variable inside an environment creates a local pending row; API fires once the row is fully committed', async () => {
     const user = userEvent.setup()
     let capturedBody: unknown = null
     server.use(
@@ -525,12 +565,53 @@ describe('GlobalVariablesPanel', () => {
     expect(capturedBody).toBeNull()
     const nameInput = screen.getByRole('textbox', { name: 'Variable name' })
 
-    // Type a key and blur to commit
     await user.type(nameInput, 'token')
-    await user.tab()
+    await user.tab() // name -> value: still inside the row, must not commit yet
+    expect(capturedBody).toBeNull()
+
+    await user.click(screen.getByText('Variables')) // leave the row entirely
 
     await waitFor(() => expect(capturedBody).not.toBeNull())
     expect((capturedBody as { key: string }).key).toBe('token')
+  })
+
+  // Regression for Phase 5.12 Track 2: pressing Tab to move from the value field to the
+  // adjacent Remove (x) button must not discard the just-typed value.
+  it('typing a key and a value in a new environment pending row commits both — the value is not silently discarded when advancing with Tab', async () => {
+    const user = userEvent.setup()
+    let capturedBody: unknown = null
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: makeEnvVar('ev-new', 'token', 'abc123') }, { status: 201 })
+      }),
+    )
+
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Environments' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /add variable/i })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /add variable/i }))
+
+    const nameInput = screen.getByRole('textbox', { name: 'Variable name' })
+    await user.type(nameInput, 'token')
+    await user.tab()
+
+    const valueInput = screen.getByRole('textbox', { name: 'Variable value' })
+    await user.type(valueInput, 'abc123')
+    await user.tab() // value -> Remove button: still inside the row, must not commit yet
+    expect(capturedBody).toBeNull()
+
+    await user.click(screen.getByText('Variables')) // leave the row entirely to commit
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    expect(capturedBody).toEqual(expect.objectContaining({ key: 'token', value: 'abc123' }))
   })
 
   it('Remove variable inside an environment fires a delete mutation', async () => {
@@ -665,6 +746,52 @@ describe('GlobalVariablesPanel', () => {
       expect(screen.queryByDisplayValue('Staging')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /delete environment/i })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /add environment/i })).not.toBeInTheDocument()
+    })
+
+    // Regression for Phase 5.12 Track 2: project/environment variable values must be
+    // reveal-gated for restricted roles, matching the Authorization-header precedent.
+    it('masks a project variable value for a qa-role member and reveals it on click', async () => {
+      const user = userEvent.setup()
+      server.use(
+        http.get(`${API}/projects/proj-1/variables`, () =>
+          HttpResponse.json({ data: [makeProjectVar('pv1', 'admin_access_token', 'super-secret-value')] }),
+        ),
+      )
+      useUIStore.setState({ selectedProjectId: 'proj-1' })
+      renderPanel()
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+
+      await waitFor(() => expect(screen.getByText('admin_access_token')).toBeInTheDocument())
+      expect(screen.queryByText('super-secret-value')).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Show variable value' }))
+      expect(screen.getByText('super-secret-value')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Hide variable value' }))
+      expect(screen.queryByText('super-secret-value')).not.toBeInTheDocument()
+    })
+
+    it('masks an environment variable value for a qa-role member and reveals it on click', async () => {
+      const user = userEvent.setup()
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () =>
+          HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+        ),
+        http.get(`${API}/environments/env-1/variables`, () =>
+          HttpResponse.json({ data: [makeEnvVar('ev1', 'db_password', 'hunter2hunter2')] }),
+        ),
+      )
+      useUIStore.setState({ selectedProjectId: 'proj-1' })
+      renderPanel()
+      await user.click(screen.getByRole('tab', { name: 'Environments' }))
+      await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+      await waitFor(() => expect(screen.getByText('db_password')).toBeInTheDocument())
+      expect(screen.queryByText('hunter2hunter2')).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Show variable value' }))
+      expect(screen.getByText('hunter2hunter2')).toBeInTheDocument()
     })
   })
 })

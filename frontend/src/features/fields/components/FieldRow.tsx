@@ -123,36 +123,46 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending }: Fiel
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {FIELD_TYPES.map((t) => (
+            {FIELD_TYPES.filter((t) => !NESTED_FIELD_TYPES.has(t)).map((t) => (
               <SelectItem
                 key={t}
                 value={t}
-                disabled={NESTED_FIELD_TYPES.has(t)}
-                title={NESTED_FIELD_TYPES.has(t) ? 'Nested references available in Phase 3' : undefined}
-                className={cn('font-mono text-xs', TYPE_COLORS[t], NESTED_FIELD_TYPES.has(t) && 'opacity-40')}
+                className={cn('font-mono text-xs', TYPE_COLORS[t])}
               >
-                {t}{NESTED_FIELD_TYPES.has(t) ? ' (Phase 3)' : ''}
+                {t}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         <div className="flex items-center gap-1">
           <Checkbox
-            id={`req-${field.id}`}
+            aria-labelledby={`req-${field.id}-label`}
             checked={form.required}
             onCheckedChange={(v) => setForm((s) => ({ ...s, required: v as boolean }))}
             disabled={isPending}
           />
-          <Label htmlFor={`req-${field.id}`} className="text-xs cursor-pointer">req</Label>
+          <Label
+            id={`req-${field.id}-label`}
+            className="text-xs cursor-pointer"
+            onClick={() => setForm((s) => ({ ...s, required: !s.required }))}
+          >
+            req
+          </Label>
         </div>
         <div className="flex items-center gap-1">
           <Checkbox
-            id={`null-${field.id}`}
+            aria-labelledby={`null-${field.id}-label`}
             checked={form.nullable}
             onCheckedChange={(v) => setForm((s) => ({ ...s, nullable: v as boolean }))}
             disabled={isPending}
           />
-          <Label htmlFor={`null-${field.id}`} className="text-xs cursor-pointer">null</Label>
+          <Label
+            id={`null-${field.id}-label`}
+            className="text-xs cursor-pointer"
+            onClick={() => setForm((s) => ({ ...s, nullable: !s.nullable }))}
+          >
+            null
+          </Label>
         </div>
         <span className="flex-1" />
         <Button size="sm" className="h-7 px-3 text-xs" onClick={handleSave} disabled={isPending || !form.name.trim()}>

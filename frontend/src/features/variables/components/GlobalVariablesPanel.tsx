@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { X, Plus, ChevronRight, ChevronDown, Globe, Info } from 'lucide-react'
+import { X, Plus, ChevronRight, ChevronDown, Globe, Info, Eye, EyeOff } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -97,6 +97,31 @@ function GlobalTab() {
 // ── Shared pending row type ───────────────────────────────────────────────────
 
 interface PendingVar { id: string; key: string; value: string }
+
+// ── Reveal-gated value display for restricted (read-only) roles ─────────────
+// Mirrors the Authorization-header mask/reveal pattern in HeadersEditor.tsx.
+
+function MaskedVariableValue({ value }: { value: string }) {
+  const [revealed, setRevealed] = useState(false)
+  const masked = value ? '•'.repeat(Math.min(value.length, 24)) : ''
+
+  return (
+    <span className="flex-1 h-7 min-w-0 flex items-center gap-1 font-mono text-xs text-muted-foreground">
+      <span className="truncate" title={revealed ? value : 'Click to reveal'}>
+        {revealed ? value : masked}
+      </span>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground"
+        onClick={() => setRevealed((r) => !r)}
+        aria-label={revealed ? 'Hide variable value' : 'Show variable value'}
+      >
+        {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
+      </Button>
+    </span>
+  )
+}
 
 // ── Project tab ───────────────────────────────────────────────────────────────
 
@@ -200,7 +225,7 @@ function ProjectTab() {
       {!canEdit && vars.map((v) => (
         <div key={v.id} className="flex items-center gap-1">
           <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate" title={v.key}>{v.key}</span>
-          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate" title={v.value ?? ''}>{v.value ?? ''}</span>
+          <MaskedVariableValue value={v.value ?? ''} />
         </div>
       ))}
       {canEdit && vars.map((v) => (
@@ -223,7 +248,13 @@ function ProjectTab() {
         </div>
       ))}
       {canEdit && pending.map((pr) => (
-        <div key={pr.id} className="flex items-center gap-1">
+        <div
+          key={pr.id}
+          className="flex items-center gap-1"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitPending(pr.id)
+          }}
+        >
           <Input
             className="flex-1 h-7 font-mono text-xs"
             placeholder="variable_name"
@@ -231,7 +262,6 @@ function ProjectTab() {
             title={pr.key}
             autoFocus
             onChange={(e) => updatePending(pr.id, { key: e.target.value })}
-            onBlur={() => commitPending(pr.id)}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
             aria-label="Variable name"
           />
@@ -241,6 +271,7 @@ function ProjectTab() {
             value={pr.value}
             title={pr.value}
             onChange={(e) => updatePending(pr.id, { value: e.target.value })}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
             aria-label="Variable value"
           />
           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
@@ -293,7 +324,7 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
       {!canEdit && vars.map((v) => (
         <div key={v.id} className="flex items-center gap-1">
           <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate" title={v.key}>{v.key}</span>
-          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate" title={v.value ?? ''}>{v.value ?? ''}</span>
+          <MaskedVariableValue value={v.value ?? ''} />
         </div>
       ))}
       {canEdit && vars.map((v) => (
@@ -316,7 +347,13 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
         </div>
       ))}
       {canEdit && pending.map((pr) => (
-        <div key={pr.id} className="flex items-center gap-1">
+        <div
+          key={pr.id}
+          className="flex items-center gap-1"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitPending(pr.id)
+          }}
+        >
           <Input
             className="flex-1 h-7 font-mono text-xs"
             placeholder="variable_name"
@@ -324,7 +361,6 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
             title={pr.key}
             autoFocus
             onChange={(e) => updatePending(pr.id, { key: e.target.value })}
-            onBlur={() => commitPending(pr.id)}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
             aria-label="Variable name"
           />
@@ -334,6 +370,7 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
             value={pr.value}
             title={pr.value}
             onChange={(e) => updatePending(pr.id, { value: e.target.value })}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
             aria-label="Variable value"
           />
           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"

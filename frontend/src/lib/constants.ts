@@ -38,8 +38,8 @@ export const FIELD_TYPES: FieldType[] = [
 
 /**
  * Field types whose nested-reference assignment (nested_dto_id / nested_resource_id)
- * is deferred to Phase 3. In Phase 2, the type selector renders these options as
- * disabled with a "(Phase 3)" annotation.
+ * is deferred to a future phase. Until implemented, the type selector hides these
+ * options entirely rather than surfacing them as disabled/roadmap-labeled choices.
  */
 export const NESTED_FIELD_TYPES = new Set<FieldType>(['array', 'object'])
 

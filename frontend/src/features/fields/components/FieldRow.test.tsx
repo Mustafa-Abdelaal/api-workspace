@@ -110,27 +110,21 @@ describe('FieldRow — edit mode', () => {
   })
 })
 
-describe('FieldRow — array/object phase-3 constraint', () => {
-  it('clicking a Phase 3 type option (array) does not change the selected type', async () => {
+describe('FieldRow — array/object not yet implemented', () => {
+  it('does not list array as a selectable type', async () => {
     const user = userEvent.setup()
     render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: /edit field email/i }))
 
     const typeTrigger = screen.getByRole('combobox', { name: 'Field type' })
-    // Initial value is 'string' (from mockField)
     expect(typeTrigger).toHaveTextContent('string')
 
-    // Open the select and click on 'array'
     await user.click(typeTrigger)
-    const arrayOption = await screen.findByRole('option', { name: /array/i })
-    await user.click(arrayOption)
-
-    // The trigger must still display 'string' — disabled option must not commit a selection
-    expect(typeTrigger).toHaveTextContent('string')
+    expect(screen.queryByRole('option', { name: /^array$/i })).not.toBeInTheDocument()
   })
 
-  it('clicking a Phase 3 type option (object) does not change the selected type', async () => {
+  it('does not list object as a selectable type', async () => {
     const user = userEvent.setup()
     render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
 
@@ -138,11 +132,17 @@ describe('FieldRow — array/object phase-3 constraint', () => {
 
     const typeTrigger = screen.getByRole('combobox', { name: 'Field type' })
     await user.click(typeTrigger)
+    expect(screen.queryByRole('option', { name: /^object$/i })).not.toBeInTheDocument()
+  })
 
-    const objectOption = await screen.findByRole('option', { name: /object/i })
-    await user.click(objectOption)
+  it('never renders internal roadmap labels like "Phase 3" in the type dropdown', async () => {
+    const user = userEvent.setup()
+    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
 
-    expect(typeTrigger).toHaveTextContent('string')
+    await user.click(screen.getByRole('button', { name: /edit field email/i }))
+    await user.click(screen.getByRole('combobox', { name: 'Field type' }))
+
+    expect(screen.queryByText(/Phase 3/i)).not.toBeInTheDocument()
   })
 
   it('current-phase types CAN be selected from the type Select', async () => {

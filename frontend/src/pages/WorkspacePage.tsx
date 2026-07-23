@@ -343,7 +343,7 @@ export function WorkspacePage() {
         {/* Sidebar */}
         <aside className="shrink-0 flex border-r border-border overflow-hidden bg-sidebar" style={{ width: sidebarWidth }}>
           <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 min-h-0 overflow-y-auto">
               <ProjectPanel />
               {selectedProjectId && (
                 <ResourcePanel projectId={selectedProjectId} canEdit={canEditSelectedProject} />
