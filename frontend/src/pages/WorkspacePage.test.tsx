@@ -6,7 +6,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
-import { mockUser, mockProjects, mockEndpoints } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockCreatedProjectId } from '@/test/handlers'
 import { WorkspacePage } from './WorkspacePage'
 
 const API = 'http://localhost:8000/api'
@@ -325,15 +325,32 @@ describe('WorkspacePage — zero-project empty-state CTA', () => {
     expect(screen.getByRole('button', { name: 'New Project' })).toBeInTheDocument()
   })
 
-  it('clicking the empty-state "New Project" button opens the same inline create form as the sidebar +', async () => {
+  it('clicking the empty-state "New Project" button opens a create-project modal (Phase 5.12 Track 1)', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => screen.getByText('Alpha API'))
 
     await user.click(screen.getByRole('button', { name: 'New Project' }))
 
-    expect(screen.getByRole('textbox', { name: 'New project name' })).toBeInTheDocument()
-    expect(useUIStore.getState().isCreatingProject).toBe(true)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByLabelText('Project name')).toBeInTheDocument()
+    // Distinct from the sidebar's dense inline "+" affordance — untouched by this fix.
+    expect(useUIStore.getState().isCreatingProject).toBe(false)
+  })
+
+  it('creating a project via the empty-state modal selects it and closes the modal', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => screen.getByText('Alpha API'))
+
+    await user.click(screen.getByRole('button', { name: 'New Project' }))
+    await user.type(screen.getByLabelText('Project name'), 'Storefront API')
+    await user.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(useUIStore.getState().selectedProjectId).toBe(mockCreatedProjectId),
+    )
   })
 })
 
