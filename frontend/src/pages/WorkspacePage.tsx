@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Play, FileCode2, BookOpen, Clock, Globe, ShieldCheck, Plus } from 'lucide-react'
+import { Play, FileCode2, BookOpen, Clock, ShieldCheck, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { TopBar } from '@/components/workspace/TopBar'
@@ -15,6 +15,7 @@ import { ContractView } from '@/features/dtos/components/ContractView'
 import { ExampleManager } from '@/features/examples/components/ExampleManager'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import { GlobalVariablesPanel } from '@/features/variables/components/GlobalVariablesPanel'
+import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
 import { useUIStore, useActiveTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
@@ -22,6 +23,7 @@ import { useProjectDefaultHeaders } from '@/features/projects/queries/useProject
 import { useEnvironmentList, useActivateEnvironment } from '@/features/variables/queries/useEnvironments'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { ProjectRole } from '@/types/project'
+import type { Endpoint } from '@/types/endpoint'
 
 const CAN_EDIT: ProjectRole[] = ['owner', 'backend']
 
@@ -36,16 +38,47 @@ const VIEW_TABS: { id: ViewMode; label: string; Icon: React.ElementType }[] = [
 
 // ── Empty state shown when no project/endpoint is selected ────────────────────
 
-function EmptyState({ hasProject, onNewProject }: { hasProject: boolean; onNewProject: () => void }) {
+function EmptyState({
+  hasProject,
+  onNewProject,
+  onNewEndpoint,
+}: {
+  hasProject: boolean
+  onNewProject: () => void
+  onNewEndpoint: () => void
+}) {
   if (hasProject) {
     return (
-      <div className="relative flex flex-col items-center justify-center gap-2 h-full text-center overflow-hidden">
+      <div className="relative flex flex-col items-center justify-center gap-6 h-full px-8 overflow-hidden">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_8%),transparent_55%)] dark:bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_12%),transparent_55%)]"
         />
-        <Globe size={20} className="relative text-muted-foreground/40" />
-        <p className="relative text-xs text-muted-foreground">Select an endpoint or create one with +</p>
+        <div className="relative text-center">
+          <p className="text-sm font-medium text-foreground mb-1">Select an endpoint</p>
+          <p className="text-xs text-muted-foreground">Or create one to start defining requests and contracts</p>
+        </div>
+        <div className="relative grid grid-cols-3 gap-3 max-w-lg w-full">
+          <FeatureCard
+            icon={<Plus size={16} className="text-blue-600 dark:text-blue-400" />}
+            title="Method + Path"
+            body="Each endpoint is a single method + path — the unit everything else (contract, examples, history) hangs off."
+          />
+          <FeatureCard
+            icon={<FileCode2 size={16} className="text-green-600 dark:text-green-400" />}
+            title="Contracts"
+            body="Attach a Request Schema and Response Resource so Postboy can validate requests and flag drift."
+          />
+          <FeatureCard
+            icon={<BookOpen size={16} className="text-purple-600 dark:text-purple-400" />}
+            title="Examples"
+            body="Save request/response pairs per endpoint as documented, replayable scenarios."
+          />
+        </div>
+        <Button size="sm" className="relative h-8 px-3 text-xs" onClick={onNewEndpoint}>
+          <Plus size={12} className="mr-1.5" />
+          New Endpoint
+        </Button>
       </div>
     )
   }
@@ -214,6 +247,12 @@ export function WorkspacePage() {
 
   const [viewMode, setViewMode] = useState<ViewMode>('run')
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false)
+  const [isEndpointModalOpen, setIsEndpointModalOpen] = useState(false)
+
+  function handleEndpointCreated(endpoint: Endpoint) {
+    setIsEndpointModalOpen(false)
+    openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId: endpoint.project_id })
+  }
 
   // Reset view to Run whenever the active tab changes
   useEffect(() => {
@@ -460,7 +499,11 @@ export function WorkspacePage() {
               </>
               )
             ) : (
-              <EmptyState hasProject={!!selectedProject} onNewProject={() => setIsProjectModalOpen(true)} />
+              <EmptyState
+                hasProject={!!selectedProject}
+                onNewProject={() => setIsProjectModalOpen(true)}
+                onNewEndpoint={() => setIsEndpointModalOpen(true)}
+              />
             )}
           </div>
 
@@ -489,6 +532,14 @@ export function WorkspacePage() {
         onOpenChange={setIsProjectModalOpen}
         onCreated={(project) => setSelectedProject(project.id)}
       />
+      {selectedProjectId && (
+        <EndpointFormModal
+          projectId={selectedProjectId}
+          open={isEndpointModalOpen}
+          onOpenChange={setIsEndpointModalOpen}
+          onSaved={handleEndpointCreated}
+        />
+      )}
     </div>
   )
 }

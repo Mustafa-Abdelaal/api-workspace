@@ -112,4 +112,21 @@ describe('ContractView', () => {
     expect(screen.queryByRole('button', { name: /generate from body/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /extract from last response/i })).not.toBeInTheDocument()
   })
+
+  // ── Restricted-role banner (Phase 5.12 Track 3) ────────────────────────────
+
+  it('shows the restricted-access notice when canEdit is false', async () => {
+    renderContractView(bareEndpoint, false)
+    await waitFor(() =>
+      expect(screen.getByText(/view-only access to this project's contracts/i)).toBeInTheDocument(),
+    )
+  })
+
+  it('does not show the restricted-access notice when canEdit is true', async () => {
+    renderContractView(bareEndpoint, true)
+    await waitFor(() =>
+      expect(screen.getByText(/generate the contract instead of typing it by hand/i)).toBeInTheDocument(),
+    )
+    expect(screen.queryByText(/view-only access to this project's contracts/i)).not.toBeInTheDocument()
+  })
 })

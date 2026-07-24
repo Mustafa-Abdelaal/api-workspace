@@ -6,7 +6,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
-import { mockUser, mockProjects, mockEndpoints, mockCreatedProjectId } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockCreatedProjectId, mockCreatedEndpointId } from '@/test/handlers'
 import { WorkspacePage } from './WorkspacePage'
 
 const API = 'http://localhost:8000/api'
@@ -104,7 +104,7 @@ describe('WorkspacePage', () => {
     await waitFor(() => expect(screen.getByText('Endpoints')).toBeInTheDocument())
   })
 
-  it('shows "Select an endpoint or create one with +" when a project is selected but no tab is open', async () => {
+  it('shows the guided zero-endpoint empty state when a project is selected but no tab is open', async () => {
     useUIStore.setState({
       selectedProjectId: mockProjects[0].id,
       openTabs: [],
@@ -112,10 +112,56 @@ describe('WorkspacePage', () => {
     })
     renderWithProviders(<WorkspacePage />)
     await waitFor(() =>
-      expect(
-        screen.getByText('Select an endpoint or create one with +'),
-      ).toBeInTheDocument(),
+      expect(screen.getByText('Select an endpoint')).toBeInTheDocument(),
     )
+    expect(screen.getByRole('button', { name: 'New Endpoint' })).toBeInTheDocument()
+  })
+
+  it('clicking the empty-state "New Endpoint" button opens the create-endpoint modal', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      selectedProjectId: mockProjects[0].id,
+      openTabs: [],
+      activeTabId: null,
+    })
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Select an endpoint')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'New Endpoint' }))
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'New Endpoint' })).toBeInTheDocument()
+  })
+
+  it('creating an endpoint via the empty-state modal opens it in a new tab and closes the modal', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      selectedProjectId: mockProjects[0].id,
+      openTabs: [],
+      activeTabId: null,
+    })
+    // The static mock GET handler doesn't persist creates — reflect the post-create
+    // list here (as other suites in this repo do) so the refetch triggered by the
+    // create mutation doesn't overwrite the new tab's endpoint out from under it.
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            ...mockEndpoints.filter((e) => e.project_id === mockProjects[0].id),
+            { ...mockEndpoints[0], id: mockCreatedEndpointId, path: '/orders' },
+          ],
+        }),
+      ),
+    )
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Select an endpoint')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'New Endpoint' }))
+    await user.type(screen.getByLabelText('Endpoint path'), '/orders')
+    await user.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(mockCreatedEndpointId))
   })
 
   // Regression: the sidebar's Projects/Endpoints tree wrapper must not consume the
@@ -143,9 +189,7 @@ describe('WorkspacePage', () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByText('Alpha API')).toBeInTheDocument())
     expect(screen.getByText('Select a project to get started')).toBeInTheDocument()
-    expect(
-      screen.queryByText('Select an endpoint or create one with +'),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Select an endpoint')).not.toBeInTheDocument()
   })
 
   it('renders the TabBar when a tab is open', async () => {

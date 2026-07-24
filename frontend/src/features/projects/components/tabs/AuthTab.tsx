@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
+import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import {
   Select,
   SelectContent,
@@ -73,6 +74,7 @@ export function AuthTab({ project }: AuthTabProps) {
   if (!canEdit) {
     return (
       <div className="flex flex-col gap-4">
+        <RestrictedAccessNotice resource="default auth" />
         <div>
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Default Auth</p>
           <p className="text-sm text-muted-foreground">{AUTH_TYPE_LABELS[currentType]}</p>

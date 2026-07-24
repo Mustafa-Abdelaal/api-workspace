@@ -3,6 +3,7 @@ import { X, Plus, ChevronRight, ChevronDown, Globe, Info, Eye, EyeOff } from 'lu
 import { useUIStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import {
   Dialog,
   DialogContent,
@@ -183,6 +184,8 @@ function ProjectTab() {
 
   return (
     <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-2">
+      {!canEdit && <RestrictedAccessNotice resource="variables" />}
+
       {/* Base URL — pinned row that reads/writes {{baseUrl}} in the active environment */}
       <div className="flex flex-col gap-1 pb-2 border-b border-border/50">
         <div className="flex items-center gap-1 px-1">
@@ -443,6 +446,11 @@ function EnvironmentsTab() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
+      {!canEdit && (
+        <div className="px-2 pt-2">
+          <RestrictedAccessNotice resource="variables" />
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto">
         {environments.length === 0 && (
           <p className="text-xs text-muted-foreground px-3 py-2">No environments yet. Add one below.</p>

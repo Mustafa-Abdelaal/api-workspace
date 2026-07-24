@@ -7,7 +7,7 @@ import { useUIStore } from '@/lib/store'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { useDeleteExample } from '@/features/examples/queries/useExampleMutations'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
-import { methodColorClass } from '@/components/journal/journalUtils'
+import { methodColorClass, formatTimestamp } from '@/components/journal/journalUtils'
 import { ExampleFormModal } from './ExampleFormModal'
 import type { WorkspaceTab } from '@/lib/store'
 import type { EndpointExample } from '@/types/example'
@@ -124,20 +124,34 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
 
         {!isLoading &&
           !isError &&
-          sorted.map((example) => (
+          sorted.map((example) => {
+            const method = example.request_method ?? endpoint?.method
+            return (
             <div
               key={example.id}
               className={cn(
-                'group flex items-center gap-2 px-2 h-8 rounded transition-colors cursor-pointer',
+                'group flex items-center gap-2 px-2 h-8 rounded border transition-colors cursor-pointer',
                 selectedExampleId === example.id
-                  ? 'bg-muted/60'
-                  : 'hover:bg-muted/40',
+                  ? 'border-border bg-muted/60'
+                  : 'border-border/60 bg-muted/10 hover:border-border hover:bg-muted/30',
               )}
               onClick={() => setSelectedExampleId(selectedExampleId === example.id ? null : example.id)}
             >
+              {/* Method */}
+              {method && (
+                <span className={cn('shrink-0 font-mono text-[10px] font-medium', methodColorClass(method))}>
+                  {method}
+                </span>
+              )}
+
               {/* Name */}
               <span className="flex-1 truncate text-xs text-foreground" title={example.name}>
                 {example.name}
+              </span>
+
+              {/* Timestamp */}
+              <span className="shrink-0 text-[10px] text-muted-foreground/70">
+                {formatTimestamp(example.updated_at)}
               </span>
 
               {/* Response status hint */}
@@ -194,7 +208,8 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
                 )}
               </div>
             </div>
-          ))}
+            )
+          })}
       </div>
 
       {/* Request + Response preview */}

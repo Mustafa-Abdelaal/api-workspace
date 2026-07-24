@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import {
   useCreateProjectDefaultHeader,
@@ -136,6 +137,7 @@ export function HeadersTab({ project }: HeadersTabProps) {
 
   return (
     <div className="flex flex-col gap-1">
+      {!canEdit && <RestrictedAccessNotice resource="default headers" />}
       <div className="grid grid-cols-[1fr_2fr_auto] gap-2 mb-1">
         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Key</span>
         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Value</span>

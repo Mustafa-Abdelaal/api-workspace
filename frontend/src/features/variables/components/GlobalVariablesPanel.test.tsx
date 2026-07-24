@@ -731,6 +731,19 @@ describe('GlobalVariablesPanel', () => {
       expect(screen.queryByRole('button', { name: /add variable/i })).not.toBeInTheDocument()
     })
 
+    // Regression for Phase 5.12 Track 3: restricted-role read-only surfaces must
+    // explain the restriction, not just silently omit controls.
+    it('shows the restricted-access notice on the Project variables tab for a qa-role member', async () => {
+      const user = userEvent.setup()
+      useUIStore.setState({ selectedProjectId: 'proj-1' })
+      renderPanel()
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+
+      await waitFor(() =>
+        expect(screen.getByText(/view-only access to this project's variables/i)).toBeInTheDocument(),
+      )
+    })
+
     it('hides rename/delete/Add Environment controls in the Environments tab for a qa-role member', async () => {
       const user = userEvent.setup()
       server.use(
@@ -746,6 +759,17 @@ describe('GlobalVariablesPanel', () => {
       expect(screen.queryByDisplayValue('Staging')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /delete environment/i })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /add environment/i })).not.toBeInTheDocument()
+    })
+
+    it('shows the restricted-access notice on the Environments tab for a qa-role member', async () => {
+      const user = userEvent.setup()
+      useUIStore.setState({ selectedProjectId: 'proj-1' })
+      renderPanel()
+      await user.click(screen.getByRole('tab', { name: 'Environments' }))
+
+      await waitFor(() =>
+        expect(screen.getByText(/view-only access to this project's variables/i)).toBeInTheDocument(),
+      )
     })
 
     // Regression for Phase 5.12 Track 2: project/environment variable values must be

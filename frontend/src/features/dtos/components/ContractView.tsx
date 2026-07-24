@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { FileCode2, Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import { DTOManager } from './DTOManager'
 import { GenerateDTODialog } from './GenerateDTODialog'
 import { ResourceContractTree } from '@/features/resources/components/ResourceContractTree'
@@ -37,6 +38,12 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
 
   return (
     <div className="flex flex-col gap-0 divide-y divide-border h-full overflow-y-auto">
+      {!canEdit && (
+        <div className="p-4">
+          <RestrictedAccessNotice resource="contracts" />
+        </div>
+      )}
+
       {showGuidedEmptyState && (
         <div className="p-4 flex flex-col gap-3">
           <div className="flex flex-col gap-1">
@@ -67,7 +74,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
             <div className="text-muted-foreground">{'}'}</div>
           </div>
 
-          {canEdit ? (
+          {canEdit && (
             <div className="flex items-center gap-2">
               <Button
                 size="sm"
@@ -89,10 +96,6 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
                 Extract from last response
               </Button>
             </div>
-          ) : (
-            <p className="text-[10px] text-muted-foreground/60">
-              Nothing configured yet — ask a project Owner or Backend member to set up the contract.
-            </p>
           )}
           {canEdit && !body.trim() && !hasSuccessResponse && (
             <p className="text-[10px] text-muted-foreground/60">

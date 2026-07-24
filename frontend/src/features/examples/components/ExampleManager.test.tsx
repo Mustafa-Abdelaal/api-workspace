@@ -67,6 +67,19 @@ describe('ExampleManager', () => {
     expect(screen.getByText('401')).toBeInTheDocument()
   })
 
+  it('shows the endpoint method on each row when the example has no method of its own', async () => {
+    renderManager()
+    await waitForExamples()
+    expect(screen.getAllByText('GET')).toHaveLength(2)
+  })
+
+  it('shows a formatted timestamp on each row', async () => {
+    renderManager()
+    await waitForExamples()
+    const timestamps = screen.getAllByText(/\w{3} \d{1,2}, \d{2}:\d{2}:\d{2}|^\d{2}:\d{2}:\d{2}$/)
+    expect(timestamps.length).toBeGreaterThanOrEqual(2)
+  })
+
   // ── Empty state ──────────────────────────────────────────────────────────────
 
   it('shows "No examples yet." when the list is empty', async () => {
