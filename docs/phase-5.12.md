@@ -63,10 +63,10 @@ Findings are additive to, not a repeat of, Phase 5.9–5.11 — items already fi
 
 ## 4. First-Run & Onboarding Friction (P1/P2)
 
-- [ ] **No "Forgot password" link or flow anywhere** (confirmed absent in `frontend/src/pages/LoginPage.tsx` and live). Every commercial SaaS product has self-service reset; its total absence signals an internal tool. *(P1 — if a full reset flow can't land before the demo, at minimum add a text note: "Contact your admin to reset your password.")*
-- [ ] **Registration form has zero client-side validation** (`noValidate` is set; "required"/8-char-minimum errors are discovered only via a live 422 round-trip). No inline hint (e.g. a "min 8 characters" caption) is shown before submit. *(P1 — add a static helper caption under Password and basic required-field checks before submit.)*
-- [ ] **No trust signals on registration** — no terms/privacy links, no password-strength meter, no live email-format validation; the form is 4 bare fields + one button. *(P2 — a low-cost "By creating an account you agree to [Terms]" line, even with stub links for the demo, closes most of this gap.)*
-- [ ] **Successful registration drops the user into the empty workspace with zero acknowledgment** — no welcome toast, nothing distinguishing "you just joined" from "you just refreshed the page." *(P2 — a one-time success toast, e.g. "Welcome, {name} — let's create your first project," is a cheap fix.)*
+- [x] **No "Forgot password" link or flow anywhere** (confirmed absent in `frontend/src/pages/LoginPage.tsx` and live). Every commercial SaaS product has self-service reset; its total absence signals an internal tool. *(P1 — if a full reset flow can't land before the demo, at minimum add a text note: "Contact your admin to reset your password.")*
+- [x] **Registration form has zero client-side validation** (`noValidate` is set; "required"/8-char-minimum errors are discovered only via a live 422 round-trip). No inline hint (e.g. a "min 8 characters" caption) is shown before submit. *(P1 — add a static helper caption under Password and basic required-field checks before submit.)*
+- [x] **No trust signals on registration** — no terms/privacy links, no password-strength meter, no live email-format validation; the form is 4 bare fields + one button. *(P2 — a low-cost "By creating an account you agree to [Terms]" line, even with stub links for the demo, closes most of this gap.)*
+- [x] **Successful registration drops the user into the empty workspace with zero acknowledgment** — no welcome toast, nothing distinguishing "you just joined" from "you just refreshed the page." *(P2 — a one-time success toast, e.g. "Welcome, {name} — let's create your first project," is a cheap fix.)*
 - [ ] **(Informational, verify intent before changing)** Project creation collects only a name — no base URL, no next-step guidance. This may be intentional per the product's stated density-first philosophy (`docs/product-vision.md`); flagged only because a first-time user gets no guidance on what to do immediately after naming a project.
 
 ---
@@ -116,7 +116,7 @@ Findings are additive to, not a repeat of, Phase 5.9–5.11 — items already fi
 - [x] Examples tab's populated list uses a card/row treatment consistent with the rest of the app, not a bare text row
 - [x] Zero-endpoint empty state matches the zero-project empty state's guided-CTA treatment
 - [x] Restricted-role read-only surfaces (Contract tab at minimum) show a shared "why you can't edit this" caption, not silent control omission
-- [ ] Login/registration have a documented decision on Forgot Password (either a real flow or an explicit stopgap message) and registration shows inline validation hints before submit
+- [x] Login/registration have a documented decision on Forgot Password (either a real flow or an explicit stopgap message) and registration shows inline validation hints before submit
 - [ ] Revealed temp-password text uses letter-spacing or chunked formatting for legibility
 - [ ] Dev database's e2e-fixture rows are cleared/reseeded or hidden from `/admin/users` by default ahead of any live demo
 - [ ] Code Quality: `npm run lint`, `npx tsc -b --force`, `vitest run` all pass; `docker compose exec app php artisan test` passes; no violations of `docs/rules/postman-ui.md` color semantics or `docs/rules/frontend.md` state-ownership tiers; no speculative abstractions introduced beyond what each fix needs

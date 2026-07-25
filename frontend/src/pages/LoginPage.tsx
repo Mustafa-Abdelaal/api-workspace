@@ -143,9 +143,14 @@ export function LoginPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="password" className="text-xs font-medium text-muted-foreground">
-                  Password
-                </Label>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password" className="text-xs font-medium text-muted-foreground">
+                    Password
+                  </Label>
+                  <span className="text-[11px] text-muted-foreground/70">
+                    Forgot password? Contact your admin.
+                  </span>
+                </div>
                 <Input
                   id="password"
                   type="password"

@@ -3,11 +3,16 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
+import { toast } from 'sonner'
 import { RegisterPage } from './RegisterPage'
 import { server } from '@/test/server'
 import { mockToken, mockUser } from '@/test/handlers'
 import { useAuthStore } from '@/lib/authStore'
 import { renderWithProviders } from '@/test/renderWithProviders'
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn() },
+}))
 
 const API = 'http://localhost:8000/api'
 
@@ -26,6 +31,7 @@ describe('RegisterPage', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: null, user: null })
     localStorage.clear()
+    vi.mocked(toast.success).mockClear()
   })
 
   afterEach(() => {
@@ -56,6 +62,24 @@ describe('RegisterPage', () => {
   it('shows a link to the login page', () => {
     renderRegisterPage()
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+  })
+
+  it('shows a "Must be at least 8 characters" caption under the password field', () => {
+    renderRegisterPage()
+    expect(screen.getByText('Must be at least 8 characters.')).toBeInTheDocument()
+  })
+
+  it('shows a terms-of-service trust line with non-navigating stub links', async () => {
+    const user = userEvent.setup()
+    renderRegisterPage()
+    expect(screen.getByText(/By creating an account, you agree to our/)).toBeInTheDocument()
+    const termsLink = screen.getByRole('link', { name: 'Terms of Service' })
+    const privacyLink = screen.getByRole('link', { name: 'Privacy Policy' })
+    expect(termsLink).toBeInTheDocument()
+    expect(privacyLink).toBeInTheDocument()
+    await user.click(termsLink)
+    // Clicking the stub link does not navigate away from the registration form
+    expect(screen.getByRole('heading', { name: 'Create account' })).toBeInTheDocument()
   })
 
   // ── Already-authenticated redirect ────────────────────────────────────────
@@ -94,6 +118,19 @@ describe('RegisterPage', () => {
     })
   })
 
+  it('shows a welcome toast with the registered name on successful registration', async () => {
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await user.type(screen.getByLabelText('Password'), 'password123')
+    await user.type(screen.getByLabelText('Confirm password'), 'password123')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(expect.stringContaining(mockUser.name)),
+    )
+  })
+
   it('sends password_confirmation in the registration request payload', async () => {
     const user = userEvent.setup()
     let capturedBody: Record<string, unknown> | null = null
@@ -113,6 +150,92 @@ describe('RegisterPage', () => {
     const registerBody = capturedBody as unknown as Record<string, unknown>
     expect(registerBody.name).toBe('Alice')
     expect(registerBody.password_confirmation).toBe('password123')
+  })
+
+  // ── Client-side validation (blocks submit before hitting the network) ──────
+
+  it('blocks submission and shows required-field errors when the form is empty', async () => {
+    let calls = 0
+    server.use(
+      http.post(`${API}/auth/register`, () => {
+        calls++
+        return HttpResponse.json({ user: mockUser, token: mockToken }, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() => {
+      expect(screen.getByText('The name field is required.')).toBeInTheDocument()
+      expect(screen.getByText('The email field is required.')).toBeInTheDocument()
+      expect(screen.getByText('The password field is required.')).toBeInTheDocument()
+    })
+    expect(calls).toBe(0)
+  })
+
+  it('treats a whitespace-only name as empty (required-field validation)', async () => {
+    let calls = 0
+    server.use(
+      http.post(`${API}/auth/register`, () => {
+        calls++
+        return HttpResponse.json({ user: mockUser, token: mockToken }, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), '   ')
+    await user.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await user.type(screen.getByLabelText('Password'), 'password123')
+    await user.type(screen.getByLabelText('Confirm password'), 'password123')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() =>
+      expect(screen.getByText('The name field is required.')).toBeInTheDocument(),
+    )
+    expect(calls).toBe(0)
+  })
+
+  it('blocks submission when the password is under 8 characters', async () => {
+    let calls = 0
+    server.use(
+      http.post(`${API}/auth/register`, () => {
+        calls++
+        return HttpResponse.json({ user: mockUser, token: mockToken }, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await user.type(screen.getByLabelText('Password'), 'short')
+    await user.type(screen.getByLabelText('Confirm password'), 'short')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() =>
+      expect(
+        screen.getByText('The password field must be at least 8 characters.'),
+      ).toBeInTheDocument(),
+    )
+    expect(calls).toBe(0)
+  })
+
+  it('blocks submission when password confirmation does not match', async () => {
+    let calls = 0
+    server.use(
+      http.post(`${API}/auth/register`, () => {
+        calls++
+        return HttpResponse.json({ user: mockUser, token: mockToken }, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type(screen.getByLabelText('Email'), 'alice@example.com')
+    await user.type(screen.getByLabelText('Password'), 'password123')
+    await user.type(screen.getByLabelText('Confirm password'), 'password124')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() =>
+      expect(screen.getByText('The password confirmation does not match.')).toBeInTheDocument(),
+    )
+    expect(calls).toBe(0)
   })
 
   // ── 422 field-level errors ─────────────────────────────────────────────────

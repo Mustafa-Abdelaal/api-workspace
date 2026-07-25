@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { login, logout, me, register } from '../api'
 import { ApiError } from '@/lib/api'
 import { useAuthStore } from '@/lib/authStore'
@@ -31,6 +32,7 @@ export function useRegister() {
     mutationFn: register,
     onSuccess: (data) => {
       setAuth(data.token, data.user)
+      toast.success(`Welcome, ${data.user.name} — let's create your first project`)
       navigate('/workspace')
     },
   })

@@ -8,6 +8,30 @@ import { ApiError } from '@/lib/api'
 import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
 import { useRegister } from '@/features/auth/queries/useAuthMutations'
 
+function validateRegisterForm(
+  name: string,
+  email: string,
+  password: string,
+  passwordConfirmation: string,
+): Record<string, string[]> {
+  const errors: Record<string, string[]> = {}
+
+  if (!name.trim()) errors.name = ['The name field is required.']
+  if (!email.trim()) errors.email = ['The email field is required.']
+
+  if (!password) {
+    errors.password = ['The password field is required.']
+  } else if (password.length < 8) {
+    errors.password = ['The password field must be at least 8 characters.']
+  }
+
+  if (password && password !== passwordConfirmation) {
+    errors.password_confirmation = ['The password confirmation does not match.']
+  }
+
+  return errors
+}
+
 export function RegisterPage() {
   const isAuthenticated = useAuthStore(selectIsAuthenticated)
   const register = useRegister()
@@ -29,6 +53,13 @@ export function RegisterPage() {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
+
+    const errors = validateRegisterForm(name, email, password, passwordConfirmation)
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors)
+      return
+    }
+
     setFieldErrors({})
 
     register.mutate(
@@ -125,6 +156,7 @@ export function RegisterPage() {
               aria-invalid={!!fieldErrors.password}
               disabled={register.isPending}
             />
+            <p className="text-[11px] text-muted-foreground/70">Must be at least 8 characters.</p>
             {fieldErrors.password && (
               <p className="text-xs text-destructive">{fieldErrors.password[0]}</p>
             )}
@@ -163,6 +195,27 @@ export function RegisterPage() {
             {register.isPending ? 'Creating account…' : 'Create account'}
           </Button>
         </form>
+
+        {/* Trust signal */}
+        <p className="mt-3 text-center text-[11px] text-muted-foreground/70">
+          By creating an account, you agree to our{' '}
+          <a
+            href="#"
+            onClick={(e) => e.preventDefault()}
+            className="underline-offset-2 hover:underline"
+          >
+            Terms of Service
+          </a>{' '}
+          and{' '}
+          <a
+            href="#"
+            onClick={(e) => e.preventDefault()}
+            className="underline-offset-2 hover:underline"
+          >
+            Privacy Policy
+          </a>
+          .
+        </p>
 
         {/* Footer link */}
         <p className="mt-4 text-center text-xs text-muted-foreground">

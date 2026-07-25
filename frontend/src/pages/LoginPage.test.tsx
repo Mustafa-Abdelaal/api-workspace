@@ -42,6 +42,13 @@ describe('LoginPage', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
   })
 
+  it('shows a stopgap forgot-password message next to the password label', () => {
+    renderLoginPage()
+    expect(
+      screen.getByText('Forgot password? Contact your admin.'),
+    ).toBeInTheDocument()
+  })
+
   // ── Already-authenticated redirect ────────────────────────────────────────
 
   it('redirects to /workspace immediately when the user is already authenticated', () => {
