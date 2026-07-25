@@ -42,13 +42,13 @@ export function ActivatePasswordPage() {
       <div className="w-full max-w-sm rounded-lg border border-border bg-muted/10 p-6">
         <h1 className="text-sm font-semibold mb-1">Set your password</h1>
         <p className="text-xs text-muted-foreground mb-4">
-          You're signing in with a temporary password. Choose a new one to continue — you won't be able to use the
-          rest of the app until you do.
+          You're signing in with a temporary password. Re-enter it below to confirm, then choose a new one — you
+          won't be able to use the rest of the app until you do.
         </p>
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="space-y-1">
             <Label htmlFor="current_password" className="text-xs text-muted-foreground">
-              Temporary Password
+              Confirm Temporary Password
             </Label>
             <Input
               id="current_password"

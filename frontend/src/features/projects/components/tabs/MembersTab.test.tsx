@@ -76,10 +76,10 @@ describe('MembersTab', () => {
     renderMembersTab()
 
     await waitFor(() => expect(screen.getByText(/Jordan Q/)).toBeInTheDocument())
-    expect(screen.queryByText('temporary-pass1')).not.toBeInTheDocument()
+    expect(screen.queryByText('temp orar y-pa ss1')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Show password' }))
-    expect(screen.getByText('temporary-pass1')).toBeInTheDocument()
+    expect(screen.getByText('temp orar y-pa ss1')).toBeInTheDocument()
   })
 
   it('cancels a pending invite via the confirmation dialog', async () => {

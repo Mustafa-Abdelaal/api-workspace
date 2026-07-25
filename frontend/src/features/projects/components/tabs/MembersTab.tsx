@@ -104,6 +104,10 @@ function MemberRow({ member, projectId, isOwner, canEdit }: MemberRowProps) {
   )
 }
 
+function chunkPassword(value: string): string {
+  return value.match(/.{1,4}/g)?.join(' ') ?? value
+}
+
 interface PendingMemberRowProps {
   member: ProjectMember
   projectId: string
@@ -128,8 +132,8 @@ function PendingMemberRow({ member, projectId }: PendingMemberRowProps) {
         </div>
         {member.temp_password && (
           <div className="flex items-center gap-1">
-            <code className="font-mono text-[11px] bg-muted/30 border border-border/50 rounded px-1.5 h-6 flex items-center">
-              {showPassword ? member.temp_password : '•'.repeat(10)}
+            <code className="font-mono text-[11px] tracking-wider whitespace-nowrap bg-muted/30 border border-border/50 rounded px-1.5 h-6 flex items-center">
+              {showPassword ? chunkPassword(member.temp_password) : '•'.repeat(10)}
             </code>
             <button
               className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
