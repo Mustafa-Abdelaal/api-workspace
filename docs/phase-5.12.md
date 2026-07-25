@@ -84,7 +84,7 @@ Findings are additive to, not a repeat of, Phase 5.9–5.11 — items already fi
 
 ## 6. Pre-Demo Data Hygiene (P0 — not a code change)
 
-- [ ] **`/admin/users` holds 341 rows, the overwhelming majority auto-generated e2e-fixture accounts** (`User MQV3SDY9`, `e2e.1782488765601.0k2qv@test.local`, etc.) — a full-page render is ~17,300px tall. The Phase 5.10 Track D client-side filter makes the data *navigable*, but does nothing about the first impression of scrolling a "wall of synthetic junk data" if this screen is opened live during the demo without already knowing to filter — one of the most concrete, avoidable "this is a dev environment" tells in the whole app.
+- [x] **`/admin/users` holds 341 rows, the overwhelming majority auto-generated e2e-fixture accounts** (`User MQV3SDY9`, `e2e.1782488765601.0k2qv@test.local`, etc.) — a full-page render is ~17,300px tall. The Phase 5.10 Track D client-side filter makes the data *navigable*, but does nothing about the first impression of scrolling a "wall of synthetic junk data" if this screen is opened live during the demo without already knowing to filter — one of the most concrete, avoidable "this is a dev environment" tells in the whole app.
   - Fix (operational, not code): clear/reseed the dev database's e2e fixture rows before the demo, or add an `e2e`-source flag hidden from the admin table by default if the fixtures must persist for test infra.
 
 ---
@@ -118,5 +118,5 @@ Findings are additive to, not a repeat of, Phase 5.9–5.11 — items already fi
 - [x] Restricted-role read-only surfaces (Contract tab at minimum) show a shared "why you can't edit this" caption, not silent control omission
 - [x] Login/registration have a documented decision on Forgot Password (either a real flow or an explicit stopgap message) and registration shows inline validation hints before submit
 - [x] Revealed temp-password text uses letter-spacing or chunked formatting for legibility
-- [ ] Dev database's e2e-fixture rows are cleared/reseeded or hidden from `/admin/users` by default ahead of any live demo
+- [x] Dev database's e2e-fixture rows are cleared/reseeded or hidden from `/admin/users` by default ahead of any live demo
 - [ ] Code Quality: `npm run lint`, `npx tsc -b --force`, `vitest run` all pass; `docker compose exec app php artisan test` passes; no violations of `docs/rules/postman-ui.md` color semantics or `docs/rules/frontend.md` state-ownership tiers; no speculative abstractions introduced beyond what each fix needs
