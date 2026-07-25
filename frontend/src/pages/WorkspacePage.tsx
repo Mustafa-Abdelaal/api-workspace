@@ -112,7 +112,7 @@ function EmptyState({
       </div>
       <Button size="sm" className="relative h-8 px-3 text-xs" onClick={onNewProject}>
         <Plus size={12} className="mr-1.5" />
-        New Project
+        Create your first project
       </Button>
     </div>
   )

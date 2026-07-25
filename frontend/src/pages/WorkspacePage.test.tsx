@@ -364,17 +364,17 @@ describe('WorkspacePage — zero-project empty-state CTA', () => {
     )
   })
 
-  it('shows a primary "New Project" button in the zero-project empty state', () => {
+  it('shows a primary "Create your first project" button in the zero-project empty state', () => {
     renderWithProviders(<WorkspacePage />)
-    expect(screen.getByRole('button', { name: 'New Project' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create your first project' })).toBeInTheDocument()
   })
 
-  it('clicking the empty-state "New Project" button opens a create-project modal (Phase 5.12 Track 1)', async () => {
+  it('clicking the empty-state "Create your first project" button opens a create-project modal (Phase 5.12 Track 1)', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => screen.getByText('Alpha API'))
 
-    await user.click(screen.getByRole('button', { name: 'New Project' }))
+    await user.click(screen.getByRole('button', { name: 'Create your first project' }))
 
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByLabelText('Project name')).toBeInTheDocument()
@@ -387,7 +387,7 @@ describe('WorkspacePage — zero-project empty-state CTA', () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => screen.getByText('Alpha API'))
 
-    await user.click(screen.getByRole('button', { name: 'New Project' }))
+    await user.click(screen.getByRole('button', { name: 'Create your first project' }))
     await user.type(screen.getByLabelText('Project name'), 'Storefront API')
     await user.click(screen.getByRole('button', { name: /^create$/i }))
 
