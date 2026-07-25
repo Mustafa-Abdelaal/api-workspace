@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Settings, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
+import { folderListQueryKey } from '@/features/folders/queries/useFolderMutations'
 
 const PROJECT_AVATAR_COLORS = [
   'bg-blue-500',
@@ -56,6 +59,17 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
   const updateProject = useUpdateProject()
   const deleteProject = useDeleteProject()
   const canEdit = project.my_role !== null && CAN_EDIT.includes(project.my_role)
+  const queryClient = useQueryClient()
+
+  function handleSelect() {
+    onSelect(project.id)
+    // FolderTreePanel mounts once (on first select/auto-select) and never
+    // unmounts, so its endpoint/folder queries never naturally refetch —
+    // refresh on every row interaction so data created via another channel
+    // (a second tab, direct API use) becomes visible without a full reload.
+    void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(project.id) })
+    void queryClient.invalidateQueries({ queryKey: folderListQueryKey(project.id) })
+  }
 
   function handleRenameCommit(newName: string) {
     updateProject.mutate(
@@ -108,8 +122,8 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
           'hover:bg-accent hover:text-accent-foreground',
           isSelected && 'bg-accent text-accent-foreground',
         )}
-        onClick={() => onSelect(project.id)}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect(project.id)}
+        onClick={handleSelect}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && handleSelect()}
       >
         {/* Expand/collapse chevron — always rendered so any expanded project
             can be collapsed independently of which project is selected */}

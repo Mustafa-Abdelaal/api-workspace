@@ -9,7 +9,7 @@ export function useEndpointList(projectId: string) {
   return useQuery({
     queryKey: endpointListQueryKey(projectId),
     queryFn: () => listEndpoints(projectId),
-    staleTime: 30_000,
+    staleTime: 0,
     enabled: !!projectId,
   })
 }

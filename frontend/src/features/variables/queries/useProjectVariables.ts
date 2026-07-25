@@ -16,6 +16,7 @@ export function useProjectVariableList(projectId: string | null) {
     queryKey: projectVariableQueryKey(projectId ?? ''),
     queryFn: () => listProjectVariables(projectId!),
     enabled: projectId != null,
+    staleTime: 0,
   })
 }
 

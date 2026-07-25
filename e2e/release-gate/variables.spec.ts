@@ -65,7 +65,11 @@ test.describe('Project variables', () => {
     await openVariablesPanel(page);
     await switchVariableTab(page, 'Project');
 
-    await expect(page.getByLabel('Variable name').filter({ hasText: '' }).first()).toHaveCount(0);
+    // No stray blank row — every rendered name input has a real value.
+    // (`.filter({ hasText: '' })` would match every <input> here regardless of its
+    // value, since native inputs render their value as an attribute, not text
+    // content — `[value=""]` is the correct way to find an actually-empty one.)
+    await expect(page.locator('[aria-label="Variable name"][value=""]')).toHaveCount(0);
     // Look for the seeded value in any input
     await expect(page.locator('input[value="project_key"]')).toBeVisible();
   });
