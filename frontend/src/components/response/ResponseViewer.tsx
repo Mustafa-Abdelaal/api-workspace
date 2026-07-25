@@ -91,7 +91,7 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
       <div className="flex items-center gap-3 text-xs">
         <span
           className={cn('font-mono font-medium', statusColorClass(response.status))}
-          aria-label="Response status"
+          aria-label="Response status code"
         >
           {response.status === 0 ? 'Error' : response.status} {response.statusText}
         </span>

@@ -131,7 +131,7 @@ test.describe('Save as example', () => {
 
     // Execute a real request so we have a response to snapshot
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+    await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
     // Save as example button appears after a successful response
     await page.getByRole('button', { name: 'Save as example' }).click();

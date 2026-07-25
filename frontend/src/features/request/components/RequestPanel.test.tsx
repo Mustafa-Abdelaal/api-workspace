@@ -308,7 +308,7 @@ describe('RequestPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Response status')).toHaveTextContent('200'),
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('200'),
     )
   })
 
@@ -365,7 +365,7 @@ describe('RequestPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Response status')).toHaveTextContent('200'),
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('200'),
     )
   })
 

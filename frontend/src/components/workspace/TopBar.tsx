@@ -38,7 +38,7 @@ export function TopBar() {
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
 
-  const { data: environments = [] } = useEnvironmentList(selectedProjectId)
+  const { data: environments = [], refetch: refetchEnvironments } = useEnvironmentList(selectedProjectId)
 
   const { status: healthStatus, refetch: retryHealth, backendOnline, dbOnline } = useServerHealth()
 
@@ -142,7 +142,11 @@ export function TopBar() {
         <div className="flex-1" />
 
         {/* Zone 1: Environment selector */}
-        <Select value={activeEnvironmentId ?? NO_ENV_VALUE} onValueChange={handleEnvChange}>
+        <Select
+          value={activeEnvironmentId ?? NO_ENV_VALUE}
+          onValueChange={handleEnvChange}
+          onOpenChange={(open) => { if (open && selectedProjectId) void refetchEnvironments() }}
+        >
           <SelectTrigger className="h-6 px-2 text-xs font-mono w-40 gap-1.5 border-border" aria-label="Active environment">
             <span className={cn(
               'w-1.5 h-1.5 rounded-full shrink-0 flex-none',

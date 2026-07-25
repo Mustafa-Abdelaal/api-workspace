@@ -92,7 +92,7 @@ describe('ExampleManager', () => {
     await waitFor(() => expect(screen.getByText('No examples yet.')).toBeInTheDocument())
   })
 
-  it('shows a primary "New Example" CTA with an explanation in the empty state', async () => {
+  it('shows a primary "Save your first example" CTA with an explanation in the empty state', async () => {
     server.use(
       http.get(`${API}/endpoints/:endpointId/examples`, () =>
         HttpResponse.json({ data: [] }),
@@ -101,10 +101,10 @@ describe('ExampleManager', () => {
     renderManager()
     await waitFor(() => expect(screen.getByText('No examples yet.')).toBeInTheDocument())
     expect(screen.getByText(/regression reference/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'New Example' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save your first example' })).toBeInTheDocument()
   })
 
-  it('clicking the empty-state "New Example" button opens the create form', async () => {
+  it('clicking the empty-state "Save your first example" button opens the create form', async () => {
     const user = userEvent.setup()
     server.use(
       http.get(`${API}/endpoints/:endpointId/examples`, () =>
@@ -114,7 +114,7 @@ describe('ExampleManager', () => {
     renderManager()
     await waitFor(() => expect(screen.getByText('No examples yet.')).toBeInTheDocument())
 
-    await user.click(screen.getByRole('button', { name: 'New Example' }))
+    await user.click(screen.getByRole('button', { name: 'Save your first example' }))
 
     expect(screen.getByRole('heading', { name: 'New Example' })).toBeInTheDocument()
   })

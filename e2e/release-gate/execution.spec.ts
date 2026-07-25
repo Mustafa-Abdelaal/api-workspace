@@ -66,7 +66,7 @@ test('GET request executes and shows 200 response', async ({
 
   await page.getByRole('button', { name: 'Send request' }).click();
 
-  const statusLabel = page.getByLabel('Response status');
+  const statusLabel = page.getByLabel('Response status code');
   await statusLabel.waitFor({ state: 'visible', timeout: 40_000 });
   await expect(statusLabel).toContainText('200');
 
@@ -91,7 +91,7 @@ test('POST request with body executes and shows 200 response', async ({
 
   await page.getByRole('button', { name: 'Send request' }).click();
 
-  const statusLabel = page.getByLabel('Response status');
+  const statusLabel = page.getByLabel('Response status code');
   await statusLabel.waitFor({ state: 'visible', timeout: 40_000 });
   await expect(statusLabel).toContainText('200');
 
@@ -116,8 +116,8 @@ test('PUT request executes and shows response', async ({ projectPage: page, user
 
   await page.getByRole('button', { name: 'Send request' }).click();
 
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
-  await expect(page.getByLabel('Response status')).toContainText('200');
+  await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
+  await expect(page.getByLabel('Response status code')).toContainText('200');
 
   assertDirectFlight(requests, 'httpbin.org');
 });
@@ -139,8 +139,8 @@ test('PATCH request executes and shows response', async ({ projectPage: page, us
 
   await page.getByRole('button', { name: 'Send request' }).click();
 
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
-  await expect(page.getByLabel('Response status')).toContainText('200');
+  await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
+  await expect(page.getByLabel('Response status code')).toContainText('200');
 
   assertDirectFlight(requests, 'httpbin.org');
 });
@@ -162,8 +162,8 @@ test('DELETE request executes and shows response', async ({ projectPage: page, u
 
   await page.getByRole('button', { name: 'Send request' }).click();
 
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
-  await expect(page.getByLabel('Response status')).toContainText('200');
+  await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
+  await expect(page.getByLabel('Response status code')).toContainText('200');
 
   assertDirectFlight(requests, 'httpbin.org');
 });
@@ -196,7 +196,7 @@ test('custom headers are included in the dispatched request', async ({
   await valInputs.last().fill('verified');
 
   await page.getByRole('button', { name: 'Send request' }).click();
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+  await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
   // httpbin echoes back all request headers in the JSON body
   await expect(page.getByText('X-Release-Gate')).toBeVisible();
@@ -226,7 +226,7 @@ test('no execution request is routed through the Laravel backend', async ({
   await expandProject(page, project.name);
   await openEndpoint(page, endpoint.method, endpoint.path);
   await page.getByRole('button', { name: 'Send request' }).click();
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+  await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
   expect(
     laravelExecutionRequests,

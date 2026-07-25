@@ -117,7 +117,7 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
             </p>
             <Button size="sm" className="h-7 px-3 text-xs mt-1" onClick={handleNew}>
               <Plus size={11} className="mr-1.5" />
-              New Example
+              Save your first example
             </Button>
           </div>
         )}

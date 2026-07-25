@@ -58,7 +58,7 @@ export function ResponseDisplay({ tabId }: ResponseDisplayProps) {
       <div className="flex items-center gap-3 text-xs">
         <span
           className={cn('font-mono font-medium', statusColorClass(result.status))}
-          aria-label="Response status"
+          aria-label="Response status code"
         >
           {result.status === 0 ? 'Error' : result.status} {result.statusText}
         </span>

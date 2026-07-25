@@ -44,7 +44,7 @@ test('missing required field triggers a drift warning', async ({
   await openEndpoint(page, endpoint.method, endpoint.path);
 
   await page.getByRole('button', { name: 'Send request' }).click();
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+  await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
   // The Validation tab button shows the drift count badge
   const driftBadge = page.getByLabel(/drift violations?/);
@@ -88,7 +88,7 @@ test('type mismatch triggers a drift warning', async ({
   await openEndpoint(page, ep.method, ep.path);
 
   await page.getByRole('button', { name: 'Send request' }).click();
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+  await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
   await expect(page.getByLabel(/drift violations?/)).toBeVisible();
   await page.getByRole('tab', { name: /Validation/ }).click();
@@ -127,7 +127,7 @@ test('enum breach triggers a drift warning', async ({
   await openEndpoint(page, ep.method, ep.path);
 
   await page.getByRole('button', { name: 'Send request' }).click();
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+  await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
   await expect(page.getByLabel(/drift violations?/)).toBeVisible();
   await page.getByRole('tab', { name: /Validation/ }).click();
@@ -171,7 +171,7 @@ test('valid payload matching schema shows no drift warnings', async ({
   await openEndpoint(page, ep.method, ep.path);
 
   await page.getByRole('button', { name: 'Send request' }).click();
-  await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+  await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
   // No drift badge or report
   await expect(page.getByLabel(/drift violations?/)).toHaveCount(0);

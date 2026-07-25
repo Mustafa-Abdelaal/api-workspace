@@ -167,6 +167,30 @@ describe('TopBar', () => {
     expect(screen.getByRole('option', { name: 'Staging' })).toBeInTheDocument()
   })
 
+  it('refetches the environment list each time the selector is opened, picking up out-of-band changes', async () => {
+    const user = userEvent.setup()
+    let callCount = 0
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () => {
+        callCount += 1
+        return HttpResponse.json({ data: [] })
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderTopBar()
+
+    await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    await waitFor(() => expect(callCount).toBeGreaterThanOrEqual(1))
+    const countAfterFirstOpen = callCount
+
+    // Close and reopen — opening again must issue a fresh fetch (not just serve
+    // the cached snapshot from before), so out-of-band changes are picked up.
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+
+    await waitFor(() => expect(callCount).toBeGreaterThan(countAfterFirstOpen))
+  })
+
   it('sets the active environment in the store when an option is selected', async () => {
     const user = userEvent.setup()
     server.use(

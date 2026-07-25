@@ -116,7 +116,7 @@ test.describe('Variable interpolation', () => {
     await urlInput.fill('{{httpbin_base}}/get');
 
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+    await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
     // The request must have gone to the resolved URL, not the literal template string
     expect(externalRequests.some((u) => u.startsWith('https://httpbin.org/get'))).toBeTruthy();
@@ -158,7 +158,7 @@ test.describe('Resolution order', () => {
     await urlInput.fill(`https://httpbin.org/get?scope={{${key}}}`);
 
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+    await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
     // The env value should win — URL should contain envValue, NOT projectValue
     expect(capturedUrls.some((u) => u.includes(envValue))).toBeTruthy();

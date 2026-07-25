@@ -52,13 +52,13 @@ describe('ResponseViewer', () => {
   it('renders the status code and text', () => {
     seedResponse(ok({ status: 201, statusText: 'Created' }))
     render()
-    expect(screen.getByLabelText('Response status')).toHaveTextContent('201 Created')
+    expect(screen.getByLabelText('Response status code')).toHaveTextContent('201 Created')
   })
 
   it('renders "Error <message>" for status 0', () => {
     seedResponse(ok({ status: 0, statusText: 'Failed to fetch', body: '', durationMs: 5 }))
     render()
-    expect(screen.getByLabelText('Response status')).toHaveTextContent('Error Failed to fetch')
+    expect(screen.getByLabelText('Response status code')).toHaveTextContent('Error Failed to fetch')
   })
 
   // ── Status colour semantics ────────────────────────────────────────────────
@@ -66,31 +66,31 @@ describe('ResponseViewer', () => {
   it('applies green class for 2xx status', () => {
     seedResponse(ok({ status: 200 }))
     render()
-    expect(screen.getByLabelText('Response status')).toHaveClass('text-green-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-green-400')
   })
 
   it('applies blue class for 3xx status', () => {
     seedResponse(ok({ status: 301, statusText: 'Moved Permanently' }))
     render()
-    expect(screen.getByLabelText('Response status')).toHaveClass('text-blue-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-blue-400')
   })
 
   it('applies yellow class for 4xx status', () => {
     seedResponse(ok({ status: 422, statusText: 'Unprocessable' }))
     render()
-    expect(screen.getByLabelText('Response status')).toHaveClass('text-yellow-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-yellow-400')
   })
 
   it('applies red class for 5xx status', () => {
     seedResponse(ok({ status: 500, statusText: 'Server Error' }))
     render()
-    expect(screen.getByLabelText('Response status')).toHaveClass('text-red-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-red-400')
   })
 
   it('applies muted class for status 0', () => {
     seedResponse(ok({ status: 0, statusText: 'Network error', body: '', durationMs: 1 }))
     render()
-    expect(screen.getByLabelText('Response status')).toHaveClass('text-muted-foreground')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-muted-foreground')
   })
 
   // ── Latency display ────────────────────────────────────────────────────────
@@ -243,7 +243,7 @@ describe('ResponseViewer', () => {
     })
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Response status')).toHaveTextContent('201 Created'),
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('201 Created'),
     )
     expect(screen.queryByText('Send a request to see the response.')).not.toBeInTheDocument()
   })

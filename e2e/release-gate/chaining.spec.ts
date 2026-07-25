@@ -102,7 +102,7 @@ test.describe('Extraction after request execution', () => {
 
     // Execute the request
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+    await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
     // Check that the env variable was written
     await openVariablesPanel(page);
@@ -133,7 +133,7 @@ test.describe('Extraction after request execution', () => {
     await page.getByRole('option', { name: 'Global' }).click();
 
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+    await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
     // Verify global variable was written
     await openVariablesPanel(page);
@@ -193,7 +193,7 @@ test.describe('Chaining lifecycle', () => {
 
     // Execute login-like request
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+    await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
     // Verify token landed in global variables
     await openVariablesPanel(page);
@@ -208,7 +208,7 @@ test.describe('Chaining lifecycle', () => {
 
     await openEndpoint(page, chainedEndpoint.method, chainedEndpoint.path);
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+    await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
     // The second request should contain the extracted token value in its URL
     expect(
@@ -236,10 +236,10 @@ test.describe('Invalid extraction path', () => {
 
     // Execute — must not throw an unhandled error or blank the page
     await page.getByRole('button', { name: 'Send request' }).click();
-    await page.getByLabel('Response status').waitFor({ state: 'visible', timeout: 40_000 });
+    await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
     // The response viewer must still be functional
-    await expect(page.getByLabel('Response status')).toBeVisible();
+    await expect(page.getByLabel('Response status code')).toBeVisible();
     // No crash dialog
     await expect(page.getByText(/unexpected error|something went wrong/i)).toHaveCount(0);
   });

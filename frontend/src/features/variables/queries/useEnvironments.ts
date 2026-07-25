@@ -29,6 +29,7 @@ export function useEnvironmentList(projectId: string | null) {
     queryKey: environmentListQueryKey(projectId ?? ''),
     queryFn: () => listEnvironments(projectId!),
     enabled: projectId != null,
+    staleTime: 0,
   })
 }
 
@@ -85,6 +86,7 @@ export function useEnvironmentVariableList(envId: string | null) {
     queryKey: environmentVariableQueryKey(envId ?? ''),
     queryFn: () => listEnvironmentVariables(envId!),
     enabled: envId != null,
+    staleTime: 0,
   })
 }
 

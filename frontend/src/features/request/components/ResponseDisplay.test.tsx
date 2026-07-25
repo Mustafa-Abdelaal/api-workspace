@@ -44,19 +44,19 @@ describe('ResponseDisplay', () => {
   it('renders "200 OK" for a successful response', () => {
     seedResult({ status: 200, statusText: 'OK', headers: {}, body: '{"data":[]}', durationMs: 42 })
     renderDisplay()
-    expect(screen.getByLabelText('Response status')).toHaveTextContent('200 OK')
+    expect(screen.getByLabelText('Response status code')).toHaveTextContent('200 OK')
   })
 
   it('renders "404 Not Found" for a 404', () => {
     seedResult({ status: 404, statusText: 'Not Found', headers: {}, body: '', durationMs: 10 })
     renderDisplay()
-    expect(screen.getByLabelText('Response status')).toHaveTextContent('404 Not Found')
+    expect(screen.getByLabelText('Response status code')).toHaveTextContent('404 Not Found')
   })
 
   it('renders "Error <message>" for a network failure (status 0)', () => {
     seedResult({ status: 0, statusText: 'Failed to fetch', headers: {}, body: '', durationMs: 5 })
     renderDisplay()
-    expect(screen.getByLabelText('Response status')).toHaveTextContent('Error Failed to fetch')
+    expect(screen.getByLabelText('Response status code')).toHaveTextContent('Error Failed to fetch')
   })
 
   // ── Status colour semantics ────────────────────────────────────────────────
@@ -64,25 +64,25 @@ describe('ResponseDisplay', () => {
   it('applies green colour class for 2xx status', () => {
     seedResult({ status: 201, statusText: 'Created', headers: {}, body: '', durationMs: 30 })
     renderDisplay()
-    expect(screen.getByLabelText('Response status')).toHaveClass('text-green-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-green-400')
   })
 
   it('applies yellow colour class for 4xx status', () => {
     seedResult({ status: 422, statusText: 'Unprocessable', headers: {}, body: '', durationMs: 30 })
     renderDisplay()
-    expect(screen.getByLabelText('Response status')).toHaveClass('text-yellow-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-yellow-400')
   })
 
   it('applies red colour class for 5xx status', () => {
     seedResult({ status: 500, statusText: 'Internal Server Error', headers: {}, body: '', durationMs: 30 })
     renderDisplay()
-    expect(screen.getByLabelText('Response status')).toHaveClass('text-red-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-red-400')
   })
 
   it('applies blue colour class for 3xx status', () => {
     seedResult({ status: 301, statusText: 'Moved Permanently', headers: {}, body: '', durationMs: 10 })
     renderDisplay()
-    expect(screen.getByLabelText('Response status')).toHaveClass('text-blue-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-blue-400')
   })
 
   // ── Timing display ─────────────────────────────────────────────────────────
@@ -135,7 +135,7 @@ describe('ResponseDisplay', () => {
     })
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Response status')).toHaveTextContent('201 Created'),
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('201 Created'),
     )
     expect(screen.queryByText('Send a request to see the response.')).not.toBeInTheDocument()
   })
