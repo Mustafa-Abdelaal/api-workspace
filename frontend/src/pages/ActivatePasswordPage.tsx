@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { AuthLayout } from '@/components/auth/AuthLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -38,8 +39,8 @@ export function ActivatePasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex items-center justify-center px-4">
-      <div className="w-full max-w-sm rounded-lg border border-border bg-muted/10 p-6">
+    <AuthLayout>
+      <div className="rounded-lg border border-border bg-muted/10 p-6">
         <h1 className="text-sm font-semibold mb-1">Set your password</h1>
         <p className="text-xs text-muted-foreground mb-4">
           You're signing in with a temporary password. Re-enter it below to confirm, then choose a new one — you
@@ -106,6 +107,6 @@ export function ActivatePasswordPage() {
           </Button>
         </form>
       </div>
-    </div>
+    </AuthLayout>
   )
 }
