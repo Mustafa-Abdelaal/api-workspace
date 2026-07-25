@@ -18,6 +18,7 @@ import {
   switchVariableTab,
   selectProject,
   selectEnvironment,
+  captureDispatchedUrls,
 } from './helpers/workspace';
 
 // ── Add extraction rule ───────────────────────────────────────────────────────
@@ -201,19 +202,16 @@ test.describe('Chaining lifecycle', () => {
       page.getByRole('complementary', { name: 'Variables' }).locator(`input[value="${varKey}"]`),
     ).toBeVisible();
 
-    const capturedUrls: string[] = [];
-    page.on('request', (req) => {
-      if (req.url().includes('httpbin.org')) capturedUrls.push(req.url());
-    });
+    const capturedUrls = captureDispatchedUrls(page);
 
     await openEndpoint(page, chainedEndpoint.method, chainedEndpoint.path);
     await page.getByRole('button', { name: 'Send request' }).click();
     await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
-    // The second request should contain the extracted token value in its URL
+    // The second request should contain the extracted token value in its resolved URL
     expect(
       capturedUrls.some((u) => u.includes(tokenValue)),
-      `Expected URL to contain "${tokenValue}". Actual URLs: ${capturedUrls.join(', ')}`,
+      `Expected dispatched URL to contain "${tokenValue}". Actual URLs: ${capturedUrls.join(', ')}`,
     ).toBeTruthy();
   });
 });

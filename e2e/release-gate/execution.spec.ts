@@ -1,16 +1,27 @@
 /**
- * Release-gate: Direct request execution.
+ * Release-gate: Request execution routing.
  *
  * DOD coverage:
- *   - Zero-Leak Execution: requests travel directly to the target domain, never
- *     through localhost:8000 (Laravel). Verified via network interception.
+ *   - Proxied-Execution Routing: the browser build has no CORS escape hatch, so
+ *     execution always relays through the single sanctioned POST
+ *     /api/proxy/dispatch endpoint (docs/rules/architecture.md — Phase 5.8),
+ *     carrying the fully-resolved target URL — never through any other
+ *     Laravel endpoint, and never left unresolved. Verified via network
+ *     interception of the dispatch request itself (see helpers/workspace.ts).
  *   - All five HTTP methods execute and show a response.
  *   - Custom headers and body are included in the dispatched request.
  */
 
 import { test, expect } from './fixtures/test';
 import { createEndpoint } from './helpers/api-client';
-import { expandProject, openEndpoint, openHeadersTab, openBodyTab } from './helpers/workspace';
+import {
+  expandProject,
+  openEndpoint,
+  openHeadersTab,
+  openBodyTab,
+  isApiRequest,
+  isDispatchRequest,
+} from './helpers/workspace';
 
 const HTTPBIN = 'https://httpbin.org';
 
@@ -19,36 +30,40 @@ const HTTPBIN = 'https://httpbin.org';
 interface RequestTrace {
   url: string;
   method: string;
+  dispatchedUrl: string | null;
 }
 
 function collectRequests(page: import('@playwright/test').Page): RequestTrace[] {
   const requests: RequestTrace[] = [];
   page.on('request', (req) => {
-    requests.push({ url: req.url(), method: req.method() });
+    let dispatchedUrl: string | null = null;
+    if (req.method() === 'POST' && isDispatchRequest(req.url())) {
+      try {
+        dispatchedUrl = (req.postDataJSON() as { url?: string } | null)?.url ?? null;
+      } catch {
+        // Non-JSON body — not a dispatch payload.
+      }
+    }
+    requests.push({ url: req.url(), method: req.method(), dispatchedUrl });
   });
   return requests;
 }
 
-function assertDirectFlight(requests: RequestTrace[], expectedHost: string) {
-  const externalReqs = requests.filter(
-    (r) => !r.url.includes('localhost') && !r.url.includes('127.0.0.1'),
-  );
-  const laravelReqs = requests.filter(
-    (r) => r.url.includes('localhost:8000') && r.url.includes('/api/'),
-  );
-
-  // At least one request must go to the expected external host
+function assertProxiedFlight(requests: RequestTrace[], expectedHost: string) {
+  // The sanctioned relay must have carried a fully-resolved URL to the expected host.
+  const dispatchedUrls = requests.map((r) => r.dispatchedUrl).filter((u): u is string => u != null);
   expect(
-    externalReqs.some((r) => r.url.includes(expectedHost)),
-    `No request reached ${expectedHost}. Actual external requests: ${externalReqs.map((r) => r.url).join(', ')}`,
+    dispatchedUrls.some((u) => u.includes(expectedHost)),
+    `No proxy dispatch carried a URL to ${expectedHost}. Dispatched URLs: ${dispatchedUrls.join(', ')}`,
   ).toBeTruthy();
 
-  // Zero requests must route execution through Laravel (/api/ paths that are not auth/data)
-  // We only care about execution — filter out TanStack Query data fetches (GET /api/*)
-  const laravelExecutionReqs = laravelReqs.filter((r) => r.method !== 'GET');
+  // No OTHER Laravel endpoint may carry execution traffic — only the relay is sanctioned.
+  const otherLaravelExecutionReqs = requests.filter(
+    (r) => isApiRequest(r.url) && !isDispatchRequest(r.url) && r.method !== 'GET',
+  );
   expect(
-    laravelExecutionReqs,
-    `Request was routed through Laravel: ${laravelExecutionReqs.map((r) => `${r.method} ${r.url}`).join(', ')}`,
+    otherLaravelExecutionReqs,
+    `Execution leaked through a non-relay Laravel endpoint: ${otherLaravelExecutionReqs.map((r) => `${r.method} ${r.url}`).join(', ')}`,
   ).toHaveLength(0);
 }
 
@@ -70,7 +85,7 @@ test('GET request executes and shows 200 response', async ({
   await statusLabel.waitFor({ state: 'visible', timeout: 40_000 });
   await expect(statusLabel).toContainText('200');
 
-  assertDirectFlight(requests, 'httpbin.org');
+  assertProxiedFlight(requests, 'httpbin.org');
 });
 
 // ── POST ──────────────────────────────────────────────────────────────────────
@@ -95,7 +110,7 @@ test('POST request with body executes and shows 200 response', async ({
   await statusLabel.waitFor({ state: 'visible', timeout: 40_000 });
   await expect(statusLabel).toContainText('200');
 
-  assertDirectFlight(requests, 'httpbin.org');
+  assertProxiedFlight(requests, 'httpbin.org');
 });
 
 // ── PUT ───────────────────────────────────────────────────────────────────────
@@ -119,7 +134,7 @@ test('PUT request executes and shows response', async ({ projectPage: page, user
   await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
   await expect(page.getByLabel('Response status code')).toContainText('200');
 
-  assertDirectFlight(requests, 'httpbin.org');
+  assertProxiedFlight(requests, 'httpbin.org');
 });
 
 // ── PATCH ─────────────────────────────────────────────────────────────────────
@@ -142,7 +157,7 @@ test('PATCH request executes and shows response', async ({ projectPage: page, us
   await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
   await expect(page.getByLabel('Response status code')).toContainText('200');
 
-  assertDirectFlight(requests, 'httpbin.org');
+  assertProxiedFlight(requests, 'httpbin.org');
 });
 
 // ── DELETE ────────────────────────────────────────────────────────────────────
@@ -165,7 +180,7 @@ test('DELETE request executes and shows response', async ({ projectPage: page, u
   await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
   await expect(page.getByLabel('Response status code')).toContainText('200');
 
-  assertDirectFlight(requests, 'httpbin.org');
+  assertProxiedFlight(requests, 'httpbin.org');
 });
 
 // ── Custom headers ─────────────────────────────────────────────────────────────
@@ -202,24 +217,21 @@ test('custom headers are included in the dispatched request', async ({
   await expect(page.getByText('X-Release-Gate')).toBeVisible();
 });
 
-// ── Zero-leak: no execution through Laravel ───────────────────────────────────
+// ── Routing: only the sanctioned relay, never another Laravel endpoint ────────
 
-test('no execution request is routed through the Laravel backend', async ({
+test('execution routes only through the sanctioned proxy relay, never another Laravel endpoint', async ({
   endpointPage: page,
   project,
   endpoint,
 }) => {
-  const laravelExecutionRequests: string[] = [];
+  const otherLaravelExecutionRequests: string[] = [];
 
-  // Capture any POST/PUT/PATCH/DELETE to localhost:8000 that happen AFTER we click Send
-  // (data fetching GETs to /api/ are expected and excluded)
+  // Capture any non-GET Laravel request that ISN'T the sanctioned proxy relay
+  // (data-fetching GETs to /api/ are expected and excluded).
   page.on('request', (req) => {
-    if (
-      req.url().includes('localhost:8000') &&
-      req.url().includes('/api/') &&
-      req.method() !== 'GET'
-    ) {
-      laravelExecutionRequests.push(`${req.method()} ${req.url()}`);
+    const url = req.url();
+    if (isApiRequest(url) && !isDispatchRequest(url) && req.method() !== 'GET') {
+      otherLaravelExecutionRequests.push(`${req.method()} ${url}`);
     }
   });
 
@@ -229,7 +241,7 @@ test('no execution request is routed through the Laravel backend', async ({
   await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
   expect(
-    laravelExecutionRequests,
-    `Execution was routed through Laravel:\n${laravelExecutionRequests.join('\n')}`,
+    otherLaravelExecutionRequests,
+    `Execution leaked through a non-relay Laravel endpoint:\n${otherLaravelExecutionRequests.join('\n')}`,
   ).toHaveLength(0);
 });

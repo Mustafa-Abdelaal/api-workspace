@@ -21,6 +21,7 @@ import {
   openVariablesPanel,
   switchVariableTab,
   selectEnvironment,
+  captureDispatchedUrls,
 } from './helpers/workspace';
 
 // ── Global variables (session-only / Zustand) ─────────────────────────────────
@@ -101,12 +102,8 @@ test.describe('Variable interpolation', () => {
     await page.getByLabel('Variable name').last().fill('httpbin_base');
     await page.getByLabel('Variable value').last().fill('https://httpbin.org');
 
-    // Capture the actual URL the fetch sends to
-    const externalRequests: string[] = [];
-    page.on('request', (req) => {
-      const url = req.url();
-      if (url.includes('httpbin.org')) externalRequests.push(url);
-    });
+    // Capture the actual URL the dispatch relay sends to
+    const externalRequests = captureDispatchedUrls(page);
 
     await expandProject(page, project.name);
     await openEndpoint(page, endpoint.method, endpoint.path);
@@ -118,7 +115,7 @@ test.describe('Variable interpolation', () => {
     await page.getByRole('button', { name: 'Send request' }).click();
     await page.getByLabel('Response status code').waitFor({ state: 'visible', timeout: 40_000 });
 
-    // The request must have gone to the resolved URL, not the literal template string
+    // The dispatched URL must be the resolved URL, not the literal template string
     expect(externalRequests.some((u) => u.startsWith('https://httpbin.org/get'))).toBeTruthy();
     expect(externalRequests.some((u) => u.includes('{{httpbin_base}}'))).toBeFalsy();
   });
@@ -141,12 +138,8 @@ test.describe('Resolution order', () => {
     const env = await createEnvironment(user.token, project.id, 'ShadowEnv');
     await createEnvironmentVariable(user.token, env.id, key, envValue);
 
-    // Track requests to observe which value is interpolated
-    const capturedUrls: string[] = [];
-    page.on('request', (req) => {
-      const url = req.url();
-      if (url.includes('httpbin.org')) capturedUrls.push(url);
-    });
+    // Track dispatched URLs to observe which value is interpolated
+    const capturedUrls = captureDispatchedUrls(page);
 
     await selectProject(page, project.name);
     await selectEnvironment(page, env.name);

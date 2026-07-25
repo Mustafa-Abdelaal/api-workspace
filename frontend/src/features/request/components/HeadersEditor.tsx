@@ -157,7 +157,7 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
       )}
 
       {headers.map((header) => (
-        <div key={header.id} className="group flex items-center gap-2">
+        <div key={header.id} className="group flex items-center gap-2 min-w-0">
           <Checkbox
             id={`header-enabled-${header.id}`}
             checked={header.enabled}
@@ -166,13 +166,15 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
             }
             aria-label="Enable header"
           />
-          <VariableInput
-            value={header.key}
-            onChange={(key) => updateHeader(tabId, header.id, { key })}
-            suggestions={suggestions}
-            placeholder="Header name"
-            aria-label="Header name"
-          />
+          <div className="flex-1 min-w-0">
+            <VariableInput
+              value={header.key}
+              onChange={(key) => updateHeader(tabId, header.id, { key })}
+              suggestions={suggestions}
+              placeholder="Header name"
+              aria-label="Header name"
+            />
+          </div>
           <div className="flex-1 min-w-0 h-7 flex items-center gap-1 px-2 rounded border border-input bg-input/30">
             <VariableInput
               value={header.value}

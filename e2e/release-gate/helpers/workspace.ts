@@ -93,3 +93,55 @@ export async function clearEnvironment(page: Page): Promise<void> {
   await page.getByRole('combobox', { name: 'Active environment' }).click();
   await page.getByRole('option', { name: 'No Environment' }).click();
 }
+
+// ── Proxied execution routing ────────────────────────────────────────────────
+// The browser build has no CORS escape hatch, so execution always relays
+// through POST /api/proxy/dispatch (docs/rules/architecture.md — Phase 5.8's
+// sanctioned exception). The browser's own network stack never sees the
+// resulting outbound call to the target host directly — it's made server-side
+// — so tests must inspect the *dispatch request's body* for the fully-resolved
+// target URL rather than intercepting a direct browser→target request.
+//
+// Matched by pathname, not full origin: the frontend calls the relative path
+// `/api/proxy/dispatch` (Vite's dev proxy forwards it to the backend port
+// server-side), so the browser-visible request URL's origin is always the
+// frontend's own origin — never the backend's — regardless of dev port config.
+
+const DISPATCH_PATH = '/api/proxy/dispatch';
+
+function pathnameOf(url: string): string | null {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return null;
+  }
+}
+
+/** True for any request to this app's own Laravel API (same-origin `/api/*`). */
+export function isApiRequest(url: string): boolean {
+  return (pathnameOf(url) ?? '').startsWith('/api/');
+}
+
+/** True for the single sanctioned execution-relay endpoint. */
+export function isDispatchRequest(url: string): boolean {
+  return pathnameOf(url) === DISPATCH_PATH;
+}
+
+/**
+ * Starts listening for POST /api/proxy/dispatch calls and returns a live array
+ * of the fully-resolved target URLs from each dispatch's request body — the
+ * proxied equivalent of intercepting `page.on('request')` for a direct call.
+ */
+export function captureDispatchedUrls(page: Page): string[] {
+  const urls: string[] = [];
+  page.on('request', (req) => {
+    if (req.method() !== 'POST' || !isDispatchRequest(req.url())) return;
+    try {
+      const body = req.postDataJSON() as { url?: string } | null;
+      if (body?.url) urls.push(body.url);
+    } catch {
+      // Non-JSON body — not a dispatch payload we care about.
+    }
+  });
+  return urls;
+}
