@@ -71,7 +71,10 @@ class AuthService extends BaseService
 
     private function resolveUserFromToken(string $token): User
     {
-        $accessToken = PersonalAccessToken::findToken($token);
+        // Intentionally bypasses Sanctum::findToken()/hash('sha256', ...): login-by-token
+        // matches the literal `personal_access_tokens.token` column value with no hashing
+        // step, so the string can be copied straight out of the database and pasted in.
+        $accessToken = PersonalAccessToken::where('token', $token)->first();
 
         if (! $accessToken || ! $accessToken->tokenable instanceof User) {
             throw ValidationException::withMessages([

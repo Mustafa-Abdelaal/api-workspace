@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\PersonalAccessToken;
 use App\Models\Team;
 use App\Models\User;
 use Database\Seeders\TeamSeeder;
@@ -196,13 +197,18 @@ class AuthControllerTest extends TestCase
             ->assertJsonValidationErrors(['email', 'password', 'device_name']);
     }
 
-    public function test_login_returns_token_for_valid_access_token(): void
+    public function test_login_succeeds_with_exact_plain_token_column_value_from_database(): void
     {
         $user = User::factory()->create();
-        $existingToken = $user->createToken('original-device')->plainTextToken;
+        $user->createToken('original-device');
+
+        // Read the token exactly as it sits in personal_access_tokens.token — no
+        // plainTextToken, no id| prefix, no hashing. This simulates a caller who
+        // opened the DB, copied the column value, and pasted it into the login request.
+        $storedTokenValue = PersonalAccessToken::where('tokenable_id', $user->id)->firstOrFail()->token;
 
         $response = $this->postJson('/api/auth/login', [
-            'token' => $existingToken,
+            'token' => $storedTokenValue,
             'device_name' => 'test-device',
         ]);
 
@@ -217,6 +223,18 @@ class AuthControllerTest extends TestCase
         $this->assertNotEmpty($response->json('token'));
     }
 
+    public function test_login_rejects_sanctum_plain_text_token_format(): void
+    {
+        $user = User::factory()->create();
+        $plainTextToken = $user->createToken('original-device')->plainTextToken;
+
+        $this->postJson('/api/auth/login', [
+            'token' => $plainTextToken,
+            'device_name' => 'test-device',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['token']);
+    }
+
     public function test_login_rejects_invalid_access_token(): void
     {
         $this->postJson('/api/auth/login', [
@@ -229,10 +247,11 @@ class AuthControllerTest extends TestCase
     public function test_login_via_token_does_not_require_email_or_password(): void
     {
         $user = User::factory()->create();
-        $existingToken = $user->createToken('original-device')->plainTextToken;
+        $user->createToken('original-device');
+        $storedTokenValue = PersonalAccessToken::where('tokenable_id', $user->id)->firstOrFail()->token;
 
         $this->postJson('/api/auth/login', [
-            'token' => $existingToken,
+            'token' => $storedTokenValue,
             'device_name' => 'test-device',
         ])->assertStatus(200);
     }

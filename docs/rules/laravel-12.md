@@ -37,6 +37,27 @@ Exceptions:
 * One token per device per user; `device_name` required on login
 * On new token: revoke existing tokens for *that device only*; preserve sessions on other devices
 
+## Login-by-token: raw column match, no hashing
+
+`POST /api/auth/login` accepts a `token` field as an alternative to `email`/`password`
+(`token` XOR `email`+`password`; `device_name` always required — see `LoginRequest`/`LoginDTO`).
+
+This is deliberately **not** Sanctum's default `PersonalAccessToken::findToken()` behavior.
+`AuthService::resolveUserFromToken()` matches the input directly against the literal
+`personal_access_tokens.token` column value:
+
+```php
+PersonalAccessToken::where('token', $token)->first();
+```
+
+* No `hash('sha256', ...)` is applied to the input — no hashing, no `id|token` prefix parsing.
+* The exact string stored in the `token` column can be copied straight out of the database
+  (e.g. via a DB client) and pasted into the `token` field to log in as that token's owner.
+* This intentionally differs from the standard Sanctum bearer-token flow (`Authorization:
+  Bearer <id>|<plaintext>`), which still works unchanged for authenticating *requests*
+  (`EnsureFrontendRequestsAreStateful` / `auth:sanctum` middleware). This rule applies only
+  to the `login` endpoint's `token`-based resolution path.
+
 ---
 
 # Migration Ordering
