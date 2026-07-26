@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { getBasePathname, stripBaseOverlap, combineBaseAndPath } from '@/lib/urlUtils'
 import { SendButton } from '@/components/request/SendButton'
-import { triggerCrazyMode, triggerFunMode, triggerRamadanMode } from '@/lib/funMode'
+import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { VariableInput } from './VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
@@ -306,6 +306,11 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
     }
   }, [focused, showPrefix])
 
+  function handleSend() {
+    if (tryTriggerEasterEgg(url)) return
+    onSend()
+  }
+
   return (
     <div ref={wrapperRef} className="flex items-center gap-2 flex-1 min-w-0">
       {/*
@@ -320,13 +325,7 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
         <VariableInput
           ref={varInputRef}
           value={url}
-          onChange={(v) => {
-            setDraftUrl(tabId, v)
-            const trimmed = v.trim().toLowerCase()
-            if (trimmed === 'fun mode') triggerFunMode()
-            else if (trimmed === 'crazy mode') triggerCrazyMode()
-            else if (trimmed === 'ramadan') triggerRamadanMode()
-          }}
+          onChange={(v) => setDraftUrl(tabId, v)}
           suggestions={suggestions}
           placeholder="https://api.example.com/path"
           aria-label="Request URL"
@@ -429,7 +428,7 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
           }
         </button>
       ) : null}
-      <SendButton onSend={onSend} isLoading={isLoading} />
+      <SendButton onSend={handleSend} isLoading={isLoading} />
     </div>
   )
 }

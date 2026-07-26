@@ -1,9 +1,16 @@
 import { toast } from 'sonner'
 
 /**
- * Easter egg: type "fun mode" into the request URL bar to toggle an "RGB Gamer Edition"
- * theme — injects one stylesheet and flips one class on <html>. Type it again to turn it off.
- * Fully self-contained: no store entry, no app-wide flag, no other module needs to know this exists.
+ * Easter eggs: type one of the magic phrases into the request URL bar, then click Send to
+ * toggle it on; click Send again (phrase still in the bar) to toggle it off. Fully
+ * self-contained — no store entry, no app-wide flag, no other module needs to know this exists.
+ *
+ * CSS safety rule: popover/dialog/menu content elements (`[data-slot$="-content"]`) already
+ * manage their own `position` (fixed/floating) and rely on their own `animation`/`transition`
+ * completing to know when to unmount on close. Never set `position`, `animation`, or
+ * `transition` directly on those real nodes — decorate them only via ::before/::after pseudo
+ * layers, which don't interfere with that. Doing otherwise previously broke dialog centering
+ * and made dialogs impossible to close.
  */
 
 const STYLE_ID = 'fun-mode-styles'
@@ -59,20 +66,27 @@ const FUN_MODE_CSS = `
   animation: fun-mode-ambient-drift 22s ease-in-out infinite;
 }
 
-/* Neon gradient border ring — buttons, fields, menus/dialogs, and generic bordered panels */
+/*
+ * Neon gradient border ring.
+ * Group A (buttons/fields/generic panels) are normally position:static, so we give them
+ * position:relative ourselves to anchor the pseudo ring.
+ * Group B (popover/dialog/menu content — [data-slot$="-content"]) is EXCLUDED from this
+ * block on purpose: those elements are already position:fixed/absolute via their own
+ * component logic, and forcing position:relative on them breaks that positioning entirely.
+ */
 .${HTML_CLASS} [data-slot="button"],
 .${HTML_CLASS} [data-slot="input"],
 .${HTML_CLASS} [data-slot="textarea"],
 .${HTML_CLASS} [data-slot="select-trigger"],
-.${HTML_CLASS} [data-slot="dialog-content"],
-.${HTML_CLASS} [data-slot="popover-content"],
-.${HTML_CLASS} [data-slot="dropdown-menu-content"],
-.${HTML_CLASS} [data-slot="context-menu-content"],
-.${HTML_CLASS} [data-slot="select-content"],
-.${HTML_CLASS} .border {
+.${HTML_CLASS} .border:not([data-slot$="-content"]) {
   position: relative;
   transition: box-shadow .3s ease, filter .3s ease, transform .15s ease;
 }
+
+/*
+ * Ring pseudo-elements: pseudo-only, so they're safe to add to Group B too — they never
+ * touch the real node's own position/animation/transition.
+ */
 .${HTML_CLASS} [data-slot="button"]::before,
 .${HTML_CLASS} [data-slot="input"]::before,
 .${HTML_CLASS} [data-slot="textarea"]::before,
@@ -82,7 +96,7 @@ const FUN_MODE_CSS = `
 .${HTML_CLASS} [data-slot="dropdown-menu-content"]::before,
 .${HTML_CLASS} [data-slot="context-menu-content"]::before,
 .${HTML_CLASS} [data-slot="select-content"]::before,
-.${HTML_CLASS} .border::before {
+.${HTML_CLASS} .border:not([data-slot$="-content"])::before {
   content: '';
   position: absolute;
   inset: -1px;
@@ -99,13 +113,16 @@ const FUN_MODE_CSS = `
   pointer-events: none;
 }
 
-/* Soft ambient glow behind panels/cards/sidebars (bordered + rounded containers) */
-.${HTML_CLASS} .border.rounded-md,
-.${HTML_CLASS} .border.rounded-lg,
-.${HTML_CLASS} .border.rounded-xl,
-.${HTML_CLASS} .border.rounded-2xl,
-.${HTML_CLASS} [data-slot="dialog-content"],
-.${HTML_CLASS} [data-slot="popover-content"] {
+/*
+ * Soft ambient glow behind panels/cards/sidebars — generic bordered+rounded containers only.
+ * Deliberately excludes [data-slot$="-content"]: animating box-shadow directly on those via
+ * the animation shorthand overwrites the animation Base UI itself uses to detect when its
+ * own open/close transition has finished, which left dialogs stuck open and unclosable.
+ */
+.${HTML_CLASS} .border.rounded-md:not([data-slot$="-content"]),
+.${HTML_CLASS} .border.rounded-lg:not([data-slot$="-content"]),
+.${HTML_CLASS} .border.rounded-xl:not([data-slot$="-content"]),
+.${HTML_CLASS} .border.rounded-2xl:not([data-slot$="-content"]) {
   animation: fun-mode-glow-cycle 18s linear infinite;
 }
 
@@ -120,7 +137,7 @@ const FUN_MODE_CSS = `
   transform: translateY(0);
 }
 
-/* Inputs — animated focus ring instead of a static border */
+/* Inputs — animated focus ring instead of a static border (inputs/textareas own no close-animation logic, safe) */
 .${HTML_CLASS} [data-slot="input"]:focus-visible,
 .${HTML_CLASS} [data-slot="textarea"]:focus-visible,
 .${HTML_CLASS} [data-slot="select-trigger"]:focus-visible {
@@ -133,14 +150,14 @@ const FUN_MODE_CSS = `
   caret-color: #ff2ec4;
 }
 
-/* Generic focus-visible neon outline for everything else (links, checkboxes, menu items) */
-.${HTML_CLASS} *:focus-visible {
+/* Generic focus-visible neon outline for everything else — excludes popup content roots for the same reason as above */
+.${HTML_CLASS} *:focus-visible:not([data-slot$="-content"]) {
   outline: 2px solid #00e5ff;
   outline-offset: 2px;
   animation: fun-mode-glow-cycle 10s linear infinite;
 }
 
-/* Dialogs/popovers/menus — dramatic glow burst behind the entrance, without touching their own transform */
+/* Dialogs/popovers/menus — dramatic glow burst behind the entrance, purely a pseudo layer, never touches the real node */
 .${HTML_CLASS} [data-slot="dialog-content"][data-open]::after,
 .${HTML_CLASS} [data-slot="popover-content"][data-open]::after,
 .${HTML_CLASS} [data-slot="dropdown-menu-content"][data-open]::after,
@@ -158,9 +175,8 @@ const FUN_MODE_CSS = `
   pointer-events: none;
 }
 
-/* Toasts — neon-edged */
+/* Toasts — neon-edged. Sonner drives its own enter/exit via inline transform/opacity, not class animations, so decorating is safe. */
 .${HTML_CLASS} [data-sonner-toast] {
-  position: relative;
   overflow: visible;
 }
 .${HTML_CLASS} [data-sonner-toast]::before {
@@ -231,7 +247,7 @@ function ensureFunModeStylesheet(): void {
   document.head.appendChild(style)
 }
 
-/** Toggles the "RGB Gamer Edition" theme on/off. Type "fun mode" again to disengage. */
+/** Toggles the "RGB Gamer Edition" theme on/off. */
 export function triggerFunMode(): void {
   ensureFunModeStylesheet()
   const html = document.documentElement
@@ -250,12 +266,39 @@ export function triggerFunMode(): void {
 
 /**
  * The original "fun mode" prototype: a rapid random-color strobe driven entirely by JS.
- * Kept around under a new name. Triggered by typing "crazy mode" into the URL bar.
+ * A proper toggle — triggering it again cancels the running timers and restores styles
+ * immediately, rather than leaving a stray interval/timeout to clean up on its own later.
  */
 let crazyModeActive = false
+let crazyModeIntervalId: number | null = null
+let crazyModeTimeoutId: number | null = null
+let crazyModeTargets: HTMLElement[] = []
+let crazyModeOriginalBg = new Map<HTMLElement, string>()
+let crazyModeOriginalTransition = new Map<HTMLElement, string>()
+
+function stopCrazyMode(message: string): void {
+  if (crazyModeIntervalId !== null) window.clearInterval(crazyModeIntervalId)
+  if (crazyModeTimeoutId !== null) window.clearTimeout(crazyModeTimeoutId)
+  crazyModeIntervalId = null
+  crazyModeTimeoutId = null
+
+  crazyModeTargets.forEach((el) => {
+    el.style.backgroundColor = crazyModeOriginalBg.get(el) ?? ''
+    el.style.transition = crazyModeOriginalTransition.get(el) ?? ''
+  })
+  crazyModeTargets = []
+  crazyModeOriginalBg = new Map()
+  crazyModeOriginalTransition = new Map()
+  crazyModeActive = false
+
+  toast(message)
+}
 
 export function triggerCrazyMode(): void {
-  if (crazyModeActive) return
+  if (crazyModeActive) {
+    stopCrazyMode('Crazy mode wore off. Back to business. 🥲')
+    return
+  }
   crazyModeActive = true
 
   toast.success('🌈 CRAZY MODE ENGAGED', {
@@ -263,40 +306,34 @@ export function triggerCrazyMode(): void {
     duration: 3000,
   })
 
-  const targets = Array.from(document.querySelectorAll<HTMLElement>('[class]'))
-  const originalBg = new Map<HTMLElement, string>()
-  const originalTransition = new Map<HTMLElement, string>()
+  crazyModeTargets = Array.from(document.querySelectorAll<HTMLElement>('[class]'))
+  crazyModeOriginalBg = new Map()
+  crazyModeOriginalTransition = new Map()
 
-  targets.forEach((el) => {
-    originalBg.set(el, el.style.backgroundColor)
-    originalTransition.set(el, el.style.transition)
+  crazyModeTargets.forEach((el) => {
+    crazyModeOriginalBg.set(el, el.style.backgroundColor)
+    crazyModeOriginalTransition.set(el, el.style.transition)
     el.style.transition = 'background-color 150ms ease'
   })
 
   let tick = 0
-  const intervalId = window.setInterval(() => {
+  crazyModeIntervalId = window.setInterval(() => {
     tick++
-    targets.forEach((el, i) => {
+    crazyModeTargets.forEach((el, i) => {
       const hue = (tick * 27 + i * 11) % 360
       el.style.backgroundColor = `hsla(${hue}, 95%, 60%, 0.35)`
     })
   }, 150)
 
-  window.setTimeout(() => {
-    window.clearInterval(intervalId)
-    targets.forEach((el) => {
-      el.style.backgroundColor = originalBg.get(el) ?? ''
-      el.style.transition = originalTransition.get(el) ?? ''
-    })
-    crazyModeActive = false
-    toast('Crazy mode wore off. Back to business. 🥲')
+  crazyModeTimeoutId = window.setTimeout(() => {
+    stopCrazyMode('Crazy mode wore off. Back to business. 🥲')
   }, 6000)
 }
 
 /**
- * Inside joke: relabels every button on the page "insurance". Toggle by typing "ramadan"
- * into the URL bar again. Snapshots whichever buttons exist at the moment it's triggered —
- * not reactive to buttons that mount afterward, which is fine for an easter egg.
+ * Inside joke: relabels every button on the page "insurance". Snapshots whichever buttons
+ * exist at the moment it's triggered — not reactive to buttons that mount afterward, which
+ * is fine for an easter egg.
  */
 let ramadanModeActive = false
 let ramadanOriginalTexts: Array<{ node: Text; original: string }> = []
@@ -339,4 +376,22 @@ export function triggerRamadanMode(): void {
     description: 'Every button is insurance now. You know who you are.',
     duration: 3000,
   })
+}
+
+const EASTER_EGGS: Record<string, () => void> = {
+  'fun mode': triggerFunMode,
+  'crazy mode': triggerCrazyMode,
+  ramadan: triggerRamadanMode,
+}
+
+/**
+ * Checks the URL bar's current value against the known magic phrases and fires (toggles)
+ * the matching mode. Returns true if it matched — callers should skip the real send in that
+ * case, since none of these phrases are real URLs.
+ */
+export function tryTriggerEasterEgg(url: string): boolean {
+  const trigger = EASTER_EGGS[url.trim().toLowerCase()]
+  if (!trigger) return false
+  trigger()
+  return true
 }
