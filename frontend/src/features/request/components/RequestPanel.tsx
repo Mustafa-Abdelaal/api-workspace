@@ -8,6 +8,7 @@ import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
+import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { MethodSelector } from './MethodSelector'
 import { URLBar } from './URLBar'
 import { HeadersEditor } from './HeadersEditor'
@@ -145,6 +146,7 @@ export function RequestPanel({
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault()
+        if (tryTriggerEasterEgg(draftUrl ?? '')) return
         execute()
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
