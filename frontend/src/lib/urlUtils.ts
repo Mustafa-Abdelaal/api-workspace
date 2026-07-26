@@ -1,3 +1,43 @@
+function isIPv4PrivateOrLoopback(hostname: string): boolean {
+  const match = hostname.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/)
+  if (!match) return false
+  const a = Number(match[1])
+  const b = Number(match[2])
+  if (a === 127) return true // 127.0.0.0/8 loopback
+  if (a === 10) return true // 10.0.0.0/8
+  if (a === 172 && b >= 16 && b <= 31) return true // 172.16.0.0/12
+  if (a === 192 && b === 168) return true // 192.168.0.0/16
+  if (a === 169 && b === 254) return true // 169.254.0.0/16 link-local
+  return false
+}
+
+function isIPv6PrivateOrLoopback(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '')
+  if (host === '::1') return true // loopback
+  if (/^fe[89ab][0-9a-f]:/.test(host)) return true // fe80::/10 link-local
+  if (/^f[cd][0-9a-f]{2}:/.test(host)) return true // fc00::/7 unique local
+  return false
+}
+
+/**
+ * True for localhost, loopback, and RFC1918/link-local/unique-local addresses —
+ * anything the backend's own SSRF guard (ProxyService::guardIp) would reject anyway,
+ * and which the backend couldn't reach on the user's network even if it didn't.
+ * Used to route these requests directly from the browser instead of through the proxy.
+ */
+export function isPrivateHost(url: string): boolean {
+  let hostname: string
+  try {
+    hostname = new URL(url).hostname.toLowerCase()
+  } catch {
+    return false
+  }
+  if (hostname === 'localhost' || hostname.endsWith('.localhost')) return true
+  if (isIPv4PrivateOrLoopback(hostname)) return true
+  if (hostname.startsWith('[')) return isIPv6PrivateOrLoopback(hostname)
+  return false
+}
+
 export function getParamsBasePath(url: string): string {
   const qIdx = url.indexOf('?')
   return qIdx === -1 ? url : url.slice(0, qIdx)

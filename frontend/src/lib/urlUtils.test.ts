@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { combineBaseAndPath, getBasePathname, getParamsBasePath, stripBaseOverlap } from './urlUtils'
+import {
+  combineBaseAndPath,
+  getBasePathname,
+  getParamsBasePath,
+  isPrivateHost,
+  stripBaseOverlap,
+} from './urlUtils'
 
 describe('getParamsBasePath', () => {
   it('strips the query string', () => {
@@ -76,5 +82,42 @@ describe('combineBaseAndPath', () => {
 
   it('returns path unchanged when base is empty', () => {
     expect(combineBaseAndPath('', '/items')).toBe('/items')
+  })
+})
+
+describe('isPrivateHost', () => {
+  it('treats localhost and its subdomains as private', () => {
+    expect(isPrivateHost('http://localhost:5173/api')).toBe(true)
+    expect(isPrivateHost('http://api.localhost/api')).toBe(true)
+  })
+
+  it('treats loopback and RFC1918 IPv4 ranges as private', () => {
+    expect(isPrivateHost('http://127.0.0.1:8000')).toBe(true)
+    expect(isPrivateHost('http://10.0.4.2/api')).toBe(true)
+    expect(isPrivateHost('http://192.168.1.50:3000')).toBe(true)
+    expect(isPrivateHost('http://172.16.0.1')).toBe(true)
+    expect(isPrivateHost('http://172.31.255.254')).toBe(true)
+    expect(isPrivateHost('http://169.254.1.1')).toBe(true)
+  })
+
+  it('does not treat 172.x outside the 16-31 second octet as private', () => {
+    expect(isPrivateHost('http://172.15.0.1')).toBe(false)
+    expect(isPrivateHost('http://172.32.0.1')).toBe(false)
+  })
+
+  it('treats IPv6 loopback, link-local, and unique-local as private', () => {
+    expect(isPrivateHost('http://[::1]:8000')).toBe(true)
+    expect(isPrivateHost('http://[fe80::1]/api')).toBe(true)
+    expect(isPrivateHost('http://[fd12:3456:789a::1]')).toBe(true)
+  })
+
+  it('treats public hosts as not private', () => {
+    expect(isPrivateHost('https://api.example.com')).toBe(false)
+    expect(isPrivateHost('https://rx-dev.isupply.tech/isupply-development/api')).toBe(false)
+    expect(isPrivateHost('http://8.8.8.8')).toBe(false)
+  })
+
+  it('returns false for an unresolvable URL (e.g. unresolved {{baseUrl}})', () => {
+    expect(isPrivateHost('{{baseUrl}}/items')).toBe(false)
   })
 })

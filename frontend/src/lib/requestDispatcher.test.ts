@@ -221,3 +221,49 @@ describe('dispatch — browser (backend proxy)', () => {
     expect(result.request).toEqual(req)
   })
 })
+
+// ── Browser build: private-network targets bypass the proxy ────────────────────
+
+describe('dispatch — browser, localhost/private-network target (direct fetch)', () => {
+  beforeEach(() => {
+    clearElectron()
+  })
+
+  it('fetches a localhost target directly instead of going through the proxy', async () => {
+    const LOCAL_URL = 'http://localhost:4000/health'
+    server.use(http.get(LOCAL_URL, () => HttpResponse.json({ ok: true })))
+    const proxySpy = vi.fn()
+    server.use(http.post(`${PROXY_API}/proxy/dispatch`, proxySpy))
+
+    const result = await dispatch({ method: 'GET', url: LOCAL_URL, headers: {}, body: null })
+
+    expect(result.response.status).toBe(200)
+    expect(proxySpy).not.toHaveBeenCalled()
+  })
+
+  it('fetches a LAN IP target directly instead of going through the proxy', async () => {
+    const LAN_URL = 'http://192.168.1.50:3000/api'
+    server.use(http.get(LAN_URL, () => HttpResponse.json({ ok: true })))
+    const proxySpy = vi.fn()
+    server.use(http.post(`${PROXY_API}/proxy/dispatch`, proxySpy))
+
+    const result = await dispatch({ method: 'GET', url: LAN_URL, headers: {}, body: null })
+
+    expect(result.response.status).toBe(200)
+    expect(proxySpy).not.toHaveBeenCalled()
+  })
+
+  it('still routes a public target through the proxy', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, () =>
+        HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 1 }),
+      ),
+    )
+
+    await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+
+    expect(fetchSpy).not.toHaveBeenCalledWith(URL, expect.anything())
+    fetchSpy.mockRestore()
+  })
+})

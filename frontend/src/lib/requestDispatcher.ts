@@ -1,5 +1,6 @@
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 import { apiFetch } from '@/lib/api'
+import { isPrivateHost } from '@/lib/urlUtils'
 
 export interface DispatchResult {
   request: ExecutionRequest
@@ -13,12 +14,16 @@ export interface DispatchResult {
  * regardless of what went wrong.
  *
  * Electron has its own CORS passthrough (electron/main.js), so the desktop
- * build fetches the target directly. The browser build has no such escape
- * hatch, so it routes through the backend proxy (POST /proxy/dispatch),
- * which isn't subject to browser CORS.
+ * build always fetches the target directly. The browser build fetches
+ * localhost/private-network targets directly too — the backend proxy can't
+ * reach the user's own network anyway, and its SSRF guard would reject them —
+ * so only public targets route through the backend proxy (POST
+ * /proxy/dispatch) to escape browser CORS.
  */
 export async function dispatch(request: ExecutionRequest): Promise<DispatchResult> {
-  return window.electronAPI ? dispatchDirect(request) : dispatchViaProxy(request)
+  return window.electronAPI || isPrivateHost(request.url)
+    ? dispatchDirect(request)
+    : dispatchViaProxy(request)
 }
 
 async function dispatchDirect(request: ExecutionRequest): Promise<DispatchResult> {
