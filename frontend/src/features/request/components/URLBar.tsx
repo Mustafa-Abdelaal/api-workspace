@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { getBasePathname, stripBaseOverlap, combineBaseAndPath } from '@/lib/urlUtils'
 import { SendButton } from '@/components/request/SendButton'
-import { triggerFunMode } from '@/lib/funMode'
+import { triggerCrazyMode, triggerFunMode, triggerRamadanMode } from '@/lib/funMode'
 import { VariableInput } from './VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
@@ -322,7 +322,10 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
           value={url}
           onChange={(v) => {
             setDraftUrl(tabId, v)
-            if (v.trim().toLowerCase() === 'fun mode') triggerFunMode()
+            const trimmed = v.trim().toLowerCase()
+            if (trimmed === 'fun mode') triggerFunMode()
+            else if (trimmed === 'crazy mode') triggerCrazyMode()
+            else if (trimmed === 'ramadan') triggerRamadanMode()
           }}
           suggestions={suggestions}
           placeholder="https://api.example.com/path"
