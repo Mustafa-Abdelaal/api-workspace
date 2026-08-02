@@ -137,7 +137,7 @@ function ContractHealthBadge({
   resourceId: string | null
 }) {
   const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
-  const violations = useDriftValidation(tabId, resourceId)
+  const { violations } = useDriftValidation(tabId, resourceId)
 
   if (!resourceId || !response) return null
 

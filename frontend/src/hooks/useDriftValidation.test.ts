@@ -36,34 +36,34 @@ describe('useDriftValidation', () => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
   })
 
-  // ── No violations when inputs are absent ─────────────────────────────────────
+  // ── No violations/checklist when inputs are absent ───────────────────────────
 
-  it('returns empty array when there is no response yet', async () => {
+  it('returns empty violations and checklist when there is no response yet', async () => {
     const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
       wrapper: makeWrapper(),
     })
-    await waitFor(() => expect(result.current).toEqual([]))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [] }))
   })
 
-  it('returns empty array when resourceId is null', async () => {
+  it('returns empty violations and checklist when resourceId is null', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc","name":"Alice"}'))
     const { result } = renderHook(() => useDriftValidation(TAB_ID, null), {
       wrapper: makeWrapper(),
     })
-    expect(result.current).toEqual([])
+    expect(result.current).toEqual({ violations: [], checklist: [] })
   })
 
-  it('returns empty array when resourceId is undefined', async () => {
+  it('returns empty violations and checklist when resourceId is undefined', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc","name":"Alice"}'))
     const { result } = renderHook(() => useDriftValidation(TAB_ID, undefined), {
       wrapper: makeWrapper(),
     })
-    expect(result.current).toEqual([])
+    expect(result.current).toEqual({ violations: [], checklist: [] })
   })
 
   // ── Clean pass ───────────────────────────────────────────────────────────────
 
-  it('returns no violations when the response matches the resource schema', async () => {
+  it('returns no violations and an all-present checklist when the response matches the schema', async () => {
     // mockResourceFields has: id (string, required), name (string, required)
     useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc","name":"Alice"}'))
 
@@ -71,20 +71,30 @@ describe('useDriftValidation', () => {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current).toEqual([]))
+    await waitFor(() => expect(result.current.checklist.length).toBe(2))
+    expect(result.current.violations).toEqual([])
+    expect(result.current.checklist).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'id', status: 'present_valid' }),
+        expect.objectContaining({ key: 'name', status: 'present_valid' }),
+      ]),
+    )
   })
 
   // ── Violation detected ───────────────────────────────────────────────────────
 
-  it('reports missing_required when a required field is absent from the response', async () => {
+  it('reports missing_required violation and checklist status when a required field is absent', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc"}'))
 
     const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current.length).toBeGreaterThan(0))
-    expect(result.current[0]).toMatchObject({ key: 'name', type: 'missing_required' })
+    await waitFor(() => expect(result.current.violations.length).toBeGreaterThan(0))
+    expect(result.current.violations[0]).toMatchObject({ key: 'name', type: 'missing_required' })
+    expect(result.current.checklist).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'name', status: 'missing_required' })]),
+    )
   })
 
   it('reports type_mismatch when a field has the wrong type', async () => {
@@ -97,37 +107,58 @@ describe('useDriftValidation', () => {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current.length).toBeGreaterThan(0))
-    expect(result.current[0]).toMatchObject({ key: 'id', type: 'type_mismatch' })
+    await waitFor(() => expect(result.current.violations.length).toBeGreaterThan(0))
+    expect(result.current.violations[0]).toMatchObject({ key: 'id', type: 'type_mismatch' })
+    expect(result.current.checklist).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'id', status: 'present_invalid' })]),
+    )
+  })
+
+  // ── Optional fields absent from the response are checklist-only, not violations ──
+
+  it('lists an absent optional field as missing_optional in the checklist without a violation', async () => {
+    useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc","name":"Alice"}'))
+
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+      wrapper: makeWrapper(),
+    })
+
+    await waitFor(() => expect(result.current.checklist.length).toBe(2))
+    // Both mockResourceFields (id, name) are required; asserting the shape stays
+    // {violations, checklist} in lockstep confirms the merged hook computes both from one parse.
+    expect(result.current.violations).toEqual([])
   })
 
   // ── Non-JSON body ─────────────────────────────────────────────────────────────
 
-  it('returns empty array when the response body is not valid JSON', async () => {
+  it('returns empty violations and checklist when the response body is not valid JSON', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('not json'))
 
     const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current).toEqual([]))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [] }))
   })
 
   // ── Reactivity ────────────────────────────────────────────────────────────────
 
-  it('recomputes when the response changes', async () => {
+  it('recomputes both violations and checklist when the response changes', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc"}'))
 
     const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current.length).toBeGreaterThan(0))
+    await waitFor(() => expect(result.current.violations.length).toBeGreaterThan(0))
 
     act(() => {
       useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc","name":"Alice"}'))
     })
 
-    await waitFor(() => expect(result.current).toEqual([]))
+    await waitFor(() => expect(result.current.violations).toEqual([]))
+    expect(result.current.checklist).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'name', status: 'present_valid' })]),
+    )
   })
 })

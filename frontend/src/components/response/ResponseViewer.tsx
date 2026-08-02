@@ -3,7 +3,6 @@ import { Check, Copy, FoldVertical, SendHorizonal, ShieldCheck, UnfoldVertical }
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
-import { useFieldChecklist } from '@/hooks/useFieldChecklist'
 import { DriftReport } from './DriftReport'
 import { ContractChecklist } from './ContractChecklist'
 import { ResponseBodyView } from './ResponseBodyView'
@@ -39,8 +38,7 @@ function formatBodySize(body: string): string {
 
 export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
-  const violations = useDriftValidation(tabId, resourceId)
-  const checklist = useFieldChecklist(tabId, resourceId)
+  const { violations, checklist } = useDriftValidation(tabId, resourceId)
   const [viewTab, setViewTab] = useState<ViewTab>('body')
   const [bodyMode, setBodyMode] = useState<BodyMode>('pretty')
   const [copied, setCopied] = useState(false)

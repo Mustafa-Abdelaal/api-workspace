@@ -1,26 +1,36 @@
 import { useMemo } from 'react'
 import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useExecutionStore } from '@/stores/executionStore'
-import { validateDrift } from '@/lib/driftValidator'
-import type { DriftViolation } from '@/types/drift'
+import { validateDrift, buildFieldChecklist } from '@/lib/driftValidator'
+import type { DriftViolation, FieldChecklistEntry } from '@/types/drift'
+
+interface DriftValidationResult {
+  violations: DriftViolation[]
+  checklist: FieldChecklistEntry[]
+}
+
+const EMPTY_RESULT: DriftValidationResult = { violations: [], checklist: [] }
 
 export function useDriftValidation(
   tabId: string,
   resourceId: string | null | undefined,
-): DriftViolation[] {
+): DriftValidationResult {
   const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
   const { data: fields } = useFieldListForResource(resourceId)
 
   return useMemo(() => {
-    if (!response || !fields || !resourceId) return []
+    if (!response || !fields || !resourceId) return EMPTY_RESULT
 
     let parsed: unknown
     try {
       parsed = JSON.parse(response.body)
     } catch {
-      return []
+      return EMPTY_RESULT
     }
 
-    return validateDrift(fields, parsed)
+    return {
+      violations: validateDrift(fields, parsed),
+      checklist: buildFieldChecklist(fields, parsed),
+    }
   }, [response, fields, resourceId])
 }
