@@ -162,6 +162,35 @@ describe('parseCurl', () => {
     expect(r.body).toBe('{"email":"test@example.com","password":"pw"}')
   })
 
+  // ── Smart/curly quotes (rich-text autocorrect) ──────────────────────────────
+  // Regression for Phase 5.12 Track 7.2: cURL commands drafted/edited in a
+  // rich-text app (Notes, Word, some chat clients) before being pasted can have
+  // their straight quotes auto-converted to curly ones, which silently broke
+  // tokenize()'s quote tracking and dropped the body.
+
+  it('normalizes curly single quotes to straight quotes before tokenizing', () => {
+    const r = parseCurl(
+      'curl --location ‘https://api.example.com/v1/auth/login’ \\\n' +
+      '--header ‘Content-Type: application/json’ \\\n' +
+      '--data-raw ‘{\n    "identifier": "test@example.com",\n    "password": "secret123"\n}’',
+    )
+    expect(r.method).toBe('POST')
+    expect(r.url).toBe('https://api.example.com/v1/auth/login')
+    expect(r.headers['Content-Type']).toBe('application/json')
+    expect(r.body).toBe('{\n    "identifier": "test@example.com",\n    "password": "secret123"\n}')
+  })
+
+  it('normalizes curly double quotes to straight quotes before tokenizing', () => {
+    const r = parseCurl(
+      'curl --location “https://api.example.com/v1/auth/login” ' +
+      '--header “Content-Type: application/json” ' +
+      '--data-raw “{\\"identifier\\":\\"test@example.com\\"}”',
+    )
+    expect(r.url).toBe('https://api.example.com/v1/auth/login')
+    expect(r.headers['Content-Type']).toBe('application/json')
+    expect(r.body).toBe('{"identifier":"test@example.com"}')
+  })
+
   // ── Full real-world round-trip ──────────────────────────────────────────────
 
   it('parses a full real-world cURL command', () => {

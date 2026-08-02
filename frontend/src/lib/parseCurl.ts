@@ -30,7 +30,7 @@ export interface ParsedCurl {
  * and API documentation. Unknown flags are silently ignored.
  */
 export function parseCurl(input: string): ParsedCurl {
-  const tokens = tokenize(input.trim())
+  const tokens = tokenize(normalizeSmartQuotes(input.trim()))
 
   let method = 'GET'
   let url = ''
@@ -184,6 +184,14 @@ export function parseCurl(input: string): ParsedCurl {
     authType,
     authConfig,
   }
+}
+
+// Rich-text sources (Notes, Word, some chat clients) auto-convert straight quotes to
+// curly ones as the user types/edits — curl itself never emits these, but pasting a
+// curl command that was drafted in such an app silently breaks tokenize()'s quote
+// tracking, since it only matches literal '/". Normalize before tokenizing.
+function normalizeSmartQuotes(input: string): string {
+  return input.replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
 }
 
 /** Split a shell command string into tokens, respecting single/double quotes and backslash escapes. */
