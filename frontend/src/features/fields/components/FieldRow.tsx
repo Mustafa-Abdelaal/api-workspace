@@ -57,11 +57,17 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending }: Fiel
         className="flex items-center gap-2 px-2 py-1 rounded-sm hover:bg-muted/30 group text-xs"
         data-testid={`field-row-${field.id}`}
       >
-        <span className="font-mono text-foreground w-32 truncate shrink-0">{field.name}</span>
-        <span className={cn('font-mono w-16 shrink-0', TYPE_COLORS[field.type])}>{field.type}</span>
-        <span className={cn('w-8 text-center shrink-0', field.required ? 'text-foreground' : 'text-muted-foreground/40')}>
-          {field.required ? 'req' : '—'}
+        <span className="font-mono text-foreground w-32 shrink-0 flex items-center gap-1 min-w-0">
+          <span className="truncate">{field.name}</span>
+          {field.required && (
+            <span
+              className="w-1.5 h-1.5 rounded-full bg-yellow-400 shrink-0"
+              title="Required"
+              aria-label="Required field"
+            />
+          )}
         </span>
+        <span className={cn('font-mono w-16 shrink-0', TYPE_COLORS[field.type])}>{field.type}</span>
         <span className={cn('w-8 text-center shrink-0', field.nullable ? 'text-foreground' : 'text-muted-foreground/40')}>
           {field.nullable ? 'null' : '—'}
         </span>

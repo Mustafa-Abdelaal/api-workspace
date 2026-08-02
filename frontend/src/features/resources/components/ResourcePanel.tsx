@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Layers, Plus, Pencil, Trash2 } from 'lucide-react'
+import { Layers, Plus, ChevronRight, Trash2 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -19,17 +19,10 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
   const deleteResource = useDeleteResource(projectId)
 
   const [isFormOpen, setIsFormOpen] = useState(false)
-  const [editingResource, setEditingResource] = useState<Resource | undefined>(undefined)
   const [fieldManagerResource, setFieldManagerResource] = useState<Resource | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   function handleOpenCreate() {
-    setEditingResource(undefined)
-    setIsFormOpen(true)
-  }
-
-  function handleOpenEdit(resource: Resource) {
-    setEditingResource(resource)
     setIsFormOpen(true)
   }
 
@@ -97,17 +90,16 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
                 allResources={resources}
                 canEdit={canEdit}
                 onOpen={() => setFieldManagerResource(resource)}
-                onEdit={() => handleOpenEdit(resource)}
                 onDelete={() => setDeletingId(resource.id)}
               />
             )
           })}
       </div>
 
-      {/* Create / Edit modal — list auto-updates via TanStack Query cache invalidation */}
+      {/* Create modal — list auto-updates via TanStack Query cache invalidation.
+          Editing an existing resource happens by opening it (row click) into ResourceFieldManager below. */}
       <ResourceFormModal
         projectId={projectId}
-        resource={editingResource}
         allResources={resources ?? []}
         open={isFormOpen}
         onOpenChange={setIsFormOpen}
@@ -135,11 +127,10 @@ interface ResourceRowProps {
   allResources: Resource[]
   canEdit: boolean
   onOpen: () => void
-  onEdit: () => void
   onDelete: () => void
 }
 
-function ResourceRow({ resource, allResources, canEdit, onOpen, onEdit, onDelete }: ResourceRowProps) {
+function ResourceRow({ resource, allResources, canEdit, onOpen, onDelete }: ResourceRowProps) {
   const parent = allResources.find((r) => r.id === resource.parent_id)
 
   return (
@@ -150,6 +141,7 @@ function ResourceRow({ resource, allResources, canEdit, onOpen, onEdit, onDelete
       onClick={onOpen}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpen()}
       aria-label={`Open resource ${resource.name}`}
+      title={canEdit ? 'View or edit this resource’s contract' : 'View this resource’s contract'}
     >
       <span className="flex-1 truncate font-mono text-foreground/90">{resource.name}</span>
       {parent && (
@@ -160,13 +152,6 @@ function ResourceRow({ resource, allResources, canEdit, onOpen, onEdit, onDelete
       {canEdit && (
         <span className="hidden group-hover:flex items-center gap-0.5 shrink-0">
           <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-            onClick={(e) => { e.stopPropagation(); onEdit() }}
-            aria-label={`Edit resource ${resource.name}`}
-          >
-            <Pencil size={11} />
-          </button>
-          <button
             className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); onDelete() }}
             aria-label={`Delete resource ${resource.name}`}
@@ -175,6 +160,10 @@ function ResourceRow({ resource, allResources, canEdit, onOpen, onEdit, onDelete
           </button>
         </span>
       )}
+      <ChevronRight
+        size={12}
+        className="text-muted-foreground/40 group-hover:text-muted-foreground shrink-0 transition-colors"
+      />
     </div>
   )
 }

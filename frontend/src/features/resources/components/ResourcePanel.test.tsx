@@ -182,11 +182,11 @@ describe('ResourcePanel', () => {
     await waitFor(() => expect(screen.getByText('PaymentResource')).toBeInTheDocument())
   })
 
-  it('hides New resource button and per-row Edit/Delete icons when canEdit is false', async () => {
+  it('hides New resource button and per-row Delete icon when canEdit is false, but rows stay openable', async () => {
     renderWithProviders(<ResourcePanel projectId={projectId} canEdit={false} />)
     await waitFor(() => screen.getByText('UserResource'))
     expect(screen.queryByRole('button', { name: /new resource/i })).not.toBeInTheDocument()
     expect(screen.queryAllByRole('button', { name: /delete resource/i })).toHaveLength(0)
-    expect(screen.queryAllByRole('button', { name: /edit resource/i })).toHaveLength(0)
+    expect(screen.getByRole('button', { name: /open resource UserResource/i })).toBeInTheDocument()
   })
 })

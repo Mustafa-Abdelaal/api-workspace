@@ -32,7 +32,7 @@ const mockEnumField: Field = {
 }
 
 describe('FieldRow — view mode', () => {
-  it('renders field name, type, and req/null indicators', () => {
+  it('renders field name, type, and a required-field dot indicator', () => {
     render(
       <FieldRow
         field={mockField}
@@ -43,7 +43,20 @@ describe('FieldRow — view mode', () => {
     )
     expect(screen.getByText('email')).toBeInTheDocument()
     expect(screen.getByText('string')).toBeInTheDocument()
-    expect(screen.getByText('req')).toBeInTheDocument()
+    expect(screen.getByTitle('Required')).toBeInTheDocument()
+  })
+
+  it('does not render the required-field dot for an optional field', () => {
+    const optionalField: Field = { ...mockField, required: false }
+    render(
+      <FieldRow
+        field={optionalField}
+        canEdit
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    expect(screen.queryByTitle('Required')).not.toBeInTheDocument()
   })
 })
 

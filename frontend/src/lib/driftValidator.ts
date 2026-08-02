@@ -1,5 +1,5 @@
 import type { Field } from '@/types/field'
-import type { DriftViolation } from '@/types/drift'
+import type { DriftViolation, FieldChecklistEntry } from '@/types/drift'
 
 function jsTypeOf(value: unknown): string {
   if (value === null) return 'null'
@@ -80,4 +80,48 @@ export function validateDrift(fields: Field[], body: unknown): DriftViolation[] 
   }
 
   return violations
+}
+
+function isFieldValueValid(field: Field, value: unknown): boolean {
+  if (value === null) return field.nullable
+  if (!typeMatches(field, value)) return false
+  if (
+    field.type === 'enum' &&
+    Array.isArray(field.enum_values) &&
+    field.enum_values.length > 0 &&
+    !field.enum_values.includes(value as string)
+  ) {
+    return false
+  }
+  return true
+}
+
+/** Full expected-vs-actual checklist for every field on the resource, including fields
+ * that are simply absent (whether or not that absence is a violation) — unlike
+ * `validateDrift`, which only reports violations. */
+export function buildFieldChecklist(fields: Field[], body: unknown): FieldChecklistEntry[] {
+  const record =
+    typeof body === 'object' && body !== null && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {}
+
+  return fields.map((field) => {
+    const hasKey = Object.prototype.hasOwnProperty.call(record, field.name)
+
+    if (!hasKey) {
+      return {
+        key: field.name,
+        type: field.type,
+        required: field.required,
+        status: field.required ? 'missing_required' : 'missing_optional',
+      }
+    }
+
+    return {
+      key: field.name,
+      type: field.type,
+      required: field.required,
+      status: isFieldValueValid(field, record[field.name]) ? 'present_valid' : 'present_invalid',
+    }
+  })
 }

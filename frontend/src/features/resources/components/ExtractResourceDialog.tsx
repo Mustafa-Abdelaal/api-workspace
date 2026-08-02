@@ -162,9 +162,39 @@ export function ExtractResourceDialog({
             </p>
           ) : (
             <div className="flex flex-col gap-1">
-              <span className="text-[10px] uppercase tracking-wide text-muted-foreground font-medium">
-                Fields
-              </span>
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] uppercase tracking-wide text-muted-foreground font-medium">
+                  Fields to include
+                </span>
+                {fields.length > 0 && (
+                  <span className="text-[10px] text-muted-foreground">
+                    {selectedKeys.size} of {fields.length} selected
+                  </span>
+                )}
+              </div>
+              {fields.length > 0 && (
+                <p className="text-[10px] text-muted-foreground/60 -mt-0.5">
+                  Uncheck a field to leave it out of the new resource's contract.
+                </p>
+              )}
+              {fields.length > 0 && (
+                <div className="flex items-center gap-2 -mt-0.5">
+                  <button
+                    type="button"
+                    className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+                    onClick={() => setSelectedKeys(new Set(fields.map((f) => f.key)))}
+                  >
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+                    onClick={() => setSelectedKeys(new Set())}
+                  >
+                    Select none
+                  </button>
+                </div>
+              )}
               <div className="flex flex-col gap-0.5 max-h-48 overflow-y-auto rounded border border-border/50 p-1.5">
                 {fields.map((field) => (
                   <label

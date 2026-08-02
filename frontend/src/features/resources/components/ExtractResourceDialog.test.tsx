@@ -116,6 +116,32 @@ describe('ExtractResourceDialog', () => {
     expect(screen.getByRole('button', { name: /create resource/i })).toBeDisabled()
   })
 
+  it('shows a live "N of M selected" count', () => {
+    renderDialog()
+    expect(screen.getByText('6 of 6 selected')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('checkbox')[0])
+    expect(screen.getByText('5 of 6 selected')).toBeInTheDocument()
+  })
+
+  it('Select none unchecks every field', () => {
+    renderDialog()
+    fireEvent.click(screen.getByRole('button', { name: /select none/i }))
+    for (const cb of screen.getAllByRole('checkbox')) {
+      expect(cb).not.toBeChecked()
+    }
+    expect(screen.getByText('0 of 6 selected')).toBeInTheDocument()
+  })
+
+  it('Select all re-checks every field after some are unchecked', () => {
+    renderDialog()
+    fireEvent.click(screen.getByRole('button', { name: /select none/i }))
+    fireEvent.click(screen.getByRole('button', { name: /select all/i }))
+    for (const cb of screen.getAllByRole('checkbox')) {
+      expect(cb).toBeChecked()
+    }
+    expect(screen.getByText('6 of 6 selected')).toBeInTheDocument()
+  })
+
   it('closes when Cancel is clicked', () => {
     const onClose = vi.fn()
     renderDialog({ onClose })

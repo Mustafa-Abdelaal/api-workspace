@@ -40,7 +40,6 @@ export function FieldTable({
       <div className="flex items-center gap-2 px-2 py-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide border-b border-border/50">
         <span className="w-32 shrink-0">Name</span>
         <span className="w-16 shrink-0">Type</span>
-        <span className="w-8 text-center shrink-0">Req</span>
         <span className="w-8 text-center shrink-0">Null</span>
         <span className="flex-1">Default</span>
       </div>

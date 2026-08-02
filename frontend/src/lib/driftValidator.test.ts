@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateDrift } from './driftValidator'
+import { validateDrift, buildFieldChecklist } from './driftValidator'
 import type { Field } from '@/types/field'
 
 function field(overrides: Partial<Field> & { name: string; type: Field['type'] }): Field {
@@ -183,5 +183,71 @@ describe('validateDrift', () => {
       { role: null },
     )
     expect(violations).toEqual([])
+  })
+})
+
+describe('buildFieldChecklist', () => {
+  it('marks a present, schema-matching field as present_valid', () => {
+    const entries = buildFieldChecklist([field({ name: 'id', type: 'string' })], { id: 'abc' })
+    expect(entries).toEqual([{ key: 'id', type: 'string', required: true, status: 'present_valid' }])
+  })
+
+  it('marks an absent required field as missing_required', () => {
+    const entries = buildFieldChecklist([field({ name: 'id', type: 'string' })], {})
+    expect(entries).toEqual([{ key: 'id', type: 'string', required: true, status: 'missing_required' }])
+  })
+
+  it('marks an absent optional field as missing_optional, not a violation-shaped status', () => {
+    const entries = buildFieldChecklist(
+      [field({ name: 'nickname', type: 'string', required: false })],
+      {},
+    )
+    expect(entries).toEqual([
+      { key: 'nickname', type: 'string', required: false, status: 'missing_optional' },
+    ])
+  })
+
+  it('marks a present field with a type mismatch as present_invalid', () => {
+    const entries = buildFieldChecklist([field({ name: 'id', type: 'string' })], { id: 42 })
+    expect(entries[0]).toMatchObject({ status: 'present_invalid' })
+  })
+
+  it('marks a non-nullable field set to null as present_invalid', () => {
+    const entries = buildFieldChecklist(
+      [field({ name: 'name', type: 'string', nullable: false })],
+      { name: null },
+    )
+    expect(entries[0]).toMatchObject({ status: 'present_invalid' })
+  })
+
+  it('marks a nullable field set to null as present_valid', () => {
+    const entries = buildFieldChecklist(
+      [field({ name: 'name', type: 'string', nullable: true })],
+      { name: null },
+    )
+    expect(entries[0]).toMatchObject({ status: 'present_valid' })
+  })
+
+  it('marks an enum value outside the declared set as present_invalid', () => {
+    const entries = buildFieldChecklist(
+      [field({ name: 'role', type: 'enum', enum_values: ['admin', 'user'] })],
+      { role: 'superuser' },
+    )
+    expect(entries[0]).toMatchObject({ status: 'present_invalid' })
+  })
+
+  it('returns one entry per field, preserving declaration order, for a non-object body', () => {
+    const entries = buildFieldChecklist(
+      [
+        field({ name: 'id', type: 'string' }),
+        field({ name: 'nickname', type: 'string', required: false }),
+      ],
+      null,
+    )
+    expect(entries.map((e) => e.status)).toEqual(['missing_required', 'missing_optional'])
+  })
+
+  it('returns an empty array for an empty field list', () => {
+    expect(buildFieldChecklist([], { id: 'abc' })).toEqual([])
   })
 })

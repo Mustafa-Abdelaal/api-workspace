@@ -10,3 +10,16 @@ export interface DriftViolation {
   expected?: string
   actual?: string
 }
+
+export type FieldChecklistStatus =
+  | 'present_valid'
+  | 'present_invalid'
+  | 'missing_required'
+  | 'missing_optional'
+
+export interface FieldChecklistEntry {
+  key: string
+  type: string
+  required: boolean
+  status: FieldChecklistStatus
+}

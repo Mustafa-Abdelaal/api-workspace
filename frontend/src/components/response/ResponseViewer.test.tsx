@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -303,6 +303,36 @@ describe('ResponseViewer', () => {
     await waitFor(() =>
       expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument(),
     )
+  })
+
+  it('shows the expected-fields checklist in the Validation tab, including missing fields', async () => {
+    const user = userEvent.setup()
+    // mockResourceFields: id (string, required), name (string, required) — response omits "name"
+    seedResponse(ok({ body: '{"id":"abc"}' }))
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+
+    await waitFor(() => expect(screen.getByLabelText('1 drift violations')).toBeInTheDocument())
+    await user.click(screen.getByRole('tab', { name: /^Validation/ }))
+
+    const checklist = within(screen.getByLabelText('Expected fields checklist'))
+    expect(checklist.getByText('id')).toBeInTheDocument()
+    expect(checklist.getByText('name')).toBeInTheDocument()
+    expect(checklist.getByText('Present')).toBeInTheDocument()
+    expect(checklist.getByText('Missing')).toBeInTheDocument()
+  })
+
+  it('still shows the checklist in the Validation tab when there are no violations', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ body: '{"id":"abc","name":"Alice"}' }))
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+
+    await waitFor(() =>
+      expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument(),
+    )
+    await user.click(screen.getByRole('tab', { name: /^Validation/ }))
+
+    expect(screen.getByText('No contract violations — response matches the linked resource schema.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Expected fields checklist')).toBeInTheDocument()
   })
 
   it('shows no drift badge when resource fields endpoint returns empty list', async () => {

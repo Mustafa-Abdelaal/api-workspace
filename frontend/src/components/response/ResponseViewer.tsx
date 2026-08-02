@@ -3,7 +3,9 @@ import { Check, Copy, FoldVertical, SendHorizonal, ShieldCheck, UnfoldVertical }
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
+import { useFieldChecklist } from '@/hooks/useFieldChecklist'
 import { DriftReport } from './DriftReport'
+import { ContractChecklist } from './ContractChecklist'
 import { ResponseBodyView } from './ResponseBodyView'
 import { ResponseHeadersView } from './ResponseHeadersView'
 import type { BodyMode } from './ResponseBodyView'
@@ -38,6 +40,7 @@ function formatBodySize(body: string): string {
 export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
   const violations = useDriftValidation(tabId, resourceId)
+  const checklist = useFieldChecklist(tabId, resourceId)
   const [viewTab, setViewTab] = useState<ViewTab>('body')
   const [bodyMode, setBodyMode] = useState<BodyMode>('pretty')
   const [copied, setCopied] = useState(false)
@@ -221,14 +224,17 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
       )}
       {viewTab === 'headers' && <ResponseHeadersView headers={response.headers} />}
       {viewTab === 'validation' && hasResource && (
-        violations.length > 0 ? (
-          <DriftReport violations={violations} />
-        ) : (
-          <div className="flex items-center gap-2 px-2 py-4 text-xs text-green-400">
-            <ShieldCheck size={14} />
-            <span>No contract violations — response matches the linked resource schema.</span>
-          </div>
-        )
+        <div className="flex flex-col gap-3">
+          {violations.length > 0 ? (
+            <DriftReport violations={violations} />
+          ) : (
+            <div className="flex items-center gap-2 px-2 py-1 text-xs text-green-400">
+              <ShieldCheck size={14} />
+              <span>No contract violations — response matches the linked resource schema.</span>
+            </div>
+          )}
+          <ContractChecklist entries={checklist} />
+        </div>
       )}
     </div>
   )
