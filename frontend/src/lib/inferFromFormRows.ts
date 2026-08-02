@@ -19,7 +19,7 @@ export function inferFromFormRows(rows: FormBodyRow[]): CreateFieldPayload[] {
   return fields.map((f) => ({
     name: f.key,
     type: f.type,
-    required: false,
+    required: !f.nullable,
     nullable: f.nullable,
   }))
 }

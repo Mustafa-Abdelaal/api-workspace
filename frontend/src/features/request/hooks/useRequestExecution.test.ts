@@ -11,6 +11,9 @@ import { useRequestExecution } from './useRequestExecution'
 const TAB_ID = 'tab-exec-test'
 const TEST_URL = 'https://api.example.com/exec-test'
 
+// Forces Raw mode explicitly — these tests exercise raw-body-passthrough
+// behavior (typing/serializing JSON straight into draft.body), independent
+// of whichever mode is the default (Task 7.3: default is now 'form').
 function seedDraft(overrides: Partial<{ method: string; url: string; body: string }> = {}) {
   useUIStore.setState({
     requestDrafts: {
@@ -21,6 +24,7 @@ function seedDraft(overrides: Partial<{ method: string; url: string; body: strin
         body: overrides.body ?? '',
       },
     },
+    bodyModes: { [TAB_ID]: 'raw' },
   })
 }
 
@@ -352,6 +356,7 @@ describe('useRequestExecution', () => {
           body: '{"userId":"{{user_id}}"}',
         },
       },
+      bodyModes: { [TAB_ID]: 'raw' },
       globalVariables: [{ id: 'v1', key: 'user_id', value: '42' }],
     })
 

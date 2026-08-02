@@ -34,7 +34,7 @@ interface BodyEditorProps {
 export function BodyEditor({ tabId, method, endpointId, endpointName, projectId, onNavigateToContract }: BodyEditorProps) {
   const body         = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
   const setDraftBody = useUIStore((s) => s.setDraftBody)
-  const bodyMode     = useUIStore((s) => s.bodyModes[tabId] ?? 'raw')
+  const bodyMode     = useUIStore((s) => s.bodyModes[tabId] ?? 'form')
   const setBodyMode  = useUIStore((s) => s.setBodyMode)
   const draftHeaders = useUIStore((s) => s.requestDrafts[tabId]?.headers ?? EMPTY_HEADERS)
 

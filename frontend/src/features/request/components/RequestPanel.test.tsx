@@ -164,6 +164,9 @@ describe('RequestPanel', () => {
       requestDrafts: {
         [ep2.id]: { method: 'POST', url: '/users', headers: [], body: '' },
       },
+      // Raw mode forced explicitly — this test checks the sub-tab switch, not
+      // which body input mode is the default (Task 7.3: default is now 'form').
+      bodyModes: { [ep2.id]: 'raw' },
     })
 
     renderWithProviders(<RequestPanel tab={tab(ep2)} />)

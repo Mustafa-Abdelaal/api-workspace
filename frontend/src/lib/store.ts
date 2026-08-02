@@ -583,7 +583,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     // Sync form rows: parse body to rows if currently in form mode, else clear so
     // the next form-switch re-seeds from the new body string (setBodyMode early-returns
     // when rows.length > 0, so stale rows would otherwise survive the example load).
-    const isFormMode = (bodyModes[tabId] ?? 'raw') === 'form'
+    const isFormMode = (bodyModes[tabId] ?? 'form') === 'form'
     let newFormRows: FormBodyRow[] = []
     if (isFormMode && body.trim()) {
       try {

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { renderWithProviders } from '@/test/renderWithProviders'
+import { server } from '@/test/server'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetExecutionStore } from '@/stores/executionStore'
 import { mockProjects, mockUser } from '@/test/handlers'
@@ -105,5 +107,29 @@ describe('CurlImportDialog', () => {
     // extracted auth_config (asserted via the MSW round-trip below) is the
     // single source of truth, or the Auth tab's config becomes a silent no-op.
     expect(created?.headers.some((h) => h.key.toLowerCase() === 'authorization')).toBe(false)
+  })
+
+  // Task 7.3: under the Form-mode default, "Run Only" (scratchpad path) must seed
+  // formRows just like handleCreateEndpoint already does, or the scratchpad Body
+  // tab renders empty Form rows despite a body having been imported.
+  it('seeds formRows["scratchpad"] from the parsed body on Run Only', async () => {
+    server.use(
+      http.post('https://api.example.com/users', () => HttpResponse.json({ ok: true })),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: BODY_CURL },
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: /run only/i })).not.toBeDisabled())
+
+    await user.click(screen.getByRole('button', { name: /run only/i }))
+
+    await waitFor(() => {
+      const rows = useUIStore.getState().formRows['scratchpad']
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({ key: 'name', value: 'Alice', enabled: true })
+    })
   })
 })

@@ -50,7 +50,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   } = options
 
   const draft = useUIStore((s) => s.requestDrafts[tabId])
-  const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'raw')
+  const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'form')
   const formRows = useUIStore((s) => s.formRows[tabId] ?? EMPTY_FORM_ROWS)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)

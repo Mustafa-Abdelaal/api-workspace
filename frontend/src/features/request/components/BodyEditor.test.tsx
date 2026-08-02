@@ -14,11 +14,15 @@ const TAB_ID = 'body-editor-test-tab'
 
 const JSON_CT = { id: 'ct', key: 'Content-Type', value: 'application/json', enabled: true }
 
+// Forces Raw mode explicitly — these tests exercise Raw-specific behavior
+// (JSON textarea, validation warnings), independent of whichever mode is the
+// default. The default itself is covered separately below.
 function seedDraft(body = '', headers: typeof JSON_CT[] = []) {
   useUIStore.setState({
     requestDrafts: {
       [TAB_ID]: { method: 'POST', url: '/test', headers, body },
     },
+    bodyModes: { [TAB_ID]: 'raw' },
   })
 }
 
@@ -176,11 +180,17 @@ describe('BodyEditor', () => {
     expect(screen.getByRole('tab', { name: 'Raw' })).toBeInTheDocument()
   })
 
-  it('Raw tab is selected by default', () => {
-    seedDraft()
+  it('Form tab is selected by default when no bodyMode is set for the tab', () => {
+    // Unlike seedDraft(), this does not force a bodyMode — it verifies the
+    // actual fallback (Task 7.3: Form is the default, not Raw).
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'POST', url: '/test', headers: [], body: '' },
+      },
+    })
     renderEditor()
-    expect(screen.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'false')
   })
 
   it('does not render Form/Raw toggle for GET (body not supported)', () => {

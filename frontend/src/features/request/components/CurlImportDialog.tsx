@@ -109,6 +109,10 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
         headers: draftHeaders,
         body: parsed.body ?? '',
       })
+      // Seed formRows['scratchpad'] under the Form-mode default — same mechanism
+      // handleCreateEndpoint already uses for endpoint tabs (loadExampleIntoDraft
+      // parses the JSON body into rows when bodyMode is 'form').
+      loadExampleIntoDraft('scratchpad', draftHeaders, parsed.body ?? '')
     }
 
     const tabId = isEndpointTab ? activeTabId! : 'scratchpad'

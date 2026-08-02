@@ -53,7 +53,7 @@ Phase 4 adds dark/light mode. Rules:
 
 The request body editor supports two modes: **Form** (key-value rows) and **Raw** (JSON text area).
 
-- Mode state lives in Zustand UIStore as `bodyModes: Record<tabId, 'form' | 'raw'>` (defaults to `'raw'` when absent).
+- Mode state lives in Zustand UIStore as `bodyModes: Record<tabId, 'form' | 'raw'>` (defaults to `'form'` when absent — Phase 5.12 Track 7.3).
 - Form row state lives in `formRows: Record<tabId, FormBodyRow[]>` — each row has `{id, key, value, enabled}`.
 - Switching Form → Raw serializes enabled rows to a pretty-printed JSON string into `requestDrafts[tabId].body`.
 - Switching Raw → Form parses the raw body JSON into rows (best-effort); if JSON is non-object or invalid, seeds from DTO fields; otherwise starts empty.
