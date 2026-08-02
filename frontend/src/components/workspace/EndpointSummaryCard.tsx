@@ -8,10 +8,15 @@ import { useDriftValidation } from '@/hooks/useDriftValidation'
 import { useExecutionStore } from '@/stores/executionStore'
 import type { Endpoint } from '@/types/endpoint'
 
+/** Target-aware: `undefined` just switches the workspace to the Contract tab;
+ *  `{ type: 'resource', resourceId }` additionally opens that resource's
+ *  ResourceFieldManager so a populated-state click jumps straight into editing. */
+type ContractNavigateTarget = { type: 'dto' } | { type: 'resource'; resourceId: string }
+
 interface EndpointSummaryCardProps {
   endpoint: Endpoint
   tabId: string
-  onNavigateToContract: () => void
+  onNavigateToContract: (target?: ContractNavigateTarget) => void
   onNavigateToAuth: () => void
 }
 
@@ -22,7 +27,7 @@ function DTOSummary({
   onNavigateToContract,
 }: {
   endpointId: string
-  onNavigateToContract: () => void
+  onNavigateToContract: (target?: ContractNavigateTarget) => void
 }) {
   const { data: dto, isLoading } = useDTOQuery(endpointId)
   const { data: fields } = useFieldListForDTO(dto?.id)
@@ -36,16 +41,24 @@ function DTOSummary({
       {isLoading ? (
         <span className="text-xs text-muted-foreground/60">—</span>
       ) : dto ? (
-        <span className="text-xs text-foreground font-mono leading-tight">
+        <button
+          type="button"
+          className="text-xs text-foreground font-mono leading-tight text-left hover:underline underline-offset-2"
+          onClick={() => onNavigateToContract({ type: 'dto' })}
+          aria-label="Edit request schema"
+          title="Request schema defined — click to edit"
+        >
           {dto.description || 'Request DTO'}
           <span className="text-muted-foreground font-sans ml-1">
             {fields && fields.length > 0 ? `· ${fields.length} fields` : '· started, no fields yet'}
           </span>
-        </span>
+        </button>
       ) : (
         <button
+          type="button"
           className="text-xs text-muted-foreground/60 hover:text-foreground transition-colors text-left"
-          onClick={onNavigateToContract}
+          onClick={() => onNavigateToContract({ type: 'dto' })}
+          aria-label="Define request schema"
         >
           None defined — <span className="underline underline-offset-2">define in Contract →</span>
         </button>
@@ -59,9 +72,11 @@ function DTOSummary({
 function ResourceSummary({
   resourceId,
   projectId,
+  onNavigateToContract,
 }: {
   resourceId: string | null
   projectId: string
+  onNavigateToContract: (target?: ContractNavigateTarget) => void
 }) {
   const { data: resources = [] } = useResourceList(projectId)
   const { data: fields } = useFieldListForResource(resourceId)
@@ -76,8 +91,14 @@ function ResourceSummary({
         Response Resource
       </span>
       {resource ? (
-        <div className="flex flex-col gap-0">
-          <span className="text-xs text-foreground font-mono leading-tight">
+        <button
+          type="button"
+          className="flex flex-col gap-0 text-left"
+          onClick={() => onNavigateToContract({ type: 'resource', resourceId: resource.id })}
+          aria-label="Edit response resource"
+          title="Resource linked — click to edit"
+        >
+          <span className="text-xs text-foreground font-mono leading-tight hover:underline underline-offset-2">
             {resource.name}
             <span className="text-muted-foreground font-sans ml-1">
               · {fields?.length ?? 0} fields
@@ -88,9 +109,16 @@ function ResourceSummary({
               ↳ {parent.name}
             </span>
           )}
-        </div>
+        </button>
       ) : (
-        <span className="text-xs text-muted-foreground/60">None linked</span>
+        <button
+          type="button"
+          className="text-xs text-muted-foreground/60 hover:text-foreground transition-colors text-left"
+          onClick={() => onNavigateToContract()}
+          aria-label="Link response resource"
+        >
+          None linked
+        </button>
       )}
     </div>
   )
@@ -178,6 +206,7 @@ export function EndpointSummaryCard({
         <ResourceSummary
           resourceId={endpoint.resource_id}
           projectId={endpoint.project_id}
+          onNavigateToContract={onNavigateToContract}
         />
         <div className="w-px bg-border/60 shrink-0" />
         <AuthSummary authType={endpoint.auth_type} onNavigateToAuth={onNavigateToAuth} />

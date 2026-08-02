@@ -6,6 +6,7 @@ import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useDeleteResource } from '@/features/resources/queries/useResourceMutations'
 import { ResourceFormModal } from './ResourceFormModal'
 import { ResourceFieldManager } from './ResourceFieldManager'
+import { useUIStore } from '@/lib/store'
 import type { Resource } from '@/types/resource'
 
 interface ResourcePanelProps {
@@ -19,7 +20,12 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
   const deleteResource = useDeleteResource(projectId)
 
   const [isFormOpen, setIsFormOpen] = useState(false)
-  const [fieldManagerResource, setFieldManagerResource] = useState<Resource | null>(null)
+  const fieldManagerResourceId = useUIStore((s) => s.fieldManagerResourceId)
+  const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
+  const closeResourceFieldManager = useUIStore((s) => s.closeResourceFieldManager)
+  const fieldManagerResource = fieldManagerResourceId
+    ? (resources?.find((r) => r.id === fieldManagerResourceId) ?? null)
+    : null
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   function handleOpenCreate() {
@@ -89,7 +95,7 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
                 resource={resource}
                 allResources={resources}
                 canEdit={canEdit}
-                onOpen={() => setFieldManagerResource(resource)}
+                onOpen={() => openResourceFieldManager(resource.id)}
                 onDelete={() => setDeletingId(resource.id)}
               />
             )
@@ -113,7 +119,7 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
           projectId={projectId}
           canEdit={canEdit}
           open={!!fieldManagerResource}
-          onOpenChange={(open) => { if (!open) setFieldManagerResource(null) }}
+          onOpenChange={(open) => { if (!open) closeResourceFieldManager() }}
         />
       )}
     </div>

@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockUser, mockResources, mockProjects } from '@/test/handlers'
 import { ResourcePanel } from './ResourcePanel'
 
@@ -13,6 +14,7 @@ const projectId = mockProjects[0].id
 describe('ResourcePanel', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
   })
 
   it('renders section header', () => {
@@ -135,6 +137,22 @@ describe('ResourcePanel', () => {
     await waitFor(() => screen.getByText('UserResource'))
 
     fireEvent.click(screen.getByRole('button', { name: /open resource UserResource/i }))
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
+  })
+
+  it('opening the field manager via the store (e.g. from EndpointSummaryCard) shows the same dialog', async () => {
+    // Proves the dialog is driven by shared Zustand state, not local component state —
+    // an external trigger (any component calling openResourceFieldManager) must open it too.
+    server.use(
+      http.get(`${API}/resources/:resourceId/fields`, () =>
+        HttpResponse.json({ data: [] }),
+      ),
+    )
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('UserResource'))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    useUIStore.getState().openResourceFieldManager(mockResources[0].id)
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
   })
 

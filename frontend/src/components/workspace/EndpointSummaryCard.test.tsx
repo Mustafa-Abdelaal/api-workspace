@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockEndpoints, mockResources } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockResources, mockDTO } from '@/test/handlers'
 import { EndpointSummaryCard } from './EndpointSummaryCard'
 import type { Endpoint } from '@/types/endpoint'
 import type { ExecutionResponse } from '@/types/execution'
@@ -15,6 +15,8 @@ const TAB_ID = 'summary-card-tab'
 // ep1 (GET /users) has resource_id: null by default
 const epNoResource: Endpoint = { ...mockEndpoints[0], resource_id: null }
 const epWithResource: Endpoint = { ...mockEndpoints[0], resource_id: resource.id }
+// mockEndpoints[1]'s id matches mockDTO.endpoint_id — the fixture with a defined, populated DTO.
+const epWithDTO: Endpoint = { ...mockEndpoints[1], resource_id: null }
 
 function mockSuccessResponse(body: object): ExecutionResponse {
   return {
@@ -26,12 +28,16 @@ function mockSuccessResponse(body: object): ExecutionResponse {
   }
 }
 
-function renderCard(endpoint: Endpoint, onNavigateToAuth: () => void = () => {}) {
+function renderCard(
+  endpoint: Endpoint,
+  onNavigateToAuth: () => void = () => {},
+  onNavigateToContract: (target?: { type: 'dto' } | { type: 'resource'; resourceId: string }) => void = () => {},
+) {
   return renderWithProviders(
     <EndpointSummaryCard
       endpoint={endpoint}
       tabId={TAB_ID}
-      onNavigateToContract={() => {}}
+      onNavigateToContract={onNavigateToContract}
       onNavigateToAuth={onNavigateToAuth}
     />,
   )
@@ -113,5 +119,63 @@ describe('EndpointSummaryCard – AuthSummary', () => {
     expect(btn).toBeInTheDocument()
     await userEvent.click(btn)
     expect(onNavigateToAuth).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('EndpointSummaryCard – DTOSummary click-to-edit parity', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetExecutionStore()
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('empty state is clickable and navigates with a dto target', async () => {
+    const onNavigateToContract = vi.fn()
+    renderCard(epNoResource, () => {}, onNavigateToContract)
+    const btn = await screen.findByRole('button', { name: /define request schema/i })
+    await userEvent.click(btn)
+    expect(onNavigateToContract).toHaveBeenCalledWith({ type: 'dto' })
+  })
+
+  it('populated state (DTO already defined) is clickable and navigates with a dto target', async () => {
+    const onNavigateToContract = vi.fn()
+    renderCard(epWithDTO, () => {}, onNavigateToContract)
+    const btn = await screen.findByRole('button', { name: /edit request schema/i })
+    expect(btn).toHaveTextContent(mockDTO.description!)
+    await userEvent.click(btn)
+    expect(onNavigateToContract).toHaveBeenCalledTimes(1)
+    expect(onNavigateToContract).toHaveBeenCalledWith({ type: 'dto' })
+  })
+})
+
+describe('EndpointSummaryCard – ResourceSummary click-to-edit parity', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetExecutionStore()
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('"None linked" state is clickable and navigates with no target (tab switch only)', async () => {
+    const onNavigateToContract = vi.fn()
+    renderCard(epNoResource, () => {}, onNavigateToContract)
+    const btn = screen.getByRole('button', { name: /link response resource/i })
+    await userEvent.click(btn)
+    expect(onNavigateToContract).toHaveBeenCalledTimes(1)
+    expect(onNavigateToContract).toHaveBeenCalledWith()
+  })
+
+  it('populated state (resource linked) is clickable and navigates straight to that resource', async () => {
+    const onNavigateToContract = vi.fn()
+    renderCard(epWithResource, () => {}, onNavigateToContract)
+    const btn = await screen.findByRole('button', { name: /edit response resource/i })
+    expect(btn).toHaveTextContent(resource.name)
+    await userEvent.click(btn)
+    expect(onNavigateToContract).toHaveBeenCalledWith({ type: 'resource', resourceId: resource.id })
   })
 })

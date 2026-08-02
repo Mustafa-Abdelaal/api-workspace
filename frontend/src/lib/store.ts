@@ -242,6 +242,15 @@ interface RequestState {
   /** Per-tab active RequestPanel sub-tab. Lets the metadata strip's Auth chip jump straight to the Auth tab. */
   activeSubTab: Record<string, RequestSubTab>
   setActiveSubTab: (tabId: string, subTab: RequestSubTab) => void
+
+  // ── Resource field manager (cross-component "open resource X for editing") ──
+
+  /** Resource id currently open in ResourceFieldManager, or null when closed.
+   *  Lifted out of ResourcePanel's local state so EndpointSummaryCard's
+   *  ResourceSummary can open the same dialog instance from the Run/Contract view. */
+  fieldManagerResourceId: string | null
+  openResourceFieldManager: (resourceId: string) => void
+  closeResourceFieldManager: () => void
 }
 
 export type RequestSubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts'
@@ -750,6 +759,14 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set((s) => ({ activeSubTab: { ...s.activeSubTab, [tabId]: subTab } }))
   },
 
+  // ── Resource field manager ────────────────────────────────────────────────
+
+  fieldManagerResourceId: null,
+
+  openResourceFieldManager: (resourceId) => set({ fieldManagerResourceId: resourceId }),
+
+  closeResourceFieldManager: () => set({ fieldManagerResourceId: null }),
+
   // ── Variable State ──────────────────────────────────────────────────────────
   globalVariables: [],
   globalVariablesPanelOpen: false,
@@ -885,6 +902,7 @@ export function resetUIStore() {
     formRows: {},
     dismissedContractNudges: {},
     activeSubTab: {},
+    fieldManagerResourceId: null,
     theme: 'dark',
     sessionOverrides: {},
     variablesPanelWidth: 340,

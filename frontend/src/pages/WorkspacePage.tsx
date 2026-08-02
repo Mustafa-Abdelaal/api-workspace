@@ -162,6 +162,7 @@ export function WorkspacePage() {
   const formatDraftBody = useUIStore((s) => s.formatDraftBody)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
+  const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
 
   const handlePanelDragStart = useCallback((e: React.MouseEvent) => {
@@ -457,7 +458,10 @@ export function WorkspacePage() {
                   <EndpointSummaryCard
                     endpoint={activeEndpoint}
                     tabId={activeTab.id}
-                    onNavigateToContract={() => setViewMode('contract')}
+                    onNavigateToContract={(target) => {
+                      setViewMode('contract')
+                      if (target?.type === 'resource') openResourceFieldManager(target.resourceId)
+                    }}
                     onNavigateToAuth={() => {
                       setViewMode('run')
                       setActiveSubTab(activeTab.id, 'auth')
