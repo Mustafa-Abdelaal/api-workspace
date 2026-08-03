@@ -25,6 +25,7 @@ class StoreBatchFieldRequest extends FormRequest
             'fields.*.example' => ['nullable', 'string'],
             'fields.*.enum_values' => ['nullable', 'array'],
             'fields.*.enum_values.*' => ['string'],
+            'fields.*.resource_id' => ['nullable', 'string', 'exists:resources,id'],
         ];
     }
 }

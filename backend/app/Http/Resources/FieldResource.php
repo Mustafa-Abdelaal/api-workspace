@@ -26,6 +26,7 @@ class FieldResource extends JsonResource
             'default_value' => $this->default_value,
             'example' => $this->example,
             'enum_values' => $this->enum_values,
+            'resource_id' => $this->resource_id,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

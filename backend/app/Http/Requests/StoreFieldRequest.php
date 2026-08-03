@@ -24,6 +24,7 @@ class StoreFieldRequest extends FormRequest
             'example' => ['nullable', 'string'],
             'enum_values' => ['nullable', 'array'],
             'enum_values.*' => ['string'],
+            'resource_id' => ['nullable', 'string', 'exists:resources,id'],
         ];
     }
 }

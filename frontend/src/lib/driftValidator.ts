@@ -28,7 +28,22 @@ function typeMatches(field: Field, value: unknown): boolean {
   }
 }
 
-export function validateDrift(fields: Field[], body: unknown): DriftViolation[] {
+/** resourceId → that Resource's own field list, pre-fetched by the caller (see
+ * `useDriftValidation`'s BFS wavefront fetch) so nested-field recursion never needs
+ * to fetch during validation itself. Absent/missing entries simply skip recursion
+ * for that branch (e.g. still loading) rather than erroring. */
+export type FieldsByResourceId = Map<string, Field[]>
+
+function nestedKey(path: string, name: string): string {
+  return path ? `${path}.${name}` : name
+}
+
+export function validateDrift(
+  fields: Field[],
+  body: unknown,
+  fieldsByResourceId?: FieldsByResourceId,
+  path = '',
+): DriftViolation[] {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return []
   }
@@ -39,24 +54,25 @@ export function validateDrift(fields: Field[], body: unknown): DriftViolation[] 
   for (const field of fields) {
     const hasKey = Object.prototype.hasOwnProperty.call(record, field.name)
     const value = record[field.name]
+    const key = nestedKey(path, field.name)
 
     if (!hasKey) {
       if (field.required) {
-        violations.push({ key: field.name, type: 'missing_required' })
+        violations.push({ key, type: 'missing_required' })
       }
       continue
     }
 
     if (value === null) {
       if (!field.nullable) {
-        violations.push({ key: field.name, type: 'nullable_violation', expected: 'non-null', actual: 'null' })
+        violations.push({ key, type: 'nullable_violation', expected: 'non-null', actual: 'null' })
       }
       continue
     }
 
     if (!typeMatches(field, value)) {
       violations.push({
-        key: field.name,
+        key,
         type: 'type_mismatch',
         expected: field.type,
         actual: jsTypeOf(value),
@@ -71,10 +87,28 @@ export function validateDrift(fields: Field[], body: unknown): DriftViolation[] 
       !field.enum_values.includes(value as string)
     ) {
       violations.push({
-        key: field.name,
+        key,
         type: 'enum_breach',
         expected: field.enum_values.join(' | '),
         actual: String(value),
+      })
+      continue
+    }
+
+    if (!field.resource_id) continue
+    const nestedFields = fieldsByResourceId?.get(field.resource_id)
+    if (!nestedFields) continue
+
+    if (field.type === 'object') {
+      violations.push(...validateDrift(nestedFields, value, fieldsByResourceId, key))
+    } else if (field.type === 'array') {
+      ;(value as unknown[]).forEach((item, index) => {
+        const itemKey = `${key}[${index}]`
+        if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+          violations.push({ key: itemKey, type: 'type_mismatch', expected: 'object', actual: jsTypeOf(item) })
+          return
+        }
+        violations.push(...validateDrift(nestedFields, item, fieldsByResourceId, itemKey))
       })
     }
   }
@@ -99,29 +133,53 @@ function isFieldValueValid(field: Field, value: unknown): boolean {
 /** Full expected-vs-actual checklist for every field on the resource, including fields
  * that are simply absent (whether or not that absence is a violation) — unlike
  * `validateDrift`, which only reports violations. */
-export function buildFieldChecklist(fields: Field[], body: unknown): FieldChecklistEntry[] {
+export function buildFieldChecklist(
+  fields: Field[],
+  body: unknown,
+  fieldsByResourceId?: FieldsByResourceId,
+  path = '',
+): FieldChecklistEntry[] {
   const record =
     typeof body === 'object' && body !== null && !Array.isArray(body)
       ? (body as Record<string, unknown>)
       : {}
 
-  return fields.map((field) => {
+  const entries: FieldChecklistEntry[] = []
+
+  for (const field of fields) {
     const hasKey = Object.prototype.hasOwnProperty.call(record, field.name)
+    const key = nestedKey(path, field.name)
 
     if (!hasKey) {
-      return {
-        key: field.name,
+      entries.push({
+        key,
         type: field.type,
         required: field.required,
         status: field.required ? 'missing_required' : 'missing_optional',
-      }
+      })
+      continue
     }
 
-    return {
-      key: field.name,
+    const value = record[field.name]
+    entries.push({
+      key,
       type: field.type,
       required: field.required,
-      status: isFieldValueValid(field, record[field.name]) ? 'present_valid' : 'present_invalid',
+      status: isFieldValueValid(field, value) ? 'present_valid' : 'present_invalid',
+    })
+
+    if (!field.resource_id || value === null) continue
+    const nestedFields = fieldsByResourceId?.get(field.resource_id)
+    if (!nestedFields) continue
+
+    if (field.type === 'object') {
+      entries.push(...buildFieldChecklist(nestedFields, value, fieldsByResourceId, key))
+    } else if (field.type === 'array' && Array.isArray(value)) {
+      value.forEach((item, index) => {
+        entries.push(...buildFieldChecklist(nestedFields, item, fieldsByResourceId, `${key}[${index}]`))
+      })
     }
-  })
+  }
+
+  return entries
 }

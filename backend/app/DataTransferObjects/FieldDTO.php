@@ -15,6 +15,7 @@ class FieldDTO extends BaseDTO
         public readonly ?string $defaultValue = null,
         public readonly ?string $example = null,
         public readonly ?array $enumValues = null,
+        public readonly ?string $resourceId = null,
         private readonly array $provided = [],
     ) {}
 
@@ -28,6 +29,7 @@ class FieldDTO extends BaseDTO
             defaultValue: $data['default_value'] ?? null,
             example: $data['example'] ?? null,
             enumValues: $data['enum_values'] ?? null,
+            resourceId: $data['resource_id'] ?? null,
             provided: array_keys($data),
         );
     }
@@ -42,6 +44,7 @@ class FieldDTO extends BaseDTO
             'default_value' => $this->defaultValue,
             'example' => $this->example,
             'enum_values' => $this->enumValues,
+            'resource_id' => $this->resourceId,
         ], array_flip($this->provided));
     }
 
@@ -56,6 +59,7 @@ class FieldDTO extends BaseDTO
             'example' => ['nullable', 'string'],
             'enum_values' => ['nullable', 'array'],
             'enum_values.*' => ['string'],
+            'resource_id' => ['nullable', 'string', 'exists:resources,id'],
         ];
     }
 }

@@ -163,7 +163,9 @@ LoginResource
     └─ action string
 ```
 
-#### 7.5.1 Data model change (backend)
+#### 7.5.1 Data model change (backend) — Done
+
+See `docs/decisions/014-field-resource-id-nested-reference.md` for the accepted ADR.
 
 - **New migration**: add a nullable `resource_id` column to `fields` (`backend/database/migrations/2026_05_26_000003_create_fields_table.php` is the original — add a new migration, do not edit the historical one). `$table->foreignUlid('resource_id')->nullable()->after(...)->constrained('resources')->nullOnDelete()` — check `docs/rules/laravel-12.md` for this project's established `after()`/`constrained()` migration ordering convention before writing it (Task Loading Matrix: "Migration or Model" row).
   - Semantics: when `Field.type === 'object'` and `resource_id` is set, the field's value shape is defined by that Resource's own field list. When `Field.type === 'array'` and `resource_id` is set, the field's value is an array whose items each match that Resource's field list. When `type` is `'array'`/`'object'` but `resource_id` is **null**, behavior is unchanged from today (opaque/untyped array or object) — this must stay backward compatible, since these enum values already exist in the DB even though hidden from the manual type-picker (`frontend/src/lib/constants.ts:44`, `NESTED_FIELD_TYPES`).
@@ -172,7 +174,7 @@ LoginResource
 - `CreateFieldPayload`/`UpdateFieldPayload`/`Field` frontend types (`frontend/src/types/field.ts`) and the corresponding Form Request validation (find `StoreFieldRequest`/`UpdateFieldRequest` or equivalent — not traced this session) need `resource_id?: string | null` added, additive.
 - Guard against self-reference / circular chains (A → B → A) at the service layer when a `resource_id` is assigned — out of scope to *design* a full cycle-detection system, but at minimum reject a field whose `resource_id` equals its own resource, or the resource that directly contains it, at creation time in `ResourceService`/`FieldService`.
 
-#### 7.5.2 Extraction UI — rewrite `ExtractResourceDialog.tsx` into a tree walker
+#### 7.5.2 Extraction UI — rewrite `ExtractResourceDialog.tsx` into a tree walker — Done
 
 - New tree-inference function (extend, don't replace, `inferJsonTypes.ts` — call it `inferJsonTree` or similar) that, unlike today's one-level `inferJsonTypes`, recurses: for a nested object, walk its own keys the same way; for an array, inspect the first element (or merge across a sample of elements — first element is simplest and consistent with this codebase's existing "keep it minimal" bias) and treat it as an array-of-object branch if that element is itself an object; arrays of scalars stay a single opaque `array` leaf like today (extracting a resource from an array only makes sense for arrays of objects).
 - Replace the current flat field checklist with an expandable tree view (same visual/interaction language as the existing checklist rows — checkbox + key + type badge) where every object/array-of-object branch gets an inline **"Extract as Resource →"** action instead of being permanently greyed out.
@@ -181,7 +183,7 @@ LoginResource
 - Root-level "Create" action (renamed from today's single "Create" button) creates the top-level resource (`LoginResource`) with its scalar fields plus its object/array fields pre-wired with `resource_id` pointing at whatever child resources were extracted during the session. Any branch the user never drilled into stays exactly as opaque/skipped as it is today — this feature is additive, not a forced full-tree walk.
 - No new backend endpoint is required for this — sequencing multiple existing `useCreateResourceWithFields` calls client-side (bottom-up) is sufficient and matches Rule #9 (no speculative abstractions like a new "extract whole tree in one transaction" endpoint) unless a future session finds partial-completion/abandonment (user closes mid-flow leaving orphan child resources) to be a real problem worth solving.
 
-#### 7.5.3 Contract display & drift validation must understand nested resources
+#### 7.5.3 Contract display & drift validation must understand nested resources — Done
 
 - Wherever a Resource's field list is rendered as a contract/shape preview (the Contract tab's resource view — component not traced this session, find it before implementing) must show, for any field with `resource_id` set, the linked resource's name as a clickable nested reference (e.g. `role → RoleResource`) instead of just an `object`/`array` type badge — mirrors the founder's own ASCII tree above.
 - `frontend/src/lib/driftValidator.ts` currently validates only one flat level (`typeMatches` for `type === 'object'`/`'array'` just checks JS `typeof`/`Array.isArray`, never inspects shape). For "Response matches contract" (`ContractHealthBadge` in `EndpointSummaryCard.tsx`) to stay meaningful once nested resources exist, `validateDrift`/`buildFieldChecklist` need to recurse: when a field has `resource_id` set, fetch that resource's own fields and validate the nested value (or each array item) against them recursively, prefixing violation keys with the parent path (e.g. `user.role.name`) so the checklist stays legible. This requires `useDriftValidation.ts` to have access to the full resource-id → fields map for the project, not just the one top-level resource it's given today — pre-fetch or recursively fetch via the existing `useFieldListForResource` pattern.
@@ -227,5 +229,7 @@ LoginResource
 - [x] The founder's exact `--data-raw` multi-line cURL repro has been reproduced live, root-caused, fixed, and locked in as a regression test fixture
 - [x] Body tab defaults to Form mode unconditionally (including on a fresh, DTO-less endpoint); cURL import (both "Create Endpoint" and "Run Only" paths) populates form rows immediately under the new default; `inferFromFormRows.ts` infers `required` from `!nullable` instead of hardcoding `false`
 - [x] Request Schema and Response Resource summary cards are clickable in every state (populated and empty), each jumping straight into that specific item's editor — matching the existing Authentication card's click-to-edit pattern, not just switching to the Contract tab
-- [ ] A field can reference another Resource (`resource_id`, single or array-of), the Extract-Resource flow supports browsing a full response tree and extracting multiple nested resources in one guided session (bottom-up creation order), and the Contract view renders nested resource links instead of bare `object`/`array` badges
+- [x] A field can reference another Resource (`resource_id`, single or array-of) — see ADR `docs/decisions/014-field-resource-id-nested-reference.md`
+- [x] The Extract-Resource flow supports browsing a full response tree and extracting multiple nested resources in one guided session (bottom-up creation order)
+- [x] The Contract view renders nested resource links instead of bare `object`/`array` badges, and drift validation understands nested resource shapes (Track 7.5.3)
 - [x] Code Quality: `npm run lint`, `npx tsc -b --force`, `vitest run` all pass; `docker compose exec app php artisan test` passes; no violations of `docs/rules/postman-ui.md` color semantics or `docs/rules/frontend.md` state-ownership tiers; no speculative abstractions introduced beyond what each fix needs

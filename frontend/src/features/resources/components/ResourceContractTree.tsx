@@ -1,8 +1,10 @@
+import { useState } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import type { Resource } from '@/types/resource'
-import type { FieldType } from '@/types/field'
+import type { Field, FieldType } from '@/types/field'
 
 const TYPE_COLORS: Record<FieldType, string> = {
   string:  'text-blue-600 dark:text-blue-400',
@@ -20,9 +22,11 @@ interface ResourceLevelProps {
   resource: Resource
   label: string
   depth: number
+  allResources: Resource[]
+  visitedIds: Set<string>
 }
 
-function ResourceLevel({ resource, label, depth }: ResourceLevelProps) {
+function ResourceLevel({ resource, label, depth, allResources, visitedIds }: ResourceLevelProps) {
   const { data: fields, isLoading } = useFieldListForResource(resource.id)
 
   return (
@@ -48,21 +52,74 @@ function ResourceLevel({ resource, label, depth }: ResourceLevelProps) {
       {!isLoading && fields && fields.length > 0 && (
         <div className="flex flex-col gap-0 pl-1 pb-1">
           {fields.map((field) => (
-            <div
+            <FieldRow
               key={field.id}
-              className="flex items-center gap-2 py-0.5 text-[11px] text-muted-foreground"
-            >
-              <span className="font-mono text-foreground/80 w-28 shrink-0 truncate">{field.name}</span>
-              <span className={cn('font-mono w-14 shrink-0', TYPE_COLORS[field.type])}>{field.type}</span>
-              <span className={cn('w-6 shrink-0 text-center text-[10px]', field.required ? 'text-foreground/70' : 'text-muted-foreground/30')}>
-                {field.required ? 'req' : '—'}
-              </span>
-              <span className={cn('w-6 shrink-0 text-center text-[10px]', field.nullable ? 'text-foreground/70' : 'text-muted-foreground/30')}>
-                {field.nullable ? 'null' : '—'}
-              </span>
-            </div>
+              field={field}
+              depth={depth}
+              allResources={allResources}
+              visitedIds={visitedIds}
+            />
           ))}
         </div>
+      )}
+    </div>
+  )
+}
+
+// ── FieldRow ────────────────────────────────────────────────────────────────────
+
+interface FieldRowProps {
+  field: Field
+  depth: number
+  allResources: Resource[]
+  visitedIds: Set<string>
+}
+
+function FieldRow({ field, depth, allResources, visitedIds }: FieldRowProps) {
+  const [expanded, setExpanded] = useState(false)
+
+  // A field's resource_id only produces a renderable nested link when it isn't
+  // already on the current resource_id chain — guards a malformed multi-hop cycle
+  // (A → B → A) from infinite-rendering; direct self-reference is already rejected
+  // server-side by FieldService::assertValidResourceReference.
+  const nestedResource =
+    field.resource_id && !visitedIds.has(field.resource_id)
+      ? allResources.find((r) => r.id === field.resource_id)
+      : undefined
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center gap-2 py-0.5 text-[11px] text-muted-foreground">
+        <span className="font-mono text-foreground/80 w-28 shrink-0 truncate">{field.name}</span>
+        {nestedResource ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((e) => !e)}
+            aria-expanded={expanded}
+            aria-label={`Toggle ${nestedResource.name} shape`}
+            className="flex items-center gap-1 font-mono text-purple-600 dark:text-purple-400 hover:underline underline-offset-2"
+          >
+            {expanded ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
+            <span>{nestedResource.name}{field.type === 'array' ? '[]' : ''}</span>
+          </button>
+        ) : (
+          <span className={cn('font-mono w-14 shrink-0', TYPE_COLORS[field.type])}>{field.type}</span>
+        )}
+        <span className={cn('w-6 shrink-0 text-center text-[10px]', field.required ? 'text-foreground/70' : 'text-muted-foreground/30')}>
+          {field.required ? 'req' : '—'}
+        </span>
+        <span className={cn('w-6 shrink-0 text-center text-[10px]', field.nullable ? 'text-foreground/70' : 'text-muted-foreground/30')}>
+          {field.nullable ? 'null' : '—'}
+        </span>
+      </div>
+      {nestedResource && expanded && (
+        <ResourceLevel
+          resource={nestedResource}
+          label={field.type === 'array' ? `${field.name}[] →` : `${field.name} →`}
+          depth={depth + 1}
+          allResources={allResources}
+          visitedIds={new Set(visitedIds).add(nestedResource.id)}
+        />
       )}
     </div>
   )
@@ -98,6 +155,8 @@ export function ResourceContractTree({ resourceId, allResources }: ResourceContr
           resource={r}
           label={i === 0 ? 'Own Fields' : 'Extends'}
           depth={i}
+          allResources={allResources}
+          visitedIds={new Set([r.id])}
         />
       ))}
     </div>

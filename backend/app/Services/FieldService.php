@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class FieldService extends BaseService
 {
@@ -55,17 +56,23 @@ class FieldService extends BaseService
     {
         $resource = $this->resourceService->findForUser($user, $resourceId);
         $this->projectMemberService->assertRole($resource->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->assertValidResourceReference($resource, $fieldDTO->resourceId);
 
         return $resource->fields()->create($fieldDTO->toArray());
     }
 
     /**
-     * @param  array<FieldDTO>  $dtos
+     * @param array<FieldDTO> $dtos
+     * @throws \Throwable
      */
     public function createBatchForResource(User $user, string $resourceId, array $dtos): SupportCollection
     {
         $resource = $this->resourceService->findForUser($user, $resourceId);
         $this->projectMemberService->assertRole($resource->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+
+        foreach ($dtos as $dto) {
+            $this->assertValidResourceReference($resource, $dto->resourceId);
+        }
 
         return DB::transaction(function () use ($resource, $dtos): SupportCollection {
             $fields = collect();
@@ -106,6 +113,11 @@ class FieldService extends BaseService
     public function update(Field $field, User $user, FieldDTO $dto): Field
     {
         $this->projectMemberService->assertRole($this->resolveProject($field), $user, [ProjectRole::Owner, ProjectRole::Backend]);
+
+        if ($field->fieldable_type === Resource::class) {
+            $this->assertValidResourceReference($field->fieldable, $dto->resourceId);
+        }
+
         $field->update($dto->toArray());
 
         return $field;
@@ -115,6 +127,30 @@ class FieldService extends BaseService
     {
         $this->projectMemberService->assertRole($this->resolveProject($field), $user, [ProjectRole::Owner, ProjectRole::Backend]);
         $field->delete();
+    }
+
+    private function assertValidResourceReference(Resource $containerResource, ?string $targetResourceId): void
+    {
+        if ($targetResourceId === null) {
+            return;
+        }
+
+        if ($targetResourceId === $containerResource->id) {
+            throw ValidationException::withMessages([
+                'resource_id' => ['A field cannot reference the resource that directly contains it.'],
+            ]);
+        }
+
+        $existsInProject = $this->resourceService->getQuery()
+            ->where('id', $targetResourceId)
+            ->where('project_id', $containerResource->project_id)
+            ->exists();
+
+        if (! $existsInProject) {
+            throw ValidationException::withMessages([
+                'resource_id' => ['The selected resource does not belong to this project.'],
+            ]);
+        }
     }
 
     private function resolveProject(Field $field): Project

@@ -63,7 +63,7 @@ class FieldControllerTest extends TestCase
             ->assertJsonPath('data.0.example', 'user@example.com')
             ->assertJsonPath('data.0.enum_values', null)
             ->assertJsonPath('data.1.id', $second->id)
-            ->assertJsonStructure(['data' => [['id', 'fieldable_id', 'fieldable_type', 'name', 'type', 'required', 'nullable', 'default_value', 'example', 'enum_values', 'created_at', 'updated_at']]]);
+            ->assertJsonStructure(['data' => [['id', 'fieldable_id', 'fieldable_type', 'name', 'type', 'required', 'nullable', 'default_value', 'example', 'enum_values', 'resource_id', 'created_at', 'updated_at']]]);
     }
 
     public function test_index_for_dto_returns_empty_collection_when_no_fields(): void
@@ -146,7 +146,7 @@ class FieldControllerTest extends TestCase
             ->assertJsonPath('data.0.example', null)
             ->assertJsonPath('data.0.enum_values', ['active', 'inactive'])
             ->assertJsonPath('data.1.id', $second->id)
-            ->assertJsonStructure(['data' => [['id', 'fieldable_id', 'fieldable_type', 'name', 'type', 'required', 'nullable', 'default_value', 'example', 'enum_values', 'created_at', 'updated_at']]]);
+            ->assertJsonStructure(['data' => [['id', 'fieldable_id', 'fieldable_type', 'name', 'type', 'required', 'nullable', 'default_value', 'example', 'enum_values', 'resource_id', 'created_at', 'updated_at']]]);
     }
 
     public function test_index_for_resource_returns_empty_collection_when_no_fields(): void
@@ -207,10 +207,11 @@ class FieldControllerTest extends TestCase
             ->assertJsonPath('data.example', 'user@example.com')
             ->assertJsonPath('data.fieldable_id', $dto->id)
             ->assertJsonPath('data.fieldable_type', 'dto')
+            ->assertJsonPath('data.resource_id', null)
             ->assertJsonStructure(['data' => [
                 'id', 'fieldable_id', 'fieldable_type', 'name', 'type',
                 'required', 'nullable', 'default_value', 'example', 'enum_values',
-                'created_at', 'updated_at',
+                'resource_id', 'created_at', 'updated_at',
             ]]);
 
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
@@ -360,10 +361,11 @@ class FieldControllerTest extends TestCase
             ->assertJsonPath('data.enum_values', null)
             ->assertJsonPath('data.fieldable_id', $resource->id)
             ->assertJsonPath('data.fieldable_type', 'resource')
+            ->assertJsonPath('data.resource_id', null)
             ->assertJsonStructure(['data' => [
                 'id', 'fieldable_id', 'fieldable_type', 'name', 'type',
                 'required', 'nullable', 'default_value', 'example', 'enum_values',
-                'created_at', 'updated_at',
+                'resource_id', 'created_at', 'updated_at',
             ]]);
 
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
@@ -436,6 +438,84 @@ class FieldControllerTest extends TestCase
             ->postJson("/api/resources/{$resource->id}/fields", ['type' => 'integer'])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['name']);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/resources/{resource}/fields — resource_id (nested resource link)
+    // -------------------------------------------------------------------------
+
+    public function test_store_for_resource_persists_resource_id_link(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $linked = Resource::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/resources/{$resource->id}/fields", [
+            'name' => 'user',
+            'type' => 'object',
+            'resource_id' => $linked->id,
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.type', 'object')
+            ->assertJsonPath('data.resource_id', $linked->id);
+
+        $this->assertDatabaseHas('fields', ['name' => 'user', 'resource_id' => $linked->id]);
+    }
+
+    public function test_store_for_resource_rejects_self_referencing_resource_id(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields", [
+                'name' => 'self',
+                'type' => 'object',
+                'resource_id' => $resource->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['resource_id']);
+
+        $this->assertDatabaseCount('fields', 0);
+    }
+
+    public function test_store_for_resource_rejects_resource_id_from_another_project(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $otherProject = Project::factory()->create();
+        $foreignResource = Resource::factory()->create(['project_id' => $otherProject->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields", [
+                'name' => 'foreign',
+                'type' => 'object',
+                'resource_id' => $foreignResource->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['resource_id']);
+
+        $this->assertDatabaseCount('fields', 0);
+    }
+
+    public function test_store_for_resource_rejects_nonexistent_resource_id(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields", [
+                'name' => 'ghost',
+                'type' => 'object',
+                'resource_id' => 'not-a-real-id',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['resource_id']);
     }
 
     // -------------------------------------------------------------------------
@@ -587,6 +667,64 @@ class FieldControllerTest extends TestCase
             ->assertJsonPath('data.example', 'secret123');
 
         $this->assertDatabaseHas('fields', ['id' => $field->id, 'nullable' => true]);
+    }
+
+    public function test_update_persists_resource_id_link(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $linked = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+            'type' => FieldType::ObjectType->value,
+        ]);
+
+        $response = $this->actingAs($user)->putJson("/api/fields/{$field->id}", [
+            'resource_id' => $linked->id,
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.resource_id', $linked->id);
+
+        $this->assertDatabaseHas('fields', ['id' => $field->id, 'resource_id' => $linked->id]);
+    }
+
+    public function test_update_rejects_self_referencing_resource_id(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+            'type' => FieldType::ObjectType->value,
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/fields/{$field->id}", ['resource_id' => $resource->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['resource_id']);
+    }
+
+    public function test_update_rejects_resource_id_from_another_project(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $otherProject = Project::factory()->create();
+        $foreignResource = Resource::factory()->create(['project_id' => $otherProject->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+            'type' => FieldType::ObjectType->value,
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/fields/{$field->id}", ['resource_id' => $foreignResource->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['resource_id']);
     }
 
     public function test_update_rejects_empty_name(): void
@@ -818,7 +956,7 @@ class FieldControllerTest extends TestCase
             ->assertJsonPath('data.2.name', 'age')
             ->assertJsonPath('data.2.type', 'integer')
             ->assertJsonPath('data.2.nullable', true)
-            ->assertJsonStructure(['data' => [['id', 'fieldable_id', 'fieldable_type', 'name', 'type', 'required', 'nullable', 'default_value', 'example', 'enum_values', 'created_at', 'updated_at']]]);
+            ->assertJsonStructure(['data' => [['id', 'fieldable_id', 'fieldable_type', 'name', 'type', 'required', 'nullable', 'default_value', 'example', 'enum_values', 'resource_id', 'created_at', 'updated_at']]]);
 
         $this->assertDatabaseCount('fields', 3);
         $this->assertDatabaseHas('fields', ['name' => 'id', 'fieldable_id' => $resource->id]);
@@ -920,5 +1058,42 @@ class FieldControllerTest extends TestCase
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['fields.0.type']);
+    }
+
+    public function test_store_batch_for_resource_persists_resource_id_links(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $linked = Resource::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/resources/{$resource->id}/fields/batch", [
+            'fields' => [
+                ['name' => 'token', 'type' => 'string'],
+                ['name' => 'user', 'type' => 'object', 'resource_id' => $linked->id],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.0.resource_id', null)
+            ->assertJsonPath('data.1.resource_id', $linked->id);
+
+        $this->assertDatabaseHas('fields', ['name' => 'user', 'resource_id' => $linked->id]);
+    }
+
+    public function test_store_batch_for_resource_rejects_self_referencing_resource_id_on_item(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/resources/{$resource->id}/fields/batch", [
+                'fields' => [['name' => 'self', 'type' => 'object', 'resource_id' => $resource->id]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['resource_id']);
+
+        $this->assertDatabaseCount('fields', 0);
     }
 }

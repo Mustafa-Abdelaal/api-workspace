@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\FieldType;
 use Database\Factories\FieldFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class Field extends BaseULIDModel
@@ -20,6 +21,7 @@ class Field extends BaseULIDModel
         'default_value',
         'example',
         'enum_values',
+        'resource_id',
     ];
 
     protected function casts(): array
@@ -35,5 +37,10 @@ class Field extends BaseULIDModel
     public function fieldable(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function resource(): BelongsTo
+    {
+        return $this->belongsTo(Resource::class);
     }
 }

@@ -16,6 +16,7 @@ const mockField: Field = {
   default_value: null,
   example: 'user@example.com',
   enum_values: null,
+  resource_id: null,
   created_at: '2026-01-01T00:00:00.000000Z',
   updated_at: '2026-01-01T00:00:00.000000Z',
 }

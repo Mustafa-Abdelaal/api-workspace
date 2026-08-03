@@ -12,6 +12,7 @@ function field(overrides: Partial<Field> & { name: string; type: Field['type'] }
     default_value: null,
     example: null,
     enum_values: null,
+    resource_id: null,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
     ...overrides,
@@ -249,5 +250,121 @@ describe('buildFieldChecklist', () => {
 
   it('returns an empty array for an empty field list', () => {
     expect(buildFieldChecklist([], { id: 'abc' })).toEqual([])
+  })
+})
+
+describe('nested resource recursion (Field.resource_id)', () => {
+  const roleFields: Field[] = [
+    field({ name: 'id', type: 'string' }),
+    field({ name: 'name', type: 'string' }),
+  ]
+  const userFields: Field[] = [
+    field({ name: 'id', type: 'string' }),
+    field({ name: 'role', type: 'object', resource_id: 'role-resource' }),
+  ]
+  const permissionFields: Field[] = [field({ name: 'action', type: 'string' })]
+  const loginFields: Field[] = [
+    field({ name: 'token', type: 'string' }),
+    field({ name: 'user', type: 'object', resource_id: 'user-resource' }),
+    field({ name: 'permissions', type: 'array', resource_id: 'permission-resource' }),
+  ]
+
+  const fieldsByResourceId = new Map<string, Field[]>([
+    ['user-resource', userFields],
+    ['role-resource', roleFields],
+    ['permission-resource', permissionFields],
+  ])
+
+  describe('validateDrift', () => {
+    it('recurses through multiple nesting levels and reports no violations for a fully-matching body', () => {
+      const body = {
+        token: 'abc',
+        user: { id: 'u1', role: { id: 'r1', name: 'admin' } },
+        permissions: [{ action: 'read' }, { action: 'write' }],
+      }
+      expect(validateDrift(loginFields, body, fieldsByResourceId)).toEqual([])
+    })
+
+    it('prefixes a violation nested inside an object field with the dotted parent path', () => {
+      const body = { token: 'abc', user: { id: 'u1', role: { id: 'r1' } }, permissions: [] }
+      const violations = validateDrift(loginFields, body, fieldsByResourceId)
+      expect(violations).toEqual([{ key: 'user.role.name', type: 'missing_required' }])
+    })
+
+    it('prefixes a violation inside an array-of-resource item with a bracketed index', () => {
+      const body = {
+        token: 'abc',
+        user: { id: 'u1', role: { id: 'r1', name: 'admin' } },
+        permissions: [{ action: 'read' }, { action: 42 }],
+      }
+      const violations = validateDrift(loginFields, body, fieldsByResourceId)
+      expect(violations).toEqual([
+        { key: 'permissions[1].action', type: 'type_mismatch', expected: 'string', actual: 'number' },
+      ])
+    })
+
+    it('reports a type_mismatch for a non-object item inside an array-of-resource field', () => {
+      const body = {
+        token: 'abc',
+        user: { id: 'u1', role: { id: 'r1', name: 'admin' } },
+        permissions: ['not-an-object'],
+      }
+      const violations = validateDrift(loginFields, body, fieldsByResourceId)
+      expect(violations).toEqual([
+        { key: 'permissions[0]', type: 'type_mismatch', expected: 'object', actual: 'string' },
+      ])
+    })
+
+    it('does not recurse (and reports no extra violations) when the nested resource is not yet in fieldsByResourceId', () => {
+      const body = { token: 'abc', user: { id: 'u1' }, permissions: [] }
+      // Only the root map — 'user-resource'/'role-resource'/'permission-resource' fields not loaded yet.
+      expect(validateDrift(loginFields, body, new Map())).toEqual([])
+    })
+
+    it('does not recurse at all when fieldsByResourceId is omitted (backward compatible with the pre-nesting call shape)', () => {
+      const body = { token: 'abc', user: { id: 'u1' }, permissions: [] }
+      expect(validateDrift(loginFields, body)).toEqual([])
+    })
+
+    it('does not recurse into a null nested-object value beyond the nullable check', () => {
+      const nullableLogin = [
+        field({ name: 'user', type: 'object', nullable: true, resource_id: 'user-resource' }),
+      ]
+      expect(validateDrift(nullableLogin, { user: null }, fieldsByResourceId)).toEqual([])
+    })
+  })
+
+  describe('buildFieldChecklist', () => {
+    it('appends nested object entries after the parent field entry, using dotted keys', () => {
+      const body = { token: 'abc', user: { id: 'u1', role: { id: 'r1', name: 'admin' } }, permissions: [] }
+      const entries = buildFieldChecklist(loginFields, body, fieldsByResourceId)
+      expect(entries.map((e) => e.key)).toEqual([
+        'token',
+        'user',
+        'user.id',
+        'user.role',
+        'user.role.id',
+        'user.role.name',
+        'permissions',
+      ])
+    })
+
+    it('appends one set of nested entries per array-of-resource item, bracket-indexed', () => {
+      const body = {
+        token: 'abc',
+        user: { id: 'u1', role: { id: 'r1', name: 'admin' } },
+        permissions: [{ action: 'read' }, { action: 'write' }],
+      }
+      const entries = buildFieldChecklist(loginFields, body, fieldsByResourceId)
+      const permissionKeys = entries.map((e) => e.key).filter((k) => k.startsWith('permissions['))
+      expect(permissionKeys).toEqual(['permissions[0].action', 'permissions[1].action'])
+    })
+
+    it('marks a nested field present_invalid without breaking the flat entry list shape', () => {
+      const body = { token: 'abc', user: { id: 'u1', role: { id: 'r1', name: 42 } }, permissions: [] }
+      const entries = buildFieldChecklist(loginFields, body, fieldsByResourceId)
+      const nameEntry = entries.find((e) => e.key === 'user.role.name')
+      expect(nameEntry).toMatchObject({ status: 'present_invalid' })
+    })
   })
 })

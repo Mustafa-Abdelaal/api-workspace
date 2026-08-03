@@ -2,12 +2,16 @@ import { createElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import { useAuthStore } from '@/lib/authStore'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockUser, mockResources } from '@/test/handlers'
 import { useDriftValidation } from './useDriftValidation'
 import type { ExecutionResponse } from '@/types/execution'
+import type { Field } from '@/types/field'
 
+const API = 'http://localhost:8000/api'
 const TAB_ID = 'drift-hook-tab'
 const RESOURCE_ID = mockResources[0].id
 
@@ -160,5 +164,80 @@ describe('useDriftValidation', () => {
     expect(result.current.checklist).toEqual(
       expect.arrayContaining([expect.objectContaining({ key: 'name', status: 'present_valid' })]),
     )
+  })
+
+  // ── Nested resource_id recursion (Track 7.5.3) ────────────────────────────────
+
+  describe('nested resource references', () => {
+    const LOGIN_RESOURCE_ID = 'login-resource-drift-test'
+    const USER_RESOURCE_ID = 'user-resource-drift-test'
+
+    function field(overrides: Partial<Field> & { name: string; type: Field['type'] }): Field {
+      return {
+        id: `field-${overrides.name}`,
+        fieldable_id: LOGIN_RESOURCE_ID,
+        fieldable_type: 'resource',
+        required: true,
+        nullable: false,
+        default_value: null,
+        example: null,
+        enum_values: null,
+        resource_id: null,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        ...overrides,
+      }
+    }
+
+    const loginFields: Field[] = [
+      field({ name: 'token', type: 'string' }),
+      field({ name: 'user', type: 'object', resource_id: USER_RESOURCE_ID }),
+    ]
+    const userFields: Field[] = [
+      field({ name: 'id', type: 'string', fieldable_id: USER_RESOURCE_ID }),
+      field({ name: 'email', type: 'string', fieldable_id: USER_RESOURCE_ID }),
+    ]
+
+    function mockFieldsByResource(byId: Record<string, Field[]>) {
+      server.use(
+        http.get(`${API}/resources/:resourceId/fields`, ({ params }) => {
+          const fields = byId[params.resourceId as string] ?? []
+          return HttpResponse.json({ data: fields })
+        }),
+      )
+    }
+
+    it('fetches the nested resource and reports a violation found only inside it, prefixed with the parent path', async () => {
+      mockFieldsByResource({ [LOGIN_RESOURCE_ID]: loginFields, [USER_RESOURCE_ID]: userFields })
+      useExecutionStore.getState().setSuccess(TAB_ID, response('{"token":"abc","user":{"id":"u1"}}'))
+
+      const { result } = renderHook(() => useDriftValidation(TAB_ID, LOGIN_RESOURCE_ID), {
+        wrapper: makeWrapper(),
+      })
+
+      await waitFor(() =>
+        expect(result.current.violations).toEqual([
+          expect.objectContaining({ key: 'user.email', type: 'missing_required' }),
+        ]),
+      )
+    })
+
+    it('reports no violations once the nested resource fully matches', async () => {
+      mockFieldsByResource({ [LOGIN_RESOURCE_ID]: loginFields, [USER_RESOURCE_ID]: userFields })
+      useExecutionStore
+        .getState()
+        .setSuccess(TAB_ID, response('{"token":"abc","user":{"id":"u1","email":"a@b.com"}}'))
+
+      const { result } = renderHook(() => useDriftValidation(TAB_ID, LOGIN_RESOURCE_ID), {
+        wrapper: makeWrapper(),
+      })
+
+      await waitFor(() =>
+        expect(result.current.checklist).toEqual(
+          expect.arrayContaining([expect.objectContaining({ key: 'user.email', status: 'present_valid' })]),
+        ),
+      )
+      expect(result.current.violations).toEqual([])
+    })
   })
 })

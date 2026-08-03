@@ -620,7 +620,7 @@ describe('executeImport', () => {
     vi.mocked(createFieldForDTO).mockResolvedValue({
       id: 'field-1', fieldable_id: DTO_ID, fieldable_type: 'dto', name: 'email',
       type: 'string', required: false, nullable: false, default_value: null,
-      example: null, enum_values: null, created_at: '', updated_at: '',
+      example: null, enum_values: null, resource_id: null, created_at: '', updated_at: '',
     })
     vi.mocked(createExample).mockResolvedValue({
       id: 'ex-1', endpoint_id: EP_ID, name: 'Success', request_method: null, request_url: null,

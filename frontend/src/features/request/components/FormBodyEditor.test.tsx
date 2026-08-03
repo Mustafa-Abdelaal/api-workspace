@@ -20,6 +20,7 @@ const REQUIRED_STRING_FIELD: Field = {
   default_value: null,
   example: null,
   enum_values: null,
+  resource_id: null,
   created_at: '',
   updated_at: '',
 }
@@ -35,6 +36,7 @@ const OPTIONAL_INTEGER_FIELD: Field = {
   default_value: null,
   example: null,
   enum_values: null,
+  resource_id: null,
   created_at: '',
   updated_at: '',
 }

@@ -18,6 +18,7 @@ export interface Field {
   default_value: string | null
   example: string | null
   enum_values: string[] | null
+  resource_id: string | null
   created_at: string
   updated_at: string
 }
@@ -30,6 +31,7 @@ export interface CreateFieldPayload {
   default_value?: string | null
   example?: string | null
   enum_values?: string[] | null
+  resource_id?: string | null
 }
 
 export interface UpdateFieldPayload {
@@ -40,4 +42,5 @@ export interface UpdateFieldPayload {
   default_value?: string | null
   example?: string | null
   enum_values?: string[] | null
+  resource_id?: string | null
 }
