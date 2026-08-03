@@ -1,0 +1,108 @@
+import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
+import { mockUser, mockScenarioSuites } from '@/test/handlers'
+import { ScenarioRunResultsPanel } from './ScenarioRunResultsPanel'
+
+const STEP_URL = 'https://api.example.com/coupons/redeem'
+
+describe('ScenarioRunResultsPanel', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetScenarioRunStore()
+  })
+
+  it('renders the suite name and step/thread/delay summary', () => {
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    expect(screen.getByText('Coupon Race')).toBeInTheDocument()
+    expect(screen.getByText('1 step · 5 threads · 0ms delay')).toBeInTheDocument()
+  })
+
+  it('shows "No runs yet" before the suite has been run', () => {
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    expect(screen.getByText(/no runs yet/i)).toBeInTheDocument()
+  })
+
+  it('Run button is disabled for a suite with no steps', () => {
+    renderWithProviders(
+      <ScenarioRunResultsPanel
+        suite={{ ...mockScenarioSuites[0], steps: [] }}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('button', { name: /^run$/i })).toBeDisabled()
+  })
+
+  it('clicking Run fires one request per thread and reports success results', async () => {
+    let callCount = 0
+    server.use(
+      http.post(STEP_URL, () => {
+        callCount++
+        return HttpResponse.json({ ok: true }, { status: 201 })
+      }),
+    )
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(callCount).toBe(5))
+    await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
+  })
+
+  it('reports error results for non-2xx responses', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ message: 'Conflict' }, { status: 409 })))
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getAllByText(/^409 ·/)).toHaveLength(5))
+  })
+
+  it('Run button is disabled while a run is in flight', async () => {
+    const resolveCalls: Array<() => void> = []
+    server.use(
+      http.post(STEP_URL, () =>
+        new Promise<Response>((res) => {
+          resolveCalls.push(() => res(HttpResponse.json({ ok: true }, { status: 201 }) as unknown as Response))
+        }),
+      ),
+    )
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /running/i })).toBeDisabled())
+    await waitFor(() => expect(resolveCalls).toHaveLength(5))
+
+    resolveCalls.forEach((resolve) => resolve())
+    await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
+  })
+
+  it('Clear button resets the run back to the empty state', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
+
+    fireEvent.click(screen.getByRole('button', { name: /clear/i }))
+    expect(screen.getByText(/no runs yet/i)).toBeInTheDocument()
+  })
+})

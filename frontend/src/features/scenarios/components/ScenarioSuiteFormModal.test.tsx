@@ -1,0 +1,188 @@
+import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { screen, waitFor, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { mockUser, mockScenarioSuites, mockProjects } from '@/test/handlers'
+import { ScenarioSuiteFormModal } from './ScenarioSuiteFormModal'
+
+const API = 'http://localhost:8000/api'
+const projectId = mockProjects[0].id
+
+describe('ScenarioSuiteFormModal — create mode', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('renders "New Scenario Suite" title', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    expect(screen.getByText('New Scenario Suite')).toBeInTheDocument()
+  })
+
+  it('Create button is disabled when name is empty', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    expect(screen.getByRole('button', { name: /create/i })).toBeDisabled()
+  })
+
+  it('shows "No steps yet" empty state before any step is added', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    expect(screen.getByText(/no steps yet/i)).toBeInTheDocument()
+  })
+
+  it('Add step button appends an editable step row', async () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    expect(screen.getByPlaceholderText('Label')).toBeInTheDocument()
+    expect(screen.queryByText(/no steps yet/i)).not.toBeInTheDocument()
+  })
+
+  it('removing a step restores the empty state', async () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /remove step 1/i }))
+    expect(screen.getByText(/no steps yet/i)).toBeInTheDocument()
+  })
+
+  it('submitting creates a suite without steps and closes the dialog', async () => {
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Registration Flood' } })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+
+  it('submitting with a step sends the step payload and closes the dialog', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'With Step' } }, { status: 201 })
+      }),
+    )
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Step' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Register' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/register' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(capturedBody).toMatchObject({
+      name: 'With Step',
+      steps: [{ label: 'Register', method: 'GET', url: 'https://api.example.com/register' }],
+    })
+  })
+
+  it('invalid JSON in a step body blocks submission with an inline error', async () => {
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bad JSON' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/x' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('{ "code": "SAVE10" }'), {
+      target: { value: '{not valid json' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/body must be valid json/i))
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('shows validation error message from API', async () => {
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, () =>
+        HttpResponse.json(
+          { message: 'Name taken.', errors: { name: ['Name taken.'] } },
+          { status: 422 },
+        ),
+      ),
+    )
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Dup' } })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+    await waitFor(() => expect(screen.getAllByRole('alert')[0]).toHaveTextContent('Name taken.'))
+  })
+
+  it('shows "Saving…" while the create request is in flight', async () => {
+    const user = userEvent.setup()
+    let resolve!: () => void
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, () =>
+        new Promise<Response>((res) => {
+          resolve = () =>
+            res(HttpResponse.json({ data: mockScenarioSuites[0] }, { status: 201 }) as unknown as Response)
+        }),
+      ),
+    )
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'InFlight' } })
+    await user.click(screen.getByRole('button', { name: /^create$/i }))
+
+    expect(screen.getByText('Saving…')).toBeInTheDocument()
+    resolve()
+    await waitFor(() => expect(screen.queryByText('Saving…')).not.toBeInTheDocument())
+  })
+})
+
+describe('ScenarioSuiteFormModal — edit mode', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('renders "Edit Scenario Suite" title and pre-fills form, including existing steps', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal
+        projectId={projectId}
+        suite={mockScenarioSuites[0]}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Edit Scenario Suite')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Coupon Race')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Redeem Coupon')).toBeInTheDocument()
+  })
+
+  it('edit mode: submitting PUT closes the dialog', async () => {
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteFormModal
+        projectId={projectId}
+        suite={mockScenarioSuites[0]}
+        open
+        onOpenChange={onOpenChange}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Renamed Suite' } })
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+  })
+})

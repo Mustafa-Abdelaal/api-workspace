@@ -9,6 +9,7 @@ import { ProjectPanel } from '@/features/projects/components/ProjectPanel'
 import { ProjectCreateModal } from '@/features/projects/components/ProjectCreateModal'
 import { ProjectSettingsView } from '@/features/projects/components/ProjectSettingsView'
 import { ResourcePanel } from '@/features/resources/components/ResourcePanel'
+import { ScenarioSuitePanel } from '@/features/scenarios/components/ScenarioSuitePanel'
 import { RequestPanel } from '@/features/request/components/RequestPanel'
 import { ScratchpadPanel } from '@/features/request/components/ScratchpadPanel'
 import { ContractView } from '@/features/dtos/components/ContractView'
@@ -397,6 +398,9 @@ export function WorkspacePage() {
               <ProjectPanel />
               {selectedProjectId && (
                 <ResourcePanel projectId={selectedProjectId} canEdit={canEditSelectedProject} />
+              )}
+              {selectedProjectId && (
+                <ScenarioSuitePanel projectId={selectedProjectId} canEdit={canEditSelectedProject} />
               )}
             </div>
           </div>

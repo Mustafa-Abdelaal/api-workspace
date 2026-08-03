@@ -22,6 +22,9 @@ export const SANCTUM_DEVICE_NAME = 'Web Browser'
  */
 export const BODY_METHODS = new Set<HttpMethod>(['POST', 'PUT', 'PATCH'])
 
+/** All HTTP methods the backend's HttpMethod enum accepts, in display order. */
+export const HTTP_METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+
 /**
  * All valid field types accepted by the backend FieldType enum.
  * Single source of truth for the type <Select> in FieldRow.

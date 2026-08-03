@@ -7,6 +7,7 @@ import type { RequestDTO } from '@/types/dto'
 import type { Resource } from '@/types/resource'
 import type { Field } from '@/types/field'
 import type { EndpointExample } from '@/types/example'
+import type { ScenarioSuite } from '@/types/scenario'
 
 export const mockUser: User = {
   id: '01JRTEST000000USER00000001',
@@ -80,6 +81,39 @@ export const mockResources: Resource[] = [
     description: 'Extends UserResource with admin privileges',
     created_at: '2026-01-02T00:00:00.000000Z',
     updated_at: '2026-01-02T00:00:00.000000Z',
+  },
+]
+
+// ── Scenario Suites ───────────────────────────────────────────────────────────
+
+export const mockCreatedScenarioSuiteId = '01JRTEST000000SCEN9999999'
+
+export const mockScenarioSuites: ScenarioSuite[] = [
+  {
+    id: '01JRTEST000000SCEN0000001',
+    project_id: '01JRTEST000000PROJ0000001',
+    created_by: '01JRTEST000000USER00000001',
+    name: 'Coupon Race',
+    description: 'Tests duplicate coupon redemption',
+    thread_count: 5,
+    delay_ms: 0,
+    steps: [
+      {
+        id: '01JRTEST000000STEP0000001',
+        scenario_suite_id: '01JRTEST000000SCEN0000001',
+        sort_order: 0,
+        label: 'Redeem Coupon',
+        method: 'POST',
+        url: 'https://api.example.com/coupons/redeem',
+        headers: null,
+        body: { code: 'SAVE10' },
+        assertions: null,
+        created_at: '2026-01-01T00:00:00.000000Z',
+        updated_at: '2026-01-01T00:00:00.000000Z',
+      },
+    ],
+    created_at: '2026-01-01T00:00:00.000000Z',
+    updated_at: '2026-01-01T00:00:00.000000Z',
   },
 ]
 
@@ -594,6 +628,82 @@ export const handlers = [
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
     const target = mockResources.find((r) => r.id === params.id)
+    if (!target) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  // ── Scenario Suites ─────────────────────────────────────────────────────────
+
+  http.get(`${API}/projects/:projectId/scenario-suites`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const projectSuites = mockScenarioSuites.filter((s) => s.project_id === params.projectId)
+    return HttpResponse.json({ data: projectSuites })
+  }),
+
+  http.post(`${API}/projects/:projectId/scenario-suites`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as Partial<ScenarioSuite> & { name?: string }
+    if (!body.name) {
+      return HttpResponse.json(
+        { message: 'The name field is required.', errors: { name: ['The name field is required.'] } },
+        { status: 422 },
+      )
+    }
+    const created: ScenarioSuite = {
+      id: mockCreatedScenarioSuiteId,
+      project_id: params.projectId as string,
+      created_by: mockUser.id,
+      name: body.name,
+      description: body.description ?? null,
+      thread_count: body.thread_count ?? 1,
+      delay_ms: body.delay_ms ?? 0,
+      steps: (body.steps ?? []).map((step, index) => ({
+        id: `01JRTEST000000STEP999999${index}`,
+        scenario_suite_id: mockCreatedScenarioSuiteId,
+        sort_order: step.sort_order ?? index,
+        label: step.label,
+        method: step.method,
+        url: step.url,
+        headers: step.headers ?? null,
+        body: step.body ?? null,
+        assertions: null,
+        created_at: '2026-05-27T00:00:00.000000Z',
+        updated_at: '2026-05-27T00:00:00.000000Z',
+      })),
+      created_at: '2026-05-27T00:00:00.000000Z',
+      updated_at: '2026-05-27T00:00:00.000000Z',
+    }
+    return HttpResponse.json({ data: created }, { status: 201 })
+  }),
+
+  http.put(`${API}/scenario-suites/:id`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as Partial<ScenarioSuite>
+    const target = mockScenarioSuites.find((s) => s.id === params.id)
+    if (!target) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    const updated: ScenarioSuite = { ...target, ...body, updated_at: '2026-05-27T00:00:00.000000Z' }
+    return HttpResponse.json({ data: updated })
+  }),
+
+  http.delete(`${API}/scenario-suites/:id`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const target = mockScenarioSuites.find((s) => s.id === params.id)
     if (!target) {
       return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
     }

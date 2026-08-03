@@ -18,9 +18,9 @@ Phases 1–5 must be fully completed before Phase 6 development begins.
 
 ### Scenario Orchestration & Configuration
 
-- [x] **Scenario Suite CRUD** — Backend models, API endpoints, and frontend list/create/edit/delete for scenario suites. A scenario suite groups an ordered sequence of endpoint requests for batch execution.
-- [ ] **Scenario Suite Runner** — A control layer to define, bundle, and trigger ordered batches of API requests under specific execution conditions.
-- [ ] **Concurrency Control Panels** — Form-driven interface settings to configure simultaneous thread counts, explicit execution timing delays, and runtime worker limits.
+- [x] **Scenario Suite CRUD** — Backend models, API endpoints, and frontend list/create/edit/delete for scenario suites (frontend half landed with the Scenario Suite Runner below — the backend was built first and this box was checked prematurely). A scenario suite groups an ordered sequence of endpoint requests for batch execution.
+- [x] **Scenario Suite Runner** — A control layer to define, bundle, and trigger ordered batches of API requests under specific execution conditions. `ScenarioSuitePanel`/`ScenarioSuiteFormModal`/`ScenarioRunResultsPanel` (`frontend/src/features/scenarios/`) plus `useRunScenarioSuite` fire each step's `thread_count` threads via `Promise.all` against the existing client-side `dispatch()`, staggered by `delay_ms` between steps. Run results are ephemeral (`scenarioRunStore`, cleared on close) — no persistence, no assertion evaluation yet.
+- [x] **Concurrency Control Panels** — `thread_count`/`delay_ms` form fields on `ScenarioSuiteFormModal`, backed by the existing validated suite columns.
 - [ ] **Shared Thread Variables** — A runtime state coordinator that synchronizes environment variables across simultaneously executing request threads.
 
 ### Execution Engine & Interface
