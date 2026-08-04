@@ -26,7 +26,7 @@ Phases 1–5 must be fully completed before Phase 6 development begins.
 ### Execution Engine & Interface
 
 - [x] **Simultaneous Batch Dispatcher** — A high-speed client-side execution loop optimized to fire multi-thread HTTP payloads instantly. Implemented 2026-08-04 — see Implementation Notes below.
-- [ ] **Concurrency Log Analyzer** — A dense, millisecond-accurate timeline viewer visualizing thread execution order, response timing overlapping, and precise status codes.
+- [x] **Concurrency Log Analyzer** — A dense, millisecond-accurate timeline viewer visualizing thread execution order, response timing overlapping, and precise status codes. Implemented 2026-08-04 — see Implementation Notes below.
 - [ ] **Historical Audit Log** — Persistent, inspectable scenario execution histories detailing previous run metrics, failed assertion steps, and raw payload footprints.
 
 ### Assertion & Validation Systems
@@ -117,6 +117,18 @@ Phases 1–5 must be fully completed before Phase 6 development begins.
 
 ---
 
+## 📐 Implementation Notes — Concurrency Log Analyzer (Implemented 2026-08-04)
+
+**Why:** `ScenarioThreadResult` already carried `firedAtMs`/`durationMs`/`responseStatus` per thread (Simultaneous Batch Dispatcher Telemetry slice, above) — visualized only as a single fire-spread badge. This slice is pure presentation on data that already exists; no store, hook, or backend change.
+
+**Mechanism:** `ConcurrencyTimeline` (new, pure, prop-driven) renders one row per thread in a step, positioned relative to the step's earliest `firedAtMs` (`relativeStartMs = firedAtMs − min(firedAtMs)`), bar width proportional to `durationMs`, scaled against the step's total span. Bar color follows the existing status-code color semantics (2xx green / 3xx blue / 4xx yellow / 5xx red / unfired muted — `docs/rules/postman-ui.md` Color Semantics). Renders `null` until at least one thread in the step has fired. Mounted under each step's existing thread-chip row in `ScenarioRunResultsPanel`.
+
+**Files:** `frontend/src/features/scenarios/components/ConcurrencyTimeline.tsx` (new), `frontend/src/features/scenarios/components/ScenarioRunResultsPanel.tsx` (mounts it per step).
+
+**Deferred (not part of this slice):** persisting timeline data (stays in Historical Audit Log scope, ephemeral only); zoom/pan interaction (not required by the DOD wording).
+
+---
+
 ## 🚧 Scope Boundaries & Guardrails
 
 **Strictly IN Scope:**
@@ -160,5 +172,5 @@ The single target of this feature layer is checking transactional integrity — 
 - `[x]` **True Simultaneous Firing** — Client-side network telemetry confirms batch threads are dispatched synchronously inside the same millisecond window. Verified in `frontend/src/hooks/useRunScenarioSuite.test.ts` (per-thread `firedAtMs` spread assertion, 2026-08-04) — see Implementation Notes below.
 - `[x]` **Assertion Accuracy** — The assertion processor accurately evaluates collective run conditions (e.g., verifying a rule expecting 49 × `422` and 1 × `200` passes or fails correctly). Verified in `frontend/src/lib/scenarioAssertions.test.ts` (statusDistribution pass/fail/partial cases, 2026-08-04).
 - `[ ]` **Race Condition Detection** — The tool successfully uncovers backend transactional race conditions on intentional local test endpoints. Not yet verified live — existing coverage is unit/integration-level against mocked responses, not a real race-prone backend endpoint.
-- `[ ]` **Audit Timeline Clarity** — The Concurrency Log Analyzer accurately traces overlapping thread lifecycles with high-resolution timestamp reporting.
+- `[x]` **Audit Timeline Clarity** — The Concurrency Log Analyzer accurately traces overlapping thread lifecycles with high-resolution timestamp reporting. Verified in `frontend/src/features/scenarios/components/ConcurrencyTimeline.test.tsx` (relative-offset positioning, status color, mixed fired/unfired boundary, 2026-08-04).
 - `[ ]` **Zero Astronautics Check** — Orchestration uses simple, explicit execution loops. No background queuing systems or distributed engine abstractions.

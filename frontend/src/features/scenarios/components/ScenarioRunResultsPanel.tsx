@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
+import { ConcurrencyTimeline } from '@/features/scenarios/components/ConcurrencyTimeline'
 import type { AssertionResult, ScenarioSuite, ScenarioThreadResult } from '@/types/scenario'
 
 /** Spread between the earliest and latest thread dispatch timestamp, once every thread has fired. */
@@ -146,6 +147,7 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange }: ScenarioR
                       )
                     })}
                   </div>
+                  <ConcurrencyTimeline threads={step.threads} />
                   {step.assertionResults && step.assertionResults.batch.length > 0 && (
                     <div className="flex flex-col gap-0.5 pl-0.5">
                       {step.assertionResults.batch.map((result, resultIndex) => (

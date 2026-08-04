@@ -1,0 +1,59 @@
+import type { ScenarioThreadResult } from '@/types/scenario'
+
+interface ConcurrencyTimelineProps {
+  threads: ScenarioThreadResult[]
+}
+
+function statusColorClass(status: number | null): string {
+  if (status === null) return 'bg-muted-foreground/40'
+  if (status >= 200 && status < 300) return 'bg-green-500'
+  if (status >= 300 && status < 400) return 'bg-blue-500'
+  if (status >= 400 && status < 500) return 'bg-yellow-500'
+  return 'bg-red-500'
+}
+
+/** Dense millisecond-accurate timeline: one bar per thread, positioned relative to the earliest `firedAtMs` in the step. */
+export function ConcurrencyTimeline({ threads }: ConcurrencyTimelineProps) {
+  const fired = threads.filter((t) => t.firedAtMs !== null)
+  if (fired.length === 0) return null
+
+  const originMs = Math.min(...fired.map((t) => t.firedAtMs as number))
+  const spanEndsMs = fired.map((t) => (t.firedAtMs as number) - originMs + (t.durationMs ?? 0))
+  const totalMs = Math.max(...spanEndsMs, 1)
+
+  return (
+    <div className="flex flex-col gap-0.5 rounded-sm border border-border bg-muted/10 p-1.5">
+      {threads.map((thread) => {
+        const relativeStartMs = thread.firedAtMs !== null ? thread.firedAtMs - originMs : null
+        const durationMs = thread.durationMs ?? 0
+        const leftPct = relativeStartMs !== null ? (relativeStartMs / totalMs) * 100 : 0
+        const widthPct = relativeStartMs !== null ? Math.max((durationMs / totalMs) * 100, 0.75) : 0
+
+        return (
+          <div key={thread.threadIndex} className="flex items-center gap-1.5">
+            <span className="w-7 shrink-0 text-right text-[10px] font-mono text-muted-foreground/70">
+              T{thread.threadIndex + 1}
+            </span>
+            <div className="relative h-2.5 flex-1 rounded-sm bg-muted/20">
+              {relativeStartMs !== null && (
+                <div
+                  data-testid={`concurrency-bar-${thread.threadIndex}`}
+                  className={`absolute top-0 h-full rounded-sm ${statusColorClass(thread.responseStatus)}`}
+                  style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                  title={`Thread ${thread.threadIndex + 1}: fired +${relativeStartMs.toFixed(2)}ms, ${durationMs}ms, status ${thread.responseStatus ?? '—'}`}
+                />
+              )}
+            </div>
+            <span className="w-28 shrink-0 text-right text-[10px] font-mono text-muted-foreground/70">
+              {relativeStartMs !== null ? `+${relativeStartMs.toFixed(1)}ms · ${durationMs}ms` : '—'}
+            </span>
+          </div>
+        )
+      })}
+      <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground/50">
+        <span>0ms</span>
+        <span>{totalMs.toFixed(1)}ms</span>
+      </div>
+    </div>
+  )
+}

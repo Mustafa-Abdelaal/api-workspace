@@ -84,6 +84,18 @@ describe('ScenarioRunResultsPanel', () => {
     expect(screen.queryByText(/ms spread/)).not.toBeInTheDocument()
   })
 
+  it('renders a concurrency timeline row per thread once the run completes', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
+    expect(document.body.querySelectorAll('[data-testid^="concurrency-bar-"]')).toHaveLength(5)
+  })
+
   it('reports error results for non-2xx responses', async () => {
     server.use(http.post(STEP_URL, () => HttpResponse.json({ message: 'Conflict' }, { status: 409 })))
 
