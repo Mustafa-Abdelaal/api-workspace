@@ -143,6 +143,20 @@ Phases 1–5 must be fully completed before Phase 6 development begins.
 
 ---
 
+## 📐 Implementation Notes — Concurrency Fixture (Race Condition Demo) (Implemented 2026-08-04)
+
+**Why:** the "Race Condition Detection" DOD row was the last unbuilt item — every tool needed to detect a race (Scenario Suite Runner, Concurrency Control Panels, Multi-Thread Assertion Engine, Concurrency Log Analyzer) already existed, but nothing in the domain model had a real, unmocked race to point them at. See ADR 018 for full rationale.
+
+**Shape (new `concurrency_fixtures` table, additive — see ADR 018):** `id`, `created_by` (FK `users`), `slots_remaining`, timestamps. Owned directly by `created_by`, not nested under `Project`.
+
+**Behavior:** `POST /concurrency-fixtures` creates a fixture with a starting `slots_remaining`. `POST /concurrency-fixtures/{id}/claim` is the raced action — `ConcurrencyFixtureService::claim()` re-reads the row, checks `slots_remaining > 0`, then issues a separate `decrement()` query with no `lockForUpdate()`. This is a genuine, unforced TOCTOU gap (no artificial delay/timing-smoothing) — under real concurrent PHP-FPM workers, multiple requests can read the same pre-decrement value and all succeed, over-allocating past zero. Returns `201` on success, `409` (not `422` — that tier is reserved for Form Request validation) when exhausted. `GET /concurrency-fixtures/{id}` inspects current state.
+
+**Files:** `database/migrations/2026_08_04_000003_create_concurrency_fixtures_table.php`, `ConcurrencyFixture` model + factory, `ConcurrencyFixtureDTO`, `StoreConcurrencyFixtureRequest`, `ConcurrencyFixtureService`, `ConcurrencyFixtureResource`, `ConcurrencyFixtureController`, `routes/api.php` (`concurrency-fixtures` store/show/claim), `User::concurrencyFixtures()`; `tests/Feature/ConcurrencyFixtureControllerTest.php` (13 cases: 2xx/401/404/422, plus a sequential-drain-to-zero-then-409 regression).
+
+**Deferred (not part of this slice):** the live verification run itself — build a Project/Endpoint pointed at this backend, an Endpoint for `POST /concurrency-fixtures/{id}/claim`, and a Scenario Suite step (`thread_count: 50`, `delay_ms: 0`, batch assertion `{status:201,count:{eq,1}}` + `{status:409,count:{eq,49}}` against a fixture seeded with `slots_remaining: 1`) using the existing frontend UI — no new frontend code is needed for this, since every piece it exercises already shipped. A failing assertion (more than one `201`) and/or a negative `slots_remaining` on the fixture afterward is the proof this DOD row is waiting on.
+
+---
+
 ## 🚧 Scope Boundaries & Guardrails
 
 **Strictly IN Scope:**
@@ -185,6 +199,6 @@ The single target of this feature layer is checking transactional integrity — 
 
 - `[x]` **True Simultaneous Firing** — Client-side network telemetry confirms batch threads are dispatched synchronously inside the same millisecond window. Verified in `frontend/src/hooks/useRunScenarioSuite.test.ts` (per-thread `firedAtMs` spread assertion, 2026-08-04) — see Implementation Notes below.
 - `[x]` **Assertion Accuracy** — The assertion processor accurately evaluates collective run conditions (e.g., verifying a rule expecting 49 × `422` and 1 × `200` passes or fails correctly). Verified in `frontend/src/lib/scenarioAssertions.test.ts` (statusDistribution pass/fail/partial cases, 2026-08-04).
-- `[ ]` **Race Condition Detection** — The tool successfully uncovers backend transactional race conditions on intentional local test endpoints. Not yet verified live — existing coverage is unit/integration-level against mocked responses, not a real race-prone backend endpoint.
+- `[ ]` **Race Condition Detection** — The tool successfully uncovers backend transactional race conditions on intentional local test endpoints. Backend fixture built 2026-08-04 (`ConcurrencyFixture` / `POST /concurrency-fixtures/{id}/claim` — see Implementation Notes below, ADR 018). Still not yet verified live — PHPUnit's `RefreshDatabase` feature tests run single-process/single-connection and are inherently serialized, so they only prove the accounting logic, not the race; closing this row requires an actual Scenario Suite run (real thread count, `statusDistribution` batch assertion) against the live endpoint.
 - `[x]` **Audit Timeline Clarity** — The Concurrency Log Analyzer accurately traces overlapping thread lifecycles with high-resolution timestamp reporting. Verified in `frontend/src/features/scenarios/components/ConcurrencyTimeline.test.tsx` (relative-offset positioning, status color, mixed fired/unfired boundary, 2026-08-04).
 - `[ ]` **Zero Astronautics Check** — Orchestration uses simple, explicit execution loops. No background queuing systems or distributed engine abstractions.

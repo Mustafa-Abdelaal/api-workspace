@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdminProjectController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ConcurrencyFixtureController;
 use App\Http\Controllers\EndpointController;
 use App\Http\Controllers\EndpointExampleController;
 use App\Http\Controllers\EnvironmentAuthConfigController;
@@ -119,4 +120,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('fields/{field}', [FieldController::class, 'show']);
     Route::put('fields/{field}', [FieldController::class, 'update']);
     Route::delete('fields/{field}', [FieldController::class, 'destroy']);
+
+    Route::post('concurrency-fixtures', [ConcurrencyFixtureController::class, 'store']);
+    Route::get('concurrency-fixtures/{concurrencyFixture}', [ConcurrencyFixtureController::class, 'show']);
+    Route::post('concurrency-fixtures/{concurrencyFixture}/claim', [ConcurrencyFixtureController::class, 'claim']);
 });

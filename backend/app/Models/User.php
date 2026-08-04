@@ -43,6 +43,11 @@ class User extends Authenticatable
         return $this->hasMany(Project::class, 'created_by');
     }
 
+    public function concurrencyFixtures(): HasMany
+    {
+        return $this->hasMany(ConcurrencyFixture::class, 'created_by');
+    }
+
     public function projectMemberships(): HasMany
     {
         return $this->hasMany(ProjectMember::class);
