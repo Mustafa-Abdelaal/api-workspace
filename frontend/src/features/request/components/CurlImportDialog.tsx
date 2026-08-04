@@ -39,6 +39,7 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
   const openTab = useUIStore((s) => s.openTab)
   const openScratchpad = useUIStore((s) => s.openScratchpad)
   const replaceDraft = useUIStore((s) => s.replaceDraft)
+  const initDraft = useUIStore((s) => s.initDraft)
   const loadExampleIntoDraft = useUIStore((s) => s.loadExampleIntoDraft)
   const curlImportInitialInput = useUIStore((s) => s.curlImportInitialInput)
   const setCurlImportInitialInput = useUIStore((s) => s.setCurlImportInitialInput)
@@ -190,6 +191,10 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
           const draftHeaders: RequestHeader[] = Object.entries(parsed.headers)
             .filter(([key]) => !(endpointAuthConfig && key.trim().toLowerCase() === 'authorization'))
             .map(([key, value]) => ({ id: crypto.randomUUID(), key, value, enabled: true }))
+          // initDraft must run synchronously here, before loadExampleIntoDraft — RequestPanel's
+          // own initDraft (mount effect) fires too late, after this handler already returns, so
+          // loadExampleIntoDraft would otherwise no-op against a draft that doesn't exist yet.
+          initDraft(endpoint.id, { method, url: path, headers: draftHeaders })
           loadExampleIntoDraft(endpoint.id, draftHeaders, parsed.body ?? '')
 
           // Persist query_params to the endpoint if any were extracted

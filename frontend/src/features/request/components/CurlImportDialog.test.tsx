@@ -6,7 +6,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { server } from '@/test/server'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetExecutionStore } from '@/stores/executionStore'
-import { mockProjects, mockUser } from '@/test/handlers'
+import { mockProjects, mockUser, mockCreatedEndpointId } from '@/test/handlers'
 import { CurlImportDialog } from './CurlImportDialog'
 
 // A cURL that avoids { } so userEvent.type doesn't misinterpret braces as key modifiers.
@@ -131,5 +131,30 @@ describe('CurlImportDialog', () => {
       expect(rows).toHaveLength(1)
       expect(rows[0]).toMatchObject({ key: 'name', value: 'Alice', enabled: true })
     })
+  })
+
+  // Regression test for the openTab -> loadExampleIntoDraft ordering race: unlike the
+  // "creates the endpoint with auth extracted..." test above, this deliberately does NOT
+  // pre-seed requestDrafts[endpointId] via initDraft — a freshly created endpoint's tab
+  // never has a draft yet when handleCreateEndpoint's onSuccess runs, since RequestPanel's
+  // own initDraft only fires later, after mount. Body and headers must still land.
+  it('populates the new endpoint draft with body and headers on Create Endpoint, with no pre-existing draft', async () => {
+    localStorage.setItem('auth-storage', JSON.stringify({ state: { token: 'valid-token', user: mockUser } }))
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    const onOpenChange = vi.fn()
+    renderWithProviders(<CurlImportDialog open onOpenChange={onOpenChange} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: BODY_CURL },
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: /create endpoint/i })).not.toBeDisabled())
+
+    fireEvent.click(screen.getByRole('button', { name: /create endpoint/i }))
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+
+    const created = useUIStore.getState().requestDrafts[mockCreatedEndpointId]
+    expect(created?.body).toBe('{"name":"Alice"}')
+    expect(created?.headers.some((h) => h.key === 'Content-Type' && h.value === 'application/json')).toBe(true)
   })
 })
