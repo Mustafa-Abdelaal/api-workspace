@@ -86,7 +86,7 @@ export function NewFieldRow({ onCreate, onCancel, isPending }: NewFieldRowProps)
             className="text-xs cursor-pointer"
             onClick={() => setForm((s) => ({ ...s, required: !s.required }))}
           >
-            req
+            Required
           </Label>
         </div>
         <div className="flex items-center gap-1">
@@ -101,7 +101,7 @@ export function NewFieldRow({ onCreate, onCancel, isPending }: NewFieldRowProps)
             className="text-xs cursor-pointer"
             onClick={() => setForm((s) => ({ ...s, nullable: !s.nullable }))}
           >
-            null
+            Nullable
           </Label>
         </div>
         <span className="flex-1" />

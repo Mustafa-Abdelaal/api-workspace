@@ -145,7 +145,7 @@ So the bug isn't in parsing — it's that `loadExampleIntoDraft` is called befor
 
 ## 🎯 Phase 5.13 Definition of Done
 
-- [ ] No UI surface renders the bare text `req` for a required-field indicator — `ResourceContractTree.tsx`'s read-only column uses the same dot pattern as `FieldRow.tsx`'s view mode; `FieldRow.tsx`/`NewFieldRow.tsx` edit-mode checkboxes use full words (`Required`/`Nullable`) instead of `req`/`null`
+- [x] No UI surface renders the bare text `req` for a required-field indicator — `ResourceContractTree.tsx`'s read-only column uses the same dot pattern as `FieldRow.tsx`'s view mode; `FieldRow.tsx`/`NewFieldRow.tsx` edit-mode checkboxes use full words (`Required`/`Nullable`) instead of `req`/`null`
 - [x] Importing a cURL command and clicking "Create Endpoint" reliably populates both the request body and headers on the newly created endpoint's tab — root cause (the `openTab` → `loadExampleIntoDraft` ordering race) is fixed, not worked around, and covered by a regression test
 - [ ] An endpoint's Request Schema can be set to an existing project DTO (not just created fresh), and that selection is actually reflected in the Contract tab and Run tab's DTO card (`request_schema_id` is a live read path, not a dead field)
 - [ ] The DTO picker (wherever surfaced) shows how many endpoints currently use each DTO, and saving an edit to a DTO used by more than one endpoint shows a confirmation listing the affected endpoints before committing

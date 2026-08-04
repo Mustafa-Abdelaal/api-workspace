@@ -24,12 +24,12 @@ describe('NewFieldRow — array/object not yet implemented', () => {
   })
 })
 
-describe('NewFieldRow — req/null checkboxes', () => {
+describe('NewFieldRow — required/nullable checkboxes', () => {
   it('toggles "required" via a direct click on the checkbox itself (not just the label)', async () => {
     const user = userEvent.setup()
     render(<NewFieldRow onCreate={vi.fn()} onCancel={vi.fn()} />)
 
-    const reqCheckbox = screen.getByRole('checkbox', { name: 'req' })
+    const reqCheckbox = screen.getByRole('checkbox', { name: 'Required' })
     expect(reqCheckbox).toHaveAttribute('aria-checked', 'false')
 
     await user.click(reqCheckbox)
@@ -41,7 +41,7 @@ describe('NewFieldRow — req/null checkboxes', () => {
     const user = userEvent.setup()
     render(<NewFieldRow onCreate={vi.fn()} onCancel={vi.fn()} />)
 
-    const nullCheckbox = screen.getByRole('checkbox', { name: 'null' })
+    const nullCheckbox = screen.getByRole('checkbox', { name: 'Nullable' })
     expect(nullCheckbox).toHaveAttribute('aria-checked', 'false')
 
     await user.click(nullCheckbox)
@@ -53,8 +53,8 @@ describe('NewFieldRow — req/null checkboxes', () => {
     const user = userEvent.setup()
     render(<NewFieldRow onCreate={vi.fn()} onCancel={vi.fn()} />)
 
-    const reqCheckbox = screen.getByRole('checkbox', { name: 'req' })
-    await user.click(screen.getByText('req'))
+    const reqCheckbox = screen.getByRole('checkbox', { name: 'Required' })
+    await user.click(screen.getByText('Required'))
 
     expect(reqCheckbox).toHaveAttribute('aria-checked', 'true')
   })

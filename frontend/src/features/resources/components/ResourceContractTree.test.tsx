@@ -115,6 +115,32 @@ describe('ResourceContractTree', () => {
     expect(screen.queryByText('email')).not.toBeInTheDocument()
   })
 
+  // ── Required/nullable indicators ──────────────────────────────────────────────
+
+  it('renders a filled dot (not the bare word "req") for a required field', async () => {
+    const requiredFields: Field[] = [
+      field({ fieldable_id: loginResource.id, name: 'token', type: 'string', required: true }),
+    ]
+    mockNestedFieldEndpoints({ [loginResource.id]: requiredFields })
+    renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} />)
+
+    await waitFor(() => expect(screen.getByText('token')).toBeInTheDocument())
+    expect(screen.getByTitle('Required')).toBeInTheDocument()
+    expect(screen.queryByText('req')).not.toBeInTheDocument()
+  })
+
+  it('renders an outlined dot (not the bare word "null") for a nullable field', async () => {
+    const nullableFields: Field[] = [
+      field({ fieldable_id: loginResource.id, name: 'note', type: 'string', nullable: true }),
+    ]
+    mockNestedFieldEndpoints({ [loginResource.id]: nullableFields })
+    renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} />)
+
+    await waitFor(() => expect(screen.getByText('note')).toBeInTheDocument())
+    expect(screen.getByTitle('Nullable')).toBeInTheDocument()
+    expect(screen.queryByText('null')).not.toBeInTheDocument()
+  })
+
   // ── Cycle guard ────────────────────────────────────────────────────────────────
 
   it('falls back to a plain type badge instead of rendering an infinite link when resource_id references the current resource itself', async () => {

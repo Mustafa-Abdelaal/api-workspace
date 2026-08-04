@@ -105,11 +105,23 @@ function FieldRow({ field, depth, allResources, visitedIds }: FieldRowProps) {
         ) : (
           <span className={cn('font-mono w-14 shrink-0', TYPE_COLORS[field.type])}>{field.type}</span>
         )}
-        <span className={cn('w-6 shrink-0 text-center text-[10px]', field.required ? 'text-foreground/70' : 'text-muted-foreground/30')}>
-          {field.required ? 'req' : '—'}
+        <span className="w-6 shrink-0 flex items-center justify-center">
+          {field.required && (
+            <span
+              className="w-1.5 h-1.5 rounded-full bg-yellow-400"
+              title="Required"
+              aria-label="Required field"
+            />
+          )}
         </span>
-        <span className={cn('w-6 shrink-0 text-center text-[10px]', field.nullable ? 'text-foreground/70' : 'text-muted-foreground/30')}>
-          {field.nullable ? 'null' : '—'}
+        <span className="w-6 shrink-0 flex items-center justify-center">
+          {field.nullable && (
+            <span
+              className="w-1.5 h-1.5 rounded-full border border-muted-foreground/50"
+              title="Nullable"
+              aria-label="Nullable field"
+            />
+          )}
         </span>
       </div>
       {nestedResource && expanded && (
