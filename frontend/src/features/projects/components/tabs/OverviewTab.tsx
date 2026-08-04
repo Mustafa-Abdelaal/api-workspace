@@ -3,6 +3,8 @@ import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { VariableInput } from '@/features/request/components/VariableInput'
+import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
 import type { Project } from '@/types/project'
 
@@ -17,6 +19,7 @@ export function OverviewTab({ project }: OverviewTabProps) {
   const [baseUrl, setBaseUrl] = useState(project.base_url ?? '')
 
   const updateProject = useUpdateProject()
+  const variableSuggestions = useAllVariableSuggestions()
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -82,18 +85,18 @@ export function OverviewTab({ project }: OverviewTabProps) {
           disabled={updateProject.isPending}
         />
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="proj-base-url" className="text-xs text-muted-foreground">Base URL</Label>
-        <Input
-          id="proj-base-url"
-          className="h-8 text-xs font-mono max-w-sm"
-          placeholder="https://api.example.com"
+      <div className="flex flex-col gap-1.5 max-w-sm">
+        <Label className="text-xs text-muted-foreground">Base URL</Label>
+        <VariableInput
+          className="h-8 text-xs font-mono"
+          placeholder="https://{{env}}.example.com"
           value={baseUrl}
-          onChange={(e) => setBaseUrl(e.target.value)}
-          disabled={updateProject.isPending}
+          onChange={setBaseUrl}
+          suggestions={variableSuggestions}
+          aria-label="Base URL"
         />
         <p className="text-[11px] text-muted-foreground">
-          Displayed as a muted prefix in the URL bar. Override with environment variable <code className="font-mono">baseUrl</code>.
+          Displayed as a muted prefix in the URL bar. Mix static text with <code className="font-mono">{'{{variable}}'}</code> segments, or override the whole value with an environment variable named <code className="font-mono">baseUrl</code>.
         </p>
       </div>
       <div>

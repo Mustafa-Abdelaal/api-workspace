@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { FormBodyEditor } from './FormBodyEditor'
 import type { Field } from '@/types/field'
@@ -58,7 +59,7 @@ describe('FormBodyEditor', () => {
   // ── Empty state ────────────────────────────────────────────────────────────
 
   it('shows column headers and Add Row button when there are no rows', () => {
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     expect(screen.getByText('Key')).toBeInTheDocument()
     expect(screen.getByText('Value')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add Row' })).toBeInTheDocument()
@@ -69,14 +70,14 @@ describe('FormBodyEditor', () => {
 
   it('renders all rows from the store', () => {
     seedRows()
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     expect(screen.getAllByLabelText('Row key')).toHaveLength(2)
     expect(screen.getAllByLabelText('Row value')).toHaveLength(2)
   })
 
   it('prefills key and value inputs from stored row data', () => {
     seedRows()
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     const keyInputs = screen.getAllByLabelText<HTMLInputElement>('Row key')
     const valInputs = screen.getAllByLabelText<HTMLInputElement>('Row value')
     expect(keyInputs[0]).toHaveValue('name')
@@ -87,7 +88,7 @@ describe('FormBodyEditor', () => {
 
   it('adds a new blank enabled row when Add Row is clicked', async () => {
     const user = userEvent.setup()
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     await user.click(screen.getByRole('button', { name: 'Add Row' }))
     const rows = useUIStore.getState().formRows[TAB_ID]
     expect(rows).toHaveLength(1)
@@ -101,7 +102,7 @@ describe('FormBodyEditor', () => {
   it('updates the key in the store when a key input changes', async () => {
     const user = userEvent.setup()
     seedRows()
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     const keyInput = screen.getAllByLabelText('Row key')[0]
     await user.clear(keyInput)
     await user.type(keyInput, 'username')
@@ -111,7 +112,7 @@ describe('FormBodyEditor', () => {
   it('updates the value in the store when a value input changes', async () => {
     const user = userEvent.setup()
     seedRows()
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     const valInput = screen.getAllByLabelText('Row value')[0]
     await user.clear(valInput)
     await user.type(valInput, 'Bob')
@@ -121,7 +122,7 @@ describe('FormBodyEditor', () => {
   it('editing the second row key does not affect the first row', async () => {
     const user = userEvent.setup()
     seedRows()
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     const keyInputs = screen.getAllByLabelText('Row key')
     await user.clear(keyInputs[1])
     await user.type(keyInputs[1], 'other')
@@ -135,7 +136,7 @@ describe('FormBodyEditor', () => {
   it('toggles a row to disabled when its checkbox is unchecked', async () => {
     const user = userEvent.setup()
     seedRows()
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     const checkboxes = screen.getAllByRole('checkbox')
     await user.click(checkboxes[0])
     expect(useUIStore.getState().formRows[TAB_ID][0].enabled).toBe(false)
@@ -144,7 +145,7 @@ describe('FormBodyEditor', () => {
   it('toggles a row back to enabled when its checkbox is clicked twice', async () => {
     const user = userEvent.setup()
     seedRows()
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     const checkboxes = screen.getAllByRole('checkbox')
     await user.click(checkboxes[0])
     await user.click(checkboxes[0])
@@ -156,7 +157,7 @@ describe('FormBodyEditor', () => {
   it('removes the correct row when its Remove button is clicked', async () => {
     const user = userEvent.setup()
     seedRows()
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     const removeButtons = screen.getAllByRole('button', { name: /Remove row/i })
     await user.click(removeButtons[0])
     const rows = useUIStore.getState().formRows[TAB_ID]
@@ -170,7 +171,7 @@ describe('FormBodyEditor', () => {
     useUIStore.setState({
       formRows: { [TAB_ID]: [{ id: 'r1', key: 'name', value: '', enabled: true }] },
     })
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[REQUIRED_STRING_FIELD]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[REQUIRED_STRING_FIELD]} />)
     expect(screen.getByText('string')).toBeInTheDocument()
   })
 
@@ -178,7 +179,7 @@ describe('FormBodyEditor', () => {
     useUIStore.setState({
       formRows: { [TAB_ID]: [{ id: 'r1', key: 'name', value: '', enabled: true }] },
     })
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[REQUIRED_STRING_FIELD]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[REQUIRED_STRING_FIELD]} />)
     expect(screen.getByText('req')).toBeInTheDocument()
   })
 
@@ -186,7 +187,7 @@ describe('FormBodyEditor', () => {
     useUIStore.setState({
       formRows: { [TAB_ID]: [{ id: 'r1', key: 'age', value: '', enabled: true }] },
     })
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[OPTIONAL_INTEGER_FIELD]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[OPTIONAL_INTEGER_FIELD]} />)
     expect(screen.queryByText('req')).not.toBeInTheDocument()
   })
 
@@ -194,7 +195,7 @@ describe('FormBodyEditor', () => {
     useUIStore.setState({
       formRows: { [TAB_ID]: [{ id: 'r1', key: 'age', value: '', enabled: true }] },
     })
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[OPTIONAL_INTEGER_FIELD]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[OPTIONAL_INTEGER_FIELD]} />)
     expect(screen.getByText('integer')).toBeInTheDocument()
   })
 
@@ -202,8 +203,30 @@ describe('FormBodyEditor', () => {
     useUIStore.setState({
       formRows: { [TAB_ID]: [{ id: 'r1', key: 'unknown_field', value: '', enabled: true }] },
     })
-    render(<FormBodyEditor tabId={TAB_ID} dtoFields={[REQUIRED_STRING_FIELD]} />)
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[REQUIRED_STRING_FIELD]} />)
     expect(screen.queryByText('string')).not.toBeInTheDocument()
     expect(screen.queryByText('req')).not.toBeInTheDocument()
+  })
+
+  // ── Variable autocomplete ──────────────────────────────────────────────────
+
+  it('opens the variable autocomplete dropdown when typing {{ into a row value', async () => {
+    const user = userEvent.setup()
+    seedRows()
+    useUIStore.setState({ globalVariables: [{ id: 'gv1', key: 'apiKey', value: 'secret' }] })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    const valInput = screen.getAllByLabelText('Row value')[0]
+    await user.type(valInput, '{{{{') // userEvent escaping: {{ → {, so {{{{ → {{
+    expect(screen.getByRole('listbox', { name: 'Variable suggestions' })).toBeInTheDocument()
+  })
+
+  it('opens the variable autocomplete dropdown when typing {{ into a row key', async () => {
+    const user = userEvent.setup()
+    seedRows()
+    useUIStore.setState({ globalVariables: [{ id: 'gv1', key: 'apiKey', value: 'secret' }] })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    const keyInput = screen.getAllByLabelText('Row key')[0]
+    await user.type(keyInput, '{{{{')
+    expect(screen.getByRole('listbox', { name: 'Variable suggestions' })).toBeInTheDocument()
   })
 })

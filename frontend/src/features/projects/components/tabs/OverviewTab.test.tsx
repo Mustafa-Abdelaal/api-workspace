@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { OverviewTab } from './OverviewTab'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useUIStore, resetUIStore } from '@/lib/store'
+import type { Project } from '@/types/project'
+
+const API = 'http://localhost:8000/api'
+const PROJECT_ID = '01JRTEST00000000PROJECT01'
+
+function makeProject(overrides: Partial<Project> = {}): Project {
+  return {
+    id: PROJECT_ID,
+    name: 'RX',
+    description: 'A project',
+    base_url: 'https://api.example.com',
+    default_auth_type: 'none',
+    default_auth_config: null,
+    my_role: 'owner',
+    member_count: 1,
+    created_by: '01JRTEST000000USER00000001',
+    created_at: '2026-01-01T00:00:00.000000Z',
+    updated_at: '2026-01-01T00:00:00.000000Z',
+    ...overrides,
+  }
+}
+
+describe('OverviewTab', () => {
+  beforeEach(() => resetUIStore())
+
+  // ── Happy path ───────────────────────────────────────────────────────────
+
+  it('prefills the Base URL field from project.base_url', () => {
+    renderWithProviders(<OverviewTab project={makeProject()} />)
+    expect(screen.getByLabelText<HTMLInputElement>('Base URL')).toHaveValue('https://api.example.com')
+  })
+
+  it('saves an edited base URL containing a {{variable}} segment', async () => {
+    server.use(
+      http.patch(`${API}/projects/${PROJECT_ID}`, async ({ request }) => {
+        const body = (await request.json()) as { base_url: string }
+        return HttpResponse.json({ data: { ...makeProject(), base_url: body.base_url } })
+      }),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<OverviewTab project={makeProject()} />)
+
+    const baseUrlInput = screen.getByLabelText('Base URL')
+    await user.clear(baseUrlInput)
+    // userEvent escaping: {{ → {, so {{{{ → {{ and }} stays literal (no suggestions match, dropdown stays empty/closed)
+    await user.type(baseUrlInput, 'https://{{{{env}}.example.com')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Base URL')).toHaveValue('https://{{env}}.example.com'))
+  })
+
+  // ── Read-only state ──────────────────────────────────────────────────────
+
+  it('renders the base URL as muted read-only text for non-owner roles', () => {
+    renderWithProviders(<OverviewTab project={makeProject({ my_role: 'backend' })} />)
+    expect(screen.getByText('https://api.example.com')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Base URL')).not.toBeInTheDocument()
+  })
+
+  // ── Empty / boundary state ───────────────────────────────────────────────
+
+  it('shows an em dash placeholder when base_url is null for a read-only role', () => {
+    renderWithProviders(<OverviewTab project={makeProject({ my_role: 'qa', base_url: null })} />)
+    expect(screen.getByText('—')).toBeInTheDocument()
+  })
+
+  // ── Variable autocomplete ─────────────────────────────────────────────────
+
+  it('opens the variable autocomplete dropdown when typing {{ into the Base URL field', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ globalVariables: [{ id: 'gv1', key: 'env', value: 'staging' }] })
+    renderWithProviders(<OverviewTab project={makeProject({ base_url: '' })} />)
+    const baseUrlInput = screen.getByLabelText('Base URL')
+    await user.type(baseUrlInput, '{{{{') // userEvent escaping: {{ → {, so {{{{ → {{
+    expect(screen.getByRole('listbox', { name: 'Variable suggestions' })).toBeInTheDocument()
+  })
+})

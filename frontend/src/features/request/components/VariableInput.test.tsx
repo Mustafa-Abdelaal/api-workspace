@@ -20,10 +20,12 @@ function ControlledInput({
   initialValue = '',
   suggestions = SUGGESTIONS,
   onChangeSpy = vi.fn(),
+  onKeyDown,
 }: {
   initialValue?: string
   suggestions?: VariableSuggestion[]
   onChangeSpy?: (v: string) => void
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void
 }) {
   const [value, setValue] = useState(initialValue)
   return (
@@ -31,6 +33,7 @@ function ControlledInput({
       value={value}
       onChange={(v) => { setValue(v); onChangeSpy(v) }}
       suggestions={suggestions}
+      onKeyDown={onKeyDown}
       placeholder="Enter URL"
       aria-label="Test input"
     />
@@ -234,5 +237,35 @@ describe('VariableInput', () => {
 
     await user.click(screen.getByRole('button', { name: 'Outside' }))
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  })
+
+  // ── onKeyDown passthrough ──────────────────────────────────────────────────
+
+  it('forwards onKeyDown when the autocomplete dropdown is not open', async () => {
+    const onKeyDown = vi.fn()
+    const user = userEvent.setup()
+    renderWithProviders(<ControlledInput onKeyDown={onKeyDown} />)
+    const input = screen.getByRole('textbox', { name: 'Test input' })
+
+    await user.type(input, 'x{Enter}')
+
+    expect(onKeyDown).toHaveBeenCalled()
+    expect(onKeyDown.mock.calls.at(-1)?.[0]).toMatchObject({ key: 'Enter' })
+  })
+
+  it('does not forward Enter to onKeyDown when it is consumed to select a suggestion', async () => {
+    const onKeyDown = vi.fn()
+    const user = userEvent.setup()
+    renderWithProviders(<ControlledInput onKeyDown={onKeyDown} />)
+    const input = screen.getByRole('textbox', { name: 'Test input' })
+
+    await user.type(input, '{{{{base')
+    expect(screen.getByRole('listbox')).toBeInTheDocument()
+    onKeyDown.mockClear()
+
+    await user.keyboard('{Enter}')
+
+    expect(onKeyDown).not.toHaveBeenCalled()
+    expect(input).toHaveValue('{{baseUrl}}')
   })
 })

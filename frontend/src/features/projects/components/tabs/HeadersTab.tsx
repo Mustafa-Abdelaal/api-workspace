@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
+import { VariableInput } from '@/features/request/components/VariableInput'
+import { useAllVariableSuggestions, type VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import {
   useCreateProjectDefaultHeader,
@@ -17,9 +18,10 @@ interface HeaderRowProps {
   header: ProjectDefaultHeader
   projectId: string
   canEdit: boolean
+  suggestions: VariableSuggestion[]
 }
 
-function HeaderRow({ header, projectId, canEdit }: HeaderRowProps) {
+function HeaderRow({ header, projectId, canEdit, suggestions }: HeaderRowProps) {
   const [key, setKey] = useState(header.key)
   const [value, setValue] = useState(header.value)
   const updateHeader = useUpdateProjectDefaultHeader(projectId)
@@ -42,21 +44,23 @@ function HeaderRow({ header, projectId, canEdit }: HeaderRowProps) {
 
   return (
     <div className="grid grid-cols-[1fr_2fr_auto] gap-2 items-center">
-      <Input
+      <VariableInput
         className="h-7 text-xs font-mono"
         value={key}
-        onChange={(e) => setKey(e.target.value)}
+        onChange={setKey}
         onBlur={handleBlur}
+        suggestions={suggestions}
         placeholder="Key"
-        disabled={updateHeader.isPending || deleteHeader.isPending}
+        aria-label="Header key"
       />
-      <Input
+      <VariableInput
         className="h-7 text-xs font-mono"
         value={value}
-        onChange={(e) => setValue(e.target.value)}
+        onChange={setValue}
         onBlur={handleBlur}
+        suggestions={suggestions}
         placeholder="Value"
-        disabled={updateHeader.isPending || deleteHeader.isPending}
+        aria-label="Header value"
       />
       <button
         className="text-muted-foreground hover:text-destructive p-0.5 rounded-sm"
@@ -73,9 +77,10 @@ function HeaderRow({ header, projectId, canEdit }: HeaderRowProps) {
 interface AddHeaderRowProps {
   projectId: string
   nextOrder: number
+  suggestions: VariableSuggestion[]
 }
 
-function AddHeaderRow({ projectId, nextOrder }: AddHeaderRowProps) {
+function AddHeaderRow({ projectId, nextOrder, suggestions }: AddHeaderRowProps) {
   const [key, setKey] = useState('')
   const [value, setValue] = useState('')
   const createHeader = useCreateProjectDefaultHeader(projectId)
@@ -91,20 +96,22 @@ function AddHeaderRow({ projectId, nextOrder }: AddHeaderRowProps) {
 
   return (
     <div className="grid grid-cols-[1fr_2fr_auto] gap-2 items-center mt-1">
-      <Input
+      <VariableInput
         className="h-7 text-xs font-mono"
         value={key}
-        onChange={(e) => setKey(e.target.value)}
+        onChange={setKey}
+        suggestions={suggestions}
         placeholder="Key"
-        disabled={createHeader.isPending}
+        aria-label="New header key"
       />
-      <Input
+      <VariableInput
         className="h-7 text-xs font-mono"
         value={value}
-        onChange={(e) => setValue(e.target.value)}
+        onChange={setValue}
         onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
+        suggestions={suggestions}
         placeholder="Value"
-        disabled={createHeader.isPending}
+        aria-label="New header value"
       />
       <button
         className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
@@ -125,6 +132,7 @@ interface HeadersTabProps {
 export function HeadersTab({ project }: HeadersTabProps) {
   const canEdit = project.my_role !== null && CAN_EDIT.includes(project.my_role)
   const { data: headers, isLoading } = useProjectDefaultHeaders(project.id)
+  const suggestions = useAllVariableSuggestions()
 
   if (isLoading) {
     return (
@@ -144,10 +152,10 @@ export function HeadersTab({ project }: HeadersTabProps) {
         <span />
       </div>
       {(headers ?? []).map((h) => (
-        <HeaderRow key={h.id} header={h} projectId={project.id} canEdit={canEdit} />
+        <HeaderRow key={h.id} header={h} projectId={project.id} canEdit={canEdit} suggestions={suggestions} />
       ))}
       {canEdit && (
-        <AddHeaderRow projectId={project.id} nextOrder={(headers?.length ?? 0)} />
+        <AddHeaderRow projectId={project.id} nextOrder={(headers?.length ?? 0)} suggestions={suggestions} />
       )}
     </div>
   )

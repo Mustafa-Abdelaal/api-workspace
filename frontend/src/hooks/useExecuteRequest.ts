@@ -144,9 +144,11 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     }
 
     const rawUrl = interpolate(draft.url, scopes)
-    // Resolve base URL: env `baseUrl` variable takes precedence over project.base_url
+    // Resolve base URL: env `baseUrl` variable takes precedence over project.base_url.
+    // Interpolate so a project base URL like `https://{{env}}.example.com` resolves
+    // its embedded variable segments the same way headers/params/body already do.
     const envBaseUrl = flatVariableMap['baseUrl'] ?? ''
-    const effectiveBase = envBaseUrl || projectBaseUrl
+    const effectiveBase = interpolate(envBaseUrl || projectBaseUrl, scopes)
     let resolvedUrl = effectiveBase && !rawUrl.match(/^https?:\/\//)
       ? combineBaseAndPath(effectiveBase, rawUrl)
       : rawUrl

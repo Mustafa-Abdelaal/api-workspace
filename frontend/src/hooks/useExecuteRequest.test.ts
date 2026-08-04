@@ -416,6 +416,53 @@ describe('useExecuteRequest', () => {
     expect(capturedUrl).toBe('https://api.example.com/items')
   })
 
+  it('interpolates a {{variable}} segment embedded in project.base_url at send time', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('env', 'staging')] }),
+      ),
+      http.get('https://staging.isupply.tech/isupply-development/api/v1/dashboard', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ url: '/isupply-development/api/v1/dashboard' })
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    const { queryClient, result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://{{env}}.isupply.tech/isupply-development/api/' }),
+    )
+    await waitFor(() => {
+      const d = queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey('env-1'))
+      expect(d?.length).toBeGreaterThan(0)
+    })
+
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://staging.isupply.tech/isupply-development/api/v1/dashboard')
+  })
+
+  it('leaves an unresolved {{variable}} segment in project.base_url literal when no variable is defined', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      // Literal `{{`/`}}` can't be expressed as an MSW string route pattern (path-to-regexp
+      // treats `{`/`}` as its own optional-group syntax) — match with a RegExp instead.
+      http.get(/^https:\/\/\{\{env}}\.isupply\.tech\/items$/, ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ url: '/items' })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://{{env}}.isupply.tech' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://{{env}}.isupply.tech/items')
+  })
+
   // ── Scope resolution: env → project → global ──────────────────────────────
   //
   // Variable data now lives in TanStack Query (server state). Tests pre-populate

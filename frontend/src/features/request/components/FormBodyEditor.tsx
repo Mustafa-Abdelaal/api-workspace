@@ -3,6 +3,8 @@ import { Plus, X, FileCode2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { CreateDTOFromBodyDialog } from '@/features/dtos/components/CreateDTOFromBodyDialog'
+import { VariableInput } from '@/features/request/components/VariableInput'
+import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { Field, FieldType } from '@/types/field'
 import type { FormBodyRow } from '@/types/request'
 
@@ -41,6 +43,7 @@ export function FormBodyEditor({
   const addFormRow    = useUIStore((s) => s.addFormRow)
   const updateFormRow = useUIStore((s) => s.updateFormRow)
   const removeFormRow = useUIStore((s) => s.removeFormRow)
+  const variableSuggestions = useAllVariableSuggestions()
 
   const [dialogOpen, setDialogOpen] = useState(false)
 
@@ -80,12 +83,12 @@ export function FormBodyEditor({
 
             {/* Key */}
             <div className="flex items-center gap-1 min-w-0">
-              <input
-                type="text"
+              <VariableInput
                 value={row.key}
-                onChange={(e) => updateFormRow(tabId, row.id, { key: e.target.value })}
+                onChange={(value) => updateFormRow(tabId, row.id, { key: value })}
+                suggestions={variableSuggestions}
                 placeholder="key"
-                className="h-7 flex-1 min-w-0 bg-muted/30 border border-border rounded px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-ring"
+                className="h-7 flex-1 min-w-0 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
                 aria-label="Row key"
               />
               {meta && (
@@ -101,12 +104,12 @@ export function FormBodyEditor({
             </div>
 
             {/* Value */}
-            <input
-              type="text"
+            <VariableInput
               value={row.value}
-              onChange={(e) => updateFormRow(tabId, row.id, { value: e.target.value })}
+              onChange={(value) => updateFormRow(tabId, row.id, { value })}
+              suggestions={variableSuggestions}
               placeholder="value"
-              className="h-7 bg-muted/30 border border-border rounded px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-ring"
+              className="h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
               aria-label="Row value"
             />
 

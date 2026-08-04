@@ -58,12 +58,14 @@ export interface VariableInputProps {
   autoFocus?: boolean
   onFocus?: () => void
   onBlur?: () => void
+  /** Fires only when the autocomplete dropdown isn't consuming the keystroke (e.g. Enter-to-submit on a plain row). */
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void
   'aria-label'?: string
 }
 
 export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
   function VariableInput(
-    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, 'aria-label': ariaLabel },
+    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel },
     ref,
   ) {
     const internalRef = useRef<HTMLInputElement>(null)
@@ -122,7 +124,10 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
     }
 
     function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-      if (!dropdownOpen || flatItems.length === 0) return
+      if (!dropdownOpen || flatItems.length === 0) {
+        onKeyDown?.(e)
+        return
+      }
 
       if (e.key === 'ArrowDown') {
         e.preventDefault()
