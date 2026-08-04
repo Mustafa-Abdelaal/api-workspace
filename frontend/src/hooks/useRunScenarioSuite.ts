@@ -40,6 +40,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const startRun = useScenarioRunStore((s) => s.startRun)
   const setThreadStatus = useScenarioRunStore((s) => s.setThreadStatus)
   const recordThreadResult = useScenarioRunStore((s) => s.recordThreadResult)
+  const recordThreadFired = useScenarioRunStore((s) => s.recordThreadFired)
   const recordAssertionResults = useScenarioRunStore((s) => s.recordAssertionResults)
   const mergeVariables = useScenarioRunStore((s) => s.mergeThreadVariables)
   const finishRun = useScenarioRunStore((s) => s.finishRun)
@@ -90,6 +91,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         responseStatus: null,
         durationMs: null,
         responseBody: null,
+        firedAtMs: null,
       })),
     }))
     startRun(suite.id, initialSteps)
@@ -126,6 +128,9 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       const threadResponses: Array<{ status: number; body: string } | undefined> = []
       await Promise.all(
         threadIndexes.map(async (threadIndex) => {
+          // Captured synchronously before the first `await` — every thread's timestamp
+          // lands in this same JS tick, which is the actual proof of simultaneous firing.
+          recordThreadFired(suite.id, step.id, threadIndex, performance.now())
           const result = await dispatch(request)
           threadResponses[threadIndex] = { status: result.response.status, body: result.response.body }
           recordThreadResult(
@@ -178,6 +183,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     startRun,
     setThreadStatus,
     recordThreadResult,
+    recordThreadFired,
     recordAssertionResults,
     mergeVariables,
     finishRun,

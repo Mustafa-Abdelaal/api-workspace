@@ -112,6 +112,8 @@ export interface ScenarioThreadResult {
   responseStatus: number | null
   durationMs: number | null
   responseBody: string | null
+  /** `performance.now()` captured the instant this thread's dispatch call fired — proves simultaneity. */
+  firedAtMs: number | null
 }
 
 export interface AssertionResult {

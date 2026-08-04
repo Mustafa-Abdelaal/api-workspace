@@ -60,6 +60,30 @@ describe('ScenarioRunResultsPanel', () => {
     await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
   })
 
+  it('shows a fire-spread badge once every thread in a step has dispatched', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText(/ms spread/)).toBeInTheDocument())
+  })
+
+  it('does not show a fire-spread badge for a single-thread step', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    const singleThreadSuite = { ...mockScenarioSuites[0], thread_count: 1 }
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={singleThreadSuite} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(1))
+    expect(screen.queryByText(/ms spread/)).not.toBeInTheDocument()
+  })
+
   it('reports error results for non-2xx responses', async () => {
     server.use(http.post(STEP_URL, () => HttpResponse.json({ message: 'Conflict' }, { status: 409 })))
 

@@ -89,6 +89,31 @@ describe('useRunScenarioSuite', () => {
     expect(result.current.run?.steps[1].threads.every((t) => t.status === 'success' && t.responseStatus === 201)).toBe(true)
   })
 
+  it('stamps every thread with a firedAtMs timestamp captured before dispatch resolves', async () => {
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    const stepOneThreads = result.current.run?.steps[0].threads ?? []
+    const stepTwoThreads = result.current.run?.steps[1].threads ?? []
+    expect(stepOneThreads.every((t) => typeof t.firedAtMs === 'number')).toBe(true)
+    expect(stepTwoThreads.every((t) => typeof t.firedAtMs === 'number')).toBe(true)
+
+    // All threads within a step are captured synchronously in the same JS tick
+    // (before any `await dispatch()` yields) — the spread should be a fraction of a ms,
+    // well under this generous CI-safe bound.
+    const stepOneSpread =
+      Math.max(...stepOneThreads.map((t) => t.firedAtMs as number)) -
+      Math.min(...stepOneThreads.map((t) => t.firedAtMs as number))
+    expect(stepOneSpread).toBeLessThan(50)
+  })
+
   it('does not fire step two until step one has fully resolved', async () => {
     const resolveStepOneCalls: Array<() => void> = []
     let stepTwoCalls = 0

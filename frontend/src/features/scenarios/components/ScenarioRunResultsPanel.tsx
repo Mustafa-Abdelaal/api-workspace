@@ -1,4 +1,4 @@
-import { CheckCircle2, Play, RotateCcw, XCircle } from 'lucide-react'
+import { CheckCircle2, Play, RotateCcw, XCircle, Zap } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -8,6 +8,15 @@ import {
 import { Button } from '@/components/ui/button'
 import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
 import type { AssertionResult, ScenarioSuite, ScenarioThreadResult } from '@/types/scenario'
+
+/** Spread between the earliest and latest thread dispatch timestamp, once every thread has fired. */
+function fireSpreadMs(threads: ScenarioThreadResult[]): number | null {
+  if (threads.length < 2) return null
+  const timestamps = threads.map((t) => t.firedAtMs)
+  if (timestamps.some((t) => t === null)) return null
+  const values = timestamps as number[]
+  return Math.max(...values) - Math.min(...values)
+}
 
 interface ScenarioRunResultsPanelProps {
   suite: ScenarioSuite
@@ -105,10 +114,21 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange }: ScenarioR
 
           {run && (
             <div className="flex flex-col gap-3">
-              {run.steps.map((step, index) => (
+              {run.steps.map((step, index) => {
+                const spread = fireSpreadMs(step.threads)
+                return (
                 <div key={step.stepId} className="flex flex-col gap-1.5">
-                  <span className="text-xs font-mono text-foreground/90">
+                  <span className="text-xs font-mono text-foreground/90 flex items-center gap-1.5">
                     {index + 1}. {step.label}
+                    {spread !== null && (
+                      <span
+                        className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground"
+                        title={`All ${step.threads.length} threads fired within ${spread.toFixed(2)}ms of each other`}
+                      >
+                        <Zap size={10} className="shrink-0" />
+                        {spread.toFixed(2)}ms spread
+                      </span>
+                    )}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {step.threads.map((thread) => {
@@ -142,7 +162,7 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange }: ScenarioR
                     </div>
                   )}
                 </div>
-              ))}
+              )})}
             </div>
           )}
         </div>

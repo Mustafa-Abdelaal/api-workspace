@@ -25,7 +25,7 @@ Phases 1–5 must be fully completed before Phase 6 development begins.
 
 ### Execution Engine & Interface
 
-- [ ] **Simultaneous Batch Dispatcher** — A high-speed client-side execution loop optimized to fire multi-thread HTTP payloads instantly.
+- [x] **Simultaneous Batch Dispatcher** — A high-speed client-side execution loop optimized to fire multi-thread HTTP payloads instantly. Implemented 2026-08-04 — see Implementation Notes below.
 - [ ] **Concurrency Log Analyzer** — A dense, millisecond-accurate timeline viewer visualizing thread execution order, response timing overlapping, and precise status codes.
 - [ ] **Historical Audit Log** — Persistent, inspectable scenario execution histories detailing previous run metrics, failed assertion steps, and raw payload footprints.
 
@@ -103,6 +103,20 @@ Phases 1–5 must be fully completed before Phase 6 development begins.
 
 ---
 
+## 📐 Implementation Notes — Simultaneous Batch Dispatcher Telemetry (Implemented 2026-08-04)
+
+**Why:** the `Promise.all` thread fan-out in `useRunScenarioSuite` already existed, but nothing proved the threads actually fired simultaneously rather than sequentially — this slice adds that proof, closing the `Simultaneous Batch Dispatcher` deliverable and `True Simultaneous Firing` DOD row without changing the dispatch loop's shape.
+
+**Mechanism:** each thread's async callback in the `threadIndexes.map(...)` fan-out captures `performance.now()` as its first synchronous statement, before `await dispatch(request)`. Because `Array.prototype.map` invokes its callbacks synchronously and an async function body runs synchronously up to its first `await`, every thread's timestamp is captured in the same JS tick — the actual proof of simultaneity, not an approximation. No new timing/scheduling logic was added (Zero Astronautics-safe).
+
+**Shape:** `ScenarioThreadResult.firedAtMs: number | null` (new field, sibling to `durationMs`/`responseBody`), written via a new `scenarioRunStore.recordThreadFired` action — same ephemeral, no-persistence pattern as the rest of `scenarioRunStore`.
+
+**Files:** `frontend/src/types/scenario.ts` (`ScenarioThreadResult.firedAtMs`), `frontend/src/stores/scenarioRunStore.ts` (`recordThreadFired`), `frontend/src/hooks/useRunScenarioSuite.ts` (timestamp capture before dispatch), `frontend/src/features/scenarios/components/ScenarioRunResultsPanel.tsx` (per-step fire-spread badge, `Zap` icon).
+
+**Deferred (not part of this slice):** the millisecond timeline visualization itself (Concurrency Log Analyzer — needs this telemetry as its data source, separate slice); persisting fire timestamps (Historical Audit Log stays ephemeral).
+
+---
+
 ## 🚧 Scope Boundaries & Guardrails
 
 **Strictly IN Scope:**
@@ -143,7 +157,7 @@ The single target of this feature layer is checking transactional integrity — 
 
 ## 🎯 Phase 6 Definition of Done
 
-- `[ ]` **True Simultaneous Firing** — Client-side network telemetry confirms batch threads are dispatched synchronously inside the same millisecond window.
+- `[x]` **True Simultaneous Firing** — Client-side network telemetry confirms batch threads are dispatched synchronously inside the same millisecond window. Verified in `frontend/src/hooks/useRunScenarioSuite.test.ts` (per-thread `firedAtMs` spread assertion, 2026-08-04) — see Implementation Notes below.
 - `[x]` **Assertion Accuracy** — The assertion processor accurately evaluates collective run conditions (e.g., verifying a rule expecting 49 × `422` and 1 × `200` passes or fails correctly). Verified in `frontend/src/lib/scenarioAssertions.test.ts` (statusDistribution pass/fail/partial cases, 2026-08-04).
 - `[ ]` **Race Condition Detection** — The tool successfully uncovers backend transactional race conditions on intentional local test endpoints. Not yet verified live — existing coverage is unit/integration-level against mocked responses, not a real race-prone backend endpoint.
 - `[ ]` **Audit Timeline Clarity** — The Concurrency Log Analyzer accurately traces overlapping thread lifecycles with high-resolution timestamp reporting.

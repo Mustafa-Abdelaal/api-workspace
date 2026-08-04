@@ -9,8 +9,8 @@ const STEPS: ScenarioStepRun[] = [
     stepId: 'step-1',
     label: 'Step One',
     threads: [
-      { threadIndex: 0, status: 'pending', responseStatus: null, durationMs: null, responseBody: null },
-      { threadIndex: 1, status: 'pending', responseStatus: null, durationMs: null, responseBody: null },
+      { threadIndex: 0, status: 'pending', responseStatus: null, durationMs: null, responseBody: null, firedAtMs: null },
+      { threadIndex: 1, status: 'pending', responseStatus: null, durationMs: null, responseBody: null, firedAtMs: null },
     ],
   },
 ]
@@ -63,6 +63,7 @@ describe('scenarioRunStore', () => {
       responseStatus: 201,
       durationMs: 42,
       responseBody: '{"ok":true}',
+      firedAtMs: null,
     })
   })
 
@@ -83,6 +84,22 @@ describe('scenarioRunStore', () => {
     const threads = useScenarioRunStore.getState().runs[SUITE].steps[0].threads
     expect(threads[0].status).toBe('success')
     expect(threads[1].status).toBe('pending')
+  })
+
+  // ── recordThreadFired ─────────────────────────────────────────────────────
+
+  it('recordThreadFired stamps the targeted thread with a dispatch timestamp', () => {
+    useScenarioRunStore.getState().startRun(SUITE, STEPS)
+    useScenarioRunStore.getState().recordThreadFired(SUITE, 'step-1', 0, 123.45)
+
+    const threads = useScenarioRunStore.getState().runs[SUITE].steps[0].threads
+    expect(threads[0].firedAtMs).toBe(123.45)
+    expect(threads[1].firedAtMs).toBeNull()
+  })
+
+  it('recordThreadFired is a no-op when the run does not exist', () => {
+    useScenarioRunStore.getState().recordThreadFired(SUITE, 'step-1', 0, 123.45)
+    expect(useScenarioRunStore.getState().runs[SUITE]).toBeUndefined()
   })
 
   // ── recordAssertionResults ───────────────────────────────────────────────────
