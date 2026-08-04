@@ -53,9 +53,12 @@ test('missing required field triggers a drift warning', async ({
   // Click Validation tab to reveal the DriftReport content
   await page.getByRole('tab', { name: /Validation/ }).click();
 
-  // The DriftReport component shows "Missing Required" for that field
-  await expect(page.getByText('Missing Required')).toBeVisible();
-  await expect(page.getByText('absolutely_not_in_httpbin')).toBeVisible();
+  // The DriftReport component shows "Missing Required" for that field.
+  // Scoped to the "Drift violations" panel — ContractChecklist's "Expected
+  // fields checklist" also renders the same field name alongside it.
+  const driftPanel = page.getByLabel('Drift violations', { exact: true });
+  await expect(driftPanel.getByText('Missing Required')).toBeVisible();
+  await expect(driftPanel.getByText('absolutely_not_in_httpbin')).toBeVisible();
 });
 
 // ── Type mismatch ─────────────────────────────────────────────────────────────
@@ -92,8 +95,11 @@ test('type mismatch triggers a drift warning', async ({
 
   await expect(page.getByLabel(/drift violations?/)).toBeVisible();
   await page.getByRole('tab', { name: /Validation/ }).click();
-  await expect(page.getByText('Type Mismatch', { exact: true })).toBeVisible();
-  await expect(page.getByText('url', { exact: true })).toBeVisible();
+  // Scoped to the "Drift violations" panel — ContractChecklist's "Expected
+  // fields checklist" also renders "url" alongside it.
+  const driftPanel = page.getByLabel('Drift violations', { exact: true });
+  await expect(driftPanel.getByText('Type Mismatch', { exact: true })).toBeVisible();
+  await expect(driftPanel.getByText('url', { exact: true })).toBeVisible();
 });
 
 // ── Enum breach ───────────────────────────────────────────────────────────────

@@ -29,6 +29,7 @@ const suite: ScenarioSuite = {
       headers: null,
       body: null,
       assertions: null,
+      extract: null,
       created_at: '',
       updated_at: '',
     },
@@ -42,6 +43,7 @@ const suite: ScenarioSuite = {
       headers: null,
       body: null,
       assertions: null,
+      extract: null,
       created_at: '',
       updated_at: '',
     },
@@ -173,5 +175,179 @@ describe('useRunScenarioSuite', () => {
 
     act(() => result.current.reset())
     expect(result.current.run).toBeUndefined()
+  })
+
+  // ── Assertion evaluation ───────────────────────────────────────────────────
+
+  const assertionSuite: ScenarioSuite = {
+    id: 'suite-assertions',
+    project_id: 'proj-1',
+    created_by: 'user-1',
+    name: 'Coupon Race',
+    description: null,
+    thread_count: 3,
+    delay_ms: 0,
+    steps: [
+      {
+        id: 'step-assert',
+        scenario_suite_id: 'suite-assertions',
+        sort_order: 0,
+        label: 'Redeem Coupon',
+        method: 'POST',
+        url: STEP_ONE_URL,
+        headers: null,
+        body: null,
+        assertions: {
+          perThread: [{ type: 'status', operator: 'eq', expected: 201 }],
+          batch: [
+            {
+              type: 'statusDistribution',
+              rules: [
+                { status: 201, count: { operator: 'eq', expected: 1 } },
+                { status: 422, count: { operator: 'eq', expected: 2 } },
+              ],
+            },
+          ],
+        },
+        extract: null,
+        created_at: '',
+        updated_at: '',
+      },
+    ],
+    created_at: '',
+    updated_at: '',
+  }
+
+  it('evaluates perThread and batch assertions once all threads for a step resolve', async () => {
+    let callCount = 0
+    server.use(
+      http.post(STEP_ONE_URL, () => {
+        callCount++
+        return callCount === 1
+          ? HttpResponse.json({ ok: true }, { status: 201 })
+          : HttpResponse.json({ message: 'Conflict' }, { status: 422 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(assertionSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    const step = result.current.run?.steps[0]
+    expect(step?.assertionResults?.perThread).toHaveLength(3)
+    const perThreadPassCount = step?.assertionResults?.perThread.filter((results) => results[0].pass).length
+    expect(perThreadPassCount).toBe(1)
+    expect(step?.assertionResults?.batch.every((result) => result.pass)).toBe(true)
+  })
+
+  it('reports a failing batch assertion when more threads succeed than the rule allows', async () => {
+    server.use(http.post(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(assertionSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    const step = result.current.run?.steps[0]
+    expect(step?.assertionResults?.batch.some((r) => !r.pass)).toBe(true)
+  })
+
+  it('does not populate assertionResults for a step with no assertions configured', async () => {
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(result.current.run?.steps[0].assertionResults).toBeUndefined()
+  })
+
+  // ── Shared Thread Variables ────────────────────────────────────────────────
+
+  const extractSuite: ScenarioSuite = {
+    id: 'suite-extract',
+    project_id: 'proj-1',
+    created_by: 'user-1',
+    name: 'Coupon Race',
+    description: null,
+    thread_count: 1,
+    delay_ms: 0,
+    steps: [
+      {
+        id: 'step-extract-1',
+        scenario_suite_id: 'suite-extract',
+        sort_order: 0,
+        label: 'Redeem Coupon',
+        method: 'GET',
+        url: STEP_ONE_URL,
+        headers: null,
+        body: null,
+        assertions: null,
+        extract: [{ jsonPath: 'data.token', variableKey: 'couponToken' }],
+        created_at: '',
+        updated_at: '',
+      },
+      {
+        id: 'step-extract-2',
+        scenario_suite_id: 'suite-extract',
+        sort_order: 1,
+        label: 'Use Coupon Token',
+        method: 'GET',
+        url: `${STEP_TWO_URL}?token={{couponToken}}`,
+        headers: { Authorization: 'Bearer {{couponToken}}' },
+        body: null,
+        assertions: null,
+        extract: null,
+        created_at: '',
+        updated_at: '',
+      },
+    ],
+    created_at: '',
+    updated_at: '',
+  }
+
+  it('extracts a variable from step one and interpolates it into step two url/headers', async () => {
+    let capturedUrl = ''
+    let capturedAuthHeader: string | null = null
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { token: 'abc123' } }, { status: 200 })),
+      http.get(`${STEP_TWO_URL}*`, ({ request }) => {
+        capturedUrl = request.url
+        capturedAuthHeader = request.headers.get('Authorization')
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(extractSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(capturedUrl).toContain('token=abc123')
+    expect(capturedAuthHeader).toBe('Bearer abc123')
+    expect(result.current.run?.threadVariables).toEqual({ couponToken: 'abc123' })
+  })
+
+  it('leaves an unresolved {{variable}} marker in place when nothing extracted it', async () => {
+    let capturedUrl = ''
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.get(`${STEP_TWO_URL}*`, ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(extractSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(capturedUrl).toContain('token={{couponToken}}')
   })
 })

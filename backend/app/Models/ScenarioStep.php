@@ -21,6 +21,7 @@ class ScenarioStep extends BaseULIDModel
         'headers',
         'body',
         'assertions',
+        'extract',
     ];
 
     protected $casts = [
@@ -28,6 +29,7 @@ class ScenarioStep extends BaseULIDModel
         'headers' => 'array',
         'body' => 'array',
         'assertions' => 'array',
+        'extract' => 'array',
         'sort_order' => 'integer',
     ];
 

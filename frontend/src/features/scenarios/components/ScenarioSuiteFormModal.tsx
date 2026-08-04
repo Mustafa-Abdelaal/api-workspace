@@ -25,7 +25,80 @@ import {
   useUpdateScenarioSuite,
 } from '@/features/scenarios/queries/useScenarioSuiteMutations'
 import type { HttpMethod } from '@/types/endpoint'
-import type { ScenarioSuite, ScenarioStepPayload } from '@/types/scenario'
+import type {
+  ScenarioSuite,
+  ScenarioStepPayload,
+  StepAssertionConfig,
+  VariableExtractionRule,
+} from '@/types/scenario'
+
+const PER_THREAD_ASSERTION_TYPES = new Set(['status', 'field', 'arrayLength', 'schema'])
+const COUNT_OPERATORS = new Set(['eq', 'lte', 'gte'])
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Structural-only shape check (type/operator enums, required sub-fields) — matches
+ * `HasScenarioStepRules::scenarioStepAssertionRules()` on the backend so an invalid
+ * shape is caught here instead of round-tripping a 422. No expression evaluation. */
+function parseAssertionsField(text: string): StepAssertionConfig | null | undefined {
+  if (!text.trim()) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (!isRecord(parsed)) return undefined
+
+  if (parsed.perThread !== undefined) {
+    if (!Array.isArray(parsed.perThread)) return undefined
+    for (const item of parsed.perThread) {
+      if (!isRecord(item) || typeof item.type !== 'string' || !PER_THREAD_ASSERTION_TYPES.has(item.type)) {
+        return undefined
+      }
+    }
+  }
+
+  if (parsed.batch !== undefined) {
+    if (!Array.isArray(parsed.batch)) return undefined
+    for (const item of parsed.batch) {
+      if (!isRecord(item) || item.type !== 'statusDistribution') return undefined
+      if (item.rules === undefined) continue
+      if (!Array.isArray(item.rules)) return undefined
+      for (const rule of item.rules) {
+        if (!isRecord(rule) || typeof rule.status !== 'number' || !isRecord(rule.count)) return undefined
+        if (typeof rule.count.operator !== 'string' || !COUNT_OPERATORS.has(rule.count.operator)) return undefined
+        if (typeof rule.count.expected !== 'number') return undefined
+      }
+    }
+  }
+
+  return parsed as StepAssertionConfig
+}
+
+/** Structural-only shape check — matches `HasScenarioStepRules::scenarioStepExtractRules()`
+ * on the backend. Each rule reads a JSON path out of the thread's response body into the
+ * run's Shared Thread Variables pool (see `lib/scenarioVariables.ts`). */
+function parseExtractField(text: string): VariableExtractionRule[] | null | undefined {
+  if (!text.trim()) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (!Array.isArray(parsed)) return undefined
+
+  for (const item of parsed) {
+    if (!isRecord(item) || typeof item.jsonPath !== 'string' || typeof item.variableKey !== 'string') {
+      return undefined
+    }
+  }
+
+  return parsed as VariableExtractionRule[]
+}
 
 interface ScenarioSuiteFormModalProps {
   projectId: string
@@ -42,6 +115,8 @@ interface StepDraft {
   url: string
   headersText: string
   bodyText: string
+  assertionsText: string
+  extractText: string
 }
 
 interface FormState {
@@ -53,7 +128,16 @@ interface FormState {
 }
 
 function newStepDraft(): StepDraft {
-  return { key: crypto.randomUUID(), label: '', method: 'GET', url: '', headersText: '', bodyText: '' }
+  return {
+    key: crypto.randomUUID(),
+    label: '',
+    method: 'GET',
+    url: '',
+    headersText: '',
+    bodyText: '',
+    assertionsText: '',
+    extractText: '',
+  }
 }
 
 function defaultForm(suite?: ScenarioSuite): FormState {
@@ -69,6 +153,8 @@ function defaultForm(suite?: ScenarioSuite): FormState {
       url: step.url,
       headersText: step.headers ? JSON.stringify(step.headers, null, 2) : '',
       bodyText: step.body ? JSON.stringify(step.body, null, 2) : '',
+      assertionsText: step.assertions ? JSON.stringify(step.assertions, null, 2) : '',
+      extractText: step.extract ? JSON.stringify(step.extract, null, 2) : '',
     })),
   }
 }
@@ -157,12 +243,28 @@ export function ScenarioSuiteFormModal({
         setStepParseError(`Step ${index + 1} ("${step.label || 'untitled'}"): body must be valid JSON.`)
         return
       }
+      const assertions = parseAssertionsField(step.assertionsText)
+      if (assertions === undefined) {
+        setStepParseError(
+          `Step ${index + 1} ("${step.label || 'untitled'}"): assertions must be valid JSON matching the perThread/batch shape.`,
+        )
+        return
+      }
+      const extract = parseExtractField(step.extractText)
+      if (extract === undefined) {
+        setStepParseError(
+          `Step ${index + 1} ("${step.label || 'untitled'}"): extract must be a JSON array of { jsonPath, variableKey } rules.`,
+        )
+        return
+      }
       steps.push({
         label: step.label.trim(),
         method: step.method,
         url: step.url.trim(),
         headers,
         body,
+        assertions,
+        extract,
         sort_order: index,
       })
     }
@@ -339,6 +441,28 @@ export function ScenarioSuiteFormModal({
                       disabled={mutation.isPending}
                     />
                   </div>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label className="text-[10px] text-muted-foreground/60">Assertions (JSON, optional)</Label>
+                  <Textarea
+                    className="h-20 text-xs font-mono resize-none"
+                    placeholder={
+                      '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }],\n  "batch": [{ "type": "statusDistribution", "rules": [\n    { "status": 201, "count": { "operator": "eq", "expected": 1 } },\n    { "status": 422, "count": { "operator": "eq", "expected": 49 } }\n  ]}] }'
+                    }
+                    value={step.assertionsText}
+                    onChange={(e) => updateStep(step.key, { assertionsText: e.target.value })}
+                    disabled={mutation.isPending}
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label className="text-[10px] text-muted-foreground/60">Extract Variables (JSON, optional)</Label>
+                  <Textarea
+                    className="h-14 text-xs font-mono resize-none"
+                    placeholder={'[{ "jsonPath": "data.token", "variableKey": "couponToken" }]'}
+                    value={step.extractText}
+                    onChange={(e) => updateStep(step.key, { extractText: e.target.value })}
+                    disabled={mutation.isPending}
+                  />
                 </div>
               </div>
             ))}

@@ -225,7 +225,7 @@ See `docs/decisions/014-field-resource-id-nested-reference.md` for the accepted 
 - [x] Login/registration have a documented decision on Forgot Password (either a real flow or an explicit stopgap message) and registration shows inline validation hints before submit
 - [x] Revealed temp-password text uses letter-spacing or chunked formatting for legibility
 - [x] Dev database's e2e-fixture rows are cleared/reseeded or hidden from `/admin/users` by default ahead of any live demo
-- [ ] Every scrollable container (tab strip, and any vertically-overflowing pane) uses the app's themed scrollbar instead of the unstyled native OS/Chromium scrollbar, verified in the actual Electron build
+- [x] Every scrollable container (tab strip, and any vertically-overflowing pane) uses the app's themed scrollbar instead of the unstyled native OS/Chromium scrollbar, verified in the actual Electron build (manually verified by founder, 2026-08-04)
 - [x] The founder's exact `--data-raw` multi-line cURL repro has been reproduced live, root-caused, fixed, and locked in as a regression test fixture
 - [x] Body tab defaults to Form mode unconditionally (including on a fresh, DTO-less endpoint); cURL import (both "Create Endpoint" and "Run Only" paths) populates form rows immediately under the new default; `inferFromFormRows.ts` infers `required` from `!nullable` instead of hardcoding `false`
 - [x] Request Schema and Response Resource summary cards are clickable in every state (populated and empty), each jumping straight into that specific item's editor — matching the existing Authentication card's click-to-edit pattern, not just switching to the Contract tab

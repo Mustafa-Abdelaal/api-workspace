@@ -16,8 +16,38 @@ trait HasScenarioStepRules
             'steps.*.url' => ['required', 'string', 'max:2048'],
             'steps.*.headers' => ['sometimes', 'nullable', 'array'],
             'steps.*.body' => ['sometimes', 'nullable', 'array'],
-            'steps.*.assertions' => ['sometimes', 'nullable', 'array'],
             'steps.*.sort_order' => ['sometimes', 'integer', 'min:0'],
+            ...static::scenarioStepAssertionRules(),
+            ...static::scenarioStepExtractRules(),
+        ];
+    }
+
+    protected static function scenarioStepExtractRules(): array
+    {
+        return [
+            'steps.*.extract' => ['sometimes', 'nullable', 'array'],
+            'steps.*.extract.*.jsonPath' => ['required', 'string'],
+            'steps.*.extract.*.variableKey' => ['required', 'string'],
+        ];
+    }
+
+    protected static function scenarioStepAssertionRules(): array
+    {
+        return [
+            'steps.*.assertions' => ['sometimes', 'nullable', 'array'],
+            'steps.*.assertions.perThread' => ['sometimes', 'array'],
+            'steps.*.assertions.perThread.*.type' => ['required', 'string', Rule::in(['status', 'field', 'arrayLength', 'schema'])],
+            'steps.*.assertions.perThread.*.operator' => ['sometimes', 'string', Rule::in(['eq', 'neq', 'exists', 'lte', 'gte'])],
+            'steps.*.assertions.perThread.*.path' => ['sometimes', 'string'],
+            'steps.*.assertions.perThread.*.expected' => ['sometimes'],
+            'steps.*.assertions.perThread.*.resourceId' => ['sometimes', 'string'],
+            'steps.*.assertions.batch' => ['sometimes', 'array'],
+            'steps.*.assertions.batch.*.type' => ['required', 'string', Rule::in(['statusDistribution'])],
+            'steps.*.assertions.batch.*.rules' => ['sometimes', 'array'],
+            'steps.*.assertions.batch.*.rules.*.status' => ['required', 'integer'],
+            'steps.*.assertions.batch.*.rules.*.count' => ['required', 'array'],
+            'steps.*.assertions.batch.*.rules.*.count.operator' => ['required', 'string', Rule::in(['eq', 'lte', 'gte'])],
+            'steps.*.assertions.batch.*.rules.*.count.expected' => ['required', 'integer', 'min:0'],
         ];
     }
 }

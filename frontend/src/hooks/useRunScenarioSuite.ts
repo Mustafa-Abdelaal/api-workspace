@@ -1,9 +1,19 @@
 import { useCallback } from 'react'
-import { BODY_METHODS } from '@/lib/constants'
+import { useQueryClient } from '@tanstack/react-query'
+import { BODY_METHODS, FIELD_STALE_TIME_MS } from '@/lib/constants'
 import { dispatch } from '@/lib/requestDispatcher'
+import { listFieldsForResource } from '@/features/fields/api'
+import { fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
+import { interpolate, buildVariableMap } from '@/lib/interpolation'
+import { evaluateBatchAssertions, evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
+import { mergeThreadVariables } from '@/lib/scenarioVariables'
+import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
+import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
+import { useUIStore } from '@/lib/store'
 import { useScenarioRunStore } from '@/stores/scenarioRunStore'
+import type { FieldsByResourceId } from '@/lib/driftValidator'
 import type { ExecutionRequest } from '@/types/execution'
-import type { ScenarioSuite, ScenarioStepRun } from '@/types/scenario'
+import type { ScenarioStep, ScenarioStepRun, ScenarioSuite } from '@/types/scenario'
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -12,20 +22,60 @@ function sleep(ms: number): Promise<void> {
 /**
  * Fires a scenario suite's steps in sort_order, fanning each step out to
  * `thread_count` simultaneous requests via the same client-side dispatcher
- * the single-request runner uses. No variable interpolation, chain rules, or
- * assertion evaluation — raw fire-and-record, matching what scenario_steps
- * actually stores today (assertions land with the Multi-Thread Assertion
- * Engine ticket).
+ * the single-request runner uses. Each step's url/headers/body are interpolated
+ * against the active environment, project, and global variable scopes, plus a
+ * run-scoped "Shared Thread Variables" pool — see `lib/scenarioVariables.ts` —
+ * populated by earlier steps' `extract` rules (highest interpolation priority,
+ * since it represents the freshest state for this run).
+ * Once every thread in a step resolves, its `assertions` (if configured) are
+ * evaluated: `perThread` rules against each thread's own response, `batch` rules
+ * against the aggregate outcome — see `lib/scenarioAssertions.ts`.
  */
 export function useRunScenarioSuite(suite: ScenarioSuite) {
+  const queryClient = useQueryClient()
+  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  const globalVariables = useUIStore((s) => s.globalVariables)
+  const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
+  const { data: projectVarRows = [] } = useProjectVariableList(suite.project_id)
   const startRun = useScenarioRunStore((s) => s.startRun)
   const setThreadStatus = useScenarioRunStore((s) => s.setThreadStatus)
   const recordThreadResult = useScenarioRunStore((s) => s.recordThreadResult)
+  const recordAssertionResults = useScenarioRunStore((s) => s.recordAssertionResults)
+  const mergeVariables = useScenarioRunStore((s) => s.mergeThreadVariables)
   const finishRun = useScenarioRunStore((s) => s.finishRun)
   const clearRun = useScenarioRunStore((s) => s.clearRun)
   const run = useScenarioRunStore((s) => s.runs[suite.id])
 
   const isRunning = run?.status === 'running'
+
+  /** Pre-fetches (via the shared TanStack cache) the field list for every distinct
+   * `schema` assertion's `resourceId` on this step, so `evaluatePerThreadAssertions`
+   * stays a pure, synchronous function. Undefined when the step has no schema assertions. */
+  const loadSchemaFields = useCallback(
+    async (step: ScenarioStep): Promise<FieldsByResourceId | undefined> => {
+      const resourceIds = Array.from(
+        new Set(
+          (step.assertions?.perThread ?? [])
+            .filter((assertion) => assertion.type === 'schema')
+            .map((assertion) => assertion.resourceId),
+        ),
+      )
+      if (resourceIds.length === 0) return undefined
+
+      const entries = await Promise.all(
+        resourceIds.map(async (resourceId) => {
+          const fields = await queryClient.fetchQuery({
+            queryKey: fieldListForResourceQueryKey(resourceId),
+            queryFn: () => listFieldsForResource(resourceId),
+            staleTime: FIELD_STALE_TIME_MS,
+          })
+          return [resourceId, fields] as const
+        }),
+      )
+      return new Map(entries)
+    },
+    [queryClient],
+  )
 
   const execute = useCallback(async () => {
     if (isRunning) return
@@ -39,34 +89,100 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         status: 'pending',
         responseStatus: null,
         durationMs: null,
+        responseBody: null,
       })),
     }))
     startRun(suite.id, initialSteps)
+
+    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const globalScope = buildVariableMap(globalVariables)
 
     for (const [index, step] of suite.steps.entries()) {
       if (index > 0 && suite.delay_ms > 0) {
         await sleep(suite.delay_ms)
       }
 
-      const headers: Record<string, string> = { ...(step.headers ?? {}) }
-      const body = BODY_METHODS.has(step.method) && step.body ? JSON.stringify(step.body) : null
+      // Shared Thread Variables pool is read fresh each step — earlier steps in
+      // this same run may have just written into it via `extract`.
+      const threadScope = useScenarioRunStore.getState().runs[suite.id]?.threadVariables ?? {}
+      const scopes = [threadScope, envScope, projectScope, globalScope]
+
+      const rawHeaders: Record<string, string> = { ...(step.headers ?? {}) }
+      const headers: Record<string, string> = {}
+      for (const [key, value] of Object.entries(rawHeaders)) {
+        headers[key] = interpolate(value, scopes)
+      }
+      const rawBody = BODY_METHODS.has(step.method) && step.body ? JSON.stringify(step.body) : null
+      const body = rawBody ? interpolate(rawBody, scopes) : null
       if (body) {
         headers['Content-Type'] = 'application/json'
       }
-      const request: ExecutionRequest = { method: step.method, url: step.url, headers, body }
+      const url = interpolate(step.url, scopes)
+      const request: ExecutionRequest = { method: step.method, url, headers, body }
 
       threadIndexes.forEach((threadIndex) => setThreadStatus(suite.id, step.id, threadIndex, 'running'))
 
+      const threadResponses: Array<{ status: number; body: string } | undefined> = []
       await Promise.all(
         threadIndexes.map(async (threadIndex) => {
           const result = await dispatch(request)
-          recordThreadResult(suite.id, step.id, threadIndex, result.response.status, result.response.durationMs)
+          threadResponses[threadIndex] = { status: result.response.status, body: result.response.body }
+          recordThreadResult(
+            suite.id,
+            step.id,
+            threadIndex,
+            result.response.status,
+            result.response.durationMs,
+            result.response.body,
+          )
         }),
       )
+
+      if (step.assertions) {
+        const fieldsByResourceId = await loadSchemaFields(step)
+        const perThread = threadIndexes.map((threadIndex) =>
+          evaluatePerThreadAssertions(
+            step.assertions?.perThread,
+            {
+              responseStatus: threadResponses[threadIndex]?.status ?? null,
+              responseBody: threadResponses[threadIndex]?.body ?? null,
+            },
+            fieldsByResourceId,
+          ),
+        )
+        const batch = evaluateBatchAssertions(
+          step.assertions.batch,
+          threadIndexes.map((threadIndex) => ({ responseStatus: threadResponses[threadIndex]?.status ?? null })),
+        )
+        recordAssertionResults(suite.id, step.id, perThread, batch)
+      }
+
+      if (step.extract) {
+        const extracted = mergeThreadVariables(
+          step.extract,
+          threadIndexes,
+          threadIndexes.map((threadIndex) => threadResponses[threadIndex]?.body ?? null),
+        )
+        mergeVariables(suite.id, extracted)
+      }
     }
 
     finishRun(suite.id)
-  }, [suite, isRunning, startRun, setThreadStatus, recordThreadResult, finishRun])
+  }, [
+    suite,
+    envVarRows,
+    projectVarRows,
+    globalVariables,
+    isRunning,
+    startRun,
+    setThreadStatus,
+    recordThreadResult,
+    recordAssertionResults,
+    mergeVariables,
+    finishRun,
+    loadSchemaFields,
+  ])
 
   const reset = useCallback(() => clearRun(suite.id), [clearRun, suite.id])
 

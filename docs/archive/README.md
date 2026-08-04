@@ -27,6 +27,7 @@ Completed phase documentation. These files are read-only historical records.
 | `phase-5.9.md` | Postman-Parity UX & First-Run Clarity  | Phase 5.10 start | Track E: 2 items unticked (header-overflow alignment recheck, hover-reveal regression check — both non-blocking, low risk) |
 | `phase-5.10.md` | Team Integrity & Collaboration Onboarding | Phase 5.11 start | All DOD items complete; 475/475 backend, 1210/1210 frontend tests passing at closeout |
 | `phase-5.11.md` | Deep UI/UX Polish & Power-User Efficiency Roadmap | Phase 5.12 start | All DOD items complete; 475/475 backend, 1292/1292 frontend tests passing at closeout |
+| `phase-5.12.md` | Commercial Polish & Pre-Demo UX Audit | Phase 6 start | All DOD items complete (Electron themed-scrollbar item manually verified 2026-08-04 by founder) |
 
 ## When Transitioning Phases
 

@@ -1,0 +1,217 @@
+import { describe, expect, it } from 'vitest'
+import { evaluateBatchAssertions, evaluatePerThreadAssertions } from './scenarioAssertions'
+import type { Field } from '@/types/field'
+import type { BatchAssertion, PerThreadAssertion } from '@/types/scenario'
+
+function field(overrides: Partial<Field> & { name: string; type: Field['type'] }): Field {
+  return {
+    id: `field-${overrides.name}`,
+    fieldable_id: 'resource-1',
+    fieldable_type: 'resource',
+    required: true,
+    nullable: false,
+    default_value: null,
+    example: null,
+    enum_values: null,
+    resource_id: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+describe('evaluatePerThreadAssertions', () => {
+  it('returns an empty array when no assertions are configured', () => {
+    expect(evaluatePerThreadAssertions(undefined, { responseStatus: 200, responseBody: null })).toEqual([])
+    expect(evaluatePerThreadAssertions([], { responseStatus: 200, responseBody: null })).toEqual([])
+  })
+
+  // ── status ───────────────────────────────────────────────────────────────
+
+  it('status eq passes when the response status matches', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'status', operator: 'eq', expected: 201 }]
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 201, responseBody: null })
+    expect(result[0].pass).toBe(true)
+  })
+
+  it('status eq fails when the response status does not match', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'status', operator: 'eq', expected: 201 }]
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 422, responseBody: null })
+    expect(result[0].pass).toBe(false)
+  })
+
+  it('status neq passes when the response status differs', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'status', operator: 'neq', expected: 500 }]
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 201, responseBody: null })
+    expect(result[0].pass).toBe(true)
+  })
+
+  it('status neq fails when the response status matches the forbidden value', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'status', operator: 'neq', expected: 500 }]
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 500, responseBody: null })
+    expect(result[0].pass).toBe(false)
+  })
+
+  // ── field ────────────────────────────────────────────────────────────────
+
+  it('field exists passes when the dot-path resolves to a defined value', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'field', path: 'data.id', operator: 'exists' }]
+    const body = JSON.stringify({ data: { id: '123' } })
+    expect(evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })[0].pass).toBe(true)
+  })
+
+  it('field exists fails when the dot-path is absent', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'field', path: 'data.id', operator: 'exists' }]
+    const body = JSON.stringify({ data: {} })
+    expect(evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })[0].pass).toBe(false)
+  })
+
+  it('field eq passes when the value matches expected', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'field', path: 'status', operator: 'eq', expected: 'ok' }]
+    const body = JSON.stringify({ status: 'ok' })
+    expect(evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })[0].pass).toBe(true)
+  })
+
+  it('field neq passes when the key is absent entirely', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'field', path: 'error', operator: 'neq', expected: 'boom' }]
+    const body = JSON.stringify({ status: 'ok' })
+    expect(evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })[0].pass).toBe(true)
+  })
+
+  it('field assertion fails closed when the response body is not valid JSON', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'field', path: 'data.id', operator: 'exists' }]
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: 'not json' })
+    expect(result[0].pass).toBe(false)
+  })
+
+  // ── arrayLength ──────────────────────────────────────────────────────────
+
+  it('arrayLength lte passes when the array is within bounds', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'arrayLength', path: 'data.items', operator: 'lte', expected: 10 }]
+    const body = JSON.stringify({ data: { items: [1, 2, 3] } })
+    expect(evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })[0].pass).toBe(true)
+  })
+
+  it('arrayLength gte fails when the array is shorter than expected', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'arrayLength', path: 'data.items', operator: 'gte', expected: 10 }]
+    const body = JSON.stringify({ data: { items: [1, 2, 3] } })
+    expect(evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })[0].pass).toBe(false)
+  })
+
+  it('arrayLength fails when the target path is not an array', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'arrayLength', path: 'data.items', operator: 'eq', expected: 0 }]
+    const body = JSON.stringify({ data: { items: 'not-an-array' } })
+    expect(evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })[0].pass).toBe(false)
+  })
+
+  // ── schema ───────────────────────────────────────────────────────────────
+
+  it('schema assertion passes when the body matches the resource field list', () => {
+    const fields = [field({ name: 'id', type: 'string' }), field({ name: 'count', type: 'integer' })]
+    const fieldsByResourceId = new Map([['resource-1', fields]])
+    const assertions: PerThreadAssertion[] = [{ type: 'schema', resourceId: 'resource-1' }]
+    const body = JSON.stringify({ id: 'abc', count: 3 })
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body }, fieldsByResourceId)
+    expect(result[0].pass).toBe(true)
+  })
+
+  it('schema assertion fails when the body violates the resource field list', () => {
+    const fields = [field({ name: 'id', type: 'string' }), field({ name: 'count', type: 'integer' })]
+    const fieldsByResourceId = new Map([['resource-1', fields]])
+    const assertions: PerThreadAssertion[] = [{ type: 'schema', resourceId: 'resource-1' }]
+    const body = JSON.stringify({ id: 'abc' })
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body }, fieldsByResourceId)
+    expect(result[0].pass).toBe(false)
+  })
+
+  it('schema assertion fails when the referenced resource fields were never resolved', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'schema', resourceId: 'resource-unknown' }]
+    const body = JSON.stringify({ id: 'abc' })
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })
+    expect(result[0].pass).toBe(false)
+  })
+
+  it('evaluates multiple assertions independently in order', () => {
+    const assertions: PerThreadAssertion[] = [
+      { type: 'status', operator: 'eq', expected: 200 },
+      { type: 'status', operator: 'eq', expected: 999 },
+    ]
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: null })
+    expect(result.map((r) => r.pass)).toEqual([true, false])
+  })
+})
+
+describe('evaluateBatchAssertions', () => {
+  it('returns an empty array when no batch assertions are configured', () => {
+    expect(evaluateBatchAssertions(undefined, [])).toEqual([])
+    expect(evaluateBatchAssertions([], [{ responseStatus: 200 }])).toEqual([])
+  })
+
+  it('statusDistribution passes when the coupon-race split matches exactly (1 success, 49 rejected)', () => {
+    const assertions: BatchAssertion[] = [
+      {
+        type: 'statusDistribution',
+        rules: [
+          { status: 201, count: { operator: 'eq', expected: 1 } },
+          { status: 422, count: { operator: 'eq', expected: 49 } },
+        ],
+      },
+    ]
+    const threads = [
+      { responseStatus: 201 },
+      ...Array.from({ length: 49 }, () => ({ responseStatus: 422 })),
+    ]
+    const result = evaluateBatchAssertions(assertions, threads)
+    expect(result.every((r) => r.pass)).toBe(true)
+  })
+
+  it('statusDistribution fails a rule when more threads succeed than expected (race condition detected)', () => {
+    const assertions: BatchAssertion[] = [
+      {
+        type: 'statusDistribution',
+        rules: [
+          { status: 201, count: { operator: 'eq', expected: 1 } },
+          { status: 422, count: { operator: 'eq', expected: 49 } },
+        ],
+      },
+    ]
+    const threads = [
+      { responseStatus: 201 },
+      { responseStatus: 201 },
+      { responseStatus: 201 },
+      ...Array.from({ length: 47 }, () => ({ responseStatus: 422 })),
+    ]
+    const result = evaluateBatchAssertions(assertions, threads)
+    expect(result[0].pass).toBe(false)
+    expect(result[1].pass).toBe(false)
+  })
+
+  it('statusDistribution lte/gte operators bound the count correctly', () => {
+    const assertions: BatchAssertion[] = [
+      {
+        type: 'statusDistribution',
+        rules: [{ status: 429, count: { operator: 'lte', expected: 5 } }],
+      },
+    ]
+    const okThreads = Array.from({ length: 5 }, () => ({ responseStatus: 429 }))
+    const tooMany = Array.from({ length: 6 }, () => ({ responseStatus: 429 }))
+    expect(evaluateBatchAssertions(assertions, okThreads)[0].pass).toBe(true)
+    expect(evaluateBatchAssertions(assertions, tooMany)[0].pass).toBe(false)
+  })
+
+  it('evaluates independent rules within the same statusDistribution assertion separately', () => {
+    const assertions: BatchAssertion[] = [
+      {
+        type: 'statusDistribution',
+        rules: [
+          { status: 201, count: { operator: 'eq', expected: 1 } },
+          { status: 422, count: { operator: 'eq', expected: 999 } },
+        ],
+      },
+    ]
+    const threads = [{ responseStatus: 201 }, { responseStatus: 422 }]
+    const result = evaluateBatchAssertions(assertions, threads)
+    expect(result[0].pass).toBe(true)
+    expect(result[1].pass).toBe(false)
+  })
+})

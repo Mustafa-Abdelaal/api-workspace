@@ -19,9 +19,9 @@ Phases 1–5 must be fully completed before Phase 6 development begins.
 ### Scenario Orchestration & Configuration
 
 - [x] **Scenario Suite CRUD** — Backend models, API endpoints, and frontend list/create/edit/delete for scenario suites (frontend half landed with the Scenario Suite Runner below — the backend was built first and this box was checked prematurely). A scenario suite groups an ordered sequence of endpoint requests for batch execution.
-- [x] **Scenario Suite Runner** — A control layer to define, bundle, and trigger ordered batches of API requests under specific execution conditions. `ScenarioSuitePanel`/`ScenarioSuiteFormModal`/`ScenarioRunResultsPanel` (`frontend/src/features/scenarios/`) plus `useRunScenarioSuite` fire each step's `thread_count` threads via `Promise.all` against the existing client-side `dispatch()`, staggered by `delay_ms` between steps. Run results are ephemeral (`scenarioRunStore`, cleared on close) — no persistence, no assertion evaluation yet.
+- [x] **Scenario Suite Runner** — A control layer to define, bundle, and trigger ordered batches of API requests under specific execution conditions. `ScenarioSuitePanel`/`ScenarioSuiteFormModal`/`ScenarioRunResultsPanel` (`frontend/src/features/scenarios/`) plus `useRunScenarioSuite` fire each step's `thread_count` threads via `Promise.all` against the existing client-side `dispatch()`, staggered by `delay_ms` between steps. Run results are ephemeral (`scenarioRunStore`, cleared on close) — no persistence, but assertion evaluation now runs per step (see Multi-Thread Assertion Engine / Structural & Value Assertions below).
 - [x] **Concurrency Control Panels** — `thread_count`/`delay_ms` form fields on `ScenarioSuiteFormModal`, backed by the existing validated suite columns.
-- [ ] **Shared Thread Variables** — A runtime state coordinator that synchronizes environment variables across simultaneously executing request threads.
+- [x] **Shared Thread Variables** — A runtime state coordinator that synchronizes environment variables across simultaneously executing request threads. Implemented 2026-08-04 — see Implementation Notes below.
 
 ### Execution Engine & Interface
 
@@ -31,8 +31,75 @@ Phases 1–5 must be fully completed before Phase 6 development begins.
 
 ### Assertion & Validation Systems
 
-- [ ] **Multi-Thread Assertion Engine** — A declarative validation matrix evaluating outcomes across an entire batch run (e.g., asserting that exactly one request succeeds out of fifty attempts).
-- [ ] **Structural & Value Assertions** — UI configuration rules to verify status codes, field values, array count limits, and contract schema compliance simultaneously.
+- [x] **Multi-Thread Assertion Engine** — A declarative validation matrix evaluating outcomes across an entire batch run (e.g., asserting that exactly one request succeeds out of fifty attempts). Implemented 2026-08-04 — see Implementation Notes below.
+- [x] **Structural & Value Assertions** — UI configuration rules to verify status codes, field values, array count limits, and contract schema compliance simultaneously. Implemented 2026-08-04 — see Implementation Notes below.
+
+---
+
+## 📐 Implementation Notes — Multi-Thread Assertion Engine + Structural & Value Assertions (Planned 2026-08-04, Implemented 2026-08-04)
+
+*(Originally planned ahead of the Phase 6 gate opening — Phase 5.12 still had one DOD item open (Electron scrollbar theming) at the time. User explicitly overrode the phase gate for this slice; implemented, quality-gated, and passing the same day. Left in place, unedited below, as the accurate record of what was built.)*
+
+**Why these two together:** an assertion config with nothing to evaluate it, or an evaluator with no rules to run, are both dead weight — they ship as one slice. Together they directly satisfy the "Assertion Accuracy" and "Race Condition Detection" Phase 6 DOD bullets and are the phase's single stated target ("checking transactional integrity — not infrastructure limits").
+
+**No blocked dependencies, confirmed by inspection:** `scenario_steps.assertions` is already a nullable JSON column, wired through `ScenarioStep::$fillable`/casts, `ScenarioSuiteDTO`, and `HasScenarioStepRules` — accepted today as an untyped blob and unused everywhere else (`useRunScenarioSuite.ts`'s own doc comment: *"no variable interpolation, chain rules, or assertion evaluation... assertions land with the Multi-Thread Assertion Engine ticket"*). Per-thread run results already flow through `scenarioRunStore`. This slice needs **no migration and no new persistence layer** — it's pure evaluation logic on data that already exists.
+
+**Gap found:** `scenarioRunStore.recordThreadResult` only captures `responseStatus` + `durationMs` today, not the response body — needed for field/schema assertions, so the store needs a small extension (see Step 5 below).
+
+### Assertion shape (stored in the existing `scenario_steps.assertions` column, additive)
+
+```json
+{
+  "perThread": [
+    { "type": "status", "operator": "eq", "expected": 201 },
+    { "type": "field", "path": "data.id", "operator": "exists" },
+    { "type": "arrayLength", "path": "data.items", "operator": "lte", "expected": 10 },
+    { "type": "schema", "resourceId": "01H..." }
+  ],
+  "batch": [
+    { "type": "statusDistribution", "rules": [
+        { "status": 201, "count": { "operator": "eq", "expected": 1 } },
+        { "status": 422, "count": { "operator": "eq", "expected": 49 } }
+    ]}
+  ]
+}
+```
+
+`perThread` rules evaluate each individual thread's response — this is the "Structural & Value Assertions" deliverable. `batch` rules evaluate the aggregate outcome of a step's threads — this is the "Multi-Thread Assertion Engine" deliverable (the guardrail doc's own "1×201, 49×422" coupon-redemption example, verbatim). No DSL, no expression strings — every rule is structured type/operator/value, per the Flat Assertion Constraints guardrail below.
+
+### Implementation slice (bottom-up)
+
+| Step | Layer | File | Summary |
+|:-----|:------|:-----|:--------|
+| 1 | Backend validation | `backend/app/Http/Requests/Concerns/HasScenarioStepRules.php` | Replace `steps.*.assertions => sometimes\|nullable\|array` (currently a no-op) with real nested rules: `type` in enum per block, `operator` in the allowed set per type, `path`/`expected`/`resourceId` required per type. Malformed assertion payloads should 422. No model/migration change. |
+| 2 | Backend tests | Wherever `StoreScenarioSuiteRequest`/`UpdateScenarioSuiteRequest` are already covered | Add 422 cases for malformed assertion shapes; confirm valid assertion payloads round-trip through create/update. |
+| 3 | Frontend types | `frontend/src/types/scenario.ts` | Replace `assertions: Record<string, unknown> \| null` with real discriminated-union types (`PerThreadAssertion`, `BatchAssertion`, `StepAssertionConfig`). Extend `ScenarioThreadResult` with `responseBody: string \| null`. Add `AssertionResult` and extend `ScenarioStepRun` with `assertionResults: { perThread: AssertionResult[][]; batch: AssertionResult[] }`. |
+| 4 | Assertion engine (new, pure) | `frontend/src/lib/scenarioAssertions.ts` | `evaluatePerThreadAssertions(rules, { status, body })` and `evaluateBatchAssertions(rules, threadResults)` — pure, synchronous, no network I/O (deterministic-reproducibility guardrail: no hidden retry/timing smoothing). Reuse `driftValidator.ts`'s existing field/shape-checking helpers for `field`/`schema` types instead of reimplementing JSON path traversal. |
+| 5 | Run store | `frontend/src/stores/scenarioRunStore.ts` | `recordThreadResult` takes `responseBody`; add `recordAssertionResults(suiteId, stepId, perThread, batch)` action (plain setter — evaluation itself happens in the hook, see Step 6) run once all threads for a step resolve, writing `assertionResults` onto that step. |
+| 6 | Runner hook | `frontend/src/hooks/useRunScenarioSuite.ts` | Pass `result.response.body` into `recordThreadResult`; after each step's `Promise.all` resolves, pre-fetch any `schema`-assertion resource field lists via `queryClient.fetchQuery` (shares the TanStack cache with `useFieldListForResource`), call `evaluatePerThreadAssertions`/`evaluateBatchAssertions`, then `recordAssertionResults`. Assertion failure does not halt the suite — it's a reporter, not a gate. |
+| 7 | UI — authoring | `frontend/src/features/scenarios/components/ScenarioSuiteFormModal.tsx` | Extend `StepDraft` with `assertions`. Add a collapsible per-step "Assertions" section: per-thread rule rows (type/operator/value + add/remove, matching the existing `FieldRow`/`NewFieldRow` list-editing pattern) and a batch "status distribution" row list. No free-text expression field. |
+| 8 | UI — results | `frontend/src/features/scenarios/components/ScenarioRunResultsPanel.tsx` | Add a pass/fail badge to each thread chip when per-thread assertions exist; add a batch-assertion summary line per step. Reuse the existing small-mono-chip visual language. |
+| 9 | Frontend tests | `scenarioAssertions.test.ts` (new), `useRunScenarioSuite.test.ts`, `ScenarioSuiteFormModal.test.tsx`, `ScenarioRunResultsPanel.test.tsx` | Exhaustive per-type/operator coverage in the engine tests; store/hook wiring; form round-trip; badge rendering. Watch the MSW fan-out gotcha already logged in `CLAUDE.md` §9 (one `let resolve` gets overwritten across concurrent handler invocations) since this hook fires `thread_count` concurrent requests per step. |
+
+**Deferred (not part of this slice):** persisting assertion results (Historical Audit Log — stays ephemeral in `scenarioRunStore`); millisecond-timeline visualization (Concurrency Log Analyzer); Shared Thread Variables; Simultaneous Batch Dispatcher; instrumented proof of same-millisecond firing (separate "True Simultaneous Firing" DOD bullet); any backend-side assertion evaluation or enforcement (stays 100% client-side per the "Laravel must not act as a load-testing relay" guardrail — backend's only role is validating stored-rule shape).
+
+---
+
+## 📐 Implementation Notes — Shared Thread Variables (Implemented 2026-08-04)
+
+**Gap found:** `useRunScenarioSuite.ts` fired `step.url`/`step.headers`/`step.body` raw — no `{{variable}}` interpolation at all, unlike the single-request runner (`useExecuteRequest.ts`). This slice closed that gap and added the coordinator on top of it, since the coordinator needs interpolation to have anywhere to write into.
+
+**Shape (stored in a new nullable `scenario_steps.extract` column, additive, sibling to `assertions`):**
+
+```json
+[{ "jsonPath": "data.token", "variableKey": "couponToken" }]
+```
+
+**Behavior:** after each step's threads resolve, `extract` rules pull a value out of each thread's response body (`lib/scenarioVariables.ts::extractVariables`) and merge them into the run's shared pool (`mergeThreadVariables`) — deterministically, in ascending `threadIndex` order, never by network-arrival order (arrival order is non-reproducible across runs). Later steps' `url`/`headers`/`body` are interpolated against `[threadVariables, envScope, projectScope, globalScope]` before dispatch. The pool lives in `scenarioRunStore` (ephemeral, cleared with the run) — no new persistence, matching the deferred Historical Audit Log.
+
+**Files:** `database/migrations/2026_08_04_000001_add_extract_to_scenario_steps.php`, `ScenarioStep` model, `HasScenarioStepRules::scenarioStepExtractRules()`, `ScenarioSuiteService::syncSteps`, `ScenarioStepResource`, `frontend/src/types/scenario.ts` (`VariableExtractionRule`, `ScenarioRunResult.threadVariables`), `frontend/src/lib/scenarioVariables.ts` (new), `frontend/src/stores/scenarioRunStore.ts` (`mergeThreadVariables`), `frontend/src/hooks/useRunScenarioSuite.ts`, `ScenarioSuiteFormModal.tsx` (JSON-textarea authoring, matching the shipped `assertions` convention rather than a row-editor), `ScenarioRunResultsPanel.tsx` (variable pool chip line).
+
+**Deferred (not part of this slice):** per-thread-indexed variable namespacing (single flat shared pool only, matching the coupon-code guardrail example verbatim); persisting the variable pool across runs; any backend evaluation of `extract` (validation-only, same boundary as `assertions`).
 
 ---
 
@@ -77,7 +144,7 @@ The single target of this feature layer is checking transactional integrity — 
 ## 🎯 Phase 6 Definition of Done
 
 - `[ ]` **True Simultaneous Firing** — Client-side network telemetry confirms batch threads are dispatched synchronously inside the same millisecond window.
-- `[ ]` **Assertion Accuracy** — The assertion processor accurately evaluates collective run conditions (e.g., verifying a rule expecting 49 × `422` and 1 × `200` passes or fails correctly).
-- `[ ]` **Race Condition Detection** — The tool successfully uncovers backend transactional race conditions on intentional local test endpoints.
+- `[x]` **Assertion Accuracy** — The assertion processor accurately evaluates collective run conditions (e.g., verifying a rule expecting 49 × `422` and 1 × `200` passes or fails correctly). Verified in `frontend/src/lib/scenarioAssertions.test.ts` (statusDistribution pass/fail/partial cases, 2026-08-04).
+- `[ ]` **Race Condition Detection** — The tool successfully uncovers backend transactional race conditions on intentional local test endpoints. Not yet verified live — existing coverage is unit/integration-level against mocked responses, not a real race-prone backend endpoint.
 - `[ ]` **Audit Timeline Clarity** — The Concurrency Log Analyzer accurately traces overlapping thread lifecycles with high-resolution timestamp reporting.
 - `[ ]` **Zero Astronautics Check** — Orchestration uses simple, explicit execution loops. No background queuing systems or distributed engine abstractions.

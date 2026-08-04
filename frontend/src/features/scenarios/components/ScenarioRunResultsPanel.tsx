@@ -1,4 +1,4 @@
-import { Play, RotateCcw } from 'lucide-react'
+import { CheckCircle2, Play, RotateCcw, XCircle } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
-import type { ScenarioSuite, ScenarioThreadResult } from '@/types/scenario'
+import type { AssertionResult, ScenarioSuite, ScenarioThreadResult } from '@/types/scenario'
 
 interface ScenarioRunResultsPanelProps {
   suite: ScenarioSuite
@@ -26,6 +26,21 @@ function threadLabel(thread: ScenarioThreadResult): string {
   if (thread.status === 'pending') return 'pending'
   if (thread.status === 'running') return 'running…'
   return `${thread.responseStatus ?? '—'} · ${thread.durationMs ?? '—'}ms`
+}
+
+function AssertionBadge({ results }: { results: AssertionResult[] }) {
+  if (results.length === 0) return null
+  const allPass = results.every((r) => r.pass)
+  const title = results.map((r) => `${r.pass ? '✓' : '✗'} ${r.label}`).join('\n')
+  return (
+    <span title={title}>
+      {allPass ? (
+        <CheckCircle2 size={11} className="text-green-500 shrink-0" aria-label="assertions passed" />
+      ) : (
+        <XCircle size={11} className="text-red-500 shrink-0" aria-label="assertions failed" />
+      )}
+    </span>
+  )
 }
 
 export function ScenarioRunResultsPanel({ suite, open, onOpenChange }: ScenarioRunResultsPanelProps) {
@@ -69,6 +84,25 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange }: ScenarioR
             </p>
           )}
 
+          {run && Object.keys(run.threadVariables).length > 0 && (
+            <div className="flex flex-col gap-1">
+              <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+                Shared Thread Variables
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(run.threadVariables).map(([key, value]) => (
+                  <span
+                    key={key}
+                    className="px-1.5 py-0.5 rounded-sm bg-muted/20 text-[10px] font-mono text-foreground/90"
+                    title={value}
+                  >
+                    {key}={value}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {run && (
             <div className="flex flex-col gap-3">
               {run.steps.map((step, index) => (
@@ -77,17 +111,36 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange }: ScenarioR
                     {index + 1}. {step.label}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
-                    {step.threads.map((thread) => (
-                      <div
-                        key={thread.threadIndex}
-                        className="flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-muted/20 text-[10px] font-mono"
-                        title={`Thread ${thread.threadIndex + 1}: ${threadLabel(thread)}`}
-                      >
-                        <span className={`inline-block w-1.5 h-1.5 rounded-full ${threadStatusClass(thread)}`} />
-                        {threadLabel(thread)}
-                      </div>
-                    ))}
+                    {step.threads.map((thread) => {
+                      const perThreadResults = step.assertionResults?.perThread[thread.threadIndex] ?? []
+                      return (
+                        <div
+                          key={thread.threadIndex}
+                          className="flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-muted/20 text-[10px] font-mono"
+                          title={`Thread ${thread.threadIndex + 1}: ${threadLabel(thread)}`}
+                        >
+                          <span className={`inline-block w-1.5 h-1.5 rounded-full ${threadStatusClass(thread)}`} />
+                          {threadLabel(thread)}
+                          <AssertionBadge results={perThreadResults} />
+                        </div>
+                      )
+                    })}
                   </div>
+                  {step.assertionResults && step.assertionResults.batch.length > 0 && (
+                    <div className="flex flex-col gap-0.5 pl-0.5">
+                      {step.assertionResults.batch.map((result, resultIndex) => (
+                        <div
+                          key={resultIndex}
+                          className={`flex items-center gap-1 text-[10px] font-mono ${
+                            result.pass ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
+                          }`}
+                        >
+                          {result.pass ? <CheckCircle2 size={11} className="shrink-0" /> : <XCircle size={11} className="shrink-0" />}
+                          {result.label}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

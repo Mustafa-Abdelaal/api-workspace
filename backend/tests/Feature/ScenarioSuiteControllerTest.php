@@ -224,6 +224,169 @@ class ScenarioSuiteControllerTest extends TestCase
             ->assertJsonValidationErrors(['steps.0.method', 'steps.0.url']);
     }
 
+    public function test_store_creates_suite_with_valid_step_assertions(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Coupon Race',
+            'thread_count' => 50,
+            'steps' => [
+                [
+                    'label' => 'Redeem Coupon',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/coupons/redeem',
+                    'assertions' => [
+                        'perThread' => [
+                            ['type' => 'status', 'operator' => 'eq', 'expected' => 201],
+                        ],
+                        'batch' => [
+                            [
+                                'type' => 'statusDistribution',
+                                'rules' => [
+                                    ['status' => 201, 'count' => ['operator' => 'eq', 'expected' => 1]],
+                                    ['status' => 422, 'count' => ['operator' => 'eq', 'expected' => 49]],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.assertions.perThread.0.type', 'status')
+            ->assertJsonPath('data.steps.0.assertions.batch.0.rules.1.count.expected', 49);
+
+        $suiteId = $response->json('data.id');
+        $this->assertDatabaseHas('scenario_steps', ['scenario_suite_id' => $suiteId, 'label' => 'Redeem Coupon']);
+    }
+
+    public function test_store_rejects_step_assertion_with_invalid_type(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Bad Assertion',
+                'steps' => [
+                    [
+                        'label' => 'Step',
+                        'method' => 'GET',
+                        'url' => 'https://example.com',
+                        'assertions' => [
+                            'perThread' => [
+                                ['type' => 'not-a-real-type', 'operator' => 'eq', 'expected' => 200],
+                            ],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.assertions.perThread.0.type']);
+    }
+
+    public function test_store_rejects_batch_assertion_missing_count(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Bad Batch Assertion',
+                'steps' => [
+                    [
+                        'label' => 'Step',
+                        'method' => 'GET',
+                        'url' => 'https://example.com',
+                        'assertions' => [
+                            'batch' => [
+                                ['type' => 'statusDistribution', 'rules' => [['status' => 201]]],
+                            ],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.assertions.batch.0.rules.0.count']);
+    }
+
+    public function test_store_creates_suite_with_valid_step_extract(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Coupon Race',
+            'thread_count' => 50,
+            'steps' => [
+                [
+                    'label' => 'Redeem Coupon',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/coupons/redeem',
+                    'extract' => [
+                        ['jsonPath' => 'data.token', 'variableKey' => 'couponToken'],
+                    ],
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.extract.0.jsonPath', 'data.token')
+            ->assertJsonPath('data.steps.0.extract.0.variableKey', 'couponToken');
+
+        $suiteId = $response->json('data.id');
+        $this->assertDatabaseHas('scenario_steps', ['scenario_suite_id' => $suiteId, 'label' => 'Redeem Coupon']);
+    }
+
+    public function test_store_rejects_step_extract_missing_variable_key(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Bad Extract',
+                'steps' => [
+                    [
+                        'label' => 'Step',
+                        'method' => 'GET',
+                        'url' => 'https://example.com',
+                        'extract' => [
+                            ['jsonPath' => 'data.token'],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.extract.0.variableKey']);
+    }
+
+    public function test_store_rejects_step_extract_missing_json_path(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Bad Extract',
+                'steps' => [
+                    [
+                        'label' => 'Step',
+                        'method' => 'GET',
+                        'url' => 'https://example.com',
+                        'extract' => [
+                            ['variableKey' => 'couponToken'],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.extract.0.jsonPath']);
+    }
+
     // -------------------------------------------------------------------------
     // GET /api/scenario-suites/{suite}
     // -------------------------------------------------------------------------

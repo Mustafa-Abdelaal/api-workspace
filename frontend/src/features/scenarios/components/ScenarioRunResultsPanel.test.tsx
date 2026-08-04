@@ -93,6 +93,69 @@ describe('ScenarioRunResultsPanel', () => {
     await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
   })
 
+  it('shows a batch assertion pass summary line when the suite step has assertions configured', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    const suiteWithAssertions = {
+      ...mockScenarioSuites[0],
+      thread_count: 2,
+      steps: [
+        {
+          ...mockScenarioSuites[0].steps[0],
+          assertions: {
+            batch: [
+              {
+                type: 'statusDistribution' as const,
+                rules: [{ status: 201, count: { operator: 'eq' as const, expected: 2 } }],
+              },
+            ],
+          },
+        },
+      ],
+    }
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={suiteWithAssertions} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText(/201 × eq 2/)).toBeInTheDocument())
+  })
+
+  it('shows the Shared Thread Variables pool once a step extracts a value', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ data: { token: 'abc123' } }, { status: 201 })))
+
+    const suiteWithExtract = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      steps: [
+        {
+          ...mockScenarioSuites[0].steps[0],
+          extract: [{ jsonPath: 'data.token', variableKey: 'couponToken' }],
+        },
+      ],
+    }
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={suiteWithExtract} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText('couponToken=abc123')).toBeInTheDocument())
+  })
+
+  it('does not show the Shared Thread Variables section when no step extracts anything', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
+    expect(screen.queryByText(/shared thread variables/i)).not.toBeInTheDocument()
+  })
+
   it('Clear button resets the run back to the empty state', async () => {
     server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
 

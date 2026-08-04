@@ -1,5 +1,54 @@
 import type { HttpMethod } from '@/types/endpoint'
 
+export interface StatusAssertion {
+  type: 'status'
+  operator: 'eq' | 'neq'
+  expected: number
+}
+
+export interface FieldAssertion {
+  type: 'field'
+  path: string
+  operator: 'eq' | 'neq' | 'exists'
+  expected?: unknown
+}
+
+export interface ArrayLengthAssertion {
+  type: 'arrayLength'
+  path: string
+  operator: 'eq' | 'lte' | 'gte'
+  expected: number
+}
+
+export interface SchemaAssertion {
+  type: 'schema'
+  resourceId: string
+}
+
+export type PerThreadAssertion = StatusAssertion | FieldAssertion | ArrayLengthAssertion | SchemaAssertion
+
+export interface StatusDistributionRule {
+  status: number
+  count: { operator: 'eq' | 'lte' | 'gte'; expected: number }
+}
+
+export interface StatusDistributionAssertion {
+  type: 'statusDistribution'
+  rules: StatusDistributionRule[]
+}
+
+export type BatchAssertion = StatusDistributionAssertion
+
+export interface StepAssertionConfig {
+  perThread?: PerThreadAssertion[]
+  batch?: BatchAssertion[]
+}
+
+export interface VariableExtractionRule {
+  jsonPath: string
+  variableKey: string
+}
+
 export interface ScenarioStep {
   id: string
   scenario_suite_id: string
@@ -9,7 +58,8 @@ export interface ScenarioStep {
   url: string
   headers: Record<string, string> | null
   body: Record<string, unknown> | null
-  assertions: Record<string, unknown> | null
+  assertions: StepAssertionConfig | null
+  extract: VariableExtractionRule[] | null
   created_at: string
   updated_at: string
 }
@@ -33,6 +83,8 @@ export interface ScenarioStepPayload {
   url: string
   headers?: Record<string, string> | null
   body?: Record<string, unknown> | null
+  assertions?: StepAssertionConfig | null
+  extract?: VariableExtractionRule[] | null
   sort_order?: number
 }
 
@@ -59,12 +111,25 @@ export interface ScenarioThreadResult {
   status: ScenarioThreadStatus
   responseStatus: number | null
   durationMs: number | null
+  responseBody: string | null
+}
+
+export interface AssertionResult {
+  pass: boolean
+  label: string
+}
+
+export interface StepAssertionResults {
+  /** Indexed by threadIndex — mirrors `ScenarioStepRun.threads`. */
+  perThread: AssertionResult[][]
+  batch: AssertionResult[]
 }
 
 export interface ScenarioStepRun {
   stepId: string
   label: string
   threads: ScenarioThreadResult[]
+  assertionResults?: StepAssertionResults
 }
 
 export type ScenarioRunStatus = 'idle' | 'running' | 'done'
@@ -72,4 +137,6 @@ export type ScenarioRunStatus = 'idle' | 'running' | 'done'
 export interface ScenarioRunResult {
   status: ScenarioRunStatus
   steps: ScenarioStepRun[]
+  /** Shared variable pool populated by step `extract` rules, read by later steps' interpolation. */
+  threadVariables: Record<string, string>
 }

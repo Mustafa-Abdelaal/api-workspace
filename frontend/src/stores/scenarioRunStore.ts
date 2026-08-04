@@ -1,5 +1,10 @@
 import { create } from 'zustand'
-import type { ScenarioRunResult, ScenarioStepRun, ScenarioThreadStatus } from '@/types/scenario'
+import type {
+  AssertionResult,
+  ScenarioRunResult,
+  ScenarioStepRun,
+  ScenarioThreadStatus,
+} from '@/types/scenario'
 
 interface ScenarioRunState {
   runs: Record<string, ScenarioRunResult>
@@ -16,7 +21,15 @@ interface ScenarioRunState {
     threadIndex: number,
     responseStatus: number,
     durationMs: number,
+    responseBody: string,
   ) => void
+  recordAssertionResults: (
+    suiteId: string,
+    stepId: string,
+    perThread: AssertionResult[][],
+    batch: AssertionResult[],
+  ) => void
+  mergeThreadVariables: (suiteId: string, extracted: Record<string, string>) => void
   finishRun: (suiteId: string) => void
   clearRun: (suiteId: string) => void
 }
@@ -47,7 +60,7 @@ export const useScenarioRunStore = create<ScenarioRunState>((set) => ({
 
   startRun: (suiteId, steps) =>
     set((s) => ({
-      runs: { ...s.runs, [suiteId]: { status: 'running', steps } },
+      runs: { ...s.runs, [suiteId]: { status: 'running', steps, threadVariables: {} } },
     })),
 
   setThreadStatus: (suiteId, stepId, threadIndex, status) =>
@@ -57,7 +70,7 @@ export const useScenarioRunStore = create<ScenarioRunState>((set) => ({
       return { runs: { ...s.runs, [suiteId]: updateThread(run, stepId, threadIndex, { status }) } }
     }),
 
-  recordThreadResult: (suiteId, stepId, threadIndex, responseStatus, durationMs) =>
+  recordThreadResult: (suiteId, stepId, threadIndex, responseStatus, durationMs, responseBody) =>
     set((s) => {
       const run = s.runs[suiteId]
       if (!run) return s
@@ -65,7 +78,36 @@ export const useScenarioRunStore = create<ScenarioRunState>((set) => ({
       return {
         runs: {
           ...s.runs,
-          [suiteId]: updateThread(run, stepId, threadIndex, { status, responseStatus, durationMs }),
+          [suiteId]: updateThread(run, stepId, threadIndex, { status, responseStatus, durationMs, responseBody }),
+        },
+      }
+    }),
+
+  recordAssertionResults: (suiteId, stepId, perThread, batch) =>
+    set((s) => {
+      const run = s.runs[suiteId]
+      if (!run) return s
+      return {
+        runs: {
+          ...s.runs,
+          [suiteId]: {
+            ...run,
+            steps: run.steps.map((step) =>
+              step.stepId !== stepId ? step : { ...step, assertionResults: { perThread, batch } },
+            ),
+          },
+        },
+      }
+    }),
+
+  mergeThreadVariables: (suiteId, extracted) =>
+    set((s) => {
+      const run = s.runs[suiteId]
+      if (!run || Object.keys(extracted).length === 0) return s
+      return {
+        runs: {
+          ...s.runs,
+          [suiteId]: { ...run, threadVariables: { ...run.threadVariables, ...extracted } },
         },
       }
     }),

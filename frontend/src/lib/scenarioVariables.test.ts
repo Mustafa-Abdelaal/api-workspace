@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+import { extractVariables, mergeThreadVariables } from './scenarioVariables'
+import type { VariableExtractionRule } from '@/types/scenario'
+
+describe('extractVariables', () => {
+  it('extracts a value from a nested JSON path into the given variable key', () => {
+    const rules: VariableExtractionRule[] = [{ jsonPath: 'data.token', variableKey: 'couponToken' }]
+    const result = extractVariables(rules, JSON.stringify({ data: { token: 'abc123' } }))
+    expect(result).toEqual({ couponToken: 'abc123' })
+  })
+
+  it('extracts multiple rules independently', () => {
+    const rules: VariableExtractionRule[] = [
+      { jsonPath: 'data.token', variableKey: 'couponToken' },
+      { jsonPath: 'data.id', variableKey: 'couponId' },
+    ]
+    const result = extractVariables(rules, JSON.stringify({ data: { token: 'abc123', id: '42' } }))
+    expect(result).toEqual({ couponToken: 'abc123', couponId: '42' })
+  })
+
+  it('skips a rule whose path does not resolve', () => {
+    const rules: VariableExtractionRule[] = [{ jsonPath: 'data.missing', variableKey: 'couponToken' }]
+    const result = extractVariables(rules, JSON.stringify({ data: {} }))
+    expect(result).toEqual({})
+  })
+
+  it('skips a rule with an empty or whitespace-only variableKey', () => {
+    const rules: VariableExtractionRule[] = [
+      { jsonPath: 'data.token', variableKey: '' },
+      { jsonPath: 'data.token', variableKey: '   ' },
+    ]
+    const result = extractVariables(rules, JSON.stringify({ data: { token: 'abc123' } }))
+    expect(result).toEqual({})
+  })
+
+  it('returns an empty object when the response body is not valid JSON', () => {
+    const rules: VariableExtractionRule[] = [{ jsonPath: 'data.token', variableKey: 'couponToken' }]
+    expect(extractVariables(rules, 'not json')).toEqual({})
+  })
+
+  it('returns an empty object when the response body is null', () => {
+    const rules: VariableExtractionRule[] = [{ jsonPath: 'data.token', variableKey: 'couponToken' }]
+    expect(extractVariables(rules, null)).toEqual({})
+  })
+
+  it('returns an empty object when there are no rules', () => {
+    expect(extractVariables(undefined, JSON.stringify({ data: { token: 'abc123' } }))).toEqual({})
+    expect(extractVariables([], JSON.stringify({ data: { token: 'abc123' } }))).toEqual({})
+  })
+})
+
+describe('mergeThreadVariables', () => {
+  const rules: VariableExtractionRule[] = [{ jsonPath: 'data.token', variableKey: 'couponToken' }]
+
+  it('merges every thread contribution into a single pool', () => {
+    const bodies = [
+      JSON.stringify({ data: { token: 'thread-0' } }),
+      JSON.stringify({ data: { token: 'thread-1' } }),
+    ]
+    const result = mergeThreadVariables(rules, [0, 1], bodies)
+    expect(result).toEqual({ couponToken: 'thread-1' })
+  })
+
+  it('resolves key collisions deterministically by ascending threadIndex regardless of input order', () => {
+    const bodies = [
+      JSON.stringify({ data: { token: 'thread-0' } }),
+      JSON.stringify({ data: { token: 'thread-1' } }),
+      JSON.stringify({ data: { token: 'thread-2' } }),
+    ]
+    const ascending = mergeThreadVariables(rules, [0, 1, 2], bodies)
+    const shuffled = mergeThreadVariables(rules, [2, 0, 1], bodies)
+    expect(ascending).toEqual({ couponToken: 'thread-2' })
+    expect(shuffled).toEqual({ couponToken: 'thread-2' })
+  })
+
+  it('skips threads whose response body is missing', () => {
+    const bodies: Array<string | null> = [null, JSON.stringify({ data: { token: 'thread-1' } })]
+    const result = mergeThreadVariables(rules, [0, 1], bodies)
+    expect(result).toEqual({ couponToken: 'thread-1' })
+  })
+
+  it('returns an empty object when there are no rules', () => {
+    expect(mergeThreadVariables(undefined, [0, 1], ['{}', '{}'])).toEqual({})
+  })
+})

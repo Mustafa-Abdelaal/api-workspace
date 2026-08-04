@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useScenarioRunStore, resetScenarioRunStore } from './scenarioRunStore'
-import type { ScenarioStepRun } from '@/types/scenario'
+import type { AssertionResult, ScenarioStepRun } from '@/types/scenario'
 
 const SUITE = 'suite-store-test'
 
@@ -9,8 +9,8 @@ const STEPS: ScenarioStepRun[] = [
     stepId: 'step-1',
     label: 'Step One',
     threads: [
-      { threadIndex: 0, status: 'pending', responseStatus: null, durationMs: null },
-      { threadIndex: 1, status: 'pending', responseStatus: null, durationMs: null },
+      { threadIndex: 0, status: 'pending', responseStatus: null, durationMs: null, responseBody: null },
+      { threadIndex: 1, status: 'pending', responseStatus: null, durationMs: null, responseBody: null },
     ],
   },
 ]
@@ -26,11 +26,12 @@ describe('scenarioRunStore', () => {
 
   // ── startRun ──────────────────────────────────────────────────────────────
 
-  it('startRun seeds the run with pending threads and status running', () => {
+  it('startRun seeds the run with pending threads, status running, and an empty variable pool', () => {
     useScenarioRunStore.getState().startRun(SUITE, STEPS)
     const run = useScenarioRunStore.getState().runs[SUITE]
     expect(run.status).toBe('running')
     expect(run.steps[0].threads.every((t) => t.status === 'pending')).toBe(true)
+    expect(run.threadVariables).toEqual({})
   })
 
   // ── setThreadStatus ───────────────────────────────────────────────────────
@@ -53,28 +54,80 @@ describe('scenarioRunStore', () => {
 
   it('recordThreadResult marks a 2xx response as success', () => {
     useScenarioRunStore.getState().startRun(SUITE, STEPS)
-    useScenarioRunStore.getState().recordThreadResult(SUITE, 'step-1', 0, 201, 42)
+    useScenarioRunStore.getState().recordThreadResult(SUITE, 'step-1', 0, 201, 42, '{"ok":true}')
 
     const thread = useScenarioRunStore.getState().runs[SUITE].steps[0].threads[0]
-    expect(thread).toEqual({ threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42 })
+    expect(thread).toEqual({
+      threadIndex: 0,
+      status: 'success',
+      responseStatus: 201,
+      durationMs: 42,
+      responseBody: '{"ok":true}',
+    })
   })
 
   it('recordThreadResult marks a non-2xx response as error', () => {
     useScenarioRunStore.getState().startRun(SUITE, STEPS)
-    useScenarioRunStore.getState().recordThreadResult(SUITE, 'step-1', 1, 409, 12)
+    useScenarioRunStore.getState().recordThreadResult(SUITE, 'step-1', 1, 409, 12, '{"message":"Conflict"}')
 
     const thread = useScenarioRunStore.getState().runs[SUITE].steps[0].threads[1]
     expect(thread.status).toBe('error')
     expect(thread.responseStatus).toBe(409)
+    expect(thread.responseBody).toBe('{"message":"Conflict"}')
   })
 
   it('recording one thread does not affect a sibling thread (multi-state isolation)', () => {
     useScenarioRunStore.getState().startRun(SUITE, STEPS)
-    useScenarioRunStore.getState().recordThreadResult(SUITE, 'step-1', 0, 200, 10)
+    useScenarioRunStore.getState().recordThreadResult(SUITE, 'step-1', 0, 200, 10, '{}')
 
     const threads = useScenarioRunStore.getState().runs[SUITE].steps[0].threads
     expect(threads[0].status).toBe('success')
     expect(threads[1].status).toBe('pending')
+  })
+
+  // ── recordAssertionResults ───────────────────────────────────────────────────
+
+  it('recordAssertionResults attaches perThread and batch results to the targeted step', () => {
+    useScenarioRunStore.getState().startRun(SUITE, STEPS)
+    const perThread: AssertionResult[][] = [
+      [{ pass: true, label: 'status eq 201' }],
+      [{ pass: false, label: 'status eq 201' }],
+    ]
+    const batch: AssertionResult[] = [{ pass: true, label: '201 × eq 1' }]
+    useScenarioRunStore.getState().recordAssertionResults(SUITE, 'step-1', perThread, batch)
+
+    const step = useScenarioRunStore.getState().runs[SUITE].steps[0]
+    expect(step.assertionResults).toEqual({ perThread, batch })
+  })
+
+  it('recordAssertionResults is a no-op when the run does not exist', () => {
+    useScenarioRunStore.getState().recordAssertionResults(SUITE, 'step-1', [], [])
+    expect(useScenarioRunStore.getState().runs[SUITE]).toBeUndefined()
+  })
+
+  // ── mergeThreadVariables ─────────────────────────────────────────────────
+
+  it('mergeThreadVariables adds extracted keys into the run variable pool', () => {
+    useScenarioRunStore.getState().startRun(SUITE, STEPS)
+    useScenarioRunStore.getState().mergeThreadVariables(SUITE, { couponToken: 'abc123' })
+
+    expect(useScenarioRunStore.getState().runs[SUITE].threadVariables).toEqual({ couponToken: 'abc123' })
+  })
+
+  it('mergeThreadVariables overwrites an existing key from a later step', () => {
+    useScenarioRunStore.getState().startRun(SUITE, STEPS)
+    useScenarioRunStore.getState().mergeThreadVariables(SUITE, { couponToken: 'first' })
+    useScenarioRunStore.getState().mergeThreadVariables(SUITE, { couponToken: 'second', sessionId: 'xyz' })
+
+    expect(useScenarioRunStore.getState().runs[SUITE].threadVariables).toEqual({
+      couponToken: 'second',
+      sessionId: 'xyz',
+    })
+  })
+
+  it('mergeThreadVariables is a no-op when the run does not exist', () => {
+    useScenarioRunStore.getState().mergeThreadVariables(SUITE, { couponToken: 'abc123' })
+    expect(useScenarioRunStore.getState().runs[SUITE]).toBeUndefined()
   })
 
   // ── finishRun ─────────────────────────────────────────────────────────────

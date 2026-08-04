@@ -112,6 +112,114 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     expect(onOpenChange).not.toHaveBeenCalled()
   })
 
+  it('submitting with valid assertions JSON includes it in the step payload', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'With Assertions' } }, { status: 201 })
+      }),
+    )
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Assertions' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Redeem' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/coupons/redeem' },
+    })
+    fireEvent.change(screen.getByPlaceholderText(/perThread/), {
+      target: { value: '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }] }' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(capturedBody).toMatchObject({
+      steps: [
+        {
+          label: 'Redeem',
+          assertions: { perThread: [{ type: 'status', operator: 'eq', expected: 201 }] },
+        },
+      ],
+    })
+  })
+
+  it('an assertions JSON payload with an unrecognized type blocks submission with an inline error', async () => {
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bad Assertions' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/x' },
+    })
+    fireEvent.change(screen.getByPlaceholderText(/perThread/), {
+      target: { value: '{ "perThread": [{ "type": "not-a-real-type" }] }' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/assertions must be valid json/i))
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('submitting with valid extract JSON includes it in the step payload', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'With Extract' } }, { status: 201 })
+      }),
+    )
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Extract' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Redeem' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/coupons/redeem' },
+    })
+    fireEvent.change(screen.getByPlaceholderText(/variableKey/), {
+      target: { value: '[{ "jsonPath": "data.token", "variableKey": "couponToken" }]' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(capturedBody).toMatchObject({
+      steps: [
+        {
+          label: 'Redeem',
+          extract: [{ jsonPath: 'data.token', variableKey: 'couponToken' }],
+        },
+      ],
+    })
+  })
+
+  it('an extract payload that is not an array of jsonPath/variableKey rules blocks submission with an inline error', async () => {
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bad Extract' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/x' },
+    })
+    fireEvent.change(screen.getByPlaceholderText(/variableKey/), {
+      target: { value: '[{ "jsonPath": "data.token" }]' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/extract must be a json array/i))
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
   it('shows validation error message from API', async () => {
     server.use(
       http.post(`${API}/projects/:projectId/scenario-suites`, () =>
