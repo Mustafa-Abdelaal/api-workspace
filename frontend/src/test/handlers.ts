@@ -7,7 +7,7 @@ import type { RequestDTO } from '@/types/dto'
 import type { Resource } from '@/types/resource'
 import type { Field } from '@/types/field'
 import type { EndpointExample } from '@/types/example'
-import type { ScenarioSuite } from '@/types/scenario'
+import type { ScenarioSuite, ScenarioRun } from '@/types/scenario'
 import type { EnvironmentAuthConfig } from '@/types/variable'
 
 export const mockUser: User = {
@@ -88,6 +88,16 @@ export const mockResources: Resource[] = [
 // ── Scenario Suites ───────────────────────────────────────────────────────────
 
 export const mockCreatedScenarioSuiteId = '01JRTEST000000SCEN9999999'
+
+/** Stable ID returned by the POST /scenario-suites/:id/runs MSW handler. */
+export const mockCreatedScenarioRunId = '01JRTEST000000SRUN9999999'
+
+/** Mutated by the POST scenario-runs handler in tests — reset via resetMockScenarioRuns(). */
+export let mockScenarioRuns: ScenarioRun[] = []
+
+export function resetMockScenarioRuns() {
+  mockScenarioRuns = []
+}
 
 export const mockScenarioSuites: ScenarioSuite[] = [
   {
@@ -715,6 +725,50 @@ export const handlers = [
       return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
     }
     return new HttpResponse(null, { status: 204 })
+  }),
+
+  // ── Scenario Runs (Historical Audit Log) ───────────────────────────────────
+
+  http.get(`${API}/scenario-suites/:suiteId/runs`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const runs = mockScenarioRuns.filter((r) => r.scenario_suite_id === params.suiteId)
+    return HttpResponse.json({ data: runs })
+  }),
+
+  http.post(`${API}/scenario-suites/:suiteId/runs`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as Partial<ScenarioRun>
+    const created: ScenarioRun = {
+      id: mockCreatedScenarioRunId,
+      scenario_suite_id: params.suiteId as string,
+      created_by: mockUser.id,
+      passed: body.passed ?? null,
+      started_at: body.started_at ?? '2026-05-27T00:00:00.000000Z',
+      finished_at: body.finished_at ?? '2026-05-27T00:00:00.000000Z',
+      steps: body.steps ?? [],
+      thread_variables: body.thread_variables ?? {},
+      created_at: '2026-05-27T00:00:00.000000Z',
+    }
+    mockScenarioRuns.push(created)
+    return HttpResponse.json({ data: created }, { status: 201 })
+  }),
+
+  http.get(`${API}/scenario-runs/:id`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const target = mockScenarioRuns.find((r) => r.id === params.id)
+    if (!target) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    return HttpResponse.json({ data: target })
   }),
 
   // ── Fields ────────────────────────────────────────────────────────────────────

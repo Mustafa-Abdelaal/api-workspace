@@ -3,6 +3,8 @@ import type {
   ScenarioSuite,
   CreateScenarioSuitePayload,
   UpdateScenarioSuitePayload,
+  ScenarioRun,
+  CreateScenarioRunPayload,
 } from '@/types/scenario'
 
 interface ScenarioSuiteResponse {
@@ -11,6 +13,14 @@ interface ScenarioSuiteResponse {
 
 interface ScenarioSuiteListResponse {
   data: ScenarioSuite[]
+}
+
+interface ScenarioRunResponse {
+  data: ScenarioRun
+}
+
+interface ScenarioRunListResponse {
+  data: ScenarioRun[]
 }
 
 export async function listScenarioSuites(projectId: string): Promise<ScenarioSuite[]> {
@@ -42,4 +52,20 @@ export async function updateScenarioSuite(
 
 export async function deleteScenarioSuite(id: string): Promise<void> {
   await apiFetch<void>(`/scenario-suites/${id}`, { method: 'DELETE' })
+}
+
+export async function listScenarioRuns(suiteId: string): Promise<ScenarioRun[]> {
+  const res = await apiFetch<ScenarioRunListResponse>(`/scenario-suites/${suiteId}/runs`)
+  return res.data
+}
+
+export async function createScenarioRun(
+  suiteId: string,
+  payload: CreateScenarioRunPayload,
+): Promise<ScenarioRun> {
+  const res = await apiFetch<ScenarioRunResponse>(`/scenario-suites/${suiteId}/runs`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
 }

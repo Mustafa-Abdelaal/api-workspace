@@ -11,9 +11,23 @@ import { useProjectVariableList } from '@/features/variables/queries/useProjectV
 import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { useUIStore } from '@/lib/store'
 import { useScenarioRunStore } from '@/stores/scenarioRunStore'
+import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
 import type { FieldsByResourceId } from '@/lib/driftValidator'
 import type { ExecutionRequest } from '@/types/execution'
 import type { ScenarioStep, ScenarioStepRun, ScenarioSuite } from '@/types/scenario'
+
+/**
+ * `true`/`false` once at least one step configured assertions and all/some failed;
+ * `null` when the run had no assertions to evaluate at all (nothing to summarize).
+ */
+function overallPassed(steps: ScenarioStepRun[]): boolean | null {
+  const results = steps.flatMap((step) => [
+    ...(step.assertionResults?.perThread.flat() ?? []),
+    ...(step.assertionResults?.batch ?? []),
+  ])
+  if (results.length === 0) return null
+  return results.every((result) => result.pass)
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -46,6 +60,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const finishRun = useScenarioRunStore((s) => s.finishRun)
   const clearRun = useScenarioRunStore((s) => s.clearRun)
   const run = useScenarioRunStore((s) => s.runs[suite.id])
+  const { mutate: persistRun } = useCreateScenarioRun(suite.id)
 
   const isRunning = run?.status === 'running'
 
@@ -81,6 +96,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const execute = useCallback(async () => {
     if (isRunning) return
 
+    const startedAt = new Date().toISOString()
     const threadIndexes = Array.from({ length: Math.max(suite.thread_count, 1) }, (_, i) => i)
     const initialSteps: ScenarioStepRun[] = suite.steps.map((step) => ({
       stepId: step.id,
@@ -174,6 +190,17 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     }
 
     finishRun(suite.id)
+
+    const finishedRun = useScenarioRunStore.getState().runs[suite.id]
+    if (finishedRun) {
+      persistRun({
+        steps: finishedRun.steps,
+        thread_variables: finishedRun.threadVariables,
+        passed: overallPassed(finishedRun.steps),
+        started_at: startedAt,
+        finished_at: new Date().toISOString(),
+      })
+    }
   }, [
     suite,
     envVarRows,
@@ -188,6 +215,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     mergeVariables,
     finishRun,
     loadSchemaFields,
+    persistRun,
   ])
 
   const reset = useCallback(() => clearRun(suite.id), [clearRun, suite.id])

@@ -3,10 +3,13 @@ import { act, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderHookWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
+import { mockUser } from '@/test/handlers'
 import type { ScenarioSuite } from '@/types/scenario'
 import { useRunScenarioSuite } from './useRunScenarioSuite'
 
+const API = 'http://localhost:8000/api'
 const STEP_ONE_URL = 'https://api.example.com/step-one'
 const STEP_TWO_URL = 'https://api.example.com/step-two'
 
@@ -55,6 +58,7 @@ const suite: ScenarioSuite = {
 describe('useRunScenarioSuite', () => {
   beforeEach(() => {
     resetScenarioRunStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
   })
 
   it('starts with isRunning = false and no run', () => {
@@ -374,5 +378,67 @@ describe('useRunScenarioSuite', () => {
     })
 
     expect(capturedUrl).toContain('token={{couponToken}}')
+  })
+
+  // ── Historical Audit Log persistence ───────────────────────────────────────
+
+  it('persists a run record once the suite finishes, with computed passed + timestamps', async () => {
+    let capturedBody: Record<string, unknown> | undefined
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.post(`${API}/scenario-suites/:suiteId/runs`, async ({ request, params }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        expect(params.suiteId).toBe(suite.id)
+        return HttpResponse.json({ data: { id: 'run-1' } }, { status: 201 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    await waitFor(() => expect(capturedBody).toBeDefined())
+    expect(capturedBody?.passed).toBeNull()
+    expect(typeof capturedBody?.started_at).toBe('string')
+    expect(typeof capturedBody?.finished_at).toBe('string')
+    expect(Array.isArray(capturedBody?.steps)).toBe(true)
+    expect((capturedBody?.steps as unknown[]).length).toBe(2)
+  })
+
+  it('persists passed: true when every configured assertion in the run passes', async () => {
+    const allPassingSuite: ScenarioSuite = {
+      ...assertionSuite,
+      thread_count: 1,
+      steps: [
+        {
+          ...assertionSuite.steps[0],
+          assertions: {
+            perThread: [{ type: 'status', operator: 'eq', expected: 201 }],
+            batch: [
+              { type: 'statusDistribution', rules: [{ status: 201, count: { operator: 'eq', expected: 1 } }] },
+            ],
+          },
+        },
+      ],
+    }
+
+    let capturedBody: Record<string, unknown> | undefined
+    server.use(
+      http.post(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 201 })),
+      http.post(`${API}/scenario-suites/:suiteId/runs`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { id: 'run-1' } }, { status: 201 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(allPassingSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    await waitFor(() => expect(capturedBody).toBeDefined())
+    expect(capturedBody?.passed).toBe(true)
   })
 })

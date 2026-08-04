@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreScenarioRunRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        return [
+            'started_at' => ['required', 'date'],
+            'finished_at' => ['required', 'date'],
+            'passed' => ['sometimes', 'nullable', 'boolean'],
+            'thread_variables' => ['sometimes', 'nullable', 'array'],
+
+            'steps' => ['required', 'array'],
+            'steps.*.stepId' => ['required', 'string'],
+            'steps.*.label' => ['required', 'string'],
+            'steps.*.threads' => ['required', 'array'],
+            'steps.*.threads.*.threadIndex' => ['required', 'integer', 'min:0'],
+            'steps.*.threads.*.status' => ['required', 'string', Rule::in(['pending', 'running', 'success', 'error'])],
+            'steps.*.threads.*.responseStatus' => ['sometimes', 'nullable', 'integer'],
+            'steps.*.threads.*.durationMs' => ['sometimes', 'nullable', 'numeric'],
+            'steps.*.threads.*.responseBody' => ['sometimes', 'nullable', 'string'],
+            'steps.*.threads.*.firedAtMs' => ['sometimes', 'nullable', 'numeric'],
+
+            'steps.*.assertionResults' => ['sometimes', 'nullable', 'array'],
+            'steps.*.assertionResults.perThread' => ['sometimes', 'array'],
+            'steps.*.assertionResults.perThread.*' => ['sometimes', 'array'],
+            'steps.*.assertionResults.perThread.*.*.pass' => ['required', 'boolean'],
+            'steps.*.assertionResults.perThread.*.*.label' => ['required', 'string'],
+            'steps.*.assertionResults.batch' => ['sometimes', 'array'],
+            'steps.*.assertionResults.batch.*.pass' => ['required', 'boolean'],
+            'steps.*.assertionResults.batch.*.label' => ['required', 'string'],
+        ];
+    }
+}

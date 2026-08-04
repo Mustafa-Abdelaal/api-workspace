@@ -27,7 +27,7 @@ Phases 1–5 must be fully completed before Phase 6 development begins.
 
 - [x] **Simultaneous Batch Dispatcher** — A high-speed client-side execution loop optimized to fire multi-thread HTTP payloads instantly. Implemented 2026-08-04 — see Implementation Notes below.
 - [x] **Concurrency Log Analyzer** — A dense, millisecond-accurate timeline viewer visualizing thread execution order, response timing overlapping, and precise status codes. Implemented 2026-08-04 — see Implementation Notes below.
-- [ ] **Historical Audit Log** — Persistent, inspectable scenario execution histories detailing previous run metrics, failed assertion steps, and raw payload footprints.
+- [x] **Historical Audit Log** — Persistent, inspectable scenario execution histories detailing previous run metrics, failed assertion steps, and raw payload footprints. Implemented 2026-08-04 — see Implementation Notes below.
 
 ### Assertion & Validation Systems
 
@@ -126,6 +126,20 @@ Phases 1–5 must be fully completed before Phase 6 development begins.
 **Files:** `frontend/src/features/scenarios/components/ConcurrencyTimeline.tsx` (new), `frontend/src/features/scenarios/components/ScenarioRunResultsPanel.tsx` (mounts it per step).
 
 **Deferred (not part of this slice):** persisting timeline data (stays in Historical Audit Log scope, ephemeral only); zoom/pan interaction (not required by the DOD wording).
+
+---
+
+## 📐 Implementation Notes — Historical Audit Log (Implemented 2026-08-04)
+
+**Why:** `scenarioRunStore` (ADR 015) always was, and remains, ephemeral — it answers "what's happening right now." This slice adds the deferred other half: a backend-persisted history per suite, additive alongside the live store per ADR 015 Consequence 2, closing the last open "Execution Engine & Interface" deliverable.
+
+**Shape (new `scenario_runs` table, additive — see ADR 017 for full rationale):** one row per completed run — `scenario_suite_id`, `created_by`, `passed` (boolean, nullable — `null` means no step in the run had assertions configured), `started_at`/`finished_at`, `steps` (JSON snapshot of the run's `ScenarioStepRun[]`, verbatim from `scenarioRunStore`), `thread_variables` (JSON, the run's Shared Thread Variables pool). No child tables — normalizing per-thread rows would serve no query pattern this phase needs (ADR 017).
+
+**Behavior:** `useRunScenarioSuite` computes `passed` client-side from the same `assertionResults` already evaluated per step (100% client-side, per the "Laravel must not act as a load-testing relay" guardrail — the backend only stores what it's given), then fires a fire-and-forget `POST /scenario-suites/{suite}/runs` after `finishRun()` — a persistence failure never blocks or alters the live run view, matching the existing "assertion failure is a reporter, not a gate" precedent. `ScenarioRunHistorySection` (mounted under the live results in `ScenarioRunResultsPanel`) lists a suite's past runs (`GET /scenario-suites/{suite}/runs`, bounded to the latest 50 via `ScenarioSuite::runs()`) with a pass/fail badge per row, expandable to the same thread-chip/timeline/assertion rendering the live view uses — extracted into `ScenarioStepRunView` so both share one implementation.
+
+**Files:** `backend/database/migrations/2026_08_04_000002_create_scenario_runs_table.php`, `ScenarioRun` model + factory, `ScenarioRunDTO`, `StoreScenarioRunRequest`, `ScenarioRunService`, `ScenarioRunResource`, `ScenarioRunController`, `routes/api.php` (`scenario-suites/{suite}/runs` index/store, `scenario-runs/{run}` show), `ScenarioSuite::runs()`; `frontend/src/types/scenario.ts` (`ScenarioRun`, `CreateScenarioRunPayload`), `features/scenarios/api.ts`, `features/scenarios/queries/useScenarioRunList.ts` + `useScenarioRunMutations.ts`, `hooks/useRunScenarioSuite.ts` (persist-on-finish), `features/scenarios/components/ScenarioStepRunView.tsx` (new, extracted), `ScenarioRunHistorySection.tsx` (new), `ScenarioRunResultsPanel.tsx` (mounts history section).
+
+**Deferred (not part of this slice):** run deletion/retention pruning (not required by the DOD wording — bounded via `limit(50)` instead); pagination beyond that bound; a dedicated frontend consumer of `GET /scenario-runs/{run}` (list responses already carry full `steps`, so nothing calls the single-run endpoint yet, though it exists for REST completeness).
 
 ---
 

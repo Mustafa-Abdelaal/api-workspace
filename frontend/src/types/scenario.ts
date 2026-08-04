@@ -142,3 +142,24 @@ export interface ScenarioRunResult {
   /** Shared variable pool populated by step `extract` rules, read by later steps' interpolation. */
   threadVariables: Record<string, string>
 }
+
+/** A persisted, historical record of a completed run — see `ScenarioRunResult` for the live/ephemeral shape. */
+export interface ScenarioRun {
+  id: string
+  scenario_suite_id: string
+  created_by: string
+  passed: boolean | null
+  started_at: string
+  finished_at: string
+  steps: ScenarioStepRun[]
+  thread_variables: Record<string, string>
+  created_at: string
+}
+
+export interface CreateScenarioRunPayload {
+  steps: ScenarioStepRun[]
+  thread_variables: Record<string, string>
+  passed: boolean | null
+  started_at: string
+  finished_at: string
+}

@@ -19,6 +19,7 @@ use App\Http\Controllers\ProjectVariableController;
 use App\Http\Controllers\ProxyController;
 use App\Http\Controllers\RequestDTOController;
 use App\Http\Controllers\ResourceController;
+use App\Http\Controllers\ScenarioRunController;
 use App\Http\Controllers\ScenarioSuiteController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\UserController;
@@ -99,6 +100,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('projects.scenario-suites', ScenarioSuiteController::class)
         ->shallow()
         ->parameters(['scenario-suites' => 'suite']);
+
+    Route::get('scenario-suites/{suite}/runs', [ScenarioRunController::class, 'index']);
+    Route::post('scenario-suites/{suite}/runs', [ScenarioRunController::class, 'store']);
+    Route::get('scenario-runs/{run}', [ScenarioRunController::class, 'show']);
 
     Route::get('projects/{project}/variables', [ProjectVariableController::class, 'index']);
     Route::post('projects/{project}/variables', [ProjectVariableController::class, 'store']);

@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom'
 import { server } from './server'
+import { resetMockScenarioRuns } from './handlers'
 
 // JSDOM does not implement scrollIntoView — stubbed so EndpointRow's isActive effect doesn't throw
 window.HTMLElement.prototype.scrollIntoView = () => {}
@@ -18,6 +19,7 @@ Object.defineProperty(navigator, 'clipboard', {
 // setting surfaces unexpected fetch calls without hard-failing unrelated tests.
 beforeAll(() => server.listen({ onUnhandledRequest: 'warn' }))
 afterEach(() => server.resetHandlers())
+afterEach(() => resetMockScenarioRuns())
 afterAll(() => server.close())
 
 // Most existing tests were written assuming requestDispatcher's direct-fetch

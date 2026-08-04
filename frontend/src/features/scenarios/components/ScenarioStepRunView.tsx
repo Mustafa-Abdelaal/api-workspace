@@ -1,0 +1,98 @@
+import { CheckCircle2, Zap, XCircle } from 'lucide-react'
+import { ConcurrencyTimeline } from '@/features/scenarios/components/ConcurrencyTimeline'
+import type { AssertionResult, ScenarioStepRun, ScenarioThreadResult } from '@/types/scenario'
+
+/** Spread between the earliest and latest thread dispatch timestamp, once every thread has fired. */
+function fireSpreadMs(threads: ScenarioThreadResult[]): number | null {
+  if (threads.length < 2) return null
+  const timestamps = threads.map((t) => t.firedAtMs)
+  if (timestamps.some((t) => t === null)) return null
+  const values = timestamps as number[]
+  return Math.max(...values) - Math.min(...values)
+}
+
+function threadStatusClass(thread: ScenarioThreadResult): string {
+  if (thread.status === 'pending') return 'bg-muted-foreground/30'
+  if (thread.status === 'running') return 'bg-muted-foreground animate-pulse'
+  if (thread.status === 'success') return 'bg-green-500'
+  return 'bg-red-500'
+}
+
+function threadLabel(thread: ScenarioThreadResult): string {
+  if (thread.status === 'pending') return 'pending'
+  if (thread.status === 'running') return 'running…'
+  return `${thread.responseStatus ?? '—'} · ${thread.durationMs ?? '—'}ms`
+}
+
+function AssertionBadge({ results }: { results: AssertionResult[] }) {
+  if (results.length === 0) return null
+  const allPass = results.every((r) => r.pass)
+  const title = results.map((r) => `${r.pass ? '✓' : '✗'} ${r.label}`).join('\n')
+  return (
+    <span title={title}>
+      {allPass ? (
+        <CheckCircle2 size={11} className="text-green-500 shrink-0" aria-label="assertions passed" />
+      ) : (
+        <XCircle size={11} className="text-red-500 shrink-0" aria-label="assertions failed" />
+      )}
+    </span>
+  )
+}
+
+interface ScenarioStepRunViewProps {
+  step: ScenarioStepRun
+  index: number
+}
+
+export function ScenarioStepRunView({ step, index }: ScenarioStepRunViewProps) {
+  const spread = fireSpreadMs(step.threads)
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs font-mono text-foreground/90 flex items-center gap-1.5">
+        {index + 1}. {step.label}
+        {spread !== null && (
+          <span
+            className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground"
+            title={`All ${step.threads.length} threads fired within ${spread.toFixed(2)}ms of each other`}
+          >
+            <Zap size={10} className="shrink-0" />
+            {spread.toFixed(2)}ms spread
+          </span>
+        )}
+      </span>
+      <div className="flex flex-wrap gap-1.5">
+        {step.threads.map((thread) => {
+          const perThreadResults = step.assertionResults?.perThread[thread.threadIndex] ?? []
+          return (
+            <div
+              key={thread.threadIndex}
+              className="flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-muted/20 text-[10px] font-mono"
+              title={`Thread ${thread.threadIndex + 1}: ${threadLabel(thread)}`}
+            >
+              <span className={`inline-block w-1.5 h-1.5 rounded-full ${threadStatusClass(thread)}`} />
+              {threadLabel(thread)}
+              <AssertionBadge results={perThreadResults} />
+            </div>
+          )
+        })}
+      </div>
+      <ConcurrencyTimeline threads={step.threads} />
+      {step.assertionResults && step.assertionResults.batch.length > 0 && (
+        <div className="flex flex-col gap-0.5 pl-0.5">
+          {step.assertionResults.batch.map((result, resultIndex) => (
+            <div
+              key={resultIndex}
+              className={`flex items-center gap-1 text-[10px] font-mono ${
+                result.pass ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
+              }`}
+            >
+              {result.pass ? <CheckCircle2 size={11} className="shrink-0" /> : <XCircle size={11} className="shrink-0" />}
+              {result.label}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

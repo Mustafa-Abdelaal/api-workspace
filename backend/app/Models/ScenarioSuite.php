@@ -40,4 +40,9 @@ class ScenarioSuite extends BaseULIDModel
     {
         return $this->hasMany(ScenarioStep::class)->orderBy('sort_order');
     }
+
+    public function runs(): HasMany
+    {
+        return $this->hasMany(ScenarioRun::class)->latest()->limit(50);
+    }
 }
