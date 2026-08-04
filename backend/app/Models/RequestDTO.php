@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\RequestDTOFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class RequestDTO extends BaseULIDModel
@@ -29,6 +30,12 @@ class RequestDTO extends BaseULIDModel
     public function endpoint(): BelongsTo
     {
         return $this->belongsTo(Endpoint::class);
+    }
+
+    /** Endpoints that reuse this DTO as their request schema via request_schema_id, distinct from the owning endpoint above. */
+    public function referencingEndpoints(): HasMany
+    {
+        return $this->hasMany(Endpoint::class, 'request_schema_id');
     }
 
     public function fields(): MorphMany

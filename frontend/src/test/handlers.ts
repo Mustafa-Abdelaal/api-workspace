@@ -127,6 +127,8 @@ export const mockDTO: RequestDTO = {
   id: '01JRTEST000000DTOO0000001',
   endpoint_id: '01JRTEST000000ENDP0000002',
   description: 'Payload for creating a user',
+  used_by_count: 1,
+  used_by: [{ id: '01JRTEST000000ENDP0000002', name: null, method: 'POST', path: '/users' }],
   created_at: '2026-01-01T00:00:00.000000Z',
   updated_at: '2026-01-01T00:00:00.000000Z',
 }
@@ -544,6 +546,8 @@ export const handlers = [
       id: mockCreatedDTOId,
       endpoint_id: params.endpointId as string,
       description: body.description ?? null,
+      used_by_count: 1,
+      used_by: [{ id: params.endpointId as string, name: null, method: 'POST', path: '/users' }],
       created_at: '2026-05-27T00:00:00.000000Z',
       updated_at: '2026-05-27T00:00:00.000000Z',
     }

@@ -28,6 +28,7 @@ import {
   useUpdateField,
   useDeleteField,
 } from '@/features/fields/queries/useFieldMutations'
+import type { DTOConsumerEndpoint } from '@/types/dto'
 
 interface DTOManagerProps {
   endpointId: string
@@ -120,7 +121,17 @@ export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState }: DTOMa
   }
 
   // DTO exists — render the full editor
-  return <DTOEditor endpointId={endpointId} dtoId={dto.id} description={dto.description} bodySource={body} canEdit={canEdit} />
+  return (
+    <DTOEditor
+      endpointId={endpointId}
+      dtoId={dto.id}
+      description={dto.description}
+      bodySource={body}
+      canEdit={canEdit}
+      usedByCount={dto.used_by_count}
+      usedBy={dto.used_by}
+    />
+  )
 }
 
 // ── DTOEditor ─────────────────────────────────────────────────────────────────
@@ -132,12 +143,24 @@ interface DTOEditorProps {
   description: string | null
   bodySource: string
   canEdit: boolean
+  usedByCount: number | null
+  usedBy: DTOConsumerEndpoint[] | null
 }
 
-function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit }: DTOEditorProps) {
+function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedByCount, usedBy }: DTOEditorProps) {
   const [descInput, setDescInput] = useState(description ?? '')
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [generateOpen, setGenerateOpen] = useState(false)
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null)
+
+  const isShared = (usedByCount ?? 0) > 1
+  function confirmIfShared(action: () => void) {
+    if (isShared) {
+      setPendingAction(() => action)
+    } else {
+      action()
+    }
+  }
 
   // Keep input in sync if the parent re-renders with fresh data (e.g., after cache invalidation)
   useEffect(() => {
@@ -174,6 +197,37 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit }: DTOE
             disabled={deleteDTO.isPending}
           >
             {deleteDTO.isPending ? 'Deleting…' : 'Delete'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <AlertDialog open={pendingAction !== null} onOpenChange={(open) => { if (!open) setPendingAction(null) }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>This schema is used elsewhere</AlertDialogTitle>
+          <AlertDialogDescription>
+            This request schema is used by {usedByCount} endpoints. Saving this change will affect all of
+            them:
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <ul className="flex flex-col gap-1 max-h-40 overflow-y-auto text-xs text-muted-foreground font-mono">
+          {(usedBy ?? []).map((e) => (
+            <li key={e.id}>
+              {e.method} {e.path}
+              {e.name ? ` — ${e.name}` : ''}
+            </li>
+          ))}
+        </ul>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => setPendingAction(null)}>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              pendingAction?.()
+              setPendingAction(null)
+            }}
+          >
+            Save anyway
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -221,7 +275,9 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit }: DTOE
             <Button
               size="sm"
               className="h-7 px-3 text-xs shrink-0"
-              onClick={() => updateDTO.mutate({ description: descInput.trim() || null })}
+              onClick={() =>
+                confirmIfShared(() => updateDTO.mutate({ description: descInput.trim() || null }))
+              }
               disabled={updateDTO.isPending || descInput === (description ?? '')}
             >
               {updateDTO.isPending ? 'Saving…' : 'Save'}
@@ -255,9 +311,9 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit }: DTOE
           fields={fields}
           isLoading={fieldsLoading}
           canEdit={canEdit}
-          onCreate={(payload) => createField.mutate(payload)}
-          onUpdate={(id, payload) => updateField.mutate({ id, payload })}
-          onDelete={(id) => deleteField.mutate(id)}
+          onCreate={(payload) => confirmIfShared(() => createField.mutate(payload))}
+          onUpdate={(id, payload) => confirmIfShared(() => updateField.mutate({ id, payload }))}
+          onDelete={(id) => confirmIfShared(() => deleteField.mutate(id))}
           isCreating={createField.isPending}
           isPending={updateField.isPending || deleteField.isPending}
         />

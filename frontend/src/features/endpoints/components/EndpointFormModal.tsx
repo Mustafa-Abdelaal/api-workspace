@@ -357,6 +357,11 @@ export function EndpointFormModal({
                 {(projectDTOs ?? []).map((d) => (
                   <SelectItem key={d.id} value={d.id} className="text-xs font-mono">
                     {d.endpoint.name ?? `${d.endpoint.method} ${d.endpoint.path}`}
+                    {(d.used_by_count ?? 0) > 1 && (
+                      <span className="ml-1.5 text-muted-foreground/60 font-sans">
+                        · used in {d.used_by_count} APIs
+                      </span>
+                    )}
                   </SelectItem>
                 ))}
               </SelectContent>

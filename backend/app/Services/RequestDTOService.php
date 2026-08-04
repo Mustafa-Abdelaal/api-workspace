@@ -34,15 +34,22 @@ class RequestDTOService extends BaseService
 
         return $this->getQuery()
             ->whereHas('endpoint', fn ($q) => $q->where('project_id', $project->id))
-            ->with('endpoint:id,name,method,path')
+            ->with([
+                'endpoint:id,name,method,path',
+                'referencingEndpoints:id,name,method,path,request_schema_id',
+            ])
             ->get();
     }
 
     public function findForEndpoint(User $user, string $endpointId): ?RequestDTO
     {
         $endpoint = $this->endpointService->findForUser($user, $endpointId);
+        $dto = $endpoint->requestSchema ?? $endpoint->requestDTO;
 
-        return $endpoint->requestSchema ?? $endpoint->requestDTO;
+        return $dto?->loadMissing([
+            'endpoint:id,name,method,path',
+            'referencingEndpoints:id,name,method,path,request_schema_id',
+        ]);
     }
 
     public function create(User $user, string $endpointId, EndpointSchemaDTO $dto): RequestDTO

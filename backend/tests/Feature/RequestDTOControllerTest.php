@@ -99,6 +99,40 @@ class RequestDTOControllerTest extends TestCase
         $this->assertNotEquals($ownedDto->id, $response->json('data.id'));
     }
 
+    public function test_show_includes_usage_count_for_unshared_dto(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/endpoints/{$endpoint->id}/dto")
+            ->assertStatus(200)
+            ->assertJsonPath('data.used_by_count', 1)
+            ->assertJsonPath('data.used_by.0.id', $endpoint->id);
+    }
+
+    public function test_show_includes_usage_count_and_consumers_for_shared_dto(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $owningEndpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $sharedDto = RequestDTO::factory()->create(['endpoint_id' => $owningEndpoint->id]);
+        $referencingEndpoint = Endpoint::factory()->create([
+            'project_id' => $project->id,
+            'request_schema_id' => $sharedDto->id,
+        ]);
+
+        $response = $this->actingAs($user)->getJson("/api/endpoints/{$referencingEndpoint->id}/dto");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.used_by_count', 2);
+
+        $consumerIds = collect($response->json('data.used_by'))->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([$owningEndpoint->id, $referencingEndpoint->id], $consumerIds);
+    }
+
     public function test_show_returns_404_for_another_users_endpoint(): void
     {
         $user = User::factory()->create();
@@ -117,6 +151,39 @@ class RequestDTOControllerTest extends TestCase
         $endpoint = Endpoint::factory()->create();
 
         $this->getJson("/api/endpoints/{$endpoint->id}/dto")->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/projects/{project}/dtos
+    // -------------------------------------------------------------------------
+
+    public function test_index_for_project_includes_usage_count_per_dto(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $owningEndpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $sharedDto = RequestDTO::factory()->create(['endpoint_id' => $owningEndpoint->id]);
+        Endpoint::factory()->create([
+            'project_id' => $project->id,
+            'request_schema_id' => $sharedDto->id,
+        ]);
+        $unsharedEndpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $unsharedDto = RequestDTO::factory()->create(['endpoint_id' => $unsharedEndpoint->id]);
+
+        $response = $this->actingAs($user)->getJson("/api/projects/{$project->id}/dtos");
+
+        $response->assertStatus(200);
+
+        $byId = collect($response->json('data'))->keyBy('id');
+        $this->assertSame(2, $byId[$sharedDto->id]['used_by_count']);
+        $this->assertSame(1, $byId[$unsharedDto->id]['used_by_count']);
+    }
+
+    public function test_index_for_project_requires_authentication(): void
+    {
+        $project = Project::factory()->create();
+
+        $this->getJson("/api/projects/{$project->id}/dtos")->assertStatus(401);
     }
 
     // -------------------------------------------------------------------------

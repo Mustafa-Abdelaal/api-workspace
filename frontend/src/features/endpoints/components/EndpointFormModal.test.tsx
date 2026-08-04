@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -284,5 +284,49 @@ describe('EndpointFormModal — edit mode', () => {
       expect.objectContaining({ path: '/users/v2' }),
     ))
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+})
+
+describe('EndpointFormModal — Request Schema (DTO) picker usage badge', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+    server.use(
+      http.get(`${API}/projects/:projectId/dtos`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              id: 'dto-shared',
+              endpoint_id: mockEndpoints[1].id,
+              description: null,
+              endpoint: { name: null, method: 'POST', path: '/users' },
+              used_by_count: 2,
+              used_by: [],
+            },
+            {
+              id: 'dto-solo',
+              endpoint_id: mockEndpoints[0].id,
+              description: null,
+              endpoint: { name: null, method: 'GET', path: '/items' },
+              used_by_count: 1,
+              used_by: [],
+            },
+          ],
+        }),
+      ),
+    )
+  })
+
+  it('shows a usage badge only for DTOs referenced by more than one endpoint', async () => {
+    renderCreateModal()
+    fireEvent.click(screen.getByRole('combobox', { name: 'Request Schema (DTO)' }))
+
+    await waitFor(() => expect(screen.getByText('POST /users')).toBeInTheDocument())
+    expect(screen.getByText(/used in 2 apis/i)).toBeInTheDocument()
+    expect(screen.getByText('GET /items')).toBeInTheDocument()
+    expect(screen.queryByText(/used in 1 apis/i)).not.toBeInTheDocument()
   })
 })

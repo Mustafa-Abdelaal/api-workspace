@@ -615,7 +615,8 @@ describe('executeImport', () => {
       auth_type: 'none', auth_config: null, query_params: null, created_at: '', updated_at: '',
     })
     vi.mocked(createDTO).mockResolvedValue({
-      id: DTO_ID, endpoint_id: EP_ID, description: null, created_at: '', updated_at: '',
+      id: DTO_ID, endpoint_id: EP_ID, description: null,
+      used_by_count: 1, used_by: null, created_at: '', updated_at: '',
     })
     vi.mocked(createFieldForDTO).mockResolvedValue({
       id: 'field-1', fieldable_id: DTO_ID, fieldable_type: 'dto', name: 'email',

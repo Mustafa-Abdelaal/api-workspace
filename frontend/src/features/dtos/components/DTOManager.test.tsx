@@ -223,6 +223,101 @@ describe('DTOManager — DTO exists', () => {
   })
 })
 
+describe('DTOManager — shared-edit confirmation', () => {
+  const sharedDto = {
+    ...mockDTO,
+    used_by_count: 2,
+    used_by: [
+      { id: mockEndpoints[1].id, name: null, method: 'POST', path: '/users' },
+      { id: 'other-endpoint-id', name: null, method: 'PUT', path: '/users/:id' },
+    ],
+  }
+
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/dto`, ({ params }) => {
+        if (params.endpointId === endpointWithoutDTO.id) {
+          return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+        }
+        return HttpResponse.json({ data: sharedDto })
+      }),
+    )
+  })
+
+  it('shows a confirmation dialog listing affected endpoints instead of saving immediately', async () => {
+    let callCount = 0
+    server.use(
+      http.put(`${API}/dtos/:dtoId`, async () => {
+        callCount++
+        return HttpResponse.json({ data: { ...sharedDto, description: 'Updated payload description' } })
+      }),
+    )
+
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
+    await waitFor(() => screen.getByLabelText('DTO description'))
+
+    fireEvent.change(screen.getByLabelText('DTO description'), {
+      target: { value: 'Updated payload description' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+
+    expect(await screen.findByText(/this schema is used elsewhere/i)).toBeInTheDocument()
+    expect(screen.getByText(/post \/users/i)).toBeInTheDocument()
+    expect(screen.getByText(/put \/users\/:id/i)).toBeInTheDocument()
+    expect(callCount).toBe(0)
+  })
+
+  it('commits the edit after confirming "Save anyway"', async () => {
+    let callCount = 0
+    server.use(
+      http.put(`${API}/dtos/:dtoId`, async () => {
+        callCount++
+        return HttpResponse.json({ data: { ...sharedDto, description: 'Updated payload description' } })
+      }),
+    )
+
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
+    await waitFor(() => screen.getByLabelText('DTO description'))
+
+    fireEvent.change(screen.getByLabelText('DTO description'), {
+      target: { value: 'Updated payload description' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => screen.getByText(/this schema is used elsewhere/i))
+
+    fireEvent.click(screen.getByRole('button', { name: /save anyway/i }))
+
+    await waitFor(() => expect(callCount).toBe(1))
+  })
+
+  it('cancelling the confirmation does not commit the edit', async () => {
+    let callCount = 0
+    server.use(
+      http.put(`${API}/dtos/:dtoId`, async () => {
+        callCount++
+        return HttpResponse.json({ data: sharedDto })
+      }),
+    )
+
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
+    await waitFor(() => screen.getByLabelText('DTO description'))
+
+    fireEvent.change(screen.getByLabelText('DTO description'), {
+      target: { value: 'Updated payload description' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => screen.getByText(/this schema is used elsewhere/i))
+
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
+
+    await waitFor(() =>
+      expect(screen.queryByText(/this schema is used elsewhere/i)).not.toBeInTheDocument(),
+    )
+    expect(callCount).toBe(0)
+  })
+})
+
 describe('DTOManager — loading state', () => {
   it('shows skeleton while loading', () => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
