@@ -1,0 +1,215 @@
+import { useEffect, useState } from 'react'
+import { Label } from '@/components/ui/label'
+import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { useUIStore } from '@/lib/store'
+import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useEnvironmentAuthConfig, useUpdateEnvironmentAuthConfig } from '@/features/variables/queries/useEnvironments'
+import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
+import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { VariableInput } from '@/features/request/components/VariableInput'
+import { TokenPathPicker } from '@/features/variables/components/TokenPathPicker'
+import type { Project } from '@/types/project'
+
+const NONE_VALUE = '__none__'
+
+interface LoginTokenAutomationSectionProps {
+  project: Project
+  canEdit: boolean
+}
+
+interface FormState {
+  login_endpoint_id: string | null
+  token_path: string
+  username: string
+  password: string
+  token_variable_key: string
+}
+
+function formFromConfig(config: {
+  login_endpoint_id: string | null
+  token_path: string | null
+  username: string | null
+  password: string | null
+  token_variable_key: string
+} | undefined): FormState {
+  return {
+    login_endpoint_id: config?.login_endpoint_id ?? null,
+    token_path: config?.token_path ?? '',
+    username: config?.username ?? '',
+    password: config?.password ?? '',
+    token_variable_key: config?.token_variable_key ?? 'access_token',
+  }
+}
+
+export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAutomationSectionProps) {
+  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  const suggestions = useAllVariableSuggestions()
+
+  const { data: config, isLoading: isConfigLoading } = useEnvironmentAuthConfig(activeEnvironmentId)
+  const { data: endpoints } = useEndpointList(project.id)
+  const updateConfig = useUpdateEnvironmentAuthConfig(activeEnvironmentId)
+
+  const [form, setForm] = useState<FormState>(() => formFromConfig(config))
+
+  useEffect(() => {
+    // Intentional setState in effect: activeEnvironmentId/config change means a
+    // different environment's auth config is now active — same pattern AuthTab
+    // already uses for project switches.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setForm(formFromConfig(config))
+  }, [activeEnvironmentId, config])
+
+  const selectedEndpoint = endpoints?.find((e) => e.id === form.login_endpoint_id) ?? null
+
+  const { refresh, isPending: isRefreshing, error: refreshError } = useRefreshAuthToken({
+    projectId: project.id,
+    environmentId: activeEnvironmentId,
+    projectBaseUrl: project.base_url ?? '',
+    authConfig: config,
+  })
+
+  if (!activeEnvironmentId) {
+    return (
+      <div className="flex flex-col gap-1 pt-2 border-t border-border">
+        <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Login Token Automation</p>
+        <p className="text-xs text-muted-foreground">No Environment selected — activate an environment to configure token automation.</p>
+      </div>
+    )
+  }
+
+  const isDirty = JSON.stringify(form) !== JSON.stringify(formFromConfig(config))
+
+  function patch(update: Partial<FormState>) {
+    setForm((f) => ({ ...f, ...update }))
+  }
+
+  function handleSave() {
+    updateConfig.mutate({
+      login_endpoint_id: form.login_endpoint_id,
+      token_path: form.token_path || null,
+      username: form.username || null,
+      password: form.password || null,
+      token_variable_key: form.token_variable_key || 'access_token',
+    })
+  }
+
+  if (!canEdit) {
+    return (
+      <div className="flex flex-col gap-1 pt-2 border-t border-border">
+        <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Login Token Automation</p>
+        <p className="text-sm text-muted-foreground">
+          {selectedEndpoint ? `${selectedEndpoint.method} ${selectedEndpoint.path}` : 'No login endpoint configured'}
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4 pt-2 border-t border-border">
+      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Login Token Automation</p>
+
+      <div className="flex flex-col gap-1.5">
+        <Label className="text-xs text-muted-foreground">Login Endpoint</Label>
+        <Select
+          value={form.login_endpoint_id ?? NONE_VALUE}
+          onValueChange={(v) => patch({ login_endpoint_id: v === NONE_VALUE ? null : v })}
+          disabled={updateConfig.isPending || isConfigLoading}
+        >
+          <SelectTrigger className="h-8 text-xs max-w-xs" aria-label="Login Endpoint">
+            <SelectValue placeholder="None" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NONE_VALUE} className="text-xs text-muted-foreground">None</SelectItem>
+            {(endpoints ?? []).map((e) => (
+              <SelectItem key={e.id} value={e.id} className="text-xs font-mono">
+                {e.name ?? `${e.method} ${e.path}`}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label className="text-xs text-muted-foreground">Response Token Path</Label>
+        <TokenPathPicker
+          projectId={project.id}
+          resourceId={selectedEndpoint?.resource_id ?? null}
+          value={form.token_path}
+          onChange={(path) => patch({ token_path: path })}
+          disabled={updateConfig.isPending}
+        />
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5">
+          <Label className="text-xs text-muted-foreground">Username</Label>
+          <VariableInput
+            className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 max-w-xs"
+            placeholder="Independent of the login endpoint's own body/params"
+            value={form.username}
+            onChange={(v) => patch({ username: v })}
+            suggestions={suggestions}
+            aria-label="Login username"
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label className="text-xs text-muted-foreground">Password</Label>
+          <VariableInput
+            className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 max-w-xs"
+            placeholder="Independent of the login endpoint's own body/params"
+            value={form.password}
+            onChange={(v) => patch({ password: v })}
+            suggestions={suggestions}
+            aria-label="Login password"
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label className="text-xs text-muted-foreground">Token Variable</Label>
+          <VariableInput
+            className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 max-w-xs"
+            placeholder="access_token"
+            value={form.token_variable_key}
+            onChange={(v) => patch({ token_variable_key: v })}
+            suggestions={suggestions}
+            aria-label="Token variable key"
+          />
+          <p className="text-[11px] text-muted-foreground">
+            Environment variable that Refresh Token writes into — reference it as{' '}
+            <code className="font-mono">{`{{${form.token_variable_key || 'access_token'}}}`}</code>.
+          </p>
+        </div>
+      </div>
+
+      {refreshError && (
+        <p className="text-xs text-red-400 leading-tight" role="alert">{refreshError}</p>
+      )}
+
+      <div className="flex items-center gap-2">
+        <Button
+          size="sm"
+          className="h-7 px-3 text-xs"
+          onClick={handleSave}
+          disabled={!isDirty || updateConfig.isPending}
+        >
+          {updateConfig.isPending ? 'Saving…' : 'Save'}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 px-3 text-xs"
+          onClick={() => void refresh()}
+          disabled={isDirty || isRefreshing || !config?.login_endpoint_id}
+        >
+          {isRefreshing ? 'Refreshing…' : 'Refresh Token'}
+        </Button>
+      </div>
+    </div>
+  )
+}

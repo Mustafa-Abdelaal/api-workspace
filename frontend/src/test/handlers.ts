@@ -8,6 +8,7 @@ import type { Resource } from '@/types/resource'
 import type { Field } from '@/types/field'
 import type { EndpointExample } from '@/types/example'
 import type { ScenarioSuite } from '@/types/scenario'
+import type { EnvironmentAuthConfig } from '@/types/variable'
 
 export const mockUser: User = {
   id: '01JRTEST000000USER00000001',
@@ -990,6 +991,47 @@ export const handlers = [
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
     return HttpResponse.json({ data: [] })
+  }),
+
+  // ── Environment Auth Config (fallback — default empty row / echoes updates) ───
+
+  http.get(`${API}/environments/:envId/auth-config`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const config: EnvironmentAuthConfig = {
+      id: `auth-cfg-${params.envId as string}`,
+      environment_id: params.envId as string,
+      login_endpoint_id: null,
+      token_path: null,
+      username: null,
+      password: null,
+      token_variable_key: 'access_token',
+      created_at: '2026-01-01T00:00:00.000000Z',
+      updated_at: '2026-01-01T00:00:00.000000Z',
+    }
+    return HttpResponse.json({ data: config })
+  }),
+
+  http.put(`${API}/environments/:envId/auth-config`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as Partial<EnvironmentAuthConfig>
+    const config: EnvironmentAuthConfig = {
+      id: `auth-cfg-${params.envId as string}`,
+      environment_id: params.envId as string,
+      login_endpoint_id: body.login_endpoint_id ?? null,
+      token_path: body.token_path ?? null,
+      username: body.username ?? null,
+      password: body.password ?? null,
+      token_variable_key: body.token_variable_key ?? 'access_token',
+      created_at: '2026-01-01T00:00:00.000000Z',
+      updated_at: '2026-01-01T00:00:00.000000Z',
+    }
+    return HttpResponse.json({ data: config })
   }),
 
   // ── Auth — profile, password, token ──────────────────────────────────────────

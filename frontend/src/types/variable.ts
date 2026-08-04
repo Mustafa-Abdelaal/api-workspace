@@ -24,3 +24,15 @@ export interface EnvironmentVariable {
   created_at: string
   updated_at: string
 }
+
+export interface EnvironmentAuthConfig {
+  id: string
+  environment_id: string
+  login_endpoint_id: string | null
+  token_path: string | null
+  username: string | null
+  password: string | null
+  token_variable_key: string
+  created_at: string
+  updated_at: string
+}

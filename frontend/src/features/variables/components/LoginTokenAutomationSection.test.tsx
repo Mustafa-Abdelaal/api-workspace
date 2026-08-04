@@ -1,0 +1,212 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { resetUIStore, useUIStore } from '@/lib/store'
+import { mockUser } from '@/test/handlers'
+import type { Endpoint } from '@/types/endpoint'
+import type { EnvironmentAuthConfig } from '@/types/variable'
+import type { Project } from '@/types/project'
+import { LoginTokenAutomationSection } from './LoginTokenAutomationSection'
+
+const API = 'http://localhost:8000/api'
+
+function mockProject(overrides: Partial<Project> = {}): Project {
+  return {
+    id: 'proj-1',
+    name: 'Test Project',
+    description: null,
+    base_url: null,
+    default_auth_type: 'none',
+    default_auth_config: null,
+    my_role: 'owner',
+    member_count: 1,
+    created_at: '',
+    updated_at: '',
+    ...overrides,
+  }
+}
+
+const loginEndpoint: Endpoint = {
+  id: 'endpoint-login',
+  project_id: 'proj-1',
+  folder_id: null,
+  order: 0,
+  resource_id: null,
+  request_schema_id: null,
+  method: 'POST',
+  path: '/login',
+  name: 'Login',
+  description: null,
+  auth_type: 'none',
+  auth_config: null,
+  query_params: null,
+  created_at: '',
+  updated_at: '',
+}
+
+function makeConfig(overrides: Partial<EnvironmentAuthConfig> = {}): EnvironmentAuthConfig {
+  return {
+    id: 'auth-cfg-env-1',
+    environment_id: 'env-1',
+    login_endpoint_id: null,
+    token_path: null,
+    username: null,
+    password: null,
+    token_variable_key: 'access_token',
+    created_at: '',
+    updated_at: '',
+    ...overrides,
+  }
+}
+
+function mockEndpoints() {
+  server.use(
+    http.get(`${API}/projects/proj-1/endpoints`, () => HttpResponse.json({ data: [loginEndpoint] })),
+  )
+}
+
+function mockResources() {
+  server.use(http.get(`${API}/projects/proj-1/resources`, () => HttpResponse.json({ data: [] })))
+}
+
+function mockAuthConfig(config: EnvironmentAuthConfig) {
+  server.use(http.get(`${API}/environments/env-1/auth-config`, () => HttpResponse.json({ data: config })))
+}
+
+function renderSection(project: Project, canEdit = true) {
+  return renderWithProviders(<LoginTokenAutomationSection project={project} canEdit={canEdit} />)
+}
+
+describe('LoginTokenAutomationSection', () => {
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    mockEndpoints()
+    mockResources()
+    mockAuthConfig(makeConfig())
+  })
+
+  // ── Empty state ────────────────────────────────────────────────────────────
+
+  it('shows guidance instead of controls when no environment is active', () => {
+    renderSection(mockProject())
+
+    expect(screen.getByText(/No Environment selected/)).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Login Endpoint' })).not.toBeInTheDocument()
+  })
+
+  // ── Happy path ─────────────────────────────────────────────────────────────
+
+  it('loads the default config and lists project endpoints in the Login Endpoint picker', async () => {
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toBeInTheDocument())
+    expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).not.toHaveTextContent('Login')
+  })
+
+  it('selecting an endpoint, filling in the fields, and saving fires a PUT with the expected body', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    let capturedBody: unknown = null
+    server.use(
+      http.put(`${API}/environments/env-1/auth-config`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({
+          data: makeConfig({
+            login_endpoint_id: loginEndpoint.id,
+            token_path: 'data.token',
+            username: 'alice',
+            password: 'secret',
+          }),
+        })
+      }),
+    )
+
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toBeInTheDocument())
+    await user.click(screen.getByRole('combobox', { name: 'Login Endpoint' }))
+    await user.click(await screen.findByRole('option', { name: 'Login' }))
+
+    await user.type(screen.getByLabelText('Token response path'), 'data.token')
+    await user.type(screen.getByLabelText('Login username'), 'alice')
+    await user.type(screen.getByLabelText('Login password'), 'secret')
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(capturedBody).toEqual(expect.objectContaining({
+      login_endpoint_id: loginEndpoint.id,
+      token_path: 'data.token',
+      username: 'alice',
+      password: 'secret',
+    })))
+  })
+
+  // ── Disabled / boundary states ────────────────────────────────────────────
+
+  it('disables the Refresh Token button until a login endpoint is saved', async () => {
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh Token' })).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Refresh Token' })).toBeDisabled()
+  })
+
+  it('disables Save until the form is dirty relative to the saved config', async () => {
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('enables the Refresh Token button once a login endpoint is configured', async () => {
+    mockAuthConfig(makeConfig({ login_endpoint_id: loginEndpoint.id, token_path: 'data.token' }))
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh Token' })).not.toBeDisabled())
+  })
+
+  // ── Role gating ────────────────────────────────────────────────────────────
+
+  it('renders a read-only summary instead of editable controls when canEdit is false', async () => {
+    mockAuthConfig(makeConfig({ login_endpoint_id: loginEndpoint.id }))
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject(), false)
+
+    await waitFor(() => expect(screen.getByText('POST /login')).toBeInTheDocument())
+    expect(screen.queryByRole('combobox', { name: 'Login Endpoint' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  })
+
+  it('shows "No login endpoint configured" in read-only mode when none is set', async () => {
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject(), false)
+
+    await waitFor(() => expect(screen.getByText('No login endpoint configured')).toBeInTheDocument())
+  })
+
+  // ── Per-environment isolation ──────────────────────────────────────────────
+
+  it('refetches a different config when the active environment changes', async () => {
+    server.use(
+      http.get(`${API}/environments/env-2/auth-config`, () =>
+        HttpResponse.json({ data: makeConfig({ id: 'auth-cfg-env-2', environment_id: 'env-2', username: 'env2-user' }) }),
+      ),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByLabelText('Login username')).toHaveValue(''))
+
+    useUIStore.setState({ activeEnvironmentId: 'env-2' })
+
+    await waitFor(() => expect(screen.getByLabelText('Login username')).toHaveValue('env2-user'))
+  })
+})

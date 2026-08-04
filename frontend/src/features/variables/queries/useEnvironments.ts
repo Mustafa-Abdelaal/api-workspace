@@ -11,6 +11,8 @@ import {
   createEnvironmentVariable,
   updateEnvironmentVariable,
   deleteEnvironmentVariable,
+  getEnvironmentAuthConfig,
+  updateEnvironmentAuthConfig,
 } from '@/features/variables/api'
 import type { EnvironmentVariable } from '@/types/variable'
 
@@ -20,6 +22,10 @@ export function environmentListQueryKey(projectId: string) {
 
 export function environmentVariableQueryKey(envId: string) {
   return ['environment-variables', envId] as const
+}
+
+export function environmentAuthConfigQueryKey(envId: string) {
+  return ['environment-auth-config', envId] as const
 }
 
 // ── Environment list ──────────────────────────────────────────────────────────
@@ -152,5 +158,39 @@ export function useUpsertEnvironmentVariable(envId: string | null) {
         void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
       }
     },
+  })
+}
+
+// ── Environment Auth Config ─────────────────────────────────────────────────────
+
+export function useEnvironmentAuthConfig(envId: string | null) {
+  return useQuery({
+    queryKey: environmentAuthConfigQueryKey(envId ?? ''),
+    queryFn: () => getEnvironmentAuthConfig(envId!),
+    enabled: envId != null,
+    staleTime: 0,
+  })
+}
+
+export function useUpdateEnvironmentAuthConfig(envId: string | null) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: Partial<{
+      login_endpoint_id: string | null
+      token_path: string | null
+      username: string | null
+      password: string | null
+      token_variable_key: string
+    }>) => {
+      if (!envId) throw new Error('No active environment')
+      return updateEnvironmentAuthConfig(envId, payload)
+    },
+    onSuccess: () => {
+      if (envId) {
+        void queryClient.invalidateQueries({ queryKey: environmentAuthConfigQueryKey(envId) })
+      }
+      toast.success('Auth config saved')
+    },
+    onError: (error) => { toastApiError(error) },
   })
 }

@@ -6,6 +6,7 @@ use Database\Factories\EnvironmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Environment extends BaseULIDModel
 {
@@ -37,5 +38,10 @@ class Environment extends BaseULIDModel
     public function variables(): HasMany
     {
         return $this->hasMany(EnvironmentVariable::class);
+    }
+
+    public function authConfig(): HasOne
+    {
+        return $this->hasOne(EnvironmentAuthConfig::class);
     }
 }

@@ -12,6 +12,7 @@ import {
 import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from '@/features/request/components/VariableInput'
+import { LoginTokenAutomationSection } from '@/features/variables/components/LoginTokenAutomationSection'
 import { migrateAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { Project, ProjectRole } from '@/types/project'
@@ -79,6 +80,7 @@ export function AuthTab({ project }: AuthTabProps) {
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Default Auth</p>
           <p className="text-sm text-muted-foreground">{AUTH_TYPE_LABELS[currentType]}</p>
         </div>
+        <LoginTokenAutomationSection project={project} canEdit={false} />
       </div>
     )
   }
@@ -187,6 +189,8 @@ export function AuthTab({ project }: AuthTabProps) {
           {updateProject.isPending ? 'Saving…' : 'Save'}
         </Button>
       </div>
+
+      <LoginTokenAutomationSection project={project} canEdit={canEdit} />
     </div>
   )
 }
