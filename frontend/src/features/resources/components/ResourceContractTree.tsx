@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
+import { useUIStore } from '@/lib/store'
 import type { Resource } from '@/types/resource'
 import type { Field, FieldType } from '@/types/field'
 
@@ -77,6 +78,7 @@ interface FieldRowProps {
 
 function FieldRow({ field, depth, allResources, visitedIds }: FieldRowProps) {
   const [expanded, setExpanded] = useState(false)
+  const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
 
   // A field's resource_id only produces a renderable nested link when it isn't
   // already on the current resource_id chain — guards a malformed multi-hop cycle
@@ -88,7 +90,7 @@ function FieldRow({ field, depth, allResources, visitedIds }: FieldRowProps) {
       : undefined
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col group">
       <div className="flex items-center gap-2 py-0.5 text-[11px] text-muted-foreground">
         <span className="font-mono text-foreground/80 w-28 shrink-0 truncate">{field.name}</span>
         {nestedResource ? (
@@ -104,6 +106,17 @@ function FieldRow({ field, depth, allResources, visitedIds }: FieldRowProps) {
           </button>
         ) : (
           <span className={cn('font-mono w-14 shrink-0', TYPE_COLORS[field.type])}>{field.type}</span>
+        )}
+        {nestedResource && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); openResourceFieldManager(nestedResource.id) }}
+            aria-label={`Edit ${nestedResource.name}`}
+            title={`Edit ${nestedResource.name}`}
+            className="hidden group-hover:flex items-center text-muted-foreground hover:text-foreground shrink-0"
+          >
+            <Pencil size={11} />
+          </button>
         )}
         <span className="w-6 shrink-0 flex items-center justify-center">
           {field.required && (

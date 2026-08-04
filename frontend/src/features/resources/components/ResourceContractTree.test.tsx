@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockUser, mockResources, mockResourceFields } from '@/test/handlers'
 import { ResourceContractTree } from './ResourceContractTree'
 import type { Resource } from '@/types/resource'
@@ -72,6 +73,7 @@ const allResources = [...mockResources, loginResource, userResource]
 describe('ResourceContractTree', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
   })
 
   // ── Regression: existing ancestor (parent_id) chain rendering ────────────────
@@ -112,6 +114,20 @@ describe('ResourceContractTree', () => {
     expect(screen.getByText('id')).toBeInTheDocument()
 
     await user.click(toggle)
+    expect(screen.queryByText('email')).not.toBeInTheDocument()
+  })
+
+  // ── Edit affordance on nested resources ───────────────────────────────────────
+
+  it('opens ResourceFieldManager for the nested resource on edit click, without toggling the expand preview', async () => {
+    mockNestedFieldEndpoints({ [loginResource.id]: loginFields, [userResource.id]: userFields })
+    const user = userEvent.setup()
+    renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} />)
+
+    const editButton = await screen.findByRole('button', { name: /edit userresource/i })
+    await user.click(editButton)
+
+    expect(useUIStore.getState().fieldManagerResourceId).toBe(userResource.id)
     expect(screen.queryByText('email')).not.toBeInTheDocument()
   })
 
