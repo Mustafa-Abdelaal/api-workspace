@@ -42,7 +42,7 @@ class RequestDTOService extends BaseService
     {
         $endpoint = $this->endpointService->findForUser($user, $endpointId);
 
-        return $endpoint->requestDTO;
+        return $endpoint->requestSchema ?? $endpoint->requestDTO;
     }
 
     public function create(User $user, string $endpointId, EndpointSchemaDTO $dto): RequestDTO

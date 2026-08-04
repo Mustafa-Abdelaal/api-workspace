@@ -53,6 +53,52 @@ class RequestDTOControllerTest extends TestCase
             ->assertJsonPath('data', null);
     }
 
+    public function test_show_returns_dto_via_request_schema_id_when_no_owned_dto_exists(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $owningEndpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $sharedDto = RequestDTO::factory()->create([
+            'endpoint_id' => $owningEndpoint->id,
+            'description' => 'Shared payload schema.',
+        ]);
+        $referencingEndpoint = Endpoint::factory()->create([
+            'project_id' => $project->id,
+            'request_schema_id' => $sharedDto->id,
+        ]);
+
+        $this->actingAs($user)
+            ->getJson("/api/endpoints/{$referencingEndpoint->id}/dto")
+            ->assertStatus(200)
+            ->assertJsonPath('data.id', $sharedDto->id)
+            ->assertJsonPath('data.description', 'Shared payload schema.');
+    }
+
+    public function test_show_prefers_request_schema_id_over_owned_dto(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $owningEndpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $sharedDto = RequestDTO::factory()->create([
+            'endpoint_id' => $owningEndpoint->id,
+            'description' => 'Shared payload schema.',
+        ]);
+        $endpoint = Endpoint::factory()->create([
+            'project_id' => $project->id,
+            'request_schema_id' => $sharedDto->id,
+        ]);
+        $ownedDto = RequestDTO::factory()->create([
+            'endpoint_id' => $endpoint->id,
+            'description' => 'Own payload schema.',
+        ]);
+
+        $response = $this->actingAs($user)->getJson("/api/endpoints/{$endpoint->id}/dto");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.id', $sharedDto->id);
+        $this->assertNotEquals($ownedDto->id, $response->json('data.id'));
+    }
+
     public function test_show_returns_404_for_another_users_endpoint(): void
     {
         $user = User::factory()->create();
