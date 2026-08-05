@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2, Send, Loader2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { combineBaseAndPath } from '@/lib/urlUtils'
 import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
 import { StepHeaderRows, type HeaderRowDraft } from '@/features/scenarios/components/StepHeaderRows'
@@ -136,6 +137,20 @@ interface DryRunResult {
   error?: string
 }
 
+/** Which raw-JSON fields the user has blurred at least once (Finding 3) — gates when an
+ * inline validation error is shown, so a field doesn't flag invalid mid-keystroke on a
+ * JSON object the user hasn't finished typing yet. Submit-time `stepParseError` stays the
+ * safety net regardless of touched state. */
+interface StepFieldTouched {
+  assertions: boolean
+  extract: boolean
+}
+
+const ASSERTIONS_ERROR_MESSAGE =
+  'Invalid JSON — expected { perThread?: [...], batch?: [...] } matching the assertion rule shapes.'
+const EXTRACT_ERROR_MESSAGE =
+  'Invalid JSON — expected an array of { jsonPath, variableKey, scope? } rules (scope: env/project/global).'
+
 interface ScenarioSuiteFormModalProps {
   projectId: string
   /** Undefined = create mode; provided = edit mode. */
@@ -235,6 +250,7 @@ export function ScenarioSuiteFormModal({
   const [form, setForm] = useState<FormState>(() => defaultForm(suite))
   const [stepParseError, setStepParseError] = useState<string | null>(null)
   const [dryRunResults, setDryRunResults] = useState<Record<string, DryRunResult>>({})
+  const [fieldTouched, setFieldTouched] = useState<Record<string, StepFieldTouched>>({})
 
   const createSuite = useCreateScenarioSuite(projectId)
   const updateSuite = useUpdateScenarioSuite(projectId)
@@ -280,6 +296,7 @@ export function ScenarioSuiteFormModal({
       setForm(defaultForm(suite))
       setStepParseError(null)
       setDryRunResults({})
+      setFieldTouched({})
       createSuite.reset()
       updateSuite.reset()
     }
@@ -316,6 +333,13 @@ export function ScenarioSuiteFormModal({
           : step,
       ),
     }))
+  }
+
+  function touchField(key: string, field: keyof StepFieldTouched) {
+    setFieldTouched((t) => {
+      const current: StepFieldTouched = t[key] ?? { assertions: false, extract: false }
+      return { ...t, [key]: { ...current, [field]: true } }
+    })
   }
 
   async function handleEndpointSelect(key: string, endpoint: Endpoint) {
@@ -557,6 +581,11 @@ export function ScenarioSuiteFormModal({
 
             {form.steps.map((step, index) => {
               const dryRun = dryRunResults[step.key]
+              const touched = fieldTouched[step.key]
+              const assertionsInvalid =
+                step.assertionsText.trim() !== '' && parseAssertionsField(step.assertionsText) === undefined
+              const extractInvalid =
+                step.extractText.trim() !== '' && parseExtractField(step.extractText) === undefined
               return (
               <div key={step.key} className="flex flex-col gap-2 p-2 rounded-sm border border-border/50">
                 <div className="flex gap-2 items-center">
@@ -707,14 +736,23 @@ export function ScenarioSuiteFormModal({
                 <div className="flex flex-col gap-1">
                   <Label className="text-[10px] text-muted-foreground/60">Assertions (JSON, optional)</Label>
                   <Textarea
-                    className="h-20 text-xs font-mono resize-none"
+                    className={cn(
+                      'h-20 text-xs font-mono resize-none',
+                      touched?.assertions &&
+                        assertionsInvalid &&
+                        'border-amber-400/50 focus-visible:border-amber-400/50 focus-visible:ring-amber-400/50',
+                    )}
                     placeholder={
                       '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }],\n  "batch": [{ "type": "statusDistribution", "rules": [\n    { "status": 201, "count": { "operator": "eq", "expected": 1 } },\n    { "status": 422, "count": { "operator": "eq", "expected": 49 } }\n  ]}] }'
                     }
                     value={step.assertionsText}
                     onChange={(e) => updateStep(step.key, { assertionsText: e.target.value })}
+                    onBlur={() => touchField(step.key, 'assertions')}
                     disabled={mutation.isPending}
                   />
+                  {touched?.assertions && assertionsInvalid && (
+                    <p className="text-[10px] text-amber-500 leading-tight">{ASSERTIONS_ERROR_MESSAGE}</p>
+                  )}
                 </div>
                 <div className="flex flex-col gap-1">
                   <Label className="text-[10px] text-muted-foreground/60">
@@ -722,14 +760,23 @@ export function ScenarioSuiteFormModal({
                     <code>global</code>, defaults to <code>env</code>
                   </Label>
                   <Textarea
-                    className="h-14 text-xs font-mono resize-none"
+                    className={cn(
+                      'h-14 text-xs font-mono resize-none',
+                      touched?.extract &&
+                        extractInvalid &&
+                        'border-amber-400/50 focus-visible:border-amber-400/50 focus-visible:ring-amber-400/50',
+                    )}
                     placeholder={
                       '[{ "jsonPath": "data.token", "variableKey": "couponToken", "scope": "env" }]'
                     }
                     value={step.extractText}
                     onChange={(e) => updateStep(step.key, { extractText: e.target.value })}
+                    onBlur={() => touchField(step.key, 'extract')}
                     disabled={mutation.isPending}
                   />
+                  {touched?.extract && extractInvalid && (
+                    <p className="text-[10px] text-amber-500 leading-tight">{EXTRACT_ERROR_MESSAGE}</p>
+                  )}
                 </div>
                 {dryRun && (
                   <div className="flex items-start gap-2 text-[10px] font-mono" role="status">

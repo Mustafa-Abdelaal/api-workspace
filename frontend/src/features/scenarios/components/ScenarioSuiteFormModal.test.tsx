@@ -361,6 +361,76 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     expect(onOpenChange).not.toHaveBeenCalled()
   })
 
+  it('blurring an invalid Assertions field shows an inline error without submitting', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    const assertionsField = screen.getByPlaceholderText(/perThread/)
+    fireEvent.change(assertionsField, { target: { value: '{ not valid json' } })
+
+    expect(screen.queryByText(/invalid json — expected/i)).not.toBeInTheDocument()
+    fireEvent.blur(assertionsField)
+    expect(screen.getByText(/invalid json — expected \{ perThread/i)).toBeInTheDocument()
+  })
+
+  it('blurring a valid Assertions field shows no inline error', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    const assertionsField = screen.getByPlaceholderText(/perThread/)
+    fireEvent.change(assertionsField, {
+      target: { value: '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }] }' },
+    })
+    fireEvent.blur(assertionsField)
+
+    expect(screen.queryByText(/invalid json — expected \{ perThread/i)).not.toBeInTheDocument()
+  })
+
+  it('correcting an invalid Assertions field after it was touched clears the inline error', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    const assertionsField = screen.getByPlaceholderText(/perThread/)
+    fireEvent.change(assertionsField, { target: { value: '{ not valid json' } })
+    fireEvent.blur(assertionsField)
+    expect(screen.getByText(/invalid json — expected \{ perThread/i)).toBeInTheDocument()
+
+    fireEvent.change(assertionsField, {
+      target: { value: '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }] }' },
+    })
+    expect(screen.queryByText(/invalid json — expected \{ perThread/i)).not.toBeInTheDocument()
+  })
+
+  it('blurring an invalid Extract field shows an inline error without submitting', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    const extractField = screen.getByPlaceholderText(/variableKey/)
+    fireEvent.change(extractField, { target: { value: '[{ "jsonPath": "data.token" }]' } })
+
+    expect(screen.queryByText(/invalid json — expected an array/i)).not.toBeInTheDocument()
+    fireEvent.blur(extractField)
+    expect(screen.getByText(/invalid json — expected an array/i)).toBeInTheDocument()
+  })
+
+  it('blurring a valid Extract field shows no inline error', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    const extractField = screen.getByPlaceholderText(/variableKey/)
+    fireEvent.change(extractField, {
+      target: { value: '[{ "jsonPath": "data.token", "variableKey": "authToken" }]' },
+    })
+    fireEvent.blur(extractField)
+
+    expect(screen.queryByText(/invalid json — expected an array/i)).not.toBeInTheDocument()
+  })
+
   it('submitting with per-step thread count/delay overrides includes them in the step payload', async () => {
     let capturedBody: Record<string, unknown> | null = null
     server.use(
