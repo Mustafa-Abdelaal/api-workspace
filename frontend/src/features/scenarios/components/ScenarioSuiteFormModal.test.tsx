@@ -220,6 +220,109 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     expect(onOpenChange).not.toHaveBeenCalled()
   })
 
+  it('submitting with a scope on an extract rule includes it in the step payload', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'With Scoped Extract' } }, { status: 201 })
+      }),
+    )
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Scoped Extract' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Login' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/login' },
+    })
+    fireEvent.change(screen.getByPlaceholderText(/variableKey/), {
+      target: { value: '[{ "jsonPath": "data.token", "variableKey": "authToken", "scope": "env" }]' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(capturedBody).toMatchObject({
+      steps: [{ extract: [{ jsonPath: 'data.token', variableKey: 'authToken', scope: 'env' }] }],
+    })
+  })
+
+  it('an extract rule with an invalid scope value blocks submission with an inline error', async () => {
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bad Scope' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/x' },
+    })
+    fireEvent.change(screen.getByPlaceholderText(/variableKey/), {
+      target: { value: '[{ "jsonPath": "data.token", "variableKey": "authToken", "scope": "not-a-scope" }]' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/extract must be a json array/i))
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('submitting with per-step thread count/delay overrides includes them in the step payload', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'Setup Then Race' } }, { status: 201 })
+      }),
+    )
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Setup Then Race' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Redeem Coupon' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/coupons/redeem' },
+    })
+    fireEvent.change(screen.getByLabelText(/threads \(opt\.\)/i), { target: { value: '50' } })
+    fireEvent.change(screen.getByLabelText(/delay ms \(opt\.\)/i), { target: { value: '100' } })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(capturedBody).toMatchObject({
+      steps: [{ label: 'Redeem Coupon', thread_count: 50, delay_ms: 100 }],
+    })
+  })
+
+  it('leaves per-step thread count/delay as null when the override fields are left blank', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'No Override' } }, { status: 201 })
+      }),
+    )
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'No Override' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/x' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(capturedBody).toMatchObject({
+      steps: [{ label: 'Step', thread_count: null, delay_ms: null }],
+    })
+  })
+
   it('shows validation error message from API', async () => {
     server.use(
       http.post(`${API}/projects/:projectId/scenario-suites`, () =>

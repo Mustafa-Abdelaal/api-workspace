@@ -123,4 +123,36 @@ describe('ScenarioRunHistorySection', () => {
     fireEvent.click(screen.getByRole('button', { expanded: false }))
     expect(screen.getByText('couponToken=abc123')).toBeInTheDocument()
   })
+
+  it('shows an "N/M steps passed" fraction counting only steps that configured assertions', async () => {
+    const run = makeRun({
+      passed: false,
+      steps: [
+        {
+          stepId: 'step-setup',
+          label: 'Register',
+          threads: [
+            { threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 10, responseBody: null, firedAtMs: 0 },
+          ],
+          // no assertionResults — this step configured no assertions, so it's excluded from the fraction
+        },
+        {
+          stepId: 'step-race',
+          label: 'Redeem Coupon',
+          threads: [
+            { threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 },
+            { threadIndex: 1, status: 'error', responseStatus: 409, durationMs: 30, responseBody: null, firedAtMs: 100 },
+          ],
+          assertionResults: {
+            perThread: [[{ pass: true, label: 'status eq 201' }], [{ pass: true, label: 'status eq 409' }]],
+            batch: [{ pass: false, label: '409 count' }],
+          },
+        },
+      ],
+    })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [run] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+
+    await waitFor(() => expect(screen.getByText('0/1 steps passed')).toBeInTheDocument())
+  })
 })

@@ -387,6 +387,129 @@ class ScenarioSuiteControllerTest extends TestCase
             ->assertJsonValidationErrors(['steps.0.extract.0.jsonPath']);
     }
 
+    public function test_store_creates_suite_with_valid_step_extract_scope(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Login Flow',
+            'steps' => [
+                [
+                    'label' => 'Login',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/login',
+                    'extract' => [
+                        ['jsonPath' => 'data.token', 'variableKey' => 'authToken', 'scope' => 'env'],
+                    ],
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.extract.0.scope', 'env');
+    }
+
+    public function test_store_rejects_step_extract_with_invalid_scope(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Bad Extract Scope',
+                'steps' => [
+                    [
+                        'label' => 'Step',
+                        'method' => 'GET',
+                        'url' => 'https://example.com',
+                        'extract' => [
+                            ['jsonPath' => 'data.token', 'variableKey' => 'authToken', 'scope' => 'not-a-scope'],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.extract.0.scope']);
+    }
+
+    public function test_store_creates_suite_with_step_level_thread_count_and_delay_ms_override(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Setup Then Race',
+            'thread_count' => 1,
+            'steps' => [
+                ['label' => 'Register', 'method' => 'POST', 'url' => 'https://api.example.com/register'],
+                [
+                    'label' => 'Redeem Coupon',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/coupons/redeem',
+                    'thread_count' => 50,
+                    'delay_ms' => 100,
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.thread_count', null)
+            ->assertJsonPath('data.steps.0.delay_ms', null)
+            ->assertJsonPath('data.steps.1.thread_count', 50)
+            ->assertJsonPath('data.steps.1.delay_ms', 100);
+
+        $suiteId = $response->json('data.id');
+        $this->assertDatabaseHas('scenario_steps', [
+            'scenario_suite_id' => $suiteId,
+            'label' => 'Redeem Coupon',
+            'thread_count' => 50,
+            'delay_ms' => 100,
+        ]);
+    }
+
+    public function test_store_rejects_step_thread_count_above_50(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Too Many Threads',
+                'steps' => [
+                    [
+                        'label' => 'Step',
+                        'method' => 'GET',
+                        'url' => 'https://example.com',
+                        'thread_count' => 51,
+                    ],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.thread_count']);
+    }
+
+    public function test_store_rejects_step_thread_count_below_1(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Zero Threads',
+                'steps' => [
+                    [
+                        'label' => 'Step',
+                        'method' => 'GET',
+                        'url' => 'https://example.com',
+                        'thread_count' => 0,
+                    ],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.thread_count']);
+    }
+
     // -------------------------------------------------------------------------
     // GET /api/scenario-suites/{suite}
     // -------------------------------------------------------------------------

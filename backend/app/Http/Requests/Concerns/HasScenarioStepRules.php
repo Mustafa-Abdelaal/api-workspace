@@ -17,6 +17,8 @@ trait HasScenarioStepRules
             'steps.*.headers' => ['sometimes', 'nullable', 'array'],
             'steps.*.body' => ['sometimes', 'nullable', 'array'],
             'steps.*.sort_order' => ['sometimes', 'integer', 'min:0'],
+            'steps.*.thread_count' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:50'],
+            'steps.*.delay_ms' => ['sometimes', 'nullable', 'integer', 'min:0'],
             ...static::scenarioStepAssertionRules(),
             ...static::scenarioStepExtractRules(),
         ];
@@ -28,6 +30,7 @@ trait HasScenarioStepRules
             'steps.*.extract' => ['sometimes', 'nullable', 'array'],
             'steps.*.extract.*.jsonPath' => ['required', 'string'],
             'steps.*.extract.*.variableKey' => ['required', 'string'],
+            'steps.*.extract.*.scope' => ['sometimes', 'nullable', 'string', Rule::in(['env', 'project', 'global'])],
         ];
     }
 

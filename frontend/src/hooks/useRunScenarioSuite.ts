@@ -7,8 +7,8 @@ import { fieldListForResourceQueryKey } from '@/features/fields/queries/useField
 import { interpolate, buildVariableMap } from '@/lib/interpolation'
 import { evaluateBatchAssertions, evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
 import { mergeThreadVariables } from '@/lib/scenarioVariables'
-import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
-import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
+import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
+import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useUIStore } from '@/lib/store'
 import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
@@ -35,22 +35,30 @@ function sleep(ms: number): Promise<void> {
 
 /**
  * Fires a scenario suite's steps in sort_order, fanning each step out to
- * `thread_count` simultaneous requests via the same client-side dispatcher
- * the single-request runner uses. Each step's url/headers/body are interpolated
- * against the active environment, project, and global variable scopes, plus a
- * run-scoped "Shared Thread Variables" pool — see `lib/scenarioVariables.ts` —
+ * `step.thread_count ?? suite.thread_count` simultaneous requests (and delaying by
+ * `step.delay_ms ?? suite.delay_ms` before it) via the same client-side dispatcher
+ * the single-request runner uses — per-step overrides let one suite chain 1-thread
+ * setup steps into a many-thread race step. Each step's url/headers/body are
+ * interpolated against the active environment, project, and global variable scopes,
+ * plus a run-scoped "Shared Thread Variables" pool — see `lib/scenarioVariables.ts` —
  * populated by earlier steps' `extract` rules (highest interpolation priority,
  * since it represents the freshest state for this run).
  * Once every thread in a step resolves, its `assertions` (if configured) are
  * evaluated: `perThread` rules against each thread's own response, `batch` rules
- * against the aggregate outcome — see `lib/scenarioAssertions.ts`.
+ * against the aggregate outcome — see `lib/scenarioAssertions.ts`. `extract` rules
+ * also persist to the rule's real `scope` (env/project/global variable store, default
+ * `env`) via the same upsert mutations `useExecuteRequest.ts` uses, in addition to the
+ * ephemeral run-local pool — a run/tab closing no longer discards the extracted value.
  */
 export function useRunScenarioSuite(suite: ScenarioSuite) {
   const queryClient = useQueryClient()
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const globalVariables = useUIStore((s) => s.globalVariables)
+  const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(suite.project_id)
+  const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId)
+  const upsertProjectVariable = useUpsertProjectVariable(suite.project_id)
   const startRun = useScenarioRunStore((s) => s.startRun)
   const setThreadStatus = useScenarioRunStore((s) => s.setThreadStatus)
   const recordThreadResult = useScenarioRunStore((s) => s.recordThreadResult)
@@ -97,19 +105,24 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     if (isRunning) return
 
     const startedAt = new Date().toISOString()
-    const threadIndexes = Array.from({ length: Math.max(suite.thread_count, 1) }, (_, i) => i)
-    const initialSteps: ScenarioStepRun[] = suite.steps.map((step) => ({
-      stepId: step.id,
-      label: step.label,
-      threads: threadIndexes.map((threadIndex) => ({
-        threadIndex,
-        status: 'pending',
-        responseStatus: null,
-        durationMs: null,
-        responseBody: null,
-        firedAtMs: null,
-      })),
-    }))
+    const initialSteps: ScenarioStepRun[] = suite.steps.map((step) => {
+      const stepThreadIndexes = Array.from(
+        { length: Math.max(step.thread_count ?? suite.thread_count, 1) },
+        (_, i) => i,
+      )
+      return {
+        stepId: step.id,
+        label: step.label,
+        threads: stepThreadIndexes.map((threadIndex) => ({
+          threadIndex,
+          status: 'pending',
+          responseStatus: null,
+          durationMs: null,
+          responseBody: null,
+          firedAtMs: null,
+        })),
+      }
+    })
     startRun(suite.id, initialSteps)
 
     const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
@@ -117,8 +130,13 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     const globalScope = buildVariableMap(globalVariables)
 
     for (const [index, step] of suite.steps.entries()) {
-      if (index > 0 && suite.delay_ms > 0) {
-        await sleep(suite.delay_ms)
+      const threadIndexes = Array.from(
+        { length: Math.max(step.thread_count ?? suite.thread_count, 1) },
+        (_, i) => i,
+      )
+      const stepDelayMs = step.delay_ms ?? suite.delay_ms
+      if (index > 0 && stepDelayMs > 0) {
+        await sleep(stepDelayMs)
       }
 
       // Shared Thread Variables pool is read fresh each step — earlier steps in
@@ -186,6 +204,24 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
           threadIndexes.map((threadIndex) => threadResponses[threadIndex]?.body ?? null),
         )
         mergeVariables(suite.id, extracted)
+
+        // Also persist each extracted variable to its real store (env/project/global),
+        // not just the run's own ephemeral display pool — mirrors the working chain-rule
+        // persistence in useExecuteRequest.ts (Finding 8: extraction previously never
+        // wrote past `scenarioRunStore`, so later runs/tabs silently read stale values).
+        for (const rule of step.extract) {
+          const key = rule.variableKey.trim()
+          const value = extracted[key]
+          if (value === undefined) continue
+          const scope = rule.scope ?? 'env'
+          if (scope === 'global') {
+            upsertGlobalVariable(key, value)
+          } else if (scope === 'project') {
+            upsertProjectVariable.mutate({ key, value })
+          } else {
+            upsertEnvVariable.mutate({ key, value })
+          }
+        }
       }
     }
 
@@ -206,6 +242,9 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     envVarRows,
     projectVarRows,
     globalVariables,
+    upsertGlobalVariable,
+    upsertEnvVariable,
+    upsertProjectVariable,
     isRunning,
     startRun,
     setThreadStatus,

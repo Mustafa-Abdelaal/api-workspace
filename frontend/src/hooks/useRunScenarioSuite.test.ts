@@ -1,9 +1,10 @@
-import { beforeEach, describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { act, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
 import { mockUser } from '@/test/handlers'
 import type { ScenarioSuite } from '@/types/scenario'
@@ -33,6 +34,8 @@ const suite: ScenarioSuite = {
       body: null,
       assertions: null,
       extract: null,
+      thread_count: null,
+      delay_ms: null,
       created_at: '',
       updated_at: '',
     },
@@ -47,6 +50,8 @@ const suite: ScenarioSuite = {
       body: null,
       assertions: null,
       extract: null,
+      thread_count: null,
+      delay_ms: null,
       created_at: '',
       updated_at: '',
     },
@@ -58,6 +63,7 @@ const suite: ScenarioSuite = {
 describe('useRunScenarioSuite', () => {
   beforeEach(() => {
     resetScenarioRunStore()
+    resetUIStore()
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
   })
 
@@ -239,6 +245,8 @@ describe('useRunScenarioSuite', () => {
           ],
         },
         extract: null,
+        thread_count: null,
+        delay_ms: null,
         created_at: '',
         updated_at: '',
       },
@@ -318,6 +326,8 @@ describe('useRunScenarioSuite', () => {
         body: null,
         assertions: null,
         extract: [{ jsonPath: 'data.token', variableKey: 'couponToken' }],
+        thread_count: null,
+        delay_ms: null,
         created_at: '',
         updated_at: '',
       },
@@ -332,6 +342,8 @@ describe('useRunScenarioSuite', () => {
         body: null,
         assertions: null,
         extract: null,
+        thread_count: null,
+        delay_ms: null,
         created_at: '',
         updated_at: '',
       },
@@ -440,5 +452,143 @@ describe('useRunScenarioSuite', () => {
 
     await waitFor(() => expect(capturedBody).toBeDefined())
     expect(capturedBody?.passed).toBe(true)
+  })
+
+  // ── Variable Extraction Persistence (Finding 8) ────────────────────────────
+
+  it('persists an extracted variable with no scope to the active environment (default scope)', async () => {
+    let capturedPayload: { key: string; value: string } | null = null
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { token: 'abc123' } }, { status: 200 })),
+      http.get(`${STEP_TWO_URL}*`, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
+        capturedPayload = (await request.json()) as { key: string; value: string }
+        return HttpResponse.json(
+          { data: { id: 'new-ev', environment_id: 'env-1', key: capturedPayload.key, value: capturedPayload.value, created_at: '', updated_at: '' } },
+          { status: 201 },
+        )
+      }),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(extractSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    await waitFor(() => expect(capturedPayload).not.toBeNull())
+    expect(capturedPayload!.key).toBe('couponToken')
+    expect(capturedPayload!.value).toBe('abc123')
+  })
+
+  it('persists an extracted variable with scope: "project" to the project variable store', async () => {
+    let capturedPayload: { key: string; value: string } | null = null
+    const projectScopedSuite: ScenarioSuite = {
+      ...extractSuite,
+      steps: [
+        { ...extractSuite.steps[0], extract: [{ jsonPath: 'data.token', variableKey: 'couponToken', scope: 'project' }] },
+        extractSuite.steps[1],
+      ],
+    }
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { token: 'proj-val' } }, { status: 200 })),
+      http.get(`${STEP_TWO_URL}*`, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.post(`${API}/projects/proj-1/variables`, async ({ request }) => {
+        capturedPayload = (await request.json()) as { key: string; value: string }
+        return HttpResponse.json(
+          { data: { id: 'new-pv', project_id: 'proj-1', key: capturedPayload.key, value: capturedPayload.value, created_at: '', updated_at: '' } },
+          { status: 201 },
+        )
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(projectScopedSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    await waitFor(() => expect(capturedPayload).not.toBeNull())
+    expect(capturedPayload!.key).toBe('couponToken')
+    expect(capturedPayload!.value).toBe('proj-val')
+  })
+
+  it('persists an extracted variable with scope: "global" to the global variable store', async () => {
+    const globalScopedSuite: ScenarioSuite = {
+      ...extractSuite,
+      steps: [
+        { ...extractSuite.steps[0], extract: [{ jsonPath: 'data.token', variableKey: 'couponToken', scope: 'global' }] },
+        extractSuite.steps[1],
+      ],
+    }
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { token: 'global-val' } }, { status: 200 })),
+      http.get(`${STEP_TWO_URL}*`, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(globalScopedSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    await waitFor(() => {
+      const globals = useUIStore.getState().globalVariables
+      expect(globals.some((v) => v.key === 'couponToken' && v.value === 'global-val')).toBe(true)
+    })
+  })
+
+  // ── Per-Step Concurrency Override (Finding 9) ──────────────────────────────
+
+  it('fans out a step to its own thread_count override instead of the suite-level value', async () => {
+    let stepOneCalls = 0
+    let stepTwoCalls = 0
+    const perStepSuite: ScenarioSuite = {
+      ...suite,
+      thread_count: 1,
+      steps: [
+        { ...suite.steps[0], thread_count: null }, // inherits suite thread_count (1)
+        { ...suite.steps[1], thread_count: 5 }, // overrides to 5
+      ],
+    }
+    server.use(
+      http.get(STEP_ONE_URL, () => {
+        stepOneCalls++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => {
+        stepTwoCalls++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(perStepSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(stepOneCalls).toBe(1)
+    expect(stepTwoCalls).toBe(5)
+    expect(result.current.run?.steps[0].threads).toHaveLength(1)
+    expect(result.current.run?.steps[1].threads).toHaveLength(5)
+  })
+
+  it('uses a step-level delay_ms override instead of the suite-level delay before that step', async () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+    const delayedSuite: ScenarioSuite = {
+      ...suite,
+      delay_ms: 0,
+      steps: [suite.steps[0], { ...suite.steps[1], delay_ms: 30 }],
+    }
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(delayedSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(setTimeoutSpy.mock.calls.some(([, ms]) => ms === 30)).toBe(true)
+    setTimeoutSpy.mockRestore()
   })
 })

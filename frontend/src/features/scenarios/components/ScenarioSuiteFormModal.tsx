@@ -34,6 +34,7 @@ import type {
 
 const PER_THREAD_ASSERTION_TYPES = new Set(['status', 'field', 'arrayLength', 'schema'])
 const COUNT_OPERATORS = new Set(['eq', 'lte', 'gte'])
+const EXTRACT_SCOPES = new Set(['env', 'project', 'global'])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -95,6 +96,9 @@ function parseExtractField(text: string): VariableExtractionRule[] | null | unde
     if (!isRecord(item) || typeof item.jsonPath !== 'string' || typeof item.variableKey !== 'string') {
       return undefined
     }
+    if (item.scope !== undefined && (typeof item.scope !== 'string' || !EXTRACT_SCOPES.has(item.scope))) {
+      return undefined
+    }
   }
 
   return parsed as VariableExtractionRule[]
@@ -117,6 +121,9 @@ interface StepDraft {
   bodyText: string
   assertionsText: string
   extractText: string
+  /** Empty string inherits the suite-level thread_count/delay_ms. */
+  threadCountOverride: string
+  delayMsOverride: string
 }
 
 interface FormState {
@@ -137,6 +144,8 @@ function newStepDraft(): StepDraft {
     bodyText: '',
     assertionsText: '',
     extractText: '',
+    threadCountOverride: '',
+    delayMsOverride: '',
   }
 }
 
@@ -155,6 +164,8 @@ function defaultForm(suite?: ScenarioSuite): FormState {
       bodyText: step.body ? JSON.stringify(step.body, null, 2) : '',
       assertionsText: step.assertions ? JSON.stringify(step.assertions, null, 2) : '',
       extractText: step.extract ? JSON.stringify(step.extract, null, 2) : '',
+      threadCountOverride: step.thread_count != null ? String(step.thread_count) : '',
+      delayMsOverride: step.delay_ms != null ? String(step.delay_ms) : '',
     })),
   }
 }
@@ -253,7 +264,7 @@ export function ScenarioSuiteFormModal({
       const extract = parseExtractField(step.extractText)
       if (extract === undefined) {
         setStepParseError(
-          `Step ${index + 1} ("${step.label || 'untitled'}"): extract must be a JSON array of { jsonPath, variableKey } rules.`,
+          `Step ${index + 1} ("${step.label || 'untitled'}"): extract must be a JSON array of { jsonPath, variableKey, scope? } rules, with scope one of env/project/global.`,
         )
         return
       }
@@ -265,6 +276,8 @@ export function ScenarioSuiteFormModal({
         body,
         assertions,
         extract,
+        thread_count: step.threadCountOverride.trim() ? Number(step.threadCountOverride) : null,
+        delay_ms: step.delayMsOverride.trim() ? Number(step.delayMsOverride) : null,
         sort_order: index,
       })
     }
@@ -420,6 +433,50 @@ export function ScenarioSuiteFormModal({
                     <Trash2 size={12} />
                   </button>
                 </div>
+                <div className="flex gap-2 items-center">
+                  <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0" />
+                  <div className="flex flex-col gap-1 w-28">
+                    <Label
+                      htmlFor={`step-${step.key}-thread-count`}
+                      className="text-[10px] text-muted-foreground/60"
+                    >
+                      Threads (opt.)
+                    </Label>
+                    <Input
+                      id={`step-${step.key}-thread-count`}
+                      type="number"
+                      min={1}
+                      max={50}
+                      className="h-6 text-[11px]"
+                      placeholder={`suite: ${form.thread_count}`}
+                      value={step.threadCountOverride}
+                      onChange={(e) => updateStep(step.key, { threadCountOverride: e.target.value })}
+                      disabled={mutation.isPending}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1 w-28">
+                    <Label
+                      htmlFor={`step-${step.key}-delay-ms`}
+                      className="text-[10px] text-muted-foreground/60"
+                    >
+                      Delay ms (opt.)
+                    </Label>
+                    <Input
+                      id={`step-${step.key}-delay-ms`}
+                      type="number"
+                      min={0}
+                      className="h-6 text-[11px]"
+                      placeholder={`suite: ${form.delay_ms}`}
+                      value={step.delayMsOverride}
+                      onChange={(e) => updateStep(step.key, { delayMsOverride: e.target.value })}
+                      disabled={mutation.isPending}
+                    />
+                  </div>
+                  <p className="text-[10px] text-muted-foreground/50 leading-tight">
+                    Overrides the suite-wide thread count/delay for just this step — use to run setup steps once
+                    and race only this one.
+                  </p>
+                </div>
                 <div className="flex gap-2">
                   <div className="flex flex-col gap-1 flex-1">
                     <Label className="text-[10px] text-muted-foreground/60">Headers (JSON, optional)</Label>
@@ -455,10 +512,15 @@ export function ScenarioSuiteFormModal({
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <Label className="text-[10px] text-muted-foreground/60">Extract Variables (JSON, optional)</Label>
+                  <Label className="text-[10px] text-muted-foreground/60">
+                    Extract Variables (JSON, optional) — <code>scope</code> is <code>env</code>/<code>project</code>/
+                    <code>global</code>, defaults to <code>env</code>
+                  </Label>
                   <Textarea
                     className="h-14 text-xs font-mono resize-none"
-                    placeholder={'[{ "jsonPath": "data.token", "variableKey": "couponToken" }]'}
+                    placeholder={
+                      '[{ "jsonPath": "data.token", "variableKey": "couponToken", "scope": "env" }]'
+                    }
                     value={step.extractText}
                     onChange={(e) => updateStep(step.key, { extractText: e.target.value })}
                     disabled={mutation.isPending}

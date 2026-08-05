@@ -20,6 +20,8 @@ class ScenarioStepResource extends JsonResource
             'body' => $this->body,
             'assertions' => $this->assertions,
             'extract' => $this->extract,
+            'thread_count' => $this->thread_count,
+            'delay_ms' => $this->delay_ms,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

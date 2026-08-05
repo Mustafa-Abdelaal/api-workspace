@@ -22,6 +22,8 @@ class ScenarioStep extends BaseULIDModel
         'body',
         'assertions',
         'extract',
+        'thread_count',
+        'delay_ms',
     ];
 
     protected $casts = [
@@ -31,6 +33,8 @@ class ScenarioStep extends BaseULIDModel
         'assertions' => 'array',
         'extract' => 'array',
         'sort_order' => 'integer',
+        'thread_count' => 'integer',
+        'delay_ms' => 'integer',
     ];
 
     public function suite(): BelongsTo

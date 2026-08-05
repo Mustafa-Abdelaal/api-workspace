@@ -44,9 +44,13 @@ export interface StepAssertionConfig {
   batch?: BatchAssertion[]
 }
 
+export type VariableExtractionScope = 'env' | 'project' | 'global'
+
 export interface VariableExtractionRule {
   jsonPath: string
   variableKey: string
+  /** Where the extracted value is persisted. Missing/undefined defaults to `'env'`. */
+  scope?: VariableExtractionScope
 }
 
 export interface ScenarioStep {
@@ -60,6 +64,9 @@ export interface ScenarioStep {
   body: Record<string, unknown> | null
   assertions: StepAssertionConfig | null
   extract: VariableExtractionRule[] | null
+  /** Overrides the suite-level `thread_count`/`delay_ms` for this step only. `null` inherits the suite value. */
+  thread_count: number | null
+  delay_ms: number | null
   created_at: string
   updated_at: string
 }
@@ -85,6 +92,8 @@ export interface ScenarioStepPayload {
   body?: Record<string, unknown> | null
   assertions?: StepAssertionConfig | null
   extract?: VariableExtractionRule[] | null
+  thread_count?: number | null
+  delay_ms?: number | null
   sort_order?: number
 }
 

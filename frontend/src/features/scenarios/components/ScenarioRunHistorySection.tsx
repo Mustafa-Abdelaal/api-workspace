@@ -3,10 +3,29 @@ import { ChevronRight, CheckCircle2, XCircle, History } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useScenarioRunList } from '@/features/scenarios/queries/useScenarioRunList'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
-import type { ScenarioRun } from '@/types/scenario'
+import type { ScenarioRun, ScenarioStepRun } from '@/types/scenario'
 
 interface ScenarioRunHistorySectionProps {
   suiteId: string
+}
+
+/**
+ * `true`/`false` once a step's own assertions all/some failed; `null` when the step
+ * had no assertions configured — mirrors `overallPassed()` in `useRunScenarioSuite.ts`
+ * but scoped to one step, so a passing race-step assertion stays visible even when the
+ * run's aggregate `passed` collapsed to `false` because an unrelated setup step failed.
+ */
+function stepPassed(step: ScenarioStepRun): boolean | null {
+  const results = [...(step.assertionResults?.perThread.flat() ?? []), ...(step.assertionResults?.batch ?? [])]
+  if (results.length === 0) return null
+  return results.every((result) => result.pass)
+}
+
+/** `N/M steps passed` — only counting steps that actually configured assertions. `null` if none did. */
+function stepPassFraction(steps: ScenarioStepRun[]): { passed: number; total: number } | null {
+  const withAssertions = steps.map(stepPassed).filter((passed): passed is boolean => passed !== null)
+  if (withAssertions.length === 0) return null
+  return { passed: withAssertions.filter(Boolean).length, total: withAssertions.length }
 }
 
 function PassedBadge({ passed }: { passed: boolean | null }) {
@@ -28,6 +47,7 @@ function PassedBadge({ passed }: { passed: boolean | null }) {
 
 function ScenarioRunHistoryRow({ run }: { run: ScenarioRun }) {
   const [expanded, setExpanded] = useState(false)
+  const fraction = stepPassFraction(run.steps)
 
   return (
     <div className="flex flex-col gap-1.5 rounded-sm bg-muted/10">
@@ -47,6 +67,14 @@ function ScenarioRunHistoryRow({ run }: { run: ScenarioRun }) {
         <span className="text-[10px] text-muted-foreground/60 shrink-0">
           {run.steps.length} step{run.steps.length === 1 ? '' : 's'}
         </span>
+        {fraction && (
+          <span
+            className="text-[10px] text-muted-foreground/60 shrink-0"
+            title="Steps that configured assertions and passed all of them"
+          >
+            {fraction.passed}/{fraction.total} steps passed
+          </span>
+        )}
         <PassedBadge passed={run.passed} />
       </button>
 
