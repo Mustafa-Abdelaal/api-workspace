@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2, Send, Loader2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
 import { combineBaseAndPath } from '@/lib/urlUtils'
 import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
+import { StepHeaderRows, type HeaderRowDraft } from '@/features/scenarios/components/StepHeaderRows'
+import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { listExamples } from '@/features/examples/api'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
@@ -12,6 +14,7 @@ import { interpolate, buildVariableMap } from '@/lib/interpolation'
 import { useUIStore } from '@/lib/store'
 import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
+import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import {
   Dialog,
   DialogContent,
@@ -150,7 +153,7 @@ interface StepDraft {
   label: string
   method: HttpMethod
   url: string
-  headersText: string
+  headers: HeaderRowDraft[]
   bodyText: string
   assertionsText: string
   extractText: string
@@ -167,6 +170,21 @@ interface FormState {
   steps: StepDraft[]
 }
 
+function recordToHeaderRows(headers: Record<string, string> | null | undefined): HeaderRowDraft[] {
+  if (!headers) return []
+  return Object.entries(headers).map(([key, value]) => ({ id: crypto.randomUUID(), key, value }))
+}
+
+function headerRowsToRecord(rows: HeaderRowDraft[]): Record<string, string> {
+  const record: Record<string, string> = {}
+  for (const row of rows) {
+    const key = row.key.trim()
+    if (!key) continue
+    record[key] = row.value
+  }
+  return record
+}
+
 function newStepDraft(): StepDraft {
   return {
     key: crypto.randomUUID(),
@@ -175,7 +193,7 @@ function newStepDraft(): StepDraft {
     label: '',
     method: 'GET',
     url: '',
-    headersText: '',
+    headers: [],
     bodyText: '',
     assertionsText: '',
     extractText: '',
@@ -197,7 +215,7 @@ function defaultForm(suite?: ScenarioSuite): FormState {
       label: step.label,
       method: step.method,
       url: step.url,
-      headersText: step.headers ? JSON.stringify(step.headers, null, 2) : '',
+      headers: recordToHeaderRows(step.headers),
       bodyText: step.body ? JSON.stringify(step.body, null, 2) : '',
       assertionsText: step.assertions ? JSON.stringify(step.assertions, null, 2) : '',
       extractText: step.extract ? JSON.stringify(step.extract, null, 2) : '',
@@ -228,6 +246,33 @@ export function ScenarioSuiteFormModal({
   const globalVariables = useUIStore((s) => s.globalVariables)
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
+
+  // Built from this suite's own project/environment fetches above, not `useAllVariableSuggestions()` —
+  // that hook reads `useUIStore.selectedProjectId` (the open tab's project), which can differ from this
+  // suite's fixed `projectId` (the same mismatch Finding 8's persistence fix deliberately avoided).
+  const headerSuggestions = useMemo<VariableSuggestion[]>(() => {
+    const seen = new Set<string>()
+    const suggestions: VariableSuggestion[] = []
+    for (const v of envVarRows) {
+      const key = v.key.trim()
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      suggestions.push({ key, value: v.value ?? '', scope: 'env' })
+    }
+    for (const v of projectVarRows) {
+      const key = v.key.trim()
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      suggestions.push({ key, value: v.value ?? '', scope: 'project' })
+    }
+    for (const v of globalVariables) {
+      const key = v.key.trim()
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      suggestions.push({ key, value: v.value, scope: 'global' })
+    }
+    return suggestions
+  }, [envVarRows, projectVarRows, globalVariables])
 
   useEffect(() => {
     if (open) {
@@ -290,9 +335,7 @@ export function ScenarioSuiteFormModal({
       const defaultExample = [...examples].sort((a, b) => a.order - b.order)[0]
       if (defaultExample) {
         updateStep(key, {
-          headersText: defaultExample.request_headers
-            ? JSON.stringify(defaultExample.request_headers, null, 2)
-            : '',
+          headers: recordToHeaderRows(defaultExample.request_headers),
           bodyText: defaultExample.request_body ? JSON.stringify(defaultExample.request_body, null, 2) : '',
         })
       }
@@ -302,14 +345,7 @@ export function ScenarioSuiteFormModal({
   }
 
   async function handleDryRun(step: StepDraft) {
-    const headers = parseHeadersField(step.headersText)
-    if (headers === undefined) {
-      setDryRunResults((r) => ({
-        ...r,
-        [step.key]: { status: 'error', error: 'Headers must be a JSON object of string values.' },
-      }))
-      return
-    }
+    const headers = headerRowsToRecord(step.headers)
     const body = parseJsonField(step.bodyText, 'Body')
     if (body === undefined) {
       setDryRunResults((r) => ({ ...r, [step.key]: { status: 'error', error: 'Body must be valid JSON.' } }))
@@ -326,7 +362,7 @@ export function ScenarioSuiteFormModal({
     const scopes = [envScope, projectScope, globalScope]
 
     const headersOut: Record<string, string> = {}
-    for (const [key, value] of Object.entries(headers ?? {})) {
+    for (const [key, value] of Object.entries(headers)) {
       headersOut[key] = interpolate(value, scopes)
     }
     const rawBody = BODY_METHODS.has(step.method) && body ? JSON.stringify(body) : null
@@ -368,14 +404,6 @@ export function ScenarioSuiteFormModal({
     }
   }
 
-  function parseHeadersField(text: string): Record<string, string> | null | undefined {
-    const parsed = parseJsonField(text, 'Headers')
-    if (parsed === undefined || parsed === null) return parsed
-    return Object.values(parsed).every((v) => typeof v === 'string')
-      ? (parsed as Record<string, string>)
-      : undefined
-  }
-
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setStepParseError(null)
@@ -384,11 +412,7 @@ export function ScenarioSuiteFormModal({
 
     const steps: ScenarioStepPayload[] = []
     for (const [index, step] of form.steps.entries()) {
-      const headers = parseHeadersField(step.headersText)
-      if (headers === undefined) {
-        setStepParseError(`Step ${index + 1} ("${step.label || 'untitled'}"): headers must be a JSON object of string values.`)
-        return
-      }
+      const headers = headerRowsToRecord(step.headers)
       const body = parseJsonField(step.bodyText, 'Body')
       if (body === undefined) {
         setStepParseError(`Step ${index + 1} ("${step.label || 'untitled'}"): body must be valid JSON.`)
@@ -662,23 +686,21 @@ export function ScenarioSuiteFormModal({
                 </div>
                 <div className="flex gap-2">
                   <div className="flex flex-col gap-1 flex-1">
-                    <Label className="text-[10px] text-muted-foreground/60">Headers (JSON, optional)</Label>
-                    <Textarea
-                      className="h-14 text-xs font-mono resize-none"
-                      placeholder={'{ "Content-Type": "application/json" }'}
-                      value={step.headersText}
-                      onChange={(e) => updateStep(step.key, { headersText: e.target.value })}
+                    <Label className="text-[10px] text-muted-foreground/60">Headers (optional)</Label>
+                    <StepHeaderRows
+                      headers={step.headers}
+                      onChange={(headers) => updateStep(step.key, { headers })}
+                      suggestions={headerSuggestions}
                       disabled={mutation.isPending}
                     />
                   </div>
                   <div className="flex flex-col gap-1 flex-1">
                     <Label className="text-[10px] text-muted-foreground/60">Body (JSON, optional)</Label>
-                    <Textarea
-                      className="h-14 text-xs font-mono resize-none"
-                      placeholder={'{ "code": "SAVE10" }'}
+                    <JsonBodyEditor
                       value={step.bodyText}
-                      onChange={(e) => updateStep(step.key, { bodyText: e.target.value })}
-                      disabled={mutation.isPending}
+                      onChange={(value) => updateStep(step.key, { bodyText: value })}
+                      isInvalid={parseJsonField(step.bodyText, 'Body') === undefined}
+                      placeholder={'{ "code": "SAVE10" }'}
                     />
                   </div>
                 </div>

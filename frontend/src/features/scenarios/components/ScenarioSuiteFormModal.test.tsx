@@ -93,6 +93,90 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     })
   })
 
+  it('adding a header row includes it in the submitted step payload', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'With Header' } }, { status: 201 })
+      }),
+    )
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Header' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/x' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /add header/i }))
+    fireEvent.change(screen.getByLabelText('Header name'), { target: { value: 'X-Custom' } })
+    fireEvent.change(screen.getByLabelText('Header value'), { target: { value: 'abc' } })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    const steps = capturedBody!.steps as Array<Record<string, unknown>>
+    expect(steps[0].headers).toEqual({ 'X-Custom': 'abc' })
+  })
+
+  it('removing a header row excludes it from the submitted step payload', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'No Header' } }, { status: 201 })
+      }),
+    )
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'No Header' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/x' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /add header/i }))
+    fireEvent.change(screen.getByLabelText('Header name'), { target: { value: 'X-Custom' } })
+    fireEvent.click(screen.getByRole('button', { name: /remove header/i }))
+    expect(screen.queryByLabelText('Header name')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    const steps = capturedBody!.steps as Array<Record<string, unknown>>
+    expect(steps[0].headers).toEqual({})
+  })
+
+  it('a header row with a blank key is dropped from the submitted step payload', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'Blank Key' } }, { status: 201 })
+      }),
+    )
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Blank Key' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
+    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+      target: { value: 'https://api.example.com/x' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /add header/i }))
+    fireEvent.change(screen.getByLabelText('Header value'), { target: { value: 'orphaned' } })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    const steps = capturedBody!.steps as Array<Record<string, unknown>>
+    expect(steps[0].headers).toEqual({})
+  })
+
   it('invalid JSON in a step body blocks submission with an inline error', async () => {
     const onOpenChange = vi.fn()
     renderWithProviders(
@@ -514,11 +598,10 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
       expect(screen.getByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toBeInTheDocument(),
     )
     await waitFor(() => {
-      const headersTextarea = screen
-        .getAllByRole('textbox')
-        .map((el) => (el as HTMLTextAreaElement).value)
-        .find((value) => value.includes('Bearer token'))
-      expect(headersTextarea ? JSON.parse(headersTextarea) : null).toEqual(defaultExample.request_headers)
+      const keyInputs = screen.getAllByLabelText('Header name') as HTMLInputElement[]
+      const valueInputs = screen.getAllByLabelText('Header value') as HTMLInputElement[]
+      const headers = Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))
+      expect(headers).toEqual(defaultExample.request_headers)
     })
 
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
