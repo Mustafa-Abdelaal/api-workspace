@@ -136,19 +136,27 @@ function installCorsHeaders() {
       const preflight = pendingPreflightRequests.get(details.id)
       pendingPreflightRequests.delete(details.id)
 
+      // HTTP header names are case-insensitive, but object keys aren't — the
+      // origin server's casing (e.g. Laravel's `Access-Control-Allow-Origin`)
+      // survives in `details.responseHeaders`, so a lowercase-only lookup here
+      // never matches it and injects a second, differently-cased header on
+      // every response, causing Chromium to see duplicate values.
+      const existingKey = (name) =>
+        Object.keys(headers).find((k) => k.toLowerCase() === name)
+
       // Only inject when the header is absent — don't override an explicit value.
-      if (!headers['access-control-allow-origin']) {
+      if (!existingKey('access-control-allow-origin')) {
         headers['access-control-allow-origin'] = ['*']
       }
-      if (!headers['access-control-allow-credentials']) {
+      if (!existingKey('access-control-allow-credentials')) {
         headers['access-control-allow-credentials'] = ['true']
       }
-      if (!headers['access-control-allow-headers']) {
+      if (!existingKey('access-control-allow-headers')) {
         headers['access-control-allow-headers'] = [
           preflight?.requestedHeaders || 'Content-Type, Authorization, X-Requested-With',
         ]
       }
-      if (!headers['access-control-allow-methods']) {
+      if (!existingKey('access-control-allow-methods')) {
         headers['access-control-allow-methods'] = [
           preflight?.requestedMethod || 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
         ]

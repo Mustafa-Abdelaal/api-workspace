@@ -251,12 +251,12 @@ describe('EndpointFormModal — edit mode', () => {
 
   it('pre-fills auth type select with the existing endpoint auth_type (bearer)', () => {
     renderEditModal(mockEndpoints[0]) // auth_type: 'bearer'
-    expect(screen.getByRole('combobox', { name: /authentication type/i })).toHaveTextContent('bearer')
+    expect(screen.getByRole('combobox', { name: /authentication type/i })).toHaveTextContent('Bearer Token')
   })
 
   it('pre-fills auth type select when endpoint.auth_type is none', () => {
     renderEditModal(mockEndpoints[1]) // auth_type: 'none'
-    expect(screen.getByRole('combobox', { name: /authentication type/i })).toHaveTextContent('none')
+    expect(screen.getByRole('combobox', { name: /authentication type/i })).toHaveTextContent('No Auth')
   })
 
   it('shows the credential variable field when auth_type is bearer', () => {

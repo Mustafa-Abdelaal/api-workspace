@@ -24,7 +24,7 @@ export function ProjectPanel() {
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col">
       {/* Section header */}
       <div className="px-2 py-1.5 flex items-center justify-between shrink-0 border-b border-border/40">
         <span className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest">
@@ -43,7 +43,7 @@ export function ProjectPanel() {
       </div>
 
       {/* List */}
-      <div className="flex-1 overflow-y-auto px-1 space-y-0.5">
+      <div className="px-1 space-y-0.5">
         {isLoading && (
           <>
             <Skeleton className="h-7 w-full" />

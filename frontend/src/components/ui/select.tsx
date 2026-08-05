@@ -4,7 +4,49 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "@/lib/utils"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
-const Select = SelectPrimitive.Root
+// Base UI's <Select.Value> only resolves a friendly label when the Root is given
+// an `items` map — otherwise it prints the raw `value` (e.g. a ULID). Every call
+// site in this codebase relies on <SelectItem> children for the label instead, so
+// derive `items` from the JSX tree here rather than pushing that lookup onto every
+// caller.
+function collectSelectItemEntries(children: React.ReactNode): { value: unknown; label: string }[] {
+  const entries: { value: unknown; label: string }[] = []
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return
+    if (child.type === SelectItem) {
+      const { value, label, children: itemChildren } = child.props as SelectPrimitive.Item.Props
+      const resolvedLabel =
+        label ?? (typeof itemChildren === "string" || typeof itemChildren === "number" ? String(itemChildren) : undefined)
+      if (resolvedLabel !== undefined) {
+        entries.push({ value, label: resolvedLabel })
+      }
+      return
+    }
+    const nestedChildren = (child.props as { children?: React.ReactNode } | null)?.children
+    if (nestedChildren != null) {
+      entries.push(...collectSelectItemEntries(nestedChildren))
+    }
+  })
+  return entries
+}
+
+function Select<Value = unknown, Multiple extends boolean | undefined = false>({
+  items,
+  children,
+  ...props
+}: SelectPrimitive.Root.Props<Value, Multiple>) {
+  const derivedItems = React.useMemo(() => {
+    if (items != null) return items
+    const entries = collectSelectItemEntries(children)
+    return entries.length > 0 ? entries : undefined
+  }, [items, children])
+
+  return (
+    <SelectPrimitive.Root items={derivedItems} {...(props as SelectPrimitive.Root.Props<Value, Multiple>)}>
+      {children}
+    </SelectPrimitive.Root>
+  )
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (

@@ -5,9 +5,7 @@ import { server } from '@/test/server'
 import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { resetUIStore } from '@/lib/store'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
-import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
 import type { Endpoint } from '@/types/endpoint'
-import type { EndpointExample } from '@/types/example'
 import type { EnvironmentAuthConfig, EnvironmentVariable } from '@/types/variable'
 import { useRefreshAuthToken } from './useRefreshAuthToken'
 
@@ -30,25 +28,6 @@ const loginEndpoint: Endpoint = {
   query_params: null,
   created_at: '',
   updated_at: '',
-}
-
-function makeExample(overrides: Partial<EndpointExample> = {}): EndpointExample {
-  return {
-    id: 'example-1',
-    endpoint_id: loginEndpoint.id,
-    name: 'Default',
-    request_method: 'POST',
-    request_url: null,
-    request_headers: { 'Content-Type': 'application/json' },
-    request_query_params: null,
-    request_body: { username: '{{username}}', password: '{{password}}' },
-    response_status_code: 200,
-    response_body: null,
-    order: 0,
-    created_at: '',
-    updated_at: '',
-    ...overrides,
-  }
 }
 
 function makeAuthConfig(overrides: Partial<EnvironmentAuthConfig> = {}): EnvironmentAuthConfig {
@@ -76,18 +55,12 @@ function mockEndpointList() {
   )
 }
 
-function mockExamples(examples: EndpointExample[]) {
-  server.use(
-    http.get(`${API}/endpoints/${loginEndpoint.id}/examples`, () => HttpResponse.json({ data: examples })),
-  )
-}
-
 /**
- * Renders the hook and waits for its underlying endpoint/example queries to
- * populate before returning — the hook reads whatever is in the TanStack
- * cache at call time, so `refresh()` must not fire before that initial fetch
- * settles (unlike real usage, where the parent panel has already loaded the
- * endpoint list by the time the user can click "Refresh Token").
+ * Renders the hook and waits for its underlying endpoint query to populate
+ * before returning — the hook reads whatever is in the TanStack cache at call
+ * time, so `refresh()` must not fire before that initial fetch settles
+ * (unlike real usage, where the parent panel has already loaded the endpoint
+ * list by the time the user can click "Refresh Token").
  */
 async function renderReadyHook(authConfig: EnvironmentAuthConfig) {
   const rendered = renderHookWithProviders(() =>
@@ -97,11 +70,6 @@ async function renderReadyHook(authConfig: EnvironmentAuthConfig) {
   await waitFor(() => {
     expect(rendered.queryClient.getQueryData(endpointListQueryKey('proj-1'))).toBeDefined()
   })
-  if (authConfig.login_endpoint_id) {
-    await waitFor(() => {
-      expect(rendered.queryClient.getQueryData(exampleListQueryKey(authConfig.login_endpoint_id!))).toBeDefined()
-    })
-  }
 
   return rendered
 }
@@ -110,7 +78,6 @@ describe('useRefreshAuthToken', () => {
   beforeEach(() => {
     resetUIStore()
     mockEndpointList()
-    mockExamples([makeExample()])
     server.use(
       http.get(`${API}/environments/env-1/variables`, () => HttpResponse.json({ data: [] })),
       http.get(`${API}/projects/proj-1/variables`, () => HttpResponse.json({ data: [] })),
@@ -121,17 +88,13 @@ describe('useRefreshAuthToken', () => {
     )
   })
 
-  it('dispatches the login endpoint request with the override username/password beating an env variable of the same name', async () => {
-    server.use(
-      http.get(`${API}/environments/env-1/variables`, () =>
-        HttpResponse.json({ data: [makeEnvVar('ev1', 'username', 'should-not-be-used')] }),
-      ),
-    )
-
+  it('dispatches a JSON login POST built from the auth config alone — no example, no example headers/body', async () => {
+    let capturedHeaders: Record<string, string> | null = null
     let capturedBody: unknown = null
     let capturedUpsert: unknown = null
     server.use(
       http.post(LOGIN_URL, async ({ request }) => {
+        capturedHeaders = Object.fromEntries(request.headers.entries())
         capturedBody = await request.json()
         return HttpResponse.json({ data: { token: 'abc123' } })
       }),
@@ -146,8 +109,32 @@ describe('useRefreshAuthToken', () => {
     await act(async () => { await result.current.refresh() })
 
     expect(capturedBody).toEqual({ username: 'alice', password: 'secret' })
+    expect(capturedHeaders?.['content-type']).toBe('application/json')
+    expect(capturedHeaders?.['accept']).toBe('application/json')
     await waitFor(() => expect(capturedUpsert).toEqual({ key: 'access_token', value: 'abc123' }))
     expect(result.current.error).toBeNull()
+  })
+
+  it("resolves the auth config's own username/password templates against env/project/global variables", async () => {
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('ev1', 'email', 'bob@example.com'), makeEnvVar('ev2', 'pw', 'p@ss')] }),
+      ),
+    )
+
+    let capturedBody: unknown = null
+    server.use(
+      http.post(LOGIN_URL, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: { token: 'abc123' } })
+      }),
+    )
+
+    const { result } = await renderReadyHook(makeAuthConfig({ username: '{{email}}', password: '{{pw}}' }))
+
+    await act(async () => { await result.current.refresh() })
+
+    expect(capturedBody).toEqual({ username: 'bob@example.com', password: 'p@ss' })
   })
 
   it('extracts the token at token_path and writes it to token_variable_key', async () => {
@@ -205,25 +192,6 @@ describe('useRefreshAuthToken', () => {
     await act(async () => { await result.current.refresh() })
 
     expect(result.current.error).toBe('Login request failed (401)')
-  })
-
-  it('falls back to the endpoint method/path with no body when no saved example exists', async () => {
-    mockExamples([])
-    let sawRequest = false
-    server.use(
-      http.post(LOGIN_URL, async ({ request }) => {
-        sawRequest = true
-        expect(await request.text()).toBe('')
-        return HttpResponse.json({ data: { token: 'abc123' } })
-      }),
-    )
-
-    const { result } = await renderReadyHook(makeAuthConfig())
-
-    await act(async () => { await result.current.refresh() })
-
-    expect(sawRequest).toBe(true)
-    expect(result.current.error).toBeNull()
   })
 
   it('isPending is true while the request is in flight and false once settled', async () => {
