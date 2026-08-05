@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, Send, Loader2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
 import { combineBaseAndPath } from '@/lib/urlUtils'
@@ -7,6 +7,11 @@ import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { listExamples } from '@/features/examples/api'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
+import { dispatch } from '@/lib/requestDispatcher'
+import { interpolate, buildVariableMap } from '@/lib/interpolation'
+import { useUIStore } from '@/lib/store'
+import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
+import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import {
   Dialog,
   DialogContent,
@@ -25,7 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { HTTP_METHODS } from '@/lib/constants'
+import { HTTP_METHODS, BODY_METHODS } from '@/lib/constants'
 import {
   useCreateScenarioSuite,
   useUpdateScenarioSuite,
@@ -108,6 +113,24 @@ function parseExtractField(text: string): VariableExtractionRule[] | null | unde
   }
 
   return parsed as VariableExtractionRule[]
+}
+
+function statusColorClass(status: number): string {
+  if (status === 0) return 'text-muted-foreground'
+  if (status < 300) return 'text-green-400'
+  if (status < 400) return 'text-blue-400'
+  if (status < 500) return 'text-yellow-400'
+  return 'text-red-400'
+}
+
+/** Result of sending a single step once, outside the suite's thread_count fan-out —
+ * a read-only authoring aid (Finding 7). Never persisted as a ScenarioRun. */
+interface DryRunResult {
+  status: 'sending' | 'done' | 'error'
+  responseStatus?: number
+  durationMs?: number
+  bodyPreview?: string
+  error?: string
 }
 
 interface ScenarioSuiteFormModalProps {
@@ -193,6 +216,7 @@ export function ScenarioSuiteFormModal({
   const isEditMode = !!suite
   const [form, setForm] = useState<FormState>(() => defaultForm(suite))
   const [stepParseError, setStepParseError] = useState<string | null>(null)
+  const [dryRunResults, setDryRunResults] = useState<Record<string, DryRunResult>>({})
 
   const createSuite = useCreateScenarioSuite(projectId)
   const updateSuite = useUpdateScenarioSuite(projectId)
@@ -200,11 +224,17 @@ export function ScenarioSuiteFormModal({
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === projectId)
 
+  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  const globalVariables = useUIStore((s) => s.globalVariables)
+  const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
+  const { data: projectVarRows = [] } = useProjectVariableList(projectId)
+
   useEffect(() => {
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setForm(defaultForm(suite))
       setStepParseError(null)
+      setDryRunResults({})
       createSuite.reset()
       updateSuite.reset()
     }
@@ -269,6 +299,60 @@ export function ScenarioSuiteFormModal({
     } catch {
       // Best-effort prefill — the picked endpoint/url/method above are already applied either way.
     }
+  }
+
+  async function handleDryRun(step: StepDraft) {
+    const headers = parseHeadersField(step.headersText)
+    if (headers === undefined) {
+      setDryRunResults((r) => ({
+        ...r,
+        [step.key]: { status: 'error', error: 'Headers must be a JSON object of string values.' },
+      }))
+      return
+    }
+    const body = parseJsonField(step.bodyText, 'Body')
+    if (body === undefined) {
+      setDryRunResults((r) => ({ ...r, [step.key]: { status: 'error', error: 'Body must be valid JSON.' } }))
+      return
+    }
+
+    setDryRunResults((r) => ({ ...r, [step.key]: { status: 'sending' } }))
+
+    // Same scope set useRunScenarioSuite.ts builds per-step — no Shared Thread Variables
+    // pool here, since nothing in this suite has run yet.
+    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const globalScope = buildVariableMap(globalVariables)
+    const scopes = [envScope, projectScope, globalScope]
+
+    const headersOut: Record<string, string> = {}
+    for (const [key, value] of Object.entries(headers ?? {})) {
+      headersOut[key] = interpolate(value, scopes)
+    }
+    const rawBody = BODY_METHODS.has(step.method) && body ? JSON.stringify(body) : null
+    const bodyOut = rawBody ? interpolate(rawBody, scopes) : null
+    if (bodyOut) {
+      headersOut['Content-Type'] = 'application/json'
+    }
+    const url = interpolate(step.url.trim(), scopes)
+
+    const result = await dispatch({ method: step.method, url, headers: headersOut, body: bodyOut })
+
+    setDryRunResults((r) => ({
+      ...r,
+      [step.key]:
+        result.response.status === 0
+          ? { status: 'error', error: result.response.statusText }
+          : {
+              status: 'done',
+              responseStatus: result.response.status,
+              durationMs: result.response.durationMs,
+              bodyPreview:
+                result.response.body.length > 200
+                  ? `${result.response.body.slice(0, 200)}…`
+                  : result.response.body,
+            },
+    }))
   }
 
   function parseJsonField(text: string, label: string): Record<string, unknown> | null | undefined {
@@ -447,7 +531,9 @@ export function ScenarioSuiteFormModal({
               <p className="text-xs text-muted-foreground/60">No steps yet — add at least one request to run.</p>
             )}
 
-            {form.steps.map((step, index) => (
+            {form.steps.map((step, index) => {
+              const dryRun = dryRunResults[step.key]
+              return (
               <div key={step.key} className="flex flex-col gap-2 p-2 rounded-sm border border-border/50">
                 <div className="flex gap-2 items-center">
                   <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0">{index + 1}</span>
@@ -491,6 +577,19 @@ export function ScenarioSuiteFormModal({
                       />
                     </>
                   )}
+                  <button
+                    type="button"
+                    className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm shrink-0 disabled:opacity-40"
+                    onClick={() => void handleDryRun(step)}
+                    aria-label={`Send step ${index + 1}`}
+                    disabled={mutation.isPending || dryRun?.status === 'sending' || !step.url.trim()}
+                  >
+                    {dryRun?.status === 'sending' ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <Send size={12} />
+                    )}
+                  </button>
                   <button
                     type="button"
                     className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm shrink-0"
@@ -610,8 +709,26 @@ export function ScenarioSuiteFormModal({
                     disabled={mutation.isPending}
                   />
                 </div>
+                {dryRun && (
+                  <div className="flex items-start gap-2 text-[10px] font-mono" role="status">
+                    {dryRun.status === 'sending' ? (
+                      <span className="text-muted-foreground">Sending…</span>
+                    ) : dryRun.status === 'error' ? (
+                      <span className="text-red-400">{dryRun.error}</span>
+                    ) : (
+                      <>
+                        <span className={statusColorClass(dryRun.responseStatus ?? 0)}>
+                          {dryRun.responseStatus}
+                        </span>
+                        <span className="text-muted-foreground shrink-0">{dryRun.durationMs}ms</span>
+                        <span className="text-muted-foreground/70 truncate">{dryRun.bodyPreview}</span>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
-            ))}
+              )
+            })}
           </div>
 
           {stepParseError && (

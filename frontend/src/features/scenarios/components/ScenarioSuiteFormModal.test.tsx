@@ -373,6 +373,105 @@ describe('ScenarioSuiteFormModal — create mode', () => {
   })
 })
 
+function addCustomStep(label: string, url: string) {
+  fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+  fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
+  fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: label } })
+  fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), { target: { value: url } })
+}
+
+describe('ScenarioSuiteFormModal — step dry run', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('clicking Send dry-runs just that step and shows the response inline', async () => {
+    server.use(
+      http.get('https://api.example.com/coupons/redeem', () => HttpResponse.json({ id: 'abc' }, { status: 201 })),
+    )
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Redeem', 'https://api.example.com/coupons/redeem')
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(screen.getByText('201')).toBeInTheDocument())
+    expect(screen.getByText(/^\d+ms$/)).toBeInTheDocument()
+    expect(screen.getByText('{"id":"abc"}')).toBeInTheDocument()
+  })
+
+  it('a GET step with a leftover body value omits the body/Content-Type on dry run, matching the real run', async () => {
+    let capturedContentType: string | null = null
+    let capturedBody = ''
+    server.use(
+      http.get('https://api.example.com/x', async ({ request }) => {
+        capturedContentType = request.headers.get('content-type')
+        capturedBody = await request.text()
+        return HttpResponse.json({}, { status: 200 })
+      }),
+    )
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step', 'https://api.example.com/x')
+    fireEvent.change(screen.getByPlaceholderText('{ "code": "SAVE10" }'), {
+      target: { value: '{"leftover": true}' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(screen.getByText('200')).toBeInTheDocument())
+    expect(capturedContentType).toBeNull()
+    expect(capturedBody).toBe('')
+  })
+
+  it('invalid JSON in the step body blocks the dry run with an inline error and never dispatches', async () => {
+    let dispatched = false
+    server.use(
+      http.get('https://api.example.com/x', () => {
+        dispatched = true
+        return HttpResponse.json({})
+      }),
+    )
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step', 'https://api.example.com/x')
+    fireEvent.change(screen.getByPlaceholderText('{ "code": "SAVE10" }'), {
+      target: { value: '{not valid json' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/body must be valid json/i))
+    expect(dispatched).toBe(false)
+  })
+
+  it('a rejected/failed fetch renders an inline network-error message instead of a status code', async () => {
+    server.use(http.get('https://api.example.com/x', () => HttpResponse.error()))
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step', 'https://api.example.com/x')
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).not.toBe(''))
+    expect(screen.queryByText('201')).not.toBeInTheDocument()
+  })
+
+  it('the Send button is disabled while its own dry run is in flight', async () => {
+    const user = userEvent.setup()
+    let resolve!: () => void
+    server.use(
+      http.get(
+        'https://api.example.com/x',
+        () =>
+          new Promise<Response>((res) => {
+            resolve = () => res(HttpResponse.json({}, { status: 200 }))
+          }),
+      ),
+    )
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step', 'https://api.example.com/x')
+    const sendButton = screen.getByRole('button', { name: /send step 1/i })
+    await user.click(sendButton)
+
+    expect(sendButton).toBeDisabled()
+    resolve()
+    await waitFor(() => expect(sendButton).not.toBeDisabled())
+  })
+})
+
 describe('ScenarioSuiteFormModal — endpoint picker', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
