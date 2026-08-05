@@ -1,12 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Trash2, Send, Loader2 } from 'lucide-react'
+import { Plus } from 'lucide-react'
+import {
+  DndContext,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
-import { cn } from '@/lib/utils'
 import { combineBaseAndPath } from '@/lib/urlUtils'
-import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
-import { StepHeaderRows, type HeaderRowDraft } from '@/features/scenarios/components/StepHeaderRows'
-import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
+import { ScenarioStepCard } from '@/features/scenarios/components/ScenarioStepCard'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { listExamples } from '@/features/examples/api'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
@@ -26,130 +31,26 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { HTTP_METHODS, BODY_METHODS } from '@/lib/constants'
+import { BODY_METHODS } from '@/lib/constants'
 import {
   useCreateScenarioSuite,
   useUpdateScenarioSuite,
 } from '@/features/scenarios/queries/useScenarioSuiteMutations'
-import type { Endpoint, HttpMethod } from '@/types/endpoint'
-import type {
-  ScenarioSuite,
-  ScenarioStepPayload,
-  StepAssertionConfig,
-  VariableExtractionRule,
-} from '@/types/scenario'
-
-const PER_THREAD_ASSERTION_TYPES = new Set(['status', 'field', 'arrayLength', 'schema'])
-const COUNT_OPERATORS = new Set(['eq', 'lte', 'gte'])
-const EXTRACT_SCOPES = new Set(['env', 'project', 'global'])
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** Structural-only shape check (type/operator enums, required sub-fields) — matches
- * `HasScenarioStepRules::scenarioStepAssertionRules()` on the backend so an invalid
- * shape is caught here instead of round-tripping a 422. No expression evaluation. */
-function parseAssertionsField(text: string): StepAssertionConfig | null | undefined {
-  if (!text.trim()) return null
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return undefined
-  }
-  if (!isRecord(parsed)) return undefined
-
-  if (parsed.perThread !== undefined) {
-    if (!Array.isArray(parsed.perThread)) return undefined
-    for (const item of parsed.perThread) {
-      if (!isRecord(item) || typeof item.type !== 'string' || !PER_THREAD_ASSERTION_TYPES.has(item.type)) {
-        return undefined
-      }
-    }
-  }
-
-  if (parsed.batch !== undefined) {
-    if (!Array.isArray(parsed.batch)) return undefined
-    for (const item of parsed.batch) {
-      if (!isRecord(item) || item.type !== 'statusDistribution') return undefined
-      if (item.rules === undefined) continue
-      if (!Array.isArray(item.rules)) return undefined
-      for (const rule of item.rules) {
-        if (!isRecord(rule) || typeof rule.status !== 'number' || !isRecord(rule.count)) return undefined
-        if (typeof rule.count.operator !== 'string' || !COUNT_OPERATORS.has(rule.count.operator)) return undefined
-        if (typeof rule.count.expected !== 'number') return undefined
-      }
-    }
-  }
-
-  return parsed as StepAssertionConfig
-}
-
-/** Structural-only shape check — matches `HasScenarioStepRules::scenarioStepExtractRules()`
- * on the backend. Each rule reads a JSON path out of the thread's response body into the
- * run's Shared Thread Variables pool (see `lib/scenarioVariables.ts`). */
-function parseExtractField(text: string): VariableExtractionRule[] | null | undefined {
-  if (!text.trim()) return null
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return undefined
-  }
-  if (!Array.isArray(parsed)) return undefined
-
-  for (const item of parsed) {
-    if (!isRecord(item) || typeof item.jsonPath !== 'string' || typeof item.variableKey !== 'string') {
-      return undefined
-    }
-    if (item.scope !== undefined && (typeof item.scope !== 'string' || !EXTRACT_SCOPES.has(item.scope))) {
-      return undefined
-    }
-  }
-
-  return parsed as VariableExtractionRule[]
-}
-
-function statusColorClass(status: number): string {
-  if (status === 0) return 'text-muted-foreground'
-  if (status < 300) return 'text-green-400'
-  if (status < 400) return 'text-blue-400'
-  if (status < 500) return 'text-yellow-400'
-  return 'text-red-400'
-}
-
-/** Result of sending a single step once, outside the suite's thread_count fan-out —
- * a read-only authoring aid (Finding 7). Never persisted as a ScenarioRun. */
-interface DryRunResult {
-  status: 'sending' | 'done' | 'error'
-  responseStatus?: number
-  durationMs?: number
-  bodyPreview?: string
-  error?: string
-}
-
-/** Which raw-JSON fields the user has blurred at least once (Finding 3) — gates when an
- * inline validation error is shown, so a field doesn't flag invalid mid-keystroke on a
- * JSON object the user hasn't finished typing yet. Submit-time `stepParseError` stays the
- * safety net regardless of touched state. */
-interface StepFieldTouched {
-  assertions: boolean
-  extract: boolean
-}
-
-const ASSERTIONS_ERROR_MESSAGE =
-  'Invalid JSON — expected { perThread?: [...], batch?: [...] } matching the assertion rule shapes.'
-const EXTRACT_ERROR_MESSAGE =
-  'Invalid JSON — expected an array of { jsonPath, variableKey, scope? } rules (scope: env/project/global).'
+import {
+  type StepDraft,
+  type StepFieldTouched,
+  type DryRunResult,
+  parseAssertionsField,
+  parseExtractField,
+  parseJsonField,
+  recordToHeaderRows,
+  headerRowsToRecord,
+  newStepDraft,
+  defaultForm,
+  reorderSteps,
+} from '@/lib/stepDraft'
+import type { Endpoint } from '@/types/endpoint'
+import type { ScenarioSuite, ScenarioStepPayload } from '@/types/scenario'
 
 interface ScenarioSuiteFormModalProps {
   projectId: string
@@ -159,87 +60,6 @@ interface ScenarioSuiteFormModalProps {
   onOpenChange: (open: boolean) => void
 }
 
-interface StepDraft {
-  key: string
-  /** 'endpoint' (default, primary path) shows the EndpointPicker; 'custom' (secondary, explicit
-   * opt-in) keeps the freeform URL input for cases with no saved Endpoint. */
-  mode: 'endpoint' | 'custom'
-  endpointId: string | null
-  label: string
-  method: HttpMethod
-  url: string
-  headers: HeaderRowDraft[]
-  bodyText: string
-  assertionsText: string
-  extractText: string
-  /** Empty string inherits the suite-level thread_count/delay_ms. */
-  threadCountOverride: string
-  delayMsOverride: string
-}
-
-interface FormState {
-  name: string
-  description: string
-  thread_count: string
-  delay_ms: string
-  steps: StepDraft[]
-}
-
-function recordToHeaderRows(headers: Record<string, string> | null | undefined): HeaderRowDraft[] {
-  if (!headers) return []
-  return Object.entries(headers).map(([key, value]) => ({ id: crypto.randomUUID(), key, value }))
-}
-
-function headerRowsToRecord(rows: HeaderRowDraft[]): Record<string, string> {
-  const record: Record<string, string> = {}
-  for (const row of rows) {
-    const key = row.key.trim()
-    if (!key) continue
-    record[key] = row.value
-  }
-  return record
-}
-
-function newStepDraft(): StepDraft {
-  return {
-    key: crypto.randomUUID(),
-    mode: 'endpoint',
-    endpointId: null,
-    label: '',
-    method: 'GET',
-    url: '',
-    headers: [],
-    bodyText: '',
-    assertionsText: '',
-    extractText: '',
-    threadCountOverride: '',
-    delayMsOverride: '',
-  }
-}
-
-function defaultForm(suite?: ScenarioSuite): FormState {
-  return {
-    name: suite?.name ?? '',
-    description: suite?.description ?? '',
-    thread_count: String(suite?.thread_count ?? 1),
-    delay_ms: String(suite?.delay_ms ?? 0),
-    steps: (suite?.steps ?? []).map((step) => ({
-      key: step.id,
-      mode: step.endpoint_id ? 'endpoint' : 'custom',
-      endpointId: step.endpoint_id,
-      label: step.label,
-      method: step.method,
-      url: step.url,
-      headers: recordToHeaderRows(step.headers),
-      bodyText: step.body ? JSON.stringify(step.body, null, 2) : '',
-      assertionsText: step.assertions ? JSON.stringify(step.assertions, null, 2) : '',
-      extractText: step.extract ? JSON.stringify(step.extract, null, 2) : '',
-      threadCountOverride: step.thread_count != null ? String(step.thread_count) : '',
-      delayMsOverride: step.delay_ms != null ? String(step.delay_ms) : '',
-    })),
-  }
-}
-
 export function ScenarioSuiteFormModal({
   projectId,
   suite,
@@ -247,10 +67,11 @@ export function ScenarioSuiteFormModal({
   onOpenChange,
 }: ScenarioSuiteFormModalProps) {
   const isEditMode = !!suite
-  const [form, setForm] = useState<FormState>(() => defaultForm(suite))
+  const [form, setForm] = useState(() => defaultForm(suite))
   const [stepParseError, setStepParseError] = useState<string | null>(null)
   const [dryRunResults, setDryRunResults] = useState<Record<string, DryRunResult>>({})
   const [fieldTouched, setFieldTouched] = useState<Record<string, StepFieldTouched>>({})
+  const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(new Set())
 
   const createSuite = useCreateScenarioSuite(projectId)
   const updateSuite = useUpdateScenarioSuite(projectId)
@@ -262,6 +83,8 @@ export function ScenarioSuiteFormModal({
   const globalVariables = useUIStore((s) => s.globalVariables)
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
   // Built from this suite's own project/environment fetches above, not `useAllVariableSuggestions()` —
   // that hook reads `useUIStore.selectedProjectId` (the open tab's project), which can differ from this
@@ -297,6 +120,7 @@ export function ScenarioSuiteFormModal({
       setStepParseError(null)
       setDryRunResults({})
       setFieldTouched({})
+      setCollapsedKeys(new Set())
       createSuite.reset()
       updateSuite.reset()
     }
@@ -340,6 +164,24 @@ export function ScenarioSuiteFormModal({
       const current: StepFieldTouched = t[key] ?? { assertions: false, extract: false }
       return { ...t, [key]: { ...current, [field]: true } }
     })
+  }
+
+  function toggleCollapsed(key: string) {
+    setCollapsedKeys((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+      return next
+    })
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event
+    if (!over) return
+    setForm((s) => ({ ...s, steps: reorderSteps(s.steps, active.id as string, over.id as string) }))
   }
 
   async function handleEndpointSelect(key: string, endpoint: Endpoint) {
@@ -413,19 +255,6 @@ export function ScenarioSuiteFormModal({
                   : result.response.body,
             },
     }))
-  }
-
-  function parseJsonField(text: string, label: string): Record<string, unknown> | null | undefined {
-    if (!text.trim()) return null
-    try {
-      const parsed: unknown = JSON.parse(text)
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-        throw new Error(`${label} must be a JSON object`)
-      }
-      return parsed as Record<string, unknown>
-    } catch {
-      return undefined
-    }
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -579,225 +408,32 @@ export function ScenarioSuiteFormModal({
               <p className="text-xs text-muted-foreground/60">No steps yet — add at least one request to run.</p>
             )}
 
-            {form.steps.map((step, index) => {
-              const dryRun = dryRunResults[step.key]
-              const touched = fieldTouched[step.key]
-              const assertionsInvalid =
-                step.assertionsText.trim() !== '' && parseAssertionsField(step.assertionsText) === undefined
-              const extractInvalid =
-                step.extractText.trim() !== '' && parseExtractField(step.extractText) === undefined
-              return (
-              <div key={step.key} className="flex flex-col gap-2 p-2 rounded-sm border border-border/50">
-                <div className="flex gap-2 items-center">
-                  <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0">{index + 1}</span>
-                  <Input
-                    className="h-7 text-xs flex-1"
-                    placeholder="Label"
-                    value={step.label}
-                    onChange={(e) => updateStep(step.key, { label: e.target.value })}
-                    disabled={mutation.isPending}
+            <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+              <SortableContext items={form.steps.map((s) => s.key)} strategy={verticalListSortingStrategy}>
+                {form.steps.map((step, index) => (
+                  <ScenarioStepCard
+                    key={step.key}
+                    step={step}
+                    index={index}
+                    projectId={projectId}
+                    isPending={mutation.isPending}
+                    isCollapsed={collapsedKeys.has(step.key)}
+                    dryRun={dryRunResults[step.key]}
+                    touched={fieldTouched[step.key]}
+                    headerSuggestions={headerSuggestions}
+                    suiteThreadCount={form.thread_count}
+                    suiteDelayMs={form.delay_ms}
+                    onToggleCollapse={() => toggleCollapsed(step.key)}
+                    onUpdate={(patch) => updateStep(step.key, patch)}
+                    onRemove={() => removeStep(step.key)}
+                    onToggleMode={() => toggleStepMode(step.key)}
+                    onEndpointSelect={(endpoint) => void handleEndpointSelect(step.key, endpoint)}
+                    onDryRun={() => void handleDryRun(step)}
+                    onTouchField={(field) => touchField(step.key, field)}
                   />
-                  {step.mode === 'endpoint' ? (
-                    <EndpointPicker
-                      projectId={projectId}
-                      value={step.endpointId}
-                      onSelect={(endpoint) => void handleEndpointSelect(step.key, endpoint)}
-                      disabled={mutation.isPending}
-                    />
-                  ) : (
-                    <>
-                      <Select
-                        value={step.method}
-                        onValueChange={(v) => updateStep(step.key, { method: v as HttpMethod })}
-                      >
-                        <SelectTrigger size="sm" className="h-7 w-24 text-xs font-mono" aria-label={`Step ${index + 1} method`}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {HTTP_METHODS.map((m) => (
-                            <SelectItem key={m} value={m} className="text-xs font-mono">
-                              {m}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <Input
-                        className="h-7 text-xs font-mono flex-[2]"
-                        placeholder="https://api.example.com/path"
-                        value={step.url}
-                        onChange={(e) => updateStep(step.key, { url: e.target.value })}
-                        disabled={mutation.isPending}
-                      />
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm shrink-0 disabled:opacity-40"
-                    onClick={() => void handleDryRun(step)}
-                    aria-label={`Send step ${index + 1}`}
-                    disabled={mutation.isPending || dryRun?.status === 'sending' || !step.url.trim()}
-                  >
-                    {dryRun?.status === 'sending' ? (
-                      <Loader2 size={12} className="animate-spin" />
-                    ) : (
-                      <Send size={12} />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm shrink-0"
-                    onClick={() => removeStep(step.key)}
-                    aria-label={`Remove step ${index + 1}`}
-                    disabled={mutation.isPending}
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-                <div className="flex gap-2 items-center">
-                  <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0" />
-                  <button
-                    type="button"
-                    className="text-[10px] text-muted-foreground/60 hover:text-foreground underline underline-offset-2 shrink-0"
-                    onClick={() => toggleStepMode(step.key)}
-                    disabled={mutation.isPending}
-                  >
-                    {step.mode === 'endpoint' ? 'Use custom URL instead' : 'Pick an existing endpoint instead'}
-                  </button>
-                  {step.mode === 'endpoint' && step.url && (
-                    <span className="text-[10px] font-mono text-muted-foreground/50 truncate">
-                      {step.method} {step.url}
-                    </span>
-                  )}
-                </div>
-                <div className="flex gap-2 items-center">
-                  <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0" />
-                  <div className="flex flex-col gap-1 w-28">
-                    <Label
-                      htmlFor={`step-${step.key}-thread-count`}
-                      className="text-[10px] text-muted-foreground/60"
-                    >
-                      Threads (opt.)
-                    </Label>
-                    <Input
-                      id={`step-${step.key}-thread-count`}
-                      type="number"
-                      min={1}
-                      max={50}
-                      className="h-6 text-[11px]"
-                      placeholder={`suite: ${form.thread_count}`}
-                      value={step.threadCountOverride}
-                      onChange={(e) => updateStep(step.key, { threadCountOverride: e.target.value })}
-                      disabled={mutation.isPending}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1 w-28">
-                    <Label
-                      htmlFor={`step-${step.key}-delay-ms`}
-                      className="text-[10px] text-muted-foreground/60"
-                    >
-                      Delay ms (opt.)
-                    </Label>
-                    <Input
-                      id={`step-${step.key}-delay-ms`}
-                      type="number"
-                      min={0}
-                      className="h-6 text-[11px]"
-                      placeholder={`suite: ${form.delay_ms}`}
-                      value={step.delayMsOverride}
-                      onChange={(e) => updateStep(step.key, { delayMsOverride: e.target.value })}
-                      disabled={mutation.isPending}
-                    />
-                  </div>
-                  <p className="text-[10px] text-muted-foreground/50 leading-tight">
-                    Overrides the suite-wide thread count/delay for just this step — use to run setup steps once
-                    and race only this one.
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <div className="flex flex-col gap-1 flex-1">
-                    <Label className="text-[10px] text-muted-foreground/60">Headers (optional)</Label>
-                    <StepHeaderRows
-                      headers={step.headers}
-                      onChange={(headers) => updateStep(step.key, { headers })}
-                      suggestions={headerSuggestions}
-                      disabled={mutation.isPending}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1 flex-1">
-                    <Label className="text-[10px] text-muted-foreground/60">Body (JSON, optional)</Label>
-                    <JsonBodyEditor
-                      value={step.bodyText}
-                      onChange={(value) => updateStep(step.key, { bodyText: value })}
-                      isInvalid={parseJsonField(step.bodyText, 'Body') === undefined}
-                      placeholder={'{ "code": "SAVE10" }'}
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label className="text-[10px] text-muted-foreground/60">Assertions (JSON, optional)</Label>
-                  <Textarea
-                    className={cn(
-                      'h-20 text-xs font-mono resize-none',
-                      touched?.assertions &&
-                        assertionsInvalid &&
-                        'border-amber-400/50 focus-visible:border-amber-400/50 focus-visible:ring-amber-400/50',
-                    )}
-                    placeholder={
-                      '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }],\n  "batch": [{ "type": "statusDistribution", "rules": [\n    { "status": 201, "count": { "operator": "eq", "expected": 1 } },\n    { "status": 422, "count": { "operator": "eq", "expected": 49 } }\n  ]}] }'
-                    }
-                    value={step.assertionsText}
-                    onChange={(e) => updateStep(step.key, { assertionsText: e.target.value })}
-                    onBlur={() => touchField(step.key, 'assertions')}
-                    disabled={mutation.isPending}
-                  />
-                  {touched?.assertions && assertionsInvalid && (
-                    <p className="text-[10px] text-amber-500 leading-tight">{ASSERTIONS_ERROR_MESSAGE}</p>
-                  )}
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label className="text-[10px] text-muted-foreground/60">
-                    Extract Variables (JSON, optional) — <code>scope</code> is <code>env</code>/<code>project</code>/
-                    <code>global</code>, defaults to <code>env</code>
-                  </Label>
-                  <Textarea
-                    className={cn(
-                      'h-14 text-xs font-mono resize-none',
-                      touched?.extract &&
-                        extractInvalid &&
-                        'border-amber-400/50 focus-visible:border-amber-400/50 focus-visible:ring-amber-400/50',
-                    )}
-                    placeholder={
-                      '[{ "jsonPath": "data.token", "variableKey": "couponToken", "scope": "env" }]'
-                    }
-                    value={step.extractText}
-                    onChange={(e) => updateStep(step.key, { extractText: e.target.value })}
-                    onBlur={() => touchField(step.key, 'extract')}
-                    disabled={mutation.isPending}
-                  />
-                  {touched?.extract && extractInvalid && (
-                    <p className="text-[10px] text-amber-500 leading-tight">{EXTRACT_ERROR_MESSAGE}</p>
-                  )}
-                </div>
-                {dryRun && (
-                  <div className="flex items-start gap-2 text-[10px] font-mono" role="status">
-                    {dryRun.status === 'sending' ? (
-                      <span className="text-muted-foreground">Sending…</span>
-                    ) : dryRun.status === 'error' ? (
-                      <span className="text-red-400">{dryRun.error}</span>
-                    ) : (
-                      <>
-                        <span className={statusColorClass(dryRun.responseStatus ?? 0)}>
-                          {dryRun.responseStatus}
-                        </span>
-                        <span className="text-muted-foreground shrink-0">{dryRun.durationMs}ms</span>
-                        <span className="text-muted-foreground/70 truncate">{dryRun.bodyPreview}</span>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-              )
-            })}
+                ))}
+              </SortableContext>
+            </DndContext>
           </div>
 
           {stepParseError && (

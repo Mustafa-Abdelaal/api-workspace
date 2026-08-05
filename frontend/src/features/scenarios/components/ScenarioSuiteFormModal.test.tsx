@@ -589,7 +589,12 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
 
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/body must be valid json/i))
+    // dnd-kit's own hidden a11y live region also has role="status" (always empty in these tests) —
+    // filter to the dry-run result's status element specifically.
+    await waitFor(() => {
+      const result = screen.getAllByRole('status').find((el) => el.textContent)
+      expect(result).toHaveTextContent(/body must be valid json/i)
+    })
     expect(dispatched).toBe(false)
   })
 
@@ -599,7 +604,12 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
 
-    await waitFor(() => expect(screen.getByRole('status').textContent).not.toBe(''))
+    // dnd-kit's own hidden a11y live region also has role="status" (always empty in these tests) —
+    // filter to the dry-run result's status element specifically.
+    await waitFor(() => {
+      const result = screen.getAllByRole('status').find((el) => el.textContent)
+      expect(result?.textContent).not.toBe('')
+    })
     expect(screen.queryByText('201')).not.toBeInTheDocument()
   })
 
@@ -709,6 +719,61 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     )
     expect(screen.getByLabelText('Search endpoints')).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('https://api.example.com/path')).not.toBeInTheDocument()
+  })
+})
+
+describe('ScenarioSuiteFormModal — reorder & collapse', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('renders a drag handle per step', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    addCustomStep('Register', 'https://api.example.com/register')
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
+
+    expect(screen.getByLabelText('Reorder step 1')).toBeInTheDocument()
+    expect(screen.getByLabelText('Reorder step 2')).toBeInTheDocument()
+  })
+
+  it('collapsing a step hides its fields but a subsequent submit still includes its data', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'Collapsed Step' } }, { status: 201 })
+      }),
+    )
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Collapsed Step' } })
+    addCustomStep('Register', 'https://api.example.com/register')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse step 1' }))
+    expect(screen.queryByPlaceholderText('Label')).not.toBeInTheDocument()
+    expect(screen.getByText('Register')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    expect(capturedBody).toMatchObject({
+      name: 'Collapsed Step',
+      steps: [{ label: 'Register', method: 'GET', url: 'https://api.example.com/register' }],
+    })
+  })
+
+  it('expanding a collapsed step restores its editable fields', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    addCustomStep('Register', 'https://api.example.com/register')
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse step 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Expand step 1' }))
+    expect(screen.getByPlaceholderText('Label')).toBeInTheDocument()
   })
 })
 

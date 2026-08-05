@@ -1,0 +1,140 @@
+import { describe, expect, it, vi } from 'vitest'
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { mockUser, mockProjects } from '@/test/handlers'
+import { ScenarioStepCard } from './ScenarioStepCard'
+import { newStepDraft, type DryRunResult, type StepDraft } from '@/lib/stepDraft'
+
+const projectId = mockProjects[0].id
+
+function baseStep(overrides: Partial<StepDraft> = {}): StepDraft {
+  return {
+    ...newStepDraft(),
+    key: 'step-1',
+    mode: 'custom',
+    label: 'Register',
+    method: 'POST',
+    url: 'https://api.example.com/register',
+    ...overrides,
+  }
+}
+
+function renderCard(overrides: {
+  step?: Partial<StepDraft>
+  index?: number
+  isPending?: boolean
+  isCollapsed?: boolean
+  dryRun?: DryRunResult
+  onToggleCollapse?: () => void
+  onRemove?: () => void
+} = {}) {
+  useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  return renderWithProviders(
+    <ScenarioStepCard
+      step={baseStep(overrides.step)}
+      index={overrides.index ?? 0}
+      projectId={projectId}
+      isPending={overrides.isPending ?? false}
+      isCollapsed={overrides.isCollapsed ?? false}
+      dryRun={overrides.dryRun}
+      touched={undefined}
+      headerSuggestions={[]}
+      suiteThreadCount="1"
+      suiteDelayMs="0"
+      onToggleCollapse={overrides.onToggleCollapse ?? vi.fn()}
+      onUpdate={vi.fn()}
+      onRemove={overrides.onRemove ?? vi.fn()}
+      onToggleMode={vi.fn()}
+      onEndpointSelect={vi.fn()}
+      onDryRun={vi.fn()}
+      onTouchField={vi.fn()}
+    />,
+  )
+}
+
+describe('ScenarioStepCard — expanded (default)', () => {
+  it('renders the full editable field set', () => {
+    renderCard()
+    expect(screen.getByPlaceholderText('Label')).toBeInTheDocument()
+    expect(screen.getByText('Headers (optional)')).toBeInTheDocument()
+    expect(screen.getByText('Body (JSON, optional)')).toBeInTheDocument()
+    expect(screen.getByText('Assertions (JSON, optional)')).toBeInTheDocument()
+  })
+
+  it('renders a drag handle with an accessible label', () => {
+    renderCard()
+    expect(screen.getByLabelText('Reorder step 1')).toBeInTheDocument()
+  })
+
+  it('renders a collapse toggle that calls onToggleCollapse', async () => {
+    const user = userEvent.setup()
+    const onToggleCollapse = vi.fn()
+    renderCard({ onToggleCollapse })
+    await user.click(screen.getByRole('button', { name: 'Collapse step 1' }))
+    expect(onToggleCollapse).toHaveBeenCalledTimes(1)
+  })
+
+  it('disables the Send button when the step URL is blank', () => {
+    renderCard({ step: { url: '' } })
+    expect(screen.getByRole('button', { name: /send step 1/i })).toBeDisabled()
+  })
+
+  it('calls onRemove when the Remove button is clicked', async () => {
+    const user = userEvent.setup()
+    const onRemove = vi.fn()
+    renderCard({ onRemove })
+    await user.click(screen.getByRole('button', { name: /remove step 1/i }))
+    expect(onRemove).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the dry run result inline when one exists', () => {
+    renderCard({ dryRun: { status: 'done', responseStatus: 200, durationMs: 12, bodyPreview: '{}' } })
+    expect(screen.getByRole('status')).toHaveTextContent('200')
+  })
+})
+
+describe('ScenarioStepCard — collapsed', () => {
+  it('hides the editable field set and shows a one-line summary', () => {
+    renderCard({ isCollapsed: true })
+    expect(screen.queryByPlaceholderText('Label')).not.toBeInTheDocument()
+    expect(screen.queryByText('Headers (optional)')).not.toBeInTheDocument()
+    expect(screen.queryByText('Assertions (JSON, optional)')).not.toBeInTheDocument()
+    expect(screen.getByText('POST')).toBeInTheDocument()
+    expect(screen.getByText('Register')).toBeInTheDocument()
+    expect(screen.getByText('https://api.example.com/register')).toBeInTheDocument()
+  })
+
+  it('falls back to a placeholder label when the step has none', () => {
+    renderCard({ isCollapsed: true, step: { label: '' } })
+    expect(screen.getByText('(untitled step)')).toBeInTheDocument()
+  })
+
+  it('still renders the Send and Remove buttons', () => {
+    renderCard({ isCollapsed: true })
+    expect(screen.getByRole('button', { name: /send step 1/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /remove step 1/i })).toBeInTheDocument()
+  })
+
+  it('renders an expand toggle that calls onToggleCollapse', async () => {
+    const user = userEvent.setup()
+    const onToggleCollapse = vi.fn()
+    renderCard({ isCollapsed: true, onToggleCollapse })
+    await user.click(screen.getByRole('button', { name: 'Expand step 1' }))
+    expect(onToggleCollapse).toHaveBeenCalledTimes(1)
+  })
+
+  it('omits the URL from the summary line when the step has no URL', () => {
+    renderCard({ isCollapsed: true, step: { url: '' } })
+    expect(screen.queryByText('https://api.example.com/register')).not.toBeInTheDocument()
+  })
+
+  it('hides the dry run result even when one exists', () => {
+    renderCard({
+      isCollapsed: true,
+      dryRun: { status: 'done', responseStatus: 200, durationMs: 12, bodyPreview: '{}' },
+    })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+})
