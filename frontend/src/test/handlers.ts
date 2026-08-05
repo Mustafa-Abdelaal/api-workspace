@@ -112,6 +112,7 @@ export const mockScenarioSuites: ScenarioSuite[] = [
       {
         id: '01JRTEST000000STEP0000001',
         scenario_suite_id: '01JRTEST000000SCEN0000001',
+        endpoint_id: null,
         sort_order: 0,
         label: 'Redeem Coupon',
         method: 'POST',
@@ -686,6 +687,7 @@ export const handlers = [
       steps: (body.steps ?? []).map((step, index) => ({
         id: `01JRTEST000000STEP999999${index}`,
         scenario_suite_id: mockCreatedScenarioSuiteId,
+        endpoint_id: step.endpoint_id ?? null,
         sort_order: step.sort_order ?? index,
         label: step.label,
         method: step.method,

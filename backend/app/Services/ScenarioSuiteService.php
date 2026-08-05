@@ -8,6 +8,8 @@ use App\Models\ScenarioSuite;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class ScenarioSuiteService extends BaseService
 {
@@ -25,6 +27,10 @@ class ScenarioSuiteService extends BaseService
 
     public function create(Project $project, User $user, ScenarioSuiteDTO $dto): ScenarioSuite
     {
+        if ($dto->steps !== null) {
+            $this->validateStepEndpoints($project, $dto->steps);
+        }
+
         $suite = $project->scenarioSuites()->create([
             ...$dto->toArray(),
             'created_by' => $user->id,
@@ -50,6 +56,10 @@ class ScenarioSuiteService extends BaseService
 
     public function update(ScenarioSuite $suite, ScenarioSuiteDTO $dto): ScenarioSuite
     {
+        if ($dto->steps !== null) {
+            $this->validateStepEndpoints($suite->project, $dto->steps);
+        }
+
         $suite->update($dto->toArray());
 
         if ($dto->steps !== null) {
@@ -64,12 +74,20 @@ class ScenarioSuiteService extends BaseService
         $suite->delete();
     }
 
+    private function validateStepEndpoints(Project $project, array $stepsData): void
+    {
+        Validator::validate($stepsData, [
+            '*.endpoint_id' => ['nullable', Rule::exists('endpoints', 'id')->where('project_id', $project->id)],
+        ]);
+    }
+
     private function syncSteps(ScenarioSuite $suite, array $stepsData): void
     {
         $suite->steps()->delete();
 
         foreach ($stepsData as $index => $stepData) {
             $suite->steps()->create([
+                'endpoint_id' => $stepData['endpoint_id'] ?? null,
                 'sort_order' => $stepData['sort_order'] ?? $index,
                 'label' => $stepData['label'],
                 'method' => $stepData['method'],

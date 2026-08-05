@@ -56,6 +56,9 @@ export interface VariableExtractionRule {
 export interface ScenarioStep {
   id: string
   scenario_suite_id: string
+  /** Optional reference to the Project Endpoint this step was authored from — a snapshot at
+   * authoring time, not a live join. `null` for freeform/custom steps with no saved Endpoint. */
+  endpoint_id: string | null
   sort_order: number
   label: string
   method: HttpMethod
@@ -85,6 +88,7 @@ export interface ScenarioSuite {
 }
 
 export interface ScenarioStepPayload {
+  endpoint_id?: string | null
   label: string
   method: HttpMethod
   url: string

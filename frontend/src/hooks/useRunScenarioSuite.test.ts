@@ -26,6 +26,7 @@ const suite: ScenarioSuite = {
     {
       id: 'step-1',
       scenario_suite_id: 'suite-1',
+      endpoint_id: null,
       sort_order: 0,
       label: 'Step One',
       method: 'GET',
@@ -42,6 +43,7 @@ const suite: ScenarioSuite = {
     {
       id: 'step-2',
       scenario_suite_id: 'suite-1',
+      endpoint_id: null,
       sort_order: 1,
       label: 'Step Two',
       method: 'GET',
@@ -226,6 +228,7 @@ describe('useRunScenarioSuite', () => {
       {
         id: 'step-assert',
         scenario_suite_id: 'suite-assertions',
+        endpoint_id: null,
         sort_order: 0,
         label: 'Redeem Coupon',
         method: 'POST',
@@ -318,6 +321,7 @@ describe('useRunScenarioSuite', () => {
       {
         id: 'step-extract-1',
         scenario_suite_id: 'suite-extract',
+        endpoint_id: null,
         sort_order: 0,
         label: 'Redeem Coupon',
         method: 'GET',
@@ -334,6 +338,7 @@ describe('useRunScenarioSuite', () => {
       {
         id: 'step-extract-2',
         scenario_suite_id: 'suite-extract',
+        endpoint_id: null,
         sort_order: 1,
         label: 'Use Coupon Token',
         method: 'GET',

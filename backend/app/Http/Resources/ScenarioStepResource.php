@@ -12,6 +12,7 @@ class ScenarioStepResource extends JsonResource
         return [
             'id' => $this->id,
             'scenario_suite_id' => $this->scenario_suite_id,
+            'endpoint_id' => $this->endpoint_id,
             'sort_order' => $this->sort_order,
             'label' => $this->label,
             'method' => $this->method,

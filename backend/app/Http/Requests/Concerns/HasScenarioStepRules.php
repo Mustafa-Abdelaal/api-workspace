@@ -11,6 +11,7 @@ trait HasScenarioStepRules
     {
         return [
             'steps' => ['sometimes', 'array'],
+            'steps.*.endpoint_id' => ['sometimes', 'nullable', 'string'],
             'steps.*.label' => ['required', 'string', 'max:255'],
             'steps.*.method' => ['required', 'string', Rule::in(array_column(HttpMethod::cases(), 'value'))],
             'steps.*.url' => ['required', 'string', 'max:2048'],

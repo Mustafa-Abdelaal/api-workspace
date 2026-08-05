@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
+import { combineBaseAndPath } from '@/lib/urlUtils'
+import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { listExamples } from '@/features/examples/api'
+import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
 import {
   Dialog,
   DialogContent,
@@ -24,7 +30,7 @@ import {
   useCreateScenarioSuite,
   useUpdateScenarioSuite,
 } from '@/features/scenarios/queries/useScenarioSuiteMutations'
-import type { HttpMethod } from '@/types/endpoint'
+import type { Endpoint, HttpMethod } from '@/types/endpoint'
 import type {
   ScenarioSuite,
   ScenarioStepPayload,
@@ -114,6 +120,10 @@ interface ScenarioSuiteFormModalProps {
 
 interface StepDraft {
   key: string
+  /** 'endpoint' (default, primary path) shows the EndpointPicker; 'custom' (secondary, explicit
+   * opt-in) keeps the freeform URL input for cases with no saved Endpoint. */
+  mode: 'endpoint' | 'custom'
+  endpointId: string | null
   label: string
   method: HttpMethod
   url: string
@@ -137,6 +147,8 @@ interface FormState {
 function newStepDraft(): StepDraft {
   return {
     key: crypto.randomUUID(),
+    mode: 'endpoint',
+    endpointId: null,
     label: '',
     method: 'GET',
     url: '',
@@ -157,6 +169,8 @@ function defaultForm(suite?: ScenarioSuite): FormState {
     delay_ms: String(suite?.delay_ms ?? 0),
     steps: (suite?.steps ?? []).map((step) => ({
       key: step.id,
+      mode: step.endpoint_id ? 'endpoint' : 'custom',
+      endpointId: step.endpoint_id,
       label: step.label,
       method: step.method,
       url: step.url,
@@ -182,6 +196,9 @@ export function ScenarioSuiteFormModal({
 
   const createSuite = useCreateScenarioSuite(projectId)
   const updateSuite = useUpdateScenarioSuite(projectId)
+  const queryClient = useQueryClient()
+  const { data: projects } = useProjectList()
+  const project = projects?.find((p) => p.id === projectId)
 
   useEffect(() => {
     if (open) {
@@ -213,6 +230,45 @@ export function ScenarioSuiteFormModal({
 
   function removeStep(key: string) {
     setForm((s) => ({ ...s, steps: s.steps.filter((step) => step.key !== key) }))
+  }
+
+  function toggleStepMode(key: string) {
+    setForm((s) => ({
+      ...s,
+      steps: s.steps.map((step) =>
+        step.key === key
+          ? { ...step, mode: step.mode === 'endpoint' ? 'custom' : 'endpoint', endpointId: null }
+          : step,
+      ),
+    }))
+  }
+
+  async function handleEndpointSelect(key: string, endpoint: Endpoint) {
+    const url = combineBaseAndPath(project?.base_url ?? '', endpoint.path)
+    updateStep(key, {
+      endpointId: endpoint.id,
+      method: endpoint.method,
+      url,
+      label: form.steps.find((s) => s.key === key)?.label.trim() || endpoint.name || endpoint.path,
+    })
+
+    try {
+      const examples = await queryClient.fetchQuery({
+        queryKey: exampleListQueryKey(endpoint.id),
+        queryFn: () => listExamples(endpoint.id),
+      })
+      const defaultExample = [...examples].sort((a, b) => a.order - b.order)[0]
+      if (defaultExample) {
+        updateStep(key, {
+          headersText: defaultExample.request_headers
+            ? JSON.stringify(defaultExample.request_headers, null, 2)
+            : '',
+          bodyText: defaultExample.request_body ? JSON.stringify(defaultExample.request_body, null, 2) : '',
+        })
+      }
+    } catch {
+      // Best-effort prefill — the picked endpoint/url/method above are already applied either way.
+    }
   }
 
   function parseJsonField(text: string, label: string): Record<string, unknown> | null | undefined {
@@ -269,6 +325,7 @@ export function ScenarioSuiteFormModal({
         return
       }
       steps.push({
+        endpoint_id: step.mode === 'endpoint' ? step.endpointId : null,
         label: step.label.trim(),
         method: step.method,
         url: step.url.trim(),
@@ -401,28 +458,39 @@ export function ScenarioSuiteFormModal({
                     onChange={(e) => updateStep(step.key, { label: e.target.value })}
                     disabled={mutation.isPending}
                   />
-                  <Select
-                    value={step.method}
-                    onValueChange={(v) => updateStep(step.key, { method: v as HttpMethod })}
-                  >
-                    <SelectTrigger size="sm" className="h-7 w-24 text-xs font-mono" aria-label={`Step ${index + 1} method`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {HTTP_METHODS.map((m) => (
-                        <SelectItem key={m} value={m} className="text-xs font-mono">
-                          {m}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Input
-                    className="h-7 text-xs font-mono flex-[2]"
-                    placeholder="https://api.example.com/path"
-                    value={step.url}
-                    onChange={(e) => updateStep(step.key, { url: e.target.value })}
-                    disabled={mutation.isPending}
-                  />
+                  {step.mode === 'endpoint' ? (
+                    <EndpointPicker
+                      projectId={projectId}
+                      value={step.endpointId}
+                      onSelect={(endpoint) => void handleEndpointSelect(step.key, endpoint)}
+                      disabled={mutation.isPending}
+                    />
+                  ) : (
+                    <>
+                      <Select
+                        value={step.method}
+                        onValueChange={(v) => updateStep(step.key, { method: v as HttpMethod })}
+                      >
+                        <SelectTrigger size="sm" className="h-7 w-24 text-xs font-mono" aria-label={`Step ${index + 1} method`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {HTTP_METHODS.map((m) => (
+                            <SelectItem key={m} value={m} className="text-xs font-mono">
+                              {m}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Input
+                        className="h-7 text-xs font-mono flex-[2]"
+                        placeholder="https://api.example.com/path"
+                        value={step.url}
+                        onChange={(e) => updateStep(step.key, { url: e.target.value })}
+                        disabled={mutation.isPending}
+                      />
+                    </>
+                  )}
                   <button
                     type="button"
                     className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm shrink-0"
@@ -432,6 +500,22 @@ export function ScenarioSuiteFormModal({
                   >
                     <Trash2 size={12} />
                   </button>
+                </div>
+                <div className="flex gap-2 items-center">
+                  <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0" />
+                  <button
+                    type="button"
+                    className="text-[10px] text-muted-foreground/60 hover:text-foreground underline underline-offset-2 shrink-0"
+                    onClick={() => toggleStepMode(step.key)}
+                    disabled={mutation.isPending}
+                  >
+                    {step.mode === 'endpoint' ? 'Use custom URL instead' : 'Pick an existing endpoint instead'}
+                  </button>
+                  {step.mode === 'endpoint' && step.url && (
+                    <span className="text-[10px] font-mono text-muted-foreground/50 truncate">
+                      {step.method} {step.url}
+                    </span>
+                  )}
                 </div>
                 <div className="flex gap-2 items-center">
                   <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0" />

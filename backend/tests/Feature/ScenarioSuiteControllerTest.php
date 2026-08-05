@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Endpoint;
 use App\Models\Project;
 use App\Models\ScenarioStep;
 use App\Models\ScenarioSuite;
@@ -508,6 +509,80 @@ class ScenarioSuiteControllerTest extends TestCase
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['steps.0.thread_count']);
+    }
+
+    public function test_store_creates_suite_with_step_referencing_endpoint(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Endpoint-Backed Suite',
+            'steps' => [
+                [
+                    'endpoint_id' => $endpoint->id,
+                    'label' => 'Register',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/register',
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.endpoint_id', $endpoint->id);
+
+        $suiteId = $response->json('data.id');
+        $this->assertDatabaseHas('scenario_steps', [
+            'scenario_suite_id' => $suiteId,
+            'endpoint_id' => $endpoint->id,
+        ]);
+    }
+
+    public function test_store_rejects_step_endpoint_id_from_another_project(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $other = User::factory()->create();
+        $otherProject = $this->createOwnedProject($other);
+        $foreignEndpoint = Endpoint::factory()->create(['project_id' => $otherProject->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Cross-Tenant Endpoint Reference',
+                'steps' => [
+                    [
+                        'endpoint_id' => $foreignEndpoint->id,
+                        'label' => 'Register',
+                        'method' => 'POST',
+                        'url' => 'https://api.example.com/register',
+                    ],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['0.endpoint_id']);
+    }
+
+    public function test_update_syncs_step_referencing_endpoint(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->putJson("/api/scenario-suites/{$suite->id}", [
+            'steps' => [
+                [
+                    'endpoint_id' => $endpoint->id,
+                    'label' => 'Login',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/login',
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.steps.0.endpoint_id', $endpoint->id);
     }
 
     // -------------------------------------------------------------------------

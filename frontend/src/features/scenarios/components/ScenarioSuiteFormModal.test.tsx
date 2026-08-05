@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockScenarioSuites, mockProjects } from '@/test/handlers'
+import { mockUser, mockScenarioSuites, mockProjects, mockEndpoints, mockExamples } from '@/test/handlers'
 import { ScenarioSuiteFormModal } from './ScenarioSuiteFormModal'
 
 const API = 'http://localhost:8000/api'
@@ -79,6 +79,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     )
     fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Step' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Register' } })
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/register' },
@@ -99,6 +100,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     )
     fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bad JSON' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/x' },
@@ -126,6 +128,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     )
     fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Assertions' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Redeem' } })
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/coupons/redeem' },
@@ -153,6 +156,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     )
     fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bad Assertions' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/x' },
@@ -180,6 +184,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     )
     fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Extract' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Redeem' } })
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/coupons/redeem' },
@@ -207,6 +212,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     )
     fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bad Extract' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/x' },
@@ -234,6 +240,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     )
     fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Scoped Extract' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Login' } })
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/login' },
@@ -256,6 +263,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     )
     fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bad Scope' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/x' },
@@ -283,6 +291,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     )
     fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Setup Then Race' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Redeem Coupon' } })
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/coupons/redeem' },
@@ -311,6 +320,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     )
     fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'No Override' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/x' },
@@ -360,6 +370,93 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     expect(screen.getByText('Saving…')).toBeInTheDocument()
     resolve()
     await waitFor(() => expect(screen.queryByText('Saving…')).not.toBeInTheDocument())
+  })
+})
+
+describe('ScenarioSuiteFormModal — endpoint picker', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('a new step defaults to endpoint-picker mode with a search input, not the freeform URL field', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    expect(screen.getByLabelText('Search endpoints')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('https://api.example.com/path')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /use custom url instead/i })).toBeInTheDocument()
+  })
+
+  it('selecting an endpoint auto-fills method/url and the default example headers, and submits endpoint_id', async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'Endpoint Step' } }, { status: 201 })
+      }),
+    )
+    const endpoint = mockEndpoints[0]
+    const defaultExample = mockExamples.find((e) => e.endpoint_id === endpoint.id && e.order === 0)!
+
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Endpoint Step' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+
+    const search = screen.getByLabelText('Search endpoints')
+    await user.click(search)
+    const option = await screen.findByRole('button', { name: `${endpoint.method} ${endpoint.path}` })
+    await user.click(option)
+
+    await waitFor(() =>
+      expect(screen.getByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toBeInTheDocument(),
+    )
+    await waitFor(() => {
+      const headersTextarea = screen
+        .getAllByRole('textbox')
+        .map((el) => (el as HTMLTextAreaElement).value)
+        .find((value) => value.includes('Bearer token'))
+      expect(headersTextarea ? JSON.parse(headersTextarea) : null).toEqual(defaultExample.request_headers)
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    const steps = capturedBody!.steps as Array<Record<string, unknown>>
+    expect(steps[0].endpoint_id).toBe(endpoint.id)
+    expect(steps[0].method).toBe(endpoint.method)
+    expect(steps[0].url).toBe(endpoint.path)
+    expect(steps[0].headers).toEqual(defaultExample.request_headers)
+  })
+
+  it('toggling back to custom URL mode clears the selected endpoint and reveals freeform inputs', async () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
+    expect(screen.getByPlaceholderText('https://api.example.com/path')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Search endpoints')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /pick an existing endpoint instead/i })).toBeInTheDocument()
+  })
+
+  it('editing a suite whose step references an endpoint opens that step in endpoint-picker mode', () => {
+    const suiteWithEndpointStep = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], endpoint_id: mockEndpoints[0].id }],
+    }
+    renderWithProviders(
+      <ScenarioSuiteFormModal
+        projectId={projectId}
+        suite={suiteWithEndpointStep}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByLabelText('Search endpoints')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('https://api.example.com/path')).not.toBeInTheDocument()
   })
 })
 

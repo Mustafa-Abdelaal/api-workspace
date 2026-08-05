@@ -14,6 +14,7 @@ class ScenarioStep extends BaseULIDModel
 
     protected $fillable = [
         'scenario_suite_id',
+        'endpoint_id',
         'sort_order',
         'label',
         'method',
@@ -40,5 +41,10 @@ class ScenarioStep extends BaseULIDModel
     public function suite(): BelongsTo
     {
         return $this->belongsTo(ScenarioSuite::class, 'scenario_suite_id');
+    }
+
+    public function endpoint(): BelongsTo
+    {
+        return $this->belongsTo(Endpoint::class);
     }
 }
