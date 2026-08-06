@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Settings, Terminal, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
@@ -221,24 +222,65 @@ export function TabBar() {
   const activeTabId = useUIStore((s) => s.activeTabId)
   const closeTab = useUIStore((s) => s.closeTab)
   const setActiveTab = useUIStore((s) => s.setActiveTab)
+  const sidebarWidth = useUIStore((s) => s.sidebarWidth)
+
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [showLeftFade, setShowLeftFade] = useState(false)
+  const [showRightFade, setShowRightFade] = useState(false)
+
+  const updateFades = useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+    setShowLeftFade(el.scrollLeft > 0)
+    setShowRightFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
+  }, [])
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    updateFades()
+    el.addEventListener('scroll', updateFades)
+    window.addEventListener('resize', updateFades)
+    return () => {
+      el.removeEventListener('scroll', updateFades)
+      window.removeEventListener('resize', updateFades)
+    }
+  }, [updateFades, openTabs.length, sidebarWidth])
 
   if (openTabs.length === 0) return null
 
   return (
-    <div
-      className="h-9 shrink-0 border-b border-border bg-muted/20 flex items-end gap-0.5 px-1.5 overflow-x-auto"
-      role="tablist"
-      aria-label="Open endpoints"
-    >
-      {openTabs.map((tab) => (
-        <TabItem
-          key={tab.id}
-          tab={tab}
-          isActive={activeTabId === tab.id}
-          onActivate={setActiveTab}
-          onClose={closeTab}
+    <div className="relative h-9 shrink-0 border-b border-border bg-muted/20">
+      <div
+        ref={scrollRef}
+        className="h-full flex items-end gap-0.5 px-1.5 overflow-x-auto"
+        role="tablist"
+        aria-label="Open endpoints"
+      >
+        {openTabs.map((tab) => (
+          <TabItem
+            key={tab.id}
+            tab={tab}
+            isActive={activeTabId === tab.id}
+            onActivate={setActiveTab}
+            onClose={closeTab}
+          />
+        ))}
+      </div>
+      {showLeftFade && (
+        <div
+          aria-hidden
+          data-testid="tab-bar-fade-left"
+          className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-muted/80 to-transparent dark:from-background/90"
         />
-      ))}
+      )}
+      {showRightFade && (
+        <div
+          aria-hidden
+          data-testid="tab-bar-fade-right"
+          className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-muted/80 to-transparent dark:from-background/90"
+        />
+      )}
     </div>
   )
 }

@@ -55,7 +55,7 @@ export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuItem
-                onSelect={() =>
+                onClick={() =>
                   addChainRuleFromTemplate(tabId, {
                     jsonPath: '$.token',
                     variableKey: 'token',

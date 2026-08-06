@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockUser, mockEndpoints, mockProjects, mockCreatedEndpointId } from '@/test/handlers'
 import { EndpointFormModal } from './EndpointFormModal'
 
@@ -40,6 +41,7 @@ function renderEditModal(
 
 describe('EndpointFormModal — create mode', () => {
   beforeEach(() => {
+    resetUIStore()
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     localStorage.setItem(
       'auth-storage',
@@ -328,5 +330,83 @@ describe('EndpointFormModal — Request Schema (DTO) picker usage badge', () => 
     expect(screen.getByText(/used in 2 apis/i)).toBeInTheDocument()
     expect(screen.getByText('GET /items')).toBeInTheDocument()
     expect(screen.queryByText(/used in 1 apis/i)).not.toBeInTheDocument()
+  })
+})
+
+describe('EndpointFormModal — relative path Base URL warning', () => {
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('warns when a relative path is typed and no Project/Environment Base URL is configured', async () => {
+    const user = userEvent.setup()
+    renderCreateModal()
+
+    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/users')
+
+    expect(screen.getByText(/no environment or project has a base url configured/i)).toBeInTheDocument()
+  })
+
+  it('does not warn for an absolute URL path', async () => {
+    const user = userEvent.setup()
+    renderCreateModal()
+
+    await user.type(
+      screen.getByRole('textbox', { name: 'Endpoint path' }),
+      'https://example.com/users',
+    )
+
+    expect(screen.queryByText(/no environment or project has a base url configured/i)).not.toBeInTheDocument()
+  })
+
+  it('does not warn when the Project has a Base URL configured', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({
+          data: [{ ...mockProjects[0], base_url: 'https://api.example.com' }],
+        }),
+      ),
+    )
+    renderCreateModal()
+
+    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/users')
+
+    expect(screen.queryByText(/no environment or project has a base url configured/i)).not.toBeInTheDocument()
+  })
+
+  it('does not warn when the active Environment has a baseUrl variable set', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    server.use(
+      http.get(`${API}/environments/:envId/variables`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              id: 'var-1',
+              environment_id: 'env-1',
+              key: 'baseUrl',
+              value: 'https://api.example.com',
+              created_at: '2026-01-01T00:00:00.000000Z',
+              updated_at: '2026-01-01T00:00:00.000000Z',
+            },
+          ],
+        }),
+      ),
+    )
+    renderCreateModal()
+
+    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/users')
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/no environment or project has a base url configured/i),
+      ).not.toBeInTheDocument(),
+    )
   })
 })

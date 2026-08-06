@@ -139,6 +139,73 @@ describe('useUIStore — selectedProjectId follows the active tab', () => {
   })
 })
 
+// Phase 6 Platform Audit Finding P4 — a persisted tab referencing a project the current
+// user doesn't own (stale localStorage from a different account in the same browser)
+// must be dropped once the real project list loads, not left pointing at nothing.
+describe('useUIStore.reconcileTabsWithProjects', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('drops tabs whose projectId is not in the valid list', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-2', endpointId: 'ep-2', projectId: 'stale-proj' })
+
+    useUIStore.getState().reconcileTabsWithProjects(['proj-1'])
+
+    const ids = useUIStore.getState().openTabs.map((t) => t.id)
+    expect(ids).toEqual(['ep-1'])
+  })
+
+  it('keeps the scratchpad tab regardless of the valid project list', () => {
+    useUIStore.getState().openScratchpad()
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'stale-proj' })
+
+    useUIStore.getState().reconcileTabsWithProjects([])
+
+    const ids = useUIStore.getState().openTabs.map((t) => t.id)
+    expect(ids).toEqual(['scratchpad'])
+  })
+
+  it('re-activates a successor tab when the active tab is pruned', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-2', endpointId: 'ep-2', projectId: 'stale-proj' })
+    expect(useUIStore.getState().activeTabId).toBe('ep-2')
+
+    useUIStore.getState().reconcileTabsWithProjects(['proj-1'])
+
+    expect(useUIStore.getState().activeTabId).toBe('ep-1')
+    expect(useUIStore.getState().selectedProjectId).toBe('proj-1')
+  })
+
+  it('sets activeTabId to null when every open tab is pruned', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'stale-proj' })
+
+    useUIStore.getState().reconcileTabsWithProjects(['proj-1'])
+
+    expect(useUIStore.getState().openTabs).toHaveLength(0)
+    expect(useUIStore.getState().activeTabId).toBeNull()
+  })
+
+  it('is a no-op when every open tab already resolves', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
+    const before = useUIStore.getState().openTabs
+
+    useUIStore.getState().reconcileTabsWithProjects(['proj-1', 'proj-2'])
+
+    expect(useUIStore.getState().openTabs).toBe(before)
+  })
+
+  it('clears the pruned tab\'s request draft', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'stale-proj' })
+    useUIStore.getState().initDraft('ep-1', { method: 'GET', url: '/x' })
+
+    useUIStore.getState().reconcileTabsWithProjects([])
+
+    expect(useUIStore.getState().requestDrafts['ep-1']).toBeUndefined()
+  })
+})
+
 // Phase 5.11 Finding 4.2 — Ctrl/Cmd+Shift+F "Format request body" shortcut.
 describe('useUIStore.formatDraftBody', () => {
   beforeEach(() => {

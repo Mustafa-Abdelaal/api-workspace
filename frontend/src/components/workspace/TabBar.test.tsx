@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -225,5 +225,55 @@ describe('TabBar', () => {
   it('renders no status dot when the tab has never been executed', () => {
     renderTabBarWithCache([tab(ep1)], ep1.id)
     expect(screen.queryByLabelText(/Request in flight|Request failed|Last response status/)).not.toBeInTheDocument()
+  })
+
+  // ── Overflow fade affordance (Phase 6 Platform Audit Finding P5) ───────────
+  // jsdom reports scrollWidth/clientWidth as 0 by default, so geometry is
+  // stubbed directly on the scroll container to simulate real overflow.
+
+  function mockScrollGeometry(el: HTMLElement, { scrollLeft = 0, clientWidth = 400, scrollWidth = 400 } = {}) {
+    Object.defineProperty(el, 'scrollLeft', { value: scrollLeft, configurable: true })
+    Object.defineProperty(el, 'clientWidth', { value: clientWidth, configurable: true })
+    Object.defineProperty(el, 'scrollWidth', { value: scrollWidth, configurable: true })
+  }
+
+  it('shows no fade when tabs fit within the visible width', () => {
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 400 })
+    fireEvent.scroll(tablist)
+
+    expect(screen.queryByTestId('tab-bar-fade-left')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('tab-bar-fade-right')).not.toBeInTheDocument()
+  })
+
+  it('shows a right fade when tabs overflow and are scrolled to the start', () => {
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    expect(screen.queryByTestId('tab-bar-fade-left')).not.toBeInTheDocument()
+    expect(screen.getByTestId('tab-bar-fade-right')).toBeInTheDocument()
+  })
+
+  it('shows both fades when scrolled to the middle of overflowing content', () => {
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 150, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    expect(screen.getByTestId('tab-bar-fade-left')).toBeInTheDocument()
+    expect(screen.getByTestId('tab-bar-fade-right')).toBeInTheDocument()
+  })
+
+  it('shows only a left fade when scrolled all the way to the end', () => {
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 300, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    expect(screen.getByTestId('tab-bar-fade-left')).toBeInTheDocument()
+    expect(screen.queryByTestId('tab-bar-fade-right')).not.toBeInTheDocument()
   })
 })

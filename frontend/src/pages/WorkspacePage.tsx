@@ -151,6 +151,7 @@ export function WorkspacePage() {
   const activeTab = useActiveTab()
   const closeTab = useUIStore((s) => s.closeTab)
   const openTab = useUIStore((s) => s.openTab)
+  const reconcileTabsWithProjects = useUIStore((s) => s.reconcileTabsWithProjects)
   const openTabs = useUIStore((s) => s.openTabs)
   const activeTabId = useUIStore((s) => s.activeTabId)
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
@@ -235,6 +236,14 @@ export function WorkspacePage() {
       setSelectedProject(projects[0].id)
     }
   }, [selectedProjectId, projects, setSelectedProject])
+
+  // Drop persisted tabs referencing projects the current user doesn't own — e.g. a stale
+  // tab restored from localStorage after a different account signs in on the same browser.
+  useEffect(() => {
+    if (projects) {
+      reconcileTabsWithProjects(projects.map((p) => p.id))
+    }
+  }, [projects, reconcileTabsWithProjects])
 
   const handleOpenBaseUrlSettings = useCallback(() => {
     if (!activeTab) return

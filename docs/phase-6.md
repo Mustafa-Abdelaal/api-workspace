@@ -362,7 +362,27 @@ Registering a fresh account and landing in the workspace for the first time show
 
 At narrower viewport widths (confirmed at 700px), the open-endpoint tab strip clips tabs off the right edge with no scrollbar, no fade, no arrow buttons — and the currently active tab can be the one that's hidden. DOM inspection confirms it is technically scrollable: `frontend/src/components/workspace/TabBar.tsx:229` sets `overflow-x-auto` on the tab container, and at the tested width `scrollWidth` (681px) genuinely exceeds `clientWidth` (444px) — the interaction works, it's just invisible. Recommend a thin always-on scrollbar, edge-fade gradients, or chevron buttons that appear once overflow is detected.
 
-**Deferred (not part of this audit):** implementing P1-P5 (audit + citations only, no code changed); a full design pass on `TabBar.tsx` beyond the overflow affordance itself.
+**Deferred (not part of this audit):** a full design pass on `TabBar.tsx` beyond the overflow affordance itself. P1-P5 implemented 2026-08-06 — see "Implementation Notes — Platform & Endpoint Builder Audit Fixes (P1-P5)" below.
+
+---
+
+## 📐 Implementation Notes — Platform & Endpoint Builder Audit Fixes (Findings P1-P5) (Implemented 2026-08-06)
+
+**Why:** all five Platform findings were audited 2026-08-05 but explicitly left unimplemented ("audit + citations only, no code changed"). Re-verified against current code before this slice — line numbers had drifted slightly since the audit, but every root cause still held. Each finding was independent and already root-caused by the audit, so all five closed in one session.
+
+**P1 — Templates dropdown dead click:** `ScriptsEditor.tsx:58` — `onSelect` → `onClick` on the Templates `DropdownMenuItem`. Base UI's `MenuItem` only types `onClick`; the native DOM `onSelect` (a text-selection event) is what silently absorbed the prop instead, so `addChainRuleFromTemplate` never fired on click.
+
+**P2 — Misleading path placeholder:** `EndpointFormModal.tsx:235` — placeholder `/users/{id}` → `/users/{{userId}}`, matching the double-brace interpolation that's actually the only thing that resolves inside a URL (single-brace path params are not a real feature).
+
+**P3 — No early warning for an unresolvable relative path:** `EndpointFormModal` now reads `useProjectList()` (for `project.base_url`) and `useEnvironmentVariableList(activeEnvironmentId)` (for an env `baseUrl` variable) and renders an inline amber hint under the Path field when the path looks relative and neither source is configured — surfacing the problem at creation time instead of only as a generic `Network Error` at send-time.
+
+**P4 — Stale persisted tab restores to a broken state:** new `useUIStore.reconcileTabsWithProjects(validProjectIds)` action (sibling to `clearProjectTabs`) drops any open tab whose `projectId` isn't in the current user's real project list (the project-less Scratchpad tab is always kept), reassigns `activeTabId`/`selectedProjectId` to a surviving tab, and clears the pruned tab's per-tab state (`requestDrafts`/`chainRules`/`bodyModes`/`formRows`/`disabledProjectHeaders`, plus `useExecutionStore.clearTab`) exactly like `closeTab` already does. Wired from `WorkspacePage.tsx` in a `useEffect` keyed on the `useProjectList()` result, so a browser profile reused across accounts no longer gets stuck on a phantom "Loading endpoint…" tab.
+
+**P5 — No overflow affordance on the tab strip:** `TabBar.tsx`'s scrollable tab container now tracks its own `scrollLeft`/`clientWidth`/`scrollWidth` (recomputed on scroll, window resize, and open-tab-count/sidebar-width change — no `ResizeObserver`, since none is polyfilled anywhere in this test suite) into local `showLeftFade`/`showRightFade` booleans, rendering theme-aware edge-fade gradients (`dark:from-background/90`) only on the side(s) that actually overflow.
+
+**Files:** `frontend/src/features/request/components/ScriptsEditor.tsx` + `.test.tsx`; `frontend/src/features/endpoints/components/EndpointFormModal.tsx` + `.test.tsx`; `frontend/src/lib/store.ts` (`reconcileTabsWithProjects`) + `.test.ts`; `frontend/src/pages/WorkspacePage.tsx`; `frontend/src/components/workspace/TabBar.tsx` + `.test.tsx`.
+
+**Deferred (not part of this slice):** a full design pass on `TabBar.tsx` beyond the overflow affordance itself; P3's "offer to create/select an Environment inline" (a standalone feature, not a copy/warning fix).
 
 ---
 

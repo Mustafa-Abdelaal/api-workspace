@@ -22,10 +22,15 @@ import { useCreateEndpoint, useUpdateEndpoint } from '@/features/endpoints/queri
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useDTOList } from '@/features/dtos/queries/useDTOList'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
 import { METHOD_COLORS } from '@/components/MethodBadge'
+import { useUIStore } from '@/lib/store'
 import type { Endpoint, HttpMethod, EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
+
+const ABSOLUTE_URL_PATTERN = /^https?:\/\//i
 
 const HTTP_METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 
@@ -116,6 +121,9 @@ export function EndpointFormModal({
   const { data: resources } = useResourceList(projectId)
   const { data: projectDTOs } = useDTOList(projectId)
   const { data: folders } = useFolderList(projectId)
+  const { data: projects } = useProjectList()
+  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  const { data: envVariables } = useEnvironmentVariableList(activeEnvironmentId)
 
   const createEndpoint = useCreateEndpoint(projectId)
   const updateEndpoint = useUpdateEndpoint(projectId)
@@ -145,6 +153,13 @@ export function EndpointFormModal({
     : null
 
   const showCredentialField = form.auth_type === 'bearer' || form.auth_type === 'basic' || form.auth_type === 'api_key'
+
+  const trimmedPath = form.path.trim()
+  const isRelativePath = trimmedPath !== '' && !ABSOLUTE_URL_PATTERN.test(trimmedPath)
+  const project = projects?.find((p) => p.id === projectId)
+  const hasProjectBaseUrl = !!project?.base_url
+  const hasEnvBaseUrlVar = (envVariables ?? []).some((v) => v.key === 'baseUrl' && !!v.value)
+  const showBaseUrlWarning = isRelativePath && !hasProjectBaseUrl && !hasEnvBaseUrlVar
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -232,12 +247,19 @@ export function EndpointFormModal({
               <Input
                 id="endpoint-path"
                 className="h-8 font-mono text-xs"
-                placeholder="/users/{id}"
+                placeholder="/users/{{userId}}"
                 value={form.path}
                 onChange={(e) => setForm((s) => ({ ...s, path: e.target.value }))}
                 disabled={mutation.isPending}
                 aria-label="Endpoint path"
               />
+              {showBaseUrlWarning && (
+                <p className="text-xs text-amber-400">
+                  No Environment or Project has a Base URL configured — this relative path
+                  won't resolve when sent. Add a <span className="font-mono">baseUrl</span>{' '}
+                  variable to an Environment, or set the Project's Base URL.
+                </p>
+              )}
             </div>
           </div>
 

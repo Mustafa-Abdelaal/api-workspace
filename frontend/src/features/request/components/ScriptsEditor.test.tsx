@@ -148,4 +148,18 @@ describe('ScriptsEditor', () => {
     render()
     expect(screen.queryByText(/values are extracted after each request/i)).not.toBeInTheDocument()
   })
+
+  // ── Templates dropdown ─────────────────────────────────────────────────────
+
+  it('adds a rule from the Templates dropdown when clicked', async () => {
+    const user = userEvent.setup()
+    render()
+
+    await user.click(screen.getByRole('button', { name: /insert template rule/i }))
+    await user.click(await screen.findByText(/extract token from response/i))
+
+    const rules = useUIStore.getState().chainRules[TAB_ID]
+    expect(rules).toHaveLength(1)
+    expect(rules[0]).toMatchObject({ jsonPath: '$.token', variableKey: 'token', scope: 'env' })
+  })
 })

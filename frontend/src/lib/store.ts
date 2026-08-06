@@ -145,6 +145,14 @@ interface TabState {
   /** Remove all tabs belonging to the given project. Called on project delete. */
   clearProjectTabs: (projectId: string) => void
 
+  /**
+   * Drop any persisted tab whose projectId isn't in the given list of the
+   * current user's real projects (e.g. a stale tab restored from
+   * localStorage after switching accounts in the same browser). No-ops if
+   * every open tab already resolves.
+   */
+  reconcileTabsWithProjects: (validProjectIds: string[]) => void
+
   /** Open (or reactivate) the single Scratchpad tab. Initialises an empty draft. */
   openScratchpad: () => void
 }
@@ -434,6 +442,44 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextActiveId = remaining.find((t) => t.id === activeTabId)?.id ?? remaining[0]?.id ?? null
     _persistTabs(remaining, nextActiveId)
     set({ openTabs: remaining, activeTabId: nextActiveId })
+  },
+
+  reconcileTabsWithProjects: (validProjectIds) => {
+    const { openTabs, activeTabId, selectedProjectId, requestDrafts } = get()
+    const validIds = new Set(validProjectIds)
+    const next = openTabs.filter((t) => t.projectId === '' || validIds.has(t.projectId))
+    if (next.length === openTabs.length) return
+
+    const removedIds = openTabs.filter((t) => !next.includes(t)).map((t) => t.id)
+    const nextActiveId = next.find((t) => t.id === activeTabId)?.id ?? next[0]?.id ?? null
+
+    const nextDrafts = { ...requestDrafts }
+    const nextChainRules = { ...get().chainRules }
+    const nextBodyModes = { ...get().bodyModes }
+    const nextFormRows = { ...get().formRows }
+    const nextDisabledProjectHeaders = { ...get().disabledProjectHeaders }
+    for (const id of removedIds) {
+      delete nextDrafts[id]
+      delete nextChainRules[id]
+      delete nextBodyModes[id]
+      delete nextFormRows[id]
+      delete nextDisabledProjectHeaders[id]
+      useExecutionStore.getState().clearTab(id)
+    }
+
+    _persistTabs(next, nextActiveId)
+    set({
+      openTabs: next,
+      activeTabId: nextActiveId,
+      selectedProjectId: validIds.has(selectedProjectId ?? '')
+        ? selectedProjectId
+        : _projectIdForTab(next, nextActiveId),
+      requestDrafts: nextDrafts,
+      chainRules: nextChainRules,
+      bodyModes: nextBodyModes,
+      formRows: nextFormRows,
+      disabledProjectHeaders: nextDisabledProjectHeaders,
+    })
   },
 
   openScratchpad: () => {
