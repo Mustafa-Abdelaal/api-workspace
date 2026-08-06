@@ -62,6 +62,7 @@ describe('ScenarioStepCard — expanded (default)', () => {
     expect(screen.getByText('Headers (optional)')).toBeInTheDocument()
     expect(screen.getByText('Body (JSON, optional)')).toBeInTheDocument()
     expect(screen.getByText('Assertions (JSON, optional)')).toBeInTheDocument()
+    expect(screen.getByText('Extract Variables (optional)')).toBeInTheDocument()
   })
 
   it('renders a drag handle with an accessible label', () => {
@@ -143,7 +144,7 @@ describe('ScenarioStepCard — extract suggestion chips (Finding 6)', () => {
     })
     await user.click(screen.getByRole('button', { name: 'data.token' }))
     expect(onUpdate).toHaveBeenCalledWith({
-      extractText: JSON.stringify([{ jsonPath: 'data.token', variableKey: 'token', scope: 'env' }], null, 2),
+      extract: [expect.objectContaining({ jsonPath: 'data.token', variableKey: 'token', scope: 'env' })],
     })
   })
 })

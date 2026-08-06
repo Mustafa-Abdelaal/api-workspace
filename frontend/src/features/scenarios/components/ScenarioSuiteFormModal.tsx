@@ -41,7 +41,7 @@ import {
   type StepFieldTouched,
   type DryRunResult,
   parseAssertionsField,
-  parseExtractField,
+  extractRowsToRules,
   parseJsonField,
   recordToHeaderRows,
   headerRowsToRecord,
@@ -161,7 +161,7 @@ export function ScenarioSuiteFormModal({
 
   function touchField(key: string, field: keyof StepFieldTouched) {
     setFieldTouched((t) => {
-      const current: StepFieldTouched = t[key] ?? { assertions: false, extract: false }
+      const current: StepFieldTouched = t[key] ?? { assertions: false }
       return { ...t, [key]: { ...current, [field]: true } }
     })
   }
@@ -279,13 +279,7 @@ export function ScenarioSuiteFormModal({
         )
         return
       }
-      const extract = parseExtractField(step.extractText)
-      if (extract === undefined) {
-        setStepParseError(
-          `Step ${index + 1} ("${step.label || 'untitled'}"): extract must be a JSON array of { jsonPath, variableKey, scope? } rules, with scope one of env/project/global.`,
-        )
-        return
-      }
+      const extract = extractRowsToRules(step.extract)
       steps.push({
         endpoint_id: step.mode === 'endpoint' ? step.endpointId : null,
         label: step.label.trim(),

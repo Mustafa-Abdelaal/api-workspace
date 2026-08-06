@@ -262,7 +262,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     expect(onOpenChange).not.toHaveBeenCalled()
   })
 
-  it('submitting with valid extract JSON includes it in the step payload', async () => {
+  it('submitting with an extract rule includes it in the step payload', async () => {
     let capturedBody: Record<string, unknown> | null = null
     server.use(
       http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
@@ -281,9 +281,9 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/coupons/redeem' },
     })
-    fireEvent.change(screen.getByPlaceholderText(/variableKey/), {
-      target: { value: '[{ "jsonPath": "data.token", "variableKey": "couponToken" }]' },
-    })
+    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
+    fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'couponToken' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
@@ -291,34 +291,40 @@ describe('ScenarioSuiteFormModal — create mode', () => {
       steps: [
         {
           label: 'Redeem',
-          extract: [{ jsonPath: 'data.token', variableKey: 'couponToken' }],
+          extract: [{ jsonPath: 'data.token', variableKey: 'couponToken', scope: 'env' }],
         },
       ],
     })
   })
 
-  it('an extract payload that is not an array of jsonPath/variableKey rules blocks submission with an inline error', async () => {
+  it('an extract rule with a blank variable key is dropped from the submitted payload', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'Blank Extract' } }, { status: 201 })
+      }),
+    )
     const onOpenChange = vi.fn()
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bad Extract' } })
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Blank Extract' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/x' },
     })
-    fireEvent.change(screen.getByPlaceholderText(/variableKey/), {
-      target: { value: '[{ "jsonPath": "data.token" }]' },
-    })
+    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/extract must be a json array/i))
-    expect(onOpenChange).not.toHaveBeenCalled()
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(capturedBody).toMatchObject({ steps: [{ extract: null }] })
   })
 
-  it('submitting with a scope on an extract rule includes it in the step payload', async () => {
+  it('submitting with a non-default scope on an extract rule includes it in the step payload', async () => {
     let capturedBody: Record<string, unknown> | null = null
     server.use(
       http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
@@ -326,6 +332,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
         return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'With Scoped Extract' } }, { status: 201 })
       }),
     )
+    const user = userEvent.setup()
     const onOpenChange = vi.fn()
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
@@ -337,36 +344,17 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/login' },
     })
-    fireEvent.change(screen.getByPlaceholderText(/variableKey/), {
-      target: { value: '[{ "jsonPath": "data.token", "variableKey": "authToken", "scope": "env" }]' },
-    })
+    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
+    fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
+    await user.click(screen.getByRole('combobox', { name: 'Extract scope' }))
+    await user.click(screen.getByRole('option', { name: 'project' }))
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
     expect(capturedBody).toMatchObject({
-      steps: [{ extract: [{ jsonPath: 'data.token', variableKey: 'authToken', scope: 'env' }] }],
+      steps: [{ extract: [{ jsonPath: 'data.token', variableKey: 'authToken', scope: 'project' }] }],
     })
-  })
-
-  it('an extract rule with an invalid scope value blocks submission with an inline error', async () => {
-    const onOpenChange = vi.fn()
-    renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
-    )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bad Scope' } })
-    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
-    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
-    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
-      target: { value: 'https://api.example.com/x' },
-    })
-    fireEvent.change(screen.getByPlaceholderText(/variableKey/), {
-      target: { value: '[{ "jsonPath": "data.token", "variableKey": "authToken", "scope": "not-a-scope" }]' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
-
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/extract must be a json array/i))
-    expect(onOpenChange).not.toHaveBeenCalled()
   })
 
   it('blurring an invalid Assertions field shows an inline error without submitting', () => {
@@ -410,33 +398,6 @@ describe('ScenarioSuiteFormModal — create mode', () => {
       target: { value: '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }] }' },
     })
     expect(screen.queryByText(/invalid json — expected \{ perThread/i)).not.toBeInTheDocument()
-  })
-
-  it('blurring an invalid Extract field shows an inline error without submitting', () => {
-    renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
-    )
-    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
-    const extractField = screen.getByPlaceholderText(/variableKey/)
-    fireEvent.change(extractField, { target: { value: '[{ "jsonPath": "data.token" }]' } })
-
-    expect(screen.queryByText(/invalid json — expected an array/i)).not.toBeInTheDocument()
-    fireEvent.blur(extractField)
-    expect(screen.getByText(/invalid json — expected an array/i)).toBeInTheDocument()
-  })
-
-  it('blurring a valid Extract field shows no inline error', () => {
-    renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
-    )
-    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
-    const extractField = screen.getByPlaceholderText(/variableKey/)
-    fireEvent.change(extractField, {
-      target: { value: '[{ "jsonPath": "data.token", "variableKey": "authToken" }]' },
-    })
-    fireEvent.blur(extractField)
-
-    expect(screen.queryByText(/invalid json — expected an array/i)).not.toBeInTheDocument()
   })
 
   it('submitting with per-step thread count/delay overrides includes them in the step payload', async () => {

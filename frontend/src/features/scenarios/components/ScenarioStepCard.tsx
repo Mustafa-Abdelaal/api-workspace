@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
 import { StepHeaderRows } from '@/features/scenarios/components/StepHeaderRows'
+import { StepExtractRows } from '@/features/scenarios/components/StepExtractRows'
 import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -19,11 +20,9 @@ import {
 import { HTTP_METHODS } from '@/lib/constants'
 import {
   ASSERTIONS_ERROR_MESSAGE,
-  EXTRACT_ERROR_MESSAGE,
   extractSuggestions,
-  insertExtractRule,
+  insertExtractRuleRow,
   parseAssertionsField,
-  parseExtractField,
   parseJsonField,
   statusColorClass,
   type DryRunResult,
@@ -82,8 +81,6 @@ export function ScenarioStepCard({
 
   const assertionsInvalid =
     step.assertionsText.trim() !== '' && parseAssertionsField(step.assertionsText) === undefined
-  const extractInvalid =
-    step.extractText.trim() !== '' && parseExtractField(step.extractText) === undefined
   const extractSuggestionChips = extractSuggestions(dryRun)
 
   return (
@@ -281,26 +278,12 @@ export function ScenarioStepCard({
             )}
           </div>
           <div className="flex flex-col gap-1">
-            <Label className="text-[10px] text-muted-foreground/60">
-              Extract Variables (JSON, optional) — <code>scope</code> is <code>env</code>/<code>project</code>/
-              <code>global</code>, defaults to <code>env</code>
-            </Label>
-            <Textarea
-              className={cn(
-                'h-14 text-xs font-mono resize-none',
-                touched?.extract &&
-                  extractInvalid &&
-                  'border-amber-400/50 focus-visible:border-amber-400/50 focus-visible:ring-amber-400/50',
-              )}
-              placeholder={'[{ "jsonPath": "data.token", "variableKey": "couponToken", "scope": "env" }]'}
-              value={step.extractText}
-              onChange={(e) => onUpdate({ extractText: e.target.value })}
-              onBlur={() => onTouchField('extract')}
+            <Label className="text-[10px] text-muted-foreground/60">Extract Variables (optional)</Label>
+            <StepExtractRows
+              rows={step.extract}
+              onChange={(extract) => onUpdate({ extract })}
               disabled={isPending}
             />
-            {touched?.extract && extractInvalid && (
-              <p className="text-[10px] text-amber-500 leading-tight">{EXTRACT_ERROR_MESSAGE}</p>
-            )}
             {extractSuggestionChips.length > 0 && (
               <div className="flex flex-wrap items-center gap-1">
                 <span className="text-[10px] text-muted-foreground/60 shrink-0">Insert from last run:</span>
@@ -309,7 +292,7 @@ export function ScenarioStepCard({
                     key={suggestion.path}
                     type="button"
                     className="px-1.5 py-0.5 rounded-sm bg-muted/20 hover:bg-muted/40 text-[10px] font-mono text-foreground/90"
-                    onClick={() => onUpdate({ extractText: insertExtractRule(step.extractText, suggestion.path) })}
+                    onClick={() => onUpdate({ extract: insertExtractRuleRow(step.extract, suggestion.path) })}
                     disabled={isPending}
                   >
                     {suggestion.path}

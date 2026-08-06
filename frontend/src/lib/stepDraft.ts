@@ -1,12 +1,16 @@
 import { arrayMove } from '@dnd-kit/sortable'
 import { flattenJsonPaths, type FlattenedJsonPath } from '@/lib/jsonPath'
 import type { HttpMethod } from '@/types/endpoint'
-import type { ScenarioSuite, StepAssertionConfig, VariableExtractionRule } from '@/types/scenario'
+import type {
+  ScenarioSuite,
+  StepAssertionConfig,
+  VariableExtractionRule,
+  VariableExtractionScope,
+} from '@/types/scenario'
 import type { HeaderRowDraft } from '@/features/scenarios/components/StepHeaderRows'
 
 const PER_THREAD_ASSERTION_TYPES = new Set(['status', 'field', 'arrayLength', 'schema'])
 const COUNT_OPERATORS = new Set(['eq', 'lte', 'gte'])
-const EXTRACT_SCOPES = new Set(['env', 'project', 'global'])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -51,31 +55,6 @@ export function parseAssertionsField(text: string): StepAssertionConfig | null |
   return parsed as StepAssertionConfig
 }
 
-/** Structural-only shape check — matches `HasScenarioStepRules::scenarioStepExtractRules()`
- * on the backend. Each rule reads a JSON path out of the thread's response body into the
- * run's Shared Thread Variables pool (see `lib/scenarioVariables.ts`). */
-export function parseExtractField(text: string): VariableExtractionRule[] | null | undefined {
-  if (!text.trim()) return null
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return undefined
-  }
-  if (!Array.isArray(parsed)) return undefined
-
-  for (const item of parsed) {
-    if (!isRecord(item) || typeof item.jsonPath !== 'string' || typeof item.variableKey !== 'string') {
-      return undefined
-    }
-    if (item.scope !== undefined && (typeof item.scope !== 'string' || !EXTRACT_SCOPES.has(item.scope))) {
-      return undefined
-    }
-  }
-
-  return parsed as VariableExtractionRule[]
-}
-
 export function parseJsonField(text: string, label: string): Record<string, unknown> | null | undefined {
   if (!text.trim()) return null
   try {
@@ -99,8 +78,6 @@ export function statusColorClass(status: number): string {
 
 export const ASSERTIONS_ERROR_MESSAGE =
   'Invalid JSON — expected { perThread?: [...], batch?: [...] } matching the assertion rule shapes.'
-export const EXTRACT_ERROR_MESSAGE =
-  'Invalid JSON — expected an array of { jsonPath, variableKey, scope? } rules (scope: env/project/global).'
 
 /** Result of sending a single step once, outside the suite's thread_count fan-out —
  * a read-only authoring aid (Finding 7). Never persisted as a ScenarioRun. */
@@ -129,30 +106,59 @@ export function extractSuggestions(dryRun: DryRunResult | undefined): FlattenedJ
   return flattenJsonPaths(parsed)
 }
 
-/** Appends a `{ jsonPath, variableKey, scope: 'env' }` rule (derived from a suggestion chip)
- * into the Extract Variables textarea's JSON array — parses the current text (or starts a new
- * array), dedupes by `jsonPath`, and re-serializes pretty-printed to match `defaultForm`'s
- * existing `JSON.stringify(..., null, 2)` convention. */
-export function insertExtractRule(extractText: string, path: string): string {
-  const trimmedPath = path.trim()
-  if (!trimmedPath) return extractText
+/** One row in the Extract Variables row editor (Finding 2/6 follow-up — replaces the raw-JSON
+ * textarea `VariableExtractionRule[]` was previously hand-typed into). */
+export interface ExtractRowDraft {
+  id: string
+  jsonPath: string
+  variableKey: string
+  scope: VariableExtractionScope
+}
 
-  const existing = parseExtractField(extractText)
-  const rules = Array.isArray(existing) ? existing : []
-  if (rules.some((rule) => rule.jsonPath === trimmedPath)) return extractText
+/** `VariableExtractionRule[]` (as persisted/loaded) → row-editor drafts. Missing/undefined
+ * `scope` defaults to `'env'`, matching the wire shape's own documented default. */
+export function extractRulesToRows(rules: VariableExtractionRule[] | null | undefined): ExtractRowDraft[] {
+  if (!rules) return []
+  return rules.map((rule) => ({
+    id: crypto.randomUUID(),
+    jsonPath: rule.jsonPath,
+    variableKey: rule.variableKey,
+    scope: rule.scope ?? 'env',
+  }))
+}
+
+/** Row-editor drafts → `VariableExtractionRule[]` for the submit payload. Rows with a blank
+ * `jsonPath` or `variableKey` are dropped silently (mirrors `headerRowsToRecord`'s blank-key
+ * drop) — a row editor can't produce malformed JSON, so there's no error path to surface here. */
+export function extractRowsToRules(rows: ExtractRowDraft[]): VariableExtractionRule[] | null {
+  const rules: VariableExtractionRule[] = []
+  for (const row of rows) {
+    const jsonPath = row.jsonPath.trim()
+    const variableKey = row.variableKey.trim()
+    if (!jsonPath || !variableKey) continue
+    rules.push({ jsonPath, variableKey, scope: row.scope })
+  }
+  return rules.length > 0 ? rules : null
+}
+
+/** Appends a `{ jsonPath, variableKey, scope: 'env' }` row (derived from a suggestion chip) —
+ * dedupes by `jsonPath` against the existing rows. */
+export function insertExtractRuleRow(rows: ExtractRowDraft[], path: string): ExtractRowDraft[] {
+  const trimmedPath = path.trim()
+  if (!trimmedPath) return rows
+  if (rows.some((row) => row.jsonPath === trimmedPath)) return rows
 
   const variableKey = trimmedPath.split('.').pop() || trimmedPath
-  const next: VariableExtractionRule[] = [...rules, { jsonPath: trimmedPath, variableKey, scope: 'env' }]
-  return JSON.stringify(next, null, 2)
+  return [...rows, { id: crypto.randomUUID(), jsonPath: trimmedPath, variableKey, scope: 'env' }]
 }
 
 /** Which raw-JSON fields the user has blurred at least once (Finding 3) — gates when an
  * inline validation error is shown, so a field doesn't flag invalid mid-keystroke on a
  * JSON object the user hasn't finished typing yet. Submit-time `stepParseError` stays the
- * safety net regardless of touched state. */
+ * safety net regardless of touched state. Extract is no longer raw JSON (Finding 2/6
+ * follow-up row editor), so it has nothing to touch-validate. */
 export interface StepFieldTouched {
   assertions: boolean
-  extract: boolean
 }
 
 export interface StepDraft {
@@ -167,7 +173,7 @@ export interface StepDraft {
   headers: HeaderRowDraft[]
   bodyText: string
   assertionsText: string
-  extractText: string
+  extract: ExtractRowDraft[]
   /** Empty string inherits the suite-level thread_count/delay_ms. */
   threadCountOverride: string
   delayMsOverride: string
@@ -207,7 +213,7 @@ export function newStepDraft(): StepDraft {
     headers: [],
     bodyText: '',
     assertionsText: '',
-    extractText: '',
+    extract: [],
     threadCountOverride: '',
     delayMsOverride: '',
   }
@@ -229,7 +235,7 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       headers: recordToHeaderRows(step.headers),
       bodyText: step.body ? JSON.stringify(step.body, null, 2) : '',
       assertionsText: step.assertions ? JSON.stringify(step.assertions, null, 2) : '',
-      extractText: step.extract ? JSON.stringify(step.extract, null, 2) : '',
+      extract: extractRulesToRows(step.extract),
       threadCountOverride: step.thread_count != null ? String(step.thread_count) : '',
       delayMsOverride: step.delay_ms != null ? String(step.delay_ms) : '',
     })),

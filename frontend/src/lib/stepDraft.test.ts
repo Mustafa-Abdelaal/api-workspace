@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  extractRowsToRules,
+  extractRulesToRows,
   extractSuggestions,
-  insertExtractRule,
+  insertExtractRuleRow,
   newStepDraft,
   reorderSteps,
   type DryRunResult,
+  type ExtractRowDraft,
   type StepDraft,
 } from './stepDraft'
 
@@ -71,39 +74,78 @@ describe('extractSuggestions', () => {
   })
 })
 
-describe('insertExtractRule', () => {
-  it('seeds a new array when the extract textarea is empty', () => {
-    const result = insertExtractRule('', 'data.token')
-    expect(JSON.parse(result)).toEqual([{ jsonPath: 'data.token', variableKey: 'token', scope: 'env' }])
+describe('insertExtractRuleRow', () => {
+  it('appends a row to an empty list', () => {
+    const result = insertExtractRuleRow([], 'data.token')
+    expect(result).toEqual([expect.objectContaining({ jsonPath: 'data.token', variableKey: 'token', scope: 'env' })])
   })
 
-  it('appends to an existing valid rule array', () => {
-    const existing = JSON.stringify([{ jsonPath: 'data.id', variableKey: 'fixtureId', scope: 'env' }])
-    const result = insertExtractRule(existing, 'data.token')
-    expect(JSON.parse(result)).toEqual([
-      { jsonPath: 'data.id', variableKey: 'fixtureId', scope: 'env' },
-      { jsonPath: 'data.token', variableKey: 'token', scope: 'env' },
+  it('appends to an existing row list', () => {
+    const existing: ExtractRowDraft[] = [{ id: '1', jsonPath: 'data.id', variableKey: 'fixtureId', scope: 'env' }]
+    const result = insertExtractRuleRow(existing, 'data.token')
+    expect(result).toEqual([
+      existing[0],
+      expect.objectContaining({ jsonPath: 'data.token', variableKey: 'token', scope: 'env' }),
     ])
   })
 
   it('derives the variableKey from the last path segment', () => {
-    const result = insertExtractRule('', 'data.user.email')
-    expect(JSON.parse(result)).toEqual([{ jsonPath: 'data.user.email', variableKey: 'email', scope: 'env' }])
+    const result = insertExtractRuleRow([], 'data.user.email')
+    expect(result).toEqual([expect.objectContaining({ jsonPath: 'data.user.email', variableKey: 'email' })])
   })
 
-  it('does not duplicate a rule already present for the same jsonPath', () => {
-    const existing = JSON.stringify([{ jsonPath: 'data.token', variableKey: 'token', scope: 'env' }])
-    const result = insertExtractRule(existing, 'data.token')
-    expect(JSON.parse(result)).toEqual([{ jsonPath: 'data.token', variableKey: 'token', scope: 'env' }])
-  })
-
-  it('starts a fresh array when the existing text is malformed JSON', () => {
-    const result = insertExtractRule('{ not valid', 'data.token')
-    expect(JSON.parse(result)).toEqual([{ jsonPath: 'data.token', variableKey: 'token', scope: 'env' }])
+  it('does not duplicate a row already present for the same jsonPath', () => {
+    const existing: ExtractRowDraft[] = [{ id: '1', jsonPath: 'data.token', variableKey: 'token', scope: 'env' }]
+    const result = insertExtractRuleRow(existing, 'data.token')
+    expect(result).toBe(existing)
   })
 
   it('is a no-op for a blank or whitespace-only path', () => {
-    expect(insertExtractRule('', '')).toBe('')
-    expect(insertExtractRule('', '   ')).toBe('')
+    const existing: ExtractRowDraft[] = []
+    expect(insertExtractRuleRow(existing, '')).toBe(existing)
+    expect(insertExtractRuleRow(existing, '   ')).toBe(existing)
+  })
+})
+
+describe('extractRulesToRows', () => {
+  it('returns an empty array for null/undefined rules', () => {
+    expect(extractRulesToRows(null)).toEqual([])
+    expect(extractRulesToRows(undefined)).toEqual([])
+  })
+
+  it('maps each rule to a row, defaulting a missing scope to env', () => {
+    const rows = extractRulesToRows([
+      { jsonPath: 'data.token', variableKey: 'authToken' },
+      { jsonPath: 'data.id', variableKey: 'fixtureId', scope: 'project' },
+    ])
+    expect(rows).toEqual([
+      expect.objectContaining({ jsonPath: 'data.token', variableKey: 'authToken', scope: 'env' }),
+      expect.objectContaining({ jsonPath: 'data.id', variableKey: 'fixtureId', scope: 'project' }),
+    ])
+  })
+})
+
+describe('extractRowsToRules', () => {
+  it('returns null for an empty row list', () => {
+    expect(extractRowsToRules([])).toBeNull()
+  })
+
+  it('converts rows to rules, trimming whitespace', () => {
+    const rows: ExtractRowDraft[] = [{ id: '1', jsonPath: '  data.token  ', variableKey: ' authToken ', scope: 'env' }]
+    expect(extractRowsToRules(rows)).toEqual([{ jsonPath: 'data.token', variableKey: 'authToken', scope: 'env' }])
+  })
+
+  it('drops rows with a blank jsonPath or variableKey', () => {
+    const rows: ExtractRowDraft[] = [
+      { id: '1', jsonPath: '', variableKey: 'authToken', scope: 'env' },
+      { id: '2', jsonPath: 'data.token', variableKey: '  ', scope: 'env' },
+      { id: '3', jsonPath: 'data.id', variableKey: 'fixtureId', scope: 'project' },
+    ]
+    expect(extractRowsToRules(rows)).toEqual([{ jsonPath: 'data.id', variableKey: 'fixtureId', scope: 'project' }])
+  })
+
+  it('returns null when every row is dropped', () => {
+    const rows: ExtractRowDraft[] = [{ id: '1', jsonPath: '', variableKey: '', scope: 'env' }]
+    expect(extractRowsToRules(rows)).toBeNull()
   })
 })
