@@ -27,6 +27,10 @@ interface ScenarioRunResultsPanelProps {
 export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSignal }: ScenarioRunResultsPanelProps) {
   const { execute, reset, run, isRunning } = useRunScenarioSuite(suite)
 
+  const overriddenSteps = suite.steps
+    .map((step, index) => ({ step, index }))
+    .filter(({ step }) => step.thread_count !== null || step.delay_ms !== null)
+
   const lastAutoRunSignalRef = useRef<number | undefined>(undefined)
   useEffect(() => {
     if (autoRunSignal === undefined || autoRunSignal === lastAutoRunSignalRef.current) return
@@ -66,6 +70,18 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSign
               </Button>
             </div>
           </div>
+
+          {overriddenSteps.length > 0 && (
+            <div className="flex flex-col gap-0.5">
+              {overriddenSteps.map(({ step, index }) => (
+                <span key={step.id} className="text-[10px] text-muted-foreground font-mono">
+                  {index + 1}. {step.label}: {step.thread_count ?? suite.thread_count} thread
+                  {(step.thread_count ?? suite.thread_count) === 1 ? '' : 's'} ·{' '}
+                  {step.delay_ms ?? suite.delay_ms}ms delay
+                </span>
+              ))}
+            </div>
+          )}
 
           {!run && (
             <p className="text-xs text-muted-foreground/60">

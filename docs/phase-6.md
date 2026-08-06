@@ -526,6 +526,16 @@ Response durations climbed near-linearly across a 50-thread run (752ms → 2112m
 
 ---
 
+## 📐 Implementation Notes — Per-Step Concurrency Override Summary Line (Implemented 2026-08-06)
+
+**Why:** the 2026-08-06 audit report's own "Medium Improvements" list (`docs/audits/2026-08-06-scenario-suite-concurrency-audit/report.md` line 180) — "Surface per-step thread/delay overrides in the Run dialog's summary line, not just the suite-level default" — was never promoted to a numbered Finding/remediation row above and shipped unaddressed. `ScenarioRunResultsPanel`'s summary line showed only `suite.thread_count`/`suite.delay_ms`, giving no visibility into which steps used their own per-step override (Finding 9) before or during a run.
+
+**Behavior:** `ScenarioRunResultsPanel` now renders one compact line per step whose `thread_count`/`delay_ms` is non-null, showing that step's own effective values (`step.thread_count ?? suite.thread_count`, `step.delay_ms ?? suite.delay_ms`) rather than the suite default — pure derivation from `suite.steps`, already available as a prop, no new store/type/hook.
+
+**Files:** `frontend/src/features/scenarios/components/ScenarioRunResultsPanel.tsx` + `.test.tsx` (+2 cases: no override line when no step overrides, override line shows the step's own values not the suite default).
+
+---
+
 ## 🚧 Scope Boundaries & Guardrails
 
 **Strictly IN Scope:**

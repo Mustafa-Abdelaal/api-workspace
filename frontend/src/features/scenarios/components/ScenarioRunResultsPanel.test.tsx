@@ -24,6 +24,24 @@ describe('ScenarioRunResultsPanel', () => {
     expect(screen.getByText('1 step · 5 threads · 0ms delay')).toBeInTheDocument()
   })
 
+  it('does not show a per-step override line when no step overrides thread_count/delay_ms', () => {
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    expect(screen.queryByText(/redeem coupon:/i)).not.toBeInTheDocument()
+  })
+
+  it('shows a per-step override line with the step\'s own thread/delay values, not the suite default', () => {
+    const suite = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      delay_ms: 100,
+      steps: [{ ...mockScenarioSuites[0].steps[0], thread_count: 50, delay_ms: 0 }],
+    }
+    renderWithProviders(<ScenarioRunResultsPanel suite={suite} open onOpenChange={vi.fn()} />)
+    expect(screen.getByText('1. Redeem Coupon: 50 threads · 0ms delay')).toBeInTheDocument()
+  })
+
   it('shows "No runs yet" before the suite has been run', () => {
     renderWithProviders(
       <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
