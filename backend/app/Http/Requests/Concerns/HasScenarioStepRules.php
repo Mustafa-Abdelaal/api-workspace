@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Concerns;
 
+use App\Enums\AuthType;
 use App\Enums\HttpMethod;
 use Illuminate\Validation\Rule;
 
@@ -20,6 +21,8 @@ trait HasScenarioStepRules
             'steps.*.sort_order' => ['sometimes', 'integer', 'min:0'],
             'steps.*.thread_count' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:50'],
             'steps.*.delay_ms' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'steps.*.auth_type' => ['sometimes', 'nullable', Rule::enum(AuthType::class)],
+            'steps.*.auth_config' => ['sometimes', 'nullable', 'array'],
             ...static::scenarioStepAssertionRules(),
             ...static::scenarioStepExtractRules(),
         ];

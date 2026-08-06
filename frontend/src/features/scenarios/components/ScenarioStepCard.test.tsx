@@ -63,6 +63,7 @@ describe('ScenarioStepCard — expanded (default)', () => {
   it('renders the full editable field set', () => {
     renderCard()
     expect(screen.getByPlaceholderText('Label')).toBeInTheDocument()
+    expect(screen.getByText('Auth')).toBeInTheDocument()
     expect(screen.getByText('Headers (optional)')).toBeInTheDocument()
     expect(screen.getByText('Body (JSON, optional)')).toBeInTheDocument()
     expect(screen.getByText('Assertions (JSON, optional)')).toBeInTheDocument()
@@ -191,10 +192,32 @@ describe('ScenarioStepCard — extract suggestion chips (Finding 6)', () => {
   })
 })
 
+describe('ScenarioStepCard — step auth (Finding 11)', () => {
+  it('defaults to No Auth active when the step has no auth configured', () => {
+    renderCard()
+    expect(screen.getByRole('button', { name: 'No Auth' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Bearer token')).not.toBeInTheDocument()
+  })
+
+  it('shows the bearer token field when the step has a bearer auth snapshot', () => {
+    renderCard({ step: { authType: 'bearer', authConfig: { type: 'bearer', token: '{{authToken}}' } } })
+    expect(screen.getByLabelText('Bearer token')).toHaveValue('{{authToken}}')
+  })
+
+  it('calls onUpdate with authType/authConfig when switching auth type', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    renderCard({ onUpdate })
+    await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
+    expect(onUpdate).toHaveBeenCalledWith({ authType: 'bearer', authConfig: { type: 'bearer' } })
+  })
+})
+
 describe('ScenarioStepCard — collapsed', () => {
   it('hides the editable field set and shows a one-line summary', () => {
     renderCard({ isCollapsed: true })
     expect(screen.queryByPlaceholderText('Label')).not.toBeInTheDocument()
+    expect(screen.queryByText('Auth')).not.toBeInTheDocument()
     expect(screen.queryByText('Headers (optional)')).not.toBeInTheDocument()
     expect(screen.queryByText('Assertions (JSON, optional)')).not.toBeInTheDocument()
     expect(screen.getByText('POST')).toBeInTheDocument()

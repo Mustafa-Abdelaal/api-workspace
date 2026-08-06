@@ -611,6 +611,24 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
     expect(capturedPayload!.value).toBe('abc123')
   })
 
+  it('injects the step auth config into the dry run request (Finding 11)', async () => {
+    let capturedAuthHeader: string | null = null
+    server.use(
+      http.get('https://api.example.com/x', ({ request }) => {
+        capturedAuthHeader = request.headers.get('Authorization')
+        return HttpResponse.json({}, { status: 200 })
+      }),
+    )
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step', 'https://api.example.com/x')
+    fireEvent.click(screen.getByRole('button', { name: 'Bearer Token' }))
+    fireEvent.change(screen.getByLabelText('Bearer token'), { target: { value: 'literal-token' } })
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(screen.getByText('200')).toBeInTheDocument())
+    expect(capturedAuthHeader).toBe('Bearer literal-token')
+  })
+
   it('the Send button is disabled while its own dry run is in flight', async () => {
     const user = userEvent.setup()
     let resolve!: () => void
@@ -689,6 +707,8 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     expect(steps[0].method).toBe(endpoint.method)
     expect(steps[0].url).toBe(endpoint.path)
     expect(steps[0].headers).toEqual(defaultExample.request_headers)
+    // Finding 11 — the endpoint's own auth is snapshotted into the step alongside headers/body.
+    expect(steps[0].auth_type).toBe(endpoint.auth_type)
   })
 
   it('toggling back to custom URL mode clears the selected endpoint and reveals freeform inputs', async () => {
@@ -717,6 +737,52 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     )
     expect(screen.getByLabelText('Search endpoints')).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('https://api.example.com/path')).not.toBeInTheDocument()
+  })
+})
+
+describe('ScenarioSuiteFormModal — step auth (Finding 11)', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('submits auth_type/auth_config for a step with bearer auth configured', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: mockScenarioSuites[0] }, { status: 201 })
+      }),
+    )
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bearer Suite' } })
+    addCustomStep('Step', 'https://api.example.com/x')
+    fireEvent.click(screen.getByRole('button', { name: 'Bearer Token' }))
+    fireEvent.change(screen.getByLabelText('Bearer token'), { target: { value: '{{authToken}}' } })
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    const steps = capturedBody!.steps as Array<Record<string, unknown>>
+    expect(steps[0].auth_type).toBe('bearer')
+    expect(steps[0].auth_config).toEqual({ type: 'bearer', token: '{{authToken}}' })
+  })
+
+  it('submits a null auth_config for a step left at No Auth', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: mockScenarioSuites[0] }, { status: 201 })
+      }),
+    )
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'No Auth Suite' } })
+    addCustomStep('Step', 'https://api.example.com/x')
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    const steps = capturedBody!.steps as Array<Record<string, unknown>>
+    expect(steps[0].auth_type).toBe('none')
+    expect(steps[0].auth_config).toBeNull()
   })
 })
 

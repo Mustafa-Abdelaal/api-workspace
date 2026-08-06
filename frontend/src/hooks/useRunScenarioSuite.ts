@@ -7,8 +7,11 @@ import { fieldListForResourceQueryKey } from '@/features/fields/queries/useField
 import { interpolate, buildVariableMap } from '@/lib/interpolation'
 import { evaluateBatchAssertions, evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
 import { mergeThreadVariables } from '@/lib/scenarioVariables'
+import { resolveRequestAuthHeaders } from '@/lib/authInjector'
+import type { AuthConfig } from '@/lib/authInjector'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useUIStore } from '@/lib/store'
 import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
@@ -52,6 +55,8 @@ function sleep(ms: number): Promise<void> {
  */
 export function useRunScenarioSuite(suite: ScenarioSuite) {
   const queryClient = useQueryClient()
+  const { data: projects } = useProjectList()
+  const project = projects?.find((p) => p.id === suite.project_id)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
@@ -149,6 +154,21 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       for (const [key, value] of Object.entries(rawHeaders)) {
         headers[key] = interpolate(value, scopes)
       }
+
+      // Finding 11 — inject the step's own (or endpoint-snapshotted) auth, same as the
+      // single-request builder's `useExecuteRequest.ts`, unless a header already sets it.
+      const hasExplicitAuthHeader = Object.keys(rawHeaders).some((key) => key.trim().toLowerCase() === 'authorization')
+      const flatVariableMap = { ...globalScope, ...projectScope, ...envScope, ...threadScope }
+      const authHeaders = resolveRequestAuthHeaders(
+        step.auth_type,
+        step.auth_config,
+        project?.default_auth_type,
+        project?.default_auth_config as AuthConfig | null,
+        hasExplicitAuthHeader,
+        flatVariableMap,
+      )
+      Object.assign(headers, authHeaders)
+
       const rawBody = BODY_METHODS.has(step.method) && step.body ? JSON.stringify(step.body) : null
       const body = rawBody ? interpolate(rawBody, scopes) : null
       if (body) {
@@ -239,6 +259,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     }
   }, [
     suite,
+    project,
     envVarRows,
     projectVarRows,
     globalVariables,

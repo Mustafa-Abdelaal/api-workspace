@@ -98,6 +98,8 @@ class ScenarioSuiteService extends BaseService
                 'extract' => $stepData['extract'] ?? null,
                 'thread_count' => $stepData['thread_count'] ?? null,
                 'delay_ms' => $stepData['delay_ms'] ?? null,
+                'auth_type' => $stepData['auth_type'] ?? null,
+                'auth_config' => $stepData['auth_config'] ?? null,
             ]);
         }
     }

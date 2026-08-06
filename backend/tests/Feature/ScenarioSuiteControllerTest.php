@@ -563,6 +563,57 @@ class ScenarioSuiteControllerTest extends TestCase
             ->assertJsonValidationErrors(['0.endpoint_id']);
     }
 
+    public function test_store_creates_suite_with_valid_step_auth(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Authenticated Chain',
+            'steps' => [
+                [
+                    'label' => 'Redeem Coupon',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/coupons/redeem',
+                    'auth_type' => 'bearer',
+                    'auth_config' => ['type' => 'bearer', 'token' => '{{authToken}}'],
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.auth_type', 'bearer')
+            ->assertJsonPath('data.steps.0.auth_config.token', '{{authToken}}');
+
+        $suiteId = $response->json('data.id');
+        $this->assertDatabaseHas('scenario_steps', [
+            'scenario_suite_id' => $suiteId,
+            'label' => 'Redeem Coupon',
+            'auth_type' => 'bearer',
+        ]);
+    }
+
+    public function test_store_rejects_step_with_invalid_auth_type(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Bad Auth Type',
+                'steps' => [
+                    [
+                        'label' => 'Step',
+                        'method' => 'GET',
+                        'url' => 'https://example.com',
+                        'auth_type' => 'not-a-type',
+                    ],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.auth_type']);
+    }
+
     public function test_update_syncs_step_referencing_endpoint(): void
     {
         $user = User::factory()->create();
@@ -583,6 +634,29 @@ class ScenarioSuiteControllerTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonPath('data.steps.0.endpoint_id', $endpoint->id);
+    }
+
+    public function test_update_syncs_step_auth(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+
+        $response = $this->actingAs($user)->putJson("/api/scenario-suites/{$suite->id}", [
+            'steps' => [
+                [
+                    'label' => 'Redeem Coupon',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/coupons/redeem',
+                    'auth_type' => 'basic',
+                    'auth_config' => ['type' => 'basic', 'username' => '{{user}}', 'password' => '{{pass}}'],
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.steps.0.auth_type', 'basic')
+            ->assertJsonPath('data.steps.0.auth_config.username', '{{user}}');
     }
 
     // -------------------------------------------------------------------------

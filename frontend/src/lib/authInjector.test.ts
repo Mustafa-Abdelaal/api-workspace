@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildAuthHeaders } from './authInjector'
+import { buildAuthHeaders, resolveRequestAuthHeaders } from './authInjector'
 
 const VARS = {
   token: 'my-token',
@@ -99,5 +99,63 @@ describe('buildAuthHeaders — api_key', () => {
 describe('buildAuthHeaders — none', () => {
   it('returns an empty object', () => {
     expect(buildAuthHeaders({ type: 'none' }, VARS)).toEqual({})
+  })
+})
+
+// ── resolveRequestAuthHeaders ──────────────────────────────────────────────────
+
+describe('resolveRequestAuthHeaders', () => {
+  it('returns empty object when an explicit Authorization header is already present', () => {
+    const result = resolveRequestAuthHeaders('bearer', { type: 'bearer' }, null, null, true, VARS)
+    expect(result).toEqual({})
+  })
+
+  it('injects bearer headers for a direct (non-inherit) auth type', () => {
+    const result = resolveRequestAuthHeaders('bearer', { type: 'bearer', token: 'my-token' }, null, null, false, {})
+    expect(result).toEqual({ Authorization: 'Bearer my-token' })
+  })
+
+  it('returns empty object for auth type none', () => {
+    const result = resolveRequestAuthHeaders('none', null, null, null, false, VARS)
+    expect(result).toEqual({})
+  })
+
+  it('returns empty object when auth type is null/undefined (unconfigured)', () => {
+    expect(resolveRequestAuthHeaders(null, null, null, null, false, VARS)).toEqual({})
+    expect(resolveRequestAuthHeaders(undefined, undefined, null, null, false, VARS)).toEqual({})
+  })
+
+  it('resolves inherit to the project default auth type/config', () => {
+    const result = resolveRequestAuthHeaders(
+      'inherit',
+      null,
+      'bearer',
+      { type: 'bearer', token: 'inherited-token' },
+      false,
+      {},
+    )
+    expect(result).toEqual({ Authorization: 'Bearer inherited-token' })
+  })
+
+  it('returns empty object when inherit resolves to no project default', () => {
+    const result = resolveRequestAuthHeaders('inherit', null, null, null, false, VARS)
+    expect(result).toEqual({})
+  })
+
+  it('returns empty object when inherit resolves to a project default of none', () => {
+    const result = resolveRequestAuthHeaders('inherit', null, 'none', null, false, VARS)
+    expect(result).toEqual({})
+  })
+
+  it('interpolates {{variable}} references in the resolved config against the given variable map', () => {
+    const result = resolveRequestAuthHeaders(
+      'bearer',
+      { type: 'bearer', token: '{{authToken}}' },
+      null,
+      null,
+      false,
+      { authToken: 'resolved-value' },
+    )
+    expect(result).toEqual({ Authorization: 'Bearer resolved-value' })
   })
 })

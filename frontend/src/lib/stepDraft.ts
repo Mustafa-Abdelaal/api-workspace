@@ -1,6 +1,7 @@
 import { arrayMove } from '@dnd-kit/sortable'
 import { flattenJsonPaths, type FlattenedJsonPath } from '@/lib/jsonPath'
-import type { HttpMethod } from '@/types/endpoint'
+import type { AuthConfig } from '@/lib/authInjector'
+import type { EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import type {
   ScenarioSuite,
   StepAssertionConfig,
@@ -181,6 +182,11 @@ export interface StepDraft {
   /** Empty string inherits the suite-level thread_count/delay_ms. */
   threadCountOverride: string
   delayMsOverride: string
+  /** Snapshot of the selected Endpoint's own auth at pick-time (or a manual override) —
+   * `'none'` sends no auth headers. Re-picking an Endpoint refreshes this, same as
+   * headers/body. Defaults to `'none'` for brand-new steps and custom-mode steps. */
+  authType: EndpointAuthType
+  authConfig: AuthConfig | null
 }
 
 export interface FormState {
@@ -220,6 +226,8 @@ export function newStepDraft(): StepDraft {
     extract: [],
     threadCountOverride: '',
     delayMsOverride: '',
+    authType: 'none',
+    authConfig: null,
   }
 }
 
@@ -242,6 +250,8 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       extract: extractRulesToRows(step.extract),
       threadCountOverride: step.thread_count != null ? String(step.thread_count) : '',
       delayMsOverride: step.delay_ms != null ? String(step.delay_ms) : '',
+      authType: step.auth_type ?? 'none',
+      authConfig: step.auth_config ?? null,
     })),
   }
 }

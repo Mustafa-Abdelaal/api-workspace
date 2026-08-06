@@ -17,6 +17,8 @@ import { listExamples } from '@/features/examples/api'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
 import { dispatch } from '@/lib/requestDispatcher'
 import { interpolate, buildVariableMap } from '@/lib/interpolation'
+import { resolveRequestAuthHeaders } from '@/lib/authInjector'
+import type { AuthConfig } from '@/lib/authInjector'
 import { useUIStore } from '@/lib/store'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
@@ -197,6 +199,9 @@ export function ScenarioSuiteFormModal({
       method: endpoint.method,
       url,
       label: form.steps.find((s) => s.key === key)?.label.trim() || endpoint.name || endpoint.path,
+      // Finding 11 — snapshot the endpoint's own auth at selection time, same as method/url/headers/body.
+      authType: endpoint.auth_type,
+      authConfig: endpoint.auth_config,
     })
 
     try {
@@ -246,6 +251,21 @@ export function ScenarioSuiteFormModal({
       headersOut['Content-Type'] = 'application/json'
     }
     const url = interpolate(step.url.trim(), scopes)
+
+    // Finding 11 — a dry run must reflect the same auth the real run would send, not just
+    // the step's manually-typed headers (Headers alone silently 401 for an auth-required
+    // endpoint's step whose auth was only ever stored in `authType`/`authConfig`).
+    const hasExplicitAuthHeader = step.headers.some((h) => h.key.trim().toLowerCase() === 'authorization')
+    const flatVariableMap = { ...globalScope, ...projectScope, ...envScope }
+    const authHeaders = resolveRequestAuthHeaders(
+      step.authType,
+      step.authConfig,
+      project?.default_auth_type,
+      project?.default_auth_config as AuthConfig | null,
+      hasExplicitAuthHeader,
+      flatVariableMap,
+    )
+    Object.assign(headersOut, authHeaders)
 
     const result = await dispatch({ method: step.method, url, headers: headersOut, body: bodyOut })
 
@@ -325,6 +345,11 @@ export function ScenarioSuiteFormModal({
         extract,
         thread_count: step.threadCountOverride.trim() ? Number(step.threadCountOverride) : null,
         delay_ms: step.delayMsOverride.trim() ? Number(step.delayMsOverride) : null,
+        auth_type: step.authType,
+        auth_config:
+          step.authType === 'none' || step.authType === 'inherit'
+            ? null
+            : { ...step.authConfig, type: step.authType as AuthConfig['type'] },
         sort_order: index,
       })
     }

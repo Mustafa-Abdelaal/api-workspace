@@ -37,6 +37,8 @@ const suite: ScenarioSuite = {
       extract: null,
       thread_count: null,
       delay_ms: null,
+      auth_type: null,
+      auth_config: null,
       created_at: '',
       updated_at: '',
     },
@@ -54,6 +56,8 @@ const suite: ScenarioSuite = {
       extract: null,
       thread_count: null,
       delay_ms: null,
+      auth_type: null,
+      auth_config: null,
       created_at: '',
       updated_at: '',
     },
@@ -250,6 +254,8 @@ describe('useRunScenarioSuite', () => {
         extract: null,
         thread_count: null,
         delay_ms: null,
+        auth_type: null,
+        auth_config: null,
         created_at: '',
         updated_at: '',
       },
@@ -332,6 +338,8 @@ describe('useRunScenarioSuite', () => {
         extract: [{ jsonPath: 'data.token', variableKey: 'couponToken' }],
         thread_count: null,
         delay_ms: null,
+        auth_type: null,
+        auth_config: null,
         created_at: '',
         updated_at: '',
       },
@@ -349,6 +357,8 @@ describe('useRunScenarioSuite', () => {
         extract: null,
         thread_count: null,
         delay_ms: null,
+        auth_type: null,
+        auth_config: null,
         created_at: '',
         updated_at: '',
       },
@@ -574,6 +584,85 @@ describe('useRunScenarioSuite', () => {
     expect(stepTwoCalls).toBe(5)
     expect(result.current.run?.steps[0].threads).toHaveLength(1)
     expect(result.current.run?.steps[1].threads).toHaveLength(5)
+  })
+
+  // ── Step Auth (Finding 11) ─────────────────────────────────────────────────
+
+  it('injects a bearer Authorization header for a step with a bearer auth snapshot', async () => {
+    let capturedAuthHeader: string | null = null
+    const authSuite: ScenarioSuite = {
+      ...suite,
+      steps: [
+        {
+          ...suite.steps[0],
+          auth_type: 'bearer',
+          auth_config: { type: 'bearer', token: 'literal-token' },
+        },
+        suite.steps[1],
+      ],
+    }
+    server.use(
+      http.get(STEP_ONE_URL, ({ request }) => {
+        capturedAuthHeader = request.headers.get('Authorization')
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(authSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(capturedAuthHeader).toBe('Bearer literal-token')
+  })
+
+  it('does not override an explicit Authorization header already set on the step', async () => {
+    let capturedAuthHeader: string | null = null
+    const authSuite: ScenarioSuite = {
+      ...suite,
+      steps: [
+        {
+          ...suite.steps[0],
+          headers: { Authorization: 'Bearer manual-header' },
+          auth_type: 'bearer',
+          auth_config: { type: 'bearer', token: 'from-auth-config' },
+        },
+        suite.steps[1],
+      ],
+    }
+    server.use(
+      http.get(STEP_ONE_URL, ({ request }) => {
+        capturedAuthHeader = request.headers.get('Authorization')
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(authSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(capturedAuthHeader).toBe('Bearer manual-header')
+  })
+
+  it('sends no Authorization header for a step with auth_type none', async () => {
+    let capturedAuthHeader: string | null = null
+    server.use(
+      http.get(STEP_ONE_URL, ({ request }) => {
+        capturedAuthHeader = request.headers.get('Authorization')
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(capturedAuthHeader).toBeNull()
   })
 
   it('uses a step-level delay_ms override instead of the suite-level delay before that step', async () => {

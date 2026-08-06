@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AuthType;
 use App\Enums\HttpMethod;
 use Database\Factories\ScenarioStepFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -25,6 +26,8 @@ class ScenarioStep extends BaseULIDModel
         'extract',
         'thread_count',
         'delay_ms',
+        'auth_type',
+        'auth_config',
     ];
 
     protected $casts = [
@@ -36,6 +39,8 @@ class ScenarioStep extends BaseULIDModel
         'sort_order' => 'integer',
         'thread_count' => 'integer',
         'delay_ms' => 'integer',
+        'auth_type' => AuthType::class,
+        'auth_config' => 'array',
     ];
 
     public function suite(): BelongsTo

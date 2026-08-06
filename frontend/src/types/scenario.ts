@@ -1,4 +1,5 @@
-import type { HttpMethod } from '@/types/endpoint'
+import type { EndpointAuthType, HttpMethod } from '@/types/endpoint'
+import type { AuthConfig } from '@/lib/authInjector'
 
 export interface StatusAssertion {
   type: 'status'
@@ -70,6 +71,11 @@ export interface ScenarioStep {
   /** Overrides the suite-level `thread_count`/`delay_ms` for this step only. `null` inherits the suite value. */
   thread_count: number | null
   delay_ms: number | null
+  /** Snapshot of the referenced Endpoint's own `auth_type`/`auth_config` at selection time (or a manual
+   * override for custom-mode steps) — `null`/`'none'` sends no auth headers. Not a live join: re-selecting
+   * the Endpoint refreshes it, matching `method`/`url`/`headers`/`body`'s existing snapshot behavior. */
+  auth_type: EndpointAuthType | null
+  auth_config: AuthConfig | null
   created_at: string
   updated_at: string
 }
@@ -98,6 +104,8 @@ export interface ScenarioStepPayload {
   extract?: VariableExtractionRule[] | null
   thread_count?: number | null
   delay_ms?: number | null
+  auth_type?: EndpointAuthType | null
+  auth_config?: AuthConfig | null
   sort_order?: number
 }
 

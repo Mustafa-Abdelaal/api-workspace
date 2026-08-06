@@ -1,4 +1,5 @@
 import { interpolate } from '@/lib/interpolation'
+import type { EndpointAuthType } from '@/types/endpoint'
 
 export type AuthType = 'bearer' | 'basic' | 'api_key' | 'none'
 
@@ -95,4 +96,31 @@ export function buildAuthHeaders(
     default:
       return {}
   }
+}
+
+/**
+ * Resolves an `EndpointAuthType`/`AuthConfig` pair (which may itself be `'inherit'`, meaning
+ * "use the project's default auth") into concrete request headers — the exact
+ * `hasAuthHeader`/`effectiveType`/`effectiveConfig`/`buildAuthHeaders` sequence
+ * `useExecuteRequest.ts` already inlines for the single-request builder, extracted here so
+ * scenario step dispatch (real run + dry run) can reuse it instead of reimplementing it.
+ * Returns `{}` when an explicit `Authorization` header is already present, or when the
+ * resolved type is `'none'`/`'inherit'`-with-no-project-default.
+ */
+export function resolveRequestAuthHeaders(
+  authType: EndpointAuthType | null | undefined,
+  authConfig: AuthConfig | null | undefined,
+  projectDefaultAuthType: EndpointAuthType | null | undefined,
+  projectDefaultAuthConfig: AuthConfig | null | undefined,
+  hasExplicitAuthHeader: boolean,
+  variables: Record<string, string>,
+): Record<string, string> {
+  if (hasExplicitAuthHeader) return {}
+
+  const effectiveType = authType === 'inherit' ? (projectDefaultAuthType ?? 'none') : (authType ?? 'none')
+  if (!effectiveType || effectiveType === 'none' || effectiveType === 'inherit') return {}
+
+  const effectiveConfig = authType === 'inherit' ? projectDefaultAuthConfig : authConfig
+  const config: AuthConfig = { ...(effectiveConfig ?? {}), type: effectiveType as AuthConfig['type'] }
+  return buildAuthHeaders(config, variables)
 }

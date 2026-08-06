@@ -6,6 +6,7 @@ import { MethodBadge } from '@/components/MethodBadge'
 import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
 import { StepHeaderRows } from '@/features/scenarios/components/StepHeaderRows'
 import { StepExtractRows } from '@/features/scenarios/components/StepExtractRows'
+import { StepAuthFields } from '@/features/scenarios/components/StepAuthFields'
 import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -248,6 +249,16 @@ export function ScenarioStepCard({
               </p>
             </div>
           )}
+          <div className="flex flex-col gap-1">
+            <Label className="text-[10px] text-muted-foreground/60">Auth</Label>
+            <StepAuthFields
+              authType={step.authType}
+              authConfig={step.authConfig}
+              onChange={({ authType, authConfig }) => onUpdate({ authType, authConfig })}
+              suggestions={headerSuggestions}
+              disabled={isPending}
+            />
+          </div>
           <div className="flex gap-2">
             <div className="flex flex-col gap-1 flex-1">
               <Label className="text-[10px] text-muted-foreground/60">Headers (optional)</Label>
