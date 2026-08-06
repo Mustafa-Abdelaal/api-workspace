@@ -1,4 +1,5 @@
 import { arrayMove } from '@dnd-kit/sortable'
+import { flattenJsonPaths, type FlattenedJsonPath } from '@/lib/jsonPath'
 import type { HttpMethod } from '@/types/endpoint'
 import type { ScenarioSuite, StepAssertionConfig, VariableExtractionRule } from '@/types/scenario'
 import type { HeaderRowDraft } from '@/features/scenarios/components/StepHeaderRows'
@@ -108,7 +109,41 @@ export interface DryRunResult {
   responseStatus?: number
   durationMs?: number
   bodyPreview?: string
+  /** Full, untruncated response body — sibling to `bodyPreview` (display-truncated to 200 chars).
+   * Powers "insert from last run" jsonPath suggestions for the Extract Variables field (Finding 6). */
+  responseBody?: string
   error?: string
+}
+
+/** Flattened jsonPath suggestions from a step's last dry run (Finding 7), for the Extract
+ * Variables "insert from last run" chips (Finding 6) — static autocomplete is impossible
+ * before a response shape exists, so this is the earliest point one's available. */
+export function extractSuggestions(dryRun: DryRunResult | undefined): FlattenedJsonPath[] {
+  if (!dryRun || dryRun.status !== 'done' || !dryRun.responseBody) return []
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(dryRun.responseBody)
+  } catch {
+    return []
+  }
+  return flattenJsonPaths(parsed)
+}
+
+/** Appends a `{ jsonPath, variableKey, scope: 'env' }` rule (derived from a suggestion chip)
+ * into the Extract Variables textarea's JSON array — parses the current text (or starts a new
+ * array), dedupes by `jsonPath`, and re-serializes pretty-printed to match `defaultForm`'s
+ * existing `JSON.stringify(..., null, 2)` convention. */
+export function insertExtractRule(extractText: string, path: string): string {
+  const trimmedPath = path.trim()
+  if (!trimmedPath) return extractText
+
+  const existing = parseExtractField(extractText)
+  const rules = Array.isArray(existing) ? existing : []
+  if (rules.some((rule) => rule.jsonPath === trimmedPath)) return extractText
+
+  const variableKey = trimmedPath.split('.').pop() || trimmedPath
+  const next: VariableExtractionRule[] = [...rules, { jsonPath: trimmedPath, variableKey, scope: 'env' }]
+  return JSON.stringify(next, null, 2)
 }
 
 /** Which raw-JSON fields the user has blurred at least once (Finding 3) — gates when an

@@ -20,6 +20,8 @@ import { HTTP_METHODS } from '@/lib/constants'
 import {
   ASSERTIONS_ERROR_MESSAGE,
   EXTRACT_ERROR_MESSAGE,
+  extractSuggestions,
+  insertExtractRule,
   parseAssertionsField,
   parseExtractField,
   parseJsonField,
@@ -82,6 +84,7 @@ export function ScenarioStepCard({
     step.assertionsText.trim() !== '' && parseAssertionsField(step.assertionsText) === undefined
   const extractInvalid =
     step.extractText.trim() !== '' && parseExtractField(step.extractText) === undefined
+  const extractSuggestionChips = extractSuggestions(dryRun)
 
   return (
     <div
@@ -297,6 +300,22 @@ export function ScenarioStepCard({
             />
             {touched?.extract && extractInvalid && (
               <p className="text-[10px] text-amber-500 leading-tight">{EXTRACT_ERROR_MESSAGE}</p>
+            )}
+            {extractSuggestionChips.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[10px] text-muted-foreground/60 shrink-0">Insert from last run:</span>
+                {extractSuggestionChips.map((suggestion) => (
+                  <button
+                    key={suggestion.path}
+                    type="button"
+                    className="px-1.5 py-0.5 rounded-sm bg-muted/20 hover:bg-muted/40 text-[10px] font-mono text-foreground/90"
+                    onClick={() => onUpdate({ extractText: insertExtractRule(step.extractText, suggestion.path) })}
+                    disabled={isPending}
+                  >
+                    {suggestion.path}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
           {dryRun && (

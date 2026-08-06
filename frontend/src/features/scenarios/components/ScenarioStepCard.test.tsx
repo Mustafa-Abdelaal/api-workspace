@@ -29,6 +29,7 @@ function renderCard(overrides: {
   dryRun?: DryRunResult
   onToggleCollapse?: () => void
   onRemove?: () => void
+  onUpdate?: (patch: Partial<StepDraft>) => void
 } = {}) {
   useAuthStore.setState({ token: 'valid-token', user: mockUser })
   return renderWithProviders(
@@ -44,7 +45,7 @@ function renderCard(overrides: {
       suiteThreadCount="1"
       suiteDelayMs="0"
       onToggleCollapse={overrides.onToggleCollapse ?? vi.fn()}
-      onUpdate={vi.fn()}
+      onUpdate={overrides.onUpdate ?? vi.fn()}
       onRemove={overrides.onRemove ?? vi.fn()}
       onToggleMode={vi.fn()}
       onEndpointSelect={vi.fn()}
@@ -92,6 +93,58 @@ describe('ScenarioStepCard — expanded (default)', () => {
   it('shows the dry run result inline when one exists', () => {
     renderCard({ dryRun: { status: 'done', responseStatus: 200, durationMs: 12, bodyPreview: '{}' } })
     expect(screen.getByRole('status')).toHaveTextContent('200')
+  })
+})
+
+describe('ScenarioStepCard — extract suggestion chips (Finding 6)', () => {
+  it('renders no suggestion chips when no dry run has happened yet', () => {
+    renderCard()
+    expect(screen.queryByText('Insert from last run:')).not.toBeInTheDocument()
+  })
+
+  it('renders no suggestion chips when the dry run errored', () => {
+    renderCard({ dryRun: { status: 'error', error: 'Network Error' } })
+    expect(screen.queryByText('Insert from last run:')).not.toBeInTheDocument()
+  })
+
+  it('renders no suggestion chips when the response body is not valid JSON', () => {
+    renderCard({
+      dryRun: { status: 'done', responseStatus: 200, durationMs: 5, bodyPreview: 'ok', responseBody: 'ok' },
+    })
+    expect(screen.queryByText('Insert from last run:')).not.toBeInTheDocument()
+  })
+
+  it('renders a suggestion chip per flattened jsonPath in a successful JSON dry run', () => {
+    renderCard({
+      dryRun: {
+        status: 'done',
+        responseStatus: 200,
+        durationMs: 5,
+        bodyPreview: '{"data":{"token":"abc"}}',
+        responseBody: '{"data":{"token":"abc"}}',
+      },
+    })
+    expect(screen.getByText('Insert from last run:')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'data.token' })).toBeInTheDocument()
+  })
+
+  it('appends an extract rule to onUpdate when a suggestion chip is clicked', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    renderCard({
+      onUpdate,
+      dryRun: {
+        status: 'done',
+        responseStatus: 200,
+        durationMs: 5,
+        bodyPreview: '{"data":{"token":"abc"}}',
+        responseBody: '{"data":{"token":"abc"}}',
+      },
+    })
+    await user.click(screen.getByRole('button', { name: 'data.token' }))
+    expect(onUpdate).toHaveBeenCalledWith({
+      extractText: JSON.stringify([{ jsonPath: 'data.token', variableKey: 'token', scope: 'env' }], null, 2),
+    })
   })
 })
 

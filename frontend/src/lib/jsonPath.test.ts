@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveJsonPath } from './jsonPath'
+import { flattenJsonPaths, resolveJsonPath } from './jsonPath'
 
 describe('resolveJsonPath', () => {
   // ── Happy paths ──────────────────────────────────────────────────────────────
@@ -86,5 +86,52 @@ describe('resolveJsonPath', () => {
 
   it('trims leading and trailing whitespace from the path', () => {
     expect(resolveJsonPath({ token: 'abc' }, '  token  ')).toBe('abc')
+  })
+})
+
+describe('flattenJsonPaths', () => {
+  it('flattens a top-level object into leaf paths', () => {
+    expect(flattenJsonPaths({ token: 'abc', count: 1 })).toEqual([
+      { path: 'token', value: 'abc' },
+      { path: 'count', value: '1' },
+    ])
+  })
+
+  it('flattens nested objects into dot-notation paths', () => {
+    expect(flattenJsonPaths({ data: { token: 'secret', user: { id: 'u1' } } })).toEqual([
+      { path: 'data.token', value: 'secret' },
+      { path: 'data.user.id', value: 'u1' },
+    ])
+  })
+
+  it('addresses array elements by numeric index', () => {
+    expect(flattenJsonPaths({ items: ['x', 'y'] })).toEqual([
+      { path: 'items.0', value: 'x' },
+      { path: 'items.1', value: 'y' },
+    ])
+  })
+
+  it('flattens objects nested inside arrays', () => {
+    expect(flattenJsonPaths({ users: [{ id: 'u1' }] })).toEqual([{ path: 'users.0.id', value: 'u1' }])
+  })
+
+  it('coerces boolean and null leaves, skipping null/undefined values', () => {
+    expect(flattenJsonPaths({ active: true, missing: null })).toEqual([{ path: 'active', value: 'true' }])
+  })
+
+  it('returns an empty array for an empty object', () => {
+    expect(flattenJsonPaths({})).toEqual([])
+  })
+
+  it('returns an empty array for a primitive root with no path to assign', () => {
+    expect(flattenJsonPaths('hello')).toEqual([])
+    expect(flattenJsonPaths(42)).toEqual([])
+    expect(flattenJsonPaths(null)).toEqual([])
+  })
+
+  it('caps output at maxPaths', () => {
+    const wide: Record<string, number> = {}
+    for (let i = 0; i < 10; i++) wide[`key${i}`] = i
+    expect(flattenJsonPaths(wide, 3)).toHaveLength(3)
   })
 })

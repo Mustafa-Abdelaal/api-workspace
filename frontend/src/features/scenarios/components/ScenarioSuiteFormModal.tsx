@@ -253,6 +253,7 @@ export function ScenarioSuiteFormModal({
                 result.response.body.length > 200
                   ? `${result.response.body.slice(0, 200)}…`
                   : result.response.body,
+              responseBody: result.response.body,
             },
     }))
   }
