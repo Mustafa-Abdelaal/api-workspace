@@ -5,7 +5,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { mockUser, mockProjects } from '@/test/handlers'
 import { ScenarioStepCard } from './ScenarioStepCard'
-import { newStepDraft, type DryRunResult, type StepDraft } from '@/lib/stepDraft'
+import { newStepDraft, type DryRunResult, type StepDraft, type StepFieldTouched } from '@/lib/stepDraft'
 
 const projectId = mockProjects[0].id
 
@@ -27,9 +27,12 @@ function renderCard(overrides: {
   isPending?: boolean
   isCollapsed?: boolean
   dryRun?: DryRunResult
+  touched?: StepFieldTouched
+  noExampleHint?: boolean
   onToggleCollapse?: () => void
   onRemove?: () => void
   onUpdate?: (patch: Partial<StepDraft>) => void
+  onTouchField?: (field: keyof StepFieldTouched) => void
 } = {}) {
   useAuthStore.setState({ token: 'valid-token', user: mockUser })
   return renderWithProviders(
@@ -40,7 +43,8 @@ function renderCard(overrides: {
       isPending={overrides.isPending ?? false}
       isCollapsed={overrides.isCollapsed ?? false}
       dryRun={overrides.dryRun}
-      touched={undefined}
+      touched={overrides.touched}
+      noExampleHint={overrides.noExampleHint ?? false}
       headerSuggestions={[]}
       suiteThreadCount="1"
       suiteDelayMs="0"
@@ -50,7 +54,7 @@ function renderCard(overrides: {
       onToggleMode={vi.fn()}
       onEndpointSelect={vi.fn()}
       onDryRun={vi.fn()}
-      onTouchField={vi.fn()}
+      onTouchField={overrides.onTouchField ?? vi.fn()}
     />,
   )
 }
@@ -94,6 +98,44 @@ describe('ScenarioStepCard — expanded (default)', () => {
   it('shows the dry run result inline when one exists', () => {
     renderCard({ dryRun: { status: 'done', responseStatus: 200, durationMs: 12, bodyPreview: '{}' } })
     expect(screen.getByRole('status')).toHaveTextContent('200')
+  })
+})
+
+describe('ScenarioStepCard — Body live validation (Finding 12)', () => {
+  it('shows no inline body error before the field has been blurred', () => {
+    renderCard({ step: { bodyText: '{invalid json' } })
+    expect(screen.queryByText('Invalid JSON — body must be a JSON object.')).not.toBeInTheDocument()
+  })
+
+  it('shows an inline body error once touched with invalid JSON', () => {
+    renderCard({ step: { bodyText: '{invalid json' }, touched: { assertions: false, body: true } })
+    expect(screen.getByText('Invalid JSON — body must be a JSON object.')).toBeInTheDocument()
+  })
+
+  it('clears the inline body error once the JSON is corrected after touch', () => {
+    renderCard({ step: { bodyText: '{"ok": true}' }, touched: { assertions: false, body: true } })
+    expect(screen.queryByText('Invalid JSON — body must be a JSON object.')).not.toBeInTheDocument()
+  })
+
+  it('calls onTouchField("body") when the Body field is blurred', async () => {
+    const user = userEvent.setup()
+    const onTouchField = vi.fn()
+    renderCard({ onTouchField })
+    await user.click(screen.getByLabelText('Request body'))
+    await user.tab()
+    expect(onTouchField).toHaveBeenCalledWith('body')
+  })
+})
+
+describe('ScenarioStepCard — no-example hint (Finding 15)', () => {
+  it('renders no hint by default', () => {
+    renderCard()
+    expect(screen.queryByText('No saved example to prefill from.')).not.toBeInTheDocument()
+  })
+
+  it('renders a hint when the selected endpoint has no saved example', () => {
+    renderCard({ noExampleHint: true })
+    expect(screen.getByText('No saved example to prefill from.')).toBeInTheDocument()
   })
 })
 

@@ -79,6 +79,8 @@ export function statusColorClass(status: number): string {
 export const ASSERTIONS_ERROR_MESSAGE =
   'Invalid JSON — expected { perThread?: [...], batch?: [...] } matching the assertion rule shapes.'
 
+export const BODY_ERROR_MESSAGE = 'Invalid JSON — body must be a JSON object.'
+
 /** Result of sending a single step once, outside the suite's thread_count fan-out —
  * a read-only authoring aid (Finding 7). Never persisted as a ScenarioRun. */
 export interface DryRunResult {
@@ -156,9 +158,11 @@ export function insertExtractRuleRow(rows: ExtractRowDraft[], path: string): Ext
  * inline validation error is shown, so a field doesn't flag invalid mid-keystroke on a
  * JSON object the user hasn't finished typing yet. Submit-time `stepParseError` stays the
  * safety net regardless of touched state. Extract is no longer raw JSON (Finding 2/6
- * follow-up row editor), so it has nothing to touch-validate. */
+ * follow-up row editor), so it has nothing to touch-validate. Body joined this set in the
+ * Concurrency Regression Audit follow-up (Finding 12) — it previously only validated on submit. */
 export interface StepFieldTouched {
   assertions: boolean
+  body: boolean
 }
 
 export interface StepDraft {

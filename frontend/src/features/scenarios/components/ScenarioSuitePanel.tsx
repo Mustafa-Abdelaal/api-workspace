@@ -149,7 +149,7 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
         {suite.thread_count}× · {suite.steps.length} step{suite.steps.length === 1 ? '' : 's'}
       </span>
       {canEdit && (
-        <span className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+        <span className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 shrink-0">
           <button
             className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); onEdit() }}

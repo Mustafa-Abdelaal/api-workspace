@@ -424,6 +424,75 @@ At narrower viewport widths (confirmed at 700px), the open-endpoint tab strip cl
 
 ---
 
+## 📐 UI/UX Audit — Scenario Suite Concurrency Regression Audit (Live Playwright Audit, 2026-08-06, not yet implemented)
+
+**Why this section exists:** a full end-to-end re-walkthrough (register → login → create fixture → redeem coupon, chained into a real 50-thread race) was run against the feature as shipped through the "Scenario Step Extract Variables Row Editor" slice above, to confirm Findings 1-9/P1-P5 hold up under real first-time use rather than re-reading the code. The real Run path's variable persistence (Finding 8) and per-step concurrency (Finding 9) fixes both held — a live DB query confirmed fresh `authToken`/`fixtureId` values written at the exact run timestamp, and the canonical "setup once, race once" suite ran correctly end-to-end (1×201/49×409, both assertions passed). But the newer **Dry Run** feature (Finding 7, shipped after Finding 8's persistence fix) turned out to silently reintroduce Finding 8's exact bug class in a code path that fix never touched — the most serious finding in this round. Findings below continue this doc's existing Scenario Suite numbering (10-16) rather than starting a new prefix, since every one of them lives in the same `ScenarioSuiteFormModal`/`ScenarioStepCard` surface Findings 1-9 already cover.
+
+**📋 Full audit report:** [`docs/audits/2026-08-06-scenario-suite-concurrency-audit/report.md`](./audits/2026-08-06-scenario-suite-concurrency-audit/report.md) — persisted in-repo with all 30 screenshots (`docs/audits/2026-08-06-scenario-suite-concurrency-audit/screenshots/`) so it's available from any clone, not just this session. Also published as an interactive artifact with a clickable screenshot lightbox: [claude.ai/code/artifact/24c84248-5164-496f-9fc4-ea318e722b2d](https://claude.ai/code/artifact/24c84248-5164-496f-9fc4-ea318e722b2d) (may not be reachable from another account — the repo copy is the durable source). Findings 10-16 below are the terse TODO-list version; the full report has, per finding: severity, Nielsen/cognitive-walkthrough framework citations, an evidence screenshot, root cause, recommended fix, expected improvement, and effort estimate — plus the full narrative walkthrough log (including two self-corrected dead-ends), a "Things Done Well" section, an industry-tool comparison, UX/production-readiness scores, and a friction-per-effort roadmap. **When implementing any fix below, check the matching finding in the full report first** — the screenshots there are the fastest way to confirm you're reproducing the same bug before and after the fix.
+
+### Finding 10 — 🔴 CRITICAL: Dry Run's Extract Variables silently never persist — a regression of Finding 8 in a different code path
+
+`handleDryRun` in `ScenarioSuiteFormModal.tsx` never calls `upsertEnvVariable`/`upsertProjectVariable`/`upsertGlobalVariable` after a successful extraction — only the real Run path (`useRunScenarioSuite.ts:~201-222`) does. A user can dry-run every step in a chain, see green 2xx responses and "extracted" chips at every stage, and still be racing against week-old data with zero indication anything is wrong. **Repro:** four dry-run sends across a 4-step chain extracted `authToken`/`fixtureId`; `artisan tinker` confirmed both rows in `environment_variables` were untouched, last written a full day earlier by an unrelated test — the chain only *appeared* to work because a leftover token from that prior session happened to still be valid. Step 4's dry run then returned 409 against the stale fixture. This is worse than not having a dry run at all: a feature whose entire job is "verify safely before running for real" is itself unverified.
+
+### Finding 11 — No Auth tab or inheritance in the Scenario Step editor
+
+An authenticated endpoint's own Bearer-auth config (visible and correct on the endpoint's own single-request view) is silently unavailable the moment that endpoint becomes a step — there is no Auth section in any step-editor tab (Headers/Body/Assertions/Extract). **Repro:** "Create Coupon Fixture" as step 3 dry-ran to 401 with no indication why; the only workaround was manually retyping `Authorization: Bearer {{authToken}}` as a raw header. Highest-impact remaining gap in the authoring surface — it silently breaks any authenticated-endpoint chain the first time.
+
+### Finding 12 — "Live validation" (Finding 3) only actually covers the Assertions field
+
+Body still validates on submit only, producing one generic all-or-nothing banner rather than a per-field inline error. (Extract itself was since converted to a row editor, which structurally eliminated its own invalid-JSON failure mode — this finding now applies to Body alone.) **Repro:** typing `{invalid json` into a step's Body field and blurring produces no inline error; submitting produces exactly one banner naming the step, not the field.
+
+### Finding 13 — Suite row Edit/Delete controls are hover-only via `display:none`, inconsistent with the Endpoint row's `opacity` pattern
+
+`ScenarioSuiteRow` uses `hidden group-hover:flex`; `EndpointRow.tsx` uses `opacity-0 group-hover:opacity-100` for the identical reveal-on-hover interaction — one keeps the control in the accessibility tree, the other removes it entirely (unreachable by keyboard or screen reader). A first hover+snapshot attempt during the audit read as "suites cannot be edited at all" before a second, careful hover revealed the controls do exist.
+
+### Finding 14 — Scenario Suites have zero keyboard-shortcut coverage
+
+14 shortcuts exist for endpoints, tabs, and the environment picker; none for opening the suite panel, running the active suite, or navigating steps — despite this being the app's most complex authoring surface.
+
+### Finding 15 — No UI affordance explaining why a step's Body/Headers stayed empty after picking an endpoint with no saved Example
+
+Selecting an endpoint with no saved Example correctly leaves Body/Headers empty, but gives zero indication why — reads as a broken prefill feature until independently checking that endpoint's Examples tab.
+
+### Finding 16 — (Informational, no action) Single-worker dev-server serialization is invisible in-product
+
+Response durations climbed near-linearly across a 50-thread run (752ms → 2112ms) — the `php artisan serve` single-worker default already documented in `CLAUDE.md` §9, not a new defect. Logged here only because it means a "concurrency test" run without the documented sibling-worker workaround can silently not be concurrent, with no in-product signal that it wasn't. Not actionable as a product fix within this phase's scope guardrails; a subtle local-dev disclosure note near the thread-count control would be the only reasonable UI response, and is not required.
+
+### Proposed remediation
+
+| Step | Layer | Change | Notes |
+|:-----|:------|:-------|:------|
+| 1 | `[x]` Frontend — dry-run persistence (Finding 10) | `frontend/src/features/scenarios/components/ScenarioSuiteFormModal.tsx` (`handleDryRun`) | Call the same `upsertEnvVariable`/`upsertProjectVariable`/`upsertGlobalVariable` mutations `useRunScenarioSuite.ts` already uses, immediately after a successful extraction — reuse the exact pattern the Finding 8 fix proved, don't reimplement it. |
+| 2 | `[ ]` Frontend — step auth (Finding 11) | New Auth tab/section in `ScenarioStepCard.tsx`, reusing the single-request builder's Auth tab component | Default to "inherit from endpoint" when `step.mode === 'endpoint'`; keep manual override available for custom-mode steps. Largest single item in this round — schedule after the quick wins below. |
+| 3 | `[x]` Frontend — Body live validation (Finding 12) | `ScenarioSuiteFormModal.tsx` / `ScenarioStepCard.tsx` | Extend the existing `onTouchField`/`StepFieldTouched` pattern (currently `{assertions}` only, per the Extract Variables Row Editor slice) to cover `body` as well. |
+| 4 | `[x]` Frontend — suite row hover a11y (Finding 13) | `ScenarioSuitePanel`'s `ScenarioSuiteRow` | Swap `hidden group-hover:flex` for `opacity-0 group-hover:opacity-100`, matching `EndpointRow.tsx` exactly — one-line change. |
+| 5 | `[ ]` Frontend — keyboard shortcuts (Finding 14) | Existing shortcuts registry | Add 2-3 entries: open Scenario Suite panel, run active suite. |
+| 6 | `[x]` Frontend — empty-prefill hint (Finding 15) | `ScenarioStepCard.tsx` (Headers/Body section) | One line of hint text when the selected endpoint has no saved Example to prefill from. |
+
+**Scope note:** none of the above changes the assertion/extract/dispatch engine, adds a scripting/expression layer, or moves orchestration to the backend — same guardrail boundary as every prior Scenario Suite remediation in this doc. Finding 16 is informational only and has no remediation row.
+
+**Status:** steps 1, 3, 4, 6 (Findings 10, 12, 13, 15 — the audit's own "Quick Wins") shipped 2026-08-06 — see "Implementation Notes — Scenario Suite Concurrency Regression Audit Quick Wins" below. Steps 2 (Finding 11, step Auth tab — the audit's "Major Redesign Opportunity") and 5 (Finding 14, keyboard shortcuts) remain open: Finding 11 is deliberately deferred as its own larger slice; Finding 14 is deferred because no "active suite" concept exists anywhere in the app today (`ScenarioSuitePanel` renders every suite inline in the sidebar, unlike the tab-based "active endpoint"), so "run active suite" needs that concept designed first, not a mechanical shortcut-registry addition — the report itself lists F-05 under "Medium Improvements," not its own "Quick Wins."
+
+---
+
+## 📐 Implementation Notes — Scenario Suite Concurrency Regression Audit Quick Wins (Findings 10, 12, 13, 15) (Implemented 2026-08-06)
+
+**Why:** these were the four items the audit's own report explicitly grouped as "Quick Wins (<1 day)," each an isolated, low-risk fix reusing an already-proven pattern elsewhere in the codebase — bundled into one session per the report's own "Biggest Win Per Engineering Hour" framing for Finding 10. Findings 11 (Auth tab — the report's "Major Redesign Opportunity") and 14 (keyboard shortcuts — listed under "Medium Improvements," not Quick Wins, because it requires designing an "active suite" concept this app doesn't have yet) were intentionally excluded from this slice.
+
+**Finding 10 — Dry Run extraction persistence:** `handleDryRun` (`ScenarioSuiteFormModal.tsx`) now runs the step's `extract` rules against the dry-run response body via the existing pure `extractVariables()` (`lib/scenarioVariables.ts`) and, for each resolved variable, calls the same `upsertEnvVariable`/`upsertProjectVariable`/`upsertGlobalVariable` mutations `useRunScenarioSuite.ts:212-224` already calls for the real Run path — reused verbatim, not reimplemented. The modal gained `useUpsertEnvironmentVariable(activeEnvironmentId)`/`useUpsertProjectVariable(projectId)` (it previously read variables but never wrote them) alongside the existing `useUIStore.upsertGlobalVariable`.
+
+**Finding 12 — Body live validation:** `StepFieldTouched` gained a `body: boolean` field (sibling to `assertions`), and `JsonBodyEditor` (shared with the single-request builder's `BodyEditor.tsx`) gained an additive optional `onBlur` prop, wired in `ScenarioStepCard` to `onTouchField('body')`. The Body field's `isInvalid` styling is now gated on `touched.body` (previously always-on from the first keystroke, inconsistent with the Assertions field's touch-gated convention) and a new `BODY_ERROR_MESSAGE` inline error renders beneath it once touched — mirroring the existing `ASSERTIONS_ERROR_MESSAGE` treatment exactly.
+
+**Finding 13 — Suite row hover a11y:** `ScenarioSuiteRow`'s Edit/Delete wrapper (`ScenarioSuitePanel.tsx`) changed from `hidden group-hover:flex` to `opacity-0 group-hover:opacity-100 transition-opacity`, matching `EndpointRow.tsx`'s identical reveal-on-hover pattern — the controls stay in the accessibility tree and keyboard-reachable instead of being removed via `display:none`.
+
+**Finding 15 — Empty-prefill hint:** `handleEndpointSelect` (`ScenarioSuiteFormModal.tsx`) now tracks a local `noExampleHint: Record<string, boolean>`, set when a selected endpoint resolves with no `Example` to prefill Headers/Body from. `ScenarioStepCard` renders "No saved example to prefill from." in muted text when set, so an intentionally-empty prefill no longer reads as a broken feature.
+
+**Files:** `frontend/src/lib/stepDraft.ts` (`StepFieldTouched.body`, `BODY_ERROR_MESSAGE`); `frontend/src/features/request/components/JsonBodyEditor.tsx` (`onBlur` prop) + `.test.tsx` (+2 cases); `frontend/src/features/scenarios/components/ScenarioSuiteFormModal.tsx` (extraction-persisting `handleDryRun`, `noExampleHint` state, `touchField` default) + `.test.tsx` (+1 case); `frontend/src/features/scenarios/components/ScenarioStepCard.tsx` (Body `onBlur`/inline error, no-example hint, `noExampleHint` prop) + `.test.tsx` (+6 cases); `frontend/src/features/scenarios/components/ScenarioSuitePanel.tsx` (hover class swap) + `.test.tsx` (+1 case).
+
+**Deferred (not part of this slice):** Finding 11 (step Auth tab/inheritance — own larger slice); Finding 14 (keyboard shortcuts — blocked on an "active suite" concept not yet designed); Finding 16 (informational only, no remediation row).
+
+---
+
 ## 🚧 Scope Boundaries & Guardrails
 
 **Strictly IN Scope:**

@@ -7,6 +7,7 @@ interface JsonBodyEditorProps {
   onChange: (value: string) => void
   isInvalid: boolean
   placeholder?: string
+  onBlur?: () => void
 }
 
 /**
@@ -16,7 +17,7 @@ interface JsonBodyEditorProps {
  * render `whitespace-pre` (no soft-wrap) so one logical line is always one
  * visual line, keeping the gutter trivially correct.
  */
-export function JsonBodyEditor({ value, onChange, isInvalid, placeholder }: JsonBodyEditorProps) {
+export function JsonBodyEditor({ value, onChange, isInvalid, placeholder, onBlur }: JsonBodyEditorProps) {
   const gutterRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<HTMLPreElement>(null)
 
@@ -63,6 +64,7 @@ export function JsonBodyEditor({ value, onChange, isInvalid, placeholder }: Json
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
         onScroll={handleScroll}
         aria-label="Request body"
         spellCheck={false}

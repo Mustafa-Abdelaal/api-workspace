@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore } from '@/lib/store'
 import { mockUser, mockScenarioSuites, mockProjects, mockEndpoints, mockExamples } from '@/test/handlers'
 import { ScenarioSuiteFormModal } from './ScenarioSuiteFormModal'
 
@@ -580,6 +581,34 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
       expect(result?.textContent).not.toBe('')
     })
     expect(screen.queryByText('201')).not.toBeInTheDocument()
+  })
+
+  it('persists a dry run\'s extracted variable to the real store, not just the local preview (Finding 10)', async () => {
+    let capturedPayload: { key: string; value: string } | null = null
+    server.use(
+      http.get('https://api.example.com/coupons/redeem', () =>
+        HttpResponse.json({ data: { token: 'abc123' } }, { status: 200 }),
+      ),
+      http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
+        capturedPayload = (await request.json()) as { key: string; value: string }
+        return HttpResponse.json(
+          { data: { id: 'new-ev', environment_id: 'env-1', key: capturedPayload.key, value: capturedPayload.value, created_at: '', updated_at: '' } },
+          { status: 201 },
+        )
+      }),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Redeem', 'https://api.example.com/coupons/redeem')
+    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
+    fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(capturedPayload).not.toBeNull())
+    expect(capturedPayload!.key).toBe('authToken')
+    expect(capturedPayload!.value).toBe('abc123')
   })
 
   it('the Send button is disabled while its own dry run is in flight', async () => {

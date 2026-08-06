@@ -58,6 +58,13 @@ describe('ScenarioSuitePanel', () => {
     )
   })
 
+  it('keeps Edit/Delete controls in the accessibility tree without requiring hover (Finding 13)', async () => {
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => expect(screen.getByText('Coupon Race')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /edit scenario suite/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /delete scenario suite/i })).toBeInTheDocument()
+  })
+
   it('+ button opens the create modal', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))

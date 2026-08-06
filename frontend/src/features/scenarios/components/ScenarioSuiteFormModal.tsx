@@ -18,8 +18,9 @@ import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutat
 import { dispatch } from '@/lib/requestDispatcher'
 import { interpolate, buildVariableMap } from '@/lib/interpolation'
 import { useUIStore } from '@/lib/store'
-import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
-import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
+import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
+import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
+import { extractVariables } from '@/lib/scenarioVariables'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import {
   Dialog,
@@ -72,6 +73,7 @@ export function ScenarioSuiteFormModal({
   const [dryRunResults, setDryRunResults] = useState<Record<string, DryRunResult>>({})
   const [fieldTouched, setFieldTouched] = useState<Record<string, StepFieldTouched>>({})
   const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(new Set())
+  const [noExampleHint, setNoExampleHint] = useState<Record<string, boolean>>({})
 
   const createSuite = useCreateScenarioSuite(projectId)
   const updateSuite = useUpdateScenarioSuite(projectId)
@@ -81,8 +83,11 @@ export function ScenarioSuiteFormModal({
 
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const globalVariables = useUIStore((s) => s.globalVariables)
+  const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
+  const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId)
+  const upsertProjectVariable = useUpsertProjectVariable(projectId)
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
@@ -121,6 +126,7 @@ export function ScenarioSuiteFormModal({
       setDryRunResults({})
       setFieldTouched({})
       setCollapsedKeys(new Set())
+      setNoExampleHint({})
       createSuite.reset()
       updateSuite.reset()
     }
@@ -161,7 +167,7 @@ export function ScenarioSuiteFormModal({
 
   function touchField(key: string, field: keyof StepFieldTouched) {
     setFieldTouched((t) => {
-      const current: StepFieldTouched = t[key] ?? { assertions: false }
+      const current: StepFieldTouched = t[key] ?? { assertions: false, body: false }
       return { ...t, [key]: { ...current, [field]: true } }
     })
   }
@@ -205,6 +211,9 @@ export function ScenarioSuiteFormModal({
           bodyText: defaultExample.request_body ? JSON.stringify(defaultExample.request_body, null, 2) : '',
         })
       }
+      // Finding 15 — surface *why* Headers/Body stayed empty (no saved Example to prefill
+      // from) instead of silently reading as a broken prefill feature.
+      setNoExampleHint((h) => ({ ...h, [key]: !defaultExample }))
     } catch {
       // Best-effort prefill — the picked endpoint/url/method above are already applied either way.
     }
@@ -239,6 +248,31 @@ export function ScenarioSuiteFormModal({
     const url = interpolate(step.url.trim(), scopes)
 
     const result = await dispatch({ method: step.method, url, headers: headersOut, body: bodyOut })
+
+    // Finding 10 (🔴 critical) — a dry run is a real request with a real response, so its
+    // `extract` rules must persist through the exact same upsert mutations the real Run
+    // path (`useRunScenarioSuite.ts`) already calls, not just populate this modal's local
+    // dry-run display. Without this, a chain of dry runs can look fully green while every
+    // extracted variable silently stays stale.
+    if (result.response.status !== 0) {
+      const rules = extractRowsToRules(step.extract)
+      if (rules) {
+        const extracted = extractVariables(rules, result.response.body)
+        for (const rule of rules) {
+          const varKey = rule.variableKey.trim()
+          const value = extracted[varKey]
+          if (value === undefined) continue
+          const scope = rule.scope ?? 'env'
+          if (scope === 'global') {
+            upsertGlobalVariable(varKey, value)
+          } else if (scope === 'project') {
+            upsertProjectVariable.mutate({ key: varKey, value })
+          } else {
+            upsertEnvVariable.mutate({ key: varKey, value })
+          }
+        }
+      }
+    }
 
     setDryRunResults((r) => ({
       ...r,
@@ -415,6 +449,7 @@ export function ScenarioSuiteFormModal({
                     isCollapsed={collapsedKeys.has(step.key)}
                     dryRun={dryRunResults[step.key]}
                     touched={fieldTouched[step.key]}
+                    noExampleHint={!!noExampleHint[step.key]}
                     headerSuggestions={headerSuggestions}
                     suiteThreadCount={form.thread_count}
                     suiteDelayMs={form.delay_ms}

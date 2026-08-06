@@ -20,6 +20,7 @@ import {
 import { HTTP_METHODS } from '@/lib/constants'
 import {
   ASSERTIONS_ERROR_MESSAGE,
+  BODY_ERROR_MESSAGE,
   extractSuggestions,
   insertExtractRuleRow,
   parseAssertionsField,
@@ -40,6 +41,7 @@ interface ScenarioStepCardProps {
   isCollapsed: boolean
   dryRun: DryRunResult | undefined
   touched: StepFieldTouched | undefined
+  noExampleHint: boolean
   headerSuggestions: VariableSuggestion[]
   suiteThreadCount: string
   suiteDelayMs: string
@@ -64,6 +66,7 @@ export function ScenarioStepCard({
   isCollapsed,
   dryRun,
   touched,
+  noExampleHint,
   headerSuggestions,
   suiteThreadCount,
   suiteDelayMs,
@@ -81,6 +84,7 @@ export function ScenarioStepCard({
 
   const assertionsInvalid =
     step.assertionsText.trim() !== '' && parseAssertionsField(step.assertionsText) === undefined
+  const bodyInvalid = parseJsonField(step.bodyText, 'Body') === undefined
   const extractSuggestionChips = extractSuggestions(dryRun)
 
   return (
@@ -236,6 +240,14 @@ export function ScenarioStepCard({
               and race only this one.
             </p>
           </div>
+          {noExampleHint && (
+            <div className="flex gap-2 items-center">
+              <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0" />
+              <p className="text-[10px] text-muted-foreground/60 leading-tight">
+                No saved example to prefill from.
+              </p>
+            </div>
+          )}
           <div className="flex gap-2">
             <div className="flex flex-col gap-1 flex-1">
               <Label className="text-[10px] text-muted-foreground/60">Headers (optional)</Label>
@@ -251,9 +263,13 @@ export function ScenarioStepCard({
               <JsonBodyEditor
                 value={step.bodyText}
                 onChange={(value) => onUpdate({ bodyText: value })}
-                isInvalid={parseJsonField(step.bodyText, 'Body') === undefined}
+                onBlur={() => onTouchField('body')}
+                isInvalid={touched?.body ? bodyInvalid : false}
                 placeholder={'{ "code": "SAVE10" }'}
               />
+              {touched?.body && bodyInvalid && (
+                <p className="text-[10px] text-amber-500 leading-tight">{BODY_ERROR_MESSAGE}</p>
+              )}
             </div>
           </div>
           <div className="flex flex-col gap-1">

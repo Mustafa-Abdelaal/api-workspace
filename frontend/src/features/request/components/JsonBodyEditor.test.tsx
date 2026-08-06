@@ -70,4 +70,18 @@ describe('JsonBodyEditor', () => {
     expect(gutter?.firstChild).toHaveTextContent('1')
     expect(gutter?.lastChild).toHaveTextContent('20')
   })
+
+  // ── onBlur (Finding 12 — Scenario Step live body validation) ────────────────
+
+  it('calls onBlur when provided and the field loses focus', () => {
+    const onBlur = vi.fn()
+    render(<JsonBodyEditor value="" onChange={vi.fn()} isInvalid={false} onBlur={onBlur} />)
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Request body' }))
+    expect(onBlur).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not throw when blurred without an onBlur prop', () => {
+    render(<JsonBodyEditor value="" onChange={vi.fn()} isInvalid={false} />)
+    expect(() => fireEvent.blur(screen.getByRole('textbox', { name: 'Request body' }))).not.toThrow()
+  })
 })
