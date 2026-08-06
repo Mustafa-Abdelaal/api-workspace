@@ -35,6 +35,12 @@ describe('ShortcutsDialog', () => {
     expect(screen.getByText('Cycle active environment')).toBeInTheDocument()
   })
 
+  it('shows the Scenario Suite shortcuts (Finding 14)', () => {
+    renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
+    expect(screen.getByText('Open Scenario Suite panel')).toBeInTheDocument()
+    expect(screen.getByText('Run active suite')).toBeInTheDocument()
+  })
+
   it('shows Mac and Win/Linux columns', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
     expect(screen.getByText('Mac')).toBeInTheDocument()

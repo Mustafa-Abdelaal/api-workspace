@@ -94,6 +94,18 @@ interface UIState {
   urlBarFocusTrigger: number
   triggerUrlBarFocus: () => void
 
+  /** The last scenario suite opened via a row click — mirrors `activeTabId` for endpoints. Scoped to whichever project's ScenarioSuitePanel set it; a stale id from a different project is simply not found there. */
+  activeScenarioSuiteId: string | null
+  setActiveScenarioSuiteId: (id: string | null) => void
+
+  /** Bumped each time Ctrl/Cmd+Shift+S is pressed — ScenarioSuitePanel watches this to scroll itself into view. */
+  scenarioPanelTrigger: number
+  triggerScenarioPanel: () => void
+
+  /** Bumped each time Ctrl/Cmd+Shift+R is pressed — ScenarioSuitePanel watches this to open + auto-run `activeScenarioSuiteId`'s run dialog. No-op if unset or not found in the current project's suite list. */
+  runActiveScenarioSuiteTrigger: number
+  triggerRunActiveScenarioSuite: () => void
+
   /** Controls the cURL Import dialog globally so both TopBar and URLBar can open it. */
   curlImportDialogOpen: boolean
   setCurlImportDialogOpen: (open: boolean) => void
@@ -363,6 +375,15 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   urlBarFocusTrigger: 0,
   triggerUrlBarFocus: () => set((s) => ({ urlBarFocusTrigger: s.urlBarFocusTrigger + 1 })),
+
+  activeScenarioSuiteId: null,
+  setActiveScenarioSuiteId: (id) => set({ activeScenarioSuiteId: id }),
+
+  scenarioPanelTrigger: 0,
+  triggerScenarioPanel: () => set((s) => ({ scenarioPanelTrigger: s.scenarioPanelTrigger + 1 })),
+
+  runActiveScenarioSuiteTrigger: 0,
+  triggerRunActiveScenarioSuite: () => set((s) => ({ runActiveScenarioSuiteTrigger: s.runActiveScenarioSuiteTrigger + 1 })),
 
   curlImportDialogOpen: false,
   setCurlImportDialogOpen: (open) => set({ curlImportDialogOpen: open }),
@@ -939,6 +960,9 @@ export function resetUIStore() {
     globalVariablesPanelTab: 'global',
     sidebarSearchTrigger: 0,
     urlBarFocusTrigger: 0,
+    activeScenarioSuiteId: null,
+    scenarioPanelTrigger: 0,
+    runActiveScenarioSuiteTrigger: 0,
     curlImportDialogOpen: false,
     curlImportInitialInput: null,
     isCreatingProject: false,

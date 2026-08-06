@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Zap, Plus, Pencil, Trash2, ChevronRight } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
@@ -6,6 +6,7 @@ import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSu
 import { useDeleteScenarioSuite } from '@/features/scenarios/queries/useScenarioSuiteMutations'
 import { ScenarioSuiteFormModal } from './ScenarioSuiteFormModal'
 import { ScenarioRunResultsPanel } from './ScenarioRunResultsPanel'
+import { useUIStore } from '@/lib/store'
 import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioSuitePanelProps {
@@ -21,7 +22,37 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingSuite, setEditingSuite] = useState<ScenarioSuite | null>(null)
   const [runningSuite, setRunningSuite] = useState<ScenarioSuite | null>(null)
+  const [autoRunSignal, setAutoRunSignal] = useState<number | undefined>(undefined)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  const rootRef = useRef<HTMLDivElement>(null)
+  const setActiveScenarioSuiteId = useUIStore((s) => s.setActiveScenarioSuiteId)
+  const activeScenarioSuiteId = useUIStore((s) => s.activeScenarioSuiteId)
+  const scenarioPanelTrigger = useUIStore((s) => s.scenarioPanelTrigger)
+  const runActiveScenarioSuiteTrigger = useUIStore((s) => s.runActiveScenarioSuiteTrigger)
+
+  // Ctrl/Cmd+Shift+S — bring this section into view in the (potentially long) sidebar.
+  useEffect(() => {
+    if (scenarioPanelTrigger === 0) return
+    rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [scenarioPanelTrigger])
+
+  // Ctrl/Cmd+Shift+R — open + auto-run the active suite, if it belongs to this project.
+  useEffect(() => {
+    if (runActiveScenarioSuiteTrigger === 0) return
+    const suite = suites?.find((s) => s.id === activeScenarioSuiteId)
+    if (!suite) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to an external keyboard-shortcut trigger, not a render-driven derivation
+    setRunningSuite(suite)
+    setAutoRunSignal(runActiveScenarioSuiteTrigger)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- suites intentionally excluded: re-fires only on trigger bump, not on background refetches
+  }, [runActiveScenarioSuiteTrigger, activeScenarioSuiteId])
+
+  function handleOpenRun(suite: ScenarioSuite) {
+    setActiveScenarioSuiteId(suite.id)
+    setAutoRunSignal(undefined)
+    setRunningSuite(suite)
+  }
 
   function handleOpenCreate() {
     setEditingSuite(null)
@@ -40,7 +71,7 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
   }
 
   return (
-    <div className="flex flex-col">
+    <div ref={rootRef} className="flex flex-col">
       {/* Section header */}
       <div className="h-7 px-2 flex items-center justify-between shrink-0 border-t border-border/50 mt-1">
         <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground uppercase tracking-wide">
@@ -95,7 +126,7 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
                 key={suite.id}
                 suite={suite}
                 canEdit={canEdit}
-                onOpen={() => setRunningSuite(suite)}
+                onOpen={() => handleOpenRun(suite)}
                 onEdit={() => handleOpenEdit(suite)}
                 onDelete={() => setDeletingId(suite.id)}
               />
@@ -116,7 +147,8 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
         <ScenarioRunResultsPanel
           suite={suites?.find((s) => s.id === runningSuite.id) ?? runningSuite}
           open={!!runningSuite}
-          onOpenChange={(open) => { if (!open) setRunningSuite(null) }}
+          onOpenChange={(open) => { if (!open) { setRunningSuite(null); setAutoRunSignal(undefined) } }}
+          autoRunSignal={autoRunSignal}
         />
       )}
     </div>

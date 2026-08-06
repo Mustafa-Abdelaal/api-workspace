@@ -445,6 +445,24 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
 
     expect(useUIStore.getState().isCreatingProject).toBe(true)
   })
+
+  it('Ctrl+Shift+S bumps the scenario panel scroll trigger (Finding 14)', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+
+    fireEvent.keyDown(document, { key: 'S', ctrlKey: true, shiftKey: true })
+
+    expect(useUIStore.getState().scenarioPanelTrigger).toBe(1)
+  })
+
+  it('Ctrl+Shift+R bumps the run-active-suite trigger (Finding 14)', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+
+    fireEvent.keyDown(document, { key: 'R', ctrlKey: true, shiftKey: true })
+
+    expect(useUIStore.getState().runActiveScenarioSuiteTrigger).toBe(1)
+  })
 })
 
 // ── Keyboard shortcuts (Phase 5.11 Finding 4.2) ─────────────────────────────

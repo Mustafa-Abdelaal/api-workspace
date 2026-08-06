@@ -161,6 +161,8 @@ export function WorkspacePage() {
   const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
   const setActiveTab = useUIStore((s) => s.setActiveTab)
   const triggerUrlBarFocus = useUIStore((s) => s.triggerUrlBarFocus)
+  const triggerScenarioPanel = useUIStore((s) => s.triggerScenarioPanel)
+  const triggerRunActiveScenarioSuite = useUIStore((s) => s.triggerRunActiveScenarioSuite)
   const formatDraftBody = useUIStore((s) => s.formatDraftBody)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
@@ -323,6 +325,20 @@ export function WorkspacePage() {
         return
       }
 
+      // Ctrl+Shift+S — scroll the sidebar to the Scenario Suites section
+      if (e.shiftKey && e.key === 'S') {
+        e.preventDefault()
+        triggerScenarioPanel()
+        return
+      }
+
+      // Ctrl+Shift+R — open + run the active scenario suite
+      if (e.shiftKey && e.key === 'R') {
+        e.preventDefault()
+        triggerRunActiveScenarioSuite()
+        return
+      }
+
       // Ctrl/Cmd+L — focus the URL bar
       if (!e.shiftKey && e.key === 'l') {
         e.preventDefault()
@@ -371,6 +387,8 @@ export function WorkspacePage() {
     setIsCreatingProject,
     setActiveTab,
     triggerUrlBarFocus,
+    triggerScenarioPanel,
+    triggerRunActiveScenarioSuite,
     formatDraftBody,
     environments,
     activeEnvironmentId,

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Play, RotateCcw } from 'lucide-react'
 import {
   Dialog,
@@ -15,10 +16,24 @@ interface ScenarioRunResultsPanelProps {
   suite: ScenarioSuite
   open: boolean
   onOpenChange: (open: boolean) => void
+  /**
+   * Distinct number set by the Ctrl/Cmd+Shift+R "run active suite" shortcut — fires `execute()`
+   * once per distinct value (so a repeated shortcut press re-runs), undefined when opened by a
+   * manual row click (no auto-run).
+   */
+  autoRunSignal?: number
 }
 
-export function ScenarioRunResultsPanel({ suite, open, onOpenChange }: ScenarioRunResultsPanelProps) {
+export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSignal }: ScenarioRunResultsPanelProps) {
   const { execute, reset, run, isRunning } = useRunScenarioSuite(suite)
+
+  const lastAutoRunSignalRef = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (autoRunSignal === undefined || autoRunSignal === lastAutoRunSignalRef.current) return
+    lastAutoRunSignalRef.current = autoRunSignal
+    void execute()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- execute intentionally excluded: only autoRunSignal should re-trigger a run
+  }, [autoRunSignal])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

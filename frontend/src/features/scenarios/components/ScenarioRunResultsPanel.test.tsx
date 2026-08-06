@@ -212,4 +212,50 @@ describe('ScenarioRunResultsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /^maximize$/i }))
     expect(screen.getByRole('dialog').className).toMatch(/inset-4/)
   })
+
+  it('a defined autoRunSignal fires a run without clicking Run (Finding 14)', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} autoRunSignal={1} />,
+    )
+
+    await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
+  })
+
+  it('undefined autoRunSignal does not fire a run on mount (Finding 14)', () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+
+    expect(screen.getByText(/no runs yet/i)).toBeInTheDocument()
+  })
+
+  it('a repeated autoRunSignal value does not re-fire, a new value does (Finding 14)', async () => {
+    let callCount = 0
+    server.use(
+      http.post(STEP_URL, () => {
+        callCount++
+        return HttpResponse.json({ ok: true }, { status: 201 })
+      }),
+    )
+
+    const { rerender } = renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} autoRunSignal={1} />,
+    )
+    await waitFor(() => expect(callCount).toBe(5))
+
+    rerender(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} autoRunSignal={1} />,
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    expect(callCount).toBe(5)
+
+    rerender(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} autoRunSignal={2} />,
+    )
+    await waitFor(() => expect(callCount).toBe(10))
+  })
 })

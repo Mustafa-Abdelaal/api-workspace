@@ -1,20 +1,23 @@
-import { beforeEach, describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
 import { mockUser, mockScenarioSuites, mockProjects } from '@/test/handlers'
 import { ScenarioSuitePanel } from './ScenarioSuitePanel'
 
 const API = 'http://localhost:8000/api'
+const STEP_URL = 'https://api.example.com/coupons/redeem'
 const projectId = mockProjects[0].id
 
 describe('ScenarioSuitePanel', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     resetScenarioRunStore()
+    resetUIStore()
   })
 
   it('renders section header', () => {
@@ -132,5 +135,76 @@ describe('ScenarioSuitePanel', () => {
     expect(screen.queryAllByRole('button', { name: /delete scenario suite/i })).toHaveLength(0)
     expect(screen.queryAllByRole('button', { name: /edit scenario suite/i })).toHaveLength(0)
     expect(screen.getByRole('button', { name: /open scenario suite Coupon Race/i })).toBeInTheDocument()
+  })
+
+  it('clicking a suite row sets it as the active scenario suite (Finding 14)', async () => {
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+    fireEvent.click(screen.getByRole('button', { name: /open scenario suite Coupon Race/i }))
+    expect(useUIStore.getState().activeScenarioSuiteId).toBe(mockScenarioSuites[0].id)
+  })
+
+  it('Ctrl+Shift+S scroll trigger scrolls the panel into view (Finding 14)', async () => {
+    const scrollSpy = vi.spyOn(window.HTMLElement.prototype, 'scrollIntoView')
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+
+    useUIStore.getState().triggerScenarioPanel()
+    await waitFor(() => expect(scrollSpy).toHaveBeenCalled())
+  })
+
+  it('Ctrl+Shift+R run trigger opens and auto-runs the active suite (Finding 14)', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+
+    useUIStore.getState().setActiveScenarioSuiteId(mockScenarioSuites[0].id)
+    useUIStore.getState().triggerRunActiveScenarioSuite()
+
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
+  })
+
+  it('Ctrl+Shift+R run trigger is a no-op when no suite is active (Finding 14)', async () => {
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+
+    useUIStore.getState().triggerRunActiveScenarioSuite()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('Ctrl+Shift+R run trigger is a no-op when the active suite id belongs to another project (Finding 14)', async () => {
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+
+    useUIStore.getState().setActiveScenarioSuiteId('01H-suite-from-a-different-project')
+    useUIStore.getState().triggerRunActiveScenarioSuite()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('opening a suite manually after a shortcut-triggered run does not re-auto-run it (Finding 14)', async () => {
+    let callCount = 0
+    server.use(
+      http.post(STEP_URL, () => {
+        callCount++
+        return HttpResponse.json({ ok: true }, { status: 201 })
+      }),
+    )
+
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+
+    useUIStore.getState().setActiveScenarioSuiteId(mockScenarioSuites[0].id)
+    useUIStore.getState().triggerRunActiveScenarioSuite()
+    await waitFor(() => expect(callCount).toBe(5))
+
+    fireEvent.click(screen.getByRole('button', { name: /close/i }))
+    fireEvent.click(screen.getByRole('button', { name: /open scenario suite Coupon Race/i }))
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
+
+    // Re-opening manually must not fire another auto-run — call count stays at the one shortcut-triggered run.
+    await new Promise((r) => setTimeout(r, 0))
+    expect(callCount).toBe(5)
   })
 })
