@@ -22,7 +22,7 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange }: ScenarioR
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto" maximizable>
         <DialogHeader>
           <DialogTitle className="text-sm font-medium font-mono">{suite.name}</DialogTitle>
         </DialogHeader>

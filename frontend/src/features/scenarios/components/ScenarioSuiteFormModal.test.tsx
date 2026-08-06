@@ -23,6 +23,14 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     expect(screen.getByText('New Scenario Suite')).toBeInTheDocument()
   })
 
+  it('can be maximized to fill the viewport', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^maximize$/i }))
+    expect(screen.getByRole('dialog').className).toMatch(/inset-4/)
+  })
+
   it('Create button is disabled when name is empty', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,

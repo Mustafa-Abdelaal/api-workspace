@@ -204,4 +204,12 @@ describe('ScenarioRunResultsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /clear/i }))
     expect(screen.getByText(/no runs yet/i)).toBeInTheDocument()
   })
+
+  it('can be maximized to fill the viewport', () => {
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^maximize$/i }))
+    expect(screen.getByRole('dialog').className).toMatch(/inset-4/)
+  })
 })
