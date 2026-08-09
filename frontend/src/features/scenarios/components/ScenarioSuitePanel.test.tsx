@@ -68,6 +68,12 @@ describe('ScenarioSuitePanel', () => {
     expect(screen.getByRole('button', { name: /delete scenario suite/i })).toBeInTheDocument()
   })
 
+  it('renders a Duplicate control alongside Edit/Delete (Finding 17)', async () => {
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => expect(screen.getByText('Coupon Race')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /duplicate scenario suite Coupon Race/i })).toBeInTheDocument()
+  })
+
   it('+ button opens the create modal', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
@@ -128,12 +134,51 @@ describe('ScenarioSuitePanel', () => {
     expect(deleteCallCount).toBe(1)
   })
 
-  it('hides New button and per-row edit/delete icons when canEdit is false, but rows stay openable', async () => {
+  it('duplicate button fires the mutation and the new suite appears in the list (Finding 17)', async () => {
+    let duplicateCallCount = 0
+    server.use(
+      http.post(`${API}/scenario-suites/:id/duplicate`, () => {
+        duplicateCallCount++
+        return HttpResponse.json(
+          {
+            data: {
+              ...mockScenarioSuites[0],
+              id: '01JRTEST000000SCEN9999998',
+              name: `${mockScenarioSuites[0].name} (copy)`,
+            },
+          },
+          { status: 201 },
+        )
+      }),
+    )
+
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+
+    server.use(
+      http.get(`${API}/projects/:projectId/scenario-suites`, () =>
+        HttpResponse.json({
+          data: [
+            ...mockScenarioSuites,
+            { ...mockScenarioSuites[0], id: '01JRTEST000000SCEN9999998', name: 'Coupon Race (copy)' },
+          ],
+        }),
+      ),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /duplicate scenario suite Coupon Race/i }))
+
+    await waitFor(() => expect(screen.getByText('Coupon Race (copy)')).toBeInTheDocument())
+    expect(duplicateCallCount).toBe(1)
+  })
+
+  it('hides New button and per-row edit/delete/duplicate icons when canEdit is false, but rows stay openable', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit={false} />)
     await waitFor(() => screen.getByText('Coupon Race'))
     expect(screen.queryByRole('button', { name: /new scenario suite/i })).not.toBeInTheDocument()
     expect(screen.queryAllByRole('button', { name: /delete scenario suite/i })).toHaveLength(0)
     expect(screen.queryAllByRole('button', { name: /edit scenario suite/i })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: /duplicate scenario suite/i })).toHaveLength(0)
     expect(screen.getByRole('button', { name: /open scenario suite Coupon Race/i })).toBeInTheDocument()
   })
 

@@ -101,6 +101,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('projects.scenario-suites', ScenarioSuiteController::class)
         ->shallow()
         ->parameters(['scenario-suites' => 'suite']);
+    Route::post('scenario-suites/{suite}/duplicate', [ScenarioSuiteController::class, 'duplicate']);
 
     Route::get('scenario-suites/{suite}/runs', [ScenarioRunController::class, 'index']);
     Route::post('scenario-suites/{suite}/runs', [ScenarioRunController::class, 'store']);

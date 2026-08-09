@@ -54,6 +54,11 @@ export async function deleteScenarioSuite(id: string): Promise<void> {
   await apiFetch<void>(`/scenario-suites/${id}`, { method: 'DELETE' })
 }
 
+export async function duplicateScenarioSuite(id: string): Promise<ScenarioSuite> {
+  const res = await apiFetch<ScenarioSuiteResponse>(`/scenario-suites/${id}/duplicate`, { method: 'POST' })
+  return res.data
+}
+
 export async function listScenarioRuns(suiteId: string): Promise<ScenarioRun[]> {
   const res = await apiFetch<ScenarioRunListResponse>(`/scenario-suites/${suiteId}/runs`)
   return res.data

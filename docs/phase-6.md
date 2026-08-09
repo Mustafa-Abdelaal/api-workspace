@@ -175,7 +175,7 @@ Phases 1–5 must be fully completed before Phase 6 development begins.
 
 ---
 
-## 📐 UI/UX Audit — Scenario Suite Step Authoring & Run Results (Audited 2026-08-05, not yet implemented)
+## 📐 UI/UX Audit — Scenario Suite Step Authoring & Run Results (Audited 2026-08-05, all findings implemented)
 
 **Why this audit exists:** every DOD row above is checked, but the audit was requested against the *feature as a user experiences it*, not against the DOD wording. The Scenario Suite Runner is fully wired end-to-end (create → run → assert → persist), but its authoring surface (`ScenarioSuiteFormModal`) never integrated with the rest of the workspace's request-building tooling (`features/request/` — `URLBar`, `MethodSelector`, `HeadersEditor`, `BodyEditor`, `ParamsEditor`, `VariableInput`) or with the Endpoint catalog (`features/endpoints/`) already built in earlier phases. The result is a second, disconnected, lower-fidelity request-authoring surface living inside one modal. Findings below are ordered by user-facing severity, each with file:line evidence.
 
@@ -424,7 +424,7 @@ At narrower viewport widths (confirmed at 700px), the open-endpoint tab strip cl
 
 ---
 
-## 📐 UI/UX Audit — Scenario Suite Concurrency Regression Audit (Live Playwright Audit, 2026-08-06, not yet implemented)
+## 📐 UI/UX Audit — Scenario Suite Concurrency Regression Audit (Live Playwright Audit, 2026-08-06, all findings implemented)
 
 **Why this section exists:** a full end-to-end re-walkthrough (register → login → create fixture → redeem coupon, chained into a real 50-thread race) was run against the feature as shipped through the "Scenario Step Extract Variables Row Editor" slice above, to confirm Findings 1-9/P1-P5 hold up under real first-time use rather than re-reading the code. The real Run path's variable persistence (Finding 8) and per-step concurrency (Finding 9) fixes both held — a live DB query confirmed fresh `authToken`/`fixtureId` values written at the exact run timestamp, and the canonical "setup once, race once" suite ran correctly end-to-end (1×201/49×409, both assertions passed). But the newer **Dry Run** feature (Finding 7, shipped after Finding 8's persistence fix) turned out to silently reintroduce Finding 8's exact bug class in a code path that fix never touched — the most serious finding in this round. Findings below continue this doc's existing Scenario Suite numbering (10-16) rather than starting a new prefix, since every one of them lives in the same `ScenarioSuiteFormModal`/`ScenarioStepCard` surface Findings 1-9 already cover.
 
@@ -533,6 +533,51 @@ Response durations climbed near-linearly across a 50-thread run (752ms → 2112m
 **Behavior:** `ScenarioRunResultsPanel` now renders one compact line per step whose `thread_count`/`delay_ms` is non-null, showing that step's own effective values (`step.thread_count ?? suite.thread_count`, `step.delay_ms ?? suite.delay_ms`) rather than the suite default — pure derivation from `suite.steps`, already available as a prop, no new store/type/hook.
 
 **Files:** `frontend/src/features/scenarios/components/ScenarioRunResultsPanel.tsx` + `.test.tsx` (+2 cases: no override line when no step overrides, override line shows the step's own values not the suite default).
+
+---
+
+## 📐 UI/UX Audit — Scenario Suite Live Re-Verification & Duplication Gap (Live Playwright Audit, 2026-08-06, Finding 17 implemented)
+
+**Why this section exists:** with every finding from both prior Scenario Suite audits (1-16, P1-P5) shipped and code-verified by inspection, this pass re-walked the shipped fixes live against the running app (not by re-reading the code) to confirm none had regressed, then did a fresh-eyes sweep for anything the prior two audits hadn't covered.
+
+**Re-verification results — all held up, nothing regressed:**
+- **Finding 10 (dry-run extraction persistence):** dry-ran the "Auth Chain Race" suite's Login step; `environment_variables.authToken` was DB-confirmed rewritten (`artisan tinker`) at the exact dry-run timestamp with a fresh token value, not the prior run's leftover value.
+- **Finding 11 (step Auth):** re-selecting the "Create Coupon Fixture" endpoint (configured with Bearer auth, token `{{authToken}}`) in a step's picker correctly snapshotted "Bearer Token" as the step's active Auth type with the token pre-filled — confirmed via the button's active (`bg-muted`) class, not just visual inspection.
+- **Finding 12 (Body live validation):** typing `{invalid json` into a step's Body field and blurring rendered "Invalid JSON — body must be a JSON object." inline, under the field, live — no submit required.
+- **Finding 14 (keyboard shortcuts):** Ctrl+Shift+R with "Auth Chain Race" as the active suite opened its Run dialog and auto-fired a real 50-thread race with no manual click — result: 1×201/49×409, both assertions passed, matching the documented mechanism exactly.
+- **Finding 15 (empty-prefill hint):** re-selecting an endpoint with no saved Example rendered "No saved example to prefill from." under Headers/Body, exactly as documented.
+- **Per-Step Concurrency Override Summary Line:** the Run dialog correctly showed "4. Redeem Coupon: 50 threads · 0ms delay" distinct from the suite's own 1-thread default.
+
+One new gap surfaced during the fresh-eyes sweep, continuing this doc's existing numbering as **Finding 17**.
+
+### Finding 17 — Scenario Suites have no "Duplicate" action, unlike every other list-type entity in the app
+
+`ScenarioSuitePanel.tsx:188-195` renders only Edit and Delete actions per suite row (`aria-label="Edit scenario suite ..."` / `"Delete scenario suite ..."` — no third action). `EndpointRow.tsx` renders Edit/Duplicate/Delete in the identical row-actions slot, backed by a real `useDuplicateEndpoint` mutation (`features/endpoints/queries/useEndpointMutations.ts`) hitting `POST endpoints/{endpoint}/duplicate` (`routes/api.php:74`, `EndpointController::duplicate`, `EndpointService::duplicate`). No equivalent exists anywhere for Scenario Suites — confirmed absent at every layer: no route, no controller action, no service method, no frontend mutation, no button.
+
+**User impact:** a multi-step scenario suite (steps each carrying their own headers/body/assertions/extract/auth/per-step concurrency override) is materially more expensive to hand-rebuild than a single endpoint, yet it's the one list-type entity in the app that can't be cloned. Building a variant of an existing suite — same chain against different fixture data or assertion thresholds, or a second race against a sibling endpoint — means retyping every step from scratch; duplicating an Endpoint is one click. Confirmed live in this project's own data: the leftover `Coupon Race — Setup` (3 steps: Register/Login/Create Coupon Fixture) / `Coupon Race — Concurrency` (1 step: Redeem Coupon) pair is a hand-split suite predating the per-step concurrency override (Finding 9) — exactly the kind of "start from an existing suite and adjust" workflow Duplicate would speed up for any new variant today.
+
+**Root cause:** `ScenarioSuitePanel.tsx`'s row actions were never extended past Edit/Delete when the Endpoint row's Duplicate pattern was established elsewhere in the codebase; no backend duplicate action was ever added for `ScenarioSuite`.
+
+**Recommended fix:** mirror the Endpoint duplication stack exactly — `POST scenario-suites/{suite}/duplicate` (controller action + `ScenarioSuiteService::duplicate`, deep-copying the suite's steps including `assertions`/`extract`/`auth_type`/`auth_config`/per-step `thread_count`/`delay_ms`), a `useDuplicateScenarioSuite` mutation, and a Duplicate button on `ScenarioSuiteRow` matching `EndpointRow.tsx`'s icon/placement/hover convention.
+
+**Engineering effort:** Small — same shape as the already-shipped Endpoint duplication; no new architectural concept.
+
+### Proposed remediation
+
+| Step | Layer | Change | Notes |
+|:-----|:------|:-------|:------|
+| 1 | `[x]` Backend | `ScenarioSuiteService::duplicate(ScenarioSuite $source, User $user)` | Deep-copies the suite (new ULID, name suffixed to match `EndpointService::duplicate`'s existing convention) plus every step row verbatim, including `assertions`/`extract`/`auth_type`/`auth_config`/`thread_count`/`delay_ms`/`endpoint_id`. No run history is copied — runs stay tied to the original suite. Matches the existing `ScenarioSuiteService` convention of no `ProjectMemberService::assertRole` gating (create/update/delete don't gate either — `ScenarioSuiteService` is not one of the nine role-gated services per `docs/rules/architecture.md` § Ownership & Membership). |
+| 2 | `[x]` Backend | `ScenarioSuiteController::duplicate` + `routes/api.php` (`POST scenario-suites/{suite}/duplicate`) | Mirrors `EndpointController::duplicate` exactly — ownership enforced via the existing `findForUser`/`findOrFail` hide-existence pattern (404, not 403, for cross-tenant). |
+| 3 | `[x]` Backend tests | `tests/Feature/ScenarioSuiteControllerTest.php` | +4 cases: name-suffix/field round-trip 2xx, step deep-copy verbatim (all additive fields, new step ULIDs), 404 cross-tenant, 401. |
+| 4 | `[x]` Frontend | `features/scenarios/queries/useScenarioSuiteMutations.ts` (`useDuplicateScenarioSuite`) | Mirrors this file's own `useCreateScenarioSuite` toast/error convention (not `useDuplicateEndpoint`'s tab-opening side effect, which has no equivalent for suites) — invalidates the suite list query, success toast, `toastApiError` on failure. |
+| 5 | `[x]` Frontend | `ScenarioSuitePanel.tsx` (`ScenarioSuiteRow`) | Added a `Copy`-icon Duplicate button between Edit and Delete, instantiating `useDuplicateScenarioSuite(suite.project_id)` inside the row component — same per-row-mutation-instance pattern `EndpointRow.tsx` uses for its own Duplicate button. |
+| 6 | `[x]` Frontend tests | `ScenarioSuitePanel.test.tsx` | +3 cases: Duplicate button present in the a11y tree, clicking it fires the mutation and the new suite appears in the list, hidden when `canEdit` is false (extended the existing analogous test). |
+
+**Deferred (not part of this slice):** duplicating a suite across projects (same-project only, matching `EndpointService::duplicate`'s existing scope); copying run history (runs stay tied to the original suite, matching the "duplicate is a fresh start" convention).
+
+**Status:** implemented 2026-08-06. `docker compose exec app php artisan test --filter=ScenarioSuiteControllerTest` — 47 passed (176 assertions). `npx vitest run src/features/scenarios/components/ScenarioSuitePanel.test.tsx` — 20 passed. Full backend (`php artisan test`) — 546 passed, 1 pre-existing unrelated failure (`UserControllerTest::search_is_case_insensitive`, passes in isolation — full-suite parallel-run flakiness, not touched by this change). Full frontend (`npx vitest run`) — 1749 passed, 1 pre-existing unrelated failure (`TopBar.test.tsx`, passes in isolation, same cause). `npx tsc -b --force` — clean.
+
+**Files:** `backend/app/Services/ScenarioSuiteService.php` (`duplicate`), `backend/app/Http/Controllers/ScenarioSuiteController.php` (`duplicate`), `backend/routes/api.php` (`POST scenario-suites/{suite}/duplicate`), `backend/tests/Feature/ScenarioSuiteControllerTest.php`; `frontend/src/features/scenarios/api.ts` (`duplicateScenarioSuite`), `frontend/src/features/scenarios/queries/useScenarioSuiteMutations.ts` (`useDuplicateScenarioSuite`), `frontend/src/features/scenarios/components/ScenarioSuitePanel.tsx` (`ScenarioSuiteRow` Duplicate button) + `.test.tsx`, `frontend/src/test/handlers.ts` (`mockDuplicatedScenarioSuiteId`, duplicate MSW handler).
 
 ---
 

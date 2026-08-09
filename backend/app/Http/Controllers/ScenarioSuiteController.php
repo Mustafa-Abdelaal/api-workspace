@@ -67,4 +67,13 @@ class ScenarioSuiteController extends BaseController
 
         return response()->noContent();
     }
+
+    public function duplicate(Request $request, string $suite): JsonResponse
+    {
+        $source = $this->scenarioSuiteService->findForUser($request->user(), $suite);
+        $copy = $this->scenarioSuiteService->duplicate($source, $request->user());
+        $resource = new ScenarioSuiteResource($copy);
+
+        return $resource->response()->setStatusCode(201);
+    }
 }

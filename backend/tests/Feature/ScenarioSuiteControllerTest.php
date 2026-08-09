@@ -852,4 +852,102 @@ class ScenarioSuiteControllerTest extends TestCase
 
         $this->deleteJson("/api/scenario-suites/{$suite->id}")->assertStatus(401);
     }
+
+    // -------------------------------------------------------------------------
+    // POST /api/scenario-suites/{suite}/duplicate
+    // -------------------------------------------------------------------------
+
+    public function test_duplicate_creates_copy_with_name_suffix(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create([
+            'project_id' => $project->id,
+            'created_by' => $user->id,
+            'name' => 'Coupon Race',
+            'description' => 'Tests duplicate coupon redemption',
+            'thread_count' => 50,
+            'delay_ms' => 10,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->postJson("/api/scenario-suites/{$suite->id}/duplicate");
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.name', 'Coupon Race (copy)')
+            ->assertJsonPath('data.description', 'Tests duplicate coupon redemption')
+            ->assertJsonPath('data.project_id', $project->id)
+            ->assertJsonPath('data.created_by', $user->id)
+            ->assertJsonPath('data.thread_count', 50)
+            ->assertJsonPath('data.delay_ms', 10);
+
+        $this->assertDatabaseCount('scenario_suites', 2);
+    }
+
+    public function test_duplicate_copies_all_steps_verbatim(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        $step = ScenarioStep::factory()->create([
+            'scenario_suite_id' => $suite->id,
+            'endpoint_id' => $endpoint->id,
+            'sort_order' => 0,
+            'label' => 'Redeem Coupon',
+            'method' => 'POST',
+            'url' => '{{baseUrl}}/concurrency-fixtures/{{fixtureId}}/claim',
+            'headers' => ['Authorization' => 'Bearer {{authToken}}'],
+            'body' => ['code' => 'SAVE10'],
+            'assertions' => ['perThread' => [['type' => 'status', 'operator' => 'eq', 'expected' => 201]]],
+            'extract' => [['jsonPath' => 'data.id', 'variableKey' => 'fixtureId', 'scope' => 'env']],
+            'thread_count' => 50,
+            'delay_ms' => 0,
+            'auth_type' => 'bearer',
+            'auth_config' => ['token' => '{{authToken}}'],
+        ]);
+
+        $response = $this->actingAs($user)
+            ->postJson("/api/scenario-suites/{$suite->id}/duplicate");
+
+        $response->assertStatus(201)->assertJsonCount(1, 'data.steps');
+
+        $copiedStep = $response->json('data.steps.0');
+        $this->assertNotEquals($step->id, $copiedStep['id']);
+        $this->assertSame($endpoint->id, $copiedStep['endpoint_id']);
+        $this->assertSame('Redeem Coupon', $copiedStep['label']);
+        $this->assertSame('POST', $copiedStep['method']);
+        $this->assertSame('{{baseUrl}}/concurrency-fixtures/{{fixtureId}}/claim', $copiedStep['url']);
+        $this->assertSame(['Authorization' => 'Bearer {{authToken}}'], $copiedStep['headers']);
+        $this->assertSame(['code' => 'SAVE10'], $copiedStep['body']);
+        $this->assertEquals(['perThread' => [['type' => 'status', 'operator' => 'eq', 'expected' => 201]]], $copiedStep['assertions']);
+        $this->assertEquals([['jsonPath' => 'data.id', 'variableKey' => 'fixtureId', 'scope' => 'env']], $copiedStep['extract']);
+        $this->assertSame(50, $copiedStep['thread_count']);
+        $this->assertSame(0, $copiedStep['delay_ms']);
+        $this->assertSame('bearer', $copiedStep['auth_type']);
+        $this->assertSame(['token' => '{{authToken}}'], $copiedStep['auth_config']);
+
+        $this->assertDatabaseCount('scenario_steps', 2);
+    }
+
+    public function test_duplicate_returns_404_for_another_users_suite(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = $this->createOwnedProject($other);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $other->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/scenario-suites/{$suite->id}/duplicate")
+            ->assertStatus(404);
+
+        $this->assertDatabaseCount('scenario_suites', 1);
+    }
+
+    public function test_duplicate_requires_authentication(): void
+    {
+        $suite = ScenarioSuite::factory()->create();
+
+        $this->postJson("/api/scenario-suites/{$suite->id}/duplicate")->assertStatus(401);
+    }
 }

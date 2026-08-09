@@ -74,6 +74,37 @@ class ScenarioSuiteService extends BaseService
         $suite->delete();
     }
 
+    public function duplicate(ScenarioSuite $source, User $user): ScenarioSuite
+    {
+        $copy = $source->project->scenarioSuites()->create([
+            'created_by' => $user->id,
+            'name' => $source->name.' (copy)',
+            'description' => $source->description,
+            'thread_count' => $source->thread_count,
+            'delay_ms' => $source->delay_ms,
+        ]);
+
+        foreach ($source->steps as $step) {
+            $copy->steps()->create([
+                'endpoint_id' => $step->endpoint_id,
+                'sort_order' => $step->sort_order,
+                'label' => $step->label,
+                'method' => $step->method,
+                'url' => $step->url,
+                'headers' => $step->headers,
+                'body' => $step->body,
+                'assertions' => $step->assertions,
+                'extract' => $step->extract,
+                'thread_count' => $step->thread_count,
+                'delay_ms' => $step->delay_ms,
+                'auth_type' => $step->auth_type,
+                'auth_config' => $step->auth_config,
+            ]);
+        }
+
+        return $copy->load('steps');
+    }
+
     private function validateStepEndpoints(Project $project, array $stepsData): void
     {
         Validator::validate($stepsData, [

@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
-import { Zap, Plus, Pencil, Trash2, ChevronRight } from 'lucide-react'
+import { Zap, Plus, Pencil, Copy, Trash2, ChevronRight } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
-import { useDeleteScenarioSuite } from '@/features/scenarios/queries/useScenarioSuiteMutations'
+import { useDeleteScenarioSuite, useDuplicateScenarioSuite } from '@/features/scenarios/queries/useScenarioSuiteMutations'
 import { ScenarioSuiteFormModal } from './ScenarioSuiteFormModal'
 import { ScenarioRunResultsPanel } from './ScenarioRunResultsPanel'
 import { useUIStore } from '@/lib/store'
@@ -166,6 +166,8 @@ interface ScenarioSuiteRowProps {
 }
 
 function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: ScenarioSuiteRowProps) {
+  const duplicateSuite = useDuplicateScenarioSuite(suite.project_id)
+
   return (
     <div
       role="button"
@@ -188,6 +190,15 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
             aria-label={`Edit scenario suite ${suite.name}`}
           >
             <Pencil size={11} />
+          </button>
+          <button
+            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+            onClick={(e) => { e.stopPropagation(); duplicateSuite.mutate(suite.id) }}
+            aria-label={`Duplicate scenario suite ${suite.name}`}
+            title="Duplicate"
+            disabled={duplicateSuite.isPending}
+          >
+            <Copy size={11} />
           </button>
           <button
             className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"

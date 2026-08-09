@@ -89,6 +89,9 @@ export const mockResources: Resource[] = [
 
 export const mockCreatedScenarioSuiteId = '01JRTEST000000SCEN9999999'
 
+/** Stable ID returned by the POST /scenario-suites/:id/duplicate MSW handler. */
+export const mockDuplicatedScenarioSuiteId = '01JRTEST000000SCEN9999998'
+
 /** Stable ID returned by the POST /scenario-suites/:id/runs MSW handler. */
 export const mockCreatedScenarioRunId = '01JRTEST000000SRUN9999999'
 
@@ -735,6 +738,30 @@ export const handlers = [
       return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
     }
     return new HttpResponse(null, { status: 204 })
+  }),
+
+  http.post(`${API}/scenario-suites/:id/duplicate`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const source = mockScenarioSuites.find((s) => s.id === params.id)
+    if (!source) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    const copy: ScenarioSuite = {
+      ...source,
+      id: mockDuplicatedScenarioSuiteId,
+      name: `${source.name} (copy)`,
+      steps: source.steps.map((step, index) => ({
+        ...step,
+        id: `${mockDuplicatedScenarioSuiteId}-STEP-${index}`,
+        scenario_suite_id: mockDuplicatedScenarioSuiteId,
+      })),
+      created_at: '2026-06-23T00:00:00.000000Z',
+      updated_at: '2026-06-23T00:00:00.000000Z',
+    }
+    return HttpResponse.json({ data: copy }, { status: 201 })
   }),
 
   // ── Scenario Runs (Historical Audit Log) ───────────────────────────────────

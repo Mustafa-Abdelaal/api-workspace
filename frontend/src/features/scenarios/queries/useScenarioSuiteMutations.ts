@@ -4,6 +4,7 @@ import {
   createScenarioSuite,
   updateScenarioSuite,
   deleteScenarioSuite,
+  duplicateScenarioSuite,
 } from '@/features/scenarios/api'
 import { toastApiError } from '@/lib/toastError'
 import type { CreateScenarioSuitePayload, UpdateScenarioSuitePayload } from '@/types/scenario'
@@ -39,5 +40,17 @@ export function useDeleteScenarioSuite(projectId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
     },
+  })
+}
+
+export function useDuplicateScenarioSuite(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => duplicateScenarioSuite(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
+      toast.success('Scenario suite duplicated')
+    },
+    onError: (error) => { toastApiError(error) },
   })
 }
