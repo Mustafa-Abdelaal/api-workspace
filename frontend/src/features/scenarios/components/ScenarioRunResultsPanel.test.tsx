@@ -228,7 +228,7 @@ describe('ScenarioRunResultsPanel', () => {
       <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /^maximize$/i }))
-    expect(screen.getByRole('dialog').className).toMatch(/inset-4/)
+    expect(screen.getByRole('dialog').className).toMatch(/\btop-4\b/)
   })
 
   it('a defined autoRunSignal fires a run without clicking Run (Finding 14)', async () => {

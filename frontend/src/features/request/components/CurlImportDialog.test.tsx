@@ -133,6 +133,39 @@ describe('CurlImportDialog', () => {
     })
   })
 
+  // Previously "Run Only" against an already-open endpoint tab dispatched the parsed
+  // cURL but never touched that tab's requestDrafts/formRows — the request panel kept
+  // showing the endpoint's old, unrelated URL/body even though a different request had
+  // just actually been sent.
+  it('updates the active endpoint tab\'s draft and form rows on Run Only, not just the scratchpad path', async () => {
+    server.use(
+      http.post('https://api.example.com/users', () => HttpResponse.json({ ok: true })),
+    )
+    const user = userEvent.setup()
+    useUIStore.setState({
+      openTabs: [{ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: mockProjects[0].id }],
+      activeTabId: 'ep-1',
+    })
+    useUIStore.getState().initDraft('ep-1', { method: 'GET', url: '/old-unrelated-path' })
+
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: BODY_CURL },
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: /run only/i })).not.toBeDisabled())
+
+    await user.click(screen.getByRole('button', { name: /run only/i }))
+
+    await waitFor(() => {
+      const draft = useUIStore.getState().requestDrafts['ep-1']
+      expect(draft.url).toBe('https://api.example.com/users')
+      expect(draft.body).toBe('{"name":"Alice"}')
+      const rows = useUIStore.getState().formRows['ep-1']
+      expect(rows).toEqual([expect.objectContaining({ key: 'name', value: 'Alice', enabled: true })])
+    })
+  })
+
   // Regression test for the openTab -> loadExampleIntoDraft ordering race: unlike the
   // "creates the endpoint with auth extracted..." test above, this deliberately does NOT
   // pre-seed requestDrafts[endpointId] via initDraft — a freshly created endpoint's tab

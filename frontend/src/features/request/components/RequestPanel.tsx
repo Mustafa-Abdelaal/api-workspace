@@ -27,6 +27,8 @@ import { CurlEditMode } from './CurlEditMode'
 import type { ParsedCurl } from '@/lib/parseCurl'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
+import type { RequestHeader } from '@/types/request'
+import type { ExecutionRequest } from '@/types/execution'
 
 interface RequestPanelProps {
   tab: WorkspaceTab
@@ -37,6 +39,7 @@ interface RequestPanelProps {
   onOpenBaseUrlSettings?: () => void
 }
 
+const EMPTY_HEADERS: RequestHeader[] = []
 const MIN_REQUEST_HEIGHT = 100
 const MIN_RESPONSE_HEIGHT = 200
 
@@ -55,6 +58,8 @@ export function RequestPanel({
   const replaceDraft = useUIStore((s) => s.replaceDraft)
   const draftMethod = useUIStore((s) => s.requestDrafts[tab.id]?.method)
   const draftUrl = useUIStore((s) => s.requestDrafts[tab.id]?.url)
+  const draftHeaders = useUIStore((s) => s.requestDrafts[tab.id]?.headers ?? EMPTY_HEADERS)
+  const draftBody = useUIStore((s) => s.requestDrafts[tab.id]?.body ?? '')
   const requestResponseSplit = useUIStore((s) => s.requestResponseSplit)
   const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
   const contractNudgeDismissed = useUIStore((s) => s.dismissedContractNudges[tab.id] ?? false)
@@ -115,13 +120,20 @@ export function RequestPanel({
     setTimeout(() => execute(), 0)
   }
 
+  // Falls back to the live draft (not an empty request) when nothing has been sent yet,
+  // so Copy/Preview/Edit as cURL reflect the headers and body the user actually typed
+  // instead of silently dropping them.
+  const draftAsCurlRequest: ExecutionRequest = {
+    method: draftMethod ?? endpoint?.method ?? 'GET',
+    url: (resolvedBaseUrl || '') + (draftUrl ?? endpoint?.path ?? ''),
+    headers: Object.fromEntries(
+      draftHeaders.filter((h) => h.enabled && h.key.trim()).map((h) => [h.key, h.value]),
+    ),
+    body: draftBody.trim() ? draftBody : null,
+  }
+
   function handleCopyCurl() {
-    const request = lastExecutedRequest ?? {
-      method: draftMethod ?? endpoint?.method ?? 'GET',
-      url: (resolvedBaseUrl || '') + (draftUrl ?? endpoint?.path ?? ''),
-      headers: {},
-      body: null,
-    }
+    const request = lastExecutedRequest ?? draftAsCurlRequest
     void navigator.clipboard.writeText(buildCurl(request))
     if (curlTimerRef.current) clearTimeout(curlTimerRef.current)
     setCurlCopied(true)
@@ -242,12 +254,11 @@ export function RequestPanel({
         {/* ── cURL edit mode — replaces execution row + sub-tabs ──────────── */}
         {curlEditMode && (
           <CurlEditMode
-            initialCurl={buildCurl(lastExecutedRequest ?? {
-              method: draftMethod ?? endpoint?.method ?? 'GET',
-              url: (resolvedBaseUrl || '') + (draftUrl ?? endpoint?.path ?? ''),
-              headers: {},
-              body: null,
-            })}
+            // Always seeds from the live draft, never lastExecutedRequest — editing is
+            // meant to build on the request as currently composed (including headers/body
+            // typed but never sent), not silently discard those edits in favor of a stale
+            // last-sent snapshot the moment Apply & Exit writes it back to the draft.
+            initialCurl={buildCurl(draftAsCurlRequest)}
             onApply={handleApplyCurl}
             onCancel={() => setCurlEditMode(false)}
             onSend={handleSendFromCurl}
@@ -257,12 +268,7 @@ export function RequestPanel({
         {/* ── cURL preview panel (opens via ChevronDown next to Terminal button) */}
         {!curlEditMode && curlPreviewOpen && (
           <CurlPreviewPanel
-            curl={buildCurl(lastExecutedRequest ?? {
-              method: draftMethod ?? endpoint?.method ?? 'GET',
-              url: (resolvedBaseUrl || '') + (draftUrl ?? endpoint?.path ?? ''),
-              headers: {},
-              body: null,
-            })}
+            curl={buildCurl(lastExecutedRequest ?? draftAsCurlRequest)}
             onClose={() => setCurlPreviewOpen(false)}
           />
         )}

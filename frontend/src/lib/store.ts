@@ -721,7 +721,33 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   replaceDraft: (tabId, draft) => {
-    set((s) => ({ requestDrafts: { ...s.requestDrafts, [tabId]: draft } }))
+    const { bodyModes, formRows } = get()
+
+    // Same rule as loadExampleIntoDraft: a replaced draft's body is unrelated to
+    // whatever formRows were cached for this tab (e.g. cURL import/edit overwriting
+    // the body wholesale) — re-parse into rows when Form mode is currently visible,
+    // else just clear so the next Form-mode switch re-derives from the new body
+    // instead of silently keeping (or blanking, if cleared without reseeding) stale rows.
+    const isFormMode = (bodyModes[tabId] ?? 'form') === 'form'
+    let newFormRows: FormBodyRow[] = []
+    if (isFormMode && draft.body.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(draft.body)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          newFormRows = Object.entries(parsed as Record<string, unknown>).map(([key, val]) => ({
+            id: crypto.randomUUID(),
+            key,
+            value: val === null || val === undefined ? '' : String(val),
+            enabled: true,
+          }))
+        }
+      } catch { /* non-JSON body — leave form rows empty */ }
+    }
+
+    set((s) => ({
+      requestDrafts: { ...s.requestDrafts, [tabId]: draft },
+      formRows: { ...formRows, [tabId]: newFormRows },
+    }))
   },
 
   // ── Body form mode ─────────────────────────────────────────────────────────

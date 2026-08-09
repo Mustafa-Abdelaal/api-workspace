@@ -39,31 +39,127 @@ function DialogOverlay({
   )
 }
 
+const MIN_DIALOG_WIDTH = 320
+const MIN_DIALOG_HEIGHT = 240
+
+type ResizeRect = { top: number; left: number; width: number; height: number }
+type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+
+const RESIZE_HANDLES: { dir: ResizeDir; className: string }[] = [
+  { dir: 'n', className: 'top-0 inset-x-2 h-1.5 cursor-ns-resize' },
+  { dir: 's', className: 'bottom-0 inset-x-2 h-1.5 cursor-ns-resize' },
+  { dir: 'e', className: 'right-0 inset-y-2 w-1.5 cursor-ew-resize' },
+  { dir: 'w', className: 'left-0 inset-y-2 w-1.5 cursor-ew-resize' },
+  { dir: 'ne', className: 'top-0 right-0 h-3 w-3 cursor-nesw-resize' },
+  { dir: 'nw', className: 'top-0 left-0 h-3 w-3 cursor-nwse-resize' },
+  { dir: 'se', className: 'bottom-0 right-0 h-3 w-3 cursor-nwse-resize' },
+  { dir: 'sw', className: 'bottom-0 left-0 h-3 w-3 cursor-nesw-resize' },
+]
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
   maximizable = false,
+  resizable = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
   maximizable?: boolean
+  resizable?: boolean
 }) {
   const [isMaximized, setIsMaximized] = React.useState(false)
+  const [rect, setRect] = React.useState<ResizeRect | null>(null)
+  const popupRef = React.useRef<HTMLDivElement>(null)
+
+  function handleResizeStart(e: React.MouseEvent, dir: ResizeDir) {
+    e.preventDefault()
+    e.stopPropagation()
+    const node = popupRef.current
+    if (!node) return
+    const start = node.getBoundingClientRect()
+    const startX = e.clientX
+    const startY = e.clientY
+
+    function onMove(me: MouseEvent) {
+      const dx = me.clientX - startX
+      const dy = me.clientY - startY
+      let { top, left, width, height } = start
+
+      if (dir.includes('e')) width = start.width + dx
+      if (dir.includes('s')) height = start.height + dy
+      if (dir.includes('w')) {
+        width = start.width - dx
+        left = start.left + (start.width - width)
+      }
+      if (dir.includes('n')) {
+        height = start.height - dy
+        top = start.top + (start.height - height)
+      }
+
+      if (width < MIN_DIALOG_WIDTH) {
+        if (dir.includes('w')) left -= MIN_DIALOG_WIDTH - width
+        width = MIN_DIALOG_WIDTH
+      }
+      if (height < MIN_DIALOG_HEIGHT) {
+        if (dir.includes('n')) top -= MIN_DIALOG_HEIGHT - height
+        height = MIN_DIALOG_HEIGHT
+      }
+      width = Math.min(width, window.innerWidth - 16)
+      height = Math.min(height, window.innerHeight - 16)
+
+      setRect({ top, left, width, height })
+    }
+
+    function onUp() {
+      document.removeEventListener('mousemove', onMove)
+      document.removeEventListener('mouseup', onUp)
+    }
+
+    document.addEventListener('mousemove', onMove)
+    document.addEventListener('mouseup', onUp)
+  }
+
+  const customSized = resizable && rect && !isMaximized
+
+  // `max-w-none`/`max-h-none` alone aren't enough to cancel a caller's `sm:max-w-*`
+  // (or larger) className — tailwind-merge only dedupes classes with the *same*
+  // variant, so an unprefixed override and a `sm:`-prefixed one coexist in the
+  // class list, and Tailwind emits responsive variants after the base utilities,
+  // so the `sm:` rule keeps winning the cascade at sm+ widths. Inline `maxWidth`/
+  // `maxHeight` always wins regardless of variant, so use that instead.
+  const style: React.CSSProperties | undefined = customSized
+    ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height, maxWidth: 'none', maxHeight: 'none' }
+    : isMaximized
+      ? { maxWidth: 'none', maxHeight: 'none' }
+      : undefined
 
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
+        ref={popupRef}
         data-slot="dialog-content"
+        style={style}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,
-          isMaximized && "inset-4 h-auto w-auto max-w-none max-h-none translate-x-0 translate-y-0"
+          customSized && "max-w-none max-h-none translate-x-0 translate-y-0",
+          isMaximized && "top-4 right-4 bottom-4 left-4 h-auto w-auto max-w-none max-h-none translate-x-0 translate-y-0"
         )}
         {...props}
       >
         {children}
+        {resizable && !isMaximized && RESIZE_HANDLES.map(({ dir, className: handleClassName }) => (
+          <div
+            key={dir}
+            data-slot="dialog-resize-handle"
+            data-direction={dir}
+            onMouseDown={(e) => handleResizeStart(e, dir)}
+            className={cn('absolute z-10', handleClassName)}
+            aria-hidden
+          />
+        ))}
         {(showCloseButton || maximizable) && (
           <div className="absolute top-2 right-2 flex items-center gap-1">
             {maximizable && (
@@ -71,7 +167,7 @@ function DialogContent({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                onClick={() => setIsMaximized((v) => !v)}
+                onClick={() => { setIsMaximized((v) => !v); setRect(null) }}
               >
                 {isMaximized ? <Minimize2Icon /> : <Maximize2Icon />}
                 <span className="sr-only">{isMaximized ? "Restore" : "Maximize"}</span>

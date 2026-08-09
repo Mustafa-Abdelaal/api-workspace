@@ -90,6 +90,81 @@ describe('useUIStore.loadFromHistory', () => {
   })
 })
 
+// Curl import/edit both call replaceDraft to overwrite a tab's whole request. Before this
+// fix, formRows[tabId] survived untouched, so switching back to Form mode either showed
+// stale rows from before the import (if any existed) or, if formRows was previously cleared
+// but bodyMode was already 'form' (e.g. entering/exiting cURL edit mode), rendered a blank
+// Form tab even though the new raw body was non-empty — the "Form is empty after cURL
+// import" bug.
+describe('useUIStore.replaceDraft', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('re-parses the new body into form rows when the tab is currently in form mode', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().setBodyMode('tab-1', 'form')
+
+    useUIStore.getState().replaceDraft('tab-1', {
+      method: 'POST',
+      url: '/new',
+      headers: [],
+      body: '{"identifier":"a@b.com","password":"secret"}',
+    })
+
+    const rows = useUIStore.getState().formRows['tab-1']
+    expect(rows.map((r) => [r.key, r.value])).toEqual([
+      ['identifier', 'a@b.com'],
+      ['password', 'secret'],
+    ])
+  })
+
+  it('clears stale form rows instead of leaving them when the tab is in raw mode', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().setBodyMode('tab-1', 'form')
+    useUIStore.getState().addFormRow('tab-1')
+    useUIStore.getState().setBodyMode('tab-1', 'raw')
+
+    useUIStore.getState().replaceDraft('tab-1', {
+      method: 'POST',
+      url: '/new',
+      headers: [],
+      body: '{"a":"b"}',
+    })
+
+    expect(useUIStore.getState().formRows['tab-1']).toHaveLength(0)
+  })
+
+  it('does not crash and yields no rows when the new body is a JSON array', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().setBodyMode('tab-1', 'form')
+
+    expect(() => useUIStore.getState().replaceDraft('tab-1', {
+      method: 'POST',
+      url: '/new',
+      headers: [],
+      body: '[1,2,3]',
+    })).not.toThrow()
+
+    expect(useUIStore.getState().formRows['tab-1']).toHaveLength(0)
+    expect(useUIStore.getState().requestDrafts['tab-1'].body).toBe('[1,2,3]')
+  })
+
+  it('does not crash and yields no rows when the new body is invalid JSON', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().setBodyMode('tab-1', 'form')
+
+    expect(() => useUIStore.getState().replaceDraft('tab-1', {
+      method: 'POST',
+      url: '/new',
+      headers: [],
+      body: '{not valid json',
+    })).not.toThrow()
+
+    expect(useUIStore.getState().formRows['tab-1']).toHaveLength(0)
+  })
+})
+
 // Phase 5.11 Finding 2.3 — the Environments/Variables panel reads `selectedProjectId`, but
 // nothing set it when an endpoint tab became active, requiring a redundant sidebar click.
 describe('useUIStore — selectedProjectId follows the active tab', () => {

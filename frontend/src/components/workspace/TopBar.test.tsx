@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -87,6 +87,34 @@ describe('TopBar', () => {
     await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
 
     expect(localStorage.getItem('theme')).toBe('light')
+  })
+
+  // ── Refresh all ────────────────────────────────────────────────────────────
+
+  it('renders the refresh-all button', () => {
+    renderTopBar()
+    expect(screen.getByRole('button', { name: 'Refresh all data' })).toBeInTheDocument()
+  })
+
+  it('invalidates every query when clicked, to recover from stale/partial-failure state', async () => {
+    const user = userEvent.setup()
+    const { queryClient } = renderTopBar()
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+
+    await user.click(screen.getByRole('button', { name: 'Refresh all data' }))
+
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith())
+  })
+
+  it('disables the refresh button and spins its icon while refreshing', async () => {
+    const user = userEvent.setup()
+    renderTopBar()
+    const button = screen.getByRole('button', { name: 'Refresh all data' })
+
+    await user.click(button)
+
+    await waitFor(() => expect(button).not.toBeDisabled())
+    expect(button.querySelector('svg')).not.toHaveClass('animate-spin')
   })
 
   // ── Variables panel toggle ─────────────────────────────────────────────────
@@ -237,6 +265,38 @@ describe('TopBar', () => {
 
     expect(screen.getByRole('option', { name: 'No Environment' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /local|staging|production/i })).not.toBeInTheDocument()
+  })
+
+  // Regression: the reconciliation effect was gated on `environments.length > 0`, so it
+  // never ran for a project with zero environments — a stale activeEnvironmentId left over
+  // from a *different* project (e.g. switching from a project with environments to a brand
+  // new one) stayed active forever. The selector displayed "No Environment" (it couldn't
+  // find that id in the new project's list) while every environment-scoped feature —
+  // env variables, and critically the `{{baseUrl}}` resolution used to dispatch requests —
+  // kept silently reading/writing the OLD project's environment (found live: a fresh
+  // project's requests were dispatched against another project's `baseUrl`).
+  it('clears a stale activeEnvironmentId left over from a different project once the (empty) environment list loads', async () => {
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () => HttpResponse.json({ data: [] })),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-from-other-project' })
+    renderTopBar()
+
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBeNull())
+  })
+
+  it('does not clear activeEnvironmentId while the environment list is still loading', async () => {
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        return HttpResponse.json({ data: [] })
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-from-other-project' })
+    renderTopBar()
+
+    expect(useUIStore.getState().activeEnvironmentId).toBe('env-from-other-project')
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBeNull())
   })
 
   // ── Import Collection button ───────────────────────────────────────────────

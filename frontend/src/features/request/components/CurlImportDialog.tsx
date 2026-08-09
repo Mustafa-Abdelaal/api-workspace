@@ -99,24 +99,27 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
 
     // If active tab is not an endpoint tab, open scratchpad and populate it
     const isEndpointTab = activeTabId != null && openTabs.find((t) => t.id === activeTabId)?.type === 'endpoint'
-    if (!isEndpointTab) {
-      openScratchpad()
-      const draftHeaders: RequestHeader[] = Object.entries(parsed.headers).map(
-        ([key, value]) => ({ id: crypto.randomUUID(), key, value, enabled: true }),
-      )
-      replaceDraft('scratchpad', {
-        method: parsed.method as import('@/types/endpoint').HttpMethod,
-        url: parsed.url,
-        headers: draftHeaders,
-        body: parsed.body ?? '',
-      })
-      // Seed formRows['scratchpad'] under the Form-mode default — same mechanism
-      // handleCreateEndpoint already uses for endpoint tabs (loadExampleIntoDraft
-      // parses the JSON body into rows when bodyMode is 'form').
-      loadExampleIntoDraft('scratchpad', draftHeaders, parsed.body ?? '')
-    }
+    if (!isEndpointTab) openScratchpad()
 
     const tabId = isEndpointTab ? activeTabId! : 'scratchpad'
+
+    // Populate the panel (URL/method/headers/body + form rows) to match what's
+    // actually about to run — previously this only happened for the scratchpad
+    // branch, so running against an existing endpoint tab dispatched the parsed
+    // cURL but silently left that tab's panel showing its old, unrelated request.
+    const draftHeaders: RequestHeader[] = Object.entries(parsed.headers).map(
+      ([key, value]) => ({ id: crypto.randomUUID(), key, value, enabled: true }),
+    )
+    replaceDraft(tabId, {
+      method: parsed.method as import('@/types/endpoint').HttpMethod,
+      url: parsed.url,
+      headers: draftHeaders,
+      body: parsed.body ?? '',
+    })
+    // Seed formRows[tabId] under the Form-mode default — same mechanism
+    // handleCreateEndpoint already uses for endpoint tabs (loadExampleIntoDraft
+    // parses the JSON body into rows when bodyMode is 'form').
+    loadExampleIntoDraft(tabId, draftHeaders, parsed.body ?? '')
     setIsRunning(true)
     if (isEndpointTab && activeTabId) setLoading(activeTabId)
     setLastExecutedRequest(tabId, request)

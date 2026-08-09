@@ -421,4 +421,31 @@ describe('RequestPanel', () => {
       ).not.toBeInTheDocument()
     })
   })
+
+  // ── cURL edit mode reflects the live draft ─────────────────────────────────
+  // Previously "Edit as cURL" built its text from lastExecutedRequest, falling back to
+  // `{ headers: {}, body: null }` when nothing had been sent yet — so headers/body typed
+  // into the panel but never sent silently vanished from the cURL text the moment you
+  // opened Edit as cURL, and Apply & Exit would then write that emptied request back over
+  // your real draft.
+
+  describe('Edit as cURL', () => {
+    it('seeds the editable cURL from the current draft headers and body when nothing has been sent yet', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+      await waitForEndpointLoaded()
+
+      useUIStore.getState().addHeader(ep2.id)
+      const headerId = useUIStore.getState().requestDrafts[ep2.id].headers[0].id
+      useUIStore.getState().updateHeader(ep2.id, headerId, { key: 'X-Test', value: 'draft-value' })
+      useUIStore.getState().setDraftBody(ep2.id, '{"name":"Alice"}')
+
+      await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+      await user.click(await screen.findByText('Edit as cURL'))
+
+      const textarea = screen.getByRole('textbox', { name: 'Edit as cURL' }) as HTMLTextAreaElement
+      expect(textarea.value).toContain('X-Test: draft-value')
+      expect(textarea.value).toContain('Alice')
+    })
+  })
 })

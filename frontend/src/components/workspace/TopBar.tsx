@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Braces, Keyboard, Moon, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { Braces, Keyboard, Moon, RefreshCw, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useServerHealth } from '@/hooks/useServerHealth'
@@ -38,7 +40,7 @@ export function TopBar() {
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
 
-  const { data: environments = [], refetch: refetchEnvironments } = useEnvironmentList(selectedProjectId)
+  const { data: environments = [], isSuccess: environmentsLoaded, refetch: refetchEnvironments } = useEnvironmentList(selectedProjectId)
 
   const { status: healthStatus, refetch: retryHealth, backendOnline, dbOnline } = useServerHealth()
 
@@ -77,6 +79,24 @@ export function TopBar() {
   const [importOpen, setImportOpen] = useState(false)
   const [importFiles, setImportFiles] = useState<File[] | null>(null)
 
+  const queryClient = useQueryClient()
+  const [isRefreshing, setIsRefreshing] = useState(false)
+
+  // Re-fetches every currently-mounted query from the backend, for recovery from a
+  // partial-failure request leaving the UI on stale local state — otherwise the only
+  // way to force a clean re-fetch of everything is to restart the app.
+  async function handleRefreshAll() {
+    setIsRefreshing(true)
+    try {
+      await queryClient.invalidateQueries()
+      toast.success('Workspace data refreshed')
+    } catch {
+      toast.error('Refresh failed — check your connection and try again')
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === '?' && !e.metaKey && !e.ctrlKey) {
@@ -99,13 +119,21 @@ export function TopBar() {
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [setCurlImportOpen, curlImportOpen])
 
-  // If persisted env ID no longer exists in this project's environments, clear it
+  // If persisted env ID no longer exists in this project's environments, clear it.
+  // Gated on `environmentsLoaded` (isSuccess), not `environments.length > 0` — the
+  // latter also skips reconciliation forever for a project with zero environments,
+  // leaving a foreign project's environment (and its baseUrl/variables) silently
+  // active — e.g. switching to a brand-new project kept dispatching requests against
+  // the previous project's baseUrl instead of showing "No Environment" as truthfully
+  // inactive (found live: a fresh project with no endpoints/environment configured
+  // still resolved `{{baseUrl}}`-less absolute-looking requests through another
+  // project's `http://localhost:8010/api`).
   useEffect(() => {
-    if (activeEnvironmentId != null && environments.length > 0) {
+    if (activeEnvironmentId != null && environmentsLoaded) {
       const found = environments.some((e) => e.id === activeEnvironmentId)
       if (!found) setActiveEnvironment(null)
     }
-  }, [activeEnvironmentId, environments, setActiveEnvironment])
+  }, [activeEnvironmentId, environments, environmentsLoaded, setActiveEnvironment])
 
   const activeEnvName =
     activeEnvironmentId != null
@@ -176,6 +204,15 @@ export function TopBar() {
 
         {/* Zone 2: Tool actions */}
         <div className="flex items-center gap-0.5">
+          <Button variant="ghost" size="sm"
+            className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
+            onClick={() => void handleRefreshAll()}
+            disabled={isRefreshing}
+            aria-label="Refresh all data"
+            title="Re-fetch all workspace data from the backend">
+            <RefreshCw size={14} className={cn(isRefreshing && 'animate-spin')} />
+          </Button>
+
           <Button variant="ghost" size="sm"
             className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
             onClick={() => setEntrypointOpen(true)}

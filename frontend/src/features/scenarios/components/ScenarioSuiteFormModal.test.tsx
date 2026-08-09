@@ -29,7 +29,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /^maximize$/i }))
-    expect(screen.getByRole('dialog').className).toMatch(/inset-4/)
+    expect(screen.getByRole('dialog').className).toMatch(/\btop-4\b/)
   })
 
   it('Create button is disabled when name is empty', () => {
