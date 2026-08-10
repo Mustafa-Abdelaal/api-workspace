@@ -211,7 +211,7 @@ describe('VariableInput', () => {
 
   // ── Empty suggestions ──────────────────────────────────────────────────────
 
-  it('does not render dropdown when suggestions array is empty', async () => {
+  it('shows an empty-state hint instead of a blank dropdown when suggestions array is empty', async () => {
     const user = userEvent.setup()
     renderWithProviders(
       <ControlledInput suggestions={[]} />,
@@ -220,7 +220,9 @@ describe('VariableInput', () => {
 
     await user.type(input, '{{{{')
 
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('listbox')).toBeInTheDocument()
+    expect(screen.queryByRole('option')).not.toBeInTheDocument()
+    expect(screen.getByText(/No variables defined yet/)).toBeInTheDocument()
   })
 
   // ── Dropdown closes on outside click ──────────────────────────────────────
@@ -287,13 +289,13 @@ describe('VariableInput', () => {
       expect(screen.getByRole('textbox', { name: 'Test input' })).toHaveValue('{{baseUrl}}/users')
     })
 
-    it('falls back to plain text (no chip overlay) while focused', async () => {
+    it('keeps chip formatting live while focused, not just after blur', async () => {
       const user = userEvent.setup()
       renderWithProviders(<ControlledInput initialValue="{{baseUrl}}/users" chips />)
       expect(screen.getByText('{{baseUrl}}')).toBeInTheDocument()
 
       await user.click(screen.getByRole('textbox', { name: 'Test input' }))
-      expect(screen.queryByText('{{baseUrl}}')).not.toBeInTheDocument()
+      expect(screen.getByText('{{baseUrl}}')).toBeInTheDocument()
     })
 
     it('shows the resolved value in a hover tooltip for a known variable', async () => {

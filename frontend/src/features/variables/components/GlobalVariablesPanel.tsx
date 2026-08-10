@@ -54,7 +54,7 @@ function LocalVariableList({ rows, onAdd, onUpdate, onRemove, emptyMessage }: Lo
       )}
       {rows.map((row) => (
         <div key={row.id} className="flex items-center gap-1">
-          <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" title={row.key}
+          <Input className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground" placeholder="variable_name" title={row.key}
             value={row.key} onChange={(e) => onUpdate(row.id, { key: e.target.value })} aria-label="Variable name" />
           <Input
             className="flex-1 h-7 font-mono text-xs truncate"
@@ -190,7 +190,7 @@ function AddVariableToAllEnvironments({ environments, canEdit }: { environments:
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commit() }}
     >
       <Input
-        className="flex-1 h-7 font-mono text-xs"
+        className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground"
         placeholder="variable_name"
         value={draft.key}
         autoFocus
@@ -279,13 +279,13 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
       )}
       {!canEdit && vars.map((v) => (
         <div key={v.id} className="flex items-center gap-1">
-          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate" title={v.key}>{v.key}</span>
+          <span className="w-32 shrink-0 h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate" title={v.key}>{v.key}</span>
           <MaskedVariableValue value={v.value ?? ''} />
         </div>
       ))}
       {canEdit && vars.map((v) => (
         <div key={v.id} className="flex items-center gap-1">
-          <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key} title={v.key}
+          <Input className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground" placeholder="variable_name" defaultValue={v.key} title={v.key}
             onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
             aria-label="Variable name" />
           <EditableVariableValue
@@ -308,7 +308,7 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
           }}
         >
           <Input
-            className="flex-1 h-7 font-mono text-xs"
+            className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground"
             placeholder="variable_name"
             value={pr.key}
             title={pr.key}

@@ -98,13 +98,20 @@ export function VariableChipSpan({ varKey, suggestions }: VariableChipSpanProps)
 
   return (
     <>
+      {/*
+       * Zero-footprint styling on purpose: no padding/border/margin, so this span's
+       * rendered width exactly matches the plain-text width of the same characters in
+       * the real (invisible) <input> beneath it — required for the overlay to stay
+       * pixel-aligned with the native caret while the field has focus (see VariableInput).
+       * Distinctness comes from color + background tint + dotted underline instead.
+       */}
       <span
         ref={chipRef}
         className={cn(
-          'inline-flex items-center px-1 rounded text-[11px] font-mono border cursor-default pointer-events-auto shrink-0',
+          'font-mono text-xs rounded-[3px] cursor-default pointer-events-auto underline decoration-dotted underline-offset-2',
           isResolved
-            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-400/30 dark:border-emerald-400/30'
-            : 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-400/30 dark:border-red-400/30',
+            ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 decoration-emerald-500/50'
+            : 'text-red-600 dark:text-red-400 bg-red-500/10 decoration-red-500/50',
         )}
         onMouseEnter={show}
         onMouseLeave={scheduleHide}

@@ -94,6 +94,7 @@ export function OverviewTab({ project }: OverviewTabProps) {
           onChange={setBaseUrl}
           suggestions={variableSuggestions}
           aria-label="Base URL"
+          chips
         />
         <p className="text-[11px] text-muted-foreground">
           Displayed as a muted prefix in the URL bar. Mix static text with <code className="font-mono">{'{{variable}}'}</code> segments, or override the whole value with an environment variable named <code className="font-mono">baseUrl</code>.

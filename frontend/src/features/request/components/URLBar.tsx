@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Copy, Link2, Pencil, Terminal, X } from 'lucide-react'
+import { Check, Copy, Link2, Pencil, Terminal } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,137 +13,9 @@ import { getBasePathname, stripBaseOverlap, combineBaseAndPath } from '@/lib/url
 import { SendButton } from '@/components/request/SendButton'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { VariableInput } from './VariableInput'
+import { VariableChipSpan } from './variableChips'
+import { parseVariableChips } from './variableChipParsing'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
-import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
-
-// ── Chip parsing ──────────────────────────────────────────────────────────────
-
-type TextPart = { type: 'text'; content: string }
-type VarPart  = { type: 'var';  key: string }
-type UrlPart  = TextPart | VarPart
-
-function parseChips(value: string): UrlPart[] {
-  const parts: UrlPart[] = []
-  const regex = /\{\{([^}]+)}}/g
-  let lastIndex = 0
-  let match: RegExpExecArray | null
-  while ((match = regex.exec(value)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push({ type: 'text', content: value.slice(lastIndex, match.index) })
-    }
-    parts.push({ type: 'var', key: match[1].trim() })
-    lastIndex = regex.lastIndex
-  }
-  if (lastIndex < value.length) {
-    parts.push({ type: 'text', content: value.slice(lastIndex) })
-  }
-  return parts
-}
-
-// ── Chip tooltip ──────────────────────────────────────────────────────────────
-
-interface ChipSpanProps {
-  varKey: string
-  suggestions: VariableSuggestion[]
-}
-
-function ChipSpan({ varKey, suggestions }: ChipSpanProps) {
-  const sessionOverrides = useUIStore((s) => s.sessionOverrides)
-  const setSessionOverride = useUIStore((s) => s.setSessionOverride)
-  const clearSessionOverride = useUIStore((s) => s.clearSessionOverride)
-  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
-
-  const chipRef = useRef<HTMLSpanElement>(null)
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [rect, setRect] = useState<DOMRect | null>(null)
-  const [open, setOpen] = useState(false)
-
-  const hasOverride = varKey in sessionOverrides
-  const overrideValue = sessionOverrides[varKey] ?? ''
-  const suggestion = suggestions.find((s) => s.key === varKey)
-  const resolvedLabel = hasOverride ? overrideValue : (suggestion?.value ?? null)
-  const isResolved = hasOverride || suggestion !== undefined
-
-  const show = useCallback(() => {
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
-    if (chipRef.current) setRect(chipRef.current.getBoundingClientRect())
-    setOpen(true)
-  }, [])
-
-  const scheduleHide = useCallback(() => {
-    hideTimerRef.current = setTimeout(() => setOpen(false), 150)
-  }, [])
-
-  const cancelHide = useCallback(() => {
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
-  }, [])
-
-  useEffect(() => () => { if (hideTimerRef.current) clearTimeout(hideTimerRef.current) }, [])
-
-  const tooltip =
-    open && rect
-      ? createPortal(
-          <div
-            style={{ position: 'fixed', left: rect.left, top: rect.bottom + 4, minWidth: 220 }}
-            className="z-50 bg-popover border border-border rounded-md shadow-lg p-2 flex flex-col gap-1.5"
-            onMouseEnter={cancelHide}
-            onMouseLeave={scheduleHide}
-          >
-            <div className="text-[10px] text-muted-foreground font-mono truncate">
-              {resolvedLabel !== null && resolvedLabel !== ''
-                ? `${varKey} = ${resolvedLabel}`
-                : <span className="italic">
-                    {activeEnvironmentId
-                      ? `${varKey} is not defined in the active environment`
-                      : 'No environment selected'}
-                  </span>
-              }
-            </div>
-            <input
-              className="h-6 text-xs border border-input rounded-md px-1.5 font-mono bg-input/30 outline-none focus:border-ring"
-              placeholder="Session override…"
-              value={overrideValue}
-              onChange={(e) => setSessionOverride(varKey, e.target.value)}
-              onFocus={cancelHide}
-              onMouseEnter={cancelHide}
-              aria-label={`Session override for ${varKey}`}
-            />
-            {hasOverride && (
-              <button
-                className="flex items-center gap-0.5 text-[10px] text-muted-foreground hover:text-destructive self-end leading-none"
-                onClick={() => clearSessionOverride(varKey)}
-                aria-label={`Clear session override for ${varKey}`}
-              >
-                <X size={8} />
-                clear
-              </button>
-            )}
-          </div>,
-          document.body,
-        )
-      : null
-
-  return (
-    <>
-      <span
-        ref={chipRef}
-        className={cn(
-          'inline-flex items-center px-1 rounded text-[11px] font-mono border cursor-default pointer-events-auto shrink-0',
-          isResolved
-            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-400/30 dark:border-emerald-400/30'
-            : 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-400/30 dark:border-red-400/30',
-        )}
-        onMouseEnter={show}
-        onMouseLeave={scheduleHide}
-        tabIndex={-1}
-        aria-hidden
-      >
-        {`{{${varKey}}}`}
-      </span>
-      {tooltip}
-    </>
-  )
-}
 
 // ── Base URL chip ────────────────────────────────────────────────────────────
 
@@ -272,12 +144,31 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [focused, setFocused] = useState(false)
   const [previewRect, setPreviewRect] = useState<DOMRect | null>(null)
+  const [scrollLeft, setScrollLeft] = useState(0)
 
   // Ctrl/Cmd+L (global handler in WorkspacePage) bumps this token — focus straight to the URL bar.
   useEffect(() => {
     if (urlBarFocusTrigger === 0) return
     varInputRef.current?.focus()
   }, [urlBarFocusTrigger])
+
+  // Mirror the real input's horizontal scroll onto the chip overlay so long URLs
+  // stay aligned with the (invisible, while chip mode is active) native caret.
+  useEffect(() => {
+    const el = varInputRef.current
+    if (!el) return
+    const sync = () => setScrollLeft(el.scrollLeft)
+    el.addEventListener('scroll', sync)
+    el.addEventListener('click', sync)
+    el.addEventListener('keyup', sync)
+    el.addEventListener('input', sync)
+    return () => {
+      el.removeEventListener('scroll', sync)
+      el.removeEventListener('click', sync)
+      el.removeEventListener('keyup', sync)
+      el.removeEventListener('input', sync)
+    }
+  }, [])
 
   // Show base URL prefix when: a base URL is resolved, the path doesn't start with http(s)://
   const showPrefix = !!resolvedBaseUrl && !url.match(/^https?:\/\//)
@@ -290,11 +181,12 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
   const hasOverlap = dedupedUrl !== url
 
   const displayUrl = !focused && hasOverlap ? dedupedUrl : url
-  const chips = parseChips(displayUrl)
+  const chips = parseVariableChips(displayUrl)
   const hasChips = chips.some((p) => p.type === 'var')
-  // Chip mode: active when not focused AND the URL has {{vars}} and/or a base-path overlap to hide.
-  // Plain text URLs with no overlap show the input normally — no overlay, no duplicate DOM text.
-  const chipModeActive = !focused && (hasChips || hasOverlap)
+  // Chip mode: variable-token formatting is live (on regardless of focus, per Postman-grade
+  // UX — no need to blur to see it); the base-path overlap dedupe is a separate, unrelated
+  // display-only fix that stays blur-only (hides the duplicate only while not editing).
+  const chipModeActive = hasChips || (!focused && hasOverlap)
 
   // Resolved-URL preview: while editing with an abbreviated base chip showing,
   // surface the exact URL that will be sent (base + path, concatenated as-sent).
@@ -316,7 +208,8 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
       {/*
        * Outer wrapper is the positioning root for the chip overlay.
        * VariableInput always in DOM so getByRole('textbox') works in tests.
-       * opacity-0 only applied when chip overlay replaces the visual input.
+       * text-transparent (not opacity-0 — that would hide the caret too) only
+       * applied when the chip overlay is replacing the visual text.
        */}
       {showPrefix && (
         <BaseUrlChip resolvedBaseUrl={resolvedBaseUrl} onOpenSettings={onOpenBaseUrlSettings} />
@@ -329,30 +222,34 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
           suggestions={suggestions}
           placeholder="https://api.example.com/path"
           aria-label="Request URL"
-          className={cn(chipModeActive ? 'opacity-0' : undefined, inputClassName)}
+          className={cn(chipModeActive ? 'text-transparent caret-foreground' : undefined, inputClassName)}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
         />
 
-        {/* Chip overlay — rendered when the (possibly de-duplicated) URL has {{var}} tokens,
-            or when overlap was stripped for display. pointer-events:none lets clicks pass
-            through to the underlying input. Chip spans use pointer-events:auto for tooltips. */}
+        {/* Chip overlay — rendered live whenever the (possibly de-duplicated) URL has
+            {{var}} tokens, or (unfocused only) when base-path overlap was stripped for
+            display. pointer-events:none lets clicks pass through to the underlying
+            input. Chip spans use pointer-events:auto for tooltips. */}
         {chipModeActive && (
           <div
             className="absolute inset-0 flex items-center px-3 pointer-events-none overflow-hidden rounded-lg"
             aria-hidden
           >
-            <span className="flex items-center gap-0.5 overflow-hidden">
+            <span
+              className="flex items-center overflow-hidden whitespace-nowrap"
+              style={{ transform: `translateX(-${scrollLeft}px)` }}
+            >
               {chips.map((part, i) =>
                 part.type === 'text' ? (
                   <span
                     key={i}
-                    className="font-mono text-xs text-foreground whitespace-pre shrink-0"
+                    className="font-mono text-xs text-foreground whitespace-pre"
                   >
                     {part.content}
                   </span>
                 ) : (
-                  <ChipSpan key={i} varKey={part.key} suggestions={suggestions} />
+                  <VariableChipSpan key={i} varKey={part.key} suggestions={suggestions} />
                 ),
               )}
             </span>

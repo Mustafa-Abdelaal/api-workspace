@@ -55,7 +55,7 @@ export interface VariableInputProps {
   onChange: (value: string) => void
   suggestions: VariableSuggestion[]
   placeholder?: string
-  /** Applied to the inner `<input>` element (e.g. `opacity-0` for chip mode). */
+  /** Applied to the inner `<input>` element (e.g. `text-transparent` for chip mode). */
   className?: string
   autoFocus?: boolean
   onFocus?: () => void
@@ -64,10 +64,10 @@ export interface VariableInputProps {
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void
   'aria-label'?: string
   /**
-   * Opt-in Postman-style display mode: while unfocused, any `{{var}}` token in `value`
-   * renders as a hoverable chip (resolved value preview + session-override input) instead
-   * of raw text — same mechanism as URLBar's own chip overlay (see `variableChips.tsx`).
-   * Defaults to `false` so existing call sites keep today's plain-text rendering.
+   * Opt-in Postman-style display mode: any `{{var}}` token in `value` renders live —
+   * while typing, not just once the field blurs — as a distinctly-colored, hoverable
+   * span (resolved value preview + session-override input on hover) instead of raw
+   * text. Defaults to `false` so existing call sites keep today's plain-text rendering.
    */
   chips?: boolean
 }
@@ -99,7 +99,13 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
     const [query, setQuery] = useState('')
     const [highlightedIndex, setHighlightedIndex] = useState(0)
     const [dropdownRect, setDropdownRect] = useState<DOMRect | null>(null)
-    const [focused, setFocused] = useState(false)
+    const [scrollLeft, setScrollLeft] = useState(0)
+
+    // Keep the chip overlay's horizontal position mirrored to the real input's
+    // internal scroll so long values stay aligned with the (invisible) caret.
+    const syncScroll = useCallback(() => {
+      if (inputRef.current) setScrollLeft(inputRef.current.scrollLeft)
+    }, [inputRef])
 
     // ── Filtered + grouped suggestions ─────────────────────────────────────────
 
@@ -131,6 +137,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
       } else {
         setDropdownOpen(false)
       }
+      syncScroll()
     }
 
     function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -186,7 +193,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
     // ── Autocomplete dropdown portal ────────────────────────────────────────────
 
     const dropdown =
-      dropdownOpen && flatItems.length > 0 && dropdownRect
+      dropdownOpen && dropdownRect
         ? createPortal(
             <div
               role="listbox"
@@ -200,6 +207,13 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
               className="z-50 bg-popover border border-border rounded-md shadow-lg py-1 max-h-52 overflow-y-auto"
               onPointerDown={(e) => e.preventDefault()}
             >
+              {flatItems.length === 0 && (
+                <div className="px-3 py-2 text-xs text-muted-foreground max-w-[280px]">
+                  {suggestions.length === 0
+                    ? 'No variables defined yet. Add one in the Variables panel (Ctrl+Shift+V).'
+                    : `No variables match "${query}".`}
+                </div>
+              )}
               {groups.map((group) => (
                 <div key={group.scope}>
                   <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70 select-none">
@@ -242,22 +256,15 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
         : null
 
     // ── Chip overlay (opt-in `chips` mode) ──────────────────────────────────────
-    // Same technique as URLBar: render the real input at opacity-0 while unfocused
-    // so autocomplete/selection logic above is untouched, and overlay styled chip
-    // spans on top. Clicking anywhere but a chip passes through to refocus the input.
+    // The real input's text is made fully transparent (not opacity-0, which would
+    // also hide the caret) so it keeps handling typing/selection/autocomplete exactly
+    // as before, while a styled overlay renders the same string on top — chip spans
+    // for `{{var}}` tokens use zero-footprint styling (color/underline, no padding)
+    // so their width matches the plain text exactly and stays pixel-aligned with the
+    // native caret live, not just once the field blurs.
 
     const chipParts = chips ? parseVariableChips(value) : []
-    const chipModeActive = chips && !focused && chipParts.some((p) => p.type === 'var')
-
-    function handleFocus() {
-      setFocused(true)
-      onFocus?.()
-    }
-
-    function handleBlur() {
-      setFocused(false)
-      onBlur?.()
-    }
+    const chipModeActive = chips && chipParts.some((p) => p.type === 'var')
 
     // ── Render ──────────────────────────────────────────────────────────────────
 
@@ -276,23 +283,29 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
           spellCheck={false}
           className={cn(
             'flex h-7 w-full min-w-0 rounded-lg border border-input bg-input/30 px-3 py-1 font-mono text-xs text-foreground shadow-xs placeholder:text-muted-foreground/50 outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50',
-            chipModeActive ? 'opacity-0' : undefined,
+            chipModeActive ? 'text-transparent caret-foreground' : undefined,
             className,
           )}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
-          onFocus={handleFocus}
-          onBlur={handleBlur}
+          onFocus={onFocus}
+          onBlur={onBlur}
+          onScroll={syncScroll}
+          onClick={syncScroll}
+          onKeyUp={syncScroll}
         />
         {chipModeActive && (
           <div
             className="absolute inset-0 flex items-center px-3 pointer-events-none overflow-hidden rounded-lg"
             aria-hidden
           >
-            <span className="flex items-center gap-0.5 overflow-hidden">
+            <span
+              className="flex items-center overflow-hidden whitespace-nowrap"
+              style={{ transform: `translateX(-${scrollLeft}px)` }}
+            >
               {chipParts.map((part, i) =>
                 part.type === 'text' ? (
-                  <span key={i} className="font-mono text-xs text-foreground whitespace-pre truncate">
+                  <span key={i} className="font-mono text-xs text-foreground whitespace-pre">
                     {part.content}
                   </span>
                 ) : (

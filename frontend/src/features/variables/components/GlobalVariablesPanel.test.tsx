@@ -129,6 +129,17 @@ describe('GlobalVariablesPanel', () => {
     expect(useUIStore.getState().globalVariables).toHaveLength(0)
   })
 
+  it('persists global variables to localStorage so they survive a page reload', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+
+    await user.click(screen.getByRole('button', { name: /add variable/i }))
+    await user.type(screen.getByLabelText('Variable name'), 'api_url')
+
+    const persisted = JSON.parse(localStorage.getItem('postboy:global-variables') ?? '[]')
+    expect(persisted).toEqual([{ id: expect.any(String), key: 'api_url', value: '' }])
+  })
+
   it('renders seeded global variables from the store on mount', () => {
     useUIStore.setState({
       globalVariables: [

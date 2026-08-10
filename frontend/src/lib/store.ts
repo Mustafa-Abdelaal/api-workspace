@@ -49,6 +49,28 @@ function _persistTabs(openTabs: WorkspaceTab[], activeTabId: string | null): voi
 
 const _restoredTabs = _readPersistedTabs()
 
+// ── Global variable persistence ────────────────────────────────────────────────
+// Session-scoped in the UI (no backend), but must survive a page reload —
+// otherwise every global variable a user adds "disappears" the moment they
+// refresh or reopen the app, making the feature unusable in practice.
+
+const GLOBAL_VARS_KEY = 'postboy:global-variables'
+
+function _readPersistedGlobalVariables(): VariableRow[] {
+  try {
+    const raw = localStorage.getItem(GLOBAL_VARS_KEY)
+    return raw ? (JSON.parse(raw) as VariableRow[]) : []
+  } catch {
+    return []
+  }
+}
+
+function _persistGlobalVariables(rows: VariableRow[]): void {
+  localStorage.setItem(GLOBAL_VARS_KEY, JSON.stringify(rows))
+}
+
+const _storedGlobalVariables = _readPersistedGlobalVariables()
+
 /** projectId of the tab with the given id, or null if not found / tab has no fixed project (e.g. scratchpad). */
 function _projectIdForTab(tabs: WorkspaceTab[], id: string | null): string | null {
   if (!id) return null
@@ -874,24 +896,34 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   closeResourceFieldManager: () => set({ fieldManagerResourceId: null }),
 
   // ── Variable State ──────────────────────────────────────────────────────────
-  globalVariables: [],
+  globalVariables: _storedGlobalVariables,
   globalVariablesPanelOpen: false,
 
   addGlobalVariable: () => {
     const row: GlobalVariableRow = { id: crypto.randomUUID(), key: '', value: '' }
-    set((s) => ({ globalVariables: [...s.globalVariables, row] }))
+    set((s) => {
+      const globalVariables = [...s.globalVariables, row]
+      _persistGlobalVariables(globalVariables)
+      return { globalVariables }
+    })
   },
 
   updateGlobalVariable: (id, patch) => {
-    set((s) => ({
-      globalVariables: s.globalVariables.map((r) =>
+    set((s) => {
+      const globalVariables = s.globalVariables.map((r) =>
         r.id === id ? { ...r, ...patch } : r,
-      ),
-    }))
+      )
+      _persistGlobalVariables(globalVariables)
+      return { globalVariables }
+    })
   },
 
   removeGlobalVariable: (id) => {
-    set((s) => ({ globalVariables: s.globalVariables.filter((r) => r.id !== id) }))
+    set((s) => {
+      const globalVariables = s.globalVariables.filter((r) => r.id !== id)
+      _persistGlobalVariables(globalVariables)
+      return { globalVariables }
+    })
   },
 
   toggleGlobalVariablesPanel: () => {
@@ -961,10 +993,11 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   upsertGlobalVariable: (key, value) => {
     set((s) => {
       const existing = s.globalVariables.find((v) => v.key === key)
-      if (existing) {
-        return { globalVariables: s.globalVariables.map((v) => (v.key === key ? { ...v, value } : v)) }
-      }
-      return { globalVariables: [...s.globalVariables, { id: crypto.randomUUID(), key, value }] }
+      const globalVariables = existing
+        ? s.globalVariables.map((v) => (v.key === key ? { ...v, value } : v))
+        : [...s.globalVariables, { id: crypto.randomUUID(), key, value }]
+      _persistGlobalVariables(globalVariables)
+      return { globalVariables }
     })
   },
 }))
@@ -987,6 +1020,7 @@ export function resetUIStore() {
   localStorage.removeItem('postboy:request-response-split')
   localStorage.removeItem(TABS_KEY)
   localStorage.removeItem(ACTIVE_TAB_KEY)
+  localStorage.removeItem(GLOBAL_VARS_KEY)
   document.documentElement.classList.add('dark')
   useUIStore.setState({
     openTabs: [],

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUIStore, resetUIStore } from './store'
 import type { JournalEntry } from '@/types/execution'
 
@@ -318,5 +318,41 @@ describe('useUIStore.formatDraftBody', () => {
   it('no-ops when no draft exists for the tab', () => {
     useUIStore.getState().formatDraftBody('nonexistent-tab')
     expect(useUIStore.getState().requestDrafts['nonexistent-tab']).toBeUndefined()
+  })
+})
+
+// Global variables must survive a page reload — previously session-only (in-memory
+// Zustand state, no localStorage), so every variable a user added vanished on refresh.
+describe('global variable persistence', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('persists add/update/remove to localStorage under postboy:global-variables', () => {
+    useUIStore.getState().addGlobalVariable()
+    const id = useUIStore.getState().globalVariables[0].id
+    expect(JSON.parse(localStorage.getItem('postboy:global-variables') ?? '[]')).toHaveLength(1)
+
+    useUIStore.getState().updateGlobalVariable(id, { key: 'apiKey', value: 'secret' })
+    expect(JSON.parse(localStorage.getItem('postboy:global-variables') ?? '[]')).toEqual([
+      { id, key: 'apiKey', value: 'secret' },
+    ])
+
+    useUIStore.getState().removeGlobalVariable(id)
+    expect(JSON.parse(localStorage.getItem('postboy:global-variables') ?? '[]')).toEqual([])
+  })
+
+  it('restores previously-persisted global variables when the store module is (re-)loaded', async () => {
+    localStorage.setItem(
+      'postboy:global-variables',
+      JSON.stringify([{ id: 'v1', key: 'apiKey', value: 'secret' }]),
+    )
+
+    vi.resetModules()
+    const { useUIStore: reloadedStore } = await import('./store')
+
+    expect(reloadedStore.getState().globalVariables).toEqual([
+      { id: 'v1', key: 'apiKey', value: 'secret' },
+    ])
   })
 })

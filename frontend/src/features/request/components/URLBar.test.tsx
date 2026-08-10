@@ -108,35 +108,33 @@ describe('URLBar', () => {
     seedDraft('{{baseUrl}}/v1/users')
     renderBar()
     expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('{{baseUrl}}/v1/users')
-    const chip = document.querySelector('.bg-red-500\\/15')
-    expect(chip).toBeInTheDocument()
-    expect(chip?.textContent).toBe('{{baseUrl}}')
+    const chip = screen.getByText('{{baseUrl}}')
+    expect(chip).toHaveClass('text-red-600')
   })
 
   it('renders a green chip when the URL contains a resolved {{varName}}', async () => {
     seedDraft('{{baseUrl}}/v1/users')
     useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'baseUrl', value: 'https://api.example.com' }] })
     renderBar()
-    const chip = document.querySelector('.bg-emerald-500\\/15')
-    expect(chip).toBeInTheDocument()
-    expect(chip?.textContent).toBe('{{baseUrl}}')
-    expect(document.querySelector('.bg-red-500\\/15')).not.toBeInTheDocument()
+    const chip = screen.getByText('{{baseUrl}}')
+    expect(chip).toHaveClass('text-emerald-600')
+    expect(document.querySelector('.text-red-600')).not.toBeInTheDocument()
   })
 
   it('does NOT render chip overlay when the URL has no {{}} tokens', () => {
     seedDraft('https://api.example.com/v1/users')
     renderBar()
     expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('https://api.example.com/v1/users')
-    expect(document.querySelector('.bg-red-500\\/15')).not.toBeInTheDocument()
-    expect(document.querySelector('.bg-emerald-500\\/15')).not.toBeInTheDocument()
+    expect(document.querySelector('.text-red-600')).not.toBeInTheDocument()
+    expect(document.querySelector('.text-emerald-600')).not.toBeInTheDocument()
   })
 
   it('shows the input normally when the URL is plain (no chip overlay occludes it)', () => {
     seedDraft('/v1/balance')
     renderBar()
     const input = screen.getByRole('textbox', { name: 'Request URL' })
-    // Plain URL: input is NOT opacity-0 — it has no className override applied
-    expect(input).not.toHaveClass('opacity-0')
+    // Plain URL: input text is NOT hidden — it has no className override applied
+    expect(input).not.toHaveClass('text-transparent')
   })
 
   it('input is in the DOM when chip overlay is active (accessibility)', () => {
@@ -213,7 +211,7 @@ describe('URLBar', () => {
     // The real input still holds the full (non-deduped) URL — de-dup is display-only.
     const input = screen.getByRole('textbox', { name: 'Request URL' })
     expect(input).toHaveValue('/isupply-development/api/v1/dashboard')
-    expect(input).toHaveClass('opacity-0')
+    expect(input).toHaveClass('text-transparent')
     // The overlay renders only the de-duplicated remainder.
     expect(screen.getByText('/v1/dashboard')).toBeInTheDocument()
     expect(screen.queryByText('/isupply-development/api/v1/dashboard')).not.toBeInTheDocument()
@@ -227,7 +225,7 @@ describe('URLBar', () => {
     )
     const input = screen.getByRole('textbox', { name: 'Request URL' })
     await user.click(input)
-    expect(input).not.toHaveClass('opacity-0')
+    expect(input).not.toHaveClass('text-transparent')
     expect(input).toHaveValue('/isupply-development/api/v1/dashboard')
   })
 
@@ -237,7 +235,7 @@ describe('URLBar', () => {
       <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api" />,
     )
     const input = screen.getByRole('textbox', { name: 'Request URL' })
-    expect(input).not.toHaveClass('opacity-0')
+    expect(input).not.toHaveClass('text-transparent')
   })
 
   // ── Resolved-URL preview (base + path combined, overlap-aware) ───────────────
