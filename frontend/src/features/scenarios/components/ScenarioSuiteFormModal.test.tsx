@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockUser, mockScenarioSuites, mockProjects, mockEndpoints, mockExamples } from '@/test/handlers'
 import { ScenarioSuiteFormModal } from './ScenarioSuiteFormModal'
 
@@ -24,6 +24,9 @@ function clickAssertionsRawTab() {
 describe('ScenarioSuiteFormModal — create mode', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
+    // reset per test so one test's Raw-tab click doesn't leak into a later test's new step.
+    resetUIStore()
   })
 
   it('renders "New Scenario Suite" title', () => {
@@ -435,6 +438,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/coupons/redeem' },
     })
+    fireEvent.click(screen.getByRole('button', { name: 'Concurrency override (opt.)' }))
     fireEvent.change(screen.getByLabelText(/threads \(opt\.\)/i), { target: { value: '50' } })
     fireEvent.change(screen.getByLabelText(/delay ms \(opt\.\)/i), { target: { value: '100' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
@@ -519,9 +523,57 @@ function addCustomStep(label: string, url: string) {
   fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), { target: { value: url } })
 }
 
+describe('ScenarioSuiteFormModal — remembered Body/Assertions mode (Finding F-04)', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+  })
+
+  it('seeds a new step in Form mode by default (no prior preference)', () => {
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step 1', 'https://api.example.com/one')
+    expect(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Form' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(
+      within(screen.getByRole('tablist', { name: 'Assertions input mode' })).getByRole('tab', { name: 'Form' }),
+    ).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('remembers a Raw Body choice for the next new step, in this and a later suite', () => {
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step 1', 'https://api.example.com/one')
+    clickBodyRawTab()
+    // Step 2 is left unlabeled/URL-less — only its Body/Assertions tab state is under test,
+    // and setting its Label would collide with Step 1's still-visible "Label" placeholder.
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    const step2Body = within(screen.getAllByRole('tablist', { name: 'Body input mode' })[1])
+    expect(step2Body.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
+
+    // A remembered preference survives across suites within the same app session —
+    // it lives in useUIStore, not the per-suite draft.
+    expect(useUIStore.getState().defaultStepBodyMode).toBe('raw')
+  })
+
+  it('remembers a Raw Assertions choice independently of Body', () => {
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step 1', 'https://api.example.com/one')
+    clickAssertionsRawTab()
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    const step2Assertions = within(screen.getAllByRole('tablist', { name: 'Assertions input mode' })[1])
+    expect(step2Assertions.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
+    const step2Body = within(screen.getAllByRole('tablist', { name: 'Body input mode' })[1])
+    expect(step2Body.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
+  })
+})
+
 describe('ScenarioSuiteFormModal — step dry run', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
+    // reset per test so one test's Raw-tab click doesn't leak into a later test's new step.
+    resetUIStore()
   })
 
   it('clicking Send dry-runs just that step and shows the response inline', async () => {
@@ -727,6 +779,9 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
 describe('ScenarioSuiteFormModal — endpoint picker', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
+    // reset per test so one test's Raw-tab click doesn't leak into a later test's new step.
+    resetUIStore()
   })
 
   it('a new step defaults to endpoint-picker mode with a search input, not the freeform URL field', () => {
@@ -892,6 +947,9 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
 describe('ScenarioSuiteFormModal — step auth (Finding 11)', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
+    // reset per test so one test's Raw-tab click doesn't leak into a later test's new step.
+    resetUIStore()
   })
 
   it('submits auth_type/auth_config for a step with bearer auth configured', async () => {
@@ -938,6 +996,9 @@ describe('ScenarioSuiteFormModal — step auth (Finding 11)', () => {
 describe('ScenarioSuiteFormModal — reorder & collapse', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
+    // reset per test so one test's Raw-tab click doesn't leak into a later test's new step.
+    resetUIStore()
   })
 
   it('renders a drag handle per step', () => {
@@ -993,6 +1054,9 @@ describe('ScenarioSuiteFormModal — reorder & collapse', () => {
 describe('ScenarioSuiteFormModal — edit mode', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
+    // reset per test so one test's Raw-tab click doesn't leak into a later test's new step.
+    resetUIStore()
   })
 
   it('renders "Edit Scenario Suite" title and pre-fills form, including existing steps', () => {

@@ -404,7 +404,14 @@ export function headerRowsToRecord(rows: HeaderRowDraft[]): Record<string, strin
   return record
 }
 
-export function newStepDraft(): StepDraft {
+/** `initialBodyMode`/`initialAssertionsMode` seed a brand-new step's Form/Raw toggle —
+ * callers pass the store's remembered `defaultStepBodyMode`/`defaultStepAssertionsMode`
+ * (Finding F-04) so a new step doesn't always revert to Form. Default `'form'` preserves
+ * the prior behavior for callers that don't care (e.g. tests). */
+export function newStepDraft(
+  initialBodyMode: 'form' | 'raw' = 'form',
+  initialAssertionsMode: 'form' | 'raw' = 'form',
+): StepDraft {
   return {
     key: crypto.randomUUID(),
     mode: 'endpoint',
@@ -413,10 +420,10 @@ export function newStepDraft(): StepDraft {
     method: 'GET',
     url: '',
     headers: [],
-    bodyMode: 'form',
+    bodyMode: initialBodyMode,
     bodyRows: [],
     bodyText: '',
-    assertionsMode: 'form',
+    assertionsMode: initialAssertionsMode,
     perThreadRows: [],
     batchRows: [],
     assertionsText: '',

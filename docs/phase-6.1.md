@@ -1,8 +1,8 @@
 # Phase 6.1 — Scenario Suite / Project Config UX Follow-Up
 
-## Status: Implemented — audit Findings F-01 and F-02 remediated; F-03/F-04 await further user feedback
+## Status: Implemented — all four audit findings (F-01 through F-04) remediated
 
-This phase closes a batch of explicit UX/consistency requests made against the Phase 6 Scenario Suite feature, then audits the result. Per the user's own instruction, everything explicitly requested was implemented first; of the audit findings at the bottom, F-01 and F-02 have since been remediated (see their Implementation Notes sections) — F-03 and F-04 remain **proposals only, no action pending further user feedback**.
+This phase closes a batch of explicit UX/consistency requests made against the Phase 6 Scenario Suite feature, then audits the result. Per the user's own instruction, everything explicitly requested was implemented first; of the audit findings at the bottom, F-01 and F-02 were remediated first (see their Implementation Notes sections), and F-03/F-04 — initially left as proposals pending further user feedback — were approved and remediated in a follow-up session (see their Implementation Notes section below).
 
 ---
 
@@ -69,8 +69,8 @@ Inherent to the Form-first design shipped this phase. Noted as a possible future
 |:--|:--------|:-----------------|:-------|:-------|
 | 1 | F-01 | Resolve base URL via active-environment `baseUrl` variable first, `project.base_url` as fallback — same priority chain as `useExecuteRequest.ts`. Separately decide whether a step should snapshot a *resolved* URL (current behavior) or an *unresolved* `{{baseUrl}}`-templated one. | Small–Medium | `[x]` Implemented 2026-08-10 — see Implementation Notes below. |
 | 2 | F-02 | Thread `projectDefaultHeaders` down to `ScenarioStepCard`; render the same read-only dashed "project" rows `HeadersEditor.tsx` already has. | Small | `[x]` Implemented 2026-08-10 — see Implementation Notes below. |
-| 3 | F-03 | No action without further user feedback. | — | No action. |
-| 4 | F-04 | No action without further user feedback. | — | No action. |
+| 3 | F-03 | Collapse the per-step "Threads (opt.)"/"Delay ms (opt.)" inputs behind a disclosure toggle, collapsed by default, auto-expanded when an override is already set. | Small | `[x]` Implemented 2026-08-10 — see Implementation Notes below. |
+| 4 | F-04 | Remember the user's last-chosen Body/Assertions Form/Raw mode (session-scoped) and seed new steps from it instead of always defaulting to Form. | Small | `[x]` Implemented 2026-08-10 — see Implementation Notes below. |
 
 ---
 
@@ -94,10 +94,24 @@ Inherent to the Form-first design shipped this phase. Noted as a possible future
 
 **Files:** `frontend/src/features/scenarios/components/ScenarioStepCard.tsx` (+`projectDefaultHeaders` prop, filtered read-only rows), `ScenarioStepCard.test.tsx` (+3 cases: renders a default row, hides an overridden one, renders nothing when none configured), `ScenarioSuiteFormModal.tsx` (passes `projectDefaultHeaders` through).
 
-**Deferred (not part of this slice):** a per-step disable toggle for inherited headers (not requested by this finding); F-03/F-04 (explicitly no action pending further user feedback).
+**Deferred (not part of this slice):** a per-step disable toggle for inherited headers (not requested by this finding); F-03/F-04 (at the time, no action pending further user feedback — since approved and implemented, see below).
+
+---
+
+## 📐 Implementation Notes — Findings F-03 & F-04: concurrency-field disclosure and remembered Body/Assertions mode (Implemented 2026-08-10)
+
+**Why:** both findings were initially left as proposals pending further user feedback; the user subsequently approved both for this session (choosing "Both F-03 and F-04" when asked which to scope). F-03 is a normal-user friction point (concurrency controls always visible on a plain step); F-04 is a power-user friction point (no memory of Form vs. Raw across steps). Neither touches the backend, the assertion/extract engine, or any persisted contract.
+
+**Fix — F-03 (concurrency override disclosure):** `ScenarioStepCard` gained a local `concurrencyExpanded` boolean (`useState`, initialized `true` when the step already has a non-blank `threadCountOverride`/`delayMsOverride`, else `false`). The "Threads (opt.)"/"Delay ms (opt.)" inputs now render behind a small "Concurrency override (opt.)" toggle button with a chevron, matching the card's own bespoke collapse-toggle pattern rather than introducing a new shadcn disclosure primitive (none existed in the codebase). A step that already has an override set starts expanded, so an already-configured race step never hides its own settings.
+
+**Fix — F-04 (remembered Body/Assertions mode):** `useUIStore` gained two plain, non-persisted fields — `defaultStepBodyMode`/`defaultStepAssertionsMode` (both `'form' | 'raw'`, default `'form'`), with setters `setDefaultStepBodyMode`/`setDefaultStepAssertionsMode`. `ScenarioSuiteFormModal.updateStep` calls the relevant setter whenever a patch includes `bodyMode`/`assertionsMode`; `addStep` reads both values and passes them into `newStepDraft(initialBodyMode, initialAssertionsMode)` (previously a no-arg function always seeding `'form'`) so a brand-new step starts in whichever mode the user last actually chose, on any step, in any suite, this session. Scoped as in-memory session state (not `localStorage`-backed) per the audit's own "per-suite/session memory" wording — deliberately smaller in scope than the `theme`/`variablesPanelWidth` persisted-preference pattern. See ADR 020 for the full state-ownership rationale.
+
+**Files:** `frontend/src/features/scenarios/components/ScenarioStepCard.tsx` (+`concurrencyExpanded` state, disclosure toggle), `ScenarioStepCard.test.tsx` (+4 cases: starts collapsed, auto-expands with an existing thread/delay override, reveals on click), `frontend/src/lib/store.ts` (+`defaultStepBodyMode`/`defaultStepAssertionsMode` + setters, `resetUIStore()` reset), `frontend/src/lib/stepDraft.ts` (`newStepDraft` gains optional `initialBodyMode`/`initialAssertionsMode` params, default `'form'`), `stepDraft.test.ts` (+2 cases), `ScenarioSuiteFormModal.tsx` (`addStep`/`updateStep` wiring), `ScenarioSuiteFormModal.test.tsx` (+3 cases, +`resetUIStore()` added to every describe block's `beforeEach` for test isolation now that this module-scoped state can leak across tests in the same file); `docs/decisions/020-scenario-step-mode-memory-state.md` (new ADR).
+
+**Deferred (not part of this slice):** none — both findings' proposed remediation was implemented in full as scoped.
 
 ---
 
 ## Scope Boundary
 
-Same guardrails as Phase 6 (`docs/phase-6.md` §"Scope Boundary" / Guardrails 2 & 3) continue to apply unchanged: no backend-side request orchestration, no programmable assertion/expression DSL. Nothing in this phase's remediation proposals crosses either guardrail — F-01/F-02 are both client-side data-plumbing fixes.
+Same guardrails as Phase 6 (`docs/phase-6.md` §"Scope Boundary" / Guardrails 2 & 3) continue to apply unchanged: no backend-side request orchestration, no programmable assertion/expression DSL. Nothing in this phase's remediation proposals crosses either guardrail — all four findings (F-01 through F-04) are client-side-only fixes (data-plumbing for F-01/F-02, pure UI-state/disclosure for F-03/F-04).

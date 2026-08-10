@@ -23,6 +23,20 @@ function draftWithKey(key: string): StepDraft {
   return { ...newStepDraft(), key }
 }
 
+describe('newStepDraft', () => {
+  it('defaults bodyMode/assertionsMode to form when called with no arguments', () => {
+    const draft = newStepDraft()
+    expect(draft.bodyMode).toBe('form')
+    expect(draft.assertionsMode).toBe('form')
+  })
+
+  it('seeds bodyMode/assertionsMode from the given initial modes (Finding F-04)', () => {
+    const draft = newStepDraft('raw', 'raw')
+    expect(draft.bodyMode).toBe('raw')
+    expect(draft.assertionsMode).toBe('raw')
+  })
+})
+
 describe('bodyTextToRows', () => {
   it('returns an empty array for blank text', () => {
     expect(bodyTextToRows('')).toEqual([])

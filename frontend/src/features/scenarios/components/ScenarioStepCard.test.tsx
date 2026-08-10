@@ -344,6 +344,33 @@ describe('ScenarioStepCard — step auth (Finding 11)', () => {
   })
 })
 
+describe('ScenarioStepCard — concurrency override disclosure (Finding F-03)', () => {
+  it('starts collapsed and hides the Threads/Delay ms inputs for a plain step', () => {
+    renderCard()
+    expect(screen.getByRole('button', { name: 'Concurrency override (opt.)' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Threads (opt.)')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Delay ms (opt.)')).not.toBeInTheDocument()
+  })
+
+  it('starts expanded when the step already has a thread count override', () => {
+    renderCard({ step: { threadCountOverride: '50' } })
+    expect(screen.getByLabelText('Threads (opt.)')).toHaveValue(50)
+  })
+
+  it('starts expanded when the step already has a delay override', () => {
+    renderCard({ step: { delayMsOverride: '250' } })
+    expect(screen.getByLabelText('Delay ms (opt.)')).toHaveValue(250)
+  })
+
+  it('reveals the inputs on click', async () => {
+    const user = userEvent.setup()
+    renderCard()
+    await user.click(screen.getByRole('button', { name: 'Concurrency override (opt.)' }))
+    expect(screen.getByLabelText('Threads (opt.)')).toBeInTheDocument()
+    expect(screen.getByLabelText('Delay ms (opt.)')).toBeInTheDocument()
+  })
+})
+
 describe('ScenarioStepCard — collapsed', () => {
   it('hides the editable field set and shows a one-line summary', () => {
     renderCard({ isCollapsed: true })

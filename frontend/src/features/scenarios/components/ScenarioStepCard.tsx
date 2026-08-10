@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ChevronDown, ChevronRight, GripVertical, Loader2, Send, Trash2 } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -93,6 +94,12 @@ export function ScenarioStepCard({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: step.key,
   })
+
+  // Finding F-03: collapsed by default for a plain step; auto-expanded when an override
+  // already exists, so an already-configured race step doesn't hide its own settings.
+  const [concurrencyExpanded, setConcurrencyExpanded] = useState(
+    step.threadCountOverride !== '' || step.delayMsOverride !== '',
+  )
 
   const assertionsInvalid =
     step.assertionsText.trim() !== '' && parseAssertionsField(step.assertionsText) === undefined
@@ -227,42 +234,56 @@ export function ScenarioStepCard({
           </div>
           <div className="flex gap-2 items-center">
             <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0" />
-            <div className="flex flex-col gap-1 w-28">
-              <Label htmlFor={`step-${step.key}-thread-count`} className="text-[10px] text-muted-foreground/60">
-                Threads (opt.)
-              </Label>
-              <Input
-                id={`step-${step.key}-thread-count`}
-                type="number"
-                min={1}
-                max={50}
-                className="h-6 text-[11px]"
-                placeholder={`suite: ${suiteThreadCount}`}
-                value={step.threadCountOverride}
-                onChange={(e) => onUpdate({ threadCountOverride: e.target.value })}
-                disabled={isPending}
-              />
-            </div>
-            <div className="flex flex-col gap-1 w-28">
-              <Label htmlFor={`step-${step.key}-delay-ms`} className="text-[10px] text-muted-foreground/60">
-                Delay ms (opt.)
-              </Label>
-              <Input
-                id={`step-${step.key}-delay-ms`}
-                type="number"
-                min={0}
-                className="h-6 text-[11px]"
-                placeholder={`suite: ${suiteDelayMs}`}
-                value={step.delayMsOverride}
-                onChange={(e) => onUpdate({ delayMsOverride: e.target.value })}
-                disabled={isPending}
-              />
-            </div>
-            <p className="text-[10px] text-muted-foreground/50 leading-tight">
-              Overrides the suite-wide thread count/delay for just this step — use to run setup steps once
-              and race only this one.
-            </p>
+            <button
+              type="button"
+              className="flex items-center gap-1 text-[10px] text-muted-foreground/60 hover:text-foreground"
+              onClick={() => setConcurrencyExpanded((v) => !v)}
+              aria-expanded={concurrencyExpanded}
+            >
+              {concurrencyExpanded ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
+              Concurrency override (opt.)
+            </button>
           </div>
+          {concurrencyExpanded && (
+            <div className="flex gap-2 items-center">
+              <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0" />
+              <div className="flex flex-col gap-1 w-28">
+                <Label htmlFor={`step-${step.key}-thread-count`} className="text-[10px] text-muted-foreground/60">
+                  Threads (opt.)
+                </Label>
+                <Input
+                  id={`step-${step.key}-thread-count`}
+                  type="number"
+                  min={1}
+                  max={50}
+                  className="h-6 text-[11px]"
+                  placeholder={`suite: ${suiteThreadCount}`}
+                  value={step.threadCountOverride}
+                  onChange={(e) => onUpdate({ threadCountOverride: e.target.value })}
+                  disabled={isPending}
+                />
+              </div>
+              <div className="flex flex-col gap-1 w-28">
+                <Label htmlFor={`step-${step.key}-delay-ms`} className="text-[10px] text-muted-foreground/60">
+                  Delay ms (opt.)
+                </Label>
+                <Input
+                  id={`step-${step.key}-delay-ms`}
+                  type="number"
+                  min={0}
+                  className="h-6 text-[11px]"
+                  placeholder={`suite: ${suiteDelayMs}`}
+                  value={step.delayMsOverride}
+                  onChange={(e) => onUpdate({ delayMsOverride: e.target.value })}
+                  disabled={isPending}
+                />
+              </div>
+              <p className="text-[10px] text-muted-foreground/50 leading-tight">
+                Overrides the suite-wide thread count/delay for just this step — use to run setup steps once
+                and race only this one.
+              </p>
+            </div>
+          )}
           {noExampleHint && (
             <div className="flex gap-2 items-center">
               <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0" />

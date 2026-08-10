@@ -89,6 +89,10 @@ export function ScenarioSuiteFormModal({
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
+  const defaultStepBodyMode = useUIStore((s) => s.defaultStepBodyMode)
+  const defaultStepAssertionsMode = useUIStore((s) => s.defaultStepAssertionsMode)
+  const setDefaultStepBodyMode = useUIStore((s) => s.setDefaultStepBodyMode)
+  const setDefaultStepAssertionsMode = useUIStore((s) => s.setDefaultStepAssertionsMode)
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
   const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId)
@@ -149,10 +153,14 @@ export function ScenarioSuiteFormModal({
 
   function updateStep(key: string, patch: Partial<StepDraft>) {
     setForm((s) => ({ ...s, steps: s.steps.map((step) => (step.key === key ? { ...step, ...patch } : step)) }))
+    // Finding F-04 — remember the user's last-chosen Form/Raw mode so the next new step
+    // (in this or any other suite, same session) seeds from it instead of always 'form'.
+    if (patch.bodyMode) setDefaultStepBodyMode(patch.bodyMode)
+    if (patch.assertionsMode) setDefaultStepAssertionsMode(patch.assertionsMode)
   }
 
   function addStep() {
-    setForm((s) => ({ ...s, steps: [...s.steps, newStepDraft()] }))
+    setForm((s) => ({ ...s, steps: [...s.steps, newStepDraft(defaultStepBodyMode, defaultStepAssertionsMode)] }))
   }
 
   function removeStep(key: string) {
