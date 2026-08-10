@@ -821,6 +821,45 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     expect(steps[0].url).toBe(absoluteEndpoint.path)
   })
 
+  it('resolves the base URL from the active environment\'s baseUrl variable, not project.base_url (Finding F-01)', async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], base_url: 'https://stale-project-base.example.com' }] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [{ id: 'ev-1', environment_id: 'env-1', key: 'baseUrl', value: 'https://env.example.com', created_at: '', updated_at: '' }] }),
+      ),
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'Env Base URL' } }, { status: 201 })
+      }),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    const endpoint = mockEndpoints[0]
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Env Base URL' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+
+    const search = screen.getByLabelText('Search endpoints')
+    await user.click(search)
+    const option = await screen.findByRole('button', { name: `${endpoint.method} ${endpoint.path}` })
+    await user.click(option)
+
+    await waitFor(() =>
+      expect(screen.getByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toBeInTheDocument(),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    const steps = capturedBody!.steps as Array<Record<string, unknown>>
+    expect(steps[0].url).toBe(`https://env.example.com${endpoint.path}`)
+  })
+
   it('toggling back to custom URL mode clears the selected endpoint and reveals freeform inputs', async () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,

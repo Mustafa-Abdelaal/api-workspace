@@ -6,6 +6,7 @@ import { useAuthStore } from '@/lib/authStore'
 import { mockUser, mockProjects } from '@/test/handlers'
 import { ScenarioStepCard } from './ScenarioStepCard'
 import { newStepDraft, type DryRunResult, type StepDraft, type StepFieldTouched } from '@/lib/stepDraft'
+import type { ProjectDefaultHeader } from '@/types/project'
 
 const projectId = mockProjects[0].id
 
@@ -39,6 +40,7 @@ function renderCard(overrides: {
   dryRun?: DryRunResult
   touched?: StepFieldTouched
   noExampleHint?: boolean
+  projectDefaultHeaders?: ProjectDefaultHeader[]
   onToggleCollapse?: () => void
   onRemove?: () => void
   onUpdate?: (patch: Partial<StepDraft>) => void
@@ -56,6 +58,7 @@ function renderCard(overrides: {
       touched={overrides.touched}
       noExampleHint={overrides.noExampleHint ?? false}
       headerSuggestions={[]}
+      projectDefaultHeaders={overrides.projectDefaultHeaders ?? []}
       suiteThreadCount="1"
       suiteDelayMs="0"
       onToggleCollapse={overrides.onToggleCollapse ?? vi.fn()}
@@ -109,6 +112,41 @@ describe('ScenarioStepCard — expanded (default)', () => {
   it('shows the dry run result inline when one exists', () => {
     renderCard({ dryRun: { status: 'done', responseStatus: 200, durationMs: 12, bodyPreview: '{}' } })
     expect(screen.getByRole('status')).toHaveTextContent('200')
+  })
+})
+
+function mockProjectDefaultHeader(overrides: Partial<ProjectDefaultHeader> = {}): ProjectDefaultHeader {
+  return {
+    id: 'pdh-1',
+    project_id: projectId,
+    key: 'Content-Type',
+    value: 'application/json',
+    order: 0,
+    created_at: '',
+    updated_at: '',
+    ...overrides,
+  }
+}
+
+describe('ScenarioStepCard — project default headers visibility (Finding F-02)', () => {
+  it('renders a read-only "proj" row for a project default header not overridden by the step', () => {
+    renderCard({ projectDefaultHeaders: [mockProjectDefaultHeader()] })
+    expect(screen.getByTitle('Content-Type')).toBeInTheDocument()
+    expect(screen.getByTitle('application/json')).toBeInTheDocument()
+    expect(screen.getByTitle('Inherited from project')).toHaveTextContent('proj')
+  })
+
+  it('hides a project default header whose key the step already overrides', () => {
+    renderCard({
+      projectDefaultHeaders: [mockProjectDefaultHeader()],
+      step: { headers: [{ id: 'h-1', key: 'Content-Type', value: 'text/plain' }] },
+    })
+    expect(screen.queryByTitle('Inherited from project')).not.toBeInTheDocument()
+  })
+
+  it('renders no project-default rows when none are configured', () => {
+    renderCard()
+    expect(screen.queryByTitle('Inherited from project')).not.toBeInTheDocument()
   })
 })
 

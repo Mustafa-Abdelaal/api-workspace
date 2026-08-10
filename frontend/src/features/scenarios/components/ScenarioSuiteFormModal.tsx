@@ -199,9 +199,18 @@ export function ScenarioSuiteFormModal({
     // Endpoints authored with a full absolute URL (no project base URL needed) must not
     // get the project's base URL prepended too — mirrors the same absolute-URL guard
     // useExecuteRequest.ts/useRefreshAuthToken.ts already apply before combineBaseAndPath.
+    // Base URL resolution mirrors useExecuteRequest.ts:150-151 — the active environment's
+    // `baseUrl` variable takes precedence over the legacy `project.base_url` field
+    // (Phase 6.1 Finding F-01: picking an endpoint previously ignored it entirely).
+    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const globalScope = buildVariableMap(globalVariables)
+    const scopes = [envScope, projectScope, globalScope]
+    const envBaseUrl = envScope['baseUrl'] ?? ''
+    const effectiveBase = interpolate(envBaseUrl || project?.base_url || '', scopes)
     const url = /^https?:\/\//i.test(endpoint.path)
       ? endpoint.path
-      : combineBaseAndPath(project?.base_url ?? '', endpoint.path)
+      : combineBaseAndPath(effectiveBase, endpoint.path)
     updateStep(key, {
       endpointId: endpoint.id,
       method: endpoint.method,
@@ -496,6 +505,7 @@ export function ScenarioSuiteFormModal({
                     touched={fieldTouched[step.key]}
                     noExampleHint={!!noExampleHint[step.key]}
                     headerSuggestions={headerSuggestions}
+                    projectDefaultHeaders={projectDefaultHeaders}
                     suiteThreadCount={form.thread_count}
                     suiteDelayMs={form.delay_ms}
                     onToggleCollapse={() => toggleCollapsed(step.key)}

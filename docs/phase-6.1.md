@@ -1,8 +1,8 @@
 # Phase 6.1 — Scenario Suite / Project Config UX Follow-Up
 
-## Status: Implemented, pending review of audit findings below
+## Status: Implemented — audit Findings F-01 and F-02 remediated; F-03/F-04 await further user feedback
 
-This phase closes a batch of explicit UX/consistency requests made against the Phase 6 Scenario Suite feature, then audits the result. Per the user's own instruction, everything explicitly requested was implemented first; the audit findings at the bottom are **proposals for a future pass, not yet implemented** — this document is for review before any further work starts.
+This phase closes a batch of explicit UX/consistency requests made against the Phase 6 Scenario Suite feature, then audits the result. Per the user's own instruction, everything explicitly requested was implemented first; of the audit findings at the bottom, F-01 and F-02 have since been remediated (see their Implementation Notes sections) — F-03 and F-04 remain **proposals only, no action pending further user feedback**.
 
 ---
 
@@ -63,14 +63,38 @@ Pre-existing (from the Phase 6 per-step-override work), not a regression — fla
 
 Inherent to the Form-first design shipped this phase. Noted as a possible future request, not something to speculatively build now.
 
-### Proposed remediation (not yet implemented)
+### Proposed remediation
 
-| # | Finding | Proposed change | Effort |
-|:--|:--------|:-----------------|:-------|
-| 1 | F-01 | Resolve base URL via active-environment `baseUrl` variable first, `project.base_url` as fallback — same priority chain as `useExecuteRequest.ts`. Separately decide whether a step should snapshot a *resolved* URL (current behavior) or an *unresolved* `{{baseUrl}}`-templated one. | Small–Medium |
-| 2 | F-02 | Thread `projectDefaultHeaders` down to `ScenarioStepCard`; render the same read-only dashed "project" rows `HeadersEditor.tsx` already has. | Small |
-| 3 | F-03 | No action without further user feedback. | — |
-| 4 | F-04 | No action without further user feedback. | — |
+| # | Finding | Proposed change | Effort | Status |
+|:--|:--------|:-----------------|:-------|:-------|
+| 1 | F-01 | Resolve base URL via active-environment `baseUrl` variable first, `project.base_url` as fallback — same priority chain as `useExecuteRequest.ts`. Separately decide whether a step should snapshot a *resolved* URL (current behavior) or an *unresolved* `{{baseUrl}}`-templated one. | Small–Medium | `[x]` Implemented 2026-08-10 — see Implementation Notes below. |
+| 2 | F-02 | Thread `projectDefaultHeaders` down to `ScenarioStepCard`; render the same read-only dashed "project" rows `HeadersEditor.tsx` already has. | Small | `[x]` Implemented 2026-08-10 — see Implementation Notes below. |
+| 3 | F-03 | No action without further user feedback. | — | No action. |
+| 4 | F-04 | No action without further user feedback. | — | No action. |
+
+---
+
+## 📐 Implementation Notes — Finding F-01: endpoint-picker base URL resolution (Implemented 2026-08-10)
+
+**Why:** picking an Endpoint in a Scenario Suite step resolved the base URL from the legacy `project.base_url` field only — a project configured the new, recommended way (an active environment's `baseUrl` variable) got a silently broken relative-path URL the moment an endpoint was selected, the exact seam this phase's audit targeted.
+
+**Fix:** `ScenarioSuiteFormModal.handleEndpointSelect` now builds the same `[envScope, projectScope, globalScope]` scope set the step dry-run path already builds (`buildVariableMap` over `envVarRows`/`projectVarRows`/`globalVariables`), reads `envScope['baseUrl']`, and falls back to `project?.base_url` when unset — interpolating the resolved base (in case it itself embeds a variable) before `combineBaseAndPath`. This mirrors `useExecuteRequest.ts:150-151`'s priority chain exactly. The absolute-URL guard (an Endpoint path that's already a full URL skips base-prefixing entirely) is unchanged. Per the proposed-change note above, the step still snapshots a *resolved* URL at selection time (unchanged behavior) — moving to an unresolved `{{baseUrl}}`-templated snapshot remains a separate, undecided question, not part of this fix.
+
+**Files:** `frontend/src/features/scenarios/components/ScenarioSuiteFormModal.tsx` (`handleEndpointSelect`), `ScenarioSuiteFormModal.test.tsx` (+1 regression case: active environment's `baseUrl` variable takes precedence over a differing `project.base_url` when an endpoint is selected).
+
+**Deferred (not part of this slice):** Finding F-02 (project default headers invisible in the step editor) and F-03/F-04 (explicitly no action pending further user feedback).
+
+---
+
+## 📐 Implementation Notes — Finding F-02: project default headers visibility in the step editor (Implemented 2026-08-10)
+
+**Why:** item 3 in this phase's "Implemented This Phase" section merged the project's default headers into Scenario Suite dispatch (dry run and real run), but the step editor UI never showed them — a user had no way to know Content-Type/Accept were being sent for a step whose Headers section looked empty.
+
+**Fix:** `ScenarioStepCard` now accepts a `projectDefaultHeaders: ProjectDefaultHeader[]` prop (threaded from `ScenarioSuiteFormModal`'s existing `useProjectDefaultHeaders(projectId)` fetch, previously only consumed by `handleDryRun`) and renders a read-only dashed "proj" row per default header above the editable `StepHeaderRows` list — same visual language as `HeadersEditor.tsx`'s "inherited from project" rows, condensed to the step card's smaller row scale. A default header is hidden the moment the step defines its own header with the same key (case-insensitive), matching the exact precedence `handleDryRun`/`useRunScenarioSuite.ts` already apply at dispatch time — the display now reflects what's actually sent. No per-step disable/toggle affordance was added (unlike the single-request builder's `disabledProjectHeaders`), since the proposed change only asked for visibility and no per-step override state exists in the data model — adding one would be scope creep beyond this finding.
+
+**Files:** `frontend/src/features/scenarios/components/ScenarioStepCard.tsx` (+`projectDefaultHeaders` prop, filtered read-only rows), `ScenarioStepCard.test.tsx` (+3 cases: renders a default row, hides an overridden one, renders nothing when none configured), `ScenarioSuiteFormModal.tsx` (passes `projectDefaultHeaders` through).
+
+**Deferred (not part of this slice):** a per-step disable toggle for inherited headers (not requested by this finding); F-03/F-04 (explicitly no action pending further user feedback).
 
 ---
 

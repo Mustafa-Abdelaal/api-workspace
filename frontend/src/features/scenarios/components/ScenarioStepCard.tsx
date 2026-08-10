@@ -11,6 +11,7 @@ import { StepExtractRows } from '@/features/scenarios/components/StepExtractRows
 import { StepAuthFields } from '@/features/scenarios/components/StepAuthFields'
 import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
 import { VariableInput } from '@/features/request/components/VariableInput'
+import { CopyValueButton } from '@/components/CopyValueButton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -40,6 +41,7 @@ import {
 } from '@/lib/stepDraft'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import type { Endpoint, HttpMethod } from '@/types/endpoint'
+import type { ProjectDefaultHeader } from '@/types/project'
 
 interface ScenarioStepCardProps {
   step: StepDraft
@@ -51,6 +53,7 @@ interface ScenarioStepCardProps {
   touched: StepFieldTouched | undefined
   noExampleHint: boolean
   headerSuggestions: VariableSuggestion[]
+  projectDefaultHeaders: ProjectDefaultHeader[]
   suiteThreadCount: string
   suiteDelayMs: string
   onToggleCollapse: () => void
@@ -76,6 +79,7 @@ export function ScenarioStepCard({
   touched,
   noExampleHint,
   headerSuggestions,
+  projectDefaultHeaders,
   suiteThreadCount,
   suiteDelayMs,
   onToggleCollapse,
@@ -94,6 +98,13 @@ export function ScenarioStepCard({
     step.assertionsText.trim() !== '' && parseAssertionsField(step.assertionsText) === undefined
   const bodyInvalid = parseJsonField(step.bodyText, 'Body') === undefined
   const extractSuggestionChips = extractSuggestions(dryRun)
+
+  // Keys from the step's own headers suppress matching project defaults from display —
+  // same precedence the real run/dry-run dispatch paths already apply (Finding F-02).
+  const stepHeaderKeys = new Set(step.headers.filter((h) => h.key.trim()).map((h) => h.key.trim().toLowerCase()))
+  const visibleProjectDefaults = projectDefaultHeaders.filter(
+    (ph) => !stepHeaderKeys.has(ph.key.trim().toLowerCase()),
+  )
 
   return (
     <div
@@ -273,6 +284,33 @@ export function ScenarioStepCard({
           <div className="flex gap-2">
             <div className="flex flex-col gap-1 flex-1">
               <Label className="text-[10px] text-muted-foreground/60">Headers (optional)</Label>
+              {visibleProjectDefaults.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  {visibleProjectDefaults.map((ph) => (
+                    <div key={ph.id} className="flex items-center gap-1">
+                      <span
+                        className="flex-1 min-w-0 h-6 font-mono text-[11px] text-muted-foreground/70 flex items-center px-2 rounded border border-dashed border-border/40 truncate select-none"
+                        title={ph.key}
+                      >
+                        {ph.key}
+                      </span>
+                      <span
+                        className="flex-1 min-w-0 h-6 font-mono text-[11px] text-muted-foreground/70 flex items-center gap-1 px-2 rounded border border-dashed border-border/40 select-none"
+                        title={ph.value}
+                      >
+                        <span className="truncate">{ph.value}</span>
+                        <CopyValueButton value={ph.value} />
+                      </span>
+                      <span
+                        className="text-[9px] text-muted-foreground/40 shrink-0 w-6 text-right select-none"
+                        title="Inherited from project"
+                      >
+                        proj
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
               <StepHeaderRows
                 headers={step.headers}
                 onChange={(headers) => onUpdate({ headers })}
