@@ -201,6 +201,17 @@ Three sub-tabs: `Body | Headers (N) | Validation`
 
 ---
 
+## Form-First Input Principle
+
+No authoring surface in this app requires the user to hand-type JSON by default — not the request body, not scenario step assertions, not any future feature that captures structured data. This applies everywhere, not just the Scenario Suite.
+
+- **Default view is always a fixed-option UI**: key/value rows for objects (a `Form` mode, matching `BodyEditor.tsx`/`FormBodyEditor.tsx`/`StepBodyRows.tsx`), type/operator/value pickers for rule-like data (matching `StepAssertionsEditor.tsx` — `Select` for type and operator, plain `Input` for the value, never a free-text expression field).
+- **Raw/JSON is always secondary, explicit, and opt-in** — a `Form | Raw` toggle strip (two `h-5`/`h-6` buttons, `role="tablist"`/`role="tab"`, left button rounded-l, right rounded-r, active state `bg-muted/60 text-foreground`) sits directly above the field, defaulting to `Form`. Label the toggle's tablist by what it controls (e.g. `aria-label="Body input mode"`, `"Assertions input mode"`) so multiple toggles in the same card/form are distinguishable by screen readers and by tests (`within(getByRole('tablist', {name: ...}))`).
+- **Form is the source of truth while active**: row edits serialize into the underlying JSON text immediately (not only on toggle) — e.g. `StepBodyRows`'s `onChange` recomputes `bodyText` on every row change — so submit/dry-run/validation logic never needs to know which mode authored the value.
+- **Switching Raw → Form re-parses best-effort**; switching Form → Raw serializes current rows. If the form already has rows, switching back to Form preserves them rather than re-parsing Raw edits (matches the main request builder's `setBodyMode` precedent) — this is a deliberate, accepted trade-off, not a bug.
+- **Never introduce an expression/scripting field** (e.g. a free-text "assertion expression" input) as an alternative to Raw JSON — that would violate the Flat Assertion Constraints / no-scripting-engine guardrail in `docs/phase-6.md`. The only two authoring modes are fixed-option rows and structured JSON; there is no third, more powerful mode.
+- This principle governs new UI, not a mandate to retrofit every existing raw-text field in one pass — apply it when building or materially reworking an authoring surface.
+
 ## Style Constraints
 
 - Use **Tailwind classes exclusively.** No feature-level CSS files. No inline styles when Tailwind can express the rule.

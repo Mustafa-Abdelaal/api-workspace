@@ -105,6 +105,41 @@ describe('useRunScenarioSuite', () => {
     expect(result.current.run?.steps[1].threads.every((t) => t.status === 'success' && t.responseStatus === 201)).toBe(true)
   })
 
+  it("merges the project's default headers into every step's request, without overriding an explicit step header of the same key", async () => {
+    let stepOneHeaders: Headers | null = null
+    let stepTwoHeaders: Headers | null = null
+    server.use(
+      http.get(`${API}/projects/proj-1/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: 'proj-1', key: 'Accept', value: 'application/json', order: 0 },
+        ] }),
+      ),
+      http.get(STEP_ONE_URL, ({ request }) => {
+        stepOneHeaders = request.headers
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, ({ request }) => {
+        stepTwoHeaders = request.headers
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+    const suiteWithExplicitAccept: ScenarioSuite = {
+      ...suite,
+      steps: [suite.steps[0], { ...suite.steps[1], headers: { Accept: 'text/plain' } }],
+    }
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(suiteWithExplicitAccept))
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+    )
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(stepOneHeaders!.get('accept')).toBe('application/json')
+    expect(stepTwoHeaders!.get('accept')).toBe('text/plain')
+  })
+
   it('stamps every thread with a firedAtMs timestamp captured before dispatch resolves', async () => {
     server.use(
       http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),

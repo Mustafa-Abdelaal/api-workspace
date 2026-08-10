@@ -1,6 +1,7 @@
 import { useRef, useState, useCallback, useEffect, forwardRef } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
+import { parseVariableChips, VariableChipSpan } from './variableChips'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 
 // ── Scope metadata ────────────────────────────────────────────────────────────
@@ -61,11 +62,18 @@ export interface VariableInputProps {
   /** Fires only when the autocomplete dropdown isn't consuming the keystroke (e.g. Enter-to-submit on a plain row). */
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void
   'aria-label'?: string
+  /**
+   * Opt-in Postman-style display mode: while unfocused, any `{{var}}` token in `value`
+   * renders as a hoverable chip (resolved value preview + session-override input) instead
+   * of raw text — same mechanism as URLBar's own chip overlay (see `variableChips.tsx`).
+   * Defaults to `false` so existing call sites keep today's plain-text rendering.
+   */
+  chips?: boolean
 }
 
 export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
   function VariableInput(
-    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel },
+    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel, chips = false },
     ref,
   ) {
     const internalRef = useRef<HTMLInputElement>(null)
@@ -90,6 +98,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
     const [query, setQuery] = useState('')
     const [highlightedIndex, setHighlightedIndex] = useState(0)
     const [dropdownRect, setDropdownRect] = useState<DOMRect | null>(null)
+    const [focused, setFocused] = useState(false)
 
     // ── Filtered + grouped suggestions ─────────────────────────────────────────
 
@@ -231,6 +240,24 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
           )
         : null
 
+    // ── Chip overlay (opt-in `chips` mode) ──────────────────────────────────────
+    // Same technique as URLBar: render the real input at opacity-0 while unfocused
+    // so autocomplete/selection logic above is untouched, and overlay styled chip
+    // spans on top. Clicking anywhere but a chip passes through to refocus the input.
+
+    const chipParts = chips ? parseVariableChips(value) : []
+    const chipModeActive = chips && !focused && chipParts.some((p) => p.type === 'var')
+
+    function handleFocus() {
+      setFocused(true)
+      onFocus?.()
+    }
+
+    function handleBlur() {
+      setFocused(false)
+      onBlur?.()
+    }
+
     // ── Render ──────────────────────────────────────────────────────────────────
 
     return (
@@ -248,13 +275,32 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
           spellCheck={false}
           className={cn(
             'flex h-7 w-full min-w-0 rounded-lg border border-input bg-input/30 px-3 py-1 font-mono text-xs text-foreground shadow-xs placeholder:text-muted-foreground/50 outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50',
+            chipModeActive ? 'opacity-0' : undefined,
             className,
           )}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
-          onFocus={onFocus}
-          onBlur={onBlur}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
         />
+        {chipModeActive && (
+          <div
+            className="absolute inset-0 flex items-center px-3 pointer-events-none overflow-hidden rounded-lg"
+            aria-hidden
+          >
+            <span className="flex items-center gap-0.5 overflow-hidden">
+              {chipParts.map((part, i) =>
+                part.type === 'text' ? (
+                  <span key={i} className="font-mono text-xs text-foreground whitespace-pre truncate">
+                    {part.content}
+                  </span>
+                ) : (
+                  <VariableChipSpan key={i} varKey={part.key} suggestions={suggestions} />
+                ),
+              )}
+            </span>
+          </div>
+        )}
         {dropdown}
       </div>
     )

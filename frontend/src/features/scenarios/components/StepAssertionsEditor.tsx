@@ -1,0 +1,289 @@
+import { X, Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { useResourceList } from '@/features/resources/queries/useResourceList'
+import {
+  newBatchRuleRow,
+  newPerThreadRow,
+  type BatchRuleRowDraft,
+  type PerThreadAssertionType,
+  type PerThreadRowDraft,
+} from '@/lib/stepDraft'
+
+const PER_THREAD_TYPE_LABELS: Record<PerThreadAssertionType, string> = {
+  status: 'Status code',
+  field: 'Response field',
+  arrayLength: 'Array length',
+  schema: 'Matches schema',
+}
+
+const COUNT_OPERATOR_LABELS: Record<'eq' | 'lte' | 'gte', string> = {
+  eq: '=',
+  lte: '≤',
+  gte: '≥',
+}
+
+interface StepAssertionsEditorProps {
+  projectId: string
+  perThreadRows: PerThreadRowDraft[]
+  batchRows: BatchRuleRowDraft[]
+  onChangePerThread: (rows: PerThreadRowDraft[]) => void
+  onChangeBatch: (rows: BatchRuleRowDraft[]) => void
+  disabled?: boolean
+}
+
+/**
+ * Fixed-option assertion row editor — the default authoring surface for a step's
+ * assertions (Raw/JSON stays available as the explicit secondary mode). Every rule
+ * is type/operator/value pickers, never a hand-typed expression — see
+ * docs/rules/postman-ui.md "Form-First Input Principle" and the Flat Assertion
+ * Constraints guardrail in docs/phase-6.md (no expression/scripting engine).
+ */
+export function StepAssertionsEditor({
+  projectId,
+  perThreadRows,
+  batchRows,
+  onChangePerThread,
+  onChangeBatch,
+  disabled,
+}: StepAssertionsEditorProps) {
+  const { data: resources = [] } = useResourceList(projectId)
+
+  function updatePerThreadRow(id: string, patch: Partial<PerThreadRowDraft>) {
+    onChangePerThread(perThreadRows.map((row) => (row.id === id ? { ...row, ...patch } : row)))
+  }
+
+  function removePerThreadRow(id: string) {
+    onChangePerThread(perThreadRows.filter((row) => row.id !== id))
+  }
+
+  function updateBatchRow(id: string, patch: Partial<BatchRuleRowDraft>) {
+    onChangeBatch(batchRows.map((row) => (row.id === id ? { ...row, ...patch } : row)))
+  }
+
+  function removeBatchRow(id: string) {
+    onChangeBatch(batchRows.filter((row) => row.id !== id))
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Per-thread rules — evaluated against each individual thread's own response. */}
+      <div className="flex flex-col gap-1">
+        <span className="text-[10px] text-muted-foreground/60">Per-thread rules</span>
+        {perThreadRows.map((row) => (
+          <div key={row.id} className="flex items-center gap-1 flex-wrap">
+            <Select
+              value={row.type}
+              onValueChange={(type: PerThreadAssertionType | null) => {
+                if (!type) return
+                updatePerThreadRow(row.id, {
+                  type,
+                  operator: type === 'status' ? 'eq' : type === 'field' ? 'eq' : type === 'arrayLength' ? 'eq' : '',
+                })
+              }}
+            >
+              <SelectTrigger size="sm" className="h-6 w-32 text-[11px]" aria-label="Assertion type" disabled={disabled}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.entries(PER_THREAD_TYPE_LABELS) as [PerThreadAssertionType, string][]).map(([value, label]) => (
+                  <SelectItem key={value} value={value} className="text-xs">
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {(row.type === 'field' || row.type === 'arrayLength') && (
+              <Input
+                className="h-6 w-28 text-[11px] font-mono"
+                placeholder="data.id"
+                value={row.path}
+                onChange={(e) => updatePerThreadRow(row.id, { path: e.target.value })}
+                aria-label="Field path"
+                disabled={disabled}
+              />
+            )}
+
+            {row.type === 'status' && (
+              <Select value={row.operator} onValueChange={(operator) => updatePerThreadRow(row.id, { operator: operator ?? '' })}>
+                <SelectTrigger size="sm" className="h-6 w-20 text-[11px]" aria-label="Status operator" disabled={disabled}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="eq" className="text-xs">is</SelectItem>
+                  <SelectItem value="neq" className="text-xs">is not</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+
+            {row.type === 'field' && (
+              <Select value={row.operator} onValueChange={(operator) => updatePerThreadRow(row.id, { operator: operator ?? '' })}>
+                <SelectTrigger size="sm" className="h-6 w-24 text-[11px]" aria-label="Field operator" disabled={disabled}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="eq" className="text-xs">equals</SelectItem>
+                  <SelectItem value="neq" className="text-xs">not equals</SelectItem>
+                  <SelectItem value="exists" className="text-xs">exists</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+
+            {row.type === 'arrayLength' && (
+              <Select value={row.operator} onValueChange={(operator) => updatePerThreadRow(row.id, { operator: operator ?? '' })}>
+                <SelectTrigger size="sm" className="h-6 w-16 text-[11px]" aria-label="Array length operator" disabled={disabled}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(['eq', 'lte', 'gte'] as const).map((op) => (
+                    <SelectItem key={op} value={op} className="text-xs">{COUNT_OPERATOR_LABELS[op]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {row.type === 'status' && (
+              <Input
+                type="number"
+                className="h-6 w-16 text-[11px] font-mono"
+                placeholder="201"
+                value={row.expected}
+                onChange={(e) => updatePerThreadRow(row.id, { expected: e.target.value })}
+                aria-label="Expected status code"
+                disabled={disabled}
+              />
+            )}
+
+            {row.type === 'field' && row.operator !== 'exists' && (
+              <Input
+                className="h-6 w-24 text-[11px] font-mono"
+                placeholder="value"
+                value={row.expected}
+                onChange={(e) => updatePerThreadRow(row.id, { expected: e.target.value })}
+                aria-label="Expected field value"
+                disabled={disabled}
+              />
+            )}
+
+            {row.type === 'arrayLength' && (
+              <Input
+                type="number"
+                className="h-6 w-16 text-[11px] font-mono"
+                placeholder="10"
+                value={row.expected}
+                onChange={(e) => updatePerThreadRow(row.id, { expected: e.target.value })}
+                aria-label="Expected array length"
+                disabled={disabled}
+              />
+            )}
+
+            {row.type === 'schema' && (
+              <Select value={row.resourceId || undefined} onValueChange={(resourceId) => updatePerThreadRow(row.id, { resourceId: resourceId ?? '' })}>
+                <SelectTrigger size="sm" className="h-6 w-40 text-[11px]" aria-label="Resource" disabled={disabled}>
+                  <SelectValue placeholder="Select resource…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {resources.map((r) => (
+                    <SelectItem key={r.id} value={r.id} className="text-xs font-mono">{r.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive shrink-0"
+              onClick={() => removePerThreadRow(row.id)}
+              aria-label="Remove assertion rule"
+              disabled={disabled}
+            >
+              <X size={11} />
+            </Button>
+          </div>
+        ))}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-6 px-1.5 text-[10px] text-muted-foreground self-start flex items-center gap-1"
+          onClick={() => onChangePerThread([...perThreadRows, newPerThreadRow()])}
+          disabled={disabled}
+        >
+          <Plus size={10} />
+          Add rule
+        </Button>
+      </div>
+
+      {/* Batch rules — evaluated against the aggregate outcome of every thread in the step. */}
+      <div className="flex flex-col gap-1">
+        <span className="text-[10px] text-muted-foreground/60">Batch — status distribution</span>
+        {batchRows.map((row) => (
+          <div key={row.id} className="flex items-center gap-1">
+            <span className="text-[10px] text-muted-foreground/60 shrink-0">Status</span>
+            <Input
+              type="number"
+              className="h-6 w-16 text-[11px] font-mono"
+              placeholder="201"
+              value={row.status}
+              onChange={(e) => updateBatchRow(row.id, { status: e.target.value })}
+              aria-label="Batch rule status code"
+              disabled={disabled}
+            />
+            <span className="text-[10px] text-muted-foreground/60 shrink-0">count</span>
+            <Select value={row.operator} onValueChange={(operator: 'eq' | 'lte' | 'gte' | null) => { if (operator) updateBatchRow(row.id, { operator }) }}>
+              <SelectTrigger size="sm" className="h-6 w-16 text-[11px]" aria-label="Batch rule count operator" disabled={disabled}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(['eq', 'lte', 'gte'] as const).map((op) => (
+                  <SelectItem key={op} value={op} className="text-xs">{COUNT_OPERATOR_LABELS[op]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              type="number"
+              className="h-6 w-16 text-[11px] font-mono"
+              placeholder="1"
+              value={row.expected}
+              onChange={(e) => updateBatchRow(row.id, { expected: e.target.value })}
+              aria-label="Batch rule expected count"
+              disabled={disabled}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive shrink-0"
+              onClick={() => removeBatchRow(row.id)}
+              aria-label="Remove batch rule"
+              disabled={disabled}
+            >
+              <X size={11} />
+            </Button>
+          </div>
+        ))}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-6 px-1.5 text-[10px] text-muted-foreground self-start flex items-center gap-1"
+          onClick={() => onChangeBatch([...batchRows, newBatchRuleRow()])}
+          disabled={disabled}
+        >
+          <Plus size={10} />
+          Add rule
+        </Button>
+      </div>
+    </div>
+  )
+}

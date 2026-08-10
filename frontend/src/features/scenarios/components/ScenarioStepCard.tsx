@@ -5,9 +5,12 @@ import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
 import { StepHeaderRows } from '@/features/scenarios/components/StepHeaderRows'
+import { StepBodyRows } from '@/features/scenarios/components/StepBodyRows'
+import { StepAssertionsEditor } from '@/features/scenarios/components/StepAssertionsEditor'
 import { StepExtractRows } from '@/features/scenarios/components/StepExtractRows'
 import { StepAuthFields } from '@/features/scenarios/components/StepAuthFields'
 import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
+import { VariableInput } from '@/features/request/components/VariableInput'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -22,6 +25,10 @@ import { HTTP_METHODS } from '@/lib/constants'
 import {
   ASSERTIONS_ERROR_MESSAGE,
   BODY_ERROR_MESSAGE,
+  assertionRowsToText,
+  assertionsTextToRows,
+  bodyRowsToText,
+  bodyTextToRows,
   extractSuggestions,
   insertExtractRuleRow,
   parseAssertionsField,
@@ -154,13 +161,17 @@ export function ScenarioStepCard({
                     ))}
                   </SelectContent>
                 </Select>
-                <Input
-                  className="h-7 text-xs font-mono flex-[2]"
-                  placeholder="https://api.example.com/path"
-                  value={step.url}
-                  onChange={(e) => onUpdate({ url: e.target.value })}
-                  disabled={isPending}
-                />
+                <div className="flex-[2] min-w-0">
+                  <VariableInput
+                    value={step.url}
+                    onChange={(url) => onUpdate({ url })}
+                    suggestions={headerSuggestions}
+                    placeholder="https://api.example.com/path"
+                    aria-label={`Step ${index + 1} URL`}
+                    className="h-7 text-xs font-mono"
+                    chips
+                  />
+                </div>
               </>
             )}
           </>
@@ -270,38 +281,153 @@ export function ScenarioStepCard({
               />
             </div>
             <div className="flex flex-col gap-1 flex-1">
-              <Label className="text-[10px] text-muted-foreground/60">Body (JSON, optional)</Label>
-              <JsonBodyEditor
-                value={step.bodyText}
-                onChange={(value) => onUpdate({ bodyText: value })}
-                onBlur={() => onTouchField('body')}
-                isInvalid={touched?.body ? bodyInvalid : false}
-                placeholder={'{ "code": "SAVE10" }'}
-              />
-              {touched?.body && bodyInvalid && (
-                <p className="text-[10px] text-amber-500 leading-tight">{BODY_ERROR_MESSAGE}</p>
+              <div className="flex items-center justify-between">
+                <Label className="text-[10px] text-muted-foreground/60">Body (optional)</Label>
+                {/* Form-first: JSON is the explicit secondary mode for power users —
+                    see docs/rules/postman-ui.md "Form-First Input Principle". */}
+                <div className="flex items-center gap-0" role="tablist" aria-label="Body input mode">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={step.bodyMode === 'form'}
+                    onClick={() => {
+                      if (step.bodyRows.length > 0) {
+                        onUpdate({ bodyMode: 'form' })
+                      } else {
+                        onUpdate({ bodyMode: 'form', bodyRows: bodyTextToRows(step.bodyText) })
+                      }
+                    }}
+                    className={cn(
+                      'h-5 px-2 text-[10px] font-medium rounded-l border border-border transition-colors',
+                      step.bodyMode === 'form'
+                        ? 'bg-muted/60 text-foreground'
+                        : 'bg-transparent text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    Form
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={step.bodyMode === 'raw'}
+                    onClick={() => {
+                      const serialized = bodyRowsToText(step.bodyRows)
+                      onUpdate({ bodyMode: 'raw', bodyText: serialized || step.bodyText })
+                    }}
+                    className={cn(
+                      'h-5 px-2 text-[10px] font-medium rounded-r border border-l-0 border-border transition-colors',
+                      step.bodyMode === 'raw'
+                        ? 'bg-muted/60 text-foreground'
+                        : 'bg-transparent text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    Raw
+                  </button>
+                </div>
+              </div>
+              {step.bodyMode === 'form' ? (
+                <StepBodyRows
+                  rows={step.bodyRows}
+                  onChange={(bodyRows) => onUpdate({ bodyRows, bodyText: bodyRowsToText(bodyRows) })}
+                  suggestions={headerSuggestions}
+                  disabled={isPending}
+                />
+              ) : (
+                <>
+                  <JsonBodyEditor
+                    value={step.bodyText}
+                    onChange={(value) => onUpdate({ bodyText: value })}
+                    onBlur={() => onTouchField('body')}
+                    isInvalid={touched?.body ? bodyInvalid : false}
+                    placeholder={'{ "code": "SAVE10" }'}
+                  />
+                  {touched?.body && bodyInvalid && (
+                    <p className="text-[10px] text-amber-500 leading-tight">{BODY_ERROR_MESSAGE}</p>
+                  )}
+                </>
               )}
             </div>
           </div>
           <div className="flex flex-col gap-1">
-            <Label className="text-[10px] text-muted-foreground/60">Assertions (JSON, optional)</Label>
-            <Textarea
-              className={cn(
-                'h-20 text-xs font-mono resize-none',
-                touched?.assertions &&
-                  assertionsInvalid &&
-                  'border-amber-400/50 focus-visible:border-amber-400/50 focus-visible:ring-amber-400/50',
-              )}
-              placeholder={
-                '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }],\n  "batch": [{ "type": "statusDistribution", "rules": [\n    { "status": 201, "count": { "operator": "eq", "expected": 1 } },\n    { "status": 422, "count": { "operator": "eq", "expected": 49 } }\n  ]}] }'
-              }
-              value={step.assertionsText}
-              onChange={(e) => onUpdate({ assertionsText: e.target.value })}
-              onBlur={() => onTouchField('assertions')}
-              disabled={isPending}
-            />
-            {touched?.assertions && assertionsInvalid && (
-              <p className="text-[10px] text-amber-500 leading-tight">{ASSERTIONS_ERROR_MESSAGE}</p>
+            <div className="flex items-center justify-between">
+              <Label className="text-[10px] text-muted-foreground/60">Assertions (optional)</Label>
+              {/* Form-first: JSON is the explicit secondary mode for power users —
+                  see docs/rules/postman-ui.md "Form-First Input Principle". */}
+              <div className="flex items-center gap-0" role="tablist" aria-label="Assertions input mode">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={step.assertionsMode === 'form'}
+                  onClick={() => {
+                    if (step.perThreadRows.length > 0 || step.batchRows.length > 0) {
+                      onUpdate({ assertionsMode: 'form' })
+                    } else {
+                      const seeded = assertionsTextToRows(step.assertionsText)
+                      onUpdate({ assertionsMode: 'form', perThreadRows: seeded.perThread, batchRows: seeded.batch })
+                    }
+                  }}
+                  className={cn(
+                    'h-5 px-2 text-[10px] font-medium rounded-l border border-border transition-colors',
+                    step.assertionsMode === 'form'
+                      ? 'bg-muted/60 text-foreground'
+                      : 'bg-transparent text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Form
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={step.assertionsMode === 'raw'}
+                  onClick={() => {
+                    const serialized = assertionRowsToText(step.perThreadRows, step.batchRows)
+                    onUpdate({ assertionsMode: 'raw', assertionsText: serialized || step.assertionsText })
+                  }}
+                  className={cn(
+                    'h-5 px-2 text-[10px] font-medium rounded-r border border-l-0 border-border transition-colors',
+                    step.assertionsMode === 'raw'
+                      ? 'bg-muted/60 text-foreground'
+                      : 'bg-transparent text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Raw
+                </button>
+              </div>
+            </div>
+            {step.assertionsMode === 'form' ? (
+              <StepAssertionsEditor
+                projectId={projectId}
+                perThreadRows={step.perThreadRows}
+                batchRows={step.batchRows}
+                onChangePerThread={(perThreadRows) =>
+                  onUpdate({ perThreadRows, assertionsText: assertionRowsToText(perThreadRows, step.batchRows) })
+                }
+                onChangeBatch={(batchRows) =>
+                  onUpdate({ batchRows, assertionsText: assertionRowsToText(step.perThreadRows, batchRows) })
+                }
+                disabled={isPending}
+              />
+            ) : (
+              <>
+                <Textarea
+                  className={cn(
+                    'h-20 text-xs font-mono resize-none',
+                    touched?.assertions &&
+                      assertionsInvalid &&
+                      'border-amber-400/50 focus-visible:border-amber-400/50 focus-visible:ring-amber-400/50',
+                  )}
+                  placeholder={
+                    '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }],\n  "batch": [{ "type": "statusDistribution", "rules": [\n    { "status": 201, "count": { "operator": "eq", "expected": 1 } },\n    { "status": 422, "count": { "operator": "eq", "expected": 49 } }\n  ]}] }'
+                  }
+                  value={step.assertionsText}
+                  onChange={(e) => onUpdate({ assertionsText: e.target.value })}
+                  onBlur={() => onTouchField('assertions')}
+                  disabled={isPending}
+                />
+                {touched?.assertions && assertionsInvalid && (
+                  <p className="text-[10px] text-amber-500 leading-tight">{ASSERTIONS_ERROR_MESSAGE}</p>
+                )}
+              </>
             )}
           </div>
           <div className="flex flex-col gap-1">

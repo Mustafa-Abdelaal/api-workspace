@@ -3,7 +3,10 @@ import { flattenJsonPaths, type FlattenedJsonPath } from '@/lib/jsonPath'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import type {
+  FieldAssertion,
+  PerThreadAssertion,
   ScenarioSuite,
+  StatusDistributionRule,
   StepAssertionConfig,
   VariableExtractionRule,
   VariableExtractionScope,
@@ -54,6 +57,186 @@ export function parseAssertionsField(text: string): StepAssertionConfig | null |
   }
 
   return parsed as StepAssertionConfig
+}
+
+// ── Assertions row editor (Form mode, default — Raw/JSON is the secondary, opt-in mode) ──
+// See docs/rules/postman-ui.md "Form-First Input Principle".
+
+export type PerThreadAssertionType = 'status' | 'field' | 'arrayLength' | 'schema'
+
+/** One per-thread assertion row. Every field is a raw string (row-editor state) —
+ * only the fields relevant to `type` are rendered/used; the rest stay blank. */
+export interface PerThreadRowDraft {
+  id: string
+  type: PerThreadAssertionType
+  operator: string
+  path: string
+  expected: string
+  resourceId: string
+}
+
+/** One batch "status distribution" rule row. */
+export interface BatchRuleRowDraft {
+  id: string
+  status: string
+  operator: 'eq' | 'lte' | 'gte'
+  expected: string
+}
+
+export function newPerThreadRow(): PerThreadRowDraft {
+  return { id: crypto.randomUUID(), type: 'status', operator: 'eq', path: '', expected: '', resourceId: '' }
+}
+
+export function newBatchRuleRow(): BatchRuleRowDraft {
+  return { id: crypto.randomUUID(), status: '', operator: 'eq', expected: '' }
+}
+
+/** `field` assertions accept an arbitrary JSON `expected` value — try to parse the
+ * typed text as JSON (so `true`/`42`/`"foo"` round-trip as their real types), falling
+ * back to the raw string for plain unquoted text like `active`. */
+function coerceExpectedValue(text: string): unknown {
+  const trimmed = text.trim()
+  try {
+    return JSON.parse(trimmed)
+  } catch {
+    return trimmed
+  }
+}
+
+function expectedValueToText(value: unknown): string {
+  if (value === undefined) return ''
+  return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
+/** Row drafts → `StepAssertionConfig`, dropping incomplete rows silently (a fixed-option
+ * row editor can't produce a malformed shape, so there's no error path to surface here —
+ * matches `extractRowsToRules`'s blank-row-drop precedent). `null` when nothing usable. */
+export function assertionRowsToConfig(
+  perThreadRows: PerThreadRowDraft[],
+  batchRows: BatchRuleRowDraft[],
+): StepAssertionConfig | null {
+  const perThread: PerThreadAssertion[] = []
+  for (const row of perThreadRows) {
+    if (row.type === 'status') {
+      const expected = Number(row.expected)
+      if (!row.operator || row.expected.trim() === '' || Number.isNaN(expected)) continue
+      perThread.push({ type: 'status', operator: row.operator as 'eq' | 'neq', expected })
+    } else if (row.type === 'field') {
+      const path = row.path.trim()
+      if (!path || !row.operator) continue
+      const assertion: FieldAssertion = { type: 'field', path, operator: row.operator as FieldAssertion['operator'] }
+      if (row.operator !== 'exists' && row.expected.trim() !== '') {
+        assertion.expected = coerceExpectedValue(row.expected)
+      }
+      perThread.push(assertion)
+    } else if (row.type === 'arrayLength') {
+      const path = row.path.trim()
+      const expected = Number(row.expected)
+      if (!path || !row.operator || row.expected.trim() === '' || Number.isNaN(expected)) continue
+      perThread.push({ type: 'arrayLength', path, operator: row.operator as 'eq' | 'lte' | 'gte', expected })
+    } else if (row.type === 'schema') {
+      if (!row.resourceId) continue
+      perThread.push({ type: 'schema', resourceId: row.resourceId })
+    }
+  }
+
+  const rules: StatusDistributionRule[] = []
+  for (const row of batchRows) {
+    const status = Number(row.status)
+    const expected = Number(row.expected)
+    if (row.status.trim() === '' || row.expected.trim() === '' || Number.isNaN(status) || Number.isNaN(expected)) continue
+    rules.push({ status, count: { operator: row.operator, expected } })
+  }
+
+  const config: StepAssertionConfig = {}
+  if (perThread.length > 0) config.perThread = perThread
+  if (rules.length > 0) config.batch = [{ type: 'statusDistribution', rules }]
+  return Object.keys(config).length > 0 ? config : null
+}
+
+/** `StepAssertionConfig` → row drafts, for seeding the form editor from a loaded suite
+ * or from a Raw→Form mode switch. Unrecognized shapes yield empty rows rather than
+ * throwing — the Raw textarea remains the fallback for anything this can't represent. */
+export function assertionsConfigToRows(config: StepAssertionConfig | null | undefined): {
+  perThread: PerThreadRowDraft[]
+  batch: BatchRuleRowDraft[]
+} {
+  const perThread = (config?.perThread ?? []).map((assertion): PerThreadRowDraft => {
+    const base = { id: crypto.randomUUID(), type: assertion.type, operator: '', path: '', expected: '', resourceId: '' }
+    switch (assertion.type) {
+      case 'status':
+        return { ...base, operator: assertion.operator, expected: String(assertion.expected) }
+      case 'field':
+        return { ...base, operator: assertion.operator, path: assertion.path, expected: expectedValueToText(assertion.expected) }
+      case 'arrayLength':
+        return { ...base, operator: assertion.operator, path: assertion.path, expected: String(assertion.expected) }
+      case 'schema':
+        return { ...base, resourceId: assertion.resourceId }
+    }
+  })
+
+  const batch = (config?.batch?.[0]?.rules ?? []).map((rule): BatchRuleRowDraft => ({
+    id: crypto.randomUUID(),
+    status: String(rule.status),
+    operator: rule.count.operator,
+    expected: String(rule.count.expected),
+  }))
+
+  return { perThread, batch }
+}
+
+/** Raw JSON assertions text → row drafts, best-effort — mirrors `bodyTextToRows`.
+ * Structurally invalid or unparseable text yields empty rows (Raw stays the fallback). */
+export function assertionsTextToRows(text: string): { perThread: PerThreadRowDraft[]; batch: BatchRuleRowDraft[] } {
+  const parsed = parseAssertionsField(text)
+  if (!parsed) return { perThread: [], batch: [] }
+  return assertionsConfigToRows(parsed)
+}
+
+/** Row drafts → pretty-printed JSON assertions text (or `''` when nothing usable). */
+export function assertionRowsToText(perThreadRows: PerThreadRowDraft[], batchRows: BatchRuleRowDraft[]): string {
+  const config = assertionRowsToConfig(perThreadRows, batchRows)
+  return config ? JSON.stringify(config, null, 2) : ''
+}
+
+// ── Body row editor (Form mode, default — Raw/JSON is the secondary, opt-in mode) ──
+// See docs/rules/postman-ui.md "Form-First Input Principle": no authoring surface
+// in this app requires hand-typed JSON by default, scenario steps included.
+
+export interface StepBodyRowDraft {
+  id: string
+  key: string
+  value: string
+  enabled: boolean
+}
+
+/** Raw JSON body text → row drafts, best-effort (flat object keys only — mirrors
+ * the main request builder's FormBodyEditor/`setBodyMode` seeding behavior). */
+export function bodyTextToRows(bodyText: string): StepBodyRowDraft[] {
+  if (!bodyText.trim()) return []
+  try {
+    const parsed: unknown = JSON.parse(bodyText)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return Object.entries(parsed as Record<string, unknown>).map(([key, val]) => ({
+        id: crypto.randomUUID(),
+        key,
+        value: val === null || val === undefined ? '' : String(val),
+        enabled: true,
+      }))
+    }
+  } catch {
+    // non-JSON body — caller falls back to an empty row list
+  }
+  return []
+}
+
+/** Row drafts → pretty-printed JSON body text. Disabled/blank-key rows are dropped,
+ * mirroring `headerRowsToRecord`. Empty when there's nothing enabled to serialize. */
+export function bodyRowsToText(rows: StepBodyRowDraft[]): string {
+  const enabled = rows.filter((r) => r.enabled && r.key.trim())
+  return enabled.length > 0
+    ? JSON.stringify(Object.fromEntries(enabled.map((r) => [r.key, r.value])), null, 2)
+    : ''
 }
 
 export function parseJsonField(text: string, label: string): Record<string, unknown> | null | undefined {
@@ -176,7 +359,16 @@ export interface StepDraft {
   method: HttpMethod
   url: string
   headers: HeaderRowDraft[]
+  /** 'form' (default, primary path) shows the key/value row editor; 'raw' (secondary,
+   * explicit opt-in) keeps the freeform JSON textarea for power users. */
+  bodyMode: 'form' | 'raw'
+  bodyRows: StepBodyRowDraft[]
   bodyText: string
+  /** 'form' (default, primary path) shows the per-thread/batch rule row editor; 'raw'
+   * (secondary, explicit opt-in) keeps the freeform JSON textarea for power users. */
+  assertionsMode: 'form' | 'raw'
+  perThreadRows: PerThreadRowDraft[]
+  batchRows: BatchRuleRowDraft[]
   assertionsText: string
   extract: ExtractRowDraft[]
   /** Empty string inherits the suite-level thread_count/delay_ms. */
@@ -221,7 +413,12 @@ export function newStepDraft(): StepDraft {
     method: 'GET',
     url: '',
     headers: [],
+    bodyMode: 'form',
+    bodyRows: [],
     bodyText: '',
+    assertionsMode: 'form',
+    perThreadRows: [],
+    batchRows: [],
     assertionsText: '',
     extract: [],
     threadCountOverride: '',
@@ -245,7 +442,12 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       method: step.method,
       url: step.url,
       headers: recordToHeaderRows(step.headers),
+      bodyMode: 'form',
+      bodyRows: bodyTextToRows(step.body ? JSON.stringify(step.body) : ''),
       bodyText: step.body ? JSON.stringify(step.body, null, 2) : '',
+      assertionsMode: 'form',
+      perThreadRows: assertionsConfigToRows(step.assertions).perThread,
+      batchRows: assertionsConfigToRows(step.assertions).batch,
       assertionsText: step.assertions ? JSON.stringify(step.assertions, null, 2) : '',
       extract: extractRulesToRows(step.extract),
       threadCountOverride: step.thread_count != null ? String(step.thread_count) : '',

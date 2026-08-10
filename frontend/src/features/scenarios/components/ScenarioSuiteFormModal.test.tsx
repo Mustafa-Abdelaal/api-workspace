@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
-import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -11,6 +11,15 @@ import { ScenarioSuiteFormModal } from './ScenarioSuiteFormModal'
 
 const API = 'http://localhost:8000/api'
 const projectId = mockProjects[0].id
+
+// Both Body and Assertions have their own Form/Raw toggle strip, each with its own
+// "Raw" tab — scope by tablist name to avoid ambiguous-match errors.
+function clickBodyRawTab() {
+  fireEvent.click(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Raw' }))
+}
+function clickAssertionsRawTab() {
+  fireEvent.click(within(screen.getByRole('tablist', { name: 'Assertions input mode' })).getByRole('tab', { name: 'Raw' }))
+}
 
 describe('ScenarioSuiteFormModal — create mode', () => {
   beforeEach(() => {
@@ -198,6 +207,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/x' },
     })
+    clickBodyRawTab()
     fireEvent.change(screen.getByPlaceholderText('{ "code": "SAVE10" }'), {
       target: { value: '{not valid json' },
     })
@@ -226,6 +236,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/coupons/redeem' },
     })
+    clickAssertionsRawTab()
     fireEvent.change(screen.getByPlaceholderText(/perThread/), {
       target: { value: '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }] }' },
     })
@@ -254,6 +265,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/x' },
     })
+    clickAssertionsRawTab()
     fireEvent.change(screen.getByPlaceholderText(/perThread/), {
       target: { value: '{ "perThread": [{ "type": "not-a-real-type" }] }' },
     })
@@ -363,6 +375,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    clickAssertionsRawTab()
     const assertionsField = screen.getByPlaceholderText(/perThread/)
     fireEvent.change(assertionsField, { target: { value: '{ not valid json' } })
 
@@ -376,6 +389,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    clickAssertionsRawTab()
     const assertionsField = screen.getByPlaceholderText(/perThread/)
     fireEvent.change(assertionsField, {
       target: { value: '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }] }' },
@@ -390,6 +404,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    clickAssertionsRawTab()
     const assertionsField = screen.getByPlaceholderText(/perThread/)
     fireEvent.change(assertionsField, { target: { value: '{ not valid json' } })
     fireEvent.blur(assertionsField)
@@ -534,6 +549,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
     )
     renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
+    clickBodyRawTab()
     fireEvent.change(screen.getByPlaceholderText('{ "code": "SAVE10" }'), {
       target: { value: '{"leftover": true}' },
     })
@@ -542,6 +558,61 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
     await waitFor(() => expect(screen.getByText('200')).toBeInTheDocument())
     expect(capturedContentType).toBeNull()
     expect(capturedBody).toBe('')
+  })
+
+  it('merges the project\'s default headers (e.g. Content-Type/Accept seeded on project creation) into the dry run', async () => {
+    let capturedHeaders: Headers | null = null
+    server.use(
+      http.get(`${API}/projects/${projectId}/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: projectId, key: 'Accept', value: 'application/json', order: 0 },
+          { id: 'dh2', project_id: projectId, key: 'X-From-Project', value: 'yes', order: 1 },
+        ] }),
+      ),
+      http.get('https://api.example.com/x', ({ request }) => {
+        capturedHeaders = request.headers
+        return HttpResponse.json({})
+      }),
+    )
+    const { queryClient } = renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step', 'https://api.example.com/x')
+    // Wait for the project's default headers to load before dry-running the step —
+    // otherwise the click can race the query and fire with an empty list.
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', projectId, 'default-headers'])).toBeDefined(),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(capturedHeaders).not.toBeNull())
+    expect(capturedHeaders!.get('accept')).toBe('application/json')
+    expect(capturedHeaders!.get('x-from-project')).toBe('yes')
+  })
+
+  it('a step\'s own explicit header overrides a project default header of the same key', async () => {
+    let capturedHeaders: Headers | null = null
+    server.use(
+      http.get(`${API}/projects/${projectId}/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: projectId, key: 'Accept', value: 'application/json', order: 0 },
+        ] }),
+      ),
+      http.get('https://api.example.com/x', ({ request }) => {
+        capturedHeaders = request.headers
+        return HttpResponse.json({})
+      }),
+    )
+    const { queryClient } = renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step', 'https://api.example.com/x')
+    fireEvent.click(screen.getByRole('button', { name: /add header/i }))
+    fireEvent.change(screen.getByLabelText('Header name'), { target: { value: 'Accept' } })
+    fireEvent.change(screen.getByLabelText('Header value'), { target: { value: 'text/plain' } })
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', projectId, 'default-headers'])).toBeDefined(),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(capturedHeaders).not.toBeNull())
+    expect(capturedHeaders!.get('accept')).toBe('text/plain')
   })
 
   it('invalid JSON in the step body blocks the dry run with an inline error and never dispatches', async () => {
@@ -554,6 +625,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
     )
     renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
+    clickBodyRawTab()
     fireEvent.change(screen.getByPlaceholderText('{ "code": "SAVE10" }'), {
       target: { value: '{not valid json' },
     })
@@ -709,6 +781,44 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     expect(steps[0].headers).toEqual(defaultExample.request_headers)
     // Finding 11 — the endpoint's own auth is snapshotted into the step alongside headers/body.
     expect(steps[0].auth_type).toBe(endpoint.auth_type)
+  })
+
+  it('does not prefix the project base URL onto an endpoint that already has an absolute URL', async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+    const absoluteEndpoint = { ...mockEndpoints[0], path: 'https://other-service.example.com/webhook' }
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], base_url: 'https://api.example.com' }] }),
+      ),
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [absoluteEndpoint] })),
+      http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [] })),
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'Webhook Test' } }, { status: 201 })
+      }),
+    )
+
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Webhook Test' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+
+    const search = screen.getByLabelText('Search endpoints')
+    await user.click(search)
+    const option = await screen.findByRole('button', { name: `${absoluteEndpoint.method} ${absoluteEndpoint.path}` })
+    await user.click(option)
+
+    await waitFor(() =>
+      expect(screen.getByDisplayValue(`${absoluteEndpoint.method} ${absoluteEndpoint.path}`)).toBeInTheDocument(),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    const steps = capturedBody!.steps as Array<Record<string, unknown>>
+    // The base URL must never be prepended onto an endpoint path that is already absolute.
+    expect(steps[0].url).toBe(absoluteEndpoint.path)
   })
 
   it('toggling back to custom URL mode clears the selected endpoint and reveals freeform inputs', async () => {

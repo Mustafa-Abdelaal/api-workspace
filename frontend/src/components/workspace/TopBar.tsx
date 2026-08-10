@@ -143,7 +143,7 @@ export function TopBar() {
   function handleEnvChange(value: string | null) {
     if (value === NEW_ENV_VALUE) {
       if (!globalVariablesPanelOpen) toggleGlobalVariablesPanel()
-      setGlobalVariablesPanelTab('environments')
+      setGlobalVariablesPanelTab('project')
       return
     }
     setActiveEnvironment(value == null || value === NO_ENV_VALUE ? null : value)

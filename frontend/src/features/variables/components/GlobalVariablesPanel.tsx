@@ -3,6 +3,8 @@ import { X, Plus, ChevronRight, ChevronDown, Globe, Info, Eye, EyeOff } from 'lu
 import { useUIStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { VariableInput } from '@/features/request/components/VariableInput'
+import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import {
   Dialog,
@@ -15,12 +17,8 @@ import {
 import type { VariableRow } from '@/lib/store'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import type { ProjectRole } from '@/types/project'
-import {
-  useProjectVariableList,
-  useCreateProjectVariable,
-  useUpdateProjectVariable,
-  useDeleteProjectVariable,
-} from '@/features/variables/queries/useProjectVariables'
+import type { Environment } from '@/types/variable'
+import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import {
   useEnvironmentList,
   useCreateEnvironment,
@@ -31,9 +29,10 @@ import {
   useCreateEnvironmentVariable,
   useUpdateEnvironmentVariable,
   useDeleteEnvironmentVariable,
+  useCreateVariableInAllEnvironments,
 } from '@/features/variables/queries/useEnvironments'
 
-type PanelTab = 'global' | 'project' | 'environments'
+type PanelTab = 'global' | 'project'
 
 const CAN_EDIT: ProjectRole[] = ['owner', 'backend']
 
@@ -124,181 +123,135 @@ function MaskedVariableValue({ value }: { value: string }) {
   )
 }
 
-// ── Project tab ───────────────────────────────────────────────────────────────
+// ── Base URL field (pinned, operates on the active environment) ───────────────
+// Local-state wrapper so VariableInput (controlled) can still use the old
+// remount-on-environment-change trick to reset its draft — same technique the
+// previous plain <Input defaultValue> used.
 
-function ProjectTab() {
-  const [pending, setPending] = useState<PendingVar[]>([])
-  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
-  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
-  const setGlobalVariablesPanelTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
-  const { data: projects } = useProjectList()
-  const project = projects?.find((p) => p.id === selectedProjectId)
-  const canEdit = project?.my_role != null && CAN_EDIT.includes(project.my_role)
-  const { data: vars = [], isLoading } = useProjectVariableList(selectedProjectId)
-  const create = useCreateProjectVariable(selectedProjectId ?? '')
-  const update = useUpdateProjectVariable(selectedProjectId ?? '')
-  const remove = useDeleteProjectVariable(selectedProjectId ?? '')
+function BaseUrlInput({
+  initialValue,
+  suggestions,
+  onCommit,
+}: {
+  initialValue: string
+  suggestions: VariableSuggestion[]
+  onCommit: (value: string) => void
+}) {
+  const [value, setValue] = useState(initialValue)
+  return (
+    <VariableInput
+      value={value}
+      onChange={setValue}
+      onBlur={() => onCommit(value)}
+      suggestions={suggestions}
+      placeholder="https://api.example.com"
+      aria-label="Base URL for active environment"
+      className="h-7 font-mono text-xs"
+      chips
+    />
+  )
+}
 
-  // Base URL: reads/writes the `baseUrl` key in the active environment's variable list.
-  const { data: envVars = [] } = useEnvironmentVariableList(activeEnvironmentId)
-  const createEnvVar = useCreateEnvironmentVariable(activeEnvironmentId ?? '')
-  const updateEnvVar = useUpdateEnvironmentVariable(activeEnvironmentId ?? '')
-  const baseUrlVar = envVars.find((v) => v.key === 'baseUrl')
+// ── Bulk "Add Variable" — seeds a variable into every environment at once ─────
 
-  function handleBaseUrlBlur(value: string) {
-    const trimmed = value.trim()
-    if (baseUrlVar) {
-      if (trimmed !== (baseUrlVar.value ?? '')) {
-        updateEnvVar.mutate({ id: baseUrlVar.id, payload: { value: trimmed || null } })
-      }
-    } else if (trimmed && activeEnvironmentId) {
-      createEnvVar.mutate({ key: 'baseUrl', value: trimmed })
-    }
+function AddVariableToAllEnvironments({ environments, canEdit }: { environments: Environment[]; canEdit: boolean }) {
+  const [adding, setAdding] = useState(false)
+  const [draft, setDraft] = useState({ key: '', value: '' })
+  const create = useCreateVariableInAllEnvironments(environments)
+
+  if (!canEdit) return null
+
+  function commit() {
+    const key = draft.key.trim()
+    if (key) create.mutate({ key, value: draft.value || null })
+    setAdding(false)
+    setDraft({ key: '', value: '' })
   }
 
-  function addPending() { setPending((p) => [...p, { id: crypto.randomUUID(), key: '', value: '' }]) }
-  function removePending(id: string) { setPending((p) => p.filter((r) => r.id !== id)) }
-  function updatePending(id: string, patch: Partial<Omit<PendingVar, 'id'>>) {
-    setPending((p) => p.map((r) => r.id === id ? { ...r, ...patch } : r))
-  }
-  function commitPending(id: string) {
-    const row = pending.find((r) => r.id === id)
-    if (!row || !row.key.trim()) { removePending(id); return }
-    create.mutate(
-      { key: row.key.trim(), value: row.value || null },
-      { onSuccess: () => removePending(id) },
-    )
-  }
-
-  if (!selectedProjectId) {
+  if (!adding) {
     return (
-      <div className="flex-1 p-2">
-        <p className="text-xs text-muted-foreground px-1 py-2">Select a project to manage its variables.</p>
-      </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 px-2 text-xs text-muted-foreground self-start flex items-center gap-1"
+        onClick={() => setAdding(true)}
+        disabled={environments.length === 0}
+        title={environments.length === 0 ? 'Add an environment first' : 'Creates this variable in every environment below'}
+      >
+        <Plus size={11} />
+        Add Variable
+      </Button>
     )
-  }
-
-  if (isLoading) {
-    return <div className="flex-1 p-2"><p className="text-xs text-muted-foreground px-1 py-2">Loading…</p></div>
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-2">
-      {!canEdit && <RestrictedAccessNotice resource="variables" />}
-
-      {/* Base URL — pinned row that reads/writes {{baseUrl}} in the active environment */}
-      <div className="flex flex-col gap-1 pb-2 border-b border-border/50">
-        <div className="flex items-center gap-1 px-1">
-          <Globe className="h-3 w-3 text-muted-foreground shrink-0" />
-          <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">Base URL</span>
-          <span title="Set this value in each environment to define the root URL for all requests in this project. Referenced as {{baseUrl}} in the URL bar.">
-            <Info className="h-3 w-3 text-muted-foreground/50 cursor-default shrink-0" />
-          </span>
-        </div>
-        {!activeEnvironmentId ? (
-          <p className="text-xs text-muted-foreground px-1">
-            <button
-              className="underline hover:text-foreground transition-colors"
-              onClick={() => setGlobalVariablesPanelTab('environments')}
-            >
-              Select an environment
-            </button>
-            {' '}to set the base URL.
-          </p>
-        ) : !canEdit ? (
-          <p className="text-xs font-mono text-muted-foreground px-1 truncate">
-            {baseUrlVar?.value || 'Not set'}
-          </p>
-        ) : (
-          <Input
-            key={activeEnvironmentId + (baseUrlVar?.id ?? 'new')}
-            className="h-7 font-mono text-xs"
-            placeholder="https://api.example.com"
-            defaultValue={baseUrlVar?.value ?? ''}
-            title={baseUrlVar?.value ?? ''}
-            onBlur={(e) => handleBaseUrlBlur(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-            aria-label="Base URL for active environment"
-          />
-        )}
-      </div>
-      {vars.length === 0 && pending.length === 0 && (
-        <p className="text-xs text-muted-foreground px-1 py-2">No project variables yet{canEdit ? '. Add one below.' : '.'}</p>
-      )}
-      {!canEdit && vars.map((v) => (
-        <div key={v.id} className="flex items-center gap-1">
-          <span className="flex-1 h-7 flex items-center font-mono text-xs text-muted-foreground truncate" title={v.key}>{v.key}</span>
-          <MaskedVariableValue value={v.value ?? ''} />
-        </div>
-      ))}
-      {canEdit && vars.map((v) => (
-        <div key={v.id} className="flex items-center gap-1">
-          <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key} title={v.key}
-            onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
-            aria-label="Variable name" />
-          <Input
-            className="flex-1 h-7 font-mono text-xs truncate"
-            placeholder="value"
-            defaultValue={v.value ?? ''}
-            title={v.value ?? ''}
-            onBlur={(e) => { if (e.target.value !== (v.value ?? '')) update.mutate({ id: v.id, payload: { value: e.target.value || null } }) }}
-            aria-label="Variable value"
-          />
-          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-            onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
-            <X className="w-3 h-3" />
-          </Button>
-        </div>
-      ))}
-      {canEdit && pending.map((pr) => (
-        <div
-          key={pr.id}
-          className="flex items-center gap-1"
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitPending(pr.id)
-          }}
-        >
-          <Input
-            className="flex-1 h-7 font-mono text-xs"
-            placeholder="variable_name"
-            value={pr.key}
-            title={pr.key}
-            autoFocus
-            onChange={(e) => updatePending(pr.id, { key: e.target.value })}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-            aria-label="Variable name"
-          />
-          <Input
-            className="flex-1 h-7 font-mono text-xs truncate"
-            placeholder="value"
-            value={pr.value}
-            title={pr.value}
-            onChange={(e) => updatePending(pr.id, { value: e.target.value })}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-            aria-label="Variable value"
-          />
-          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-            onClick={() => removePending(pr.id)} aria-label="Remove variable">
-            <X className="w-3 h-3" />
-          </Button>
-        </div>
-      ))}
-      {canEdit && (
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground self-start flex items-center gap-1 mt-0.5"
-          onClick={addPending}>
-          <Plus size={11} />
-          Add Variable
-        </Button>
-      )}
+    <div
+      className="flex items-center gap-1"
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commit() }}
+    >
+      <Input
+        className="flex-1 h-7 font-mono text-xs"
+        placeholder="variable_name"
+        value={draft.key}
+        autoFocus
+        onChange={(e) => setDraft((d) => ({ ...d, key: e.target.value }))}
+        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+        aria-label="Variable name"
+      />
+      <Input
+        className="flex-1 h-7 font-mono text-xs"
+        placeholder="value (used to seed every environment)"
+        value={draft.value}
+        onChange={(e) => setDraft((d) => ({ ...d, value: e.target.value }))}
+        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+        aria-label="Variable value"
+      />
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+        onClick={() => { setAdding(false); setDraft({ key: '', value: '' }) }}
+        aria-label="Cancel add variable"
+      >
+        <X className="w-3 h-3" />
+      </Button>
     </div>
   )
 }
 
 // ── Environment variables sub-panel ──────────────────────────────────────────
 
+/** Local-state wrapper so a committed row's value field can offer `{{var}}` chips +
+ * autocomplete while keeping the same "commit on blur, only if changed" semantics
+ * the previous plain `<Input defaultValue>` had. */
+function EditableVariableValue({
+  initialValue,
+  onCommit,
+  suggestions,
+}: {
+  initialValue: string
+  onCommit: (value: string) => void
+  suggestions: VariableSuggestion[]
+}) {
+  const [value, setValue] = useState(initialValue)
+  return (
+    <VariableInput
+      value={value}
+      onChange={setValue}
+      onBlur={() => { if (value !== initialValue) onCommit(value) }}
+      suggestions={suggestions}
+      placeholder="value"
+      aria-label="Variable value"
+      className="flex-1 h-7 font-mono text-xs truncate"
+      chips
+    />
+  )
+}
+
 function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
   const [pending, setPending] = useState<PendingVar[]>([])
   const { data: vars = [], isLoading } = useEnvironmentVariableList(envId)
+  const variableSuggestions = useAllVariableSuggestions()
   const create = useCreateEnvironmentVariable(envId)
   const update = useUpdateEnvironmentVariable(envId)
   const remove = useDeleteEnvironmentVariable(envId)
@@ -335,13 +288,10 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
           <Input className="flex-1 h-7 font-mono text-xs" placeholder="variable_name" defaultValue={v.key} title={v.key}
             onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
             aria-label="Variable name" />
-          <Input
-            className="flex-1 h-7 font-mono text-xs truncate"
-            placeholder="value"
-            defaultValue={v.value ?? ''}
-            title={v.value ?? ''}
-            onBlur={(e) => { if (e.target.value !== (v.value ?? '')) update.mutate({ id: v.id, payload: { value: e.target.value || null } }) }}
-            aria-label="Variable value"
+          <EditableVariableValue
+            initialValue={v.value ?? ''}
+            onCommit={(value) => update.mutate({ id: v.id, payload: { value: value || null } })}
+            suggestions={variableSuggestions}
           />
           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
             onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
@@ -393,9 +343,13 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
   )
 }
 
-// ── Environments tab ──────────────────────────────────────────────────────────
+// ── Project tab (environment-organized) ────────────────────────────────────────
+// Merges the former separate "Project" (flat, environment-independent variables)
+// and "Environments" tabs into one: every project variable now lives inside a
+// specific environment. "Add Variable" seeds the same key/value into every
+// environment at once; each environment's copy can then diverge independently.
 
-function EnvironmentsTab() {
+function ProjectTab() {
   const [expandedEnvId, setExpandedEnvId] = useState<string | null>(null)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
 
@@ -412,10 +366,28 @@ function EnvironmentsTab() {
   const remove = useDeleteEnvironment(selectedProjectId ?? '')
   const activate = useActivateEnvironment(selectedProjectId ?? '')
 
+  // Base URL: reads/writes the `baseUrl` key in the active environment's variable list.
+  const { data: activeEnvVars = [] } = useEnvironmentVariableList(activeEnvironmentId)
+  const createEnvVar = useCreateEnvironmentVariable(activeEnvironmentId ?? '')
+  const updateEnvVar = useUpdateEnvironmentVariable(activeEnvironmentId ?? '')
+  const baseUrlVar = activeEnvVars.find((v) => v.key === 'baseUrl')
+  const variableSuggestions = useAllVariableSuggestions()
+
+  function handleBaseUrlCommit(value: string) {
+    const trimmed = value.trim()
+    if (baseUrlVar) {
+      if (trimmed !== (baseUrlVar.value ?? '')) {
+        updateEnvVar.mutate({ id: baseUrlVar.id, payload: { value: trimmed || null } })
+      }
+    } else if (trimmed && activeEnvironmentId) {
+      createEnvVar.mutate({ key: 'baseUrl', value: trimmed })
+    }
+  }
+
   if (!selectedProjectId) {
     return (
       <div className="flex-1 p-2">
-        <p className="text-xs text-muted-foreground px-1 py-2">Select a project to manage its environments.</p>
+        <p className="text-xs text-muted-foreground px-1 py-2">Select a project to manage its variables.</p>
       </div>
     )
   }
@@ -451,6 +423,37 @@ function EnvironmentsTab() {
           <RestrictedAccessNotice resource="variables" />
         </div>
       )}
+
+      {/* Base URL — pinned row that reads/writes {{baseUrl}} in the active environment */}
+      <div className="flex flex-col gap-1 px-2 pt-2 pb-2 border-b border-border/50 shrink-0">
+        <div className="flex items-center gap-1 px-1">
+          <Globe className="h-3 w-3 text-muted-foreground shrink-0" />
+          <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">Base URL</span>
+          <span title="Set this value in each environment to define the root URL for all requests in this project. Referenced as {{baseUrl}} in the URL bar.">
+            <Info className="h-3 w-3 text-muted-foreground/50 cursor-default shrink-0" />
+          </span>
+        </div>
+        {!activeEnvironmentId ? (
+          <p className="text-xs text-muted-foreground px-1">Activate an environment below to set the base URL.</p>
+        ) : !canEdit ? (
+          <p className="text-xs font-mono text-muted-foreground px-1 truncate">
+            {baseUrlVar?.value || 'Not set'}
+          </p>
+        ) : (
+          <BaseUrlInput
+            key={activeEnvironmentId + (baseUrlVar?.id ?? 'new')}
+            initialValue={baseUrlVar?.value ?? ''}
+            suggestions={variableSuggestions}
+            onCommit={handleBaseUrlCommit}
+          />
+        )}
+      </div>
+
+      {/* Add Variable — seeds a variable into every environment below at once */}
+      <div className="px-2 pt-2 pb-1 border-b border-border/50 shrink-0">
+        <AddVariableToAllEnvironments environments={environments} canEdit={canEdit} />
+      </div>
+
       <div className="flex-1 overflow-y-auto">
         {environments.length === 0 && (
           <p className="text-xs text-muted-foreground px-3 py-2">No environments yet. Add one below.</p>
@@ -565,7 +568,6 @@ function EnvironmentsTab() {
 const TABS: { id: PanelTab; label: string }[] = [
   { id: 'global', label: 'Global' },
   { id: 'project', label: 'Project' },
-  { id: 'environments', label: 'Environments' },
 ]
 
 export function GlobalVariablesPanel() {
@@ -594,7 +596,6 @@ export function GlobalVariablesPanel() {
       <div className="flex-1 flex flex-col overflow-hidden">
         {activeTab === 'global' && <GlobalTab />}
         {activeTab === 'project' && <ProjectTab />}
-        {activeTab === 'environments' && <EnvironmentsTab />}
       </div>
     </aside>
   )

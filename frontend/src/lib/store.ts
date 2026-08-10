@@ -286,7 +286,7 @@ export interface VariableRow {
 /** @deprecated Use VariableRow */
 export type GlobalVariableRow = VariableRow
 
-type PanelTab = 'global' | 'project' | 'environments'
+type PanelTab = 'global' | 'project'
 
 interface VariableState {
   globalVariables: VariableRow[]

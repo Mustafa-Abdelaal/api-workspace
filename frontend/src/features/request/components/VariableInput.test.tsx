@@ -21,11 +21,13 @@ function ControlledInput({
   suggestions = SUGGESTIONS,
   onChangeSpy = vi.fn(),
   onKeyDown,
+  chips,
 }: {
   initialValue?: string
   suggestions?: VariableSuggestion[]
   onChangeSpy?: (v: string) => void
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void
+  chips?: boolean
 }) {
   const [value, setValue] = useState(initialValue)
   return (
@@ -36,6 +38,7 @@ function ControlledInput({
       onKeyDown={onKeyDown}
       placeholder="Enter URL"
       aria-label="Test input"
+      chips={chips}
     />
   )
 }
@@ -267,5 +270,50 @@ describe('VariableInput', () => {
 
     expect(onKeyDown).not.toHaveBeenCalled()
     expect(input).toHaveValue('{{baseUrl}}')
+  })
+
+  // ── Chip mode (opt-in) ───────────────────────────────────────────────────────
+
+  describe('chips mode', () => {
+    it('does not render chip spans by default (chips prop omitted)', () => {
+      renderWithProviders(<ControlledInput initialValue="{{baseUrl}}/users" />)
+      expect(screen.queryByText('{{baseUrl}}')).not.toBeInTheDocument()
+    })
+
+    it('renders a chip for each {{var}} token while unfocused when chips is enabled', () => {
+      renderWithProviders(<ControlledInput initialValue="{{baseUrl}}/users" chips />)
+      expect(screen.getByText('{{baseUrl}}')).toBeInTheDocument()
+      // The underlying input keeps the real value even though it's visually hidden.
+      expect(screen.getByRole('textbox', { name: 'Test input' })).toHaveValue('{{baseUrl}}/users')
+    })
+
+    it('falls back to plain text (no chip overlay) while focused', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ControlledInput initialValue="{{baseUrl}}/users" chips />)
+      expect(screen.getByText('{{baseUrl}}')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('textbox', { name: 'Test input' }))
+      expect(screen.queryByText('{{baseUrl}}')).not.toBeInTheDocument()
+    })
+
+    it('shows the resolved value in a hover tooltip for a known variable', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ControlledInput initialValue="{{baseUrl}}" chips />)
+      await user.hover(screen.getByText('{{baseUrl}}'))
+      expect(await screen.findByText('baseUrl = https://api.example.com')).toBeInTheDocument()
+    })
+
+    it('marks an unresolvable variable in red and offers a session override input', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ControlledInput initialValue="{{missingVar}}" chips />)
+      const chip = screen.getByText('{{missingVar}}')
+      await user.hover(chip)
+      const overrideInput = await screen.findByLabelText('Session override for missingVar')
+      expect(overrideInput).toBeInTheDocument()
+
+      await user.type(overrideInput, 'local-value')
+      await user.hover(chip)
+      expect(await screen.findByText('missingVar = local-value')).toBeInTheDocument()
+    })
   })
 })

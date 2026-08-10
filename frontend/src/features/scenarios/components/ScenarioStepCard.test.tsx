@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -8,6 +8,16 @@ import { ScenarioStepCard } from './ScenarioStepCard'
 import { newStepDraft, type DryRunResult, type StepDraft, type StepFieldTouched } from '@/lib/stepDraft'
 
 const projectId = mockProjects[0].id
+
+// Body and Assertions each have their own Form/Raw toggle strip — scope by
+// tablist name to avoid ambiguous-match errors ("Form"/"Raw" exist twice).
+function bodyModeTab(name: 'Form' | 'Raw') {
+  return within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name })
+}
+
+function assertionsModeTab(name: 'Form' | 'Raw') {
+  return within(screen.getByRole('tablist', { name: 'Assertions input mode' })).getByRole('tab', { name })
+}
 
 function baseStep(overrides: Partial<StepDraft> = {}): StepDraft {
   return {
@@ -65,8 +75,8 @@ describe('ScenarioStepCard — expanded (default)', () => {
     expect(screen.getByPlaceholderText('Label')).toBeInTheDocument()
     expect(screen.getByText('Auth')).toBeInTheDocument()
     expect(screen.getByText('Headers (optional)')).toBeInTheDocument()
-    expect(screen.getByText('Body (JSON, optional)')).toBeInTheDocument()
-    expect(screen.getByText('Assertions (JSON, optional)')).toBeInTheDocument()
+    expect(screen.getByText('Body (optional)')).toBeInTheDocument()
+    expect(screen.getByText('Assertions (optional)')).toBeInTheDocument()
     expect(screen.getByText('Extract Variables (optional)')).toBeInTheDocument()
   })
 
@@ -102,26 +112,109 @@ describe('ScenarioStepCard — expanded (default)', () => {
   })
 })
 
-describe('ScenarioStepCard — Body live validation (Finding 12)', () => {
+describe('ScenarioStepCard — Body Form/Raw toggle (Form-First Input Principle)', () => {
+  it('defaults to Form mode with no JSON textarea visible', () => {
+    renderCard()
+    expect(bodyModeTab('Form')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByLabelText('Request body')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Row' })).toBeInTheDocument()
+  })
+
+  it('switching to Raw mode reveals the JSON textarea seeded from the form rows', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    renderCard({
+      onUpdate,
+      step: { bodyRows: [{ id: 'r1', key: 'code', value: 'SAVE10', enabled: true }] },
+    })
+    await user.click(bodyModeTab('Raw'))
+    expect(onUpdate).toHaveBeenCalledWith({ bodyMode: 'raw', bodyText: JSON.stringify({ code: 'SAVE10' }, null, 2) })
+  })
+
+  it('switching back to Form mode preserves existing rows instead of re-parsing bodyText', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    renderCard({
+      onUpdate,
+      step: {
+        bodyMode: 'raw',
+        bodyRows: [{ id: 'r1', key: 'code', value: 'SAVE10', enabled: true }],
+        bodyText: '{"code":"SAVE10"}',
+      },
+    })
+    await user.click(bodyModeTab('Form'))
+    expect(onUpdate).toHaveBeenCalledWith({ bodyMode: 'form' })
+  })
+})
+
+describe('ScenarioStepCard — Assertions Form/Raw toggle (Form-First Input Principle)', () => {
+  it('defaults to Form mode with no JSON textarea visible, and a status rule row can be added', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    renderCard({ onUpdate })
+    expect(assertionsModeTab('Form')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByPlaceholderText(/perThread/)).not.toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('button', { name: 'Add rule' })[0])
+    expect(onUpdate).toHaveBeenCalledWith({
+      perThreadRows: [expect.objectContaining({ type: 'status', operator: 'eq' })],
+      // A freshly-added rule has no "expected" value yet, so it doesn't serialize to a rule.
+      assertionsText: '',
+    })
+  })
+
+  it('switching to Raw mode reveals the JSON textarea seeded from the form rows', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    renderCard({
+      onUpdate,
+      step: {
+        perThreadRows: [{ id: 'r1', type: 'status', operator: 'eq', path: '', expected: '201', resourceId: '' }],
+      },
+    })
+    await user.click(assertionsModeTab('Raw'))
+    expect(onUpdate).toHaveBeenCalledWith({
+      assertionsMode: 'raw',
+      assertionsText: JSON.stringify({ perThread: [{ type: 'status', operator: 'eq', expected: 201 }] }, null, 2),
+    })
+  })
+
+  it('switching back to Form mode preserves existing rows instead of re-parsing assertionsText', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    renderCard({
+      onUpdate,
+      step: {
+        assertionsMode: 'raw',
+        perThreadRows: [{ id: 'r1', type: 'status', operator: 'eq', path: '', expected: '201', resourceId: '' }],
+        assertionsText: '{"perThread":[{"type":"status","operator":"eq","expected":201}]}',
+      },
+    })
+    await user.click(assertionsModeTab('Form'))
+    expect(onUpdate).toHaveBeenCalledWith({ assertionsMode: 'form' })
+  })
+})
+
+describe('ScenarioStepCard — Body live validation (Finding 12, Raw mode)', () => {
   it('shows no inline body error before the field has been blurred', () => {
-    renderCard({ step: { bodyText: '{invalid json' } })
+    renderCard({ step: { bodyMode: 'raw', bodyText: '{invalid json' } })
     expect(screen.queryByText('Invalid JSON — body must be a JSON object.')).not.toBeInTheDocument()
   })
 
   it('shows an inline body error once touched with invalid JSON', () => {
-    renderCard({ step: { bodyText: '{invalid json' }, touched: { assertions: false, body: true } })
+    renderCard({ step: { bodyMode: 'raw', bodyText: '{invalid json' }, touched: { assertions: false, body: true } })
     expect(screen.getByText('Invalid JSON — body must be a JSON object.')).toBeInTheDocument()
   })
 
   it('clears the inline body error once the JSON is corrected after touch', () => {
-    renderCard({ step: { bodyText: '{"ok": true}' }, touched: { assertions: false, body: true } })
+    renderCard({ step: { bodyMode: 'raw', bodyText: '{"ok": true}' }, touched: { assertions: false, body: true } })
     expect(screen.queryByText('Invalid JSON — body must be a JSON object.')).not.toBeInTheDocument()
   })
 
   it('calls onTouchField("body") when the Body field is blurred', async () => {
     const user = userEvent.setup()
     const onTouchField = vi.fn()
-    renderCard({ onTouchField })
+    renderCard({ onTouchField, step: { bodyMode: 'raw' } })
     await user.click(screen.getByLabelText('Request body'))
     await user.tab()
     expect(onTouchField).toHaveBeenCalledWith('body')

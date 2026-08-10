@@ -1,0 +1,123 @@
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { mockUser, mockProjects } from '@/test/handlers'
+import { StepAssertionsEditor } from './StepAssertionsEditor'
+import type { BatchRuleRowDraft, PerThreadRowDraft } from '@/lib/stepDraft'
+
+const API = 'http://localhost:8000/api'
+const projectId = mockProjects[0].id
+
+function renderEditor(overrides: {
+  perThreadRows?: PerThreadRowDraft[]
+  batchRows?: BatchRuleRowDraft[]
+  onChangePerThread?: (rows: PerThreadRowDraft[]) => void
+  onChangeBatch?: (rows: BatchRuleRowDraft[]) => void
+} = {}) {
+  useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  return renderWithProviders(
+    <StepAssertionsEditor
+      projectId={projectId}
+      perThreadRows={overrides.perThreadRows ?? []}
+      batchRows={overrides.batchRows ?? []}
+      onChangePerThread={overrides.onChangePerThread ?? vi.fn()}
+      onChangeBatch={overrides.onChangeBatch ?? vi.fn()}
+    />,
+  )
+}
+
+describe('StepAssertionsEditor', () => {
+  it('renders the per-thread and batch sections with no rows by default', () => {
+    renderEditor()
+    expect(screen.getByText('Per-thread rules')).toBeInTheDocument()
+    expect(screen.getByText('Batch — status distribution')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Add rule' })).toHaveLength(2)
+  })
+
+  it('adding a per-thread rule defaults to a Status code rule', async () => {
+    const user = userEvent.setup()
+    const onChangePerThread = vi.fn()
+    renderEditor({ onChangePerThread })
+    await user.click(screen.getAllByRole('button', { name: 'Add rule' })[0])
+    expect(onChangePerThread).toHaveBeenCalledWith([
+      expect.objectContaining({ type: 'status', operator: 'eq' }),
+    ])
+  })
+
+  it('shows the status operator/expected fields for a status rule', () => {
+    renderEditor({
+      perThreadRows: [{ id: '1', type: 'status', operator: 'eq', path: '', expected: '201', resourceId: '' }],
+    })
+    expect(screen.getByLabelText('Status operator')).toBeInTheDocument()
+    expect(screen.getByLabelText('Expected status code')).toHaveValue(201)
+    expect(screen.queryByLabelText('Field path')).not.toBeInTheDocument()
+  })
+
+  it('shows path/operator/value fields for a field rule, hiding the value input for "exists"', () => {
+    renderEditor({
+      perThreadRows: [{ id: '1', type: 'field', operator: 'exists', path: 'data.id', expected: '', resourceId: '' }],
+    })
+    expect(screen.getByLabelText('Field path')).toHaveValue('data.id')
+    expect(screen.getByLabelText('Field operator')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Expected field value')).not.toBeInTheDocument()
+  })
+
+  it('shows a resource picker for a schema rule', async () => {
+    server.use(
+      http.get(`${API}/projects/${projectId}/resources`, () =>
+        HttpResponse.json({ data: [{ id: 'res-1', project_id: projectId, parent_id: null, name: 'UserResource', description: null, created_at: '', updated_at: '' }] }),
+      ),
+    )
+    renderEditor({
+      perThreadRows: [{ id: '1', type: 'schema', operator: '', path: '', expected: '', resourceId: '' }],
+    })
+    expect(await screen.findByLabelText('Resource')).toBeInTheDocument()
+  })
+
+  it('removing a per-thread rule fires onChangePerThread without it', async () => {
+    const user = userEvent.setup()
+    const onChangePerThread = vi.fn()
+    const rows: PerThreadRowDraft[] = [
+      { id: '1', type: 'status', operator: 'eq', path: '', expected: '201', resourceId: '' },
+      { id: '2', type: 'status', operator: 'eq', path: '', expected: '409', resourceId: '' },
+    ]
+    renderEditor({ perThreadRows: rows, onChangePerThread })
+    await user.click(screen.getAllByRole('button', { name: 'Remove assertion rule' })[0])
+    expect(onChangePerThread).toHaveBeenCalledWith([rows[1]])
+  })
+
+  it('adding a batch rule appends a blank status-distribution row', async () => {
+    const user = userEvent.setup()
+    const onChangeBatch = vi.fn()
+    renderEditor({ onChangeBatch })
+    await user.click(screen.getAllByRole('button', { name: 'Add rule' })[1])
+    expect(onChangeBatch).toHaveBeenCalledWith([
+      expect.objectContaining({ operator: 'eq' }),
+    ])
+  })
+
+  it('editing a batch rule field updates only that row', () => {
+    const onChangeBatch = vi.fn()
+    renderEditor({
+      batchRows: [{ id: '1', status: '', operator: 'eq', expected: '1' }],
+      onChangeBatch,
+    })
+    fireEvent.change(screen.getByLabelText('Batch rule status code'), { target: { value: '201' } })
+    expect(onChangeBatch).toHaveBeenLastCalledWith([
+      expect.objectContaining({ id: '1', status: '201' }),
+    ])
+  })
+
+  it('removing a batch rule fires onChangeBatch without it', async () => {
+    const user = userEvent.setup()
+    const onChangeBatch = vi.fn()
+    const rows: BatchRuleRowDraft[] = [{ id: '1', status: '201', operator: 'eq', expected: '1' }]
+    renderEditor({ batchRows: rows, onChangeBatch })
+    await user.click(screen.getByRole('button', { name: 'Remove batch rule' }))
+    expect(onChangeBatch).toHaveBeenCalledWith([])
+  })
+})

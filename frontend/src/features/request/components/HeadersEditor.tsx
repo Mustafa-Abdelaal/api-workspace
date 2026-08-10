@@ -173,6 +173,7 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
               suggestions={suggestions}
               placeholder="Header name"
               aria-label="Header name"
+              chips
             />
           </div>
           <div className="flex-1 min-w-0 h-7 flex items-center gap-1 px-2 rounded border border-input bg-input/30">
@@ -183,6 +184,7 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
               placeholder="Value"
               aria-label="Header value"
               className="flex-1 min-w-0 bg-transparent border-0 shadow-none focus-visible:ring-0 p-0 h-7 text-xs font-mono text-foreground"
+              chips
             />
             <CopyValueButton value={header.value} />
           </div>

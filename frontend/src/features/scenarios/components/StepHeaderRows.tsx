@@ -48,6 +48,7 @@ export function StepHeaderRows({ headers, onChange, suggestions, disabled }: Ste
               placeholder="Header name"
               aria-label="Header name"
               className="h-6 text-[11px]"
+              chips
             />
           </div>
           <div className="flex-1 min-w-0">
@@ -58,6 +59,7 @@ export function StepHeaderRows({ headers, onChange, suggestions, disabled }: Ste
               placeholder="Value"
               aria-label="Header value"
               className="h-6 text-[11px]"
+              chips
             />
           </div>
           <Button

@@ -57,6 +57,17 @@ class EnvironmentService extends BaseService
         $environment->delete();
     }
 
+    /** Mirrors ProjectDefaultHeaderService::seedDefaults — called once, right after
+     * project creation, so every new project starts with a Development/Production
+     * split instead of an empty environment list. */
+    public function seedDefaults(Project $project): void
+    {
+        $project->environments()->createMany([
+            ['name' => 'development', 'is_active' => false],
+            ['name' => 'production', 'is_active' => false],
+        ]);
+    }
+
     public function activate(Environment $environment): Environment
     {
         DB::transaction(function () use ($environment) {

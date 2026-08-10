@@ -16,6 +16,7 @@ class ProjectService extends BaseService
         private readonly Project $project,
         private readonly ProjectMemberService $projectMemberService,
         private readonly ProjectDefaultHeaderService $projectDefaultHeaderService,
+        private readonly EnvironmentService $environmentService,
     ) {}
 
     public function getModel(): Model
@@ -48,6 +49,7 @@ class ProjectService extends BaseService
 
         $this->projectMemberService->createOwner($project, $user);
         $this->projectDefaultHeaderService->seedDefaults($project);
+        $this->environmentService->seedDefaults($project);
 
         return $project->load('members');
     }

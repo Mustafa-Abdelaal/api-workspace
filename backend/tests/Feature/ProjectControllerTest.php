@@ -104,6 +104,19 @@ class ProjectControllerTest extends TestCase
         $this->assertDatabaseHas('project_default_headers', ['project_id' => $projectId, 'key' => 'Accept', 'value' => 'application/json']);
     }
 
+    public function test_store_seeds_development_and_production_environments_on_creation(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/projects', ['name' => 'Seeded Project']);
+
+        $response->assertStatus(201);
+
+        $projectId = $response->json('data.id');
+        $this->assertDatabaseHas('environments', ['project_id' => $projectId, 'name' => 'development', 'is_active' => false]);
+        $this->assertDatabaseHas('environments', ['project_id' => $projectId, 'name' => 'production', 'is_active' => false]);
+    }
+
     public function test_store_accepts_base_url_and_default_auth_type(): void
     {
         $user = User::factory()->create();

@@ -27,6 +27,8 @@ import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvi
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
 import { METHOD_COLORS } from '@/components/MethodBadge'
 import { useUIStore } from '@/lib/store'
+import { VariableInput } from '@/features/request/components/VariableInput'
+import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { Endpoint, HttpMethod, EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
 
@@ -124,6 +126,7 @@ export function EndpointFormModal({
   const { data: projects } = useProjectList()
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const { data: envVariables } = useEnvironmentVariableList(activeEnvironmentId)
+  const variableSuggestions = useAllVariableSuggestions()
 
   const createEndpoint = useCreateEndpoint(projectId)
   const updateEndpoint = useUpdateEndpoint(projectId)
@@ -244,14 +247,14 @@ export function EndpointFormModal({
               <Label htmlFor="endpoint-path" className="text-xs text-muted-foreground">
                 Path
               </Label>
-              <Input
-                id="endpoint-path"
+              <VariableInput
+                value={form.path}
+                onChange={(path) => setForm((s) => ({ ...s, path }))}
+                suggestions={variableSuggestions}
                 className="h-8 font-mono text-xs"
                 placeholder="/users/{{userId}}"
-                value={form.path}
-                onChange={(e) => setForm((s) => ({ ...s, path: e.target.value }))}
-                disabled={mutation.isPending}
                 aria-label="Endpoint path"
+                chips
               />
               {showBaseUrlWarning && (
                 <p className="text-xs text-amber-400">

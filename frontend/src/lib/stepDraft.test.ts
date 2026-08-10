@@ -1,19 +1,187 @@
 import { describe, expect, it } from 'vitest'
 import {
+  assertionRowsToConfig,
+  assertionRowsToText,
+  assertionsConfigToRows,
+  assertionsTextToRows,
+  bodyRowsToText,
+  bodyTextToRows,
   extractRowsToRules,
   extractRulesToRows,
   extractSuggestions,
   insertExtractRuleRow,
   newStepDraft,
   reorderSteps,
+  type BatchRuleRowDraft,
   type DryRunResult,
   type ExtractRowDraft,
+  type PerThreadRowDraft,
   type StepDraft,
 } from './stepDraft'
 
 function draftWithKey(key: string): StepDraft {
   return { ...newStepDraft(), key }
 }
+
+describe('bodyTextToRows', () => {
+  it('returns an empty array for blank text', () => {
+    expect(bodyTextToRows('')).toEqual([])
+    expect(bodyTextToRows('   ')).toEqual([])
+  })
+
+  it('converts a flat JSON object into rows', () => {
+    const rows = bodyTextToRows('{"code":"SAVE10","amount":10}')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ key: 'code', value: 'SAVE10', enabled: true })
+    expect(rows[1]).toMatchObject({ key: 'amount', value: '10', enabled: true })
+  })
+
+  it('returns an empty array for invalid JSON', () => {
+    expect(bodyTextToRows('{not valid')).toEqual([])
+  })
+
+  it('returns an empty array for a non-object JSON value (e.g. an array)', () => {
+    expect(bodyTextToRows('[1,2,3]')).toEqual([])
+  })
+})
+
+describe('bodyRowsToText', () => {
+  it('returns an empty string when there are no enabled rows', () => {
+    expect(bodyRowsToText([])).toBe('')
+    expect(bodyRowsToText([{ id: '1', key: 'code', value: 'SAVE10', enabled: false }])).toBe('')
+  })
+
+  it('drops rows with a blank key', () => {
+    expect(bodyRowsToText([{ id: '1', key: '  ', value: 'x', enabled: true }])).toBe('')
+  })
+
+  it('serializes enabled, keyed rows to pretty-printed JSON', () => {
+    const text = bodyRowsToText([
+      { id: '1', key: 'code', value: 'SAVE10', enabled: true },
+      { id: '2', key: 'stale', value: 'ignored', enabled: false },
+    ])
+    expect(text).toBe(JSON.stringify({ code: 'SAVE10' }, null, 2))
+  })
+
+  it('round-trips through bodyTextToRows', () => {
+    const original = '{"code":"SAVE10"}'
+    const rows = bodyTextToRows(original)
+    expect(JSON.parse(bodyRowsToText(rows))).toEqual(JSON.parse(original))
+  })
+})
+
+function statusRow(overrides: Partial<PerThreadRowDraft> = {}): PerThreadRowDraft {
+  return { id: '1', type: 'status', operator: 'eq', path: '', expected: '201', resourceId: '', ...overrides }
+}
+
+describe('assertionRowsToConfig', () => {
+  it('returns null when there is nothing usable', () => {
+    expect(assertionRowsToConfig([], [])).toBeNull()
+  })
+
+  it('builds a status assertion', () => {
+    expect(assertionRowsToConfig([statusRow()], [])).toEqual({
+      perThread: [{ type: 'status', operator: 'eq', expected: 201 }],
+    })
+  })
+
+  it('drops a status row with a non-numeric or blank expected value', () => {
+    expect(assertionRowsToConfig([statusRow({ expected: '' })], [])).toBeNull()
+    expect(assertionRowsToConfig([statusRow({ expected: 'not-a-number' })], [])).toBeNull()
+  })
+
+  it('builds a field assertion, coercing JSON-parseable expected values', () => {
+    const row = statusRow({ type: 'field', operator: 'eq', path: 'data.active', expected: 'true' })
+    expect(assertionRowsToConfig([row], [])).toEqual({
+      perThread: [{ type: 'field', path: 'data.active', operator: 'eq', expected: true }],
+    })
+  })
+
+  it('keeps a non-JSON field expected value as a plain string', () => {
+    const row = statusRow({ type: 'field', operator: 'eq', path: 'data.status', expected: 'active' })
+    expect(assertionRowsToConfig([row], [])).toEqual({
+      perThread: [{ type: 'field', path: 'data.status', operator: 'eq', expected: 'active' }],
+    })
+  })
+
+  it('omits expected entirely for the "exists" field operator', () => {
+    const row = statusRow({ type: 'field', operator: 'exists', path: 'data.id', expected: 'ignored' })
+    expect(assertionRowsToConfig([row], [])).toEqual({
+      perThread: [{ type: 'field', path: 'data.id', operator: 'exists' }],
+    })
+  })
+
+  it('drops a field row with a blank path', () => {
+    expect(assertionRowsToConfig([statusRow({ type: 'field', path: '', operator: 'eq', expected: '1' })], [])).toBeNull()
+  })
+
+  it('builds an arrayLength assertion', () => {
+    const row = statusRow({ type: 'arrayLength', path: 'data.items', operator: 'lte', expected: '10' })
+    expect(assertionRowsToConfig([row], [])).toEqual({
+      perThread: [{ type: 'arrayLength', path: 'data.items', operator: 'lte', expected: 10 }],
+    })
+  })
+
+  it('builds a schema assertion', () => {
+    const row = statusRow({ type: 'schema', resourceId: 'res-1' })
+    expect(assertionRowsToConfig([row], [])).toEqual({
+      perThread: [{ type: 'schema', resourceId: 'res-1' }],
+    })
+  })
+
+  it('drops a schema row with no resource selected', () => {
+    expect(assertionRowsToConfig([statusRow({ type: 'schema', resourceId: '' })], [])).toBeNull()
+  })
+
+  it('builds a batch statusDistribution assertion from batch rows', () => {
+    const batch: BatchRuleRowDraft[] = [
+      { id: 'b1', status: '201', operator: 'eq', expected: '1' },
+      { id: 'b2', status: '409', operator: 'eq', expected: '49' },
+    ]
+    expect(assertionRowsToConfig([], batch)).toEqual({
+      batch: [{
+        type: 'statusDistribution',
+        rules: [
+          { status: 201, count: { operator: 'eq', expected: 1 } },
+          { status: 409, count: { operator: 'eq', expected: 49 } },
+        ],
+      }],
+    })
+  })
+
+  it('drops a batch row missing a status or expected count', () => {
+    const batch: BatchRuleRowDraft[] = [{ id: 'b1', status: '', operator: 'eq', expected: '1' }]
+    expect(assertionRowsToConfig([], batch)).toBeNull()
+  })
+})
+
+describe('assertionsConfigToRows / assertionsTextToRows round-trip', () => {
+  it('returns empty rows for null/undefined config', () => {
+    expect(assertionsConfigToRows(null)).toEqual({ perThread: [], batch: [] })
+    expect(assertionsConfigToRows(undefined)).toEqual({ perThread: [], batch: [] })
+  })
+
+  it('round-trips a status + batch config through rows and back to the same JSON shape', () => {
+    const config = {
+      perThread: [{ type: 'status' as const, operator: 'eq' as const, expected: 201 }],
+      batch: [{
+        type: 'statusDistribution' as const,
+        rules: [{ status: 201, count: { operator: 'eq' as const, expected: 1 } }],
+      }],
+    }
+    const { perThread, batch } = assertionsConfigToRows(config)
+    expect(assertionRowsToConfig(perThread, batch)).toEqual(config)
+  })
+
+  it('assertionsTextToRows returns empty rows for invalid JSON', () => {
+    expect(assertionsTextToRows('{not valid')).toEqual({ perThread: [], batch: [] })
+  })
+
+  it('assertionRowsToText serializes back to the exact JSON.stringify shape used elsewhere', () => {
+    const text = assertionRowsToText([statusRow()], [])
+    expect(text).toBe(JSON.stringify({ perThread: [{ type: 'status', operator: 'eq', expected: 201 }] }, null, 2))
+  })
+})
 
 describe('reorderSteps', () => {
   it('moves a step earlier in the list', () => {

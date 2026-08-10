@@ -12,6 +12,7 @@ import type { AuthConfig } from '@/lib/authInjector'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useUIStore } from '@/lib/store'
 import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
@@ -57,6 +58,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const queryClient = useQueryClient()
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === suite.project_id)
+  const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(suite.project_id)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
@@ -151,6 +153,19 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
 
       const rawHeaders: Record<string, string> = { ...(step.headers ?? {}) }
       const headers: Record<string, string> = {}
+
+      // Project default headers (e.g. the Content-Type/Accept seeded on project creation)
+      // apply to every step the same way they apply to a single request in the request
+      // builder (useExecuteRequest.ts) — a step's own explicit header of the same key
+      // (case-insensitively) always wins.
+      const stepHeaderKeys = new Set(Object.keys(rawHeaders).map((k) => k.trim().toLowerCase()))
+      for (const ph of projectDefaultHeaders) {
+        const key = ph.key.trim()
+        if (key && !stepHeaderKeys.has(key.toLowerCase())) {
+          headers[key] = interpolate(ph.value, scopes)
+        }
+      }
+
       for (const [key, value] of Object.entries(rawHeaders)) {
         headers[key] = interpolate(value, scopes)
       }
@@ -260,6 +275,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   }, [
     suite,
     project,
+    projectDefaultHeaders,
     envVarRows,
     projectVarRows,
     globalVariables,

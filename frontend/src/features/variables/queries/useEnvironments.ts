@@ -14,7 +14,7 @@ import {
   getEnvironmentAuthConfig,
   updateEnvironmentAuthConfig,
 } from '@/features/variables/api'
-import type { EnvironmentVariable } from '@/types/variable'
+import type { Environment, EnvironmentVariable } from '@/types/variable'
 
 export function environmentListQueryKey(projectId: string) {
   return ['environments', projectId] as const
@@ -158,6 +158,30 @@ export function useUpsertEnvironmentVariable(envId: string | null) {
         void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
       }
     },
+  })
+}
+
+/**
+ * Seeds the same key/value into every environment of a project at once — the
+ * "Add Variable" convenience action on the merged Project tab (each environment
+ * gets its own independent row afterward; this only sets the starting value).
+ */
+export function useCreateVariableInAllEnvironments(environments: Environment[]) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { key: string; value: string | null }) =>
+      Promise.all(environments.map((env) => createEnvironmentVariable(env.id, payload))),
+    onSuccess: () => {
+      for (const env of environments) {
+        void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(env.id) })
+      }
+      toast.success(
+        environments.length === 1
+          ? 'Variable added to 1 environment'
+          : `Variable added to ${environments.length} environments`,
+      )
+    },
+    onError: (error) => { toastApiError(error) },
   })
 }
 

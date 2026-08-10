@@ -13,6 +13,7 @@ import { ApiError } from '@/lib/api'
 import { combineBaseAndPath } from '@/lib/urlUtils'
 import { ScenarioStepCard } from '@/features/scenarios/components/ScenarioStepCard'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { listExamples } from '@/features/examples/api'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
 import { dispatch } from '@/lib/requestDispatcher'
@@ -48,6 +49,7 @@ import {
   parseJsonField,
   recordToHeaderRows,
   headerRowsToRecord,
+  bodyTextToRows,
   newStepDraft,
   defaultForm,
   reorderSteps,
@@ -82,6 +84,7 @@ export function ScenarioSuiteFormModal({
   const queryClient = useQueryClient()
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === projectId)
+  const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(projectId)
 
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const globalVariables = useUIStore((s) => s.globalVariables)
@@ -193,7 +196,12 @@ export function ScenarioSuiteFormModal({
   }
 
   async function handleEndpointSelect(key: string, endpoint: Endpoint) {
-    const url = combineBaseAndPath(project?.base_url ?? '', endpoint.path)
+    // Endpoints authored with a full absolute URL (no project base URL needed) must not
+    // get the project's base URL prepended too — mirrors the same absolute-URL guard
+    // useExecuteRequest.ts/useRefreshAuthToken.ts already apply before combineBaseAndPath.
+    const url = /^https?:\/\//i.test(endpoint.path)
+      ? endpoint.path
+      : combineBaseAndPath(project?.base_url ?? '', endpoint.path)
     updateStep(key, {
       endpointId: endpoint.id,
       method: endpoint.method,
@@ -211,9 +219,12 @@ export function ScenarioSuiteFormModal({
       })
       const defaultExample = [...examples].sort((a, b) => a.order - b.order)[0]
       if (defaultExample) {
+        const bodyText = defaultExample.request_body ? JSON.stringify(defaultExample.request_body, null, 2) : ''
         updateStep(key, {
           headers: recordToHeaderRows(defaultExample.request_headers),
-          bodyText: defaultExample.request_body ? JSON.stringify(defaultExample.request_body, null, 2) : '',
+          bodyMode: 'form',
+          bodyRows: bodyTextToRows(bodyText),
+          bodyText,
         })
       }
       // Finding 15 — surface *why* Headers/Body stayed empty (no saved Example to prefill
@@ -242,6 +253,15 @@ export function ScenarioSuiteFormModal({
     const scopes = [envScope, projectScope, globalScope]
 
     const headersOut: Record<string, string> = {}
+    // Same project-defaults merge useRunScenarioSuite.ts applies to a real run — a dry
+    // run should preview exactly what will actually be sent, including inherited headers.
+    const stepHeaderKeys = new Set(Object.keys(headers).map((k) => k.trim().toLowerCase()))
+    for (const ph of projectDefaultHeaders) {
+      const key = ph.key.trim()
+      if (key && !stepHeaderKeys.has(key.toLowerCase())) {
+        headersOut[key] = interpolate(ph.value, scopes)
+      }
+    }
     for (const [key, value] of Object.entries(headers)) {
       headersOut[key] = interpolate(value, scopes)
     }

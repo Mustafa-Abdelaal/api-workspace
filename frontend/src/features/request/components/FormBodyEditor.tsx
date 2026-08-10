@@ -90,6 +90,7 @@ export function FormBodyEditor({
                 placeholder="key"
                 className="h-7 flex-1 min-w-0 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
                 aria-label="Row key"
+                chips
               />
               {meta && (
                 <span className={cn('text-[10px] font-mono shrink-0', TYPE_COLOR[meta.type])}>
@@ -111,6 +112,7 @@ export function FormBodyEditor({
               placeholder="value"
               className="h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
               aria-label="Row value"
+              chips
             />
 
             {/* Delete */}
