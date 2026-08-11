@@ -252,6 +252,68 @@ describe('BodyEditor', () => {
     expect(JSON.parse(body)).toEqual({ x: '1' })
   })
 
+  // ── DTO seeding on mount (P0-4) ─────────────────────────────────────────────
+  //
+  // handleSwitchToForm() already seeded form rows from dtoFields on an explicit
+  // Raw→Form click; these cover the same seeding happening on mount for a tab
+  // that opens directly in Form mode (the default), with no click at all.
+
+  describe('DTO seeding on mount', () => {
+    const ENDPOINT_ID = mockDTO.endpoint_id
+
+    beforeEach(() => {
+      resetUIStore()
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    })
+
+    it('seeds form rows from the linked DTO on mount, with no manual toggle', async () => {
+      useUIStore.setState({
+        requestDrafts: {
+          [TAB_ID]: { method: 'POST', url: '/test', headers: [], body: '' },
+        },
+      })
+      renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
+
+      await screen.findByDisplayValue('email')
+      await screen.findByDisplayValue('role')
+
+      const rows = useUIStore.getState().formRows[TAB_ID]
+      expect(rows).toHaveLength(2)
+      expect(rows[0]).toMatchObject({ key: 'email' })
+      expect(rows[1]).toMatchObject({ key: 'role', value: 'user' })
+    })
+
+    it('does not overwrite existing draft rows once the DTO loads', async () => {
+      useUIStore.setState({
+        requestDrafts: {
+          [TAB_ID]: { method: 'POST', url: '/test', headers: [], body: '' },
+        },
+        formRows: {
+          [TAB_ID]: [{ id: 'existing', key: 'email', value: 'keep-me', enabled: true }],
+        },
+      })
+      renderWithProviders(<BodyEditor tabId={TAB_ID} method="POST" endpointId={ENDPOINT_ID} />)
+
+      // Wait for the DTO to load (the type badge next to the `email` row only
+      // renders once dtoFields resolves) before asserting rows were untouched.
+      await screen.findByText('string')
+
+      expect(useUIStore.getState().formRows[TAB_ID]).toEqual([
+        { id: 'existing', key: 'email', value: 'keep-me', enabled: true },
+      ])
+    })
+
+    it('seeds nothing when no DTO is linked', () => {
+      useUIStore.setState({
+        requestDrafts: {
+          [TAB_ID]: { method: 'POST', url: '/test', headers: [], body: '' },
+        },
+      })
+      renderEditor('POST')
+      expect(useUIStore.getState().formRows[TAB_ID] ?? []).toHaveLength(0)
+    })
+  })
+
   // ── Missing required field warning (Raw mode) ──────────────────────────────
   //
   // The warning uses aria-label="Missing required fields" so it can be queried

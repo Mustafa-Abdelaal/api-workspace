@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
@@ -29,6 +29,8 @@ interface BodyEditorProps {
  *
  * Mode is per-tab in Zustand. Toggling Form→Raw serializes rows to JSON;
  * Raw→Form parses JSON to rows (or seeds from DTO fields on first switch).
+ * A fresh tab that mounts already in Form mode is seeded from the DTO the
+ * same way, so a linked contract populates the form without a manual toggle.
  * PUT requests are sent as-is with the correct HTTP verb — no method override.
  */
 export function BodyEditor({ tabId, method, endpointId, endpointName, projectId, onNavigateToContract }: BodyEditorProps) {
@@ -38,9 +40,31 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
   const setBodyMode  = useUIStore((s) => s.setBodyMode)
   const draftHeaders = useUIStore((s) => s.requestDrafts[tabId]?.headers ?? EMPTY_HEADERS)
 
-  const { data: dto } = useDTOQuery(endpointId ?? '')
-  const { data: dtoFields = [] } = useFieldListForDTO(dto?.id)
+  const dtoQuery = useDTOQuery(endpointId ?? '')
+  const dto = dtoQuery.data
+  const fieldsQuery = useFieldListForDTO(dto?.id)
+  const dtoFields = fieldsQuery.data ?? []
   const [generateOpen, setGenerateOpen] = useState(false)
+
+  // Seed Form-mode rows from the linked DTO on mount (or once the DTO finishes
+  // loading), not only on an explicit Raw→Form toggle click. setBodyMode's
+  // 'form' branch already no-ops when rows exist for this tab, so this can't
+  // clobber an in-progress draft — it only fills a genuinely empty form.
+  // Waits for both the DTO and its field-list queries to settle (not just
+  // `dto?.id`) so a fields fetch still in flight when the DTO resolves isn't
+  // seeded with a premature empty array.
+  const dtoQueryReady = !endpointId || dtoQuery.isSuccess || dtoQuery.isError
+  const fieldsQueryReady = !dto?.id || fieldsQuery.isSuccess || fieldsQuery.isError
+  const readyToSeed = dtoQueryReady && fieldsQueryReady
+  const seededRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (bodyMode !== 'form' || !readyToSeed) return
+    const seedKey = `${tabId}:${dto?.id ?? 'none'}`
+    if (seededRef.current.has(seedKey)) return
+    seededRef.current.add(seedKey)
+    setBodyMode(tabId, 'form', dtoFields)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabId, bodyMode, dto?.id, readyToSeed])
 
   if (!BODY_METHODS.has(method)) return null
 
