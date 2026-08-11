@@ -1,6 +1,7 @@
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 import { apiFetch } from '@/lib/api'
 import { isPrivateHost } from '@/lib/urlUtils'
+import { describeUnresolvedUrl } from '@/lib/urlTokens'
 
 export interface DispatchResult {
   request: ExecutionRequest
@@ -63,9 +64,11 @@ async function dispatchDirect(request: ExecutionRequest): Promise<DispatchResult
       request,
       response: {
         status: 0,
-        statusText: isCorsLikely
-          ? 'Could not connect — the server may be unreachable or blocking cross-origin requests (CORS)'
-          : message,
+        statusText:
+          describeUnresolvedUrl(request.url) ??
+          (isCorsLikely
+            ? 'Could not connect — the server may be unreachable or blocking cross-origin requests (CORS)'
+            : message),
         headers: {},
         body: '',
         durationMs,
@@ -90,7 +93,13 @@ async function dispatchViaProxy(request: ExecutionRequest): Promise<DispatchResu
 
     return {
       request,
-      response: { status: 0, statusText: message, headers: {}, body: '', durationMs },
+      response: {
+        status: 0,
+        statusText: describeUnresolvedUrl(request.url) ?? message,
+        headers: {},
+        body: '',
+        durationMs,
+      },
     }
   }
 }

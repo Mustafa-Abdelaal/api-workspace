@@ -146,6 +146,30 @@ describe('URLBar', () => {
     expect(input).toHaveValue('{{token}}/resource')
   })
 
+  // ── Bare `{token}` path-parameter flagging (P0-3) ─────────────────────────────
+
+  it('flags a bare single-brace path parameter with the red unresolved treatment', () => {
+    seedDraft('/tasks/{id}')
+    renderBar()
+    const chip = screen.getByText('{id}')
+    expect(chip).toHaveClass('text-red-600')
+  })
+
+  it('does not misclassify a {{var}} token as a bare path parameter', () => {
+    seedDraft('{{baseUrl}}/v1/users')
+    renderBar()
+    expect(screen.getByText('{{baseUrl}}')).toBeInTheDocument()
+    expect(screen.queryByText('{baseUrl}')).not.toBeInTheDocument()
+  })
+
+  it('flags only the bare segment in a URL mixing a resolved {{var}} and a bare {token}', () => {
+    seedDraft('{{baseUrl}}/tasks/{id}')
+    useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'baseUrl', value: 'https://api.example.com' }] })
+    renderBar()
+    expect(screen.getByText('{{baseUrl}}')).toHaveClass('text-emerald-600')
+    expect(screen.getByText('{id}')).toHaveClass('text-red-600')
+  })
+
   // ── Base URL chip ──────────────────────────────────────────────────────────
 
   it('renders a compact host-only chip for a resolved base URL, not the full pill', () => {

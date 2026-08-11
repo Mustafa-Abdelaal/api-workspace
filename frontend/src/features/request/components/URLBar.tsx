@@ -14,7 +14,8 @@ import { SendButton } from '@/components/request/SendButton'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { VariableInput } from './VariableInput'
 import { VariableChipSpan } from './variableChips'
-import { parseVariableChips } from './variableChipParsing'
+import { PathParamChipSpan } from './pathParamChip'
+import { parseUrlTokens } from '@/lib/urlTokens'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 
 // ── Base URL chip ────────────────────────────────────────────────────────────
@@ -181,8 +182,11 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
   const hasOverlap = dedupedUrl !== url
 
   const displayUrl = !focused && hasOverlap ? dedupedUrl : url
-  const chips = parseVariableChips(displayUrl)
-  const hasChips = chips.some((p) => p.type === 'var')
+  // URL-specific token parsing (not the shared variableChipParsing.ts) — the URL bar is
+  // the one field where a bare single-brace `{token}` is a meaningful, flaggable mismatch
+  // (Postman/Swagger-style path parameter) rather than incidental text (see P0-3).
+  const chips = parseUrlTokens(displayUrl)
+  const hasChips = chips.some((p) => p.type === 'var' || p.type === 'pathParam')
   // Chip mode: variable-token formatting is live (on regardless of focus, per Postman-grade
   // UX — no need to blur to see it); the base-path overlap dedupe is a separate, unrelated
   // display-only fix that stays blur-only (hides the duplicate only while not editing).
@@ -240,18 +244,22 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
               className="flex items-center overflow-hidden whitespace-nowrap"
               style={{ transform: `translateX(-${scrollLeft}px)` }}
             >
-              {chips.map((part, i) =>
-                part.type === 'text' ? (
-                  <span
-                    key={i}
-                    className="font-mono text-xs text-foreground whitespace-pre"
-                  >
-                    {part.content}
-                  </span>
-                ) : (
-                  <VariableChipSpan key={i} varKey={part.key} suggestions={suggestions} />
-                ),
-              )}
+              {chips.map((part, i) => {
+                if (part.type === 'text') {
+                  return (
+                    <span
+                      key={i}
+                      className="font-mono text-xs text-foreground whitespace-pre"
+                    >
+                      {part.content}
+                    </span>
+                  )
+                }
+                if (part.type === 'pathParam') {
+                  return <PathParamChipSpan key={i} token={part.token} />
+                }
+                return <VariableChipSpan key={i} varKey={part.key} suggestions={suggestions} />
+              })}
             </span>
           </div>
         )}

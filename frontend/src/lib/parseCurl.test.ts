@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseCurl } from './parseCurl'
+import { buildCurl } from './buildCurl'
 
 describe('parseCurl', () => {
   // ── Method extraction ───────────────────────────────────────────────────────
@@ -326,5 +327,36 @@ describe('parseCurl', () => {
   it('silently ignores --verbose flag', () => {
     const r = parseCurl("curl --verbose 'https://api.example.com'")
     expect(r.url).toBe('https://api.example.com')
+  })
+
+  // ── Bare {token} path-parameter round-trip (P0-3 regression) ─────────────────
+  // Neither parseCurl nor buildCurl model braces specially — the URL is opaque
+  // string data to both — so a `{id}`-style path must survive a full round-trip
+  // unchanged, regardless of any URL-bar-only visual flagging added for P0-3.
+
+  it('round-trips a bare {token} path parameter through buildCurl → parseCurl unchanged', () => {
+    const built = buildCurl({
+      method: 'GET',
+      url: 'https://api.example.com/tasks/{id}',
+      headers: {},
+      body: null,
+    })
+
+    const reparsed = parseCurl(built)
+
+    expect(reparsed.url).toBe('https://api.example.com/tasks/{id}')
+  })
+
+  it('round-trips a URL mixing {{var}} and a bare {token} unchanged', () => {
+    const built = buildCurl({
+      method: 'GET',
+      url: '{{baseUrl}}/projects/{projectId}/tasks/{id}',
+      headers: {},
+      body: null,
+    })
+
+    const reparsed = parseCurl(built)
+
+    expect(reparsed.url).toBe('{{baseUrl}}/projects/{projectId}/tasks/{id}')
   })
 })

@@ -136,6 +136,36 @@ describe('dispatch — electron (direct fetch)', () => {
       globalThis.fetch = original
     }
   })
+
+  // ── Path-aware error messages (P0-3) ────────────────────────────────────────
+
+  it('names the unresolved {{var}} token instead of guessing CORS when the URL still has one', async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('Failed to fetch'))
+
+    try {
+      const result = await dispatch({ method: 'GET', url: '{{missingVar}}/tasks', headers: {}, body: null })
+      expect(result.response.status).toBe(0)
+      expect(result.response.statusText).toContain('{{missingVar}}')
+      expect(result.response.statusText).not.toContain('CORS')
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  it('names the bare {token} path parameter when the URL still has one', async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('Failed to fetch'))
+
+    try {
+      const result = await dispatch({ method: 'GET', url: 'https://api.example.com/tasks/{id}', headers: {}, body: null })
+      expect(result.response.status).toBe(0)
+      expect(result.response.statusText).toContain('{id}')
+      expect(result.response.statusText).toContain('{{id}}')
+    } finally {
+      globalThis.fetch = original
+    }
+  })
 })
 
 // ── Browser build: backend proxy ────────────────────────────────────────────────
@@ -219,6 +249,36 @@ describe('dispatch — browser (backend proxy)', () => {
     const result = await dispatch(req)
 
     expect(result.request).toEqual(req)
+  })
+
+  // ── Path-aware error messages (P0-3) ────────────────────────────────────────
+
+  it('rewrites the backend\'s raw "must be a valid URL" message when the URL has an unresolved {{var}}', async () => {
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, () =>
+        HttpResponse.json({ message: 'The url field must be a valid URL.' }, { status: 422 }),
+      ),
+    )
+
+    const result = await dispatch({ method: 'GET', url: '{{missingVar}}/tasks', headers: {}, body: null })
+
+    expect(result.response.status).toBe(0)
+    expect(result.response.statusText).toContain('{{missingVar}}')
+    expect(result.response.statusText).not.toContain('must be a valid URL')
+  })
+
+  it('rewrites the backend\'s raw message when the URL has a bare {token} path parameter', async () => {
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, () =>
+        HttpResponse.json({ message: 'The url field must be a valid URL.' }, { status: 422 }),
+      ),
+    )
+
+    const result = await dispatch({ method: 'GET', url: 'https://api.example.com/tasks/{id}', headers: {}, body: null })
+
+    expect(result.response.status).toBe(0)
+    expect(result.response.statusText).toContain('{id}')
+    expect(result.response.statusText).not.toContain('must be a valid URL')
   })
 })
 
