@@ -16,6 +16,10 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { listExamples } from '@/features/examples/api'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
+import { getDTOForEndpoint } from '@/features/dtos/api'
+import { dtoQueryKey } from '@/features/dtos/queries/useDTOQuery'
+import { listFieldsForDTO } from '@/features/fields/api'
+import { fieldListForDTOQueryKey } from '@/features/fields/queries/useFieldList'
 import { dispatch } from '@/lib/requestDispatcher'
 import { interpolate, buildVariableMap } from '@/lib/interpolation'
 import { resolveRequestAuthHeaders } from '@/lib/authInjector'
@@ -50,6 +54,7 @@ import {
   recordToHeaderRows,
   headerRowsToRecord,
   bodyTextToRows,
+  bodyRowsToText,
   newStepDraft,
   defaultForm,
   reorderSteps,
@@ -229,27 +234,58 @@ export function ScenarioSuiteFormModal({
       authConfig: endpoint.auth_config,
     })
 
+    let defaultExample: Awaited<ReturnType<typeof listExamples>>[number] | undefined
     try {
       const examples = await queryClient.fetchQuery({
         queryKey: exampleListQueryKey(endpoint.id),
         queryFn: () => listExamples(endpoint.id),
       })
-      const defaultExample = [...examples].sort((a, b) => a.order - b.order)[0]
+      defaultExample = [...examples].sort((a, b) => a.order - b.order)[0]
       if (defaultExample) {
         const bodyText = defaultExample.request_body ? JSON.stringify(defaultExample.request_body, null, 2) : ''
         updateStep(key, {
           headers: recordToHeaderRows(defaultExample.request_headers),
-          bodyMode: 'form',
-          bodyRows: bodyTextToRows(bodyText),
-          bodyText,
+          ...(defaultExample.request_body
+            ? { bodyMode: 'form', bodyRows: bodyTextToRows(bodyText), bodyText }
+            : {}),
         })
       }
-      // Finding 15 — surface *why* Headers/Body stayed empty (no saved Example to prefill
-      // from) instead of silently reading as a broken prefill feature.
-      setNoExampleHint((h) => ({ ...h, [key]: !defaultExample }))
     } catch {
       // Best-effort prefill — the picked endpoint/url/method above are already applied either way.
     }
+
+    // P0-7 — no saved Example (or one with no request body) to prefill from: fall back to
+    // the endpoint's linked Request DTO fields, mirroring BodyEditor.tsx's DTO-seed fallback
+    // (store.ts:819-827) so a DTO-backed endpoint's step never renders a permanently-empty Body form.
+    if (!defaultExample?.request_body) {
+      try {
+        const dto = await queryClient.fetchQuery({
+          queryKey: dtoQueryKey(endpoint.id),
+          queryFn: () => getDTOForEndpoint(endpoint.id),
+        })
+        if (dto) {
+          const dtoFields = await queryClient.fetchQuery({
+            queryKey: fieldListForDTOQueryKey(dto.id),
+            queryFn: () => listFieldsForDTO(dto.id),
+          })
+          if (dtoFields.length > 0) {
+            const bodyRows = dtoFields.map((f) => ({
+              id: crypto.randomUUID(),
+              key: f.name,
+              value: f.default_value ?? '',
+              enabled: true,
+            }))
+            updateStep(key, { bodyMode: 'form', bodyRows, bodyText: bodyRowsToText(bodyRows) })
+          }
+        }
+      } catch {
+        // Best-effort prefill — the picked endpoint/url/method above are already applied either way.
+      }
+    }
+
+    // Finding 15 — surface *why* Headers/Body stayed empty (no saved Example to prefill
+    // from) instead of silently reading as a broken prefill feature.
+    setNoExampleHint((h) => ({ ...h, [key]: !defaultExample }))
   }
 
   async function handleDryRun(step: StepDraft) {

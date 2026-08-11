@@ -1,6 +1,6 @@
 # Phase 6.2 — Product Feel, UX Polish & Core Feature Remediation (Audit Remediation)
 
-## Status: Planned — 2/34 tasks resolved, 5/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
+## Status: Planned — 2/34 tasks resolved, 6/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
 
 **⚠️ Required reading for any agent picking up this document:** This phase now remediates findings from **three** audits, not one. Before starting *any* task below:
 
@@ -64,7 +64,7 @@ Same guardrails as Phase 6 (`docs/phase-6.md` §"Scope Boundary" / Guardrails 2 
   **DOD:** The Scenario Suite Run dialog (`ScenarioSuiteFormModal.tsx`/`ScenarioRunResultsPanel.tsx` — wherever the Run button lives) displays the currently-governing environment's name in its own header, e.g. "Coupon Race — Concurrency · Environment: Storefront Dev" (or "· No environment active" when none is), reading from the same per-project-scoped active-environment state P0-5's fix already resolves scopes from — not the app's global top-bar selector, since that's precisely the source of the ambiguity this task closes. Verified: opening a Scenario Suite belonging to a project whose environment differs from (or is unset relative to) whatever endpoint tab is currently focused shows the *suite's own* governing environment in the dialog, not the tab's.
   **Reference:** [Scenario Suite / Workflow Engine Audit §7a, §11.2](audits/2026-08-11-scenario-workflow-audit/report.md).
 
-- [ ] **P0-7 — Re-verify, and fix if confirmed, that selecting an endpoint for a Scenario Suite step doesn't seed the step's Body from that endpoint's linked DTO/Example.** Flagged in the source audit as a **P0 candidate pending a focused re-verification pass**, not confirmed with the same first-hand rigor as P0-5/P0-6 — the audit's own test project had no endpoints with linked DTOs to reproduce it against, so this is carried forward as "verify first, fix only if broken," matching this tracker's existing V-1-through-V-4 convention. The suspected root cause: `CLAUDE.md` §9 already documents an identical failure class that was fixed in the *main* single-request `BodyEditor` (P0-4 above, "gate seeding on both queries having settled, not just the first one resolving") — the Scenario Suite step editor's own body-seed logic may never have received that same fix, or may have a step-editor-specific variant of the same race between the DTO query and its field-list query.
+- [x] **P0-7 — Re-verify, and fix if confirmed, that selecting an endpoint for a Scenario Suite step doesn't seed the step's Body from that endpoint's linked DTO/Example. CONFIRMED BROKEN, SHIPPED 2026-08-11 — see Implementation Notes below.** Flagged in the source audit as a **P0 candidate pending a focused re-verification pass**, not confirmed with the same first-hand rigor as P0-5/P0-6 — the audit's own test project had no endpoints with linked DTOs to reproduce it against, so this is carried forward as "verify first, fix only if broken," matching this tracker's existing V-1-through-V-4 convention. The suspected root cause: `CLAUDE.md` §9 already documents an identical failure class that was fixed in the *main* single-request `BodyEditor` (P0-4 above, "gate seeding on both queries having settled, not just the first one resolving") — the Scenario Suite step editor's own body-seed logic may never have received that same fix, or may have a step-editor-specific variant of the same race between the DTO query and its field-list query.
   **DOD:** First, verify live: create (or use an existing) endpoint with a linked, non-empty DTO and no saved Example, add it as a Scenario Suite step, and check whether the step's Body form renders pre-populated rows matching the DTO's fields. If it does not reproduce, close this task with a note (matching this tracker's V-2/V-3 "confirmed working, closed" precedent) — do not implement a fix for a bug that doesn't exist. If it does reproduce, extend the Scenario Suite step editor's body-seed effect to reuse the exact same fixed pattern `BodyEditor.tsx` already uses (gate on both the DTO query and its field-list query settling via `isSuccess || isError`, not just the first resolving), rather than reimplementing the seeding logic independently. Verified (if a fix is needed): adding a step bound to a DTO-linked endpoint with no saved Example shows pre-populated Body rows without any manual toggle, matching P0-4's own verification bar.
   **Reference:** [Scenario Suite / Workflow Engine Audit §6](audits/2026-08-11-scenario-workflow-audit/report.md) (flagged there as carried forward from a parallel verification pass, not independently confirmed by the primary session — read that section's full caveat before starting).
 
@@ -259,6 +259,18 @@ These were explicitly flagged as **not verified live** during the audit (no repr
 
 ---
 
+### P0-7 — Seed Scenario Suite step Body from the endpoint's linked DTO when no saved Example exists (Implemented 2026-08-11)
+
+**Why:** re-verification (two independent read-only code-inspection passes, no reproducing project touched during the pass) confirmed the suspected root cause was worse than a race — there was no DTO-seeding path in the Scenario Suite step editor at all. `ScenarioSuiteFormModal.tsx`'s `handleEndpointSelect` only ever seeded Body rows from the endpoint's default saved Example (`request_body`); when no Example existed, or the Example's `request_body` was `null`, the step's Body form stayed empty with nothing — no toggle, no effect — able to fill it, even for an endpoint with a fully-specified linked DTO.
+
+**Fix:** `handleEndpointSelect` now falls back to the endpoint's linked Request DTO when `!defaultExample?.request_body`: it fetches the DTO via `getDTOForEndpoint(endpoint.id)`/`dtoQueryKey` and, if one exists, its fields via `listFieldsForDTO(dto.id)`/`fieldListForDTOQueryKey` — both through `queryClient.fetchQuery`, the same imperative pattern the handler already used for Examples, not a new `useEffect`. Field-to-row mapping (`{ id: crypto.randomUUID(), key: f.name, value: f.default_value ?? '', enabled: true }`) reuses the exact fallback tier `store.ts:819-827`'s `setBodyMode` already uses for the single-request `BodyEditor`, rather than reimplementing it. A saved Example with a real body still takes precedence and is unaffected. Both fetches are best-effort (caught, matching the existing Example-fetch convention) so a DTO-fetch failure never blocks endpoint selection.
+
+**Files:** `frontend/src/features/scenarios/components/ScenarioSuiteFormModal.tsx` (`handleEndpointSelect`) + `.test.tsx` (+2 cases: seeds Body rows from DTO fields when no Example exists, still seeds from a saved Example's body over the DTO when one exists with a body).
+
+**Deferred:** none — bounded to the one handler already responsible for endpoint-select prefill; no migration, no DTO/fields query hooks added (reuses the existing non-hook fetchers imperatively, matching the file's own established pattern).
+
+---
+
 ## Full Findings Cross-Reference
 
 | ID | Task | Priority | Audit Section | Feature-Maturity Dimension Closed |
@@ -269,7 +281,7 @@ These were explicitly flagged as **not verified live** during the audit (no repr
 | P0-4 | Seed Body form from DTO on mount — ✅ shipped 2026-08-11 | 🔴 P0 (new, resolved) | Core Feature Audit §5 | Contract authoring, Feature integration |
 | P0-5 | Pre-flight unresolved-variable check before Scenario Suite dispatch — ✅ shipped 2026-08-11 | 🔴 P0 (new, resolved) | Scenario Workflow Audit §7a, §11.1 | Trust/reliability (headline finding) |
 | P0-6 | Show governing environment in the Scenario Suite Run dialog — ✅ shipped 2026-08-11 | 🔴 P0 (new, resolved) | Scenario Workflow Audit §7a, §11.2 | Trust/reliability |
-| P0-7 | Re-verify + fix Scenario Step Body DTO/Example seeding | 🔴 P0 (new, verify-first) | Scenario Workflow Audit §6 | Contract authoring |
+| P0-7 | Re-verify + fix Scenario Step Body DTO/Example seeding — ✅ confirmed broken, shipped 2026-08-11 | 🔴 P0 (new, resolved) | Scenario Workflow Audit §6 | Contract authoring |
 | P1-1 | Contract Health idle state | 🟡 P1 | UX audit §6, §8 | Contract validation |
 | P1-2 | Select a11y-tree suppression + primitive sweep | 🟡 P1 | UX audit §6, §16, §18 | — (accessibility) |
 | P1-3 | Consolidate header rendering (attached to P0-2) — ✅ shipped 2026-08-11 | 🟡 P1 (resolved) | UX audit §6, §15 | Variables/environments |

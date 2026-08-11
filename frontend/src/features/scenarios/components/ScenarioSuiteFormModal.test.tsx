@@ -6,7 +6,15 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { mockUser, mockScenarioSuites, mockProjects, mockEndpoints, mockExamples } from '@/test/handlers'
+import {
+  mockUser,
+  mockScenarioSuites,
+  mockProjects,
+  mockEndpoints,
+  mockExamples,
+  mockDTO,
+  mockDTOFields,
+} from '@/test/handlers'
 import { ScenarioSuiteFormModal } from './ScenarioSuiteFormModal'
 
 const API = 'http://localhost:8000/api'
@@ -836,6 +844,83 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     expect(steps[0].headers).toEqual(defaultExample.request_headers)
     // Finding 11 — the endpoint's own auth is snapshotted into the step alongside headers/body.
     expect(steps[0].auth_type).toBe(endpoint.auth_type)
+  })
+
+  it('P0-7: falls back to seeding Body rows from the endpoint\'s linked DTO fields when no saved Example exists', async () => {
+    const user = userEvent.setup()
+    const endpoint = mockEndpoints[1] // POST /users — no mockExamples entry; mockDTO.endpoint_id points here.
+    expect(mockExamples.some((e) => e.endpoint_id === endpoint.id)).toBe(false)
+    expect(mockDTO.endpoint_id).toBe(endpoint.id)
+
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+
+    const search = screen.getByLabelText('Search endpoints')
+    await user.click(search)
+    const option = await screen.findByRole('button', { name: `${endpoint.method} ${endpoint.path}` })
+    await user.click(option)
+
+    await waitFor(() => {
+      const keyInputs = screen.getAllByLabelText('Body row key') as HTMLInputElement[]
+      const valueInputs = screen.getAllByLabelText('Body row value') as HTMLInputElement[]
+      const rows = Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))
+      expect(rows).toEqual({
+        [mockDTOFields[0].name]: mockDTOFields[0].default_value ?? '',
+        [mockDTOFields[1].name]: mockDTOFields[1].default_value ?? '',
+      })
+    })
+    expect(
+      within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Form' }),
+    ).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('P0-7: still seeds Body rows from a saved Example when its request body exists, not the linked DTO', async () => {
+    const user = userEvent.setup()
+    const endpoint = mockEndpoints[1] // has a linked DTO (mockDTO) — this test overrides its examples to have a body.
+    const exampleBody = { email: 'seed@example.com', role: 'admin' }
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, ({ params }) => {
+        if (params.endpointId !== endpoint.id) return HttpResponse.json({ data: [] })
+        return HttpResponse.json({
+          data: [
+            {
+              id: 'ex-1',
+              endpoint_id: endpoint.id,
+              name: 'Happy Path',
+              request_method: null,
+              request_url: null,
+              request_headers: null,
+              request_query_params: null,
+              request_body: exampleBody,
+              response_status_code: 201,
+              response_body: null,
+              order: 0,
+              created_at: '2026-01-01T00:00:00.000000Z',
+              updated_at: '2026-01-01T00:00:00.000000Z',
+            },
+          ],
+        })
+      }),
+    )
+
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+
+    const search = screen.getByLabelText('Search endpoints')
+    await user.click(search)
+    const option = await screen.findByRole('button', { name: `${endpoint.method} ${endpoint.path}` })
+    await user.click(option)
+
+    await waitFor(() => {
+      const keyInputs = screen.getAllByLabelText('Body row key') as HTMLInputElement[]
+      const valueInputs = screen.getAllByLabelText('Body row value') as HTMLInputElement[]
+      const rows = Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))
+      expect(rows).toEqual(exampleBody)
+    })
   })
 
   it('does not prefix the project base URL onto an endpoint that already has an absolute URL', async () => {
