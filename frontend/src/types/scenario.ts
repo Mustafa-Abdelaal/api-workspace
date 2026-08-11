@@ -155,13 +155,16 @@ export interface ScenarioStepRun {
   assertionResults?: StepAssertionResults
 }
 
-export type ScenarioRunStatus = 'idle' | 'running' | 'done'
+export type ScenarioRunStatus = 'idle' | 'running' | 'done' | 'blocked'
 
 export interface ScenarioRunResult {
   status: ScenarioRunStatus
   steps: ScenarioStepRun[]
   /** Shared variable pool populated by step `extract` rules, read by later steps' interpolation. */
   threadVariables: Record<string, string>
+  /** Populated only when `status === 'blocked'` — the exact `{{key}}` names that could not be
+   * resolved from any scope (env/project/global) or any step's `extract` rules before dispatch. */
+  unresolvedVariables?: string[]
 }
 
 /** A persisted, historical record of a completed run — see `ScenarioRunResult` for the live/ephemeral shape. */

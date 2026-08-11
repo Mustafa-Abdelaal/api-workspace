@@ -6,6 +6,7 @@ import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
+import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { mockUser } from '@/test/handlers'
 import type { ScenarioSuite } from '@/types/scenario'
 import { useRunScenarioSuite } from './useRunScenarioSuite'
@@ -442,6 +443,109 @@ describe('useRunScenarioSuite', () => {
     expect(capturedUrl).toContain('token={{couponToken}}')
   })
 
+  // ── Pre-flight Unresolved-Variable Check (Phase 6.2 P0-5) ──────────────────
+
+  it('blocks the run and fires zero requests when a step references a variable no scope or extract rule can ever resolve', async () => {
+    let dispatchCount = 0
+    const unresolvedSuite: ScenarioSuite = {
+      ...suite,
+      steps: [{ ...suite.steps[0], url: `${STEP_ONE_URL}?base={{raceBaseUrl}}` }, suite.steps[1]],
+    }
+    server.use(
+      http.get(STEP_ONE_URL, () => {
+        dispatchCount++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => {
+        dispatchCount++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(unresolvedSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(dispatchCount).toBe(0)
+    expect(result.current.run?.status).toBe('blocked')
+    expect(result.current.run?.unresolvedVariables).toEqual(['raceBaseUrl'])
+  })
+
+  it("blocks a suite referencing a variable that only a LATER step's extract rule declares (used before defined)", async () => {
+    let dispatchCount = 0
+    const usedBeforeDefinedSuite: ScenarioSuite = {
+      ...extractSuite,
+      steps: [extractSuite.steps[1], extractSuite.steps[0]],
+    }
+    server.use(
+      http.get(`${STEP_TWO_URL}*`, () => {
+        dispatchCount++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_ONE_URL, () => {
+        dispatchCount++
+        return HttpResponse.json({ data: { token: 'abc123' } }, { status: 200 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(usedBeforeDefinedSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(dispatchCount).toBe(0)
+    expect(result.current.run?.status).toBe('blocked')
+    expect(result.current.run?.unresolvedVariables).toEqual(['couponToken'])
+  })
+
+  it("does not resolve variables from a foreign project's active environment (cross-project leak guard)", async () => {
+    // `env-2` belongs to a different project than this suite ('proj-1') — the globally
+    // selected `activeEnvironmentId` must not silently govern a suite from another project.
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/environments/env-2/variables`, () =>
+        HttpResponse.json({
+          data: [
+            { id: 'v1', environment_id: 'env-2', key: 'raceBaseUrl', value: 'https://foreign.example.com', created_at: '', updated_at: '' },
+          ],
+        }),
+      ),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-2' })
+
+    const unresolvedSuite: ScenarioSuite = {
+      ...suite,
+      steps: [{ ...suite.steps[0], url: `${STEP_ONE_URL}?base={{raceBaseUrl}}` }, suite.steps[1]],
+    }
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(unresolvedSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(result.current.run?.status).toBe('blocked')
+    expect(result.current.run?.unresolvedVariables).toEqual(['raceBaseUrl'])
+  })
+
+  it('does not block a suite whose only {{var}} references are declared by an earlier step\'s extract rule', async () => {
+    // Regression guard for the simulation itself: `extractSuite`'s step 2 references
+    // `{{couponToken}}`, which only step 1's `extract` rule declares (not yet a real value
+    // at pre-flight time) — this must NOT be treated as unresolved, matching the existing
+    // "extracts a variable..." test's dispatching behavior above.
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { token: 'abc123' } }, { status: 200 })),
+      http.get(`${STEP_TWO_URL}*`, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(extractSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(result.current.run?.status).toBe('done')
+  })
+
   // ── Historical Audit Log persistence ───────────────────────────────────────
 
   it('persists a run record once the suite finishes, with computed passed + timestamps', async () => {
@@ -511,6 +615,12 @@ describe('useRunScenarioSuite', () => {
     server.use(
       http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { token: 'abc123' } }, { status: 200 })),
       http.get(`${STEP_TWO_URL}*`, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      // Must belong to `suite.project_id` ('proj-1') — `useGoverningEnvironment` only treats
+      // `activeEnvironmentId` as governing when it's a member of the suite's own project's
+      // environment list (Phase 6.2 P0-6).
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-1', project_id: 'proj-1', name: 'Env 1', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
       http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
         capturedPayload = (await request.json()) as { key: string; value: string }
         return HttpResponse.json(
@@ -521,7 +631,11 @@ describe('useRunScenarioSuite', () => {
     )
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
 
-    const { result } = renderHookWithProviders(() => useRunScenarioSuite(extractSuite))
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(extractSuite))
+    // Let the suite-project-scoped environment membership check (Phase 6.2 P0-6) resolve
+    // before firing execute() — mirrors a real Run dialog mount, which has time to settle
+    // this query before a user can physically click Run.
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
     await act(async () => {
       await result.current.execute()
     })

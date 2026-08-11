@@ -9,6 +9,9 @@ import type {
 interface ScenarioRunState {
   runs: Record<string, ScenarioRunResult>
   startRun: (suiteId: string, steps: ScenarioStepRun[]) => void
+  /** Pre-flight rejection: no thread ever fired. `unresolvedVariables` names the exact
+   * `{{key}}`s that couldn't be resolved from any scope or any step's `extract` rules. */
+  blockRun: (suiteId: string, unresolvedVariables: string[]) => void
   setThreadStatus: (
     suiteId: string,
     stepId: string,
@@ -62,6 +65,14 @@ export const useScenarioRunStore = create<ScenarioRunState>((set) => ({
   startRun: (suiteId, steps) =>
     set((s) => ({
       runs: { ...s.runs, [suiteId]: { status: 'running', steps, threadVariables: {} } },
+    })),
+
+  blockRun: (suiteId, unresolvedVariables) =>
+    set((s) => ({
+      runs: {
+        ...s.runs,
+        [suiteId]: { status: 'blocked', steps: [], threadVariables: {}, unresolvedVariables },
+      },
     })),
 
   setThreadStatus: (suiteId, stepId, threadIndex, status) =>

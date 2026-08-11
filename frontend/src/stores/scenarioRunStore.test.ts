@@ -34,6 +34,25 @@ describe('scenarioRunStore', () => {
     expect(run.threadVariables).toEqual({})
   })
 
+  // ── blockRun ──────────────────────────────────────────────────────────────
+
+  it('blockRun sets status to blocked with no threads and records the unresolved keys', () => {
+    useScenarioRunStore.getState().blockRun(SUITE, ['raceBaseUrl', 'fixtureId'])
+    const run = useScenarioRunStore.getState().runs[SUITE]
+    expect(run.status).toBe('blocked')
+    expect(run.steps).toEqual([])
+    expect(run.threadVariables).toEqual({})
+    expect(run.unresolvedVariables).toEqual(['raceBaseUrl', 'fixtureId'])
+  })
+
+  it('blockRun overwrites a prior run entry for the same suite (re-run after fixing variables)', () => {
+    useScenarioRunStore.getState().startRun(SUITE, STEPS)
+    useScenarioRunStore.getState().blockRun(SUITE, ['raceBaseUrl'])
+    const run = useScenarioRunStore.getState().runs[SUITE]
+    expect(run.status).toBe('blocked')
+    expect(run.steps).toEqual([])
+  })
+
   // ── setThreadStatus ───────────────────────────────────────────────────────
 
   it('setThreadStatus updates only the targeted thread', () => {

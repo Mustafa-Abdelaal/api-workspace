@@ -4,14 +4,18 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
 import { mockUser, mockScenarioSuites } from '@/test/handlers'
 import { ScenarioRunResultsPanel } from './ScenarioRunResultsPanel'
 
+const API = 'http://localhost:8000/api'
 const STEP_URL = 'https://api.example.com/coupons/redeem'
+const SUITE_PROJECT_ID = mockScenarioSuites[0].project_id
 
 describe('ScenarioRunResultsPanel', () => {
   beforeEach(() => {
+    resetUIStore()
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     resetScenarioRunStore()
   })
@@ -275,5 +279,69 @@ describe('ScenarioRunResultsPanel', () => {
       <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} autoRunSignal={2} />,
     )
     await waitFor(() => expect(callCount).toBe(10))
+  })
+
+  // ── Governing Environment (Phase 6.2 P0-6) ──────────────────────────────────
+
+  it('shows "No environment active" in the header when no environment governs the suite\'s project', async () => {
+    server.use(http.get(`${API}/projects/${SUITE_PROJECT_ID}/environments`, () => HttpResponse.json({ data: [] })))
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    await waitFor(() => expect(screen.getByText(/no environment active/i)).toBeInTheDocument())
+  })
+
+  it("shows the governing environment's name in the header when one is active for the suite's project", async () => {
+    server.use(
+      http.get(`${API}/projects/${SUITE_PROJECT_ID}/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-1', project_id: SUITE_PROJECT_ID, name: 'Storefront Dev', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    await waitFor(() => expect(screen.getByText(/environment: storefront dev/i)).toBeInTheDocument())
+  })
+
+  // ── Pre-flight Blocking (Phase 6.2 P0-5) ────────────────────────────────────
+
+  it('shows a blocking banner naming the unresolved variable and fires zero requests, instead of running', async () => {
+    let dispatchCount = 0
+    server.use(
+      http.post(STEP_URL, () => {
+        dispatchCount++
+        return HttpResponse.json({ ok: true }, { status: 201 })
+      }),
+    )
+
+    const unresolvedSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], url: `${STEP_URL}?base={{raceBaseUrl}}` }],
+    }
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={unresolvedSuite} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
+    expect(screen.getByText('raceBaseUrl')).toBeInTheDocument()
+    expect(dispatchCount).toBe(0)
+    expect(screen.queryByText(/^201 ·/)).not.toBeInTheDocument()
+  })
+
+  it('Clear button dismisses the blocked banner back to the empty state', async () => {
+    const unresolvedSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], url: `${STEP_URL}?base={{raceBaseUrl}}` }],
+    }
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={unresolvedSuite} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /clear/i }))
+    expect(screen.getByText(/no runs yet/i)).toBeInTheDocument()
   })
 })

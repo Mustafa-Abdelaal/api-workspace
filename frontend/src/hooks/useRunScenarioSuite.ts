@@ -14,10 +14,12 @@ import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/feat
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useUIStore } from '@/lib/store'
+import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
 import type { FieldsByResourceId } from '@/lib/driftValidator'
 import type { ExecutionRequest } from '@/types/execution'
+import type { Project, ProjectDefaultHeader } from '@/types/project'
 import type { ScenarioStep, ScenarioStepRun, ScenarioSuite } from '@/types/scenario'
 
 /**
@@ -35,6 +37,127 @@ function overallPassed(steps: ScenarioStepRun[]): boolean | null {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+const UNRESOLVED_VAR_RE = /\{\{([^}]+)}}/g
+
+/** Reuses `interpolate()`'s own unresolved-marker regex to collect every `{{key}}` still
+ * present in an already-interpolated value into `unresolved`, keys trimmed to match
+ * `interpolate()`'s own key-trim behavior. */
+function collectUnresolvedKeys(value: string, unresolved: Set<string>): void {
+  for (const match of value.matchAll(UNRESOLVED_VAR_RE)) {
+    unresolved.add(match[1].trim())
+  }
+}
+
+interface BuiltStepRequest {
+  request: ExecutionRequest
+  /** `{{key}}` names still present in the built request after interpolation. */
+  unresolvedKeys: string[]
+}
+
+/** Interpolates one step's headers (incl. project defaults + auth) and body/url against
+ * `scopes` (index 0 = highest priority, matching `interpolate()`'s own convention), and
+ * builds the exact `ExecutionRequest` `dispatch()` receives — shared by the real dispatch
+ * loop and the pre-flight simulation below so both can never diverge on what "resolved"
+ * means (Phase 6.2 P0-5). */
+function buildStepRequest(
+  step: ScenarioStep,
+  scopes: Array<Record<string, string>>,
+  project: Project | undefined,
+  projectDefaultHeaders: ProjectDefaultHeader[],
+): BuiltStepRequest {
+  const unresolved = new Set<string>()
+  const rawHeaders: Record<string, string> = { ...(step.headers ?? {}) }
+  const headers: Record<string, string> = {}
+
+  // Project default headers (e.g. the Content-Type/Accept seeded on project creation)
+  // apply to every step the same way they apply to a single request in the request
+  // builder (useExecuteRequest.ts) — a step's own explicit header of the same key
+  // (case-insensitively) always wins.
+  const stepHeaderKeys = new Set(Object.keys(rawHeaders).map((k) => k.trim().toLowerCase()))
+  for (const ph of projectDefaultHeaders) {
+    const key = ph.key.trim()
+    if (key && !stepHeaderKeys.has(key.toLowerCase())) {
+      const value = interpolate(ph.value, scopes)
+      collectUnresolvedKeys(value, unresolved)
+      headers[key] = value
+    }
+  }
+
+  for (const [key, value] of Object.entries(rawHeaders)) {
+    const interpolated = interpolate(value, scopes)
+    collectUnresolvedKeys(interpolated, unresolved)
+    headers[key] = interpolated
+  }
+
+  // Finding 11 — inject the step's own (or endpoint-snapshotted) auth, same as the
+  // single-request builder's `useExecuteRequest.ts`, unless a header already sets it.
+  const hasExplicitAuthHeader = Object.keys(rawHeaders).some((key) => key.trim().toLowerCase() === 'authorization')
+  // Reverse of `scopes`' own priority order (index 0 = highest) so the last spread wins —
+  // matches `interpolate()`'s first-match-wins semantics via plain-object override order.
+  const flatVariableMap = Object.assign({}, ...[...scopes].reverse()) as Record<string, string>
+  const authHeaders = resolveRequestAuthHeaders(
+    step.auth_type,
+    step.auth_config,
+    project?.default_auth_type,
+    project?.default_auth_config as AuthConfig | null,
+    hasExplicitAuthHeader,
+    flatVariableMap,
+  )
+  for (const value of Object.values(authHeaders)) {
+    collectUnresolvedKeys(value, unresolved)
+  }
+  Object.assign(headers, authHeaders)
+
+  const rawBody = BODY_METHODS.has(step.method) && step.body ? JSON.stringify(step.body) : null
+  const body = rawBody ? interpolate(rawBody, scopes) : null
+  if (body) {
+    collectUnresolvedKeys(body, unresolved)
+    headers['Content-Type'] = 'application/json'
+  }
+  const url = interpolate(step.url, scopes)
+  collectUnresolvedKeys(url, unresolved)
+
+  return {
+    request: { method: step.method, url, headers, body },
+    unresolvedKeys: Array.from(unresolved),
+  }
+}
+
+/** Pre-flight dry pass: walks every step in order, simulating (not firing) each step's
+ * interpolation the same way the real run will, and accumulates every `{{key}}` that can't
+ * be resolved from `envScope`/`projectScope`/`globalScope` or any *earlier* step's `extract`
+ * rule — matching the real run's actual resolution order, where a later step's extraction
+ * can never retroactively satisfy an earlier step's reference. A step referencing a variable
+ * only an earlier step's `extract` rule declares is correctly NOT flagged, even though that
+ * rule's real value doesn't exist yet — this only checks whether a source is *declared*
+ * anywhere reachable, not whether the eventual extraction will actually succeed (that
+ * remains a runtime concern, same as today). Returns every unresolved key found across the
+ * whole suite, not just the first, so the blocking banner can name them all at once. */
+function simulateUnresolvedVariables(
+  suite: ScenarioSuite,
+  envScope: Record<string, string>,
+  projectScope: Record<string, string>,
+  globalScope: Record<string, string>,
+  project: Project | undefined,
+  projectDefaultHeaders: ProjectDefaultHeader[],
+): string[] {
+  const declaredScope: Record<string, string> = {}
+  const allUnresolved = new Set<string>()
+
+  for (const step of suite.steps) {
+    const scopes = [declaredScope, envScope, projectScope, globalScope]
+    const { unresolvedKeys } = buildStepRequest(step, scopes, project, projectDefaultHeaders)
+    for (const key of unresolvedKeys) allUnresolved.add(key)
+
+    for (const rule of step.extract ?? []) {
+      const key = rule.variableKey.trim()
+      if (key) declaredScope[key] = ''
+    }
+  }
+
+  return Array.from(allUnresolved)
 }
 
 /**
@@ -59,14 +182,18 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === suite.project_id)
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(suite.project_id)
-  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
-  const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
+  // Scoped to this suite's own project, not the app's global top-bar selection — a suite
+  // belonging to a different project than whatever's currently focused must never silently
+  // borrow a foreign project's environment variables (Phase 6.2 P0-5/P0-6).
+  const { environmentId: governingEnvironmentId } = useGoverningEnvironment(suite.project_id)
+  const { data: envVarRows = [] } = useEnvironmentVariableList(governingEnvironmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(suite.project_id)
-  const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId)
+  const upsertEnvVariable = useUpsertEnvironmentVariable(governingEnvironmentId)
   const upsertProjectVariable = useUpsertProjectVariable(suite.project_id)
   const startRun = useScenarioRunStore((s) => s.startRun)
+  const blockRun = useScenarioRunStore((s) => s.blockRun)
   const setThreadStatus = useScenarioRunStore((s) => s.setThreadStatus)
   const recordThreadResult = useScenarioRunStore((s) => s.recordThreadResult)
   const recordThreadFired = useScenarioRunStore((s) => s.recordThreadFired)
@@ -111,6 +238,30 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const execute = useCallback(async () => {
     if (isRunning) return
 
+    // Built once upfront and reused by both the pre-flight check below and the real dispatch
+    // loop — neither the active environment nor project/global variables can change mid-run.
+    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const globalScope = buildVariableMap(globalVariables)
+
+    // Pre-flight (Phase 6.2 P0-5): block the run entirely — zero dispatch calls, including for
+    // concurrent/many-thread steps — if any step would send an unresolved `{{key}}` token.
+    // Previously this fired every thread anyway with the literal template string, which the
+    // backend rejected identically to a real bug; see the Scenario Workflow Audit §7a/§11.1
+    // for the live repro this closes.
+    const unresolvedVariables = simulateUnresolvedVariables(
+      suite,
+      envScope,
+      projectScope,
+      globalScope,
+      project,
+      projectDefaultHeaders,
+    )
+    if (unresolvedVariables.length > 0) {
+      blockRun(suite.id, unresolvedVariables)
+      return
+    }
+
     const startedAt = new Date().toISOString()
     const initialSteps: ScenarioStepRun[] = suite.steps.map((step) => {
       const stepThreadIndexes = Array.from(
@@ -132,10 +283,6 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     })
     startRun(suite.id, initialSteps)
 
-    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const globalScope = buildVariableMap(globalVariables)
-
     for (const [index, step] of suite.steps.entries()) {
       const threadIndexes = Array.from(
         { length: Math.max(step.thread_count ?? suite.thread_count, 1) },
@@ -151,46 +298,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       const threadScope = useScenarioRunStore.getState().runs[suite.id]?.threadVariables ?? {}
       const scopes = [threadScope, envScope, projectScope, globalScope]
 
-      const rawHeaders: Record<string, string> = { ...(step.headers ?? {}) }
-      const headers: Record<string, string> = {}
-
-      // Project default headers (e.g. the Content-Type/Accept seeded on project creation)
-      // apply to every step the same way they apply to a single request in the request
-      // builder (useExecuteRequest.ts) — a step's own explicit header of the same key
-      // (case-insensitively) always wins.
-      const stepHeaderKeys = new Set(Object.keys(rawHeaders).map((k) => k.trim().toLowerCase()))
-      for (const ph of projectDefaultHeaders) {
-        const key = ph.key.trim()
-        if (key && !stepHeaderKeys.has(key.toLowerCase())) {
-          headers[key] = interpolate(ph.value, scopes)
-        }
-      }
-
-      for (const [key, value] of Object.entries(rawHeaders)) {
-        headers[key] = interpolate(value, scopes)
-      }
-
-      // Finding 11 — inject the step's own (or endpoint-snapshotted) auth, same as the
-      // single-request builder's `useExecuteRequest.ts`, unless a header already sets it.
-      const hasExplicitAuthHeader = Object.keys(rawHeaders).some((key) => key.trim().toLowerCase() === 'authorization')
-      const flatVariableMap = { ...globalScope, ...projectScope, ...envScope, ...threadScope }
-      const authHeaders = resolveRequestAuthHeaders(
-        step.auth_type,
-        step.auth_config,
-        project?.default_auth_type,
-        project?.default_auth_config as AuthConfig | null,
-        hasExplicitAuthHeader,
-        flatVariableMap,
-      )
-      Object.assign(headers, authHeaders)
-
-      const rawBody = BODY_METHODS.has(step.method) && step.body ? JSON.stringify(step.body) : null
-      const body = rawBody ? interpolate(rawBody, scopes) : null
-      if (body) {
-        headers['Content-Type'] = 'application/json'
-      }
-      const url = interpolate(step.url, scopes)
-      const request: ExecutionRequest = { method: step.method, url, headers, body }
+      const { request } = buildStepRequest(step, scopes, project, projectDefaultHeaders)
 
       threadIndexes.forEach((threadIndex) => setThreadStatus(suite.id, step.id, threadIndex, 'running'))
 
@@ -284,6 +392,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     upsertProjectVariable,
     isRunning,
     startRun,
+    blockRun,
     setThreadStatus,
     recordThreadResult,
     recordThreadFired,

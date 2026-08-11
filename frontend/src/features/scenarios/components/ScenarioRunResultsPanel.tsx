@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Play, RotateCcw } from 'lucide-react'
+import { Play, RotateCcw, AlertTriangle } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
+import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
 import { ScenarioRunHistorySection } from '@/features/scenarios/components/ScenarioRunHistorySection'
 import type { ScenarioSuite } from '@/types/scenario'
@@ -26,6 +27,10 @@ interface ScenarioRunResultsPanelProps {
 
 export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSignal }: ScenarioRunResultsPanelProps) {
   const { execute, reset, run, isRunning } = useRunScenarioSuite(suite)
+  // Same suite-project-scoped resolution useRunScenarioSuite itself uses (Phase 6.2 P0-6) —
+  // shown here so a click on Run is never the first place this suite's governing environment
+  // becomes visible.
+  const { environment: governingEnvironment } = useGoverningEnvironment(suite.project_id)
 
   const overriddenSteps = suite.steps
     .map((step, index) => ({ step, index }))
@@ -43,7 +48,12 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSign
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto" maximizable>
         <DialogHeader>
-          <DialogTitle className="text-sm font-medium font-mono">{suite.name}</DialogTitle>
+          <DialogTitle className="text-sm font-medium font-mono flex items-center gap-1.5 flex-wrap">
+            <span>{suite.name}</span>
+            <span className="text-xs font-normal text-muted-foreground">
+              · Environment: {governingEnvironment ? governingEnvironment.name : 'No environment active'}
+            </span>
+          </DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col gap-4 pt-1">
@@ -53,7 +63,7 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSign
               {suite.thread_count === 1 ? '' : 's'} · {suite.delay_ms}ms delay
             </span>
             <div className="flex items-center gap-2">
-              {run?.status === 'done' && (
+              {(run?.status === 'done' || run?.status === 'blocked') && (
                 <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={reset}>
                   <RotateCcw size={12} className="mr-1" />
                   Clear
@@ -89,7 +99,20 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSign
             </p>
           )}
 
-          {run && Object.keys(run.threadVariables).length > 0 && (
+          {run?.status === 'blocked' && (
+            <div className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0 text-destructive" />
+              <p className="text-xs text-destructive">
+                Run blocked — {run.unresolvedVariables?.length ?? 0} unresolved variable
+                {(run.unresolvedVariables?.length ?? 0) === 1 ? '' : 's'}:{' '}
+                <span className="font-mono">{run.unresolvedVariables?.join(', ')}</span>. Select an environment
+                that defines {(run.unresolvedVariables?.length ?? 0) === 1 ? 'it' : 'them'}, or run a setup step
+                first. No requests were sent.
+              </p>
+            </div>
+          )}
+
+          {run && run.status !== 'blocked' && Object.keys(run.threadVariables).length > 0 && (
             <div className="flex flex-col gap-1">
               <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
                 Shared Thread Variables
@@ -108,7 +131,7 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSign
             </div>
           )}
 
-          {run && (
+          {run && run.status !== 'blocked' && (
             <div className="flex flex-col gap-3">
               {run.steps.map((step, index) => (
                 <ScenarioStepRunView key={step.stepId} step={step} index={index} />
