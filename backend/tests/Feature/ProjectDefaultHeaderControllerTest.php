@@ -154,6 +154,30 @@ class ProjectDefaultHeaderControllerTest extends TestCase
             ->assertJsonValidationErrors(['value']);
     }
 
+    public function test_store_rejects_a_key_that_case_insensitively_duplicates_an_existing_header(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        ProjectDefaultHeader::factory()->create(['project_id' => $project->id, 'key' => 'Content-Type']);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/default-headers", ['key' => 'content-type', 'value' => 'text/plain'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['key']);
+    }
+
+    public function test_store_allows_a_key_that_duplicates_a_header_on_a_different_project(): void
+    {
+        $user = User::factory()->create();
+        $projectA = $this->createOwnedProject($user);
+        $projectB = $this->createOwnedProject($user);
+        ProjectDefaultHeader::factory()->create(['project_id' => $projectA->id, 'key' => 'Content-Type']);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$projectB->id}/default-headers", ['key' => 'Content-Type', 'value' => 'application/json'])
+            ->assertStatus(201);
+    }
+
     // -------------------------------------------------------------------------
     // PUT /api/default-headers/{header}
     // -------------------------------------------------------------------------
@@ -230,6 +254,31 @@ class ProjectDefaultHeaderControllerTest extends TestCase
             ->putJson("/api/default-headers/{$header->id}", ['key' => ''])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['key']);
+    }
+
+    public function test_update_rejects_a_key_that_case_insensitively_collides_with_a_sibling_header(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        ProjectDefaultHeader::factory()->create(['project_id' => $project->id, 'key' => 'Accept']);
+        $header = ProjectDefaultHeader::factory()->create(['project_id' => $project->id, 'key' => 'X-Custom']);
+
+        $this->actingAs($user)
+            ->putJson("/api/default-headers/{$header->id}", ['key' => 'accept'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['key']);
+    }
+
+    public function test_update_allows_resubmitting_a_header_with_its_own_unchanged_key(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $header = ProjectDefaultHeader::factory()->create(['project_id' => $project->id, 'key' => 'Accept']);
+
+        $this->actingAs($user)
+            ->putJson("/api/default-headers/{$header->id}", ['key' => 'Accept', 'value' => 'updated'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.value', 'updated');
     }
 
     // -------------------------------------------------------------------------

@@ -7,6 +7,7 @@ import { fieldListForResourceQueryKey } from '@/features/fields/queries/useField
 import { interpolate, buildVariableMap } from '@/lib/interpolation'
 import { evaluateBatchAssertions, evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
 import { mergeThreadVariables } from '@/lib/scenarioVariables'
+import { dedupeProjectDefaultHeaders } from '@/lib/headerDedupe'
 import { resolveRequestAuthHeaders } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
@@ -76,7 +77,7 @@ function buildStepRequest(
   // builder (useExecuteRequest.ts) — a step's own explicit header of the same key
   // (case-insensitively) always wins.
   const stepHeaderKeys = new Set(Object.keys(rawHeaders).map((k) => k.trim().toLowerCase()))
-  for (const ph of projectDefaultHeaders) {
+  for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
     const key = ph.key.trim()
     if (key && !stepHeaderKeys.has(key.toLowerCase())) {
       const value = interpolate(ph.value, scopes)

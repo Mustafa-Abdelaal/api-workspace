@@ -6,6 +6,7 @@ import { combineBaseAndPath } from '@/lib/urlUtils'
 import { buildAuthHeaders } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
+import { dedupeProjectDefaultHeaders } from '@/lib/headerDedupe'
 import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -125,11 +126,13 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       headers['Content-Type'] = 'application/json'
     }
 
-    // Endpoint-specific header keys (any state) suppress matching project defaults
+    // Endpoint-specific header keys (any state) suppress matching project defaults.
+    // Dedup first so a duplicate project-default row (Phase 6.2 P0-2) can't put the
+    // same header key on the wire twice.
     const draftHeaderKeys = new Set(
       draft.headers.filter((h) => h.key.trim()).map((h) => h.key.trim().toLowerCase()),
     )
-    for (const ph of projectDefaultHeaders) {
+    for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
       if (disabledProjectHeaders.includes(ph.id)) continue
       const key = ph.key.trim()
       if (key && !draftHeaderKeys.has(key.toLowerCase())) {

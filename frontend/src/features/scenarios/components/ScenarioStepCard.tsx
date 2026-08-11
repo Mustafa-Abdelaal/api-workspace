@@ -13,6 +13,7 @@ import { StepAuthFields } from '@/features/scenarios/components/StepAuthFields'
 import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { CopyValueButton } from '@/components/CopyValueButton'
+import { getVisibleProjectDefaultHeaders } from '@/lib/headerDedupe'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -106,12 +107,11 @@ export function ScenarioStepCard({
   const bodyInvalid = parseJsonField(step.bodyText, 'Body') === undefined
   const extractSuggestionChips = extractSuggestions(dryRun)
 
-  // Keys from the step's own headers suppress matching project defaults from display —
-  // same precedence the real run/dry-run dispatch paths already apply (Finding F-02).
-  const stepHeaderKeys = new Set(step.headers.filter((h) => h.key.trim()).map((h) => h.key.trim().toLowerCase()))
-  const visibleProjectDefaults = projectDefaultHeaders.filter(
-    (ph) => !stepHeaderKeys.has(ph.key.trim().toLowerCase()),
-  )
+  // Shared with `HeadersEditor.tsx` — dedupes duplicate project-default rows and
+  // suppresses any whose key the step's own headers already override, same
+  // precedence the real run/dry-run dispatch paths already apply (Finding F-02,
+  // Phase 6.2 P0-2/P1-3).
+  const visibleProjectDefaults = getVisibleProjectDefaultHeaders(projectDefaultHeaders, step.headers)
 
   return (
     <div

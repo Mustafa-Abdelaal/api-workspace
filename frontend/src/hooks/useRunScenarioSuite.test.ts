@@ -141,6 +141,35 @@ describe('useRunScenarioSuite', () => {
     expect(stepTwoHeaders!.get('accept')).toBe('text/plain')
   })
 
+  // Phase 6.2 P0-2: a duplicate project-default row (same key, different case) must
+  // not put the same header on the wire twice.
+  it('merges a project default header only once when the project has two rows differing only by key case', async () => {
+    let stepOneHeaders: Headers | null = null
+    server.use(
+      http.get(`${API}/projects/proj-1/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: 'proj-1', key: 'Content-Type', value: 'application/json', order: 0 },
+          { id: 'dh2', project_id: 'proj-1', key: 'content-type', value: 'application/json', order: 1 },
+        ] }),
+      ),
+      http.get(STEP_ONE_URL, ({ request }) => {
+        stepOneHeaders = request.headers
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+    )
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(stepOneHeaders!.get('content-type')).toBe('application/json')
+  })
+
   it('stamps every thread with a firedAtMs timestamp captured before dispatch resolves', async () => {
     server.use(
       http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),

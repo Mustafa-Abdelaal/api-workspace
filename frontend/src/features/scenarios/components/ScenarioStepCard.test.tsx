@@ -148,6 +148,17 @@ describe('ScenarioStepCard — project default headers visibility (Finding F-02)
     renderCard()
     expect(screen.queryByTitle('Inherited from project')).not.toBeInTheDocument()
   })
+
+  // Phase 6.2 P0-2/P1-3: shares `getVisibleProjectDefaultHeaders` with `HeadersEditor.tsx`.
+  it('renders a project default header only once when the project has two rows differing only by key case', () => {
+    renderCard({
+      projectDefaultHeaders: [
+        mockProjectDefaultHeader({ id: 'pdh-1', key: 'Content-Type' }),
+        mockProjectDefaultHeader({ id: 'pdh-2', key: 'content-type' }),
+      ],
+    })
+    expect(screen.getAllByTitle('Content-Type')).toHaveLength(1)
+  })
 })
 
 describe('ScenarioStepCard — Body Form/Raw toggle (Form-First Input Principle)', () => {

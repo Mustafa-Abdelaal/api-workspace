@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { HeadersEditor } from './HeadersEditor'
+import type { ProjectDefaultHeader } from '@/types/project'
 
 const TAB_ID = 'headers-editor-test-tab'
 
@@ -248,5 +249,18 @@ describe('HeadersEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Add Header' }))
 
     expect(screen.getAllByRole('button', { name: 'Copy header value' })).toHaveLength(2)
+  })
+
+  // ── Project default header de-duplication (Phase 6.2 P0-2) ────────────────
+
+  it('renders a project default header only once when the project has two rows differing only by key case', () => {
+    seedDraft()
+    const duplicates: ProjectDefaultHeader[] = [
+      { id: 'dh-1', project_id: 'proj-1', key: 'Content-Type', value: 'application/json', order: 0, created_at: '', updated_at: '' },
+      { id: 'dh-2', project_id: 'proj-1', key: 'content-type', value: 'application/json', order: 1, created_at: '', updated_at: '' },
+    ]
+    renderEditor({ projectDefaultHeaders: duplicates })
+
+    expect(screen.getAllByTitle('Content-Type')).toHaveLength(1)
   })
 })

@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { VariableInput } from './VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { getVisibleProjectDefaultHeaders } from '@/lib/headerDedupe'
 import type { RequestHeader } from '@/types/request'
 import type { ProjectDefaultHeader } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
@@ -58,11 +59,10 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
   // Fetched once at this level and passed down — avoids redundant hook calls per row.
   const suggestions = useAllVariableSuggestions()
 
-  // Keys from endpoint-specific headers suppress matching project defaults from display
-  const draftHeaderKeys = new Set(headers.filter((h) => h.key.trim()).map((h) => h.key.trim().toLowerCase()))
-  const visibleProjectDefaults = (projectDefaultHeaders ?? []).filter(
-    (ph) => !draftHeaderKeys.has(ph.key.trim().toLowerCase()),
-  )
+  // Shared with `ScenarioStepCard.tsx` — dedupes duplicate project-default rows
+  // and suppresses any whose key an endpoint-specific header already overrides
+  // (Phase 6.2 P0-2/P1-3).
+  const visibleProjectDefaults = getVisibleProjectDefaultHeaders(projectDefaultHeaders ?? [], headers)
 
   const authHeaderRow = getAuthHeaderRow(authType, authConfig)
   const [authHeaderRevealed, setAuthHeaderRevealed] = useState(false)

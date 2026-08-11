@@ -951,4 +951,35 @@ describe('useExecuteRequest', () => {
 
     expect(capturedContentType).toBe('application/json')
   })
+
+  // ── Project default header de-duplication (Phase 6.2 P0-2) ────────────────
+
+  it('sends a project default header only once even when the project has two rows differing only by key case', async () => {
+    let capturedContentType: string | null = null
+    server.use(
+      http.get(`${API}/projects/proj-1/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: 'proj-1', key: 'Content-Type', value: 'application/json', order: 0 },
+          { id: 'dh2', project_id: 'proj-1', key: 'content-type', value: 'application/json', order: 1 },
+        ] }),
+      ),
+      http.get(TEST_URL, ({ request }) => {
+        capturedContentType = request.headers.get('content-type')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      selectedProjectId: 'proj-1',
+    })
+
+    const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedContentType).toBe('application/json')
+  })
 })

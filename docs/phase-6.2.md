@@ -1,6 +1,6 @@
 # Phase 6.2 — Product Feel, UX Polish & Core Feature Remediation (Audit Remediation)
 
-## Status: Planned — 2/34 tasks resolved, 3/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
+## Status: Planned — 2/34 tasks resolved, 5/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
 
 **⚠️ Required reading for any agent picking up this document:** This phase now remediates findings from **three** audits, not one. Before starting *any* task below:
 
@@ -44,7 +44,7 @@ Same guardrails as Phase 6 (`docs/phase-6.md` §"Scope Boundary" / Guardrails 2 
   **DOD:** Workspace shell (sidebar + center content + Variables panel) enforces a real minimum width for the center request-bar column. Below the combined-width threshold where that minimum would be violated, the Variables panel (and/or sidebar) auto-collapses to an icon rail or becomes an overlay/drawer instead of a flex sibling — it never shrinks the center column below the point where the Send button is reachable. Verified via Playwright at 900px, 1024px, and 768px with the Variables panel open: Send button's bounding box is never occluded by any sibling panel (`elementFromPoint` on the Send button's own rect returns the Send button). Re-test the Scenario Suite's resizable/maximizable run dialog at the same narrow widths once this shell fix lands — it shares the same shell and was not independently verified at 900px in the audit.
   **Reference:** report.md §5 Finding P0-1, §13 Responsive Design Audit, §14 Resizable Workspace Audit. Screenshots: `responsive-900-send-button-broken.png`, `responsive-900-panel-closed-fixed.png`.
 
-- [ ] **P0-2 — De-duplicate project default headers at the render layer, and prevent recurrence at the source.** The TaskFlow project's `project_default_headers` table contains duplicate `Content-Type`/`Accept` rows; `HeadersEditor.tsx`'s `visibleProjectDefaults` filter only de-dupes against the endpoint's own draft headers, never against itself, so both rows render checked and get sent. Reproduces identically in the Scenario Suite step editor, proving a shared render path.
+- [x] **P0-2 — De-duplicate project default headers at the render layer, and prevent recurrence at the source. SHIPPED 2026-08-11 — see Implementation Notes below.** The TaskFlow project's `project_default_headers` table contains duplicate `Content-Type`/`Accept` rows; `HeadersEditor.tsx`'s `visibleProjectDefaults` filter only de-dupes against the endpoint's own draft headers, never against itself, so both rows render checked and get sent. Reproduces identically in the Scenario Suite step editor, proving a shared render path.
   **DOD:** `HeadersEditor.tsx`'s `visibleProjectDefaults` (and any Scenario Suite step editor code path consuming the same project-default-headers data) de-duplicates by normalized (case-insensitive) key before render, regardless of how many duplicate rows exist in the underlying data. A unique constraint (or application-level guard in `ProjectDefaultHeaderService`) on `(project_id, lower(key))` is added so duplicate rows can't be persisted again. Existing duplicate rows in dev/seed data are cleaned up as part of this task. Regression test: seeding two default headers with the same key (differing case) renders exactly one row and sends exactly one header.
   **Reference:** report.md §5 Finding P0-2, §6 signal #2. Screenshots: `run-view-duplicate-headers.png`, `scenario-suite-edit-form-duplicate-headers.png`.
 
@@ -78,7 +78,7 @@ Same guardrails as Phase 6 (`docs/phase-6.md` §"Scope Boundary" / Guardrails 2 
   **DOD:** The shared `Select` primitive applies `aria-hidden="true"` (or the Base UI-recommended suppression pattern) to its hidden native `<select>` fallback so it never appears in the accessibility tree. Verified via an accessibility-tree snapshot on at least the environment picker and the New Endpoint modal's Response Resource picker: no `textbox`/duplicate node with sentinel text is exposed. As a follow-up sweep (same task, since it's the same root cause class as the pre-existing `CLAUDE.md` §9 Checkbox `id`/`htmlFor` note): audit other Base UI-backed primitives in `components/ui/` for the same hidden-input leakage pattern and fix any found. Add a `CLAUDE.md` §9 tooling-quirk entry once the root cause/fix pattern is confirmed, mirroring the existing Checkbox entry.
   **Reference:** report.md §6 Finding P1-2, §16 Accessibility Audit, §18 Top-20 #14.
 
-- [ ] **P1-3 — Consolidate default-header rendering onto one shared code path between the single-request Headers tab and the Scenario Suite step editor.** The duplicate-header bug (P0-2) reproduces identically in both surfaces — proof they either literally duplicate this rendering logic or share an undefended path. This is a "fix it once" note attached to P0-2, not separate new work.
+- [x] **P1-3 — Consolidate default-header rendering onto one shared code path between the single-request Headers tab and the Scenario Suite step editor. SHIPPED 2026-08-11 — see Implementation Notes below.** The duplicate-header bug (P0-2) reproduces identically in both surfaces — proof they either literally duplicate this rendering logic or share an undefended path. This is a "fix it once" note attached to P0-2, not separate new work.
   **DOD:** When implementing P0-2, the de-duplication fix lives in one shared function/hook consumed by both `HeadersEditor.tsx` and the Scenario Suite step editor's header rendering, rather than being patched independently in each. Verified: a unit test on the shared function covers both consumers, or an integration test confirms both surfaces reflect a fix applied in one place.
   **Reference:** report.md §6 Finding P1-3, §15 Design-System Audit.
 
@@ -247,12 +247,24 @@ These were explicitly flagged as **not verified live** during the audit (no repr
 
 ---
 
+### P0-2/P1-3 — De-duplicate project default headers, render + dispatch, and consolidate the logic (Implemented 2026-08-11)
+
+**Why:** `HeadersEditor.tsx`'s `visibleProjectDefaults` filter only checked a new project-default row against the endpoint's *own* draft headers, never against itself, so two persisted rows for the same effective key (e.g. `Content-Type`/`content-type`) both rendered as separately-checked rows. `ScenarioStepCard.tsx` had an independently copy-pasted version of the identical filter with the identical flaw (P1-3's "two surfaces, one bug" finding). Investigation also found this wasn't only a display bug: `useExecuteRequest.ts` and `useRunScenarioSuite.ts`'s `buildStepRequest` both key the outgoing headers object by literal-case string, so both duplicate rows survived into the real dispatched request — the browser's `Headers` combines same-named entries with a comma join rather than replacing, so the header genuinely went out twice on the wire, not just on screen.
+
+**Fix:** New `frontend/src/lib/headerDedupe.ts` exports `dedupeProjectDefaultHeaders` (keeps the first occurrence per normalized key) and `getVisibleProjectDefaultHeaders` (dedupes, then suppresses any key the caller's own headers already override) — the one shared implementation now consumed by both `HeadersEditor.tsx` and `ScenarioStepCard.tsx` (closes P1-3), replacing their two independent inline filters. `useExecuteRequest.ts` and `useRunScenarioSuite.ts`'s `buildStepRequest` both dedupe `projectDefaultHeaders` via the same helper before their header-merge loops, so a duplicate row can no longer reach the wire either. Backend: `ProjectDefaultHeaderService::validateBeforeCreate`/`validateBeforeUpdate` (new) run `Rule::unique('project_default_headers','key')->where('project_id', ...)` before persisting — mirroring `EnvironmentVariableService`'s existing pattern for the identical per-parent-scoped-key shape — so a collision is a clean 422, not a DB exception. A new migration adds a composite unique index on `(project_id, key)`; the table's `utf8mb4_unicode_ci` collation makes this index case-insensitive with no generated column needed (see ADR 021), and the same migration deletes any pre-existing duplicate rows (keeping the earliest per project+key) before adding the index, so it applies cleanly to a dev database that already accumulated dupes.
+
+**Files:** `frontend/src/lib/headerDedupe.ts` (new) + `.test.ts` (new, 8 cases), `frontend/src/features/request/components/HeadersEditor.tsx` + `.test.tsx` (+1 case), `frontend/src/features/scenarios/components/ScenarioStepCard.tsx` + `.test.tsx` (+1 case), `frontend/src/hooks/useExecuteRequest.ts` + `.test.ts` (+1 case), `frontend/src/hooks/useRunScenarioSuite.ts` + `.test.ts` (+1 case); `backend/database/migrations/2026_08_11_000001_add_unique_index_to_project_default_headers_table.php` (new), `backend/app/Services/ProjectDefaultHeaderService.php`, `backend/tests/Feature/ProjectDefaultHeaderControllerTest.php` (+4 cases: case-insensitive duplicate rejected on create/update, cross-project duplicate allowed, unchanged-key resubmit allowed); `docs/decisions/021-project-default-header-key-unique-index.md` (new).
+
+**Deferred:** none — fully bounded fix across the two render sites, two dispatch-build sites, and the persistence layer, plus test coverage at every layer; no migration cleanup command needed beyond what the migration itself does, since this repo's seeders never produced duplicate rows in the first place.
+
+---
+
 ## Full Findings Cross-Reference
 
 | ID | Task | Priority | Audit Section | Feature-Maturity Dimension Closed |
 |:---|:-----|:---------|:----------------|:---|
 | P0-1 | Workspace shell min-width + panel collapse | 🔴 P0 | UX audit §5, §13, §14 | Request execution |
-| P0-2 | De-duplicate project default headers | 🔴 P0 | UX audit §5, §6 | Variables/environments |
+| P0-2 | De-duplicate project default headers — ✅ shipped 2026-08-11 | 🔴 P0 (resolved) | UX audit §5, §6 | Variables/environments |
 | P0-3 | Path-parameter detection + error specificity | 🔴 P0 | UX audit §5, §3, §6, §17 | Request execution |
 | P0-4 | Seed Body form from DTO on mount — ✅ shipped 2026-08-11 | 🔴 P0 (new, resolved) | Core Feature Audit §5 | Contract authoring, Feature integration |
 | P0-5 | Pre-flight unresolved-variable check before Scenario Suite dispatch — ✅ shipped 2026-08-11 | 🔴 P0 (new, resolved) | Scenario Workflow Audit §7a, §11.1 | Trust/reliability (headline finding) |
@@ -260,7 +272,7 @@ These were explicitly flagged as **not verified live** during the audit (no repr
 | P0-7 | Re-verify + fix Scenario Step Body DTO/Example seeding | 🔴 P0 (new, verify-first) | Scenario Workflow Audit §6 | Contract authoring |
 | P1-1 | Contract Health idle state | 🟡 P1 | UX audit §6, §8 | Contract validation |
 | P1-2 | Select a11y-tree suppression + primitive sweep | 🟡 P1 | UX audit §6, §16, §18 | — (accessibility) |
-| P1-3 | Consolidate header rendering (attached to P0-2) | 🟡 P1 | UX audit §6, §15 | Variables/environments |
+| P1-3 | Consolidate header rendering (attached to P0-2) — ✅ shipped 2026-08-11 | 🟡 P1 (resolved) | UX audit §6, §15 | Variables/environments |
 | P1-4 | Distinguish request-failure vs. contract-drift in Validation UI | 🟡 P1 (new) | Core Feature Audit §7 | Contract validation |
 | P1-5 | cURL import → DTO inference | 🟡 P1 (new) | Core Feature Audit §12 | Import/migration |
 | P1-6 | Postman import → Response Resource inference | 🟡 P1 (new) | Core Feature Audit §12 | Import/migration |
