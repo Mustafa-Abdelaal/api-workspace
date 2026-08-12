@@ -12,6 +12,15 @@ function statusColorClass(status: number | null): string {
   return 'bg-red-500'
 }
 
+/** `performance.now()` values are monotonic-clock-relative, not wall-clock — anchor
+ * against `performance.timeOrigin` to answer "did these two threads genuinely
+ * overlap in wall-clock time" by inspection, per P2-12. */
+function formatWallClock(epochMs: number): string {
+  const d = new Date(epochMs)
+  const pad = (n: number, len = 2) => String(n).padStart(len, '0')
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`
+}
+
 /** Dense millisecond-accurate timeline: one bar per thread, positioned relative to the earliest `firedAtMs` in the step. */
 export function ConcurrencyTimeline({ threads }: ConcurrencyTimelineProps) {
   const fired = threads.filter((t) => t.firedAtMs !== null)
@@ -35,14 +44,18 @@ export function ConcurrencyTimeline({ threads }: ConcurrencyTimelineProps) {
               T{thread.threadIndex + 1}
             </span>
             <div className="relative h-2.5 flex-1 rounded-sm bg-muted/20">
-              {relativeStartMs !== null && (
-                <div
-                  data-testid={`concurrency-bar-${thread.threadIndex}`}
-                  className={`absolute top-0 h-full rounded-sm ${statusColorClass(thread.responseStatus)}`}
-                  style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                  title={`Thread ${thread.threadIndex + 1}: fired +${relativeStartMs.toFixed(2)}ms, ${durationMs}ms, status ${thread.responseStatus ?? '—'}`}
-                />
-              )}
+              {relativeStartMs !== null && (() => {
+                const firedAtWallMs = performance.timeOrigin + (thread.firedAtMs as number)
+                const respondedAtWallMs = firedAtWallMs + durationMs
+                return (
+                  <div
+                    data-testid={`concurrency-bar-${thread.threadIndex}`}
+                    className={`absolute top-0 h-full rounded-sm ${statusColorClass(thread.responseStatus)}`}
+                    style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                    title={`Thread ${thread.threadIndex + 1}: fired +${relativeStartMs.toFixed(2)}ms, ${durationMs}ms, status ${thread.responseStatus ?? '—'} · fired at ${formatWallClock(firedAtWallMs)}, responded at ${formatWallClock(respondedAtWallMs)}`}
+                  />
+                )
+              })()}
             </div>
             <span className="w-28 shrink-0 text-right text-[10px] font-mono text-muted-foreground/70">
               {relativeStartMs !== null ? `+${relativeStartMs.toFixed(1)}ms · ${durationMs}ms` : '—'}

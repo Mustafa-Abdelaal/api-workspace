@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render } from '@testing-library/react'
 import { ConcurrencyTimeline } from './ConcurrencyTimeline'
 import type { ScenarioThreadResult } from '@/types/scenario'
@@ -76,5 +76,35 @@ describe('ConcurrencyTimeline', () => {
     const bars = container.querySelectorAll('[data-testid^="concurrency-bar-"]')
     expect(bars).toHaveLength(1)
     expect(bars[0].getAttribute('title')).toContain('fired +0.00ms')
+  })
+
+  describe('wall-clock timestamps (P2-12)', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('includes absolute fired-at and responded-at wall-clock times in the tooltip', () => {
+      vi.spyOn(performance, 'timeOrigin', 'get').mockReturnValue(1700000000000)
+      const { container } = render(
+        <ConcurrencyTimeline
+          threads={[thread({ threadIndex: 0, firedAtMs: 100, durationMs: 20, responseStatus: 201 })]}
+        />,
+      )
+      const title = container.querySelector('[data-testid="concurrency-bar-0"]')?.getAttribute('title') ?? ''
+      expect(title).toMatch(/fired at \d{2}:\d{2}:\d{2}\.\d{3}, responded at \d{2}:\d{2}:\d{2}\.\d{3}/)
+    })
+
+    it('derives responded-at from fired-at plus durationMs, distinct when duration is non-zero', () => {
+      vi.spyOn(performance, 'timeOrigin', 'get').mockReturnValue(0)
+      const { container } = render(
+        <ConcurrencyTimeline
+          threads={[thread({ threadIndex: 0, firedAtMs: 0, durationMs: 1500, responseStatus: 201 })]}
+        />,
+      )
+      const title = container.querySelector('[data-testid="concurrency-bar-0"]')?.getAttribute('title') ?? ''
+      const match = title.match(/fired at (\d{2}:\d{2}:\d{2}\.\d{3}), responded at (\d{2}:\d{2}:\d{2}\.\d{3})/)
+      expect(match).not.toBeNull()
+      expect(match![1]).not.toBe(match![2])
+    })
   })
 })
