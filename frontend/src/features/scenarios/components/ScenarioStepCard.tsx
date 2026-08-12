@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, GripVertical, Loader2, Send, Trash2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, GripVertical, Loader2, Send, Trash2 } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
@@ -40,6 +40,7 @@ import {
   parseAssertionsField,
   parseJsonField,
   statusColorClass,
+  stepEndpointDivergence,
   type DryRunResult,
   type StepDraft,
   type StepFieldTouched,
@@ -61,6 +62,9 @@ interface ScenarioStepCardProps {
   projectDefaultHeaders: ProjectDefaultHeader[]
   suiteThreadCount: string
   suiteDelayMs: string
+  /** Resolved the same way `handleEndpointSelect` resolves it (env `baseUrl` override, else
+   * `project.base_url`, interpolated) — powers the P2-11 staleness comparison below. */
+  effectiveBase: string
   onToggleCollapse: () => void
   onUpdate: (patch: Partial<StepDraft>) => void
   onRemove: () => void
@@ -87,6 +91,7 @@ export function ScenarioStepCard({
   projectDefaultHeaders,
   suiteThreadCount,
   suiteDelayMs,
+  effectiveBase,
   onToggleCollapse,
   onUpdate,
   onRemove,
@@ -128,6 +133,9 @@ export function ScenarioStepCard({
   const linkedSchemaResource = boundEndpoint?.resource_id
     ? (resources ?? []).find((r) => r.id === boundEndpoint.resource_id)
     : undefined
+  // Phase 6.2 P2-11 — informational only: never auto-syncs or blocks, just flags that the
+  // step's one-time snapshot (taken at pick time) no longer matches the live endpoint.
+  const divergedFields = stepEndpointDivergence(step, boundEndpoint, effectiveBase)
 
   return (
     <div
@@ -162,6 +170,14 @@ export function ScenarioStepCard({
             {step.url && (
               <span className="text-[10px] font-mono text-muted-foreground/50 truncate max-w-[220px]">
                 {step.url}
+              </span>
+            )}
+            {divergedFields.length > 0 && (
+              <span
+                className="shrink-0 text-yellow-700 dark:text-yellow-400"
+                title={`Step differs from current endpoint config: ${divergedFields.join(', ')}`}
+              >
+                <AlertTriangle size={10} />
               </span>
             )}
           </>
@@ -245,6 +261,15 @@ export function ScenarioStepCard({
             {step.mode === 'endpoint' && step.url && (
               <span className="text-[10px] font-mono text-muted-foreground/50 truncate">
                 {step.method} {step.url}
+              </span>
+            )}
+            {divergedFields.length > 0 && (
+              <span
+                className="flex items-center gap-1 text-[10px] text-yellow-700 dark:text-yellow-400 shrink-0"
+                title={`Step differs from current endpoint config: ${divergedFields.join(', ')}`}
+              >
+                <AlertTriangle size={10} />
+                Step differs from current endpoint config
               </span>
             )}
           </div>

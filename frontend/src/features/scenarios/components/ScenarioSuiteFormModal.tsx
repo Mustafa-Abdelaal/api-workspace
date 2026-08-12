@@ -137,6 +137,18 @@ export function ScenarioSuiteFormModal({
     return suggestions
   }, [envVarRows, projectVarRows, globalVariables])
 
+  // Base URL resolution mirrors useExecuteRequest.ts:150-151 — the active environment's
+  // `baseUrl` variable takes precedence over the legacy `project.base_url` field (Phase 6.1
+  // Finding F-01). Lifted out of `handleEndpointSelect` so P2-11's staleness check can reuse
+  // the exact same resolution without duplicating it per step render.
+  const effectiveBase = useMemo(() => {
+    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const globalScope = buildVariableMap(globalVariables)
+    const envBaseUrl = envScope['baseUrl'] ?? ''
+    return interpolate(envBaseUrl || project?.base_url || '', [envScope, projectScope, globalScope])
+  }, [envVarRows, projectVarRows, globalVariables, project])
+
   useEffect(() => {
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -226,15 +238,6 @@ export function ScenarioSuiteFormModal({
     // Endpoints authored with a full absolute URL (no project base URL needed) must not
     // get the project's base URL prepended too — mirrors the same absolute-URL guard
     // useExecuteRequest.ts/useRefreshAuthToken.ts already apply before combineBaseAndPath.
-    // Base URL resolution mirrors useExecuteRequest.ts:150-151 — the active environment's
-    // `baseUrl` variable takes precedence over the legacy `project.base_url` field
-    // (Phase 6.1 Finding F-01: picking an endpoint previously ignored it entirely).
-    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const globalScope = buildVariableMap(globalVariables)
-    const scopes = [envScope, projectScope, globalScope]
-    const envBaseUrl = envScope['baseUrl'] ?? ''
-    const effectiveBase = interpolate(envBaseUrl || project?.base_url || '', scopes)
     const url = /^https?:\/\//i.test(endpoint.path)
       ? endpoint.path
       : combineBaseAndPath(effectiveBase, endpoint.path)
@@ -582,6 +585,7 @@ export function ScenarioSuiteFormModal({
                     projectDefaultHeaders={projectDefaultHeaders}
                     suiteThreadCount={form.thread_count}
                     suiteDelayMs={form.delay_ms}
+                    effectiveBase={effectiveBase}
                     onToggleCollapse={() => toggleCollapsed(step.key)}
                     onUpdate={(patch) => updateStep(step.key, patch)}
                     onRemove={() => removeStep(step.key)}

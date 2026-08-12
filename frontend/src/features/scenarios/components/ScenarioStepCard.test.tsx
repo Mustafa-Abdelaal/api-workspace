@@ -44,6 +44,7 @@ function renderCard(overrides: {
   touched?: StepFieldTouched
   noExampleHint?: boolean
   projectDefaultHeaders?: ProjectDefaultHeader[]
+  effectiveBase?: string
   onToggleCollapse?: () => void
   onRemove?: () => void
   onUpdate?: (patch: Partial<StepDraft>) => void
@@ -64,6 +65,7 @@ function renderCard(overrides: {
       projectDefaultHeaders={overrides.projectDefaultHeaders ?? []}
       suiteThreadCount="1"
       suiteDelayMs="0"
+      effectiveBase={overrides.effectiveBase ?? ''}
       onToggleCollapse={overrides.onToggleCollapse ?? vi.fn()}
       onUpdate={overrides.onUpdate ?? vi.fn()}
       onRemove={overrides.onRemove ?? vi.fn()}
@@ -439,6 +441,83 @@ describe('ScenarioStepCard — Matches-schema assertion nudge (Phase 6.2 P2-9)',
   it('shows no nudge for a custom (non-endpoint-bound) step', () => {
     renderCard({ step: { mode: 'custom', endpointId: null } })
     expect(screen.queryByText(/This endpoint has a linked/)).not.toBeInTheDocument()
+  })
+})
+
+describe('ScenarioStepCard — step differs from current endpoint config (Phase 6.2 P2-11)', () => {
+  const boundEndpoint = mockEndpoints[0] // method: 'GET', path: '/users', auth_type: 'bearer'
+
+  function stepMatchingEndpoint(overrides: Partial<StepDraft> = {}): Partial<StepDraft> {
+    return {
+      mode: 'endpoint',
+      endpointId: boundEndpoint.id,
+      method: boundEndpoint.method,
+      url: boundEndpoint.path,
+      authType: boundEndpoint.auth_type,
+      ...overrides,
+    }
+  }
+
+  it('shows no indicator when the step matches the bound endpoint\'s current config', async () => {
+    server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [boundEndpoint] })))
+    renderCard({ step: stepMatchingEndpoint() })
+    await screen.findByText('Assertions (optional)')
+    expect(screen.queryByText('Step differs from current endpoint config')).not.toBeInTheDocument()
+  })
+
+  it('shows an indicator when the bound endpoint\'s method has since changed', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...boundEndpoint, method: 'POST' }] }),
+      ),
+    )
+    renderCard({ step: stepMatchingEndpoint() })
+    expect(await screen.findByText('Step differs from current endpoint config')).toBeInTheDocument()
+    expect(screen.getByTitle(/method/)).toBeInTheDocument()
+  })
+
+  it('shows an indicator when the bound endpoint\'s path has since changed', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...boundEndpoint, path: '/accounts' }] }),
+      ),
+    )
+    renderCard({ step: stepMatchingEndpoint() })
+    expect(await screen.findByText('Step differs from current endpoint config')).toBeInTheDocument()
+    expect(screen.getByTitle(/URL/)).toBeInTheDocument()
+  })
+
+  it('shows an indicator when the bound endpoint\'s auth type has since changed', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...boundEndpoint, auth_type: 'none' }] }),
+      ),
+    )
+    renderCard({ step: stepMatchingEndpoint() })
+    expect(await screen.findByText('Step differs from current endpoint config')).toBeInTheDocument()
+    expect(screen.getByTitle(/auth/)).toBeInTheDocument()
+  })
+
+  it('shows no indicator for a custom (non-endpoint-bound) step', () => {
+    renderCard({ step: { mode: 'custom', endpointId: null } })
+    expect(screen.queryByText('Step differs from current endpoint config')).not.toBeInTheDocument()
+  })
+
+  it('shows no indicator when the bound endpoint no longer exists', async () => {
+    server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [] })))
+    renderCard({ step: stepMatchingEndpoint({ endpointId: 'deleted-endpoint' }) })
+    await screen.findByText('Assertions (optional)')
+    expect(screen.queryByText('Step differs from current endpoint config')).not.toBeInTheDocument()
+  })
+
+  it('shows the collapsed-summary indicator when a divergence exists', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...boundEndpoint, method: 'POST' }] }),
+      ),
+    )
+    renderCard({ isCollapsed: true, step: stepMatchingEndpoint() })
+    expect(await screen.findByTitle(/Step differs from current endpoint config/)).toBeInTheDocument()
   })
 })
 

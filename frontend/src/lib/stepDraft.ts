@@ -1,7 +1,8 @@
 import { arrayMove } from '@dnd-kit/sortable'
 import { flattenJsonPaths, type FlattenedJsonPath } from '@/lib/jsonPath'
+import { combineBaseAndPath } from '@/lib/urlUtils'
 import type { AuthConfig } from '@/lib/authInjector'
-import type { EndpointAuthType, HttpMethod } from '@/types/endpoint'
+import type { Endpoint, EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import type {
   FieldAssertion,
   PerThreadAssertion,
@@ -478,4 +479,24 @@ export function reorderSteps(steps: StepDraft[], activeKey: string, overKey: str
   const newIndex = steps.findIndex((s) => s.key === overKey)
   if (oldIndex === -1 || newIndex === -1) return steps
   return arrayMove(steps, oldIndex, newIndex)
+}
+
+/** A step stores a one-time snapshot of its bound Endpoint's method/URL/auth (taken at pick
+ * time, `handleEndpointSelect`) — this deliberately never auto-syncs (Finding 12/P2-11's own
+ * DOD: informational only, no re-pick, no auto-sync). This compares that snapshot against the
+ * endpoint's *current* live state, so a since-changed endpoint can be flagged without altering
+ * the step. `effectiveBase` must be resolved the same way `handleEndpointSelect` resolves it
+ * (env `baseUrl` override, else `project.base_url`, interpolated) so a step authored against an
+ * unrelated environment doesn't spuriously read as diverged. Custom-mode steps (no live
+ * `endpoint` reference) never diverge — there's nothing to compare against. */
+export function stepEndpointDivergence(step: StepDraft, endpoint: Endpoint | undefined, effectiveBase: string): string[] {
+  if (!endpoint) return []
+  const diverged: string[] = []
+  if (step.method !== endpoint.method) diverged.push('method')
+  const expectedUrl = /^https?:\/\//i.test(endpoint.path)
+    ? endpoint.path
+    : combineBaseAndPath(effectiveBase, endpoint.path)
+  if (step.url !== expectedUrl) diverged.push('URL')
+  if (step.authType !== endpoint.auth_type) diverged.push('auth')
+  return diverged
 }

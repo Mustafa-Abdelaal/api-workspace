@@ -12,12 +12,35 @@ import {
   insertExtractRuleRow,
   newStepDraft,
   reorderSteps,
+  stepEndpointDivergence,
   type BatchRuleRowDraft,
   type DryRunResult,
   type ExtractRowDraft,
   type PerThreadRowDraft,
   type StepDraft,
 } from './stepDraft'
+import type { Endpoint } from '@/types/endpoint'
+
+function endpoint(overrides: Partial<Endpoint> = {}): Endpoint {
+  return {
+    id: 'ep-1',
+    project_id: 'proj-1',
+    folder_id: null,
+    resource_id: null,
+    request_schema_id: null,
+    order: 0,
+    method: 'GET',
+    path: '/users',
+    name: null,
+    description: null,
+    auth_type: 'bearer',
+    auth_config: null,
+    query_params: null,
+    created_at: '',
+    updated_at: '',
+    ...overrides,
+  }
+}
 
 function draftWithKey(key: string): StepDraft {
   return { ...newStepDraft(), key }
@@ -334,5 +357,51 @@ describe('extractRowsToRules', () => {
   it('returns null when every row is dropped', () => {
     const rows: ExtractRowDraft[] = [{ id: '1', jsonPath: '', variableKey: '', scope: 'env' }]
     expect(extractRowsToRules(rows)).toBeNull()
+  })
+})
+
+describe('stepEndpointDivergence (Phase 6.2 P2-11)', () => {
+  function matchingStep(): StepDraft {
+    return { ...newStepDraft(), mode: 'endpoint', endpointId: 'ep-1', method: 'GET', url: '/users', authType: 'bearer' }
+  }
+
+  it('returns an empty array when there is no bound endpoint (custom-mode step)', () => {
+    expect(stepEndpointDivergence(matchingStep(), undefined, '')).toEqual([])
+  })
+
+  it('returns an empty array when the step matches the endpoint exactly', () => {
+    expect(stepEndpointDivergence(matchingStep(), endpoint(), '')).toEqual([])
+  })
+
+  it('flags method divergence', () => {
+    expect(stepEndpointDivergence(matchingStep(), endpoint({ method: 'POST' }), '')).toEqual(['method'])
+  })
+
+  it('flags URL divergence when the endpoint path has changed', () => {
+    expect(stepEndpointDivergence(matchingStep(), endpoint({ path: '/accounts' }), '')).toEqual(['URL'])
+  })
+
+  it('flags auth divergence', () => {
+    expect(stepEndpointDivergence(matchingStep(), endpoint({ auth_type: 'none' }), '')).toEqual(['auth'])
+  })
+
+  it('flags all three when everything has changed', () => {
+    const diverged = stepEndpointDivergence(
+      matchingStep(),
+      endpoint({ method: 'POST', path: '/accounts', auth_type: 'none' }),
+      '',
+    )
+    expect(diverged).toEqual(['method', 'URL', 'auth'])
+  })
+
+  it('resolves the URL against effectiveBase before comparing, matching handleEndpointSelect', () => {
+    const step: StepDraft = { ...matchingStep(), url: 'https://api.example.com/users' }
+    expect(stepEndpointDivergence(step, endpoint(), 'https://api.example.com')).toEqual([])
+  })
+
+  it('treats an absolute-URL endpoint path as-is, ignoring effectiveBase', () => {
+    const step: StepDraft = { ...matchingStep(), url: 'https://other-service.example.com/webhook' }
+    const absoluteEndpoint = endpoint({ path: 'https://other-service.example.com/webhook' })
+    expect(stepEndpointDivergence(step, absoluteEndpoint, 'https://api.example.com')).toEqual([])
   })
 })
