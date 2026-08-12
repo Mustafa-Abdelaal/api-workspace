@@ -194,6 +194,27 @@ function normalizeSmartQuotes(input: string): string {
   return input.replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
 }
 
+/** Decode a `key=value&key=value` string into pairs — same decoding as the URL query-string parsing above. */
+export function parseFormBody(raw: string): { key: string; value: string }[] {
+  const pairs: { key: string; value: string }[] = []
+  for (const part of raw.split('&')) {
+    if (!part) continue
+    const eqIdx = part.indexOf('=')
+    try {
+      pairs.push(
+        eqIdx !== -1
+          ? { key: decodeURIComponent(part.slice(0, eqIdx)), value: decodeURIComponent(part.slice(eqIdx + 1)) }
+          : { key: decodeURIComponent(part), value: '' },
+      )
+    } catch {
+      pairs.push(eqIdx !== -1
+        ? { key: part.slice(0, eqIdx), value: part.slice(eqIdx + 1) }
+        : { key: part, value: '' })
+    }
+  }
+  return pairs
+}
+
 /** Split a shell command string into tokens, respecting single/double quotes and backslash escapes. */
 function tokenize(input: string): string[] {
   const tokens: string[] = []

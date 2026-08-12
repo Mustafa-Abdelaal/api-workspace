@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Dialog,
   DialogContent,
@@ -8,17 +9,53 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { parseCurl } from '@/lib/parseCurl'
+import { parseCurl, parseFormBody } from '@/lib/parseCurl'
 import type { ParsedCurl } from '@/lib/parseCurl'
+import { inferJsonTypes } from '@/lib/inferJsonTypes'
 import { useUIStore } from '@/lib/store'
 import { useCreateEndpoint, useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
+import { createDTO } from '@/features/dtos/api'
+import { createFieldForDTO } from '@/features/fields/api'
+import { dtoQueryKey } from '@/features/dtos/queries/useDTOQuery'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore } from '@/stores/journalStore'
 import { dispatch } from '@/lib/requestDispatcher'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestHeader } from '@/types/request'
 import type { ExecutionRequest } from '@/types/execution'
+import type { CreateFieldPayload } from '@/types/field'
 import { methodColorClass } from '@/components/journal/journalUtils'
+
+/**
+ * Infer Request DTO fields from a parsed cURL body — mirrors `inferFromFormRows`'s
+ * own field-shape mapping so this produces the same `CreateFieldPayload` shape the
+ * rest of the app already writes DTOs from (see `CreateDTOFromBodyDialog.tsx`).
+ */
+function inferDTOFieldsFromCurlBody(parsed: ParsedCurl): CreateFieldPayload[] {
+  if (!parsed.body) return []
+
+  if (parsed.bodyMode === 'form') {
+    return parseFormBody(parsed.body)
+      .filter((p) => p.key)
+      .map((p) => ({ name: p.key, type: 'string' as const, required: true, nullable: false }))
+  }
+
+  let json: unknown
+  try {
+    json = JSON.parse(parsed.body)
+  } catch {
+    return []
+  }
+  if (json === null || typeof json !== 'object' || Array.isArray(json)) return []
+
+  const { fields } = inferJsonTypes(json)
+  return fields.map((f) => ({
+    name: f.key,
+    type: f.type,
+    required: !f.nullable,
+    nullable: f.nullable,
+  }))
+}
 
 const VALID_METHODS = new Set<string>(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
 
@@ -46,6 +83,7 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
 
   const createEndpoint = useCreateEndpoint(selectedProjectId ?? '')
   const updateEndpoint = useUpdateEndpoint(selectedProjectId ?? '')
+  const queryClient = useQueryClient()
 
   const setLoading = useExecutionStore((s) => s.setLoading)
   const setSuccess = useExecutionStore((s) => s.setSuccess)
@@ -203,6 +241,17 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
           // Persist query_params to the endpoint if any were extracted
           if (parsed.params.length > 0) {
             updateEndpoint.mutate({ id: endpoint.id, payload: { query_params: parsed.params } })
+          }
+
+          // Create a Request DTO from the parsed body, same as Postman import does
+          // for its own request bodies — fire-and-forget, matching the query_params
+          // call above; a failure here shouldn't block the endpoint itself existing.
+          const dtoFields = inferDTOFieldsFromCurlBody(parsed)
+          if (dtoFields.length > 0) {
+            void createDTO(endpoint.id, {}).then(async (dto) => {
+              await Promise.all(dtoFields.map((field) => createFieldForDTO(dto.id, field)))
+              void queryClient.invalidateQueries({ queryKey: dtoQueryKey(endpoint.id) })
+            })
           }
 
           handleClose()

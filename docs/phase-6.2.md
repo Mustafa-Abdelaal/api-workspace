@@ -1,6 +1,6 @@
 # Phase 6.2 — Product Feel, UX Polish & Core Feature Remediation (Audit Remediation)
 
-## Status: Planned — 2/34 tasks resolved, 13/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12; P1-10/P1-11 shipped 2026-08-12; P1-12 shipped 2026-08-12; P1-4 shipped 2026-08-12 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
+## Status: Planned — 2/34 tasks resolved, 14/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12; P1-10/P1-11 shipped 2026-08-12; P1-12 shipped 2026-08-12; P1-4 shipped 2026-08-12; P1-5 shipped 2026-08-12 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
 
 **⚠️ Required reading for any agent picking up this document:** This phase now remediates findings from **three** audits, not one. Before starting *any* task below:
 
@@ -86,7 +86,7 @@ Same guardrails as Phase 6 (`docs/phase-6.md` §"Scope Boundary" / Guardrails 2 
   **DOD:** The Validation UI (badge and/or Validation tab detail) visually distinguishes "the request itself failed (4xx/5xx outside the expected success path)" from "the response reached 2xx but its shape diverges from the linked Resource." Verified: a 401 against a Resource-linked endpoint no longer renders as a generic multi-field "Missing" drift list; a genuine 2xx shape mismatch still does.
   **Reference:** [Core Feature Audit §7](audits/2026-08-11-core-feature-audit/report.md#7-contract-validation--drift-detection).
 
-- [ ] **P1-5 — cURL import: infer a Request DTO from the parsed body, reusing the inference logic that already exists.** `frontend/src/lib/parseCurl.ts` correctly parses method, headers, query string, JSON/form body, and Basic auth — but never calls `createDTO`/`extractDTOFields`/`inferFieldType` (zero matches, confirmed by grep). The exact inference function needed already exists and is used by the Postman import path (`frontend/src/lib/importPostman.ts`) for the identical purpose — this is a connection gap, not a missing capability. Pasting a curl command is plausibly the single most common onboarding action for any API client, and today it produces zero structured contract.
+- [x] **P1-5 — cURL import: infer a Request DTO from the parsed body, reusing the inference logic that already exists. SHIPPED 2026-08-12 — see Implementation Notes below.** `frontend/src/lib/parseCurl.ts` correctly parses method, headers, query string, JSON/form body, and Basic auth — but never calls `createDTO`/`extractDTOFields`/`inferFieldType` (zero matches, confirmed by grep). The exact inference function needed already exists and is used by the Postman import path (`frontend/src/lib/importPostman.ts`) for the identical purpose — this is a connection gap, not a missing capability. Pasting a curl command is plausibly the single most common onboarding action for any API client, and today it produces zero structured contract.
   **DOD:** cURL import creates a Request DTO from the parsed request body the same way Postman import does, reusing `extractDTOFields`/`inferFieldType` rather than reimplementing inference. Verified: importing a curl command with a JSON body (e.g. `-d '{"email":"x","password":"y"}'`) produces a saved endpoint with a linked DTO whose fields match the body's keys/types.
   **Reference:** [Core Feature Audit §12](audits/2026-08-11-core-feature-audit/report.md#12-authentication--imports).
 
@@ -222,6 +222,18 @@ These were explicitly flagged as **not verified live** during the audit (no repr
 ---
 
 ## 📐 Implementation Notes
+
+### P1-5 — cURL import infers a Request DTO from the parsed body (Implemented 2026-08-12)
+
+**Why:** `parseCurl.ts` never called any DTO-inference function — confirmed by grep, zero matches for `createDTO`/`extractDTOFields`/`inferFieldType` anywhere in the file. The audit pointed at `importPostman.ts`'s `extractDTOFields`/`inferFieldType` as the reuse target, but those are private, Postman-body-shaped duplicates. Tracing the actual reuse landscape found a better-fitting, already-more-widely-reused primitive: `lib/inferJsonTypes.ts`, which already powers `CreateDTOFromBodyDialog.tsx`'s manual "create DTO from form rows" flow (via `inferFromFormRows.ts`) and the Extract-Resource tree walker — the more correct match for `CLAUDE.md`'s "match existing patterns" rule than the Postman-only helper.
+
+**Fix:** `CurlImportDialog.tsx`'s `handleCreateEndpoint` now infers DTO fields via a new local `inferDTOFieldsFromCurlBody()`: for `bodyMode === 'raw'`, `JSON.parse`s the body (guarded, non-object/array results produce no fields, mirroring `extractDTOFields`'s own raw-mode guard) and passes it to `inferJsonTypes`, mapping `{ key, type, nullable }` to `CreateFieldPayload` the same way `inferFromFormRows` already does (`required: !nullable`); for `bodyMode === 'form'`, a new exported `parseFormBody()` in `parseCurl.ts` (reuses the same query-string decoding already used for URL params) produces all-`string`-typed fields, matching Postman import's own `formdata`/`urlencoded` handling. If any fields are inferred, `createDTO`/`createFieldForDTO` (`@/features/dtos/api`, `@/features/fields/api`) are called directly in `onSuccess` — mirroring `importPostman.ts`'s own create-endpoint-then-DTO sequence — followed by a `dtoQueryKey` cache invalidation so the newly opened tab's Request Schema pillar reflects it immediately. This call is fire-and-forget, matching the existing `updateEndpoint.mutate` call for `query_params` two lines above it in the same `onSuccess` block.
+
+**Files:** `frontend/src/lib/parseCurl.ts` (`parseFormBody`, new export), `frontend/src/features/request/components/CurlImportDialog.tsx` (`inferDTOFieldsFromCurlBody`, DTO creation wiring), `frontend/src/features/request/components/CurlImportDialog.test.tsx` (+3 cases: JSON body → DTO fields match keys/types, form body → all-string fields, no body → no DTO call).
+
+**Deferred:** P1-6 (Postman import → Response Resource inference) — same shape of gap, separate import path, not bundled into this task; no change to `importPostman.ts`'s own private `extractDTOFields`/`inferFieldType` (out of scope — this task only needed a new consumer of the existing `inferJsonTypes` primitive, not a refactor of Postman import's internals).
+
+---
 
 ### P1-4 — Request-failure vs. contract-drift distinction in the Validation UI (Implemented 2026-08-12)
 
