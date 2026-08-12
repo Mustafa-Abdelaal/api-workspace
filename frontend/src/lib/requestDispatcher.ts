@@ -9,6 +9,37 @@ export interface DispatchResult {
 }
 
 /**
+ * fetch() deliberately hides *why* a request failed (security), so a genuine
+ * connection-refused/unreachable-host case and an actual CORS rejection both
+ * surface as the same opaque "Failed to fetch"/"Load failed" error — no browser
+ * signal distinguishes them from JS. Two things are still detectable without
+ * that signal, both from data already in hand: a protocol mismatch is visible
+ * directly from the URL (an https:// target on a private/local host — local
+ * dev backends are conventionally plain HTTP), and Electron can never hit a
+ * CORS rejection at all (electron/main.js gives it its own CORS passthrough),
+ * so a failure there is always connection-refused/unreachable, never CORS.
+ */
+function describeConnectionFailure(url: string, isElectronBuild: boolean): string {
+  let parsed: URL | null
+  try {
+    parsed = new URL(url)
+  } catch {
+    parsed = null
+  }
+
+  if (parsed?.protocol === 'https:' && isPrivateHost(url)) {
+    const httpUrl = `http:${url.slice(parsed.protocol.length)}`
+    return `Could not connect over HTTPS to ${parsed.host} — local/private servers are usually plain HTTP. Try ${httpUrl} instead`
+  }
+
+  if (isElectronBuild) {
+    return `Could not connect to ${parsed?.host ?? 'the server'} — it appears to be unreachable (connection refused, or not running)`
+  }
+
+  return 'Could not connect — the server may be unreachable or blocking cross-origin requests (CORS)'
+}
+
+/**
  * Dispatches a request and returns the captured request/response pair.
  * Network failures (CORS, DNS, connectivity, proxy rejection) are returned as
  * status 0 — never thrown — so callers always receive a DispatchResult
@@ -67,7 +98,7 @@ async function dispatchDirect(request: ExecutionRequest): Promise<DispatchResult
         statusText:
           describeUnresolvedUrl(request.url) ??
           (isCorsLikely
-            ? 'Could not connect — the server may be unreachable or blocking cross-origin requests (CORS)'
+            ? describeConnectionFailure(request.url, Boolean(window.electronAPI))
             : message),
         headers: {},
         body: '',

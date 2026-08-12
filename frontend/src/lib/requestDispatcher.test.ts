@@ -124,14 +124,37 @@ describe('dispatch — electron (direct fetch)', () => {
     }
   })
 
-  it('returns a CORS hint message when fetch rejects with "Failed to fetch"', async () => {
+  it('returns a connection-refused-style message in Electron builds, never a CORS one (Electron bypasses CORS)', async () => {
     const original = globalThis.fetch
     globalThis.fetch = vi.fn().mockRejectedValue(new Error('Failed to fetch'))
 
     try {
       const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
       expect(result.response.status).toBe(0)
-      expect(result.response.statusText).toContain('CORS')
+      expect(result.response.statusText).not.toContain('CORS')
+      expect(result.response.statusText).toContain('unreachable')
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  // ── Cause-specific network-error messages (P1-8) ────────────────────────────
+
+  it('names the HTTPS/HTTP protocol mismatch when an https:// URL to a private/local host fails', async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('Failed to fetch'))
+
+    try {
+      const result = await dispatch({
+        method: 'GET',
+        url: 'https://localhost:8010/api',
+        headers: {},
+        body: null,
+      })
+      expect(result.response.status).toBe(0)
+      expect(result.response.statusText).toContain('HTTPS')
+      expect(result.response.statusText).toContain('http://localhost:8010/api')
+      expect(result.response.statusText).not.toContain('CORS')
     } finally {
       globalThis.fetch = original
     }
@@ -325,5 +348,25 @@ describe('dispatch — browser, localhost/private-network target (direct fetch)'
 
     expect(fetchSpy).not.toHaveBeenCalledWith(URL, expect.anything())
     fetchSpy.mockRestore()
+  })
+
+  // ── Cause-specific network-error messages (P1-8) ────────────────────────────
+
+  it('keeps the CORS-flavored message for a plain-HTTP private-network target failing in the browser build', async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('Failed to fetch'))
+
+    try {
+      const result = await dispatch({
+        method: 'GET',
+        url: 'http://192.168.1.50:3000/api',
+        headers: {},
+        body: null,
+      })
+      expect(result.response.status).toBe(0)
+      expect(result.response.statusText).toContain('CORS')
+    } finally {
+      globalThis.fetch = original
+    }
   })
 })
