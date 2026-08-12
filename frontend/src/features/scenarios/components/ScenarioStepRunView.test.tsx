@@ -87,4 +87,25 @@ describe('ScenarioStepRunView', () => {
     render(<ScenarioStepRunView step={makeStep()} index={0} />)
     expect(screen.queryByText(/×/)).not.toBeInTheDocument()
   })
+
+  it('shows a serialization-likely disclosure when durations increase near-linearly across enough threads', () => {
+    const durations = [434, 621, 803, 990, 1180, 1362, 1540, 1671]
+    const serializedStep = makeStep({
+      threads: durations.map((durationMs, threadIndex) => ({
+        threadIndex,
+        status: 'success',
+        responseStatus: 200,
+        durationMs,
+        responseBody: null,
+        firedAtMs: 100 + threadIndex * 0.1,
+      })),
+    })
+    render(<ScenarioStepRunView step={serializedStep} index={0} />)
+    expect(screen.getByText(/Responses may be serialized/)).toBeInTheDocument()
+  })
+
+  it('does not show the serialization disclosure below the minimum thread sample size', () => {
+    render(<ScenarioStepRunView step={makeStep()} index={0} />)
+    expect(screen.queryByText(/Responses may be serialized/)).not.toBeInTheDocument()
+  })
 })

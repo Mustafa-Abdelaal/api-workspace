@@ -1,5 +1,6 @@
-import { CheckCircle2, Zap, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Zap, XCircle } from 'lucide-react'
 import { ConcurrencyTimeline } from '@/features/scenarios/components/ConcurrencyTimeline'
+import { detectLikelySerializedExecution } from '@/lib/detectSerializedExecution'
 import type { AssertionResult, ScenarioStepRun, ScenarioThreadResult } from '@/types/scenario'
 
 /** Spread between the earliest and latest thread dispatch timestamp, once every thread has fired. */
@@ -46,6 +47,7 @@ interface ScenarioStepRunViewProps {
 
 export function ScenarioStepRunView({ step, index }: ScenarioStepRunViewProps) {
   const spread = fireSpreadMs(step.threads)
+  const likelySerialized = detectLikelySerializedExecution(step.threads)
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -78,6 +80,15 @@ export function ScenarioStepRunView({ step, index }: ScenarioStepRunViewProps) {
         })}
       </div>
       <ConcurrencyTimeline threads={step.threads} />
+      {likelySerialized && (
+        <div className="flex items-start gap-1 text-[10px] text-amber-700 dark:text-amber-400">
+          <AlertTriangle size={11} className="shrink-0 mt-0.5" />
+          <span>
+            Responses may be serialized — this dev server appears to be running in single-worker mode; concurrency
+            results may understate real overlap.
+          </span>
+        </div>
+      )}
       {step.assertionResults && step.assertionResults.batch.length > 0 && (
         <div className="flex flex-col gap-0.5 pl-0.5">
           {step.assertionResults.batch.map((result, resultIndex) => (
