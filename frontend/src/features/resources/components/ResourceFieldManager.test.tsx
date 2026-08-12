@@ -120,6 +120,39 @@ describe('ResourceFieldManager', () => {
     expect(screen.queryByText(/inherited from/i)).not.toBeInTheDocument()
   })
 
+  it('parent selector excludes itself and any resource that already has a parent', async () => {
+    const user = userEvent.setup()
+    const otherRoot = {
+      ...mockResources[0],
+      id: 'other-root-resource',
+      name: 'OrderResource',
+      parent_id: null,
+    }
+    renderWithProviders(
+      <ResourceFieldManager
+        resource={mockResources[0]} // UserResource (root)
+        allResources={[...mockResources, otherRoot]} // + AdminResource (already a child)
+        projectId={projectId}
+        canEdit
+        open
+        onOpenChange={vi.fn()}
+      />,
+    )
+    await waitFor(() => screen.getByLabelText('Resource name'))
+
+    const parentTrigger = screen.getByRole('combobox', { name: /parent resource/i })
+    await user.click(parentTrigger)
+
+    // OrderResource (eligible root) must appear as an option
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: 'OrderResource' })).toBeInTheDocument(),
+    )
+    // UserResource (the resource being edited) must NOT appear
+    expect(screen.queryByRole('option', { name: 'UserResource' })).not.toBeInTheDocument()
+    // AdminResource already has a parent (UserResource) — would form a cycle
+    expect(screen.queryByRole('option', { name: 'AdminResource' })).not.toBeInTheDocument()
+  })
+
   it('Save button is disabled when no meta changes', async () => {
     renderWithProviders(
       <ResourceFieldManager

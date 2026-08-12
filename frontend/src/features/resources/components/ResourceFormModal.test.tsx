@@ -208,13 +208,19 @@ describe('ResourceFormModal — edit mode', () => {
     expect(screen.getByDisplayValue('UserResource')).toBeInTheDocument()
   })
 
-  it('editing resource excludes itself from the parent selector options', async () => {
+  it('parent selector excludes itself and any resource that already has a parent', async () => {
     const user = userEvent.setup()
+    const otherRoot = {
+      ...mockResources[0],
+      id: 'other-root-resource',
+      name: 'OrderResource',
+      parent_id: null,
+    }
     renderWithProviders(
       <ResourceFormModal
         projectId={projectId}
-        resource={mockResources[0]} // UserResource
-        allResources={mockResources}
+        resource={mockResources[0]} // UserResource (root)
+        allResources={[...mockResources, otherRoot]} // + AdminResource (already a child)
         open
         onOpenChange={vi.fn()}
         onSaved={vi.fn()}
@@ -225,12 +231,15 @@ describe('ResourceFormModal — edit mode', () => {
     const parentTrigger = screen.getByRole('combobox', { name: /parent resource/i })
     await user.click(parentTrigger)
 
-    // AdminResource must appear as an option
+    // OrderResource (eligible root) must appear as an option
     await waitFor(() =>
-      expect(screen.getByRole('option', { name: 'AdminResource' })).toBeInTheDocument(),
+      expect(screen.getByRole('option', { name: 'OrderResource' })).toBeInTheDocument(),
     )
     // UserResource (the resource being edited) must NOT appear
     expect(screen.queryByRole('option', { name: 'UserResource' })).not.toBeInTheDocument()
+    // AdminResource already has a parent (UserResource) — selecting it would
+    // both violate single-level inheritance and form a cycle
+    expect(screen.queryByRole('option', { name: 'AdminResource' })).not.toBeInTheDocument()
   })
 
   it('edit mode: submitting PATCH calls onSaved with the updated data', async () => {

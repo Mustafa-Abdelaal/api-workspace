@@ -21,6 +21,7 @@ import {
   useCreateResource,
   useUpdateResource,
 } from '@/features/resources/queries/useResourceMutations'
+import { getEligibleParentResources } from '@/lib/resourceHierarchy'
 import type { Resource } from '@/types/resource'
 
 interface ResourceFormModalProps {
@@ -105,8 +106,9 @@ export function ResourceFormModal({
     }
   }
 
-  // Parent options: exclude the resource being edited from the parent select
-  const parentOptions = allResources.filter((r) => r.id !== resource?.id)
+  // Parent options: exclude the resource being edited and any resource that
+  // already has its own parent (single-level inheritance, ResourceService.php)
+  const parentOptions = getEligibleParentResources(allResources, resource?.id)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
