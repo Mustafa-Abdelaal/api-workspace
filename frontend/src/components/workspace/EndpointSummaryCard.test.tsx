@@ -64,8 +64,9 @@ describe('EndpointSummaryCard – ContractHealthBadge', () => {
 
   // ── Resource linked but no request sent ────────────────────────────────────
 
-  it('shows no health badge when a resource is linked but no request has been sent yet', () => {
+  it('shows the muted "Not yet validated" idle state when a resource is linked but no request has been sent yet', () => {
     renderCard(epWithResource)
+    expect(screen.getByText('Not yet validated')).toBeInTheDocument()
     expect(screen.queryByText(/response matches contract/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/drift detected/i)).not.toBeInTheDocument()
   })

@@ -1,6 +1,6 @@
 # Phase 6.2 — Product Feel, UX Polish & Core Feature Remediation (Audit Remediation)
 
-## Status: Planned — 2/34 tasks resolved, 8/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
+## Status: Planned — 2/34 tasks resolved, 9/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
 
 **⚠️ Required reading for any agent picking up this document:** This phase now remediates findings from **three** audits, not one. Before starting *any* task below:
 
@@ -70,7 +70,7 @@ Same guardrails as Phase 6 (`docs/phase-6.md` §"Scope Boundary" / Guardrails 2 
 
 ### P1 — Major UX / Polish Problems
 
-- [ ] **P1-1 — Implement the documented "not yet validated" idle Contract Health state.** `EndpointSummaryCard.tsx`'s `ContractHealthBadge` renders nothing (`null`) whenever `!resourceId || !response` — the muted, `Shield`-icon "not yet validated" state is already documented in `docs/rules/postman-ui.md` but not implemented, so the product's own stated strongest differentiator is invisible on first look at any endpoint.
+- [x] **P1-1 — Implement the documented "not yet validated" idle Contract Health state. SHIPPED 2026-08-12 — see Implementation Notes below.** `EndpointSummaryCard.tsx`'s `ContractHealthBadge` renders nothing (`null`) whenever `!resourceId || !response` — the muted, `Shield`-icon "not yet validated" state is already documented in `docs/rules/postman-ui.md` but not implemented, so the product's own stated strongest differentiator is invisible on first look at any endpoint.
   **DOD:** `ContractHealthBadge` renders the documented low-emphasis `Shield`-icon "Not yet validated" (or equivalent copy) row whenever a resource is linked to the endpoint but no response exists yet in the current tab session, matching the spec in `docs/rules/postman-ui.md`. Verified: opening `GET /tasks/{id}` (has a linked `Task` resource, no response sent yet) shows this idle state immediately, before any Send.
   **Reference:** report.md §6 Finding P1-1, §8 Contract-First UX Audit ("delete all branding" test).
 
@@ -237,6 +237,18 @@ Final design: `computeShellCollapse({ windowWidth, sidebarWidth, variablesPanelW
 
 ---
 
+### P1-1 — Idle "Not yet validated" Contract Health state (Implemented 2026-08-12)
+
+**Why:** `ContractHealthBadge` (`EndpointSummaryCard.tsx`) returned `null` whenever `!resourceId || !response`, collapsing two different situations — "no resource linked" and "resource linked, just never sent yet" — into the same invisible nothing. `docs/rules/postman-ui.md` already documented a third, muted `Shield`-icon "not yet validated" state for the linked-but-unsent case; it had never been wired up.
+
+**Fix:** split the guard: `!resourceId` still returns `null` (unchanged — no resource linked stays invisible), and a new `!response` branch renders `<Shield size={12} />` + "Not yet validated" using the file's own existing `text-muted-foreground/60` muted-state convention (already used by `AuthSummary`'s "None / Public" row), ahead of the existing matched/drift branches.
+
+**Files:** `frontend/src/components/workspace/EndpointSummaryCard.tsx`, `frontend/src/components/workspace/EndpointSummaryCard.test.tsx` (existing "no request sent yet" case updated to assert the new idle state instead of its absence).
+
+**Deferred:** none — single-branch fix in the one function the DOD named, plus updating the one pre-existing test it invalidated.
+
+---
+
 ### P0-4 — Seed Body form from DTO on mount (Implemented 2026-08-11)
 
 **Why:** `BodyEditor.tsx` defaults a fresh tab's `bodyMode` straight to `'form'`, but DTO-field seeding (`setBodyMode(tabId, 'form', dtoFields)`) only ran inside `handleSwitchToForm()` — the explicit Raw→Form tab-click handler. A tab that opened already in Form mode (the default) never called that handler, so a fully-specified linked DTO rendered a completely empty Body form until the user manually clicked Raw then Form. This was the Core Feature Audit's headline finding (V-1, promoted to P0-4).
@@ -308,7 +320,7 @@ Final design: `computeShellCollapse({ windowWidth, sidebarWidth, variablesPanelW
 | P0-5 | Pre-flight unresolved-variable check before Scenario Suite dispatch — ✅ shipped 2026-08-11 | 🔴 P0 (new, resolved) | Scenario Workflow Audit §7a, §11.1 | Trust/reliability (headline finding) |
 | P0-6 | Show governing environment in the Scenario Suite Run dialog — ✅ shipped 2026-08-11 | 🔴 P0 (new, resolved) | Scenario Workflow Audit §7a, §11.2 | Trust/reliability |
 | P0-7 | Re-verify + fix Scenario Step Body DTO/Example seeding — ✅ confirmed broken, shipped 2026-08-11 | 🔴 P0 (new, resolved) | Scenario Workflow Audit §6 | Contract authoring |
-| P1-1 | Contract Health idle state | 🟡 P1 | UX audit §6, §8 | Contract validation |
+| P1-1 | Contract Health idle state — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | UX audit §6, §8 | Contract validation |
 | P1-2 | Select a11y-tree suppression + primitive sweep | 🟡 P1 | UX audit §6, §16, §18 | — (accessibility) |
 | P1-3 | Consolidate header rendering (attached to P0-2) — ✅ shipped 2026-08-11 | 🟡 P1 (resolved) | UX audit §6, §15 | Variables/environments |
 | P1-4 | Distinguish request-failure vs. contract-drift in Validation UI | 🟡 P1 (new) | Core Feature Audit §7 | Contract validation |

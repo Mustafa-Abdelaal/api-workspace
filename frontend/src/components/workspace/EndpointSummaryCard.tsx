@@ -1,4 +1,4 @@
-import { FileCode2, Layers, ShieldCheck, AlertTriangle, Lock, Unlock } from 'lucide-react'
+import { FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, Lock, Unlock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
@@ -167,11 +167,16 @@ function ContractHealthBadge({
   const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
   const { violations } = useDriftValidation(tabId, resourceId)
 
-  if (!resourceId || !response) return null
+  if (!resourceId) return null
 
   return (
     <div className="border-t border-border/40 pt-1.5">
-      {violations.length === 0 ? (
+      {!response ? (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground/60">
+          <Shield size={12} />
+          <span>Not yet validated</span>
+        </div>
+      ) : violations.length === 0 ? (
         <div className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400">
           <ShieldCheck size={12} />
           <span>Response matches contract</span>
