@@ -1,6 +1,6 @@
 # Phase 6.2 — Product Feel, UX Polish & Core Feature Remediation (Audit Remediation)
 
-## Status: Planned — 2/34 tasks resolved, 19/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12; P1-10/P1-11 shipped 2026-08-12; P1-12 shipped 2026-08-12; P1-4 shipped 2026-08-12; P1-5 shipped 2026-08-12; P1-2 shipped 2026-08-12; P1-6 shipped 2026-08-12; P1-7 shipped 2026-08-12; P1-8 shipped 2026-08-12; P1-9 shipped 2026-08-12 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
+## Status: Planned — 2/34 tasks resolved, 20/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12; P1-10/P1-11 shipped 2026-08-12; P1-12 shipped 2026-08-12; P1-4 shipped 2026-08-12; P1-5 shipped 2026-08-12; P1-2 shipped 2026-08-12; P1-6 shipped 2026-08-12; P1-7 shipped 2026-08-12; P1-8 shipped 2026-08-12; P1-9 shipped 2026-08-12; P1-13 shipped 2026-08-12 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
 
 **⚠️ Required reading for any agent picking up this document:** This phase now remediates findings from **three** audits, not one. Before starting *any* task below:
 
@@ -118,7 +118,7 @@ Same guardrails as Phase 6 (`docs/phase-6.md` §"Scope Boundary" / Guardrails 2 
   **DOD:** `EndpointPicker.tsx`'s suggestion container gets `role="listbox"`, each suggestion row gets `role="option"` (plus `aria-selected` reflecting keyboard-highlighted state, if keyboard navigation of the list exists — verify and wire if missing). Verified: an accessibility-tree snapshot taken while the dropdown is open shows a `listbox` containing `option` children with the visible endpoint names, matching the pattern this tracker's existing P1-2 already established for the shared `Select` primitive.
   **Reference:** [Scenario Suite / Workflow Engine Audit §5, §11.4](audits/2026-08-11-scenario-workflow-audit/report.md).
 
-- [ ] **P1-13 — Presentation-only rename: "Scenario Suite" → "Workflow" across UI copy and information architecture.** The source audit's naming analysis (full comparison table and reasoning in the report) concludes "Scenario Suite" reads as a QA-test-plan artifact and actively undersells the concurrency-attack capability the same audit's own live evidence shows is the product's actual differentiator — nobody describes firing 50 concurrent requests to find a race condition as running a "test scenario" in casual speech. "Workflow" is the only candidate name that doesn't presuppose either the sequential-regression or concurrency-attack use case, and it matches the product's own architecture-diagram vocabulary already (`Project → Endpoints → Workflow → ...`).
+- [x] **P1-13 — Presentation-only rename: "Scenario Suite" → "Workflow" across UI copy and information architecture. SHIPPED 2026-08-12 — see Implementation Notes below.** The source audit's naming analysis (full comparison table and reasoning in the report) concludes "Scenario Suite" reads as a QA-test-plan artifact and actively undersells the concurrency-attack capability the same audit's own live evidence shows is the product's actual differentiator — nobody describes firing 50 concurrent requests to find a race condition as running a "test scenario" in casual speech. "Workflow" is the only candidate name that doesn't presuppose either the sequential-regression or concurrency-attack use case, and it matches the product's own architecture-diagram vocabulary already (`Project → Endpoints → Workflow → ...`).
   **DOD:** This is a **large, mechanical, low-risk** rename that touches **no data model, no execution logic, and no API contract** — do not rename backend table names, route segments, hook names (`useRunScenarioSuite`), or component filenames as part of this task unless doing so is trivial and zero-risk; the required change is user-facing copy only: sidebar section label ("Scenario Suites" → "Workflows"), empty-state copy, dialog titles/button labels, and any other literal user-visible string. Verified: every user-visible occurrence of "Scenario Suite"/"Suite" in the workspace UI reads "Workflow" instead, with no change to any URL, database column, or component/file name required for this task to be considered complete.
   **Reference:** [Scenario Suite / Workflow Engine Audit §3](audits/2026-08-11-scenario-workflow-audit/report.md) (full naming-candidate comparison table with reasoning).
 
@@ -435,6 +435,18 @@ Additive nullable `scenario_steps.blocking` boolean column (default `true`, sibl
 
 ---
 
+### P1-13 — Rename "Scenario Suite" → "Workflow" in UI copy (Implemented 2026-08-12)
+
+**Why:** the Scenario Workflow Audit's naming analysis (§3) concluded "Scenario Suite" reads as a QA-test-plan artifact and undersells the concurrency-attack capability the same audit's own live evidence found to be the product's actual differentiator — nobody describes firing 50 concurrent requests to find a race condition as running a "test scenario." "Workflow" was the only candidate name that doesn't presuppose either the sequential-regression or concurrency-attack use case, and it already matches the product's own architecture-diagram vocabulary (`Project → Endpoints → Workflow → ...`).
+
+**Fix:** presentation-only — every literal user-visible string containing "Scenario Suite"/"Suite" was changed to read "Workflow"/"workflow": the sidebar section heading, dialog titles ("New/Edit Scenario Suite" → "New/Edit Workflow"), the "Suite name" field label, empty/error states ("No scenario suites yet." / "Failed to load scenario suites."), the row actions' tooltips/aria-labels (open/edit/duplicate/delete/new), the per-step thread/delay override placeholders and helper copy in `ScenarioStepCard.tsx`, the run dialog's "No runs yet" line, the two keyboard-shortcut labels in `ShortcutsDialog.tsx`, and the create/duplicate success toasts in `useScenarioSuiteMutations.ts`. No route (`/scenario-suites/...`), database column, hook (`useRunScenarioSuite`), or component filename was renamed, per the DOD's explicit restriction — a post-fix grep sweep confirmed every remaining "Scenario Suite" occurrence in `frontend/src` is an internal doc-comment or identifier, not user-visible text.
+
+**Files:** `frontend/src/components/ShortcutsDialog.tsx` + `.test.tsx`, `frontend/src/features/scenarios/components/ScenarioSuiteFormModal.tsx` + `.test.tsx`, `ScenarioSuitePanel.tsx` + `.test.tsx`, `ScenarioStepCard.tsx`, `ScenarioRunResultsPanel.tsx`, `frontend/src/features/scenarios/queries/useScenarioSuiteMutations.ts`.
+
+**Deferred:** none — bounded to literal user-visible copy per the DOD; P1-14 (Add to Workflow cross-link) and P1-15 (concurrency-demo reproducibility) are separate, unstarted tasks.
+
+---
+
 ## Full Findings Cross-Reference
 
 | ID | Task | Priority | Audit Section | Feature-Maturity Dimension Closed |
@@ -458,7 +470,7 @@ Additive nullable `scenario_steps.blocking` boolean column (default `true`, sibl
 | P1-10 | Three-state Scenario Suite run/history badge — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Scenario Workflow Audit §6, §11.3 | Failure attribution |
 | P1-11 | Non-blocking step flag (`scenario_steps.blocking`) — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Scenario Workflow Audit §6, §18 | Failure attribution |
 | P1-12 | Endpoint-picker ARIA `listbox`/`option` roles — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Scenario Workflow Audit §5, §11.4 | — (accessibility) |
-| P1-13 | Rename "Scenario Suite" → "Workflow" (presentation-only) | 🟡 P1 (new) | Scenario Workflow Audit §3 | Naming/IA |
+| P1-13 | Rename "Scenario Suite" → "Workflow" (presentation-only) — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Scenario Workflow Audit §3 | Naming/IA |
 | P1-14 | "Add to Workflow" cross-link + "Used in N Workflows" | 🟡 P1 (new) | Scenario Workflow Audit §14 | Discoverability/IA |
 | P1-15 | Fold second-worker concurrency demo into `docker-compose.yml` | 🟡 P1 (new) | Scenario Workflow Audit §7b | Reproducibility |
 | P2-1 | History empty-state parity with Examples | 🟢 P2 | UX audit §7, §18 | — (polish) |
@@ -515,6 +527,6 @@ This roadmap deliberately does not introduce any new feature area outside what `
 
 Every Phase 6.2 item still `[ ]` (unchecked) in the Tasks section above has no shipped code yet, so there is nothing for `/impeccable` to review — this is not a gap, just not-yet-applicable. When any of P1-5 through P1-9, P1-13 through P1-15, or any P2/F/V item ships, add it to a new "Sweep N" entry above (or fold it into the next sweep) before assuming it's been checked.
 
-**Shipped but not yet swept:** P1-2 (shipped 2026-08-12 — see this document's own Implementation Notes section) has not been through an `/impeccable critique`+`/impeccable audit` pass yet — include it in the next sweep rather than assuming Sweep 1/2's coverage extends to it.
+**Shipped but not yet swept:** P1-2 and P1-13 (both shipped 2026-08-12 — see this document's own Implementation Notes section) have not been through an `/impeccable critique`+`/impeccable audit` pass yet — include them in the next sweep rather than assuming Sweep 1/2's coverage extends to either.
 
 **Suggested execution order for the Scenario Suite tasks specifically (P0-5 through P2-12):** P0-5 and P0-6 first and together — they're the same fix family (variable resolution + environment visibility) and the source audit treats them as inseparable in practice. P0-7 next (verify-first, cheap to close either way). Then P1-10/P1-11 together (same "failure attribution" problem, display + behavior halves). P1-12 through P1-15 and all of P2-9 through P2-12 can proceed in any order relative to each other. Do not start F-2 or F-3 before this list is exhausted.

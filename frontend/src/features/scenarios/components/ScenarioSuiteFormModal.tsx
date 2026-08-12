@@ -448,7 +448,7 @@ export function ScenarioSuiteFormModal({
       <DialogContent className="sm:max-w-4xl max-h-[85vh] overflow-y-auto" maximizable resizable>
         <DialogHeader>
           <DialogTitle className="text-sm font-medium">
-            {isEditMode ? 'Edit Scenario Suite' : 'New Scenario Suite'}
+            {isEditMode ? 'Edit Workflow' : 'New Workflow'}
           </DialogTitle>
         </DialogHeader>
 
@@ -456,7 +456,7 @@ export function ScenarioSuiteFormModal({
           <div className="flex gap-2 items-end">
             <div className="flex flex-col gap-1.5 flex-1">
               <Label htmlFor="suite-name" className="text-xs text-muted-foreground">
-                Suite name
+                Workflow name
               </Label>
               <Input
                 id="suite-name"

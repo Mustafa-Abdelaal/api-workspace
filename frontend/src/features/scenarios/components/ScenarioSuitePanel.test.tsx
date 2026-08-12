@@ -22,7 +22,7 @@ describe('ScenarioSuitePanel', () => {
 
   it('renders section header', () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
-    expect(screen.getByText('Scenario Suites')).toBeInTheDocument()
+    expect(screen.getByText('Workflows')).toBeInTheDocument()
   })
 
   it('shows loading skeletons while fetching', () => {
@@ -46,7 +46,7 @@ describe('ScenarioSuitePanel', () => {
       http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [] })),
     )
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
-    await waitFor(() => expect(screen.getByText(/no scenario suites yet/i)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/no workflows yet/i)).toBeInTheDocument())
   })
 
   it('error state shown when fetch fails', async () => {
@@ -57,35 +57,35 @@ describe('ScenarioSuitePanel', () => {
     )
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() =>
-      expect(screen.getByText(/failed to load scenario suites/i)).toBeInTheDocument(),
+      expect(screen.getByText(/failed to load workflows/i)).toBeInTheDocument(),
     )
   })
 
   it('keeps Edit/Delete controls in the accessibility tree without requiring hover (Finding 13)', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => expect(screen.getByText('Coupon Race')).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: /edit scenario suite/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /delete scenario suite/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /edit workflow/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /delete workflow/i })).toBeInTheDocument()
   })
 
   it('renders a Duplicate control alongside Edit/Delete (Finding 17)', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => expect(screen.getByText('Coupon Race')).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: /duplicate scenario suite Coupon Race/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /duplicate workflow Coupon Race/i })).toBeInTheDocument()
   })
 
   it('+ button opens the create modal', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
-    fireEvent.click(screen.getByRole('button', { name: /new scenario suite/i }))
+    fireEvent.click(screen.getByRole('button', { name: /new workflow/i }))
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
-    expect(screen.getByText('New Scenario Suite')).toBeInTheDocument()
+    expect(screen.getByText('New Workflow')).toBeInTheDocument()
   })
 
   it('clicking a suite row opens the run dialog', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
-    fireEvent.click(screen.getByRole('button', { name: /open scenario suite Coupon Race/i }))
+    fireEvent.click(screen.getByRole('button', { name: /open workflow Coupon Race/i }))
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
     expect(screen.getByRole('button', { name: /^run$/i })).toBeInTheDocument()
   })
@@ -93,15 +93,15 @@ describe('ScenarioSuitePanel', () => {
   it('edit pencil opens the form modal in edit mode', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
-    fireEvent.click(screen.getByRole('button', { name: /edit scenario suite Coupon Race/i }))
-    await waitFor(() => expect(screen.getByText('Edit Scenario Suite')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /edit workflow Coupon Race/i }))
+    await waitFor(() => expect(screen.getByText('Edit Workflow')).toBeInTheDocument())
   })
 
   it('delete button shows inline confirm, cancel restores the row', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
-    fireEvent.click(screen.getByRole('button', { name: /delete scenario suite Coupon Race/i }))
+    fireEvent.click(screen.getByRole('button', { name: /delete workflow Coupon Race/i }))
     expect(screen.getByRole('button', { name: /^delete$/i })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
@@ -127,7 +127,7 @@ describe('ScenarioSuitePanel', () => {
       ),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /delete scenario suite Coupon Race/i }))
+    fireEvent.click(screen.getByRole('button', { name: /delete workflow Coupon Race/i }))
     fireEvent.click(screen.getByRole('button', { name: /^delete$/i }))
 
     await waitFor(() => expect(screen.queryByText('Coupon Race')).not.toBeInTheDocument())
@@ -166,7 +166,7 @@ describe('ScenarioSuitePanel', () => {
       ),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /duplicate scenario suite Coupon Race/i }))
+    fireEvent.click(screen.getByRole('button', { name: /duplicate workflow Coupon Race/i }))
 
     await waitFor(() => expect(screen.getByText('Coupon Race (copy)')).toBeInTheDocument())
     expect(duplicateCallCount).toBe(1)
@@ -175,17 +175,17 @@ describe('ScenarioSuitePanel', () => {
   it('hides New button and per-row edit/delete/duplicate icons when canEdit is false, but rows stay openable', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit={false} />)
     await waitFor(() => screen.getByText('Coupon Race'))
-    expect(screen.queryByRole('button', { name: /new scenario suite/i })).not.toBeInTheDocument()
-    expect(screen.queryAllByRole('button', { name: /delete scenario suite/i })).toHaveLength(0)
-    expect(screen.queryAllByRole('button', { name: /edit scenario suite/i })).toHaveLength(0)
-    expect(screen.queryAllByRole('button', { name: /duplicate scenario suite/i })).toHaveLength(0)
-    expect(screen.getByRole('button', { name: /open scenario suite Coupon Race/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /new workflow/i })).not.toBeInTheDocument()
+    expect(screen.queryAllByRole('button', { name: /delete workflow/i })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: /edit workflow/i })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: /duplicate workflow/i })).toHaveLength(0)
+    expect(screen.getByRole('button', { name: /open workflow Coupon Race/i })).toBeInTheDocument()
   })
 
-  it('clicking a suite row sets it as the active scenario suite (Finding 14)', async () => {
+  it('clicking a suite row sets it as the active workflow (Finding 14)', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
-    fireEvent.click(screen.getByRole('button', { name: /open scenario suite Coupon Race/i }))
+    fireEvent.click(screen.getByRole('button', { name: /open workflow Coupon Race/i }))
     expect(useUIStore.getState().activeScenarioSuiteId).toBe(mockScenarioSuites[0].id)
   })
 
@@ -245,7 +245,7 @@ describe('ScenarioSuitePanel', () => {
     await waitFor(() => expect(callCount).toBe(5))
 
     fireEvent.click(screen.getByRole('button', { name: /close/i }))
-    fireEvent.click(screen.getByRole('button', { name: /open scenario suite Coupon Race/i }))
+    fireEvent.click(screen.getByRole('button', { name: /open workflow Coupon Race/i }))
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
 
     // Re-opening manually must not fire another auto-run — call count stays at the one shortcut-triggered run.

@@ -258,7 +258,7 @@ export function ScenarioStepCard({
                   min={1}
                   max={50}
                   className="h-6 text-[11px]"
-                  placeholder={`suite: ${suiteThreadCount}`}
+                  placeholder={`workflow: ${suiteThreadCount}`}
                   value={step.threadCountOverride}
                   onChange={(e) => onUpdate({ threadCountOverride: e.target.value })}
                   disabled={isPending}
@@ -273,14 +273,14 @@ export function ScenarioStepCard({
                   type="number"
                   min={0}
                   className="h-6 text-[11px]"
-                  placeholder={`suite: ${suiteDelayMs}`}
+                  placeholder={`workflow: ${suiteDelayMs}`}
                   value={step.delayMsOverride}
                   onChange={(e) => onUpdate({ delayMsOverride: e.target.value })}
                   disabled={isPending}
                 />
               </div>
               <p className="text-[10px] text-muted-foreground/50 leading-tight">
-                Overrides the suite-wide thread count/delay for just this step — use to run setup steps once
+                Overrides the workflow-wide thread count/delay for just this step — use to run setup steps once
                 and race only this one.
               </p>
             </div>

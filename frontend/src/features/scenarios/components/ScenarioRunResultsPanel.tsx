@@ -98,7 +98,7 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSign
 
           {!run && (
             <p className="text-xs text-muted-foreground/60">
-              No runs yet. Click Run to fire this suite's steps in order.
+              No runs yet. Click Run to fire this workflow's steps in order.
             </p>
           )}
 

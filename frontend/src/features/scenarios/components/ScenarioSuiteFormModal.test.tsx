@@ -37,11 +37,11 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     resetUIStore()
   })
 
-  it('renders "New Scenario Suite" title', () => {
+  it('renders "New Workflow" title', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
-    expect(screen.getByText('New Scenario Suite')).toBeInTheDocument()
+    expect(screen.getByText('New Workflow')).toBeInTheDocument()
   })
 
   it('can be maximized to fill the viewport', () => {
@@ -89,7 +89,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Registration Flood' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Registration Flood' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
@@ -106,7 +106,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Step' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'With Step' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Register' } })
@@ -133,7 +133,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Header' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'With Header' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
@@ -161,7 +161,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'No Header' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'No Header' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
@@ -190,7 +190,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Blank Key' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Blank Key' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
@@ -211,7 +211,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bad JSON' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Bad JSON' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
@@ -240,7 +240,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Assertions' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'With Assertions' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Redeem' } })
@@ -269,7 +269,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bad Assertions' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Bad Assertions' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
@@ -298,7 +298,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Extract' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'With Extract' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Redeem' } })
@@ -333,7 +333,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Blank Extract' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Blank Extract' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
@@ -361,7 +361,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'With Scoped Extract' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'With Scoped Extract' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Login' } })
@@ -439,7 +439,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Setup Then Race' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Setup Then Race' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Redeem Coupon' } })
@@ -469,7 +469,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'No Override' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'No Override' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
@@ -496,7 +496,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Dup' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Dup' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
     await waitFor(() => expect(screen.getAllByRole('alert')[0]).toHaveTextContent('Name taken.'))
   })
@@ -515,7 +515,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'InFlight' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'InFlight' } })
     await user.click(screen.getByRole('button', { name: /^create$/i }))
 
     expect(screen.getByText('Saving…')).toBeInTheDocument()
@@ -817,7 +817,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Endpoint Step' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Endpoint Step' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 
     const search = screen.getByLabelText('Search endpoints')
@@ -942,7 +942,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Webhook Test' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Webhook Test' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 
     const search = screen.getByLabelText('Search endpoints')
@@ -982,7 +982,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Env Base URL' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Env Base URL' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 
     const search = screen.getByLabelText('Search endpoints')
@@ -1046,7 +1046,7 @@ describe('ScenarioSuiteFormModal — step auth (Finding 11)', () => {
       }),
     )
     renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Bearer Suite' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Bearer Suite' } })
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: 'Bearer Token' }))
     fireEvent.change(screen.getByLabelText('Bearer token'), { target: { value: '{{authToken}}' } })
@@ -1067,7 +1067,7 @@ describe('ScenarioSuiteFormModal — step auth (Finding 11)', () => {
       }),
     )
     renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'No Auth Suite' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'No Auth Suite' } })
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
@@ -1093,7 +1093,7 @@ describe('ScenarioSuiteFormModal — non-blocking step flag (Phase 6.2 P1-11)', 
       }),
     )
     renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Default Blocking Suite' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Default Blocking Suite' } })
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
@@ -1111,7 +1111,7 @@ describe('ScenarioSuiteFormModal — non-blocking step flag (Phase 6.2 P1-11)', 
       }),
     )
     renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Non-blocking Setup Step Suite' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Non-blocking Setup Step Suite' } })
     addCustomStep('Register', 'https://api.example.com/register')
     fireEvent.click(screen.getByRole('checkbox', { name: /continue on failure/i }))
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
@@ -1153,7 +1153,7 @@ describe('ScenarioSuiteFormModal — reorder & collapse', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Collapsed Step' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Collapsed Step' } })
     addCustomStep('Register', 'https://api.example.com/register')
 
     fireEvent.click(screen.getByRole('button', { name: 'Collapse step 1' }))
@@ -1188,7 +1188,7 @@ describe('ScenarioSuiteFormModal — edit mode', () => {
     resetUIStore()
   })
 
-  it('renders "Edit Scenario Suite" title and pre-fills form, including existing steps', () => {
+  it('renders "Edit Workflow" title and pre-fills form, including existing steps', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal
         projectId={projectId}
@@ -1197,7 +1197,7 @@ describe('ScenarioSuiteFormModal — edit mode', () => {
         onOpenChange={vi.fn()}
       />,
     )
-    expect(screen.getByText('Edit Scenario Suite')).toBeInTheDocument()
+    expect(screen.getByText('Edit Workflow')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Coupon Race')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Redeem Coupon')).toBeInTheDocument()
   })
@@ -1212,7 +1212,7 @@ describe('ScenarioSuiteFormModal — edit mode', () => {
         onOpenChange={onOpenChange}
       />,
     )
-    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Renamed Suite' } })
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Renamed Suite' } })
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })

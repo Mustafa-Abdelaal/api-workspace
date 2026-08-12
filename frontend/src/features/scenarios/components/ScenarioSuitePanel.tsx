@@ -76,14 +76,14 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
       <div className="h-7 px-2 flex items-center justify-between shrink-0 border-t border-border/50 mt-1">
         <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground uppercase tracking-wide">
           <Zap size={11} />
-          Scenario Suites
+          Workflows
         </span>
         {canEdit && (
           <button
             className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={handleOpenCreate}
-            aria-label="New scenario suite"
-            title="New scenario suite"
+            aria-label="New workflow"
+            title="New workflow"
           >
             <Plus size={13} />
           </button>
@@ -100,11 +100,11 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
         )}
 
         {isError && (
-          <p className="px-2 py-1 text-xs text-muted-foreground">Failed to load scenario suites.</p>
+          <p className="px-2 py-1 text-xs text-muted-foreground">Failed to load workflows.</p>
         )}
 
         {!isLoading && !isError && suites?.length === 0 && (
-          <p className="px-2 py-1 text-xs text-muted-foreground/60">No scenario suites yet.</p>
+          <p className="px-2 py-1 text-xs text-muted-foreground/60">No workflows yet.</p>
         )}
 
         {!isLoading &&
@@ -175,8 +175,8 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
       className="h-7 px-2 flex items-center gap-1 rounded-sm text-xs cursor-pointer group hover:bg-accent hover:text-accent-foreground"
       onClick={onOpen}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpen()}
-      aria-label={`Open scenario suite ${suite.name}`}
-      title="Run or view this scenario suite"
+      aria-label={`Open workflow ${suite.name}`}
+      title="Run or view this workflow"
     >
       <span className="flex-1 truncate font-mono text-foreground/90">{suite.name}</span>
       <span className="text-[10px] text-muted-foreground/60 shrink-0">
@@ -187,14 +187,14 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
           <button
             className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); onEdit() }}
-            aria-label={`Edit scenario suite ${suite.name}`}
+            aria-label={`Edit workflow ${suite.name}`}
           >
             <Pencil size={11} />
           </button>
           <button
             className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); duplicateSuite.mutate(suite.id) }}
-            aria-label={`Duplicate scenario suite ${suite.name}`}
+            aria-label={`Duplicate workflow ${suite.name}`}
             title="Duplicate"
             disabled={duplicateSuite.isPending}
           >
@@ -203,7 +203,7 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
           <button
             className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); onDelete() }}
-            aria-label={`Delete scenario suite ${suite.name}`}
+            aria-label={`Delete workflow ${suite.name}`}
           >
             <Trash2 size={11} />
           </button>

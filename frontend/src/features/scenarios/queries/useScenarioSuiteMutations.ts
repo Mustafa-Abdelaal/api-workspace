@@ -16,7 +16,7 @@ export function useCreateScenarioSuite(projectId: string) {
     mutationFn: (payload: CreateScenarioSuitePayload) => createScenarioSuite(projectId, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
-      toast.success('Scenario suite created')
+      toast.success('Workflow created')
     },
     onError: (error) => { toastApiError(error) },
   })
@@ -49,7 +49,7 @@ export function useDuplicateScenarioSuite(projectId: string) {
     mutationFn: (id: string) => duplicateScenarioSuite(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
-      toast.success('Scenario suite duplicated')
+      toast.success('Workflow duplicated')
     },
     onError: (error) => { toastApiError(error) },
   })
