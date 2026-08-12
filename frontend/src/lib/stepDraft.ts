@@ -374,6 +374,9 @@ export interface StepDraft {
   /** Empty string inherits the suite-level thread_count/delay_ms. */
   threadCountOverride: string
   delayMsOverride: string
+  /** When `false`, this step's failure doesn't fail the run or block downstream steps
+   * (Phase 6.2 P1-11). Defaults to `true`. */
+  blocking: boolean
   /** Snapshot of the selected Endpoint's own auth at pick-time (or a manual override) —
    * `'none'` sends no auth headers. Re-picking an Endpoint refreshes this, same as
    * headers/body. Defaults to `'none'` for brand-new steps and custom-mode steps. */
@@ -430,6 +433,7 @@ export function newStepDraft(
     extract: [],
     threadCountOverride: '',
     delayMsOverride: '',
+    blocking: true,
     authType: 'none',
     authConfig: null,
   }
@@ -459,6 +463,7 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       extract: extractRulesToRows(step.extract),
       threadCountOverride: step.thread_count != null ? String(step.thread_count) : '',
       delayMsOverride: step.delay_ms != null ? String(step.delay_ms) : '',
+      blocking: step.blocking,
       authType: step.auth_type ?? 'none',
       authConfig: step.auth_config ?? null,
     })),

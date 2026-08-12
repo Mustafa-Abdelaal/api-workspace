@@ -23,6 +23,7 @@ class StoreScenarioRunRequest extends FormRequest
             'steps' => ['required', 'array'],
             'steps.*.stepId' => ['required', 'string'],
             'steps.*.label' => ['required', 'string'],
+            'steps.*.blocking' => ['sometimes', 'nullable', 'boolean'],
             'steps.*.threads' => ['required', 'array'],
             'steps.*.threads.*.threadIndex' => ['required', 'integer', 'min:0'],
             'steps.*.threads.*.status' => ['required', 'string', Rule::in(['pending', 'running', 'success', 'error'])],

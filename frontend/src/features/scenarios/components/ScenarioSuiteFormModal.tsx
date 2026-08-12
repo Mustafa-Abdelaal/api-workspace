@@ -418,6 +418,7 @@ export function ScenarioSuiteFormModal({
         extract,
         thread_count: step.threadCountOverride.trim() ? Number(step.threadCountOverride) : null,
         delay_ms: step.delayMsOverride.trim() ? Number(step.delayMsOverride) : null,
+        blocking: step.blocking,
         auth_type: step.authType,
         auth_config:
           step.authType === 'none' || step.authType === 'inherit'

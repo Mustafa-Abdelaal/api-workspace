@@ -511,6 +511,57 @@ class ScenarioSuiteControllerTest extends TestCase
             ->assertJsonValidationErrors(['steps.0.thread_count']);
     }
 
+    public function test_store_creates_suite_with_step_level_blocking_false(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Setup With Idempotent Register',
+            'steps' => [
+                [
+                    'label' => 'Register',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/register',
+                    'blocking' => false,
+                ],
+                ['label' => 'Login', 'method' => 'POST', 'url' => 'https://api.example.com/login'],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.blocking', false)
+            ->assertJsonPath('data.steps.1.blocking', true);
+
+        $suiteId = $response->json('data.id');
+        $this->assertDatabaseHas('scenario_steps', [
+            'scenario_suite_id' => $suiteId,
+            'label' => 'Register',
+            'blocking' => false,
+        ]);
+    }
+
+    public function test_store_rejects_step_blocking_with_non_boolean(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Bad Blocking Value',
+                'steps' => [
+                    [
+                        'label' => 'Step',
+                        'method' => 'GET',
+                        'url' => 'https://example.com',
+                        'blocking' => 'not-a-bool',
+                    ],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.blocking']);
+    }
+
     public function test_store_creates_suite_with_step_referencing_endpoint(): void
     {
         $user = User::factory()->create();
@@ -657,6 +708,33 @@ class ScenarioSuiteControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('data.steps.0.auth_type', 'basic')
             ->assertJsonPath('data.steps.0.auth_config.username', '{{user}}');
+    }
+
+    public function test_update_syncs_step_blocking(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+
+        $response = $this->actingAs($user)->putJson("/api/scenario-suites/{$suite->id}", [
+            'steps' => [
+                [
+                    'label' => 'Register',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/register',
+                    'blocking' => false,
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.steps.0.blocking', false);
+
+        $this->assertDatabaseHas('scenario_steps', [
+            'scenario_suite_id' => $suite->id,
+            'label' => 'Register',
+            'blocking' => false,
+        ]);
     }
 
     // -------------------------------------------------------------------------

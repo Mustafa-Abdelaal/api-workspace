@@ -28,6 +28,7 @@ class ScenarioStep extends BaseULIDModel
         'delay_ms',
         'auth_type',
         'auth_config',
+        'blocking',
     ];
 
     protected $casts = [
@@ -41,6 +42,7 @@ class ScenarioStep extends BaseULIDModel
         'delay_ms' => 'integer',
         'auth_type' => AuthType::class,
         'auth_config' => 'array',
+        'blocking' => 'boolean',
     ];
 
     public function suite(): BelongsTo

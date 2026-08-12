@@ -306,6 +306,58 @@ describe('ScenarioRunResultsPanel', () => {
     await waitFor(() => expect(screen.getByText(/environment: storefront dev/i)).toBeInTheDocument())
   })
 
+  // ── Run Outcome Badge (Phase 6.2 P1-10) ─────────────────────────────────────
+
+  it('shows a passed badge once a completed run with a passing assertion finishes', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    const suiteWithAssertions = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      steps: [
+        {
+          ...mockScenarioSuites[0].steps[0],
+          assertions: { perThread: [{ type: 'status' as const, operator: 'eq' as const, expected: 201 }] },
+        },
+      ],
+    }
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={suiteWithAssertions} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+  })
+
+  it('shows an assertions-failed badge once a completed run with a failing assertion finishes', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    const suiteWithAssertions = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      steps: [
+        {
+          ...mockScenarioSuites[0].steps[0],
+          assertions: { perThread: [{ type: 'status' as const, operator: 'eq' as const, expected: 999 }] },
+        },
+      ],
+    }
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={suiteWithAssertions} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText('assertions failed')).toBeInTheDocument())
+  })
+
+  it('shows a run-error badge when a thread never reaches a real response', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.error()))
+
+    const singleThreadSuite = { ...mockScenarioSuites[0], thread_count: 1 }
+    renderWithProviders(<ScenarioRunResultsPanel suite={singleThreadSuite} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText('run error')).toBeInTheDocument())
+  })
+
   // ── Pre-flight Blocking (Phase 6.2 P0-5) ────────────────────────────────────
 
   it('shows a blocking banner naming the unresolved variable and fires zero requests, instead of running', async () => {

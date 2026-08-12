@@ -7,6 +7,7 @@ function makeStep(overrides: Partial<ScenarioStepRun> = {}): ScenarioStepRun {
   return {
     stepId: 'step-1',
     label: 'Redeem Coupon',
+    blocking: true,
     threads: [
       { threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 },
       { threadIndex: 1, status: 'error', responseStatus: 422, durationMs: 38, responseBody: null, firedAtMs: 100.2 },

@@ -25,6 +25,7 @@ class ScenarioStepResource extends JsonResource
             'delay_ms' => $this->delay_ms,
             'auth_type' => $this->auth_type,
             'auth_config' => $this->auth_config,
+            'blocking' => $this->blocking,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

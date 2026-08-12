@@ -382,6 +382,34 @@ describe('ScenarioStepCard — concurrency override disclosure (Finding F-03)', 
   })
 })
 
+describe('ScenarioStepCard — non-blocking step flag (Phase 6.2 P1-11)', () => {
+  it('defaults to a checked "Continue on failure" checkbox', () => {
+    renderCard()
+    expect(screen.getByRole('checkbox', { name: /continue on failure/i })).toBeChecked()
+  })
+
+  it('renders unchecked when the step is already non-blocking', () => {
+    renderCard({ step: { blocking: false } })
+    expect(screen.getByRole('checkbox', { name: /continue on failure/i })).not.toBeChecked()
+  })
+
+  it('calls onUpdate with blocking: false when unchecked', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    renderCard({ onUpdate })
+    await user.click(screen.getByRole('checkbox', { name: /continue on failure/i }))
+    expect(onUpdate).toHaveBeenCalledWith({ blocking: false })
+  })
+
+  it('clicking the label toggles the same as clicking the checkbox', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    renderCard({ onUpdate })
+    await user.click(screen.getByText(/continue on failure/i))
+    expect(onUpdate).toHaveBeenCalledWith({ blocking: false })
+  })
+})
+
 describe('ScenarioStepCard — collapsed', () => {
   it('hides the editable field set and shows a one-line summary', () => {
     renderCard({ isCollapsed: true })

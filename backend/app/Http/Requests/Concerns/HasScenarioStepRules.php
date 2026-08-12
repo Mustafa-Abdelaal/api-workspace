@@ -23,6 +23,7 @@ trait HasScenarioStepRules
             'steps.*.delay_ms' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'steps.*.auth_type' => ['sometimes', 'nullable', Rule::enum(AuthType::class)],
             'steps.*.auth_config' => ['sometimes', 'nullable', 'array'],
+            'steps.*.blocking' => ['sometimes', 'nullable', 'boolean'],
             ...static::scenarioStepAssertionRules(),
             ...static::scenarioStepExtractRules(),
         ];

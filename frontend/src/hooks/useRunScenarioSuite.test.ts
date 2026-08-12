@@ -40,6 +40,7 @@ const suite: ScenarioSuite = {
       delay_ms: null,
       auth_type: null,
       auth_config: null,
+      blocking: true,
       created_at: '',
       updated_at: '',
     },
@@ -59,6 +60,7 @@ const suite: ScenarioSuite = {
       delay_ms: null,
       auth_type: null,
       auth_config: null,
+      blocking: true,
       created_at: '',
       updated_at: '',
     },
@@ -321,6 +323,7 @@ describe('useRunScenarioSuite', () => {
         delay_ms: null,
         auth_type: null,
         auth_config: null,
+        blocking: true,
         created_at: '',
         updated_at: '',
       },
@@ -405,6 +408,7 @@ describe('useRunScenarioSuite', () => {
         delay_ms: null,
         auth_type: null,
         auth_config: null,
+        blocking: true,
         created_at: '',
         updated_at: '',
       },
@@ -424,6 +428,7 @@ describe('useRunScenarioSuite', () => {
         delay_ms: null,
         auth_type: null,
         auth_config: null,
+        blocking: true,
         created_at: '',
         updated_at: '',
       },
@@ -629,6 +634,51 @@ describe('useRunScenarioSuite', () => {
     )
 
     const { result } = renderHookWithProviders(() => useRunScenarioSuite(allPassingSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    await waitFor(() => expect(capturedBody).toBeDefined())
+    expect(capturedBody?.passed).toBe(true)
+  })
+
+  // ── Non-Blocking Step Flag (Phase 6.2 P1-11) ───────────────────────────────
+
+  it('persists passed: true when only a non-blocking step\'s assertion fails', async () => {
+    const nonBlockingSetupSuite: ScenarioSuite = {
+      ...assertionSuite,
+      thread_count: 1,
+      steps: [
+        {
+          ...assertionSuite.steps[0],
+          blocking: false,
+          assertions: {
+            perThread: [{ type: 'status', operator: 'eq', expected: 999 }],
+            batch: [],
+          },
+        },
+        {
+          ...assertionSuite.steps[0],
+          id: 'step-race',
+          label: 'Redeem Coupon',
+          assertions: {
+            perThread: [{ type: 'status', operator: 'eq', expected: 201 }],
+            batch: [],
+          },
+        },
+      ],
+    }
+
+    let capturedBody: Record<string, unknown> | undefined
+    server.use(
+      http.post(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 201 })),
+      http.post(`${API}/scenario-suites/:suiteId/runs`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { id: 'run-1' } }, { status: 201 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(nonBlockingSetupSuite))
     await act(async () => {
       await result.current.execute()
     })

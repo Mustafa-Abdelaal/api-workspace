@@ -14,6 +14,7 @@ import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { getVisibleProjectDefaultHeaders } from '@/lib/headerDedupe'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -284,6 +285,22 @@ export function ScenarioStepCard({
               </p>
             </div>
           )}
+          <div className="flex gap-2 items-center">
+            <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0" />
+            <Checkbox
+              aria-labelledby={`step-${step.key}-blocking-label`}
+              checked={step.blocking}
+              onCheckedChange={(v) => onUpdate({ blocking: v as boolean })}
+              disabled={isPending}
+            />
+            <Label
+              id={`step-${step.key}-blocking-label`}
+              className="text-[10px] text-muted-foreground/60 cursor-pointer"
+              onClick={() => onUpdate({ blocking: !step.blocking })}
+            >
+              Continue on failure — don't fail the run if this step fails
+            </Label>
+          </div>
           {noExampleHint && (
             <div className="flex gap-2 items-center">
               <span className="text-[10px] text-muted-foreground/60 w-4 shrink-0" />

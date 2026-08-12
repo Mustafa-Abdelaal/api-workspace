@@ -6,6 +6,7 @@ import { listFieldsForResource } from '@/features/fields/api'
 import { fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
 import { interpolate, buildVariableMap } from '@/lib/interpolation'
 import { evaluateBatchAssertions, evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
+import { computeRunOutcome, outcomeToLegacyPassed } from '@/lib/scenarioRunOutcome'
 import { mergeThreadVariables } from '@/lib/scenarioVariables'
 import { dedupeProjectDefaultHeaders } from '@/lib/headerDedupe'
 import { resolveRequestAuthHeaders } from '@/lib/authInjector'
@@ -22,19 +23,6 @@ import type { FieldsByResourceId } from '@/lib/driftValidator'
 import type { ExecutionRequest } from '@/types/execution'
 import type { Project, ProjectDefaultHeader } from '@/types/project'
 import type { ScenarioStep, ScenarioStepRun, ScenarioSuite } from '@/types/scenario'
-
-/**
- * `true`/`false` once at least one step configured assertions and all/some failed;
- * `null` when the run had no assertions to evaluate at all (nothing to summarize).
- */
-function overallPassed(steps: ScenarioStepRun[]): boolean | null {
-  const results = steps.flatMap((step) => [
-    ...(step.assertionResults?.perThread.flat() ?? []),
-    ...(step.assertionResults?.batch ?? []),
-  ])
-  if (results.length === 0) return null
-  return results.every((result) => result.pass)
-}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -272,6 +260,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       return {
         stepId: step.id,
         label: step.label,
+        blocking: step.blocking,
         threads: stepThreadIndexes.map((threadIndex) => ({
           threadIndex,
           status: 'pending',
@@ -373,10 +362,13 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
 
     const finishedRun = useScenarioRunStore.getState().runs[suite.id]
     if (finishedRun) {
+      // `blocked` is always false here — that path already returned above before a single
+      // dispatch call fired, so this run genuinely completed (Phase 6.2 P1-10).
+      const outcome = computeRunOutcome(finishedRun.steps, false)
       persistRun({
         steps: finishedRun.steps,
         thread_variables: finishedRun.threadVariables,
-        passed: overallPassed(finishedRun.steps),
+        passed: outcomeToLegacyPassed(outcome),
         started_at: startedAt,
         finished_at: new Date().toISOString(),
       })

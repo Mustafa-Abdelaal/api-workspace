@@ -11,6 +11,8 @@ import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
 import { ScenarioRunHistorySection } from '@/features/scenarios/components/ScenarioRunHistorySection'
+import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
+import { computeRunOutcome } from '@/lib/scenarioRunOutcome'
 import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioRunResultsPanelProps {
@@ -58,9 +60,10 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSign
 
         <div className="flex flex-col gap-4 pt-1">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">
+            <span className="text-xs text-muted-foreground flex items-center gap-1.5">
               {suite.steps.length} step{suite.steps.length === 1 ? '' : 's'} · {suite.thread_count} thread
               {suite.thread_count === 1 ? '' : 's'} · {suite.delay_ms}ms delay
+              {run?.status === 'done' && <RunOutcomeBadge outcome={computeRunOutcome(run.steps, false)} />}
             </span>
             <div className="flex items-center gap-2">
               {(run?.status === 'done' || run?.status === 'blocked') && (

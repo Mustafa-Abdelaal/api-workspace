@@ -8,6 +8,7 @@ const STEPS: ScenarioStepRun[] = [
   {
     stepId: 'step-1',
     label: 'Step One',
+    blocking: true,
     threads: [
       { threadIndex: 0, status: 'pending', responseStatus: null, durationMs: null, responseBody: null, firedAtMs: null },
       { threadIndex: 1, status: 'pending', responseStatus: null, durationMs: null, responseBody: null, firedAtMs: null },

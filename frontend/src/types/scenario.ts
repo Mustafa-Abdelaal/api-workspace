@@ -76,6 +76,9 @@ export interface ScenarioStep {
    * the Endpoint refreshes it, matching `method`/`url`/`headers`/`body`'s existing snapshot behavior. */
   auth_type: EndpointAuthType | null
   auth_config: AuthConfig | null
+  /** When `false`, this step's failure (a dispatch error or a failed assertion) does not mark the
+   * overall run as failed and is excluded from the run's aggregate outcome. Defaults to `true`. */
+  blocking: boolean
   created_at: string
   updated_at: string
 }
@@ -106,6 +109,7 @@ export interface ScenarioStepPayload {
   delay_ms?: number | null
   auth_type?: EndpointAuthType | null
   auth_config?: AuthConfig | null
+  blocking?: boolean
   sort_order?: number
 }
 
@@ -151,6 +155,9 @@ export interface StepAssertionResults {
 export interface ScenarioStepRun {
   stepId: string
   label: string
+  /** Snapshot of the step's own `blocking` config at run-start — excluded from the run's aggregate
+   * outcome (`computeRunOutcome`) when `false`. */
+  blocking: boolean
   threads: ScenarioThreadResult[]
   assertionResults?: StepAssertionResults
 }

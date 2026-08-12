@@ -99,6 +99,7 @@ class ScenarioSuiteService extends BaseService
                 'delay_ms' => $step->delay_ms,
                 'auth_type' => $step->auth_type,
                 'auth_config' => $step->auth_config,
+                'blocking' => $step->blocking,
             ]);
         }
 
@@ -131,6 +132,7 @@ class ScenarioSuiteService extends BaseService
                 'delay_ms' => $stepData['delay_ms'] ?? null,
                 'auth_type' => $stepData['auth_type'] ?? null,
                 'auth_config' => $stepData['auth_config'] ?? null,
+                'blocking' => $stepData['blocking'] ?? true,
             ]);
         }
     }

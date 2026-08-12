@@ -35,6 +35,11 @@ describe('newStepDraft', () => {
     expect(draft.bodyMode).toBe('raw')
     expect(draft.assertionsMode).toBe('raw')
   })
+
+  it('defaults blocking to true (Phase 6.2 P1-11)', () => {
+    const draft = newStepDraft()
+    expect(draft.blocking).toBe(true)
+  })
 })
 
 describe('bodyTextToRows', () => {

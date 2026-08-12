@@ -1078,6 +1078,50 @@ describe('ScenarioSuiteFormModal — step auth (Finding 11)', () => {
   })
 })
 
+describe('ScenarioSuiteFormModal — non-blocking step flag (Phase 6.2 P1-11)', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+  })
+
+  it('submits blocking: true for a freshly-added step left at its default', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: mockScenarioSuites[0] }, { status: 201 })
+      }),
+    )
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Default Blocking Suite' } })
+    addCustomStep('Step', 'https://api.example.com/x')
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    const steps = capturedBody!.steps as Array<Record<string, unknown>>
+    expect(steps[0].blocking).toBe(true)
+  })
+
+  it('submits blocking: false after unchecking "Continue on failure"', async () => {
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: mockScenarioSuites[0] }, { status: 201 })
+      }),
+    )
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Suite name'), { target: { value: 'Non-blocking Setup Step Suite' } })
+    addCustomStep('Register', 'https://api.example.com/register')
+    fireEvent.click(screen.getByRole('checkbox', { name: /continue on failure/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    const steps = capturedBody!.steps as Array<Record<string, unknown>>
+    expect(steps[0].blocking).toBe(false)
+  })
+})
+
 describe('ScenarioSuiteFormModal — reorder & collapse', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
