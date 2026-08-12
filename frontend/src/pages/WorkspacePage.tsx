@@ -185,6 +185,7 @@ export function WorkspacePage() {
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
   const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
+  const sidebarDrawerRef = useRef<HTMLElement>(null)
 
   // Escape closes the sidebar drawer when it's open (P0-1), matching the Dialog
   // primitive's own Escape-to-close convention elsewhere in the app.
@@ -195,6 +196,13 @@ export function WorkspacePage() {
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
+  }, [sidebarDrawerOpen])
+
+  // Move focus into the drawer on open so keyboard/screen-reader users get the same
+  // "focus moved somewhere" signal a Dialog gives (found via /impeccable audit — the
+  // drawer opened with focus left on <body>, no indication anything happened).
+  useEffect(() => {
+    if (sidebarDrawerOpen) sidebarDrawerRef.current?.focus()
   }, [sidebarDrawerOpen])
 
   const handlePanelDragStart = useCallback((e: React.MouseEvent) => {
@@ -520,7 +528,9 @@ export function WorkspacePage() {
               onClick={() => setSidebarDrawerOpen(false)}
             />
             <aside
-              className="absolute inset-y-0 left-0 z-50 flex border-r border-border bg-sidebar shadow-lg overflow-hidden"
+              ref={sidebarDrawerRef}
+              tabIndex={-1}
+              className="absolute inset-y-0 left-0 z-50 flex border-r border-border bg-sidebar shadow-lg overflow-hidden outline-none"
               style={{ width: sidebarWidth }}
               aria-label="Sidebar"
             >

@@ -148,7 +148,7 @@ function AuthSummary({ authType, onNavigateToAuth }: { authType: string; onNavig
         {isProtected ? <Lock size={10} /> : <Unlock size={10} />}
         Authentication
       </span>
-      <span className={cn('text-xs hover:underline underline-offset-2', isProtected ? 'text-yellow-600 dark:text-yellow-400' : 'text-muted-foreground/60')}>
+      <span className={cn('text-xs hover:underline underline-offset-2', isProtected ? 'text-yellow-700 dark:text-yellow-400' : 'text-muted-foreground')}>
         {AUTH_TYPE_DISPLAY[authType] ?? authType}
       </span>
     </button>
@@ -178,7 +178,7 @@ function ContractHealthBadge({
   return (
     <div className="border-t border-border/40 pt-1.5">
       {!hasAttempted ? (
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground/60">
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Shield size={12} />
           <span>Not yet validated</span>
         </div>
@@ -188,12 +188,12 @@ function ContractHealthBadge({
           <span>Request failed ({failureLabel}) — contract not evaluated</span>
         </div>
       ) : violations.length === 0 ? (
-        <div className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400">
+        <div className="flex items-center gap-1.5 text-xs text-green-700 dark:text-green-400">
           <ShieldCheck size={12} />
           <span>Response matches contract</span>
         </div>
       ) : (
-        <div className="flex items-center gap-1.5 text-xs text-yellow-600 dark:text-yellow-400">
+        <div className="flex items-center gap-1.5 text-xs text-yellow-700 dark:text-yellow-400">
           <AlertTriangle size={12} />
           <span>Drift detected: {violations.length} field{violations.length === 1 ? '' : 's'}</span>
         </div>

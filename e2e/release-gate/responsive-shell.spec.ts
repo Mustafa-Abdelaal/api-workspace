@@ -100,4 +100,21 @@ test.describe('Workspace shell responsive collapse', () => {
     await expect(openSidebarButton).toBeVisible();
     await sendButtonIsReachable(page);
   });
+
+  test('opening the sidebar drawer moves focus into it (Phase 6.2 impeccable audit)', async ({
+    endpointPage: page,
+    project,
+    endpoint,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 800 });
+
+    await expandProject(page, project.name);
+    await openEndpoint(page, endpoint.method, endpoint.path);
+    await openVariablesPanel(page);
+
+    await page.getByRole('button', { name: 'Open sidebar' }).click();
+    const drawer = page.getByRole('complementary', { name: 'Sidebar' });
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toBeFocused();
+  });
 });

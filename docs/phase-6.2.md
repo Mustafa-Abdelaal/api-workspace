@@ -405,4 +405,32 @@ Additive nullable `scenario_steps.blocking` boolean column (default `true`, sibl
 
 This roadmap deliberately does not introduce any new feature area outside what `docs/phase-6.md`/`docs/product-vision.md` already scope for the current phase — every committed item above is a fix, a consolidation, or a verification of something that already exists, per each audit's own no-speculative-scope-expansion discipline. The one item that is genuinely new surface area (P1-9, a backend History model) is a bounded gap-fill within Phase 6's own "QA & Concurrency Tooling" scope, not new product scope. P1-11's `scenario_steps.blocking` column is the same class of bounded, additive gap-fill. F-1, F-2, and F-3 are explicitly not committed and each requires an explicit decision before any implementation — F-3 in particular (workspace-native Workflow tabs) should not be started before every P0/P1 Scenario Suite task above lands, per that task's own DOD.
 
+---
+
+## 🎨 Impeccable Critique + Audit Ledger
+
+**Purpose:** tracks which shipped Phase 6.2 items have already been through an `/impeccable critique`+`/impeccable audit` pass, so re-running that command later covers only *newly*-shipped items instead of re-litigating ground already checked. Before starting a new sweep: read the "Covered as of" list below, diff it against which task checkboxes are `[x]` in the Tasks section above, and scope the new sweep to the difference.
+
+### Sweep 1 — 2026-08-12 (P1-4 solo pass)
+
+**Covered:** P1-4 only (`useDriftValidation.ts`, `EndpointSummaryCard.tsx`'s `requestFailed` branch, `ResponseViewer.tsx`'s Validation tab).
+**Snapshot:** `.impeccable/critique/2026-08-12T07-54-28Z__d-src-components-workspace-endpointsummarycard-tsx.md` (21/28 heuristic score).
+**Fixed:** the P0 this pass found — network/transport failures (dispatch-level `status:'error'`, no response object) never reached the `requestFailed` state; `useDriftValidation.ts` now also checks `tabExecutionStatus === 'error'`, and `ResponseViewer.tsx`'s pre-existing generic Network Error panel gained a "Contract not evaluated" note.
+**Deferred:** tab-bar status dot (`TabBar.tsx:55`) not reconciled with the four-state Contract Health model; idle vs. request-failed differing only by opacity, not hue, within `ContractHealthBadge` itself (superseded by Sweep 2's broader contrast fix, which changed the idle state's token but not its hue — the "differs from request-failed by hue" gap is still open).
+
+### Sweep 2 — 2026-08-12 (9-item shipped-set pass)
+
+**Covered:** P0-1, P0-2/P1-3, P0-3, P0-4, P0-5/P0-6, P0-7, P1-1, P1-10/P1-11, P1-12 — every Phase 6.2 item shipped as of this date *except* P1-4 (already covered by Sweep 1, deliberately not re-reviewed here) and P2-4 (never had a code fix to review — closed by correcting a stale premise).
+**Snapshot:** `.impeccable/critique/2026-08-12T08-52-49Z__docs-phase-6-2-md.md` (31/36 heuristic score; audit health 19/20 after fixes).
+**Fixed:**
+- Contrast: `text-muted-foreground/60` → `text-muted-foreground` on 3 states (measured 3.2–3.4:1, now 7.5–9.5:1) in `EndpointSummaryCard.tsx` (idle state, auth "None/Public" label) and `RunOutcomeBadge.tsx` ("no assertions"); light-theme `-600` status colors → `-700` (measured/calculated 2.9–3.3:1, now ~4.9–5.0:1) across both files (`green-700`/`yellow-700`/`amber-700`/`red-700`), `dark:` variants unchanged (already passing).
+- Sidebar drawer (`WorkspacePage.tsx`) gained focus management on open (previously left `document.activeElement` on `<body>`) — new e2e regression case in `e2e/release-gate/responsive-shell.spec.ts`.
+**Deferred (design-system decision, not an objective defect — recommend `/impeccable colorize` as a dedicated follow-up):** `ContractHealthBadge` vs. `RunOutcomeBadge` diverge in color-severity mapping (inverted — "couldn't evaluate" is gray in one, amber in the other), copy casing (Sentence case vs. all-lowercase), and icon family (Shield vs. Circle) — these are two systems built in the same phase that never got reconciled into one "evaluation status" visual language. Also deferred: `no_assertions`'s missing idle icon (cosmetic, bundle with the above).
+**Reviewed, found not to be a defect:** `EndpointPicker.tsx`'s `onMouseEnter`-overwrites-keyboard-highlight behavior — this is standard, universal combobox behavior (last input wins), not a bug.
+**Known residual/systemic, out of scope for this sweep:** the light-theme `-600` contrast issue is Tailwind v4's stock default palette and likely recurs in files never reviewed by either sweep — a candidate for a dedicated app-wide `/impeccable audit` pass, not fixed beyond the files these two sweeps actually touched.
+
+### Not yet covered by any sweep
+
+Every Phase 6.2 item still `[ ]` (unchecked) in the Tasks section above has no shipped code yet, so there is nothing for `/impeccable` to review — this is not a gap, just not-yet-applicable. When any of P1-2, P1-5 through P1-9, P1-13 through P1-15, or any P2/F/V item ships, add it to a new "Sweep N" entry above (or fold it into the next sweep) before assuming it's been checked.
+
 **Suggested execution order for the Scenario Suite tasks specifically (P0-5 through P2-12):** P0-5 and P0-6 first and together — they're the same fix family (variable resolution + environment visibility) and the source audit treats them as inseparable in practice. P0-7 next (verify-first, cheap to close either way). Then P1-10/P1-11 together (same "failure attribution" problem, display + behavior halves). P1-12 through P1-15 and all of P2-9 through P2-12 can proceed in any order relative to each other. Do not start F-2 or F-3 before this list is exhausted.
