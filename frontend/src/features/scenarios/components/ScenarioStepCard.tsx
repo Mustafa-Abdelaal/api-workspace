@@ -14,6 +14,8 @@ import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { getVisibleProjectDefaultHeaders } from '@/lib/headerDedupe'
+import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -113,6 +115,19 @@ export function ScenarioStepCard({
   // precedence the real run/dry-run dispatch paths already apply (Finding F-02,
   // Phase 6.2 P0-2/P1-3).
   const visibleProjectDefaults = getVisibleProjectDefaultHeaders(projectDefaultHeaders, step.headers)
+
+  // Both queries are already warmed by sibling components (`EndpointPicker`,
+  // `StepAssertionsEditor`) under the same project-scoped query key — this is a
+  // cache hit, not a new request (Phase 6.2 P2-9).
+  const { data: endpoints } = useEndpointList(projectId)
+  const { data: resources } = useResourceList(projectId)
+  const boundEndpoint =
+    step.mode === 'endpoint' && step.endpointId
+      ? (endpoints ?? []).find((e) => e.id === step.endpointId)
+      : undefined
+  const linkedSchemaResource = boundEndpoint?.resource_id
+    ? (resources ?? []).find((r) => r.id === boundEndpoint.resource_id)
+    : undefined
 
   return (
     <div
@@ -425,6 +440,12 @@ export function ScenarioStepCard({
             </div>
           </div>
           <div className="flex flex-col gap-1">
+            {linkedSchemaResource && (
+              <p className="text-[10px] text-muted-foreground/60 leading-tight">
+                This endpoint has a linked <span className="font-mono">{linkedSchemaResource.name}</span> Resource
+                — add a Matches-schema assertion to validate the shape automatically.
+              </p>
+            )}
             <div className="flex items-center justify-between">
               <Label className="text-[10px] text-muted-foreground/60">Assertions (optional)</Label>
               {/* Form-first: JSON is the explicit secondary mode for power users —

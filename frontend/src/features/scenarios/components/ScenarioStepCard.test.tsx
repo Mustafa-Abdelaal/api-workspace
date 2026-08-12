@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockProjects } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockResources } from '@/test/handlers'
 import { ScenarioStepCard } from './ScenarioStepCard'
 import { newStepDraft, type DryRunResult, type StepDraft, type StepFieldTouched } from '@/lib/stepDraft'
 import type { ProjectDefaultHeader } from '@/types/project'
 
+const API = 'http://localhost:8000/api'
 const projectId = mockProjects[0].id
 
 // Body and Assertions each have their own Form/Raw toggle strip — scope by
@@ -407,6 +410,35 @@ describe('ScenarioStepCard — non-blocking step flag (Phase 6.2 P1-11)', () => 
     renderCard({ onUpdate })
     await user.click(screen.getByText(/continue on failure/i))
     expect(onUpdate).toHaveBeenCalledWith({ blocking: false })
+  })
+})
+
+describe('ScenarioStepCard — Matches-schema assertion nudge (Phase 6.2 P2-9)', () => {
+  const resourceLinkedEndpoint = { ...mockEndpoints[0], resource_id: mockResources[0].id }
+
+  it('shows a nudge naming the linked Resource when the bound endpoint has one', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [resourceLinkedEndpoint] })),
+    )
+    renderCard({ step: { mode: 'endpoint', endpointId: resourceLinkedEndpoint.id } })
+    expect(
+      await screen.findByText(/This endpoint has a linked/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(mockResources[0].name)).toBeInTheDocument()
+  })
+
+  it('shows no nudge when the bound endpoint has no linked Resource', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [mockEndpoints[0]] })),
+    )
+    renderCard({ step: { mode: 'endpoint', endpointId: mockEndpoints[0].id } })
+    await screen.findByText('Assertions (optional)')
+    expect(screen.queryByText(/This endpoint has a linked/)).not.toBeInTheDocument()
+  })
+
+  it('shows no nudge for a custom (non-endpoint-bound) step', () => {
+    renderCard({ step: { mode: 'custom', endpointId: null } })
+    expect(screen.queryByText(/This endpoint has a linked/)).not.toBeInTheDocument()
   })
 })
 
