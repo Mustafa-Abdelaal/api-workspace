@@ -2,6 +2,7 @@ import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 
 import { cn } from "@/lib/utils"
+import { suppressHiddenNativeInput } from "@/lib/suppressHiddenNativeInput"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
 // Base UI's <Select.Value> only resolves a friendly label when the Root is given
@@ -41,8 +42,19 @@ function Select<Value = unknown, Multiple extends boolean | undefined = false>({
     return entries.length > 0 ? entries : undefined
   }, [items, children])
 
+  // No call site passes its own `inputRef` today — this primitive claims it
+  // internally to suppress the hidden native input from the a11y tree.
+  const hiddenInputRef = React.useRef<HTMLInputElement>(null)
+  React.useLayoutEffect(() => {
+    suppressHiddenNativeInput(hiddenInputRef.current)
+  })
+
   return (
-    <SelectPrimitive.Root items={derivedItems} {...(props as SelectPrimitive.Root.Props<Value, Multiple>)}>
+    <SelectPrimitive.Root
+      items={derivedItems}
+      inputRef={hiddenInputRef}
+      {...(props as SelectPrimitive.Root.Props<Value, Multiple>)}
+    >
       {children}
     </SelectPrimitive.Root>
   )
