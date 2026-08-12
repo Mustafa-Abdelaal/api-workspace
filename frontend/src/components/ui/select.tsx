@@ -3,6 +3,7 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 
 import { cn } from "@/lib/utils"
 import { suppressHiddenNativeInput } from "@/lib/suppressHiddenNativeInput"
+import { useMergedRef } from "@/hooks/useMergedRef"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
 // Base UI's <Select.Value> only resolves a friendly label when the Root is given
@@ -34,6 +35,7 @@ function collectSelectItemEntries(children: React.ReactNode): { value: unknown; 
 function Select<Value = unknown, Multiple extends boolean | undefined = false>({
   items,
   children,
+  inputRef,
   ...props
 }: SelectPrimitive.Root.Props<Value, Multiple>) {
   const derivedItems = React.useMemo(() => {
@@ -42,17 +44,19 @@ function Select<Value = unknown, Multiple extends boolean | undefined = false>({
     return entries.length > 0 ? entries : undefined
   }, [items, children])
 
-  // No call site passes its own `inputRef` today — this primitive claims it
-  // internally to suppress the hidden native input from the a11y tree.
+  // Claims the hidden native input via `inputRef` to suppress it from the a11y
+  // tree — merged with any caller-supplied `inputRef` so a future consumer of
+  // this prop doesn't silently disable the suppression.
   const hiddenInputRef = React.useRef<HTMLInputElement>(null)
   React.useLayoutEffect(() => {
     suppressHiddenNativeInput(hiddenInputRef.current)
   })
+  const mergedInputRef = useMergedRef(hiddenInputRef, inputRef)
 
   return (
     <SelectPrimitive.Root
       items={derivedItems}
-      inputRef={hiddenInputRef}
+      inputRef={mergedInputRef}
       {...(props as SelectPrimitive.Root.Props<Value, Multiple>)}
     >
       {children}

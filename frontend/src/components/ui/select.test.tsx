@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest'
+import { createRef } from 'react'
 import { screen } from '@testing-library/react'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select'
 
-function renderSelect() {
+function renderSelect(inputRef?: React.Ref<HTMLInputElement>) {
   return renderWithProviders(
-    <Select defaultValue="a">
+    <Select defaultValue="a" inputRef={inputRef}>
       <SelectTrigger aria-label="Test select">
         <SelectValue />
       </SelectTrigger>
@@ -26,5 +27,15 @@ describe('Select hidden native input accessibility', () => {
     const hiddenInput = document.querySelector('input[aria-hidden="true"]')
     expect(hiddenInput).not.toBeNull()
     expect((hiddenInput as HTMLInputElement).inert).toBe(true)
+  })
+
+  it('still suppresses the hidden input when a caller passes its own inputRef', () => {
+    const externalRef = createRef<HTMLInputElement>()
+    renderSelect(externalRef)
+
+    const hiddenInput = document.querySelector('input[aria-hidden="true"]')
+    expect(hiddenInput).not.toBeNull()
+    expect((hiddenInput as HTMLInputElement).inert).toBe(true)
+    expect(externalRef.current).toBe(hiddenInput)
   })
 })

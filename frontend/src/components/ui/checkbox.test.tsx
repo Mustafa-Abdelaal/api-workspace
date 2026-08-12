@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { createRef } from 'react'
 import { screen } from '@testing-library/react'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { Checkbox } from './checkbox'
@@ -12,5 +13,15 @@ describe('Checkbox hidden native input accessibility', () => {
     const hiddenInput = document.querySelector('input[aria-hidden="true"]')
     expect(hiddenInput).not.toBeNull()
     expect((hiddenInput as HTMLInputElement).inert).toBe(true)
+  })
+
+  it('still suppresses the hidden input when a caller passes its own inputRef', () => {
+    const externalRef = createRef<HTMLInputElement>()
+    renderWithProviders(<Checkbox aria-label="Test checkbox" inputRef={externalRef} />)
+
+    const hiddenInput = document.querySelector('input[aria-hidden="true"]')
+    expect(hiddenInput).not.toBeNull()
+    expect((hiddenInput as HTMLInputElement).inert).toBe(true)
+    expect(externalRef.current).toBe(hiddenInput)
   })
 })

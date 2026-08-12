@@ -81,7 +81,7 @@ export function ScenarioStepRunView({ step, index }: ScenarioStepRunViewProps) {
       </div>
       <ConcurrencyTimeline threads={step.threads} />
       {likelySerialized && (
-        <div className="flex items-start gap-1 text-[10px] text-amber-700 dark:text-amber-400">
+        <div className="flex items-start gap-1 text-[10px] text-amber-700 dark:text-amber-400" role="status">
           <AlertTriangle size={11} className="shrink-0 mt-0.5" />
           <span>
             Responses may be serialized — this dev server appears to be running in single-worker mode; concurrency

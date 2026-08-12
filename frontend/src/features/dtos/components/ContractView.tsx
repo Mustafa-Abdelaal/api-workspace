@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { FileCode2, Layers, Plus, Zap } from 'lucide-react'
+import { FileCode2, Layers, Plus, Workflow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import { DTOManager } from './DTOManager'
@@ -57,7 +57,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
 
       <div className="p-4 flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Zap size={12} />
+          <Workflow size={12} />
           {workflowCount > 0 ? (
             <span>
               Used in {workflowCount} workflow{workflowCount === 1 ? '' : 's'}
