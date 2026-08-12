@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Copy, FoldVertical, SendHorizonal, ShieldCheck, UnfoldVertical } from 'lucide-react'
+import { Check, Copy, FoldVertical, SendHorizonal, ShieldCheck, ShieldOff, UnfoldVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
@@ -38,7 +38,7 @@ function formatBodySize(body: string): string {
 
 export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
-  const { violations, checklist } = useDriftValidation(tabId, resourceId)
+  const { violations, checklist, requestFailed } = useDriftValidation(tabId, resourceId)
   const [viewTab, setViewTab] = useState<ViewTab>('body')
   const [bodyMode, setBodyMode] = useState<BodyMode>('pretty')
   const [copied, setCopied] = useState(false)
@@ -71,6 +71,12 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
       <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
         <span className="font-mono font-medium text-red-400">Network Error</span>
         <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
+        {resourceId && requestFailed && (
+          <div className="flex items-center gap-1.5 text-muted-foreground/60 mt-1">
+            <ShieldOff size={12} />
+            <span>Contract not evaluated</span>
+          </div>
+        )}
       </div>
     )
   }
@@ -179,7 +185,9 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
               )}
             >
               Validation
-              {violations.length > 0 ? (
+              {requestFailed ? (
+                <ShieldOff size={11} className="text-muted-foreground/60" aria-label="Contract not evaluated — request failed" />
+              ) : violations.length > 0 ? (
                 <span className="px-1 rounded text-[10px] bg-yellow-500/20 text-yellow-400" aria-label={`${violations.length} drift violations`}>
                   {violations.length}
                 </span>
@@ -223,7 +231,15 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
       {viewTab === 'headers' && <ResponseHeadersView headers={response.headers} />}
       {viewTab === 'validation' && hasResource && (
         <div className="flex flex-col gap-3">
-          {violations.length > 0 ? (
+          {requestFailed ? (
+            <div className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground">
+              <ShieldOff size={14} />
+              <span>
+                Request failed ({response.status === 0 ? 'network error' : response.status}) — contract not
+                evaluated.
+              </span>
+            </div>
+          ) : violations.length > 0 ? (
             <DriftReport violations={violations} />
           ) : (
             <div className="flex items-center gap-2 px-2 py-1 text-xs text-green-400">

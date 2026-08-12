@@ -1,4 +1,4 @@
-import { FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, Lock, Unlock } from 'lucide-react'
+import { FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
@@ -164,17 +164,28 @@ function ContractHealthBadge({
   tabId: string
   resourceId: string | null
 }) {
+  const tabExecutionStatus = useExecutionStore((s) => s.tabs[tabId]?.status)
   const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
-  const { violations } = useDriftValidation(tabId, resourceId)
+  const { violations, requestFailed } = useDriftValidation(tabId, resourceId)
 
   if (!resourceId) return null
 
+  // A dispatch-level failure (tabExecutionStatus === 'error') never produces a response
+  // object — it must still count as "attempted," not "not yet validated."
+  const hasAttempted = !!response || tabExecutionStatus === 'error'
+  const failureLabel = response ? String(response.status) : 'network error'
+
   return (
     <div className="border-t border-border/40 pt-1.5">
-      {!response ? (
+      {!hasAttempted ? (
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground/60">
           <Shield size={12} />
           <span>Not yet validated</span>
+        </div>
+      ) : requestFailed ? (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <ShieldOff size={12} />
+          <span>Request failed ({failureLabel}) — contract not evaluated</span>
         </div>
       ) : violations.length === 0 ? (
         <div className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400">

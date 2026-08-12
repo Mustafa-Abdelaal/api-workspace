@@ -24,9 +24,9 @@ function makeWrapper() {
   }
 }
 
-function response(body: string): ExecutionResponse {
+function response(body: string, status = 200): ExecutionResponse {
   return {
-    status: 200,
+    status,
     statusText: 'OK',
     headers: { 'content-type': 'application/json' },
     body,
@@ -46,7 +46,7 @@ describe('useDriftValidation', () => {
     const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
       wrapper: makeWrapper(),
     })
-    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [] }))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false }))
   })
 
   it('returns empty violations and checklist when resourceId is null', async () => {
@@ -54,7 +54,7 @@ describe('useDriftValidation', () => {
     const { result } = renderHook(() => useDriftValidation(TAB_ID, null), {
       wrapper: makeWrapper(),
     })
-    expect(result.current).toEqual({ violations: [], checklist: [] })
+    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false })
   })
 
   it('returns empty violations and checklist when resourceId is undefined', async () => {
@@ -62,7 +62,7 @@ describe('useDriftValidation', () => {
     const { result } = renderHook(() => useDriftValidation(TAB_ID, undefined), {
       wrapper: makeWrapper(),
     })
-    expect(result.current).toEqual({ violations: [], checklist: [] })
+    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false })
   })
 
   // ── Clean pass ───────────────────────────────────────────────────────────────
@@ -83,6 +83,76 @@ describe('useDriftValidation', () => {
         expect.objectContaining({ key: 'name', status: 'present_valid' }),
       ]),
     )
+  })
+
+  // ── Request-level failure (P1-4) ──────────────────────────────────────────────
+  // A non-2xx response (auth error, server error, network error) means the request
+  // itself failed — the body's shape was never meaningfully evaluated against the
+  // contract, so this must not be reported as drift (e.g. every field "missing").
+
+  it('reports requestFailed with no violations/checklist for a 401 response, even though the body is empty', async () => {
+    useExecutionStore.getState().setSuccess(TAB_ID, response('{"message":"Unauthenticated."}', 401))
+
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+      wrapper: makeWrapper(),
+    })
+
+    await waitFor(() => expect(result.current.requestFailed).toBe(true))
+    expect(result.current.violations).toEqual([])
+    expect(result.current.checklist).toEqual([])
+  })
+
+  it('reports requestFailed for a 500 response', async () => {
+    useExecutionStore.getState().setSuccess(TAB_ID, response('{"message":"Server Error"}', 500))
+
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+      wrapper: makeWrapper(),
+    })
+
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true }))
+  })
+
+  it('reports requestFailed for a network-error response (status 0)', async () => {
+    useExecutionStore.getState().setSuccess(TAB_ID, response('', 0))
+
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+      wrapper: makeWrapper(),
+    })
+
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true }))
+  })
+
+  it('reports requestFailed when the tab execution errored before any response was produced', async () => {
+    // This is the real path a dispatch-level failure takes: useExecuteRequest.ts routes a
+    // status:0 dispatch() result to setError (response stays null), never setSuccess.
+    useExecutionStore.getState().setError(TAB_ID, 'Failed to fetch')
+
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+      wrapper: makeWrapper(),
+    })
+
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true }))
+  })
+
+  it('does not report requestFailed for an errored tab execution when no resourceId is provided', () => {
+    useExecutionStore.getState().setError(TAB_ID, 'Failed to fetch')
+
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, null), {
+      wrapper: makeWrapper(),
+    })
+
+    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false })
+  })
+
+  it('does not set requestFailed for a genuine 2xx shape mismatch', async () => {
+    useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc"}', 200))
+
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+      wrapper: makeWrapper(),
+    })
+
+    await waitFor(() => expect(result.current.violations.length).toBeGreaterThan(0))
+    expect(result.current.requestFailed).toBe(false)
   })
 
   // ── Violation detected ───────────────────────────────────────────────────────
@@ -142,7 +212,7 @@ describe('useDriftValidation', () => {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [] }))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false }))
   })
 
   // ── Reactivity ────────────────────────────────────────────────────────────────

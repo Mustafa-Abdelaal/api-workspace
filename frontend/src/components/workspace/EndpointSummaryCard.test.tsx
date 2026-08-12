@@ -28,6 +28,16 @@ function mockSuccessResponse(body: object): ExecutionResponse {
   }
 }
 
+function mockFailedResponse(status: number, body: object): ExecutionResponse {
+  return {
+    status,
+    statusText: 'Unauthorized',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    durationMs: 40,
+  }
+}
+
 function renderCard(
   endpoint: Endpoint,
   onNavigateToAuth: () => void = () => {},
@@ -100,6 +110,27 @@ describe('EndpointSummaryCard – ContractHealthBadge', () => {
     await waitFor(() =>
       expect(screen.getByText(/drift detected: 1 field$/i)).toBeInTheDocument(),
     )
+  })
+
+  // ── Post-response: request-level failure (P1-4) ────────────────────────────
+
+  it('shows "Request failed" instead of drift when the response is a 401, even though the body has none of the resource fields', async () => {
+    renderCard(epWithResource)
+    useExecutionStore.getState().setSuccess(TAB_ID, mockFailedResponse(401, { message: 'Unauthenticated.' }))
+    await waitFor(() =>
+      expect(screen.getByText(/request failed \(401\)/i)).toBeInTheDocument(),
+    )
+    expect(screen.queryByText(/drift detected/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/response matches contract/i)).not.toBeInTheDocument()
+  })
+
+  it('shows "Request failed (network error)" instead of "Not yet validated" when the dispatch itself errors with no response', async () => {
+    renderCard(epWithResource)
+    useExecutionStore.getState().setError(TAB_ID, 'Failed to fetch')
+    await waitFor(() =>
+      expect(screen.getByText(/request failed \(network error\)/i)).toBeInTheDocument(),
+    )
+    expect(screen.queryByText('Not yet validated')).not.toBeInTheDocument()
   })
 })
 
