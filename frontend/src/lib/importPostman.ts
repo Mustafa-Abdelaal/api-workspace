@@ -124,6 +124,11 @@ export interface ImportPlanVariable {
   value: string | null
 }
 
+export interface ImportPlanAuthWarning {
+  endpointName: string
+  originalAuthType: string
+}
+
 export interface ImportPlan {
   collectionName: string
   folders: ImportPlanFolder[]
@@ -132,6 +137,7 @@ export interface ImportPlan {
   environmentName: string | null
   environmentVariables: ImportPlanVariable[]
   baseUrl: string | null
+  authWarnings: ImportPlanAuthWarning[]
 }
 
 export interface ImportResult {
@@ -428,6 +434,7 @@ function traverseItems(
   depth: number,
   folders: ImportPlanFolder[],
   endpoints: ImportPlanEndpoint[],
+  authWarnings: ImportPlanAuthWarning[],
   nextId: () => string,
   namePrefix: string[] = [],
 ): void {
@@ -438,11 +445,11 @@ function traverseItems(
       if (depth < MAX_FOLDER_DEPTH) {
         const folderId = nextId()
         folders.push({ _id: folderId, name: item.name, parentId: parentFolderId, depth })
-        traverseItems(item.item, folderId, depth + 1, folders, endpoints, nextId, [])
+        traverseItems(item.item, folderId, depth + 1, folders, endpoints, authWarnings, nextId, [])
       } else {
         // Too deep to create as a real folder — flatten into the parent folder and
         // carry the folder name forward as a prefix for whatever it contains.
-        traverseItems(item.item, parentFolderId, depth + 1, folders, endpoints, nextId, [
+        traverseItems(item.item, parentFolderId, depth + 1, folders, endpoints, authWarnings, nextId, [
           ...namePrefix,
           item.name,
         ])
@@ -462,6 +469,12 @@ function traverseItems(
         resourceFields: extractResourceFields(examples),
         examples,
       })
+      // A non-bearer, non-empty auth type is silently downgraded to 'none' above —
+      // surface it instead of dropping it with no signal (P1-7).
+      const rawAuthType = req.auth?.type
+      if (rawAuthType && rawAuthType !== 'bearer' && rawAuthType !== 'noauth') {
+        authWarnings.push({ endpointName: name, originalAuthType: rawAuthType })
+      }
     }
   }
 }
@@ -484,7 +497,8 @@ export function buildImportPlan(
   const nextId = () => `f${++_counter}`
   const folders: ImportPlanFolder[] = []
   const endpoints: ImportPlanEndpoint[] = []
-  traverseItems(col.item ?? [], null, 0, folders, endpoints, nextId)
+  const authWarnings: ImportPlanAuthWarning[] = []
+  traverseItems(col.item ?? [], null, 0, folders, endpoints, authWarnings, nextId)
 
   // Detect base URL from collection variables (e.g., {{baseUrl}})
   const collectionVariables: ImportPlanVariable[] = (col.variable ?? [])
@@ -524,6 +538,7 @@ export function buildImportPlan(
     environmentName,
     environmentVariables,
     baseUrl,
+    authWarnings,
   }
 }
 

@@ -48,6 +48,7 @@ const MOCK_PLAN: ImportPlan = {
   environmentName: null,
   environmentVariables: [],
   baseUrl: null,
+  authWarnings: [],
 }
 
 const MOCK_RESULT: ImportResult = {
@@ -122,6 +123,44 @@ describe('preview state', () => {
     // The count chips show the numbers; folders and endpoints both = 1
     const ones = screen.getAllByText('1')
     expect(ones.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('shows an auth-downgrade warning banner when the plan has authWarnings', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({
+      ...MOCK_PLAN,
+      authWarnings: [
+        { endpointName: 'Get Users', originalAuthType: 'basic' },
+        { endpointName: 'Get Orders', originalAuthType: 'apikey' },
+      ],
+    })
+
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByText(/2 requests used Basic, API-Key auth, imported as no auth/)).toBeInTheDocument()
+    })
+  })
+
+  it('uses singular grammar for a single auth-downgrade warning', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({
+      ...MOCK_PLAN,
+      authWarnings: [{ endpointName: 'Get Users', originalAuthType: 'basic' }],
+    })
+
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByText(/1 request used Basic auth, imported as no auth/)).toBeInTheDocument()
+    })
+  })
+
+  it('shows no auth-downgrade warning banner when the plan has no authWarnings', async () => {
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Project name')).toBeInTheDocument()
+    })
+    expect(screen.queryByText(/imported as no auth/)).not.toBeInTheDocument()
   })
 
   it('shows the project name input pre-filled with collection name', async () => {

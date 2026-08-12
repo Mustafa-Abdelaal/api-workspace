@@ -159,6 +159,40 @@ describe('buildImportPlan', () => {
     expect(endpoints[0].authType).toBe('none')
   })
 
+  it('records an authWarnings entry when a non-bearer auth type is downgraded to none', () => {
+    const col = makeCollection({
+      item: [{ name: 'Legacy', request: { method: 'GET', url: { raw: '/legacy' }, auth: { type: 'basic' } } }],
+    })
+    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    expect(endpoints[0].authType).toBe('none')
+    expect(authWarnings).toEqual([{ endpointName: 'Legacy', originalAuthType: 'basic' }])
+  })
+
+  it('records one authWarnings entry per non-bearer-auth request', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Basic Req', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'basic' } } },
+        { name: 'ApiKey Req', request: { method: 'GET', url: { raw: '/b' }, auth: { type: 'apikey' } } },
+        { name: 'Bearer Req', request: { method: 'GET', url: { raw: '/c' }, auth: { type: 'bearer' } } },
+      ],
+    })
+    const { authWarnings } = buildImportPlan(col, null)
+    expect(authWarnings).toHaveLength(2)
+    expect(authWarnings.map((w) => w.endpointName)).toEqual(['Basic Req', 'ApiKey Req'])
+  })
+
+  it('does not record an authWarnings entry for bearer auth, noauth, or absent auth', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Bearer', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'bearer' } } },
+        { name: 'Explicit None', request: { method: 'GET', url: { raw: '/b' }, auth: { type: 'noauth' } } },
+        { name: 'Absent', request: { method: 'GET', url: { raw: '/c' } } },
+      ],
+    })
+    const { authWarnings } = buildImportPlan(col, null)
+    expect(authWarnings).toHaveLength(0)
+  })
+
   it('creates a folder and assigns depth=0', () => {
     const col = makeCollection({
       item: [{ name: 'Auth', item: [{ name: 'Login', request: { method: 'POST', url: { raw: '/login' } } }] }],

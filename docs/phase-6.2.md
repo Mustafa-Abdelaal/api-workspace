@@ -1,6 +1,6 @@
 # Phase 6.2 — Product Feel, UX Polish & Core Feature Remediation (Audit Remediation)
 
-## Status: Planned — 2/34 tasks resolved, 16/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12; P1-10/P1-11 shipped 2026-08-12; P1-12 shipped 2026-08-12; P1-4 shipped 2026-08-12; P1-5 shipped 2026-08-12; P1-2 shipped 2026-08-12; P1-6 shipped 2026-08-12 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
+## Status: Planned — 2/34 tasks resolved, 17/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12; P1-10/P1-11 shipped 2026-08-12; P1-12 shipped 2026-08-12; P1-4 shipped 2026-08-12; P1-5 shipped 2026-08-12; P1-2 shipped 2026-08-12; P1-6 shipped 2026-08-12; P1-7 shipped 2026-08-12 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
 
 **⚠️ Required reading for any agent picking up this document:** This phase now remediates findings from **three** audits, not one. Before starting *any* task below:
 
@@ -94,7 +94,7 @@ Same guardrails as Phase 6 (`docs/phase-6.md` §"Scope Boundary" / Guardrails 2 
   **DOD:** When a Postman collection request has a saved example response with a JSON body, import also creates a Response Resource inferred from that body's shape and links it to the resulting endpoint, using the same inference function already used for DTOs. Verified: importing a collection with a request that has an example response produces an endpoint with both a linked DTO (from the request body, already working) and a linked Response Resource (from the example response body, newly working).
   **Reference:** [Core Feature Audit §12](audits/2026-08-11-core-feature-audit/report.md#12-authentication--imports).
 
-- [ ] **P1-7 — Postman import: warn when auth is silently downgraded instead of dropping it with no signal.** `importPostman.ts` line ~433: `authType: req.auth?.type === 'bearer' ? 'bearer' : 'none'` collapses Basic, API-Key, OAuth2, or any other Postman auth type straight to `'none'`, with no warning surfaced anywhere in the import flow. A re-sent imported request can silently go out with no credentials it used to have.
+- [x] **P1-7 — Postman import: warn when auth is silently downgraded instead of dropping it with no signal. SHIPPED 2026-08-12 — see Implementation Notes below.** `importPostman.ts` line ~433: `authType: req.auth?.type === 'bearer' ? 'bearer' : 'none'` collapses Basic, API-Key, OAuth2, or any other Postman auth type straight to `'none'`, with no warning surfaced anywhere in the import flow. A re-sent imported request can silently go out with no credentials it used to have.
   **DOD:** When a Postman request's auth type is present but not `'bearer'`, the import flow surfaces a visible, per-request or summary warning (e.g. "3 requests used Basic/API-Key auth, imported as no auth — reconfigure manually") rather than silently writing `'none'`. Do not build out full Basic/API-Key auth *inference* as part of this task if that's a larger lift than the warning — the DOD is "never silent," not "never lossy." Verified: importing a collection containing a non-Bearer-auth request shows the warning; the resulting endpoint's Authentication is still `None` (documented limitation) but the user was told.
   **Reference:** [Core Feature Audit §12](audits/2026-08-11-core-feature-audit/report.md#12-authentication--imports).
 
@@ -244,6 +244,18 @@ These were explicitly flagged as **not verified live** during the audit (no repr
 **Files:** `frontend/src/lib/importPostman.ts` (`extractResourceFields`, `defaultResourceName`, `ImportPlanEndpoint.resourceFields`, `ImportResult.resourceCount`, `executeImport` resource-creation block), `frontend/src/lib/importPostman.test.ts` (+3 cases: JSON example response → resource created with inferred fields + endpoint linked via `resource_id`, no JSON example → no resource call, `resourceCount` reflected in `returns correct result counts`), `frontend/src/components/workspace/ImportPreviewDialog.tsx` (+`Resources created` stat row), `frontend/src/components/workspace/ImportPreviewDialog.test.tsx` (mock plan/result objects updated for the new required fields).
 
 **Deferred:** none — bounded to the one file the DOD named and its two consuming test/UI files; no change to the DTO-side `extractDTOFields`/`inferFieldType` themselves (reused, not modified), and no change to the manual `ExtractResourceDialog`/`useCreateResourceWithFields` flow this task's execution-block shape was modeled on.
+
+---
+
+### P1-7 — Postman import auth-downgrade warning (Implemented 2026-08-12)
+
+**Why:** `importPostman.ts`'s `traverseItems` (line ~459) collapses any Postman `auth.type` other than `'bearer'` straight to `'none'` — confirmed by grep, zero warning/signal anywhere in the import flow. A re-sent imported request for a Basic/API-Key/OAuth2-authenticated endpoint silently goes out with no credentials it used to have, with nothing telling the importing user this happened.
+
+**Fix:** `ImportPlan` gained an additive `authWarnings: ImportPlanAuthWarning[]` (`{ endpointName, originalAuthType }`), populated by `traverseItems` alongside the existing `endpoints`/`folders` accumulators: whenever `req.auth?.type` is present and is neither `'bearer'` nor `'noauth'` (an explicit "no auth" choice in Postman, not a downgrade), one entry is recorded. The DOD explicitly rules out building real Basic/API-Key auth *inference* as part of this task — no new auth-type support was added; `authType: 'bearer' | 'none'` and the endpoint's resulting `auth_type` are unchanged. `ImportPreviewDialog.tsx`'s preview phase renders a summary warning banner (visible, non-blocking — Import stays enabled) when `plan.authWarnings.length > 0`, deduplicating the original auth type names (e.g. "2 requests used Basic, API-Key auth, imported as no auth — reconfigure manually"), styled after the dialog's existing red parse-error banner but in amber to read as a warning rather than a blocker. Text color uses `-700` (not the Tailwind-default `-600`) per the `CLAUDE.md` §9 WCAG-contrast tooling quirk, which explicitly flags `amber-600` at ~3.2:1 on light theme — caught during this task's own quality-gate pass, not left for a future sweep.
+
+**Files:** `frontend/src/lib/importPostman.ts` (`ImportPlanAuthWarning`, `ImportPlan.authWarnings`, `traverseItems` accumulator), `frontend/src/lib/importPostman.test.ts` (+3 cases: single downgrade recorded, one entry per non-bearer request, bearer/noauth/absent auth produce no warning), `frontend/src/components/workspace/ImportPreviewDialog.tsx` (`AUTH_TYPE_LABELS`, `formatAuthType`, `dedupeAuthTypes`, warning banner), `frontend/src/components/workspace/ImportPreviewDialog.test.tsx` (+3 cases: plural banner text, singular banner text, no banner when `authWarnings` is empty).
+
+**Deferred:** none — bounded to the one warning the DOD named; no Basic/API-Key/OAuth2 auth inference, matching the DOD's explicit "never silent, not never lossy" scope.
 
 ---
 
@@ -410,7 +422,7 @@ Additive nullable `scenario_steps.blocking` boolean column (default `true`, sibl
 | P1-4 | Distinguish request-failure vs. contract-drift in Validation UI | 🟡 P1 (new) | Core Feature Audit §7 | Contract validation |
 | P1-5 | cURL import → DTO inference | 🟡 P1 (new) | Core Feature Audit §12 | Import/migration |
 | P1-6 | Postman import → Response Resource inference | 🟡 P1 (new) | Core Feature Audit §12 | Import/migration |
-| P1-7 | Postman import auth-downgrade warning | 🟡 P1 (new) | Core Feature Audit §12 | Import/migration |
+| P1-7 | Postman import auth-downgrade warning — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Core Feature Audit §12 | Import/migration |
 | P1-8 | Cause-specific network-error messages | 🟡 P1 (new) | Core Feature Audit §2, §15 | Request execution |
 | P1-9 | Server-persist History, scoped per endpoint | 🟡 P1 (new) | Core Feature Audit §10 | Team developer, Feature integration |
 | P1-10 | Three-state Scenario Suite run/history badge — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Scenario Workflow Audit §6, §11.3 | Failure attribution |
