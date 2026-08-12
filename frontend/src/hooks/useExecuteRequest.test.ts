@@ -157,16 +157,40 @@ describe('useExecuteRequest', () => {
     expect(useJournalStore.getState().entries[0].endpointName).toBeNull()
   })
 
-  it('stores the endpointId in the journal entry when provided', async () => {
+  it('persists history server-side (not to the local journal) when endpointId is provided', async () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({})))
     seedDraft()
+
+    let postedEndpointId: string | null = null
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/history`, async ({ params, request }) => {
+        postedEndpointId = params.endpointId as string
+        const body = (await request.json()) as { response_status_code: number }
+        return HttpResponse.json({
+          data: {
+            id: 'hist-1',
+            endpoint_id: params.endpointId,
+            method: 'GET',
+            url: TEST_URL,
+            request_headers: {},
+            request_body: null,
+            response_status_code: body.response_status_code,
+            response_headers: {},
+            response_body: '{}',
+            duration_ms: 1,
+            created_at: '2026-01-01T00:00:00.000000Z',
+          },
+        }, { status: 201 })
+      }),
+    )
 
     const { result } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { endpointId: '01JRTESTENDPOINTID000001' }),
     )
     await act(async () => { await result.current.execute() })
 
-    expect(useJournalStore.getState().entries[0].endpointId).toBe('01JRTESTENDPOINTID000001')
+    await waitFor(() => expect(postedEndpointId).toBe('01JRTESTENDPOINTID000001'))
+    expect(useJournalStore.getState().entries).toHaveLength(0)
   })
 
   it('stores null endpointId when option is not provided', async () => {

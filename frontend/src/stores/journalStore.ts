@@ -8,7 +8,6 @@ interface JournalState {
   entries: JournalEntry[]
   addEntry: (entry: JournalEntry) => void
   clearJournal: () => void
-  clearEntries: (ids: string[]) => void
 }
 
 export const useJournalStore = create<JournalState>()(
@@ -22,9 +21,6 @@ export const useJournalStore = create<JournalState>()(
         })),
 
       clearJournal: () => set({ entries: [] }),
-
-      clearEntries: (ids) =>
-        set((s) => ({ entries: s.entries.filter((e) => !ids.includes(e.id)) })),
     }),
     { name: 'request-journal' },
   ),

@@ -19,6 +19,7 @@ use App\Http\Controllers\ProjectMemberController;
 use App\Http\Controllers\ProjectVariableController;
 use App\Http\Controllers\ProxyController;
 use App\Http\Controllers\RequestDTOController;
+use App\Http\Controllers\RequestHistoryEntryController;
 use App\Http\Controllers\ResourceController;
 use App\Http\Controllers\ScenarioRunController;
 use App\Http\Controllers\ScenarioSuiteController;
@@ -81,6 +82,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::apiResource('endpoints.examples', EndpointExampleController::class)
         ->shallow();
+
+    Route::get('endpoints/{endpoint}/history', [RequestHistoryEntryController::class, 'index']);
+    Route::post('endpoints/{endpoint}/history', [RequestHistoryEntryController::class, 'store']);
+    Route::delete('endpoints/{endpoint}/history', [RequestHistoryEntryController::class, 'clear']);
 
     Route::apiResource('projects.resources', ResourceController::class)
         ->shallow();

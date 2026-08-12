@@ -11,6 +11,7 @@ import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore } from '@/stores/journalStore'
+import { useCreateRequestHistoryEntry } from '@/features/history/queries/useRequestHistory'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
@@ -79,6 +80,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
 
   const addEntry = useJournalStore((s) => s.addEntry)
+  const createHistoryEntry = useCreateRequestHistoryEntry(endpointId ?? null)
 
   const isLoading = tabExecution?.status === 'loading'
   const status = tabExecution?.status ?? 'idle'
@@ -183,18 +185,35 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       setSuccess(tabId, result.response)
     }
 
-    addEntry({
-      id: crypto.randomUUID(),
-      endpointName: endpointName ?? null,
-      endpointId: endpointId ?? null,
-      method: draft.method,
-      url: resolvedUrl,
-      status: result.response.status,
-      durationMs: result.response.durationMs,
-      timestamp: new Date().toISOString(),
-      request,
-      response: result.response,
-    })
+    // Endpoint-scoped runs persist history server-side (Phase 6.2 P1-9) so it's
+    // visible to teammates and capped per-endpoint instead of a client-only global
+    // cap; scratchpad runs (no endpoint) have nowhere to scope persistence to and
+    // keep using the client-only journal.
+    if (endpointId) {
+      createHistoryEntry.mutate({
+        method: draft.method,
+        url: resolvedUrl,
+        request_headers: headers,
+        request_body: resolvedBody,
+        response_status_code: result.response.status,
+        response_headers: result.response.headers,
+        response_body: result.response.body,
+        duration_ms: result.response.durationMs,
+      })
+    } else {
+      addEntry({
+        id: crypto.randomUUID(),
+        endpointName: endpointName ?? null,
+        endpointId: null,
+        method: draft.method,
+        url: resolvedUrl,
+        status: result.response.status,
+        durationMs: result.response.durationMs,
+        timestamp: new Date().toISOString(),
+        request,
+        response: result.response,
+      })
+    }
 
     // Apply post-request chain rules: extract JSON path values into variables
     if (chainRules.length > 0 && result.response.body) {
@@ -258,6 +277,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     setError,
     setLastExecutedRequest,
     addEntry,
+    createHistoryEntry,
     upsertGlobalVariable,
     upsertProjectVariable,
     upsertEnvVariable,

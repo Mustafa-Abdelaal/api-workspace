@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useJournalStore } from '@/stores/journalStore'
+import { useRequestHistoryList, useClearRequestHistory } from '@/features/history/queries/useRequestHistory'
 import { JournalRow } from './JournalRow'
 import type { JournalEntry } from '@/types/execution'
 
@@ -12,16 +13,16 @@ interface RequestJournalProps {
 }
 
 export function RequestJournal({ defaultOpen = false, standalone = false, endpointId, onLoadIntoRun }: RequestJournalProps) {
-  const entries = useJournalStore((s) => s.entries)
+  // Scratchpad tabs (no endpointId) have no server-side scope to persist history
+  // against and keep using the client-only journal (Phase 6.2 P1-9).
+  const localEntries = useJournalStore((s) => s.entries)
   const clearJournal = useJournalStore((s) => s.clearJournal)
-  const clearEntries = useJournalStore((s) => s.clearEntries)
+  const { data: serverEntries = [] } = useRequestHistoryList(endpointId)
+  const clearServerHistory = useClearRequestHistory(endpointId ?? '')
   const [open, setOpen] = useState(standalone ? true : defaultOpen)
 
-  // Endpoint tabs only see their own requests; without an endpointId (e.g. scratchpad) fall back to the full journal.
-  const scoped = endpointId ? entries.filter((e) => e.endpointId === endpointId) : entries
-  // Scoped views must only clear what they show — clearing the whole journal from an endpoint-scoped
-  // view would silently delete other endpoints'/projects' history the user can't currently see.
-  const handleClear = endpointId ? () => clearEntries(scoped.map((e) => e.id)) : clearJournal
+  const scoped = endpointId ? serverEntries : localEntries
+  const handleClear = endpointId ? () => clearServerHistory.mutate() : clearJournal
   const label = endpointId ? 'Requests' : 'All Requests'
   const emptyLabelStandalone = endpointId
     ? 'No requests recorded yet for this endpoint. Send a request to see it here.'
