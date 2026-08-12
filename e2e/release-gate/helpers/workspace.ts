@@ -53,6 +53,10 @@ export async function switchToExamplesMode(page: Page): Promise<void> {
   await page.getByRole('tab', { name: 'Examples' }).click();
 }
 
+export async function switchToHistoryMode(page: Page): Promise<void> {
+  await page.getByRole('tab', { name: 'History' }).click();
+}
+
 // ── Request panel sub-tabs ────────────────────────────────────────────────────
 
 export async function openHeadersTab(page: Page): Promise<void> {

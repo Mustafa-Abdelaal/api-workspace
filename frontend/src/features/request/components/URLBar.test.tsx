@@ -172,14 +172,30 @@ describe('URLBar', () => {
 
   // ── Base URL chip ──────────────────────────────────────────────────────────
 
-  it('renders a compact host-only chip for a resolved base URL, not the full pill', () => {
+  it('renders a compact host+path chip for a resolved base URL, not the full pill (Phase 6.2 P2-2)', () => {
     seedDraft('/v1/dashboard')
     renderWithProviders(
       <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api/" />,
     )
     const chip = screen.getByRole('button', { name: /Base URL:/ })
-    expect(chip).toHaveTextContent('rx-dev.isupply.tech…')
-    expect(chip).not.toHaveTextContent('isupply-development')
+    expect(chip).toHaveTextContent('rx-dev.isupply.tech/isupply-development/api')
+    // Still not the full pill — protocol is dropped, and a genuinely long value
+    // is left to the wrapping span's CSS `truncate` rather than a manual slice.
+    expect(chip).not.toHaveTextContent('https://')
+  })
+
+  it('leaves a genuinely long base URL to CSS truncation instead of hand-slicing it in JS (Phase 6.2 P2-2)', () => {
+    seedDraft('/dashboard')
+    const longBaseUrl = 'https://api.taskflow.dev/v1/internal/services/gateway/routing'
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl={longBaseUrl} />,
+    )
+    const chip = screen.getByRole('button', { name: /Base URL:/ })
+    // The label span carries the full host+path text and a bounded `truncate`
+    // class — the ellipsis is a rendered CSS effect, not a shorter string.
+    expect(chip).toHaveTextContent('api.taskflow.dev/v1/internal/services/gateway/routing')
+    const label = chip.querySelector('span')
+    expect(label).toHaveClass('truncate', 'max-w-[280px]')
   })
 
   it('shows the {{baseUrl}} token as the chip label when the base URL is an unresolved variable', () => {

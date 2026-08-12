@@ -20,15 +20,22 @@ import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 
 // ── Base URL chip ────────────────────────────────────────────────────────────
 
-/** Compact chip label: the literal {{baseUrl}} token if that's the whole value, otherwise host-only, elided. */
+/**
+ * Chip label: the literal {{baseUrl}} token if that's the whole value, otherwise
+ * host + path (query/hash dropped as noise) — CSS `truncate` on the wrapping span
+ * elides with an ellipsis only once it genuinely doesn't fit (Phase 6.2 P2-2: the
+ * chip used to hard-truncate to hostname-only even at full viewport width, hiding
+ * exactly the path info this control exists to let a user trust before Send).
+ */
 function getBaseChipLabel(base: string): string {
   const trimmed = base.trim()
   if (/^\{\{[^}]+}}$/.test(trimmed)) return trimmed
   try {
-    return `${new URL(trimmed).hostname}…`
+    const parsed = new URL(trimmed)
+    const path = parsed.pathname !== '/' ? parsed.pathname.replace(/\/$/, '') : ''
+    return `${parsed.hostname}${path}`
   } catch {
-    const host = trimmed.replace(/^\/+/, '').split('/')[0]
-    return host ? `${host}…` : trimmed
+    return trimmed.replace(/^\/+/, '').replace(/\/$/, '') || trimmed
   }
 }
 
@@ -112,7 +119,7 @@ function BaseUrlChip({ resolvedBaseUrl, onOpenSettings }: BaseUrlChipProps) {
         title={resolvedBaseUrl}
       >
         <Link2 size={11} />
-        <span className="truncate max-w-[140px]">{label}</span>
+        <span className="truncate max-w-[280px]">{label}</span>
       </button>
       {tooltip}
     </>

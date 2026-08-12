@@ -290,7 +290,8 @@ describe('RequestJournal — endpoint scoping', () => {
     )
     renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
 
-    expect(await screen.findByText('No requests recorded yet for this endpoint. Send a request to see it here.')).toBeInTheDocument()
+    expect(await screen.findByText('No requests yet')).toBeInTheDocument()
+    expect(screen.getByText('Send a request to this endpoint to see it recorded here.')).toBeInTheDocument()
   })
 
   it('clicking Clear in a scoped view calls the per-endpoint delete route and empties the list', async () => {
@@ -313,7 +314,8 @@ describe('RequestJournal — endpoint scoping', () => {
     await user.click(screen.getByRole('button', { name: 'Clear history' }))
 
     await waitFor(() => {
-      expect(screen.getByText('No requests recorded yet for this endpoint. Send a request to see it here.')).toBeInTheDocument()
+      expect(screen.getByText('No requests yet')).toBeInTheDocument()
     })
+    expect(screen.getByText('Send a request to this endpoint to see it recorded here.')).toBeInTheDocument()
   })
 })

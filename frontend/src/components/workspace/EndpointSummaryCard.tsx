@@ -33,9 +33,9 @@ function DTOSummary({
   const { data: fields } = useFieldListForDTO(dto?.id)
 
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1">
-        <FileCode2 size={10} />
+    <div className="flex flex-col gap-0.5 min-w-0">
+      <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1 truncate">
+        <FileCode2 size={10} className="shrink-0" />
         Request Schema
       </span>
       {isLoading ? (
@@ -43,7 +43,7 @@ function DTOSummary({
       ) : dto ? (
         <button
           type="button"
-          className="text-xs text-foreground font-mono leading-tight text-left hover:underline underline-offset-2"
+          className="block max-w-full truncate text-xs text-foreground font-mono leading-tight text-left hover:underline underline-offset-2"
           onClick={() => onNavigateToContract({ type: 'dto' })}
           aria-label="Edit request schema"
           title="Request schema defined — click to edit"
@@ -56,7 +56,7 @@ function DTOSummary({
       ) : (
         <button
           type="button"
-          className="text-xs text-muted-foreground/60 hover:text-foreground transition-colors text-left"
+          className="block max-w-full truncate text-xs text-muted-foreground/60 hover:text-foreground transition-colors text-left"
           onClick={() => onNavigateToContract({ type: 'dto' })}
           aria-label="Define request schema"
         >
@@ -85,27 +85,27 @@ function ResourceSummary({
   const parent = resource?.parent_id ? resources.find((r) => r.id === resource.parent_id) : null
 
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1">
-        <Layers size={10} />
+    <div className="flex flex-col gap-0.5 min-w-0">
+      <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1 truncate">
+        <Layers size={10} className="shrink-0" />
         Response Resource
       </span>
       {resource ? (
         <button
           type="button"
-          className="flex flex-col gap-0 text-left"
+          className="flex flex-col gap-0 min-w-0 text-left"
           onClick={() => onNavigateToContract({ type: 'resource', resourceId: resource.id })}
           aria-label="Edit response resource"
           title="Resource linked — click to edit"
         >
-          <span className="text-xs text-foreground font-mono leading-tight hover:underline underline-offset-2">
+          <span className="block max-w-full truncate text-xs text-foreground font-mono leading-tight hover:underline underline-offset-2">
             {resource.name}
             <span className="text-muted-foreground font-sans ml-1">
               · {fields?.length ?? 0} fields
             </span>
           </span>
           {parent && (
-            <span className="text-[10px] text-muted-foreground/70">
+            <span className="block max-w-full truncate text-[10px] text-muted-foreground/70">
               ↳ {parent.name}
             </span>
           )}
@@ -113,7 +113,7 @@ function ResourceSummary({
       ) : (
         <button
           type="button"
-          className="text-xs text-muted-foreground/60 hover:text-foreground transition-colors text-left"
+          className="block max-w-full truncate text-xs text-muted-foreground/60 hover:text-foreground transition-colors text-left"
           onClick={() => onNavigateToContract()}
           aria-label="Link response resource"
         >
@@ -139,16 +139,16 @@ function AuthSummary({ authType, onNavigateToAuth }: { authType: string; onNavig
   return (
     <button
       type="button"
-      className="flex flex-col gap-0.5 text-left"
+      className="flex flex-col gap-0.5 min-w-0 text-left"
       onClick={onNavigateToAuth}
       aria-label="Edit authentication"
       title={isProtected ? 'Auth configured — click to edit' : 'Click to configure auth'}
     >
-      <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1">
-        {isProtected ? <Lock size={10} /> : <Unlock size={10} />}
+      <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1 truncate">
+        {isProtected ? <Lock size={10} className="shrink-0" /> : <Unlock size={10} className="shrink-0" />}
         Authentication
       </span>
-      <span className={cn('text-xs hover:underline underline-offset-2', isProtected ? 'text-yellow-700 dark:text-yellow-400' : 'text-muted-foreground')}>
+      <span className={cn('block max-w-full truncate text-xs hover:underline underline-offset-2', isProtected ? 'text-yellow-700 dark:text-yellow-400' : 'text-muted-foreground')}>
         {AUTH_TYPE_DISPLAY[authType] ?? authType}
       </span>
     </button>
@@ -212,20 +212,28 @@ export function EndpointSummaryCard({
 }: EndpointSummaryCardProps) {
   return (
     <div className="shrink-0 border-b border-border bg-muted/10 px-3 py-2 flex flex-col gap-2">
-      {/* Three pillars row */}
-      <div className="flex gap-6">
-        <DTOSummary
-          endpointId={endpoint.id}
-          onNavigateToContract={onNavigateToContract}
-        />
-        <div className="w-px bg-border/60 shrink-0" />
-        <ResourceSummary
-          resourceId={endpoint.resource_id}
-          projectId={endpoint.project_id}
-          onNavigateToContract={onNavigateToContract}
-        />
-        <div className="w-px bg-border/60 shrink-0" />
-        <AuthSummary authType={endpoint.auth_type} onNavigateToAuth={onNavigateToAuth} />
+      {/* Three pillars row — wraps to a stacked layout, and truncates with an
+          ellipsis instead of breaking mid-word, once a column no longer fits
+          (Phase 6.2 P2-3). */}
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        <div className="min-w-0 flex-1 basis-40">
+          <DTOSummary
+            endpointId={endpoint.id}
+            onNavigateToContract={onNavigateToContract}
+          />
+        </div>
+        <div className="w-px self-stretch bg-border/60 shrink-0" />
+        <div className="min-w-0 flex-1 basis-40">
+          <ResourceSummary
+            resourceId={endpoint.resource_id}
+            projectId={endpoint.project_id}
+            onNavigateToContract={onNavigateToContract}
+          />
+        </div>
+        <div className="w-px self-stretch bg-border/60 shrink-0" />
+        <div className="min-w-0 flex-1 basis-40">
+          <AuthSummary authType={endpoint.auth_type} onNavigateToAuth={onNavigateToAuth} />
+        </div>
       </div>
 
       {/* Contract health strip — renders nothing when no resource or no response yet */}

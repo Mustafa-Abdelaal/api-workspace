@@ -1,6 +1,6 @@
 # Phase 6.2 — Product Feel, UX Polish & Core Feature Remediation (Audit Remediation)
 
-## Status: Planned — 2/34 tasks resolved, 25/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12; P1-10/P1-11 shipped 2026-08-12; P1-12 shipped 2026-08-12; P1-4 shipped 2026-08-12; P1-5 shipped 2026-08-12; P1-2 shipped 2026-08-12; P1-6 shipped 2026-08-12; P1-7 shipped 2026-08-12; P1-8 shipped 2026-08-12; P1-9 shipped 2026-08-12; P1-13 shipped 2026-08-12; P1-15 shipped 2026-08-12; P1-14 shipped 2026-08-12; P2-6 shipped 2026-08-12 (resource-parent half only — see Implementation Notes below) — see Implementation Notes below; P2-9 shipped 2026-08-12; P2-12 shipped 2026-08-12; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
+## Status: Planned — 2/34 tasks resolved, 28/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12; P1-10/P1-11 shipped 2026-08-12; P1-12 shipped 2026-08-12; P1-4 shipped 2026-08-12; P1-5 shipped 2026-08-12; P1-2 shipped 2026-08-12; P1-6 shipped 2026-08-12; P1-7 shipped 2026-08-12; P1-8 shipped 2026-08-12; P1-9 shipped 2026-08-12; P1-13 shipped 2026-08-12; P1-15 shipped 2026-08-12; P1-14 shipped 2026-08-12; P2-6 shipped 2026-08-12 (resource-parent half only — see Implementation Notes below) — see Implementation Notes below; P2-9 shipped 2026-08-12; P2-12 shipped 2026-08-12; P2-1/P2-2/P2-3 shipped 2026-08-12; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
 
 **⚠️ Required reading for any agent picking up this document:** This phase now remediates findings from **three** audits, not one. Before starting *any* task below:
 
@@ -132,15 +132,15 @@ Same guardrails as Phase 6 (`docs/phase-6.md` §"Scope Boundary" / Guardrails 2 
 
 ### P2 — Micro-UX Problems
 
-- [ ] **P2-1 — Bring the History tab's empty state up to the same icon+heading+CTA treatment as the Examples empty state.** Examples gets a full empty-state treatment; History (checked live) is a bare list with a header row and no equivalent framing.
+- [x] **P2-1 — Bring the History tab's empty state up to the same icon+heading+CTA treatment as the Examples empty state. SHIPPED 2026-08-12 — see Implementation Notes below.** Examples gets a full empty-state treatment; History (checked live) is a bare list with a header row and no equivalent framing.
   **DOD:** History tab's empty state matches Examples' empty-state structure (icon, heading, one-sentence explanation, CTA if applicable) for visual-language consistency. Verified: side-by-side screenshot of both empty states on a fresh endpoint shows matching treatment.
   **Reference:** report.md §7 P2 list item 3, §18 Top-20 #12/#17.
 
-- [ ] **P2-2 — Widen the clickable Base URL affordance.** The Base URL button (e.g. `Base URL: https://api.taskflow.dev/v1`) truncates to `api.taskflow.dev…` even at full 1440px width in the three-column EndpointSummaryCard layout. A `title` tooltip exists, but this control is central to trusting "what will actually be sent."
+- [x] **P2-2 — Widen the clickable Base URL affordance. SHIPPED 2026-08-12 — see Implementation Notes below.** The Base URL button (e.g. `Base URL: https://api.taskflow.dev/v1`) truncates to `api.taskflow.dev…` even at full 1440px width in the three-column EndpointSummaryCard layout. A `title` tooltip exists, but this control is central to trusting "what will actually be sent."
   **DOD:** Base URL affordance has a wider default clickable/visible target such that the truncation point moves meaningfully later (or the layout gives it proportionally more space) at the default 1440px width, without breaking the three-pillar layout at narrower widths (coordinate with P0-1/EndpointSummaryCard stacking work below).
   **Reference:** report.md §7 P2 list item 2.
 
-- [ ] **P2-3 — Give the EndpointSummaryCard's 3-pillar strip a defined stacking/truncation strategy below ~1050px.** At 900px, "Response Resource" and "Authentication" labels wrap awkwardly and the Authentication value truncates mid-word with no ellipsis.
+- [x] **P2-3 — Give the EndpointSummaryCard's 3-pillar strip a defined stacking/truncation strategy below ~1050px. SHIPPED 2026-08-12 — see Implementation Notes below.** At 900px, "Response Resource" and "Authentication" labels wrap awkwardly and the Authentication value truncates mid-word with no ellipsis.
   **DOD:** Below a defined width threshold (proposed ~1050px, confirm against real breakpoints), the 3-pillar strip either stacks vertically or truncates with a visible `…` — never mid-word truncation with no indicator. Verified via Playwright screenshot at 900px and 1024px.
   **Reference:** report.md §13 Responsive Design Audit (row 2), §18 Top-20 #10.
 
@@ -222,6 +222,22 @@ These were explicitly flagged as **not verified live** during the audit (no repr
 ---
 
 ## 📐 Implementation Notes
+
+### P2-1/P2-2/P2-3 — History empty state, Base URL chip width, EndpointSummaryCard pillar truncation (Implemented 2026-08-12)
+
+**Why bundled:** all three are small, independently-verifiable CSS/copy fixes from the same Product Feel & UX Audit report section (§7, §13), sharing one file neighborhood (`EndpointSummaryCard.tsx` / `URLBar.tsx` / `RequestJournal.tsx`) — no schema, no new state, no cross-feature wiring, so they were planned and shipped as one slice.
+
+**P2-1 (History empty state):** `RequestJournal.tsx`'s `standalone` branch (the History view mode) rendered a bare centered-text empty state, unlike `ExampleManager.tsx`'s icon+heading+description treatment for Examples. Fix: the standalone empty state now renders `<Clock size={20} className="text-muted-foreground/40" />` + a "No requests yet" heading + the existing per-scope explanatory sentence, matching `ExampleManager.tsx`'s exact structure/classes. No CTA button — unlike Examples, there's no "create" action for history (it's populated by sending requests), matching the DOD's "CTA if applicable." The non-standalone (inline, collapsed-under-Run-view) empty state is unchanged — the DOD is scoped to "the History tab" specifically.
+
+**P2-2 (Base URL chip):** `URLBar.tsx`'s `getBaseChipLabel()` hard-truncated to hostname-only (`new URL(trimmed).hostname + '…'`) regardless of viewport width — the actual audited bug, not just a CSS cap, since the path was discarded in JS before any CSS truncation could even apply. Fix: `getBaseChipLabel()` now returns host + path (query/hash dropped as noise, protocol dropped), and the wrapping span's `truncate` class does the eliding — `max-w-[140px]` widened to `max-w-[280px]` so the ellipsis point moves meaningfully later. The chip is still deliberately not the full pill (protocol stays hidden, and a sufficiently long value still elides) — only the hostname-only restriction was lifted.
+
+**P2-3 (EndpointSummaryCard pillar strip):** the 3-pillar row (`flex gap-6`, no `min-w-0` on any column, no `truncate` on any value span) let long values force a mid-word character break once a column was squeezed narrower than its longest word, and let labels wrap onto a second line. Fix: the row is now `flex flex-wrap gap-x-6 gap-y-2`; each pillar is wrapped in a `min-w-0 flex-1 basis-40` container; every label span and value span/button across `DTOSummary`/`ResourceSummary`/`AuthSummary` gained `truncate` (plus `block max-w-full` where the element wasn't already block-level) so overflow always resolves to a visible ellipsis, never a forced mid-word break. `flex-wrap` gives the row a genuine stacking fallback per the DOD's "stacks vertically or truncates" wording, though in practice `min-w-0`'s unbounded shrink means truncation is what actually engages at the audited 900px/1024px widths — both outcomes satisfy the DOD.
+
+**Files:** `frontend/src/components/journal/RequestJournal.tsx` + `.test.tsx`, `frontend/src/features/request/components/URLBar.tsx` + `.test.tsx` (+1 boundary-case test: a genuinely long base URL is left to CSS `truncate` rather than JS-sliced), `frontend/src/components/workspace/EndpointSummaryCard.tsx` + `.test.tsx` (+4 cases: row wraps, Authentication/Response Resource/Request Schema values truncate), `e2e/release-gate/endpoint-summary-polish.spec.ts` (new — History empty-state content, Base URL chip host+path text, pillar-strip truncation-not-overflow at 900px/1024px), `e2e/release-gate/helpers/api-client.ts` (`updateProject`, `TestProject.base_url` — new, mirrors the existing `updateEndpoint` pattern), `e2e/release-gate/helpers/workspace.ts` (`switchToHistoryMode` — new, mirrors the existing `switchToRunMode`/`switchToExamplesMode` pattern).
+
+**Deferred:** none — all three DODs are bounded CSS/copy fixes with no named follow-up. The new e2e spec was not executed this session (docker app/frontend dev stack wasn't running); unit-level coverage (96 passing tests across the touched files and their consumers) and clean `tsc`/`eslint` runs stood in as the session's validation, per `docs/phase-6.md`'s "PHPUnit passing isn't proof against the live DB" caution applied by analogy — a future session should run the new spec against a live stack before treating it as a release-gate signal.
+
+---
 
 ### P1-8 — Cause-specific network-error messages (Implemented 2026-08-12)
 

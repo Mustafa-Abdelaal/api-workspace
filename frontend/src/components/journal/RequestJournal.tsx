@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, Clock } from 'lucide-react'
 import { useJournalStore } from '@/stores/journalStore'
 import { useRequestHistoryList, useClearRequestHistory } from '@/features/history/queries/useRequestHistory'
 import { JournalRow } from './JournalRow'
@@ -24,9 +24,9 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
   const scoped = endpointId ? serverEntries : localEntries
   const handleClear = endpointId ? () => clearServerHistory.mutate() : clearJournal
   const label = endpointId ? 'Requests' : 'All Requests'
-  const emptyLabelStandalone = endpointId
-    ? 'No requests recorded yet for this endpoint. Send a request to see it here.'
-    : 'No requests recorded yet. Send a request to see it here.'
+  const emptyDescriptionStandalone = endpointId
+    ? 'Send a request to this endpoint to see it recorded here.'
+    : 'Send a request to see it recorded here.'
   const emptyLabelInline = endpointId ? 'No requests yet for this endpoint.' : 'No requests yet.'
 
   if (standalone) {
@@ -51,8 +51,12 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
         </div>
         <div className="flex-1 overflow-y-auto">
           {scoped.length === 0 ? (
-            <div className="px-3 py-8 text-xs text-muted-foreground text-center">
-              {emptyLabelStandalone}
+            <div className="flex flex-col items-center gap-2 py-8 px-3 text-center">
+              <Clock size={20} className="text-muted-foreground/40" />
+              <p className="text-xs text-muted-foreground">No requests yet</p>
+              <p className="text-[11px] text-muted-foreground/70 max-w-[220px] leading-relaxed">
+                {emptyDescriptionStandalone}
+              </p>
             </div>
           ) : (
             scoped.map((entry) => (
