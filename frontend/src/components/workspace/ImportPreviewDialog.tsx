@@ -266,6 +266,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               <StatRow label="Folders" value={result.folderCount} />
               <StatRow label="Endpoints" value={result.endpointCount} />
               <StatRow label="DTOs created" value={result.dtoCount} />
+              <StatRow label="Resources created" value={result.resourceCount} />
               <StatRow label="Examples" value={result.exampleCount} />
               <StatRow label="Variables" value={result.variableCount} />
             </div>

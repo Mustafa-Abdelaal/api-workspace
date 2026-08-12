@@ -16,12 +16,17 @@ vi.mock('@/features/folders/api', () => ({
 }))
 vi.mock('@/features/endpoints/api', () => ({
   createEndpoint: vi.fn(),
+  updateEndpoint: vi.fn(),
 }))
 vi.mock('@/features/dtos/api', () => ({
   createDTO: vi.fn(),
 }))
+vi.mock('@/features/resources/api', () => ({
+  createResource: vi.fn(),
+}))
 vi.mock('@/features/fields/api', () => ({
   createFieldForDTO: vi.fn(),
+  createBatchFieldsForResource: vi.fn(),
 })  )
 vi.mock('@/features/examples/api', () => ({
   createExample: vi.fn(),
@@ -34,9 +39,10 @@ vi.mock('@/features/variables/api', () => ({
 
 import { createProject } from '@/features/projects/api'
 import { createFolder } from '@/features/folders/api'
-import { createEndpoint } from '@/features/endpoints/api'
+import { createEndpoint, updateEndpoint } from '@/features/endpoints/api'
 import { createDTO } from '@/features/dtos/api'
-import { createFieldForDTO } from '@/features/fields/api'
+import { createResource } from '@/features/resources/api'
+import { createFieldForDTO, createBatchFieldsForResource } from '@/features/fields/api'
 import { createExample } from '@/features/examples/api'
 import {
   createEnvironment,
@@ -64,6 +70,7 @@ const PROJ_ID = 'proj-001'
 const FOLDER_ID = 'fold-001'
 const EP_ID = 'ep-001'
 const DTO_ID = 'dto-001'
+const RESOURCE_ID = 'res-001'
 const ENV_ID = 'env-001'
 
 // ── detectFileType ────────────────────────────────────────────────────────────
@@ -623,6 +630,20 @@ describe('executeImport', () => {
       type: 'string', required: false, nullable: false, default_value: null,
       example: null, enum_values: null, resource_id: null, created_at: '', updated_at: '',
     })
+    vi.mocked(createResource).mockResolvedValue({
+      id: RESOURCE_ID, project_id: PROJ_ID, parent_id: null, name: 'GetItemsResource',
+      description: null, created_at: '', updated_at: '',
+    })
+    vi.mocked(createBatchFieldsForResource).mockResolvedValue([{
+      id: 'field-2', fieldable_id: RESOURCE_ID, fieldable_type: 'resource', name: 'id',
+      type: 'integer', required: false, nullable: false, default_value: null,
+      example: null, enum_values: null, resource_id: null, created_at: '', updated_at: '',
+    }])
+    vi.mocked(updateEndpoint).mockResolvedValue({
+      id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: RESOURCE_ID, request_schema_id: null,
+      order: 0, method: 'GET', path: '/users', name: 'Get Users', description: null,
+      auth_type: 'none', auth_config: null, query_params: null, created_at: '', updated_at: '',
+    })
     vi.mocked(createExample).mockResolvedValue({
       id: 'ex-1', endpoint_id: EP_ID, name: 'Success', request_method: null, request_url: null,
       request_headers: null, request_query_params: null, request_body: null, response_status_code: 200,
@@ -756,6 +777,36 @@ describe('executeImport', () => {
     expect(createExample).toHaveBeenCalledTimes(2)
   })
 
+  it('skips resource creation when no example response has a JSON body', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Get', request: { method: 'GET', url: { raw: '/items' } },
+        response: [{ name: 'OK', code: 200, body: null }],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createResource).not.toHaveBeenCalled()
+    expect(updateEndpoint).not.toHaveBeenCalled()
+  })
+
+  it('creates a resource and fields from the first JSON example response, and links the endpoint', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Get Items', request: { method: 'GET', url: { raw: '/items' } },
+        response: [{ name: 'Success', code: 200, body: JSON.stringify({ id: 1, name: 'x' }) }],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createResource).toHaveBeenCalledWith(PROJ_ID, { name: 'GetItemsResource' })
+    expect(createBatchFieldsForResource).toHaveBeenCalledWith(RESOURCE_ID, [
+      { name: 'id', type: 'integer', required: false },
+      { name: 'name', type: 'string', required: false },
+    ])
+    expect(updateEndpoint).toHaveBeenCalledWith(EP_ID, { resource_id: RESOURCE_ID })
+  })
+
   it('creates project variables from collection variables', async () => {
     const col = makeCollection({ variable: [{ key: 'base', value: 'http://localhost' }] })
     const plan = buildImportPlan(col, null)
@@ -795,7 +846,7 @@ describe('executeImport', () => {
           method: 'POST', url: { raw: '/items' },
           body: { mode: 'raw', raw: JSON.stringify({ name: 'x' }) },
         },
-        response: [{ name: 'Created', code: 201, body: null }],
+        response: [{ name: 'Created', code: 201, body: JSON.stringify({ id: 1 }) }],
       }],
       variable: [{ key: 'base', value: 'x' }],
     })
@@ -805,6 +856,7 @@ describe('executeImport', () => {
     expect(result.projectId).toBe(PROJ_ID)
     expect(result.endpointCount).toBe(1)
     expect(result.dtoCount).toBe(1)
+    expect(result.resourceCount).toBe(1)
     expect(result.exampleCount).toBe(1)
     expect(result.variableCount).toBe(2)
   })

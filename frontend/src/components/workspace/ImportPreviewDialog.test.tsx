@@ -55,6 +55,7 @@ const MOCK_RESULT: ImportResult = {
   folderCount: 2,
   endpointCount: 5,
   dtoCount: 3,
+  resourceCount: 2,
   exampleCount: 4,
   variableCount: 1,
 }
@@ -106,7 +107,7 @@ describe('preview state', () => {
       ...MOCK_PLAN,
       folders: [{ _id: 'f1', name: 'Auth', parentId: null, depth: 0 }],
       endpoints: [
-        { name: 'Login', method: 'POST', path: '/login', authType: 'none', folderId: 'f1', dtoFields: [], examples: [] },
+        { name: 'Login', method: 'POST', path: '/login', authType: 'none', folderId: 'f1', dtoFields: [], resourceFields: [], examples: [] },
       ],
       collectionVariables: [{ key: 'base', value: 'x' }],
     })
