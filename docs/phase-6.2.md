@@ -1,6 +1,6 @@
 # Phase 6.2 — Product Feel, UX Polish & Core Feature Remediation (Audit Remediation)
 
-## Status: Planned — 2/34 tasks resolved, 21/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12; P1-10/P1-11 shipped 2026-08-12; P1-12 shipped 2026-08-12; P1-4 shipped 2026-08-12; P1-5 shipped 2026-08-12; P1-2 shipped 2026-08-12; P1-6 shipped 2026-08-12; P1-7 shipped 2026-08-12; P1-8 shipped 2026-08-12; P1-9 shipped 2026-08-12; P1-13 shipped 2026-08-12; P1-15 shipped 2026-08-12 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
+## Status: Planned — 2/34 tasks resolved, 22/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12; P1-10/P1-11 shipped 2026-08-12; P1-12 shipped 2026-08-12; P1-4 shipped 2026-08-12; P1-5 shipped 2026-08-12; P1-2 shipped 2026-08-12; P1-6 shipped 2026-08-12; P1-7 shipped 2026-08-12; P1-8 shipped 2026-08-12; P1-9 shipped 2026-08-12; P1-13 shipped 2026-08-12; P1-15 shipped 2026-08-12; P1-14 shipped 2026-08-12 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
 
 **⚠️ Required reading for any agent picking up this document:** This phase now remediates findings from **three** audits, not one. Before starting *any* task below:
 
@@ -122,7 +122,7 @@ Same guardrails as Phase 6 (`docs/phase-6.md` §"Scope Boundary" / Guardrails 2 
   **DOD:** This is a **large, mechanical, low-risk** rename that touches **no data model, no execution logic, and no API contract** — do not rename backend table names, route segments, hook names (`useRunScenarioSuite`), or component filenames as part of this task unless doing so is trivial and zero-risk; the required change is user-facing copy only: sidebar section label ("Scenario Suites" → "Workflows"), empty-state copy, dialog titles/button labels, and any other literal user-visible string. Verified: every user-visible occurrence of "Scenario Suite"/"Suite" in the workspace UI reads "Workflow" instead, with no change to any URL, database column, or component/file name required for this task to be considered complete.
   **Reference:** [Scenario Suite / Workflow Engine Audit §3](audits/2026-08-11-scenario-workflow-audit/report.md) (full naming-candidate comparison table with reasoning).
 
-- [ ] **P1-14 — Add an "Add to Workflow" cross-link from the Endpoint/Contract view, plus a "Used in N Workflows" indicator on the Endpoint row.** The source audit concludes the existing sidebar placement (`Endpoints / Resources / Scenario Suites` as sibling sections) is structurally correct and should **not** be relocated (see P2-12/Future-Scope note on the modal-vs-tab question, which is separate) — the real gap is a missing cross-link at the moment of highest developer intent. Nothing on an Endpoint's own Contract tab currently invites "add this to a Workflow," even though picking an existing endpoint is already confirmed as the primary Scenario Suite authoring path. A developer who just finished defining a contract for an endpoint is exactly the person most likely to want a regression check for it, and today has to independently know to go find the Workflows sidebar section and start a new one from scratch.
+- [x] **P1-14 — Add an "Add to Workflow" cross-link from the Endpoint/Contract view, plus a "Used in N Workflows" indicator on the Endpoint row. SHIPPED 2026-08-12 — see Implementation Notes below.** The source audit concludes the existing sidebar placement (`Endpoints / Resources / Scenario Suites` as sibling sections) is structurally correct and should **not** be relocated (see P2-12/Future-Scope note on the modal-vs-tab question, which is separate) — the real gap is a missing cross-link at the moment of highest developer intent. Nothing on an Endpoint's own Contract tab currently invites "add this to a Workflow," even though picking an existing endpoint is already confirmed as the primary Scenario Suite authoring path. A developer who just finished defining a contract for an endpoint is exactly the person most likely to want a regression check for it, and today has to independently know to go find the Workflows sidebar section and start a new one from scratch.
   **DOD:** The Endpoint's Contract tab gains a one-line "Add to Workflow" action (opens the New/Edit Scenario Suite flow with this endpoint pre-selected as the next step, reusing the existing `EndpointPicker`/step-creation flow rather than inventing a new entry point). The Endpoint row (sidebar and/or Contract tab) shows a small "Used in N Workflows" indicator when `N > 0`, reusing the existing `scenario_steps.endpoint_id` link — no new data model. Verified: clicking "Add to Workflow" from an endpoint's Contract tab opens Scenario Suite creation with that endpoint already added as a step; an endpoint referenced by two different suites shows "Used in 2 Workflows."
   **Reference:** [Scenario Suite / Workflow Engine Audit §14](audits/2026-08-11-scenario-workflow-audit/report.md).
 
@@ -443,7 +443,7 @@ Additive nullable `scenario_steps.blocking` boolean column (default `true`, sibl
 
 **Files:** `frontend/src/components/ShortcutsDialog.tsx` + `.test.tsx`, `frontend/src/features/scenarios/components/ScenarioSuiteFormModal.tsx` + `.test.tsx`, `ScenarioSuitePanel.tsx` + `.test.tsx`, `ScenarioStepCard.tsx`, `ScenarioRunResultsPanel.tsx`, `frontend/src/features/scenarios/queries/useScenarioSuiteMutations.ts`.
 
-**Deferred:** none — bounded to literal user-visible copy per the DOD; P1-14 (Add to Workflow cross-link) is a separate, unstarted task.
+**Deferred:** none — bounded to literal user-visible copy per the DOD; P1-14 (Add to Workflow cross-link) was a separate task, shipped 2026-08-12 — see its own Implementation Notes below.
 
 ---
 
@@ -458,6 +458,18 @@ Additive nullable `scenario_steps.blocking` boolean column (default `true`, sibl
 **Files:** `frontend/src/lib/detectSerializedExecution.ts` (new) + `.test.ts` (new, 5 cases: documented 434–1671ms linear sequence flags true, clustered/non-linear durations flag false, below-minimum-sample-size never flags regardless of shape, null-duration threads excluded from the sample, single-thread step never flags), `frontend/src/features/scenarios/components/ScenarioStepRunView.tsx` + `.test.tsx` (+2 cases: disclosure renders for an 8-thread linear-duration step, does not render for the existing 2-thread fixture below the sample floor).
 
 **Deferred:** option (a), folding a second-worker `race-fixture` service into `docker-compose.yml` — a shared-infra change with real blast radius, left as a future/explicit-approval item; the DOD's own wording treats (b) as a complete, standalone resolution.
+
+---
+
+### P1-14 — "Add to Workflow" cross-link + "Used in N Workflows" indicator (Implemented 2026-08-12)
+
+**Why:** the Scenario Workflow Audit (§14) found the existing sidebar placement (`Endpoints / Resources / Workflows` as sibling sections) structurally correct, but noted nothing on an Endpoint's own Contract tab invited "add this to a Workflow" — even though picking an existing endpoint is already the primary Workflow-authoring path (P0-7/P1-12). A developer who just finished defining a contract for an endpoint is exactly the person most likely to want a regression check for it, and had to independently know to go find the Workflows sidebar section and start from scratch.
+
+**Fix:** `ScenarioSuiteFormModal.tsx` gained an optional `initialEndpoint?: Endpoint` prop — create mode only, seeds exactly one step bound to that endpoint on open (guarded by a ref reset on close), by calling `handleEndpointSelect` directly rather than reimplementing its method/URL/auth/headers/body prefill logic. `ContractView.tsx` (the Endpoint's Contract tab) gained a header row: an "Add to Workflow" button (`canEdit`-gated, opens a locally-mounted `ScenarioSuiteFormModal` with `initialEndpoint={endpoint}`) and a "Used in N Workflows" indicator, computed client-side from `useScenarioSuiteList(endpoint.project_id)` — that query already eager-loads every suite's `steps` (`ScenarioSuiteService::list()`'s `->with('steps')`), so counting suites where `steps.some(s => s.endpoint_id === endpoint.id)` needed no new query and no backend change at all, reusing the existing `scenario_steps.endpoint_id` link per the DOD's explicit "no new data model" instruction.
+
+**Files:** `frontend/src/features/scenarios/components/ScenarioSuiteFormModal.tsx` + `.test.tsx` (+2 cases: `initialEndpoint` seeds a step on open without a manual picker interaction, ignored in edit mode), `frontend/src/features/dtos/components/ContractView.tsx` + `.test.tsx` (+4 cases: zero/nonzero workflow count, cross-link opens creation pre-seeded, button hidden but indicator shown when `canEdit` is false).
+
+**Deferred:** none — bounded to the Contract tab per the DOD's "sidebar and/or Contract tab" wording (Contract tab alone satisfies it); letting "Add to Workflow" target an *existing* suite instead of always creating a new one was not requested by the DOD's own verification bar, so it wasn't built.
 
 ---
 
@@ -485,7 +497,7 @@ Additive nullable `scenario_steps.blocking` boolean column (default `true`, sibl
 | P1-11 | Non-blocking step flag (`scenario_steps.blocking`) — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Scenario Workflow Audit §6, §18 | Failure attribution |
 | P1-12 | Endpoint-picker ARIA `listbox`/`option` roles — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Scenario Workflow Audit §5, §11.4 | — (accessibility) |
 | P1-13 | Rename "Scenario Suite" → "Workflow" (presentation-only) — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Scenario Workflow Audit §3 | Naming/IA |
-| P1-14 | "Add to Workflow" cross-link + "Used in N Workflows" | 🟡 P1 (new) | Scenario Workflow Audit §14 | Discoverability/IA |
+| P1-14 | "Add to Workflow" cross-link + "Used in N Workflows" — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Scenario Workflow Audit §14 | Discoverability/IA |
 | P1-15 | Detect + disclose likely single-worker request serialization — ✅ shipped 2026-08-12 (option b) | 🟡 P1 (resolved) | Scenario Workflow Audit §7b | Reproducibility |
 | P2-1 | History empty-state parity with Examples | 🟢 P2 | UX audit §7, §18 | — (polish) |
 | P2-2 | Widen Base URL affordance | 🟢 P2 | UX audit §7 | — (polish) |
@@ -539,8 +551,8 @@ This roadmap deliberately does not introduce any new feature area outside what `
 
 ### Not yet covered by any sweep
 
-Every Phase 6.2 item still `[ ]` (unchecked) in the Tasks section above has no shipped code yet, so there is nothing for `/impeccable` to review — this is not a gap, just not-yet-applicable. When any of P1-5 through P1-9, P1-14, or any P2/F/V item ships, add it to a new "Sweep N" entry above (or fold it into the next sweep) before assuming it's been checked.
+Every Phase 6.2 item still `[ ]` (unchecked) in the Tasks section above has no shipped code yet, so there is nothing for `/impeccable` to review — this is not a gap, just not-yet-applicable. When any of P1-5 through P1-9, or any P2/F/V item ships, add it to a new "Sweep N" entry above (or fold it into the next sweep) before assuming it's been checked.
 
-**Shipped but not yet swept:** P1-2, P1-13, and P1-15 (all shipped 2026-08-12 — see this document's own Implementation Notes section) have not been through an `/impeccable critique`+`/impeccable audit` pass yet — include them in the next sweep rather than assuming Sweep 1/2's coverage extends to any of the three.
+**Shipped but not yet swept:** P1-2, P1-13, P1-15, and P1-14 (all shipped 2026-08-12 — see this document's own Implementation Notes section) have not been through an `/impeccable critique`+`/impeccable audit` pass yet — include them in the next sweep rather than assuming Sweep 1/2's coverage extends to any of the four.
 
 **Suggested execution order for the Scenario Suite tasks specifically (P0-5 through P2-12):** P0-5 and P0-6 first and together — they're the same fix family (variable resolution + environment visibility) and the source audit treats them as inseparable in practice. P0-7 next (verify-first, cheap to close either way). Then P1-10/P1-11 together (same "failure attribution" problem, display + behavior halves). P1-12 through P1-15 and all of P2-9 through P2-12 can proceed in any order relative to each other. Do not start F-2 or F-3 before this list is exhausted.

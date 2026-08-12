@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import {
   DndContext,
@@ -68,6 +68,10 @@ interface ScenarioSuiteFormModalProps {
   suite?: ScenarioSuite
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** P1-14 — "Add to Workflow" cross-link from an Endpoint's Contract tab. Create mode only:
+   * seeds one step bound to this Endpoint via the same `handleEndpointSelect` path the manual
+   * EndpointPicker already uses, so prefill (method/URL/auth/headers/body) is identical. */
+  initialEndpoint?: Endpoint
 }
 
 export function ScenarioSuiteFormModal({
@@ -75,6 +79,7 @@ export function ScenarioSuiteFormModal({
   suite,
   open,
   onOpenChange,
+  initialEndpoint,
 }: ScenarioSuiteFormModalProps) {
   const isEditMode = !!suite
   const [form, setForm] = useState(() => defaultForm(suite))
@@ -147,6 +152,15 @@ export function ScenarioSuiteFormModal({
     // stable mutation refs — safe to omit
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, suite])
+
+  // P1-14 — seed-once guard for `initialEndpoint`; reset whenever the dialog closes. The effect
+  // that actually seeds is declared below, after `handleEndpointSelect`'s own declaration.
+  const seededInitialEndpointRef = useRef(false)
+  useEffect(() => {
+    if (!open) {
+      seededInitialEndpointRef.current = false
+    }
+  }, [open])
 
   const mutation = isEditMode ? updateSuite : createSuite
 
@@ -287,6 +301,21 @@ export function ScenarioSuiteFormModal({
     // from) instead of silently reading as a broken prefill feature.
     setNoExampleHint((h) => ({ ...h, [key]: !defaultExample }))
   }
+
+  // P1-14 — "Add to Workflow" cross-link. Create mode only: seed one step bound to
+  // `initialEndpoint` exactly once per open, reusing `handleEndpointSelect` verbatim so prefill
+  // (method/URL/auth/headers/body) matches the manual EndpointPicker path exactly.
+  useEffect(() => {
+    if (open && !isEditMode && initialEndpoint && !seededInitialEndpointRef.current) {
+      seededInitialEndpointRef.current = true
+      const draft = newStepDraft(defaultStepBodyMode, defaultStepAssertionsMode)
+      setForm((s) => ({ ...s, steps: [draft] }))
+      void handleEndpointSelect(draft.key, initialEndpoint)
+    }
+    // handleEndpointSelect/defaultStepBodyMode/defaultStepAssertionsMode are stable enough for
+    // this one-shot seed — re-running on their identity churn would fight the seeded-once guard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, isEditMode, initialEndpoint])
 
   async function handleDryRun(step: StepDraft) {
     const headers = headerRowsToRecord(step.headers)

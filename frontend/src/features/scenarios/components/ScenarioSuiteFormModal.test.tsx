@@ -846,6 +846,40 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     expect(steps[0].auth_type).toBe(endpoint.auth_type)
   })
 
+  it('P1-14: initialEndpoint seeds a step bound to that endpoint on open, without a manual picker interaction', async () => {
+    const endpoint = mockEndpoints[0]
+    const defaultExample = mockExamples.find((e) => e.endpoint_id === endpoint.id && e.order === 0)!
+
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} initialEndpoint={endpoint} />,
+    )
+
+    expect(screen.queryByText(/no steps yet/i)).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toBeInTheDocument(),
+    )
+    await waitFor(() => {
+      const keyInputs = screen.getAllByLabelText('Header name') as HTMLInputElement[]
+      const valueInputs = screen.getAllByLabelText('Header value') as HTMLInputElement[]
+      const headers = Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))
+      expect(headers).toEqual(defaultExample.request_headers)
+    })
+  })
+
+  it('P1-14: initialEndpoint is ignored in edit mode — the suite\'s own steps seed the form instead', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal
+        projectId={projectId}
+        suite={mockScenarioSuites[0]}
+        open
+        onOpenChange={vi.fn()}
+        initialEndpoint={mockEndpoints[0]}
+      />,
+    )
+    expect(screen.getByText('Edit Workflow')).toBeInTheDocument()
+    expect(screen.getAllByPlaceholderText('Label')).toHaveLength(mockScenarioSuites[0].steps.length)
+  })
+
   it('P0-7: falls back to seeding Body rows from the endpoint\'s linked DTO fields when no saved Example exists', async () => {
     const user = userEvent.setup()
     const endpoint = mockEndpoints[1] // POST /users — no mockExamples entry; mockDTO.endpoint_id points here.
