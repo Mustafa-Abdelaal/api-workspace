@@ -1,6 +1,6 @@
 # Phase 6.2 — Product Feel, UX Polish & Core Feature Remediation (Audit Remediation)
 
-## Status: Planned — 2/34 tasks resolved, 11/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12; P1-10/P1-11 shipped 2026-08-12 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
+## Status: Planned — 2/34 tasks resolved, 12/34 implemented via a code change (P0-4 shipped 2026-08-11; P0-5/P0-6 shipped 2026-08-11; P0-2/P1-3 shipped 2026-08-11; P0-7 shipped 2026-08-11; P0-3 shipped 2026-08-11; P0-1 shipped 2026-08-12; P1-1 shipped 2026-08-12; P1-10/P1-11 shipped 2026-08-12; P1-12 shipped 2026-08-12 — see Implementation Notes below; P2-4 is resolved by correcting a stale premise, not by shipping a fix)
 
 **⚠️ Required reading for any agent picking up this document:** This phase now remediates findings from **three** audits, not one. Before starting *any* task below:
 
@@ -114,7 +114,7 @@ Same guardrails as Phase 6 (`docs/phase-6.md` §"Scope Boundary" / Guardrails 2 
   **DOD:** Add an additive `scenario_steps.blocking` boolean column, default `true` (matching every existing suite's current behavior exactly — no behavior change without an explicit opt-out, no contract break per `CLAUDE.md` Rule 10). In the step editor, expose this as a per-step toggle (e.g. "Continue on failure"). In `useRunScenarioSuite.ts`, a step with `blocking: false` that fails does not mark the overall suite run as failed on its own (its result still displays per P1-10's badge scheme) and does not prevent subsequent steps from running. Verified: a suite with a `blocking: false` first step that 422s still runs its remaining steps and, if those pass, does not show an overall "failed" badge because of the first step alone.
   **Reference:** [Scenario Suite / Workflow Engine Audit §6, §18](audits/2026-08-11-scenario-workflow-audit/report.md).
 
-- [ ] **P1-12 — Add ARIA `listbox`/`option` roles to the Scenario Suite step editor's endpoint-picker suggestion dropdown.** Confirmed in source (`frontend/src/features/scenarios/components/EndpointPicker.tsx`, 76 lines total — no `role="listbox"` or `role="option"` anywhere) and live: a `getByRole('option')` accessibility query against the open suggestion dropdown returned zero matches even though a suggestion was visibly on screen. A screen-reader user gets no indication a dropdown opened at all when searching for an endpoint to bind to a step — and this exact combobox is the primary, default-first-field authoring interaction for the entire feature (per P0-4/the "endpoint-backed authoring is genuinely the primary path" finding), so this is a high-traffic a11y gap, not an edge case.
+- [x] **P1-12 — Add ARIA `listbox`/`option` roles to the Scenario Suite step editor's endpoint-picker suggestion dropdown. SHIPPED 2026-08-12 — see Implementation Notes below.** Confirmed in source (`frontend/src/features/scenarios/components/EndpointPicker.tsx`, 76 lines total — no `role="listbox"` or `role="option"` anywhere) and live: a `getByRole('option')` accessibility query against the open suggestion dropdown returned zero matches even though a suggestion was visibly on screen. A screen-reader user gets no indication a dropdown opened at all when searching for an endpoint to bind to a step — and this exact combobox is the primary, default-first-field authoring interaction for the entire feature (per P0-4/the "endpoint-backed authoring is genuinely the primary path" finding), so this is a high-traffic a11y gap, not an edge case.
   **DOD:** `EndpointPicker.tsx`'s suggestion container gets `role="listbox"`, each suggestion row gets `role="option"` (plus `aria-selected` reflecting keyboard-highlighted state, if keyboard navigation of the list exists — verify and wire if missing). Verified: an accessibility-tree snapshot taken while the dropdown is open shows a `listbox` containing `option` children with the visible endpoint names, matching the pattern this tracker's existing P1-2 already established for the shared `Select` primitive.
   **Reference:** [Scenario Suite / Workflow Engine Audit §5, §11.4](audits/2026-08-11-scenario-workflow-audit/report.md).
 
@@ -222,6 +222,18 @@ These were explicitly flagged as **not verified live** during the audit (no repr
 ---
 
 ## 📐 Implementation Notes
+
+### P1-12 — Endpoint-picker ARIA `listbox`/`option` roles + keyboard nav (Implemented 2026-08-12)
+
+**Why:** `EndpointPicker.tsx` (the primary, default-first-field authoring interaction for every Scenario Suite step) had zero ARIA semantics on its suggestion dropdown — confirmed in source (no `role=` anywhere in the 76-line file) and matching the audit's own live repro (a `getByRole('option')` query against the open dropdown returned zero matches despite a suggestion being visibly on screen). There was also no keyboard navigation at all — selection was mouse-only.
+
+**Fix:** Mirrored the exact combobox-a11y pattern `frontend/src/features/request/components/VariableInput.tsx` already established elsewhere in the codebase, rather than inventing a new one: the suggestion container gets `role="listbox"` + `aria-label="Endpoint suggestions"`, each suggestion button gets `role="option"` + `aria-selected` reflecting a new `highlightedIndex` state, and the search input gains `aria-autocomplete="list"` + `aria-expanded`. `highlightedIndex` resets to `0` on focus/query change and moves via `ArrowDown`/`ArrowUp` (clamped to the filtered list bounds), `Enter` selects the highlighted option, `Escape` closes the dropdown — none of which existed before this fix.
+
+**Files:** `frontend/src/features/scenarios/components/EndpointPicker.tsx`, `frontend/src/features/scenarios/components/EndpointPicker.test.tsx` (2 pre-existing `getByRole('button', ...)` queries updated to `getByRole('option', ...)`, +3 cases: listbox/option a11y-tree shape, ArrowDown+Enter selection, Escape-closes-without-selecting), `frontend/src/features/scenarios/components/ScenarioSuiteFormModal.test.tsx` (5 pre-existing `findByRole('button', ...)` queries against a picked endpoint suggestion updated to `findByRole('option', ...)` — same role change, no behavior change).
+
+**Deferred:** none — bounded to the one component the DOD named and its two consuming test files; no change to `ScenarioStepCard.tsx` (the picker's only other consumer) since it doesn't query the dropdown directly.
+
+---
 
 ### P0-1 — Workspace shell minimum-width + sidebar overlay collapse (Implemented 2026-08-12)
 
@@ -345,7 +357,7 @@ Additive nullable `scenario_steps.blocking` boolean column (default `true`, sibl
 | P1-9 | Server-persist History, scoped per endpoint | 🟡 P1 (new) | Core Feature Audit §10 | Team developer, Feature integration |
 | P1-10 | Three-state Scenario Suite run/history badge — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Scenario Workflow Audit §6, §11.3 | Failure attribution |
 | P1-11 | Non-blocking step flag (`scenario_steps.blocking`) — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Scenario Workflow Audit §6, §18 | Failure attribution |
-| P1-12 | Endpoint-picker ARIA `listbox`/`option` roles | 🟡 P1 (new) | Scenario Workflow Audit §5, §11.4 | — (accessibility) |
+| P1-12 | Endpoint-picker ARIA `listbox`/`option` roles — ✅ shipped 2026-08-12 | 🟡 P1 (resolved) | Scenario Workflow Audit §5, §11.4 | — (accessibility) |
 | P1-13 | Rename "Scenario Suite" → "Workflow" (presentation-only) | 🟡 P1 (new) | Scenario Workflow Audit §3 | Naming/IA |
 | P1-14 | "Add to Workflow" cross-link + "Used in N Workflows" | 🟡 P1 (new) | Scenario Workflow Audit §14 | Discoverability/IA |
 | P1-15 | Fold second-worker concurrency demo into `docker-compose.yml` | 🟡 P1 (new) | Scenario Workflow Audit §7b | Reproducibility |

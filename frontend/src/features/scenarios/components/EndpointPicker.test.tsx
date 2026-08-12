@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -42,7 +42,7 @@ describe('EndpointPicker', () => {
     renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={onSelect} />)
 
     await user.click(screen.getByLabelText('Search endpoints'))
-    const option = await screen.findByRole('button', { name: `${getUsers.method} ${getUsers.path}` })
+    const option = await screen.findByRole('option', { name: `${getUsers.method} ${getUsers.path}` })
     await user.click(option)
 
     expect(onSelect).toHaveBeenCalledWith(getUsers)
@@ -54,13 +54,70 @@ describe('EndpointPicker', () => {
 
     await user.click(screen.getByLabelText('Search endpoints'))
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: `${postUsers.method} ${postUsers.path}` })).toBeInTheDocument(),
+      expect(screen.getByRole('option', { name: `${postUsers.method} ${postUsers.path}` })).toBeInTheDocument(),
     )
 
     await user.type(screen.getByLabelText('Search endpoints'), 'GET')
 
-    expect(screen.getByRole('button', { name: `${getUsers.method} ${getUsers.path}` })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: `${postUsers.method} ${postUsers.path}` })).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: `${getUsers.method} ${getUsers.path}` })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: `${postUsers.method} ${postUsers.path}` })).not.toBeInTheDocument()
+  })
+
+  it('exposes the suggestion dropdown as a listbox of options for screen readers', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} />)
+
+    await user.click(screen.getByLabelText('Search endpoints'))
+
+    const listbox = await screen.findByRole('listbox', { name: 'Endpoint suggestions' })
+    expect(listbox).toBeInTheDocument()
+    expect(
+      within(listbox).getByRole('option', { name: `${getUsers.method} ${getUsers.path}` }),
+    ).toBeInTheDocument()
+    expect(
+      within(listbox).getByRole('option', { name: `${postUsers.method} ${postUsers.path}` }),
+    ).toBeInTheDocument()
+  })
+
+  it('moves the highlighted option with ArrowDown/ArrowUp and selects it with Enter', async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={onSelect} />)
+
+    const input = screen.getByLabelText('Search endpoints')
+    await user.click(input)
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: `${postUsers.method} ${postUsers.path}` })).toBeInTheDocument(),
+    )
+
+    const firstOption = screen.getByRole('option', { name: `${getUsers.method} ${getUsers.path}` })
+    const secondOption = screen.getByRole('option', { name: `${postUsers.method} ${postUsers.path}` })
+    expect(firstOption).toHaveAttribute('aria-selected', 'true')
+    expect(secondOption).toHaveAttribute('aria-selected', 'false')
+
+    await user.keyboard('{ArrowDown}')
+    expect(firstOption).toHaveAttribute('aria-selected', 'false')
+    expect(secondOption).toHaveAttribute('aria-selected', 'true')
+
+    await user.keyboard('{Enter}')
+    expect(onSelect).toHaveBeenCalledWith(postUsers)
+  })
+
+  it('closes the dropdown on Escape without selecting anything', async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={onSelect} />)
+
+    const input = screen.getByLabelText('Search endpoints')
+    await user.click(input)
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: `${getUsers.method} ${getUsers.path}` })).toBeInTheDocument(),
+    )
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(onSelect).not.toHaveBeenCalled()
   })
 
   it('shows a "no endpoints found" message when the search matches nothing', async () => {

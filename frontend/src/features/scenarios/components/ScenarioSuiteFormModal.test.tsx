@@ -822,7 +822,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
 
     const search = screen.getByLabelText('Search endpoints')
     await user.click(search)
-    const option = await screen.findByRole('button', { name: `${endpoint.method} ${endpoint.path}` })
+    const option = await screen.findByRole('option', { name: `${endpoint.method} ${endpoint.path}` })
     await user.click(option)
 
     await waitFor(() =>
@@ -859,7 +859,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
 
     const search = screen.getByLabelText('Search endpoints')
     await user.click(search)
-    const option = await screen.findByRole('button', { name: `${endpoint.method} ${endpoint.path}` })
+    const option = await screen.findByRole('option', { name: `${endpoint.method} ${endpoint.path}` })
     await user.click(option)
 
     await waitFor(() => {
@@ -912,7 +912,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
 
     const search = screen.getByLabelText('Search endpoints')
     await user.click(search)
-    const option = await screen.findByRole('button', { name: `${endpoint.method} ${endpoint.path}` })
+    const option = await screen.findByRole('option', { name: `${endpoint.method} ${endpoint.path}` })
     await user.click(option)
 
     await waitFor(() => {
@@ -947,7 +947,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
 
     const search = screen.getByLabelText('Search endpoints')
     await user.click(search)
-    const option = await screen.findByRole('button', { name: `${absoluteEndpoint.method} ${absoluteEndpoint.path}` })
+    const option = await screen.findByRole('option', { name: `${absoluteEndpoint.method} ${absoluteEndpoint.path}` })
     await user.click(option)
 
     await waitFor(() =>
@@ -987,7 +987,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
 
     const search = screen.getByLabelText('Search endpoints')
     await user.click(search)
-    const option = await screen.findByRole('button', { name: `${endpoint.method} ${endpoint.path}` })
+    const option = await screen.findByRole('option', { name: `${endpoint.method} ${endpoint.path}` })
     await user.click(option)
 
     await waitFor(() =>
