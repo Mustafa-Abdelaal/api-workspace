@@ -147,7 +147,7 @@ export function LoginPage() {
                   <Label htmlFor="password" className="text-xs font-medium text-muted-foreground">
                     Password
                   </Label>
-                  <span className="text-[11px] text-muted-foreground/70">
+                  <span className="text-[11px] text-muted-foreground">
                     Forgot password? Contact your admin.
                   </span>
                 </div>
@@ -210,7 +210,7 @@ export function LoginPage() {
           </form>
         )}
 
-        <p className="text-xs text-muted-foreground/60 text-center mt-3">
+        <p className="text-xs text-muted-foreground text-center mt-3">
           {import.meta.env.VITE_REGISTRATION_ENABLED === 'true' ? (
             <>
               Don't have an account?{' '}

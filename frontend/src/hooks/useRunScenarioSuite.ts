@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { BODY_METHODS, FIELD_STALE_TIME_MS } from '@/lib/constants'
 import { dispatch } from '@/lib/requestDispatcher'
@@ -195,6 +195,26 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
 
   const isRunning = run?.status === 'running'
 
+  // Built once per render and reused by both the live pre-flight check below and the real
+  // dispatch loop — neither the active environment nor project/global variables can change
+  // mid-run. Recomputing this reactively (rather than only inside `execute()`) is what lets
+  // the blocked-run banner reflect a just-fixed variable on dialog reopen without requiring
+  // another Run click (Phase 6.2 P0-5 stale-banner follow-up).
+  const envScope = useMemo(
+    () => buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
+    [envVarRows],
+  )
+  const projectScope = useMemo(
+    () => buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
+    [projectVarRows],
+  )
+  const globalScope = useMemo(() => buildVariableMap(globalVariables), [globalVariables])
+
+  const unresolvedVariables = useMemo(
+    () => simulateUnresolvedVariables(suite, envScope, projectScope, globalScope, project, projectDefaultHeaders),
+    [suite, envScope, projectScope, globalScope, project, projectDefaultHeaders],
+  )
+
   /** Pre-fetches (via the shared TanStack cache) the field list for every distinct
    * `schema` assertion's `resourceId` on this step, so `evaluatePerThreadAssertions`
    * stays a pure, synchronous function. Undefined when the step has no schema assertions. */
@@ -227,31 +247,24 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const execute = useCallback(async () => {
     if (isRunning) return
 
-    // Built once upfront and reused by both the pre-flight check below and the real dispatch
-    // loop — neither the active environment nor project/global variables can change mid-run.
-    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const globalScope = buildVariableMap(globalVariables)
-
     // Pre-flight (Phase 6.2 P0-5): block the run entirely — zero dispatch calls, including for
     // concurrent/many-thread steps — if any step would send an unresolved `{{key}}` token.
     // Previously this fired every thread anyway with the literal template string, which the
     // backend rejected identically to a real bug; see the Scenario Workflow Audit §7a/§11.1
-    // for the live repro this closes.
-    const unresolvedVariables = simulateUnresolvedVariables(
-      suite,
-      envScope,
-      projectScope,
-      globalScope,
-      project,
-      projectDefaultHeaders,
-    )
+    // for the live repro this closes. Reuses the same memoized `unresolvedVariables`/scopes the
+    // dialog already displays live, so the check here can never diverge from what's on screen.
     if (unresolvedVariables.length > 0) {
       blockRun(suite.id, unresolvedVariables)
       return
     }
 
     const startedAt = new Date().toISOString()
+    // Anchor pair for wall-clock display: `runOriginPerfMs` and `startedAt` are captured in the
+    // same tick, so any later `performance.now()` reading can be converted to an absolute epoch
+    // via `Date.parse(startedAt) + (perfNow - runOriginPerfMs)` — valid forever, unlike combining
+    // a frozen `firedAtMs` with `performance.timeOrigin` re-evaluated in whatever session later
+    // renders it (the concurrency timeline's Phase 6.2 P2-12 fabricated-timestamp bug).
+    const runOriginPerfMs = performance.now()
     const initialSteps: ScenarioStepRun[] = suite.steps.map((step) => {
       const stepThreadIndexes = Array.from(
         { length: Math.max(step.thread_count ?? suite.thread_count, 1) },
@@ -268,6 +281,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
           durationMs: null,
           responseBody: null,
           firedAtMs: null,
+          firedAtEpochMs: null,
         })),
       }
     })
@@ -297,7 +311,9 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         threadIndexes.map(async (threadIndex) => {
           // Captured synchronously before the first `await` — every thread's timestamp
           // lands in this same JS tick, which is the actual proof of simultaneous firing.
-          recordThreadFired(suite.id, step.id, threadIndex, performance.now())
+          const firedAtMs = performance.now()
+          const firedAtEpochMs = Date.parse(startedAt) + (firedAtMs - runOriginPerfMs)
+          recordThreadFired(suite.id, step.id, threadIndex, firedAtMs, firedAtEpochMs)
           const result = await dispatch(request)
           threadResponses[threadIndex] = { status: result.response.status, body: result.response.body }
           recordThreadResult(
@@ -377,9 +393,10 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     suite,
     project,
     projectDefaultHeaders,
-    envVarRows,
-    projectVarRows,
-    globalVariables,
+    envScope,
+    projectScope,
+    globalScope,
+    unresolvedVariables,
     upsertGlobalVariable,
     upsertEnvVariable,
     upsertProjectVariable,
@@ -398,5 +415,5 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
 
   const reset = useCallback(() => clearRun(suite.id), [clearRun, suite.id])
 
-  return { execute, reset, run, isRunning }
+  return { execute, reset, run, isRunning, unresolvedVariables }
 }

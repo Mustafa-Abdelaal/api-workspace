@@ -24,7 +24,7 @@ export function ProjectNavItemDeleteConfirm({
         Delete "{projectName}"?
       </span>
       <button
-        className="shrink-0 text-red-400 hover:text-red-300 font-medium"
+        className="shrink-0 text-red-700 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 font-medium"
         onClick={onConfirm}
         disabled={isPending}
         aria-label="Confirm delete"

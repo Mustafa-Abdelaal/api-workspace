@@ -66,25 +66,25 @@ describe('ResponseViewer', () => {
   it('applies green class for 2xx status', () => {
     seedResponse(ok({ status: 200 }))
     render()
-    expect(screen.getByLabelText('Response status code')).toHaveClass('text-green-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-green-700')
   })
 
   it('applies blue class for 3xx status', () => {
     seedResponse(ok({ status: 301, statusText: 'Moved Permanently' }))
     render()
-    expect(screen.getByLabelText('Response status code')).toHaveClass('text-blue-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-blue-700')
   })
 
   it('applies yellow class for 4xx status', () => {
     seedResponse(ok({ status: 422, statusText: 'Unprocessable' }))
     render()
-    expect(screen.getByLabelText('Response status code')).toHaveClass('text-yellow-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-yellow-700')
   })
 
   it('applies red class for 5xx status', () => {
     seedResponse(ok({ status: 500, statusText: 'Server Error' }))
     render()
-    expect(screen.getByLabelText('Response status code')).toHaveClass('text-red-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-red-700')
   })
 
   it('applies muted class for status 0', () => {
@@ -116,7 +116,7 @@ describe('ResponseViewer', () => {
   it('applies red latency class for > 800 ms', () => {
     seedResponse(ok({ durationMs: 1200 }))
     render()
-    expect(screen.getByLabelText('Response time')).toHaveClass('text-red-400')
+    expect(screen.getByLabelText('Response time')).toHaveClass('text-red-700', 'dark:text-red-400')
   })
 
   // ── Body tab (default) ─────────────────────────────────────────────────────

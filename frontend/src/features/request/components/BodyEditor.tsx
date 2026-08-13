@@ -160,13 +160,13 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
             placeholder={'{\n  "key": "value"\n}'}
           />
           {!isValidJson && (
-            <p className="text-xs text-amber-400" role="alert">
+            <p className="text-xs text-amber-700 dark:text-amber-400" role="alert">
               Invalid JSON — the body will be sent as-is
               {jsonErrorLocation && ` (line ${jsonErrorLocation.line}, column ${jsonErrorLocation.column})`}
             </p>
           )}
           {isValidJson && missingRequired.length > 0 && (
-            <p className="text-xs text-yellow-400" role="alert" aria-label="Missing required fields">
+            <p className="text-xs text-yellow-700 dark:text-yellow-400" role="alert" aria-label="Missing required fields">
               ⚠ {missingRequired.length} required field{missingRequired.length > 1 ? 's' : ''} missing:{' '}
               {missingRequired.map((f) => `\`${f}\``).join(', ')}
             </p>

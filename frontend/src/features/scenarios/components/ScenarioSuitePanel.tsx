@@ -104,7 +104,7 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
         )}
 
         {!isLoading && !isError && suites?.length === 0 && (
-          <p className="px-2 py-1 text-xs text-muted-foreground/60">No workflows yet.</p>
+          <p className="px-2 py-1 text-xs text-muted-foreground">No workflows yet.</p>
         )}
 
         {!isLoading &&
@@ -179,11 +179,11 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
       title="Run or view this workflow"
     >
       <span className="flex-1 truncate font-mono text-foreground/90">{suite.name}</span>
-      <span className="text-[10px] text-muted-foreground/60 shrink-0">
+      <span className="text-[10px] text-muted-foreground shrink-0">
         {suite.thread_count}× · {suite.steps.length} step{suite.steps.length === 1 ? '' : 's'}
       </span>
       {canEdit && (
-        <span className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 shrink-0">
+        <span className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-center gap-0.5 shrink-0">
           <button
             className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); onEdit() }}
@@ -201,7 +201,7 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
             <Copy size={11} />
           </button>
           <button
-            className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
+            className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); onDelete() }}
             aria-label={`Delete workflow ${suite.name}`}
           >
@@ -211,7 +211,7 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
       )}
       <ChevronRight
         size={12}
-        className="text-muted-foreground/40 group-hover:text-muted-foreground shrink-0 transition-colors"
+        className="text-muted-foreground group-hover:text-muted-foreground shrink-0 transition-colors"
       />
     </div>
   )

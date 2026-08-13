@@ -197,6 +197,36 @@ describe('useRunScenarioSuite', () => {
     expect(stepOneSpread).toBeLessThan(50)
   })
 
+  it('anchors firedAtEpochMs to the run\'s own started_at, not to performance.timeOrigin at read time', async () => {
+    // Phase 6.2 P2-12 follow-up: the concurrency timeline used to compute a thread's wall-clock
+    // fire time as `performance.timeOrigin + firedAtMs` at RENDER time — since `timeOrigin` resets
+    // every page load, reopening a run in a later session silently produced a plausible but wrong
+    // time. `firedAtEpochMs` must be computed once, here, from the anchor pair (`startedAt` wall
+    // clock + `performance.now()` captured in the same tick) — so it stays correct regardless of
+    // what `performance.timeOrigin` happens to read later.
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const beforeEpochMs = Date.now()
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    await act(async () => {
+      await result.current.execute()
+    })
+    const afterEpochMs = Date.now()
+
+    const allThreads = [...(result.current.run?.steps[0].threads ?? []), ...(result.current.run?.steps[1].threads ?? [])]
+    expect(allThreads.length).toBeGreaterThan(0)
+    for (const thread of allThreads) {
+      expect(typeof thread.firedAtEpochMs).toBe('number')
+      // A real wall-clock epoch, bounded by the test's own wall-clock window — not derived from
+      // whatever `performance.timeOrigin` this test process happens to have.
+      expect(thread.firedAtEpochMs as number).toBeGreaterThanOrEqual(beforeEpochMs - 1)
+      expect(thread.firedAtEpochMs as number).toBeLessThanOrEqual(afterEpochMs + 1)
+    }
+  })
+
   it('does not fire step two until step one has fully resolved', async () => {
     const resolveStepOneCalls: Array<() => void> = []
     let stepTwoCalls = 0
@@ -504,6 +534,29 @@ describe('useRunScenarioSuite', () => {
     expect(dispatchCount).toBe(0)
     expect(result.current.run?.status).toBe('blocked')
     expect(result.current.run?.unresolvedVariables).toEqual(['raceBaseUrl'])
+  })
+
+  it('recomputes unresolvedVariables live as global variables change, without requiring another execute() call (Phase 6.2 stale-banner regression)', async () => {
+    const unresolvedSuite: ScenarioSuite = {
+      ...suite,
+      steps: [{ ...suite.steps[0], url: `${STEP_ONE_URL}?base={{raceBaseUrl}}` }, suite.steps[1]],
+    }
+
+    const { result, rerender } = renderHookWithProviders(() => useRunScenarioSuite(unresolvedSuite))
+
+    // Reflects the unresolved variable immediately — even before any execute() call — since
+    // this is now a memoized live value, not something only populated by a blocked run.
+    expect(result.current.unresolvedVariables).toEqual(['raceBaseUrl'])
+
+    act(() => {
+      useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'raceBaseUrl', value: 'https://api.example.com' }] })
+    })
+    rerender()
+
+    // Fixing the variable and reopening/re-rendering — with no execute() call in between —
+    // clears the stale unresolved state, unlike the pre-fix version where the blocked banner
+    // only recomputed inside execute() and stayed stale until Run was clicked again.
+    expect(result.current.unresolvedVariables).toEqual([])
   })
 
   it("blocks a suite referencing a variable that only a LATER step's extract rule declares (used before defined)", async () => {

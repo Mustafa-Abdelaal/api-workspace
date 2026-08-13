@@ -257,7 +257,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               {progressLines.map((line, i) => (
                 <span key={i} className="leading-relaxed">{line}</span>
               ))}
-              <span className="flex items-center gap-1.5 text-muted-foreground/60">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
                 <Loader2 size={10} className="animate-spin" />
                 Working…
               </span>
@@ -268,7 +268,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
         {/* Done phase */}
         {phase === 'done' && result && (
           <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2 text-green-600 dark:text-green-500">
+            <div className="flex items-center gap-2 text-green-700 dark:text-green-400">
               <CheckCircle2 size={16} />
               <span className="text-sm font-medium">Import complete</span>
             </div>

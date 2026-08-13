@@ -18,7 +18,7 @@ describe('JsonBodyEditor', () => {
     const { container } = render(
       <JsonBodyEditor value='{"name":"Alice"}' onChange={vi.fn()} isInvalid={false} />,
     )
-    expect(container.querySelector('.text-green-400')).toHaveTextContent('"Alice"')
+    expect(container.querySelector('.text-green-700')).toHaveTextContent('"Alice"')
     expect(container.querySelector('.text-foreground')).toHaveTextContent('"name":')
   })
 
@@ -53,10 +53,10 @@ describe('JsonBodyEditor', () => {
     const { container, rerender } = render(
       <JsonBodyEditor value="not json" onChange={vi.fn()} isInvalid={true} />,
     )
-    expect(container.querySelector('.border-amber-400\\/50')).toBeInTheDocument()
+    expect(container.querySelector('.border-amber-700\\/50')).toBeInTheDocument()
 
     rerender(<JsonBodyEditor value="not json" onChange={vi.fn()} isInvalid={false} />)
-    expect(container.querySelector('.border-amber-400\\/50')).not.toBeInTheDocument()
+    expect(container.querySelector('.border-amber-700\\/50')).not.toBeInTheDocument()
     expect(container.querySelector('.border-border')).toBeInTheDocument()
   })
 

@@ -150,7 +150,7 @@ function SubFolderRow({
             <ContextMenuItem onClick={startRename}>Rename</ContextMenuItem>
             <ContextMenuSeparator />
             <ContextMenuItem
-              className="text-red-400 focus:text-red-400"
+              className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
               onClick={() => setShowDeleteDialog(true)}
             >
               Delete
@@ -334,7 +334,7 @@ export function FolderRow({
             <ContextMenuItem onClick={startNewSubFolder}>New Subfolder</ContextMenuItem>
             <ContextMenuSeparator />
             <ContextMenuItem
-              className="text-red-400 focus:text-red-400"
+              className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
               onClick={() => setShowDeleteDialog(true)}
             >
               Delete

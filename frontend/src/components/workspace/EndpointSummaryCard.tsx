@@ -39,7 +39,7 @@ function DTOSummary({
         Request Schema
       </span>
       {isLoading ? (
-        <span className="text-xs text-muted-foreground/60">—</span>
+        <span className="text-xs text-muted-foreground">—</span>
       ) : dto ? (
         <button
           type="button"
@@ -56,7 +56,7 @@ function DTOSummary({
       ) : (
         <button
           type="button"
-          className="block max-w-full truncate text-xs text-muted-foreground/60 hover:text-foreground transition-colors text-left"
+          className="block max-w-full truncate text-xs text-muted-foreground hover:text-foreground transition-colors text-left"
           onClick={() => onNavigateToContract({ type: 'dto' })}
           aria-label="Define request schema"
         >
@@ -105,7 +105,7 @@ function ResourceSummary({
             </span>
           </span>
           {parent && (
-            <span className="block max-w-full truncate text-[10px] text-muted-foreground/70">
+            <span className="block max-w-full truncate text-[10px] text-muted-foreground">
               ↳ {parent.name}
             </span>
           )}
@@ -113,7 +113,7 @@ function ResourceSummary({
       ) : (
         <button
           type="button"
-          className="block max-w-full truncate text-xs text-muted-foreground/60 hover:text-foreground transition-colors text-left"
+          className="block max-w-full truncate text-xs text-muted-foreground hover:text-foreground transition-colors text-left"
           onClick={() => onNavigateToContract()}
           aria-label="Link response resource"
         >

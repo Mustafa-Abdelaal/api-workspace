@@ -1061,6 +1061,56 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     expect(screen.getByLabelText('Search endpoints')).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('https://api.example.com/path')).not.toBeInTheDocument()
   })
+
+  // ── Rapid cross-step selection — Phase 6.2 P2-10 ──────────────────────────────
+  // Each step's EndpointPicker now carries a stepKey-scoped data-testid (rather than
+  // the identical aria-label/placeholder every instance shares) — this proves 3
+  // simultaneously-rendered pickers get genuinely distinct identifiers, and that
+  // firing selections across all 3 without sequentially awaiting one to fully settle
+  // before starting the next still lands each pick on its own step.
+
+  it('rapid, concurrent selections across 3 steps each land on their own step, not a neighboring one', async () => {
+    const thirdEndpoint = { ...mockEndpoints[0], id: '01JRTEST000000ENDP0000003', method: 'GET', path: '/orders' }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: [...mockEndpoints, thirdEndpoint] }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+
+    const addStep = screen.getByRole('button', { name: /add step/i })
+    fireEvent.click(addStep)
+    fireEvent.click(addStep)
+    fireEvent.click(addStep)
+
+    const inputs = screen.getAllByLabelText('Search endpoints')
+    expect(inputs).toHaveLength(3)
+    const testIds = inputs.map((el) => el.getAttribute('data-testid'))
+    testIds.forEach((id) => expect(id).toMatch(/^endpoint-picker-input-/))
+    // Each step's picker carries a genuinely distinct identifier — not shared across instances.
+    expect(new Set(testIds).size).toBe(3)
+
+    const targets = [mockEndpoints[0], mockEndpoints[1], thirdEndpoint]
+
+    async function selectInStep(testId: string, endpoint: (typeof targets)[number]) {
+      await user.click(screen.getByTestId(testId))
+      const listbox = await screen.findByTestId(testId.replace('-input-', '-listbox-'))
+      const option = await within(listbox).findByRole('option', { name: `${endpoint.method} ${endpoint.path}` })
+      await user.click(option)
+    }
+
+    // Fire all three selections without sequentially awaiting each to fully settle first.
+    await Promise.all(testIds.map((id, i) => selectInStep(id!, targets[i])))
+
+    await waitFor(() => {
+      testIds.forEach((id, i) => {
+        expect(screen.getByTestId(id!)).toHaveValue(`${targets[i].method} ${targets[i].path}`)
+      })
+    })
+  })
 })
 
 describe('ScenarioSuiteFormModal — step auth (Finding 11)', () => {
@@ -1136,7 +1186,7 @@ describe('ScenarioSuiteFormModal — non-blocking step flag (Phase 6.2 P1-11)', 
     expect(steps[0].blocking).toBe(true)
   })
 
-  it('submits blocking: false after unchecking "Continue on failure"', async () => {
+  it('submits blocking: false after checking "Continue on failure"', async () => {
     let capturedBody: Record<string, unknown> | null = null
     server.use(
       http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {

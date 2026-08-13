@@ -33,7 +33,7 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun }: JournalRowProps
           {entry.url}
         </span>
         <span className="font-mono text-muted-foreground shrink-0">{entry.durationMs}ms</span>
-        <span className="text-muted-foreground/60 shrink-0 tabular-nums">
+        <span className="text-muted-foreground shrink-0 tabular-nums">
           {formatTimestamp(entry.timestamp)}
         </span>
       </button>

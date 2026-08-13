@@ -103,6 +103,26 @@ describe('EndpointPicker', () => {
     expect(onSelect).toHaveBeenCalledWith(postUsers)
   })
 
+  it('wires the input as a combobox with aria-activedescendant tracking the highlighted option', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} />)
+
+    const input = screen.getByLabelText('Search endpoints')
+    expect(input).toHaveAttribute('role', 'combobox')
+    expect(input).not.toHaveAttribute('aria-activedescendant')
+
+    await user.click(input)
+    const listbox = await screen.findByRole('listbox', { name: 'Endpoint suggestions' })
+    const firstOption = screen.getByRole('option', { name: `${getUsers.method} ${getUsers.path}` })
+    const secondOption = screen.getByRole('option', { name: `${postUsers.method} ${postUsers.path}` })
+
+    expect(input).toHaveAttribute('aria-controls', listbox.id)
+    expect(input.getAttribute('aria-activedescendant')).toBe(firstOption.id)
+
+    await user.keyboard('{ArrowDown}')
+    expect(input.getAttribute('aria-activedescendant')).toBe(secondOption.id)
+  })
+
   it('closes the dropdown on Escape without selecting anything', async () => {
     const user = userEvent.setup()
     const onSelect = vi.fn()
@@ -142,5 +162,27 @@ describe('EndpointPicker', () => {
     renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} disabled />)
 
     await waitFor(() => expect(screen.getByLabelText('Search endpoints')).toBeDisabled())
+  })
+
+  // ── Stable per-instance identifiers — Phase 6.2 P2-10 ─────────────────────────
+
+  it('applies a stepKey-scoped data-testid to the input and listbox when stepKey is provided', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} stepKey="step-abc" />,
+    )
+
+    const input = screen.getByTestId('endpoint-picker-input-step-abc')
+    await user.click(input)
+
+    await waitFor(() =>
+      expect(screen.getByTestId('endpoint-picker-listbox-step-abc')).toBeInTheDocument(),
+    )
+  })
+
+  it('renders no data-testid on the input when stepKey is omitted', async () => {
+    renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} />)
+
+    expect(screen.getByLabelText('Search endpoints')).not.toHaveAttribute('data-testid')
   })
 })

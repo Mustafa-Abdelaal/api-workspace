@@ -187,6 +187,57 @@ class EndpointExampleControllerTest extends TestCase
             ->assertJsonPath('data.response_body', null);
     }
 
+    public function test_store_persists_contract_snapshot(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $snapshot = [
+            'dto' => [['name' => 'email', 'type' => 'string']],
+            'resource' => [['name' => 'id', 'type' => 'string'], ['name' => 'email', 'type' => 'string']],
+        ];
+
+        $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'With Snapshot',
+            'contract_snapshot' => $snapshot,
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.contract_snapshot', $snapshot);
+
+        $this->assertDatabaseHas('endpoint_examples', ['endpoint_id' => $endpoint->id, 'name' => 'With Snapshot']);
+    }
+
+    public function test_store_allows_null_contract_snapshot(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'No Snapshot',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.contract_snapshot', null);
+    }
+
+    public function test_store_rejects_malformed_contract_snapshot(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/endpoints/{$endpoint->id}/examples", [
+                'name' => 'Bad Snapshot',
+                'contract_snapshot' => ['dto' => [['name' => 'email']]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['contract_snapshot.dto.0.type']);
+    }
+
     public function test_store_returns_404_for_another_users_endpoint(): void
     {
         $user = User::factory()->create();
@@ -342,6 +393,22 @@ class EndpointExampleControllerTest extends TestCase
             ->assertJsonPath('data.response_status_code', 422);
 
         $this->assertDatabaseHas('endpoint_examples', ['id' => $example->id, 'response_status_code' => 422]);
+    }
+
+    public function test_update_patches_contract_snapshot(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $snapshot = ['dto' => null, 'resource' => [['name' => 'id', 'type' => 'string']]];
+
+        $response = $this->actingAs($user)
+            ->putJson("/api/examples/{$example->id}", ['contract_snapshot' => $snapshot]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.contract_snapshot', $snapshot);
     }
 
     public function test_update_returns_404_for_another_users_example(): void

@@ -289,7 +289,7 @@ export function TopBar() {
           {user?.is_admin && (
             <Link
               to="/admin/users"
-              className="text-muted-foreground/70 hover:text-yellow-400 transition-colors"
+              className="text-muted-foreground hover:text-yellow-400 transition-colors"
               aria-label="Site Admin"
               title="Site Admin — manages all user accounts, separate from project roles"
             >
@@ -299,14 +299,14 @@ export function TopBar() {
           {user && (
             <Link
               to="/profile"
-              className="text-xs text-muted-foreground/70 truncate max-w-45 hover:text-foreground transition-colors"
+              className="text-xs text-muted-foreground truncate max-w-45 hover:text-foreground transition-colors"
               title="Profile"
             >
               {user.email}
             </Link>
           )}
           <Button variant="ghost" size="sm"
-            className="h-6 px-2 text-xs text-muted-foreground/70 hover:text-foreground"
+            className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
             onClick={() => logout()} disabled={isPending} aria-label="Log out">
             {isPending ? 'Logging out…' : 'Log out'}
           </Button>

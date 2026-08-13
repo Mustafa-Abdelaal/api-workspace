@@ -33,7 +33,7 @@ function getBaseChipLabel(base: string): string {
   try {
     const parsed = new URL(trimmed)
     const path = parsed.pathname !== '/' ? parsed.pathname.replace(/\/$/, '') : ''
-    return `${parsed.hostname}${path}`
+    return `${parsed.host}${path}`
   } catch {
     return trimmed.replace(/^\/+/, '').replace(/\/$/, '') || trimmed
   }
@@ -99,7 +99,7 @@ function BaseUrlChip({ resolvedBaseUrl, onOpenSettings }: BaseUrlChipProps) {
               </button>
             </div>
             {onOpenSettings && (
-              <span className="text-[10px] text-muted-foreground/70">Click to edit in Project Settings</span>
+              <span className="text-[10px] text-muted-foreground">Click to edit in Project Settings</span>
             )}
           </div>,
           document.body,
@@ -321,7 +321,7 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
               <DropdownMenuItem onClick={onEditCurl} className="text-xs gap-2">
                 <Pencil size={11} />
                 Edit as cURL
-                <span className="ml-auto text-muted-foreground/60 font-mono text-[10px]">⌘E</span>
+                <span className="ml-auto text-muted-foreground font-mono text-[10px]">⌘E</span>
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

@@ -88,7 +88,7 @@ export function ProfilePage() {
         <div className="flex flex-col gap-5">
           {/* Account */}
           <section className="rounded-lg border border-border bg-muted/10 p-4">
-            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
               Account
             </h2>
             <form onSubmit={handleProfileSubmit} className="space-y-3">
@@ -137,7 +137,7 @@ export function ProfilePage() {
 
           {/* Change Password */}
           <section className="rounded-lg border border-border bg-muted/10 p-4">
-            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
               Change Password
             </h2>
             <form onSubmit={handlePasswordSubmit} className="space-y-3">
@@ -217,7 +217,7 @@ export function ProfilePage() {
         <div className="flex flex-col gap-5">
           {/* My Projects */}
           <section className="rounded-lg border border-border bg-muted/10 p-4">
-            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
               My Projects
             </h2>
             {projects.length === 0 ? (
@@ -228,7 +228,7 @@ export function ProfilePage() {
                   <li key={p.id} className="flex items-center gap-2 text-xs">
                     <span className="font-medium text-foreground">{p.name}</span>
                     {p.my_role && (
-                      <span className="text-[10px] font-mono text-muted-foreground/60 border border-border/40 rounded px-1">
+                      <span className="text-[10px] font-mono text-muted-foreground border border-border/40 rounded px-1">
                         {p.my_role}
                       </span>
                     )}
@@ -240,7 +240,7 @@ export function ProfilePage() {
 
           {/* Access Token */}
           <section className="rounded-lg border border-border bg-muted/10 p-4">
-            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
               Access Token
             </h2>
             <div className="space-y-3">

@@ -318,6 +318,68 @@ describe('FolderTreePanel', () => {
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
+  // ── Cross-project (global) search — Phase 6.2 P2-5 ───────────────────────
+
+  it('shows the "search all projects" toggle only once search is open', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getAllByText('/users'))
+    expect(screen.queryByRole('button', { name: /search all projects/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    expect(screen.getByRole('button', { name: /search all projects/i })).toBeInTheDocument()
+  })
+
+  it('defaults to this-project-only filtering when the toggle is not activated', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...mockEndpoints[0], folder_id: null }] }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('/users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'users')
+    expect(screen.getByText('/users')).toBeInTheDocument()
+    expect(screen.queryByText('No matching endpoints in any project.')).not.toBeInTheDocument()
+  })
+
+  it('swaps to the cross-project results list when the toggle is activated and a query is typed', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...mockEndpoints[0], folder_id: null }] }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'users')
+    // The tree (with its "Users" folder) is replaced entirely, not merely hidden.
+    await waitFor(() => expect(screen.queryByText('Users')).not.toBeInTheDocument())
+  })
+
+  it('selects the result project and opens a tab when a cross-project result is clicked', async () => {
+    const user = userEvent.setup()
+    const otherProject = mockProjects[1]
+    server.use(
+      http.get(`${API}/projects/${otherProject.id}/endpoints`, () =>
+        HttpResponse.json({
+          data: [{ ...mockEndpoints[0], id: 'ep-in-other-project', project_id: otherProject.id, path: '/widgets', name: null }],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'widget')
+    await user.click(await screen.findByRole('button', { name: /widgets/i }))
+    expect(useUIStore.getState().selectedProjectId).toBe(otherProject.id)
+    expect(useUIStore.getState().activeTabId).toBe('ep-in-other-project')
+  })
+
   // ── Cache reactivity ──────────────────────────────────────────────────────
 
   it('reacts to query cache updates — new folder appears without remount', async () => {

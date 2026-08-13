@@ -358,6 +358,42 @@ describe('ScenarioRunResultsPanel', () => {
     await waitFor(() => expect(screen.getByText('run error')).toBeInTheDocument())
   })
 
+  // Phase 6.2 impeccable critique: a run that both dispatch-errors on one step AND fails
+  // assertions on a different step used to show only "run error," silently suppressing
+  // the more valuable "a real defect was caught" signal.
+  it('annotates the run-error badge with additional assertion failures from other steps, instead of suppressing them', async () => {
+    const VERIFY_URL = 'https://api.example.com/coupons/verify'
+    server.use(
+      http.post(STEP_URL, () => HttpResponse.error()),
+      http.post(VERIFY_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const suite = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      steps: [
+        mockScenarioSuites[0].steps[0],
+        {
+          ...mockScenarioSuites[0].steps[0],
+          id: 'step-verify',
+          label: 'Verify',
+          url: VERIFY_URL,
+          assertions: { perThread: [{ type: 'status' as const, operator: 'eq' as const, expected: 999 }] },
+        },
+      ],
+    }
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={suite} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    // The count/pluralization render as separate JSX text nodes within the same badge
+    // <span> — match on its aggregate textContent rather than a single node's own text.
+    await waitFor(() => {
+      const badge = document.querySelector('span.text-amber-700')
+      expect(badge?.textContent).toBe('run error · 1 step assertions also failed')
+    })
+  })
+
   // ── Pre-flight Blocking (Phase 6.2 P0-5) ────────────────────────────────────
 
   it('shows a blocking banner naming the unresolved variable and fires zero requests, instead of running', async () => {
@@ -381,6 +417,48 @@ describe('ScenarioRunResultsPanel', () => {
     expect(screen.getByText('raceBaseUrl')).toBeInTheDocument()
     expect(dispatchCount).toBe(0)
     expect(screen.queryByText(/^201 ·/)).not.toBeInTheDocument()
+  })
+
+  it('clears the blocked banner reactively once the variable resolves, without requiring another Run click (Phase 6.2 stale-banner regression)', async () => {
+    const unresolvedSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], url: `${STEP_URL}?base={{raceBaseUrl}}` }],
+    }
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={unresolvedSuite} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
+
+    useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'raceBaseUrl', value: 'https://api.example.com' }] })
+
+    // No second Run click needed — the stale-banner bug this regression guards against
+    // required re-clicking Run to see the fix reflected at all.
+    await waitFor(() => expect(screen.queryByText(/run blocked/i)).not.toBeInTheDocument())
+  })
+
+  it('clicking an unresolved variable in the blocking banner closes the dialog and opens the Variables panel focused on that key, scoped to the suite\'s own project (Phase 6.2 impeccable critique)', async () => {
+    const unresolvedSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], url: `${STEP_URL}?base={{raceBaseUrl}}` }],
+    }
+    const onOpenChange = vi.fn()
+    // The sidebar's currently-selected project is deliberately a *different* project here —
+    // live-found during an /impeccable polish pass: without passing the suite's own
+    // project_id through, the panel opened wherever the sidebar happened to be pointed,
+    // not necessarily where this suite's variables actually live.
+    useUIStore.setState({ selectedProjectId: 'some-unrelated-project' })
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={unresolvedSuite} open onOpenChange={onOpenChange} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: 'raceBaseUrl' }))
+
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(useUIStore.getState().globalVariablesPanelOpen).toBe(true)
+    expect(useUIStore.getState().globalVariablesPanelTab).toBe('project')
+    expect(useUIStore.getState().pendingVariableKeyToFocus).toBe('raceBaseUrl')
+    expect(useUIStore.getState().selectedProjectId).toBe(unresolvedSuite.project_id)
   })
 
   it('Clear button dismisses the blocked banner back to the empty state', async () => {

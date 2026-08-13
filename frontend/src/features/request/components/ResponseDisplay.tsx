@@ -12,10 +12,10 @@ interface ResponseDisplayProps {
 
 function statusColorClass(status: number): string {
   if (status === 0) return 'text-muted-foreground'
-  if (status < 300) return 'text-green-400'
-  if (status < 400) return 'text-blue-400'
-  if (status < 500) return 'text-yellow-400'
-  return 'text-red-400'
+  if (status < 300) return 'text-green-700 dark:text-green-400'
+  if (status < 400) return 'text-blue-700 dark:text-blue-400'
+  if (status < 500) return 'text-yellow-700 dark:text-yellow-400'
+  return 'text-red-700 dark:text-red-400'
 }
 
 function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
@@ -35,7 +35,7 @@ export function ResponseDisplay({ tabId }: ResponseDisplayProps) {
   if (errorMessage) {
     return (
       <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
-        <span className="font-mono font-medium text-red-400">Network Error</span>
+        <span className="font-mono font-medium text-red-700 dark:text-red-400">Network Error</span>
         <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
       </div>
     )
@@ -43,7 +43,7 @@ export function ResponseDisplay({ tabId }: ResponseDisplayProps) {
 
   if (!result) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 py-12 text-muted-foreground/40">
+      <div className="flex flex-col items-center justify-center gap-2 py-12 text-muted-foreground">
         <SendHorizonal size={28} strokeWidth={1.5} />
         <span className="text-xs">Send a request to see the response.</span>
       </div>

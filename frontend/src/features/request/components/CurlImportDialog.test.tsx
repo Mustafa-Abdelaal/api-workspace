@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { server } from '@/test/server'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
 import { resetExecutionStore } from '@/stores/executionStore'
 import { mockProjects, mockUser, mockCreatedEndpointId, mockCreatedDTOId } from '@/test/handlers'
 import { CurlImportDialog } from './CurlImportDialog'
@@ -291,5 +292,71 @@ describe('CurlImportDialog', () => {
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
     expect(postFieldCalls).toHaveLength(0)
+  })
+
+  // ── Host-mismatch warning + Request Schema preview (Phase 6.2 impeccable critique) ──
+
+  it('shows a Request Schema field-count preview before Create Endpoint is clicked', async () => {
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: BODY_CURL },
+    })
+
+    await waitFor(() => expect(screen.getByText('Request Schema: 1 field will be created')).toBeInTheDocument())
+  })
+
+  it('warns when the pasted host differs from the project Base URL, without blocking Create Endpoint', async () => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], base_url: 'https://internal.taskflow.dev' }] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: SIMPLE_CURL }, // hits api.example.com
+    })
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(/This command targets api\.example\.com, but requests will use this project's Base URL \(internal\.taskflow\.dev\)/),
+      ).toBeInTheDocument(),
+    )
+    expect(screen.getByRole('button', { name: /create endpoint/i })).not.toBeDisabled()
+  })
+
+  it('does not warn when the pasted host matches the project Base URL', async () => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], base_url: 'https://api.example.com' }] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: SIMPLE_CURL },
+    })
+
+    await waitFor(() => expect(screen.getByText('GET')).toBeInTheDocument())
+    expect(screen.queryByText(/but requests will use this project's Base URL/)).not.toBeInTheDocument()
+  })
+
+  it('does not warn when the project has no Base URL set', async () => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id }) // mockProjects[0].base_url is null
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: SIMPLE_CURL },
+    })
+
+    await waitFor(() => expect(screen.getByText('GET')).toBeInTheDocument())
+    expect(screen.queryByText(/but requests will use this project's Base URL/)).not.toBeInTheDocument()
   })
 })

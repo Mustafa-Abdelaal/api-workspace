@@ -139,6 +139,12 @@ export interface ScenarioThreadResult {
   responseBody: string | null
   /** `performance.now()` captured the instant this thread's dispatch call fired — proves simultaneity. */
   firedAtMs: number | null
+  /** Absolute wall-clock epoch ms for the same instant as `firedAtMs`, derived once at capture time
+   * from the run's own `started_at` anchor — NOT `performance.timeOrigin` at render time, which is
+   * re-evaluated fresh on every page load and produces a plausible but fabricated time for any run
+   * viewed in a later session than the one that produced it. Optional so runs persisted before this
+   * field existed degrade to the (already-inaccurate) legacy display instead of breaking. */
+  firedAtEpochMs?: number | null
 }
 
 export interface AssertionResult {

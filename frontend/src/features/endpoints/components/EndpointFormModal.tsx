@@ -209,7 +209,7 @@ export function EndpointFormModal({
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="endpoint-name" className="text-xs text-muted-foreground">
               Name
-              <span className="ml-1 text-muted-foreground/60">(optional)</span>
+              <span className="ml-1 text-muted-foreground">(optional)</span>
             </Label>
             <Input
               id="endpoint-name"
@@ -257,7 +257,7 @@ export function EndpointFormModal({
                 chips
               />
               {showBaseUrlWarning && (
-                <p className="text-xs text-amber-400">
+                <p className="text-xs text-amber-700 dark:text-amber-400">
                   No Environment or Project has a Base URL configured — this relative path
                   won't resolve when sent. Add a <span className="font-mono">baseUrl</span>{' '}
                   variable to an Environment, or set the Project's Base URL.
@@ -270,7 +270,7 @@ export function EndpointFormModal({
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="endpoint-description" className="text-xs text-muted-foreground">
               Description
-              <span className="ml-1 text-muted-foreground/60">(optional)</span>
+              <span className="ml-1 text-muted-foreground">(optional)</span>
             </Label>
             <Input
               id="endpoint-description"
@@ -316,7 +316,7 @@ export function EndpointFormModal({
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="endpoint-credential-var" className="text-xs text-muted-foreground">
                 {CREDENTIAL_VARIABLE_LABEL[form.auth_type]}
-                <span className="ml-1 text-muted-foreground/60">
+                <span className="ml-1 text-muted-foreground">
                   (default: {CREDENTIAL_VARIABLE_DEFAULT[form.auth_type]})
                 </span>
               </Label>
@@ -336,7 +336,7 @@ export function EndpointFormModal({
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="endpoint-resource" className="text-xs text-muted-foreground">
               Response Resource
-              <span className="ml-1 text-muted-foreground/60">(optional)</span>
+              <span className="ml-1 text-muted-foreground">(optional)</span>
             </Label>
             <Select
               value={form.resource_id || '__none__'}
@@ -364,7 +364,7 @@ export function EndpointFormModal({
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="endpoint-request-schema" className="text-xs text-muted-foreground">
               Request Schema (DTO)
-              <span className="ml-1 text-muted-foreground/60">(optional)</span>
+              <span className="ml-1 text-muted-foreground">(optional)</span>
             </Label>
             <Select
               value={form.request_schema_id || '__none__'}
@@ -383,7 +383,7 @@ export function EndpointFormModal({
                   <SelectItem key={d.id} value={d.id} className="text-xs font-mono">
                     {d.endpoint.name ?? `${d.endpoint.method} ${d.endpoint.path}`}
                     {(d.used_by_count ?? 0) > 1 && (
-                      <span className="ml-1.5 text-muted-foreground/60 font-sans">
+                      <span className="ml-1.5 text-muted-foreground font-sans">
                         · used in {d.used_by_count} APIs
                       </span>
                     )}
@@ -397,7 +397,7 @@ export function EndpointFormModal({
           <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">
               Folder
-              <span className="ml-1 text-muted-foreground/60">(optional)</span>
+              <span className="ml-1 text-muted-foreground">(optional)</span>
             </Label>
             <FolderTreePicker
               folders={folders ?? []}

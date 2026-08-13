@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { X, Plus, ChevronRight, ChevronDown, Globe, Info, Eye, EyeOff } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
@@ -88,9 +88,24 @@ function GlobalTab() {
   const removeGlobalVariable = useUIStore((s) => s.removeGlobalVariable)
 
   return (
-    <LocalVariableList rows={globalVariables} onAdd={addGlobalVariable}
-      onUpdate={updateGlobalVariable} onRemove={removeGlobalVariable}
-      emptyMessage="No global variables yet. Add one below." />
+    <div className="flex-1 flex flex-col overflow-hidden">
+      {/* Disclosure: unlike Project/Environment variables (backend-persisted, shared with
+          every teammate on the project), Global variables live only in this browser's own
+          storage — no API call is ever made for them. Surfacing this up front, rather than
+          letting it be discovered via silent data loss on a cleared profile or a new machine,
+          matches the care already given this phase's other idle/informational states
+          (Phase 6.2 impeccable critique, "Global scope durability" finding). */}
+      <div className="flex items-start gap-1.5 px-3 pt-2 pb-1 shrink-0">
+        <Info className="h-3 w-3 text-muted-foreground/50 shrink-0 mt-0.5" />
+        <p className="text-[10px] text-muted-foreground leading-snug">
+          Stored in this browser only — not shared with teammates or synced across devices.
+          Use Project variables for anything the team should share.
+        </p>
+      </div>
+      <LocalVariableList rows={globalVariables} onAdd={addGlobalVariable}
+        onUpdate={updateGlobalVariable} onRemove={removeGlobalVariable}
+        emptyMessage="No global variables yet. Add one below." />
+    </div>
   )
 }
 
@@ -248,13 +263,23 @@ function EditableVariableValue({
   )
 }
 
-function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
+function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: boolean; prefillKey?: string }) {
   const [pending, setPending] = useState<PendingVar[]>([])
   const { data: vars = [], isLoading } = useEnvironmentVariableList(envId)
   const variableSuggestions = useAllVariableSuggestions()
   const create = useCreateEnvironmentVariable(envId)
   const update = useUpdateEnvironmentVariable(envId)
   const remove = useDeleteEnvironmentVariable(envId)
+
+  // Arriving from an unresolved-variable error's clickable key (Phase 6.2 impeccable
+  // critique) — seed a ready-to-type row for it, unless it's already defined here.
+  useEffect(() => {
+    if (!prefillKey || !canEdit) return
+    if (vars.some((v) => v.key === prefillKey)) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot: prefillKey arrives once per navigation from the error banner, no cascading-render risk
+    setPending((p) => (p.some((r) => r.key === prefillKey) ? p : [...p, { id: crypto.randomUUID(), key: prefillKey, value: '' }]))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per prefillKey arrival, not on every `vars`/`pending` change
+  }, [prefillKey, canEdit])
 
   function addPending() { setPending((p) => [...p, { id: crypto.randomUUID(), key: '', value: '' }]) }
   function removePending(id: string) { setPending((p) => p.filter((r) => r.id !== id)) }
@@ -352,15 +377,33 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
 function ProjectTab() {
   const [expandedEnvId, setExpandedEnvId] = useState<string | null>(null)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
+  // Captures the key from `pendingVariableKeyToFocus` for the one render where it's needed as
+  // an `EnvVariables` prop — the store field itself is cleared right after being read, below.
+  const [prefillTarget, setPrefillTarget] = useState<{ envId: string; key: string } | null>(null)
 
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
+  const pendingVariableKeyToFocus = useUIStore((s) => s.pendingVariableKeyToFocus)
+  const clearPendingVariableKeyToFocus = useUIStore((s) => s.clearPendingVariableKeyToFocus)
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === selectedProjectId)
   const canEdit = project?.my_role != null && CAN_EDIT.includes(project.my_role)
 
   const { data: environments = [], isLoading } = useEnvironmentList(selectedProjectId)
+
+  // Arrived here via a clickable unresolved-variable key (Phase 6.2 impeccable critique) —
+  // jump straight to the governing environment instead of leaving the user to find it.
+  // Consumes (clears) the request so re-opening this tab manually doesn't re-trigger it.
+  useEffect(() => {
+    if (!pendingVariableKeyToFocus || environments.length === 0) return
+    const targetEnvId = activeEnvironmentId ?? environments[0].id
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot: pendingVariableKeyToFocus arrives once per navigation from the error banner, no cascading-render risk
+    setExpandedEnvId(targetEnvId)
+    setPrefillTarget({ envId: targetEnvId, key: pendingVariableKeyToFocus })
+    clearPendingVariableKeyToFocus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per pending key arrival, not on every environments/activeEnvironmentId change
+  }, [pendingVariableKeyToFocus, environments.length])
   const create = useCreateEnvironment(selectedProjectId ?? '')
   const rename = useRenameEnvironment(selectedProjectId ?? '')
   const remove = useDeleteEnvironment(selectedProjectId ?? '')
@@ -520,7 +563,11 @@ function ProjectTab() {
               </div>
               {isExpanded && (
                 <div className="px-2 pb-1 bg-muted/10">
-                  <EnvVariables envId={env.id} canEdit={canEdit} />
+                  <EnvVariables
+                    envId={env.id}
+                    canEdit={canEdit}
+                    prefillKey={prefillTarget?.envId === env.id ? prefillTarget.key : undefined}
+                  />
                 </div>
               )}
             </div>

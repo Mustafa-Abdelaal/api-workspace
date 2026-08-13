@@ -27,7 +27,7 @@ export function ProjectPanel() {
     <div className="flex flex-col">
       {/* Section header */}
       <div className="px-2 py-1.5 flex items-center justify-between shrink-0 border-b border-border/40">
-        <span className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest">
+        <span className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
           <FolderKanban size={10} />
           Projects
         </span>

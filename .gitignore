@@ -18,3 +18,9 @@ electron/dist/
 
 graphify-out/
 .graphify_analysis.json
+
+# impeccable skill scratch/critique cache
+.impeccable/
+
+# Python bytecode cache (skill scripts)
+__pycache__/

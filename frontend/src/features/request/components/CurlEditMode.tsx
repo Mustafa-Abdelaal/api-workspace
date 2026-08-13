@@ -83,7 +83,7 @@ export function CurlEditMode({ initialCurl, onApply, onCancel, onSend }: CurlEdi
 
       {/* Parse indicator */}
       {parseState !== null && (
-        <div className={`flex items-center gap-1.5 text-[11px] font-mono ${parseState.ok ? 'text-emerald-500' : 'text-amber-400'}`}>
+        <div className={`flex items-center gap-1.5 text-[11px] font-mono ${parseState.ok ? 'text-emerald-700 dark:text-emerald-500' : 'text-amber-700 dark:text-amber-400'}`}>
           {parseState.ok ? (
             <>
               <Check size={11} />

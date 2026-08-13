@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, Plus, X, Pencil, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
+import { AlertTriangle, BookOpen, Plus, X, Pencil, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -7,6 +7,10 @@ import { useUIStore } from '@/lib/store'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { useDeleteExample } from '@/features/examples/queries/useExampleMutations'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
+import { useResourceList } from '@/features/resources/queries/useResourceList'
+import { useFieldListForDTO, useFieldListForResource } from '@/features/fields/queries/useFieldList'
+import { computeExampleContractDrift } from '@/lib/exampleContractDrift'
 import { methodColorClass, formatTimestamp } from '@/components/journal/journalUtils'
 import { ExampleFormModal } from './ExampleFormModal'
 import type { WorkspaceTab } from '@/lib/store'
@@ -31,6 +35,19 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
 
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find(e => e.id === tab.endpointId)
+
+  // Phase 6.2 P2-7 — same data sources EndpointSummaryCard/ContractView already warm for
+  // this tab (docs/rules/frontend.md "EndpointSummaryCard Rules") — a cache hit in the
+  // common case, used to flag Examples whose captured contract_snapshot has since diverged.
+  const { data: dto } = useDTOQuery(tab.endpointId)
+  const { data: dtoFields } = useFieldListForDTO(dto?.id)
+  const { data: resources } = useResourceList(tab.projectId)
+  const linkedResource = resources?.find((r) => r.id === endpoint?.resource_id)
+  const { data: resourceFields } = useFieldListForResource(linkedResource?.id)
+  const currentDtoFields = dto ? (dtoFields ?? []).map((f) => ({ name: f.name, type: f.type })) : null
+  const currentResourceFields = linkedResource
+    ? (resourceFields ?? []).map((f) => ({ name: f.name, type: f.type }))
+    : null
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingExample, setEditingExample] = useState<EndpointExample | undefined>(undefined)
@@ -110,9 +127,9 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
 
         {!isLoading && !isError && sorted.length === 0 && (
           <div className="flex flex-col items-center gap-2 py-6 px-3 text-center">
-            <BookOpen size={20} className="text-muted-foreground/40" />
+            <BookOpen size={20} className="text-muted-foreground" />
             <p className="text-xs text-muted-foreground">No examples yet.</p>
-            <p className="text-[11px] text-muted-foreground/70 max-w-[220px] leading-relaxed">
+            <p className="text-[11px] text-muted-foreground max-w-[220px] leading-relaxed">
               Save a request/response pair here to document expected behavior and reuse it as a regression reference.
             </p>
             <Button size="sm" className="h-7 px-3 text-xs mt-1" onClick={handleNew}>
@@ -126,6 +143,7 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
           !isError &&
           sorted.map((example) => {
             const method = example.request_method ?? endpoint?.method
+            const drift = computeExampleContractDrift(example.contract_snapshot, currentDtoFields, currentResourceFields)
             return (
             <div
               key={example.id}
@@ -150,7 +168,7 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
               </span>
 
               {/* Timestamp */}
-              <span className="shrink-0 text-[10px] text-muted-foreground/70">
+              <span className="shrink-0 text-[10px] text-muted-foreground">
                 {formatTimestamp(example.updated_at)}
               </span>
 
@@ -161,8 +179,18 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
                 </span>
               )}
 
+              {/* Contract-drift-since-capture indicator — Phase 6.2 P2-7 */}
+              {drift.stale && (
+                <span
+                  className="shrink-0 text-yellow-700 dark:text-yellow-400"
+                  title={`Contract has changed since this was captured: ${drift.changedFields.join(', ')}`}
+                >
+                  <AlertTriangle size={11} />
+                </span>
+              )}
+
               {/* Actions — visible on hover */}
-              <div className="shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                 <button
                   className="h-6 px-2 text-[10px] font-medium text-blue-400 hover:text-blue-300 border border-blue-400/30 hover:border-blue-400/60 rounded transition-colors"
                   onClick={(e) => { e.stopPropagation(); handleLoad(example) }}
@@ -182,7 +210,7 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
                 {deletingId === example.id ? (
                   <>
                     <button
-                      className="h-6 px-1.5 text-[10px] text-red-400 hover:text-red-300 border border-red-400/30 rounded transition-colors"
+                      className="h-6 px-1.5 text-[10px] text-red-700 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 border border-red-400/30 rounded transition-colors"
                       onClick={(e) => { e.stopPropagation(); void handleConfirmDelete(example.id) }}
                       aria-label="Confirm delete"
                     >
@@ -198,7 +226,7 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
                   </>
                 ) : (
                   <button
-                    className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-red-400 border border-border hover:border-red-400/30 rounded transition-colors"
+                    className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 border border-border hover:border-red-400/30 rounded transition-colors"
                     onClick={(e) => { e.stopPropagation(); setDeletingId(example.id) }}
                     aria-label={`Delete ${example.name}`}
                     title="Delete example"

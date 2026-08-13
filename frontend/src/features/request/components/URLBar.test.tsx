@@ -109,7 +109,7 @@ describe('URLBar', () => {
     renderBar()
     expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('{{baseUrl}}/v1/users')
     const chip = screen.getByText('{{baseUrl}}')
-    expect(chip).toHaveClass('text-red-600')
+    expect(chip).toHaveClass('text-red-700')
   })
 
   it('renders a green chip when the URL contains a resolved {{varName}}', async () => {
@@ -118,14 +118,14 @@ describe('URLBar', () => {
     renderBar()
     const chip = screen.getByText('{{baseUrl}}')
     expect(chip).toHaveClass('text-emerald-600')
-    expect(document.querySelector('.text-red-600')).not.toBeInTheDocument()
+    expect(document.querySelector('.text-red-700')).not.toBeInTheDocument()
   })
 
   it('does NOT render chip overlay when the URL has no {{}} tokens', () => {
     seedDraft('https://api.example.com/v1/users')
     renderBar()
     expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('https://api.example.com/v1/users')
-    expect(document.querySelector('.text-red-600')).not.toBeInTheDocument()
+    expect(document.querySelector('.text-red-700')).not.toBeInTheDocument()
     expect(document.querySelector('.text-emerald-600')).not.toBeInTheDocument()
   })
 
@@ -152,7 +152,7 @@ describe('URLBar', () => {
     seedDraft('/tasks/{id}')
     renderBar()
     const chip = screen.getByText('{id}')
-    expect(chip).toHaveClass('text-red-600')
+    expect(chip).toHaveClass('text-red-700')
   })
 
   it('does not misclassify a {{var}} token as a bare path parameter', () => {
@@ -167,7 +167,7 @@ describe('URLBar', () => {
     useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'baseUrl', value: 'https://api.example.com' }] })
     renderBar()
     expect(screen.getByText('{{baseUrl}}')).toHaveClass('text-emerald-600')
-    expect(screen.getByText('{id}')).toHaveClass('text-red-600')
+    expect(screen.getByText('{id}')).toHaveClass('text-red-700')
   })
 
   // ── Base URL chip ──────────────────────────────────────────────────────────
@@ -182,6 +182,15 @@ describe('URLBar', () => {
     // Still not the full pill — protocol is dropped, and a genuinely long value
     // is left to the wrapping span's CSS `truncate` rather than a manual slice.
     expect(chip).not.toHaveTextContent('https://')
+  })
+
+  it('preserves a non-default port in the base URL chip label (Phase 6.2 P2-2 regression)', () => {
+    seedDraft('/api/tasks')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://localhost:8010/api/" />,
+    )
+    const chip = screen.getByRole('button', { name: /Base URL:/ })
+    expect(chip).toHaveTextContent('localhost:8010/api')
   })
 
   it('leaves a genuinely long base URL to CSS truncation instead of hand-slicing it in JS (Phase 6.2 P2-2)', () => {

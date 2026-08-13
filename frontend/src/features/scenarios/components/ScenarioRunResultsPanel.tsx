@@ -7,12 +7,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { useUIStore } from '@/lib/store'
 import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
 import { ScenarioRunHistorySection } from '@/features/scenarios/components/ScenarioRunHistorySection'
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
-import { computeRunOutcome } from '@/lib/scenarioRunOutcome'
+import { computeRunOutcome, countStepsWithFailedAssertions } from '@/lib/scenarioRunOutcome'
 import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioRunResultsPanelProps {
@@ -28,7 +29,21 @@ interface ScenarioRunResultsPanelProps {
 }
 
 export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSignal }: ScenarioRunResultsPanelProps) {
-  const { execute, reset, run, isRunning } = useRunScenarioSuite(suite)
+  const { execute, reset, run, isRunning, unresolvedVariables } = useRunScenarioSuite(suite)
+  const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
+
+  // Closes this dialog before opening the Variables panel — the panel is a workspace-level
+  // aside, not a dialog, so it would render behind this modal's own overlay otherwise
+  // (Phase 6.2 impeccable critique: "Run blocked — 1 unresolved variable: project_id. Why
+  // can't project_id be clicked?").
+  function handleFocusVariable(key: string) {
+    onOpenChange(false)
+    // The suite's *own* project, not whatever the sidebar happens to have selected right
+    // now — same P0-6 reasoning as the governing-environment label below (found live
+    // during an /impeccable polish pass: the two can genuinely differ, and without this
+    // the panel opened on the wrong project's Project tab with zero environments to fix).
+    focusVariablesPanelOnKey(key, suite.project_id)
+  }
   // Same suite-project-scoped resolution useRunScenarioSuite itself uses (Phase 6.2 P0-6) —
   // shown here so a click on Run is never the first place this suite's governing environment
   // becomes visible.
@@ -63,7 +78,12 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSign
             <span className="text-xs text-muted-foreground flex items-center gap-1.5">
               {suite.steps.length} step{suite.steps.length === 1 ? '' : 's'} · {suite.thread_count} thread
               {suite.thread_count === 1 ? '' : 's'} · {suite.delay_ms}ms delay
-              {run?.status === 'done' && <RunOutcomeBadge outcome={computeRunOutcome(run.steps, false)} />}
+              {run?.status === 'done' && (
+                <RunOutcomeBadge
+                  outcome={computeRunOutcome(run.steps, false)}
+                  additionalAssertionFailureCount={countStepsWithFailedAssertions(run.steps)}
+                />
+              )}
             </span>
             <div className="flex items-center gap-2">
               {(run?.status === 'done' || run?.status === 'blocked') && (
@@ -96,20 +116,33 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSign
             </div>
           )}
 
-          {!run && (
-            <p className="text-xs text-muted-foreground/60">
+          {(!run || (run.status === 'blocked' && unresolvedVariables.length === 0)) && (
+            <p className="text-xs text-muted-foreground">
               No runs yet. Click Run to fire this workflow's steps in order.
             </p>
           )}
 
-          {run?.status === 'blocked' && (
+          {run?.status === 'blocked' && unresolvedVariables.length > 0 && (
             <div className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2">
-              <AlertTriangle size={14} className="mt-0.5 shrink-0 text-destructive" />
-              <p className="text-xs text-destructive">
-                Run blocked — {run.unresolvedVariables?.length ?? 0} unresolved variable
-                {(run.unresolvedVariables?.length ?? 0) === 1 ? '' : 's'}:{' '}
-                <span className="font-mono">{run.unresolvedVariables?.join(', ')}</span>. Select an environment
-                that defines {(run.unresolvedVariables?.length ?? 0) === 1 ? 'it' : 'them'}, or run a setup step
+              <AlertTriangle size={14} className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />
+              <p className="text-xs text-red-700 dark:text-red-400">
+                Run blocked — {unresolvedVariables.length} unresolved variable
+                {unresolvedVariables.length === 1 ? '' : 's'}:{' '}
+                {unresolvedVariables.map((key, i) => (
+                  <span key={key}>
+                    {i > 0 && ', '}
+                    <button
+                      type="button"
+                      className="font-mono underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                      onClick={() => handleFocusVariable(key)}
+                      title={`Open the Variables panel to define ${key}`}
+                    >
+                      {key}
+                    </button>
+                  </span>
+                ))}
+                . Select an environment that defines{' '}
+                {unresolvedVariables.length === 1 ? 'it' : 'them'}, or run a setup step
                 first. No requests were sent.
               </p>
             </div>

@@ -22,6 +22,11 @@ function threadStatusClass(thread: ScenarioThreadResult): string {
 function threadLabel(thread: ScenarioThreadResult): string {
   if (thread.status === 'pending') return 'pending'
   if (thread.status === 'running') return 'running…'
+  // `responseStatus === 0` is dispatch()'s own sentinel for a genuine network/dispatch
+  // failure that never reached a real HTTP response (CLAUDE.md §9) — a bare "0" reads as
+  // an unexplained code, indistinguishable at a glance from a typo'd assertion (Phase 6.2
+  // impeccable critique: "a failed thread shows a bare red 0 with no text").
+  if (thread.responseStatus === 0) return `network/dispatch error · ${thread.durationMs ?? '—'}ms`
   return `${thread.responseStatus ?? '—'} · ${thread.durationMs ?? '—'}ms`
 }
 
@@ -95,7 +100,7 @@ export function ScenarioStepRunView({ step, index }: ScenarioStepRunViewProps) {
             <div
               key={resultIndex}
               className={`flex items-center gap-1 text-[10px] font-mono ${
-                result.pass ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
+                result.pass ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'
               }`}
             >
               {result.pass ? <CheckCircle2 size={11} className="shrink-0" /> : <XCircle size={11} className="shrink-0" />}

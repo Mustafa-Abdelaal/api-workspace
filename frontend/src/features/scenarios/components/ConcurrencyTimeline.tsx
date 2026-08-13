@@ -12,9 +12,12 @@ function statusColorClass(status: number | null): string {
   return 'bg-red-500'
 }
 
-/** `performance.now()` values are monotonic-clock-relative, not wall-clock — anchor
- * against `performance.timeOrigin` to answer "did these two threads genuinely
- * overlap in wall-clock time" by inspection, per P2-12. */
+/** Renders an absolute epoch ms (already anchored to the run's own `started_at` at
+ * capture time, see `ScenarioThreadResult.firedAtEpochMs`) as a wall-clock string —
+ * answers "did these two threads genuinely overlap in wall-clock time" by inspection,
+ * per P2-12. Must not be combined with `performance.timeOrigin` here: that value is
+ * re-evaluated fresh on every page load, so pairing it with a `firedAtMs` frozen from
+ * a different (earlier) session silently produces a plausible but wrong time. */
 function formatWallClock(epochMs: number): string {
   const d = new Date(epochMs)
   const pad = (n: number, len = 2) => String(n).padStart(len, '0')
@@ -40,24 +43,31 @@ export function ConcurrencyTimeline({ threads }: ConcurrencyTimelineProps) {
 
         return (
           <div key={thread.threadIndex} className="flex items-center gap-1.5">
-            <span className="w-7 shrink-0 text-right text-[10px] font-mono text-muted-foreground/70">
+            <span className="w-7 shrink-0 text-right text-[10px] font-mono text-muted-foreground">
               T{thread.threadIndex + 1}
             </span>
             <div className="relative h-2.5 flex-1 rounded-sm bg-muted/20">
               {relativeStartMs !== null && (() => {
-                const firedAtWallMs = performance.timeOrigin + (thread.firedAtMs as number)
+                // `firedAtEpochMs` is anchored to the run's own `started_at` at capture time —
+                // falls back to the legacy (timeOrigin-based) computation only for runs persisted
+                // before this field existed, so old history rows degrade rather than break.
+                const firedAtWallMs =
+                  thread.firedAtEpochMs ?? performance.timeOrigin + (thread.firedAtMs as number)
                 const respondedAtWallMs = firedAtWallMs + durationMs
+                const detail = `Thread ${thread.threadIndex + 1}: fired +${relativeStartMs.toFixed(2)}ms, ${durationMs}ms, status ${thread.responseStatus ?? '—'} · fired at ${formatWallClock(firedAtWallMs)}, responded at ${formatWallClock(respondedAtWallMs)}`
                 return (
                   <div
                     data-testid={`concurrency-bar-${thread.threadIndex}`}
-                    className={`absolute top-0 h-full rounded-sm ${statusColorClass(thread.responseStatus)}`}
+                    tabIndex={0}
+                    className={`absolute top-0 h-full rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${statusColorClass(thread.responseStatus)}`}
                     style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                    title={`Thread ${thread.threadIndex + 1}: fired +${relativeStartMs.toFixed(2)}ms, ${durationMs}ms, status ${thread.responseStatus ?? '—'} · fired at ${formatWallClock(firedAtWallMs)}, responded at ${formatWallClock(respondedAtWallMs)}`}
+                    title={detail}
+                    aria-label={detail}
                   />
                 )
               })()}
             </div>
-            <span className="w-28 shrink-0 text-right text-[10px] font-mono text-muted-foreground/70">
+            <span className="w-28 shrink-0 text-right text-[10px] font-mono text-muted-foreground">
               {relativeStartMs !== null ? `+${relativeStartMs.toFixed(1)}ms · ${durationMs}ms` : '—'}
             </span>
           </div>

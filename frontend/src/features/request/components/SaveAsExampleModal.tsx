@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
+import type { ExampleContractSnapshot } from '@/types/example'
 
 interface SaveAsExampleModalProps {
   open: boolean
@@ -19,9 +20,14 @@ interface SaveAsExampleModalProps {
   endpointId: string
   tabId?: string
   prefill?: { request: ExecutionRequest; response: ExecutionResponse }
+  /** Phase 6.2 P2-7 — the endpoint's DTO/Resource field set *at capture time*, built by
+   * the caller (already has the DTO/Resource queries warm for this tab). `undefined` when
+   * the caller has no live contract context (e.g. the History-triggered mount) — no
+   * snapshot is sent in that case, matching "informational, never blocking or required." */
+  contractSnapshot?: ExampleContractSnapshot
 }
 
-export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', prefill }: SaveAsExampleModalProps) {
+export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', prefill, contractSnapshot }: SaveAsExampleModalProps) {
   const [name, setName] = useState('')
   const lastExecutedRequest = useExecutionStore((s) => s.tabs[tabId]?.lastExecutedRequest ?? null)
   const result = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
@@ -73,6 +79,7 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
         request_body: requestBody,
         response_status_code: responseStatus,
         response_body: responseBody,
+        contract_snapshot: contractSnapshot ?? null,
       },
       {
         onSuccess: () => {

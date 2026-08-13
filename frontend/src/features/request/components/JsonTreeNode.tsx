@@ -23,13 +23,13 @@ function LeafValue({ value }: { value: unknown }) {
     return <span className="text-muted-foreground font-mono text-xs">null</span>
   }
   if (typeof value === 'string') {
-    return <span className="text-green-400 font-mono text-xs">&quot;{value}&quot;</span>
+    return <span className="text-green-700 dark:text-green-400 font-mono text-xs">&quot;{value}&quot;</span>
   }
   if (typeof value === 'number') {
-    return <span className="text-blue-400 font-mono text-xs">{value}</span>
+    return <span className="text-blue-700 dark:text-blue-400 font-mono text-xs">{value}</span>
   }
   if (typeof value === 'boolean') {
-    return <span className="text-yellow-400 font-mono text-xs">{value ? 'true' : 'false'}</span>
+    return <span className="text-yellow-700 dark:text-yellow-400 font-mono text-xs">{value ? 'true' : 'false'}</span>
   }
   return <span className="text-muted-foreground font-mono text-xs">{String(value)}</span>
 }

@@ -31,6 +31,7 @@ class StoreScenarioRunRequest extends FormRequest
             'steps.*.threads.*.durationMs' => ['sometimes', 'nullable', 'numeric'],
             'steps.*.threads.*.responseBody' => ['sometimes', 'nullable', 'string'],
             'steps.*.threads.*.firedAtMs' => ['sometimes', 'nullable', 'numeric'],
+            'steps.*.threads.*.firedAtEpochMs' => ['sometimes', 'nullable', 'numeric'],
 
             'steps.*.assertionResults' => ['sometimes', 'nullable', 'array'],
             'steps.*.assertionResults.perThread' => ['sometimes', 'array'],

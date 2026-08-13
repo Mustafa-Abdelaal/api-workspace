@@ -6,14 +6,14 @@ import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointLi
 import { folderListQueryKey } from '@/features/folders/queries/useFolderMutations'
 
 const PROJECT_AVATAR_COLORS = [
-  'bg-blue-500',
-  'bg-green-500',
-  'bg-yellow-500',
-  'bg-orange-500',
-  'bg-red-500',
-  'bg-purple-500',
-  'bg-pink-500',
-  'bg-cyan-500',
+  'bg-blue-700',
+  'bg-green-700',
+  'bg-yellow-700',
+  'bg-orange-700',
+  'bg-red-700',
+  'bg-purple-700',
+  'bg-pink-700',
+  'bg-cyan-700',
 ] as const
 
 function projectAvatarColor(name: string): string {
@@ -130,7 +130,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
         <button
           className={cn(
             'shrink-0 text-muted-foreground hover:text-foreground w-3 flex items-center justify-center transition-opacity',
-            isExpanded ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+            isExpanded ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
           )}
           onClick={(e) => {
             e.stopPropagation()
@@ -157,7 +157,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
         >
           {project.name}
         </span>
-        <span className="shrink-0 hidden group-hover:flex gap-1">
+        <span className="shrink-0 hidden group-hover:flex group-focus-within:flex gap-1">
           <button
             className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => {
@@ -169,7 +169,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
             <Settings size={11} />
           </button>
           <button
-            className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
+            className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 p-0.5 rounded-sm"
             onClick={(e) => {
               e.stopPropagation()
               setIsPendingDelete(true)

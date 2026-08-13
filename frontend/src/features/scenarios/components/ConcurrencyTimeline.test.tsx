@@ -78,6 +78,17 @@ describe('ConcurrencyTimeline', () => {
     expect(bars[0].getAttribute('title')).toContain('fired +0.00ms')
   })
 
+  it('makes each bar keyboard-focusable with an aria-label carrying the same detail as the title', () => {
+    const { container } = render(
+      <ConcurrencyTimeline
+        threads={[thread({ threadIndex: 0, firedAtMs: 0, durationMs: 5, responseStatus: 201 })]}
+      />,
+    )
+    const bar = container.querySelector('[data-testid="concurrency-bar-0"]')
+    expect(bar).toHaveAttribute('tabIndex', '0')
+    expect(bar?.getAttribute('aria-label')).toBe(bar?.getAttribute('title'))
+  })
+
   describe('wall-clock timestamps (P2-12)', () => {
     afterEach(() => {
       vi.restoreAllMocks()
@@ -105,6 +116,47 @@ describe('ConcurrencyTimeline', () => {
       const match = title.match(/fired at (\d{2}:\d{2}:\d{2}\.\d{3}), responded at (\d{2}:\d{2}:\d{2}\.\d{3})/)
       expect(match).not.toBeNull()
       expect(match![1]).not.toBe(match![2])
+    })
+
+    it('uses firedAtEpochMs verbatim and ignores performance.timeOrigin when the anchor is present (regression: fabricated cross-session timestamps)', () => {
+      // Simulate the exact bug: a run persisted in an earlier session (firedAtEpochMs anchored
+      // to that session's real wall clock) is reopened in a NEW session whose timeOrigin is
+      // wildly different. The old computation (`performance.timeOrigin + firedAtMs`) would
+      // silently blend the two and render a plausible but wrong time; the fix must not.
+      vi.spyOn(performance, 'timeOrigin', 'get').mockReturnValue(9_999_999_999_999)
+      const knownEpochMs = Date.UTC(2026, 0, 1, 12, 0, 0, 0)
+      const { container } = render(
+        <ConcurrencyTimeline
+          threads={[
+            thread({
+              threadIndex: 0,
+              firedAtMs: 500, // a stale, unrelated performance.now() value from the original session
+              firedAtEpochMs: knownEpochMs,
+              durationMs: 0,
+              responseStatus: 201,
+            }),
+          ]}
+        />,
+      )
+      const title = container.querySelector('[data-testid="concurrency-bar-0"]')?.getAttribute('title') ?? ''
+      const expected = new Date(knownEpochMs)
+      const pad = (n: number, len = 2) => String(n).padStart(len, '0')
+      const expectedStr = `${pad(expected.getHours())}:${pad(expected.getMinutes())}:${pad(expected.getSeconds())}.${pad(expected.getMilliseconds(), 3)}`
+      expect(title).toContain(`fired at ${expectedStr}`)
+    })
+
+    it('falls back to the legacy timeOrigin computation when firedAtEpochMs is absent (runs persisted before this field existed)', () => {
+      vi.spyOn(performance, 'timeOrigin', 'get').mockReturnValue(1700000000000)
+      const { container } = render(
+        <ConcurrencyTimeline
+          threads={[thread({ threadIndex: 0, firedAtMs: 100, durationMs: 20, responseStatus: 201 })]}
+        />,
+      )
+      const title = container.querySelector('[data-testid="concurrency-bar-0"]')?.getAttribute('title') ?? ''
+      const expected = new Date(1700000000000 + 100)
+      const pad = (n: number, len = 2) => String(n).padStart(len, '0')
+      const expectedStr = `${pad(expected.getHours())}:${pad(expected.getMinutes())}:${pad(expected.getSeconds())}.${pad(expected.getMilliseconds(), 3)}`
+      expect(title).toContain(`fired at ${expectedStr}`)
     })
   })
 })

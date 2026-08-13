@@ -3,6 +3,11 @@ import type { ScenarioRunOutcome } from '@/lib/scenarioRunOutcome'
 
 interface RunOutcomeBadgeProps {
   outcome: ScenarioRunOutcome
+  /** Steps whose assertions genuinely failed, independent of `outcome` — a run can be
+   * both `run_error` (one step never dispatched) and have failing assertions elsewhere.
+   * Only rendered as an annotation when `outcome === 'run_error'`; the `passed`/
+   * `assertions_failed` outcomes already surface this via `outcome` itself. */
+  additionalAssertionFailureCount?: number
 }
 
 /**
@@ -10,7 +15,7 @@ interface RunOutcomeBadgeProps {
  * `ScenarioRunResultsPanel` dialog and `ScenarioRunHistorySection`'s list rows, so the
  * two surfaces can never render a run's status differently (Phase 6.2 P1-10).
  */
-export function RunOutcomeBadge({ outcome }: RunOutcomeBadgeProps) {
+export function RunOutcomeBadge({ outcome, additionalAssertionFailureCount = 0 }: RunOutcomeBadgeProps) {
   if (outcome === 'no_assertions') {
     return <span className="text-[10px] text-muted-foreground">no assertions</span>
   }
@@ -19,6 +24,9 @@ export function RunOutcomeBadge({ outcome }: RunOutcomeBadgeProps) {
       <span className="inline-flex items-center gap-0.5 text-[10px] text-amber-700 dark:text-amber-400">
         <AlertTriangle size={11} className="shrink-0" />
         run error
+        {additionalAssertionFailureCount > 0 && (
+          <> · {additionalAssertionFailureCount} step{additionalAssertionFailureCount === 1 ? '' : 's'} assertions also failed</>
+        )}
       </span>
     )
   }

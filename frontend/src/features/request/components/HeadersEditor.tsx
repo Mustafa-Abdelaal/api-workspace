@@ -83,13 +83,13 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
           <div className="group flex items-center gap-2 min-w-0">
             <div className="w-4 h-4 shrink-0" />
             <span
-              className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground/70 flex items-center px-2 rounded border border-dashed border-yellow-400/20 truncate select-none"
+              className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground flex items-center px-2 rounded border border-dashed border-yellow-400/20 truncate select-none"
               title={authHeaderRow.key}
             >
               {authHeaderRow.key}
             </span>
             <span
-              className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground/70 flex items-center gap-1 px-2 rounded border border-dashed border-yellow-400/20 select-none"
+              className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground flex items-center gap-1 px-2 rounded border border-dashed border-yellow-400/20 select-none"
               title={authHeaderRevealed ? authHeaderRow.value : 'Click to reveal'}
             >
               <span className="truncate">{authHeaderRevealed ? authHeaderRow.value : maskedAuthValue}</span>
@@ -100,7 +100,7 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
               title="Derived from Auth tab — edit in Auth tab"
               aria-label="Auth-derived header"
             >
-              <Lock size={9} className="text-yellow-600/50 dark:text-yellow-400/50" />
+              <Lock size={9} className="text-yellow-700 dark:text-yellow-400" />
               <Button
                 variant="ghost"
                 size="sm"
@@ -131,20 +131,20 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
                   aria-label={`Enable project header ${ph.key}`}
                 />
                 <span
-                  className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground/70 flex items-center px-2 rounded border border-dashed border-border/40 truncate select-none"
+                  className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground flex items-center px-2 rounded border border-dashed border-border/40 truncate select-none"
                   title={ph.key}
                 >
                   {ph.key}
                 </span>
                 <span
-                  className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground/70 flex items-center gap-1 px-2 rounded border border-dashed border-border/40 select-none"
+                  className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground flex items-center gap-1 px-2 rounded border border-dashed border-border/40 select-none"
                   title={ph.value}
                 >
                   <span className="truncate">{ph.value}</span>
                   <CopyValueButton value={ph.value} />
                 </span>
                 <span
-                  className="text-[9px] text-muted-foreground/40 shrink-0 text-right select-none"
+                  className="text-[9px] text-muted-foreground shrink-0 text-right select-none"
                   title="Inherited from project"
                 >
                   project

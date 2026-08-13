@@ -28,6 +28,18 @@ describe('ScenarioStepRunView', () => {
     expect(screen.getByText(/^422 ·/)).toBeInTheDocument()
   })
 
+  // Phase 6.2 impeccable critique: a dispatch-level failure (dispatch()'s status:0
+  // sentinel, CLAUDE.md §9) used to render as a bare, unexplained "0" — indistinguishable
+  // from a real HTTP status at a glance.
+  it('labels a status:0 (dispatch failure) thread as a network/dispatch error, not a bare 0', () => {
+    const step = makeStep({
+      threads: [{ threadIndex: 0, status: 'error', responseStatus: 0, durationMs: 12, responseBody: null, firedAtMs: 100 }],
+    })
+    render(<ScenarioStepRunView step={step} index={0} />)
+    expect(screen.getByText(/^network\/dispatch error ·/)).toBeInTheDocument()
+    expect(screen.queryByText(/^0 ·/)).not.toBeInTheDocument()
+  })
+
   it('shows a fire-spread badge for a multi-thread step where every thread fired', () => {
     render(<ScenarioStepRunView step={makeStep()} index={0} />)
     expect(screen.getByText(/ms spread/)).toBeInTheDocument()

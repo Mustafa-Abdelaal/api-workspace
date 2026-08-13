@@ -137,7 +137,7 @@ export function ResourceFormModal({
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="resource-description" className="text-xs text-muted-foreground">
               Description
-              <span className="ml-1 text-muted-foreground/60">(optional)</span>
+              <span className="ml-1 text-muted-foreground">(optional)</span>
             </Label>
             <Input
               id="resource-description"
@@ -152,7 +152,7 @@ export function ResourceFormModal({
           <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">
               Parent resource
-              <span className="ml-1 text-muted-foreground/60">(optional)</span>
+              <span className="ml-1 text-muted-foreground">(optional)</span>
             </Label>
             <Select
               value={form.parent_id || '__none__'}

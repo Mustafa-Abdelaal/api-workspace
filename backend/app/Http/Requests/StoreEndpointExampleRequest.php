@@ -22,6 +22,13 @@ class StoreEndpointExampleRequest extends FormRequest
             'request_body' => ['nullable', 'array'],
             'response_status_code' => ['nullable', 'integer', 'min:100', 'max:599'],
             'response_body' => ['nullable', 'array'],
+            'contract_snapshot' => ['nullable', 'array'],
+            'contract_snapshot.dto' => ['nullable', 'array'],
+            'contract_snapshot.dto.*.name' => ['required_with:contract_snapshot.dto', 'string'],
+            'contract_snapshot.dto.*.type' => ['required_with:contract_snapshot.dto', 'string'],
+            'contract_snapshot.resource' => ['nullable', 'array'],
+            'contract_snapshot.resource.*.name' => ['required_with:contract_snapshot.resource', 'string'],
+            'contract_snapshot.resource.*.type' => ['required_with:contract_snapshot.resource', 'string'],
             'order' => ['sometimes', 'integer', 'min:0'],
         ];
     }

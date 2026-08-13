@@ -80,6 +80,32 @@ describe('ExampleManager', () => {
     expect(timestamps.length).toBeGreaterThanOrEqual(2)
   })
 
+  // ── Contract-drift-since-capture indicator (Phase 6.2 P2-7) ─────────────────
+
+  it('shows no drift indicator by default (existing examples all have contract_snapshot: null)', async () => {
+    renderManager()
+    await waitForExamples()
+    expect(screen.queryByTitle(/Contract has changed since this was captured/)).not.toBeInTheDocument()
+  })
+
+  it('shows a drift indicator when an example\'s captured DTO snapshot no longer matches the endpoint', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () =>
+        HttpResponse.json({
+          data: [{
+            ...mockExamples[0],
+            name: 'Stale Example',
+            contract_snapshot: { dto: [{ name: 'email', type: 'string' }], resource: null },
+          }],
+        }),
+      ),
+    )
+    renderManager()
+    await waitFor(() => expect(screen.getByText('Stale Example')).toBeInTheDocument())
+    expect(screen.getByTitle(/Contract has changed since this was captured/)).toBeInTheDocument()
+    expect(screen.getByTitle(/dto\.email \(removed\)/)).toBeInTheDocument()
+  })
+
   // ── Empty state ──────────────────────────────────────────────────────────────
 
   it('shows "No examples yet." when the list is empty', async () => {

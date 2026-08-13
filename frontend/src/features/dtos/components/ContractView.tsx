@@ -63,7 +63,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
               Used in {workflowCount} workflow{workflowCount === 1 ? '' : 's'}
             </span>
           ) : (
-            <span className="text-muted-foreground/60">Not used in any workflow yet</span>
+            <span className="text-muted-foreground">Not used in any workflow yet</span>
           )}
         </span>
         {canEdit && (
@@ -100,7 +100,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
             <div className="pl-3">
               <span className="text-foreground">"id"</span>
               <span className="text-orange-600 dark:text-orange-400 ml-2">integer</span>
-              <span className="text-muted-foreground/60 ml-2">// inferred from your JSON</span>
+              <span className="text-muted-foreground ml-2">// inferred from your JSON</span>
             </div>
             <div className="pl-3">
               <span className="text-foreground">"email"</span>
@@ -133,7 +133,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
             </div>
           )}
           {canEdit && !body.trim() && !hasSuccessResponse && (
-            <p className="text-[10px] text-muted-foreground/60">
+            <p className="text-[10px] text-muted-foreground">
               Add a request body or run the request once in the Run tab to unlock either action.
             </p>
           )}

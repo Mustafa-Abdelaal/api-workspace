@@ -6,12 +6,12 @@ import type { FieldType } from '@/types/field'
 
 const TYPE_COLORS: Record<FieldType, string> = {
   string:  'text-blue-600 dark:text-blue-400',
-  integer: 'text-orange-600 dark:text-orange-400',
-  number:  'text-orange-600 dark:text-orange-400',
-  boolean: 'text-yellow-600 dark:text-yellow-400',
+  integer: 'text-orange-700 dark:text-orange-400',
+  number:  'text-orange-700 dark:text-orange-400',
+  boolean: 'text-yellow-700 dark:text-yellow-400',
   array:   'text-purple-600 dark:text-purple-400',
   object:  'text-purple-600 dark:text-purple-400',
-  enum:    'text-green-600 dark:text-green-400',
+  enum:    'text-green-700 dark:text-green-400',
 }
 
 interface InheritanceMatrixProps {
@@ -51,7 +51,7 @@ export function InheritanceMatrix({ resource, allResources }: InheritanceMatrixP
       {!isLoading && inheritedFields && inheritedFields.length > 0 && (
         <div className="flex flex-col gap-0.5 rounded-sm border border-border/50 bg-muted/10 p-1">
           {/* Column header */}
-          <div className="flex items-center gap-2 px-2 py-0.5 text-[10px] text-muted-foreground/60 uppercase tracking-wide border-b border-border/30">
+          <div className="flex items-center gap-2 px-2 py-0.5 text-[10px] text-muted-foreground uppercase tracking-wide border-b border-border/30">
             <span className="w-32 shrink-0">Name</span>
             <span className="w-16 shrink-0">Type</span>
             <span className="w-8 text-center shrink-0">Req</span>

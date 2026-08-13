@@ -36,6 +36,27 @@ export function computeRunOutcome(steps: ScenarioStepRun[], blocked: boolean): S
 }
 
 /**
+ * Additive to `computeRunOutcome`, not a replacement — that function must keep picking
+ * one primary outcome (`run_error` still wins the headline badge/color/legacy `passed`
+ * boolean), but a run can genuinely be both "a step errored before it could dispatch"
+ * AND "a different step's assertions failed on a real response." The primary outcome
+ * alone silently drops whichever finding didn't win — this reports the second one so
+ * the badge can surface it too, instead of a real "409 x49 expected, got 45" catch
+ * being hidden behind an unrelated step's dispatch failure (Phase 6.2 impeccable
+ * critique: "the taxonomy is exclusive where it should be additive").
+ */
+export function countStepsWithFailedAssertions(steps: ScenarioStepRun[]): number {
+  const blockingSteps = steps.filter((step) => step.blocking !== false)
+  return blockingSteps.filter((step) => {
+    const results = [
+      ...(step.assertionResults?.perThread.flat() ?? []),
+      ...(step.assertionResults?.batch ?? []),
+    ]
+    return results.length > 0 && results.some((result) => !result.pass)
+  }).length
+}
+
+/**
  * Backward-compatible view for the still-persisted `passed: boolean | null` field
  * (`ScenarioRun.passed`/`CreateScenarioRunPayload.passed`) — preserves its exact
  * pre-existing boolean/null semantics so the wire contract stays additive-only.

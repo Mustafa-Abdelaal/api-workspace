@@ -156,7 +156,7 @@ export function RegisterPage() {
               aria-invalid={!!fieldErrors.password}
               disabled={register.isPending}
             />
-            <p className="text-[11px] text-muted-foreground/70">Must be at least 8 characters.</p>
+            <p className="text-[11px] text-muted-foreground">Must be at least 8 characters.</p>
             {fieldErrors.password && (
               <p className="text-xs text-destructive">{fieldErrors.password[0]}</p>
             )}
@@ -197,7 +197,7 @@ export function RegisterPage() {
         </form>
 
         {/* Trust signal */}
-        <p className="mt-3 text-center text-[11px] text-muted-foreground/70">
+        <p className="mt-3 text-center text-[11px] text-muted-foreground">
           By creating an account, you agree to our{' '}
           <a
             href="#"

@@ -4,7 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useScenarioRunList } from '@/features/scenarios/queries/useScenarioRunList'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
-import { computeRunOutcome } from '@/lib/scenarioRunOutcome'
+import { computeRunOutcome, countStepsWithFailedAssertions } from '@/lib/scenarioRunOutcome'
 import type { ScenarioRun, ScenarioStepRun } from '@/types/scenario'
 
 interface ScenarioRunHistorySectionProps {
@@ -55,18 +55,21 @@ function ScenarioRunHistoryRow({ run }: { run: ScenarioRun }) {
         <span className="text-[11px] font-mono text-foreground/80 flex-1 truncate">
           {new Date(run.created_at).toLocaleString()}
         </span>
-        <span className="text-[10px] text-muted-foreground/60 shrink-0">
+        <span className="text-[10px] text-muted-foreground shrink-0">
           {run.steps.length} step{run.steps.length === 1 ? '' : 's'}
         </span>
         {fraction && (
           <span
-            className="text-[10px] text-muted-foreground/60 shrink-0"
+            className="text-[10px] text-muted-foreground shrink-0"
             title="Steps that configured assertions and passed all of them"
           >
             {fraction.passed}/{fraction.total} steps passed
           </span>
         )}
-        <RunOutcomeBadge outcome={outcome} />
+        <RunOutcomeBadge
+          outcome={outcome}
+          additionalAssertionFailureCount={countStepsWithFailedAssertions(run.steps)}
+        />
       </button>
 
       {expanded && (
@@ -113,7 +116,7 @@ export function ScenarioRunHistorySection({ suiteId }: ScenarioRunHistorySection
       {isError && <p className="px-1.5 py-1 text-xs text-muted-foreground">Failed to load run history.</p>}
 
       {!isLoading && !isError && runs?.length === 0 && (
-        <p className="px-1.5 py-1 text-xs text-muted-foreground/60">No past runs recorded yet.</p>
+        <p className="px-1.5 py-1 text-xs text-muted-foreground">No past runs recorded yet.</p>
       )}
 
       {!isLoading && !isError && runs && runs.length > 0 && (

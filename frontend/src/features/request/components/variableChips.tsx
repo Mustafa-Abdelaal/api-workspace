@@ -111,7 +111,7 @@ export function VariableChipSpan({ varKey, suggestions }: VariableChipSpanProps)
           'font-mono text-xs rounded-[3px] cursor-default pointer-events-auto underline decoration-dotted underline-offset-2',
           isResolved
             ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 decoration-emerald-500/50'
-            : 'text-red-600 dark:text-red-400 bg-red-500/10 decoration-red-500/50',
+            : 'text-red-700 dark:text-red-400 bg-red-500/10 decoration-red-500/50',
         )}
         onMouseEnter={show}
         onMouseLeave={scheduleHide}

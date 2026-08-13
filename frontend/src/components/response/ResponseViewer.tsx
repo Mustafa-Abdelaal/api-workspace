@@ -18,16 +18,16 @@ interface ResponseViewerProps {
 
 function statusColorClass(status: number): string {
   if (status === 0) return 'text-muted-foreground'
-  if (status < 300) return 'text-green-400'
-  if (status < 400) return 'text-blue-400'
-  if (status < 500) return 'text-yellow-400'
-  return 'text-red-400'
+  if (status < 300) return 'text-green-700 dark:text-green-400'
+  if (status < 400) return 'text-blue-700 dark:text-blue-400'
+  if (status < 500) return 'text-yellow-700 dark:text-yellow-400'
+  return 'text-red-700 dark:text-red-400'
 }
 
 function latencyColorClass(ms: number): string {
   if (ms < 200) return 'text-green-400'
   if (ms < 800) return 'text-yellow-400'
-  return 'text-red-400'
+  return 'text-red-700 dark:text-red-400'
 }
 
 function formatBodySize(body: string): string {
@@ -69,10 +69,10 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
   if (errorMessage) {
     return (
       <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
-        <span className="font-mono font-medium text-red-400">Network Error</span>
+        <span className="font-mono font-medium text-red-700 dark:text-red-400">Network Error</span>
         <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
         {resourceId && requestFailed && (
-          <div className="flex items-center gap-1.5 text-muted-foreground/60 mt-1">
+          <div className="flex items-center gap-1.5 text-muted-foreground mt-1">
             <ShieldOff size={12} />
             <span>Contract not evaluated</span>
           </div>
@@ -83,7 +83,7 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
 
   if (!response) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 py-12 text-muted-foreground/40">
+      <div className="flex flex-col items-center justify-center gap-2 py-12 text-muted-foreground">
         <SendHorizonal size={28} strokeWidth={1.5} />
         <span className="text-xs">Send a request to see the response.</span>
       </div>
@@ -108,13 +108,13 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
         >
           {response.durationMs} ms
         </span>
-        <span className="font-mono text-muted-foreground/60" aria-label="Response size">
+        <span className="font-mono text-muted-foreground" aria-label="Response size">
           {formatBodySize(response.body)}
         </span>
         {viewTab === 'body' && bodyMode === 'pretty' && (
           <>
             <button
-              className="ml-auto text-muted-foreground/60 hover:text-foreground transition-colors p-0.5 rounded-sm"
+              className="ml-auto text-muted-foreground hover:text-foreground transition-colors p-0.5 rounded-sm"
               onClick={handleExpandAll}
               aria-label="Expand all"
               title="Expand all"
@@ -122,7 +122,7 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
               <UnfoldVertical size={13} />
             </button>
             <button
-              className="text-muted-foreground/60 hover:text-foreground transition-colors p-0.5 rounded-sm"
+              className="text-muted-foreground hover:text-foreground transition-colors p-0.5 rounded-sm"
               onClick={handleCollapseAll}
               aria-label="Collapse all"
               title="Collapse all"
@@ -133,7 +133,7 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
         )}
         <button
           className={cn(
-            'text-muted-foreground/60 hover:text-foreground transition-colors p-0.5 rounded-sm',
+            'text-muted-foreground hover:text-foreground transition-colors p-0.5 rounded-sm',
             !(viewTab === 'body' && bodyMode === 'pretty') && 'ml-auto',
           )}
           onClick={() => handleCopy(response.body)}
@@ -186,7 +186,7 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
             >
               Validation
               {requestFailed ? (
-                <ShieldOff size={11} className="text-muted-foreground/60" aria-label="Contract not evaluated — request failed" />
+                <ShieldOff size={11} className="text-muted-foreground" aria-label="Contract not evaluated — request failed" />
               ) : violations.length > 0 ? (
                 <span className="px-1 rounded text-[10px] bg-yellow-500/20 text-yellow-400" aria-label={`${violations.length} drift violations`}>
                   {violations.length}

@@ -9,12 +9,12 @@ import type { Field, FieldType } from '@/types/field'
 
 const TYPE_COLORS: Record<FieldType, string> = {
   string:  'text-blue-600 dark:text-blue-400',
-  integer: 'text-orange-600 dark:text-orange-400',
-  number:  'text-orange-600 dark:text-orange-400',
-  boolean: 'text-yellow-600 dark:text-yellow-400',
+  integer: 'text-orange-700 dark:text-orange-400',
+  number:  'text-orange-700 dark:text-orange-400',
+  boolean: 'text-yellow-700 dark:text-yellow-400',
   array:   'text-purple-600 dark:text-purple-400',
   object:  'text-purple-600 dark:text-purple-400',
-  enum:    'text-green-600 dark:text-green-400',
+  enum:    'text-green-700 dark:text-green-400',
 }
 
 // ── ResourceLevel ──────────────────────────────────────────────────────────────
@@ -47,7 +47,7 @@ function ResourceLevel({ resource, label, depth, allResources, visitedIds }: Res
       )}
 
       {!isLoading && (!fields || fields.length === 0) && (
-        <p className="text-[10px] text-muted-foreground/60 pl-1 pb-1">No fields defined.</p>
+        <p className="text-[10px] text-muted-foreground pl-1 pb-1">No fields defined.</p>
       )}
 
       {!isLoading && fields && fields.length > 0 && (
@@ -113,7 +113,7 @@ function FieldRow({ field, depth, allResources, visitedIds }: FieldRowProps) {
             onClick={(e) => { e.stopPropagation(); openResourceFieldManager(nestedResource.id) }}
             aria-label={`Edit ${nestedResource.name}`}
             title={`Edit ${nestedResource.name}`}
-            className="hidden group-hover:flex items-center text-muted-foreground hover:text-foreground shrink-0"
+            className="hidden group-hover:flex group-focus-within:flex items-center text-muted-foreground hover:text-foreground shrink-0"
           >
             <Pencil size={11} />
           </button>

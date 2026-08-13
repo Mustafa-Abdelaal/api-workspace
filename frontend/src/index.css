@@ -151,3 +151,18 @@
 *::-webkit-scrollbar-thumb:hover {
     background-color: color-mix(in oklch, var(--muted-foreground) 50%, transparent);
 }
+
+/* Dialogs use tw-animate-css's `zoom-in-95`/`zoom-out-95` (a scale transform, via the
+   `--tw-enter-scale`/`--tw-exit-scale` custom properties) alongside `fade-in-0`/`fade-out-0`
+   (opacity, via `--tw-enter-opacity`/`--tw-exit-opacity`) on open/close — both feed one
+   shared `enter`/`exit` keyframe animation. Under reduced motion, pin the scale properties
+   to identity so the transform drops out; leave opacity alone, since fade/color feedback
+   carries real state-change meaning elsewhere in the app (e.g. the Workflow run view) that
+   a global animation kill would destroy (Phase 6.2 impeccable audit). Scoped to dialog
+   content specifically, not a blanket `* { animation: none }` rule. */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dialog-content"] {
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+  }
+}

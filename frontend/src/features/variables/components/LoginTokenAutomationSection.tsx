@@ -188,7 +188,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
       </div>
 
       {refreshError && (
-        <p className="text-xs text-red-400 leading-tight" role="alert">{refreshError}</p>
+        <p className="text-xs text-red-700 dark:text-red-400 leading-tight" role="alert">{refreshError}</p>
       )}
 
       <div className="flex items-center gap-2">

@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { Plus, X, FileCode2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { FIELD_TYPE_COLOR } from '@/lib/constants'
 import { CreateDTOFromBodyDialog } from '@/features/dtos/components/CreateDTOFromBodyDialog'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
-import type { Field, FieldType } from '@/types/field'
+import type { Field } from '@/types/field'
 import type { FormBodyRow } from '@/types/request'
 
 const EMPTY_ROWS: FormBodyRow[] = []
@@ -18,16 +19,6 @@ interface FormBodyEditorProps {
   projectId?: string
   hasDTO?: boolean
   onNavigateToContract?: () => void
-}
-
-const TYPE_COLOR: Record<FieldType, string> = {
-  string:  'text-blue-400',
-  integer: 'text-orange-400',
-  number:  'text-orange-400',
-  boolean: 'text-yellow-400',
-  array:   'text-purple-400',
-  object:  'text-purple-400',
-  enum:    'text-green-400',
 }
 
 export function FormBodyEditor({
@@ -93,12 +84,12 @@ export function FormBodyEditor({
                 chips
               />
               {meta && (
-                <span className={cn('text-[10px] font-mono shrink-0', TYPE_COLOR[meta.type])}>
+                <span className={cn('text-[10px] font-mono shrink-0', FIELD_TYPE_COLOR[meta.type])}>
                   {meta.type}
                 </span>
               )}
               {meta?.required && (
-                <span className="text-[10px] font-mono text-yellow-400 border border-yellow-400/40 rounded px-1 shrink-0">
+                <span className="text-[10px] font-mono text-yellow-700 dark:text-yellow-400 border border-yellow-700/40 dark:border-yellow-400/40 rounded px-1 shrink-0">
                   req
                 </span>
               )}

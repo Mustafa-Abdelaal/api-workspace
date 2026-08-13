@@ -1,13 +1,29 @@
+import { ChevronDown } from 'lucide-react'
 import { Label } from '@/components/ui/label'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import type { EndpointAuthType } from '@/types/endpoint'
 
-const AUTH_TYPES: { value: EndpointAuthType; label: string }[] = [
+const PRIMARY_AUTH_TYPES: { value: EndpointAuthType; label: string }[] = [
   { value: 'none', label: 'No Auth' },
   { value: 'inherit', label: 'Inherit from Project' },
   { value: 'bearer', label: 'Bearer Token' },
+]
+
+// Long-tail auth types, collapsed behind a "More" overflow menu rather than rendered as
+// flat equal-weight buttons — a Workflow step card already stacks method/URL/headers/
+// body/assertions/extract-rules, and 4 such cards render at once, so the primary row
+// stays within the ≤4-visible-options working-memory guideline (Phase 6.2 impeccable
+// critique, cognitive-load finding). `AuthPanel.tsx`'s single-request Auth tab isn't
+// repeated per-card the same way, so it keeps its original flat 5-button row unchanged.
+const OVERFLOW_AUTH_TYPES: { value: EndpointAuthType; label: string }[] = [
   { value: 'basic', label: 'Basic Auth' },
   { value: 'api_key', label: 'API Key' },
 ]
@@ -44,15 +60,18 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, di
     onChange({ authType, authConfig: { ...authConfig, ...update, type: authType } })
   }
 
+  const overflowSelected = OVERFLOW_AUTH_TYPES.find((t) => t.value === authType)
+
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap gap-1">
-        {AUTH_TYPES.map((t) => (
+      <div className="flex flex-wrap gap-2">
+        {PRIMARY_AUTH_TYPES.map((t) => (
           <button
             key={t.value}
             type="button"
             onClick={() => setType(t.value)}
-            className={`h-6 px-2 rounded text-[10px] font-medium border transition-colors ${
+            aria-pressed={authType === t.value}
+            className={`h-7 px-2 rounded text-[10px] font-medium border transition-colors ${
               authType === t.value
                 ? 'bg-muted border-border text-foreground'
                 : 'border-border/50 text-muted-foreground hover:text-foreground hover:border-border'
@@ -62,11 +81,32 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, di
             {t.label}
           </button>
         ))}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className={`h-7 px-2 rounded text-[10px] font-medium border transition-colors inline-flex items-center gap-0.5 ${
+              overflowSelected
+                ? 'bg-muted border-border text-foreground'
+                : 'border-border/50 text-muted-foreground hover:text-foreground hover:border-border'
+            }`}
+            disabled={disabled}
+            aria-label="More auth types"
+          >
+            {overflowSelected?.label ?? 'More'}
+            <ChevronDown size={10} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-[140px]">
+            {OVERFLOW_AUTH_TYPES.map((t) => (
+              <DropdownMenuItem key={t.value} onClick={() => setType(t.value)} className="text-xs">
+                {t.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {authType === 'bearer' && (
         <div className="flex flex-col gap-1">
-          <Label className="text-[10px] text-muted-foreground/60">Token</Label>
+          <Label className="text-[10px] text-muted-foreground">Token</Label>
           <VariableInput
             className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
             placeholder="{{access_token}} or paste literal token"
@@ -81,7 +121,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, di
       {authType === 'basic' && (
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-col gap-1">
-            <Label className="text-[10px] text-muted-foreground/60">Username</Label>
+            <Label className="text-[10px] text-muted-foreground">Username</Label>
             <VariableInput
               className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
               placeholder="{{username}} or literal value"
@@ -92,7 +132,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, di
             />
           </div>
           <div className="flex flex-col gap-1">
-            <Label className="text-[10px] text-muted-foreground/60">Password</Label>
+            <Label className="text-[10px] text-muted-foreground">Password</Label>
             <VariableInput
               className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
               placeholder="{{password}} or literal value"
@@ -108,7 +148,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, di
       {authType === 'api_key' && (
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-col gap-1">
-            <Label className="text-[10px] text-muted-foreground/60">Key Variable</Label>
+            <Label className="text-[10px] text-muted-foreground">Key Variable</Label>
             <VariableInput
               className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
               placeholder="api_key"
@@ -119,7 +159,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, di
             />
           </div>
           <div className="flex flex-col gap-1">
-            <Label className="text-[10px] text-muted-foreground/60">Header Name</Label>
+            <Label className="text-[10px] text-muted-foreground">Header Name</Label>
             <VariableInput
               className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
               placeholder="X-API-Key"
@@ -133,7 +173,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, di
       )}
 
       {authType === 'inherit' && (
-        <p className="text-[10px] text-muted-foreground/60">Uses the project's default auth configuration.</p>
+        <p className="text-[10px] text-muted-foreground">Uses the project's default auth configuration.</p>
       )}
     </div>
   )

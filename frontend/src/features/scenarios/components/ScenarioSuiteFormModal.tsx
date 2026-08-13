@@ -501,7 +501,7 @@ export function ScenarioSuiteFormModal({
             </div>
             <div className="flex flex-col gap-1.5 flex-1">
               <Label htmlFor="suite-description" className="text-xs text-muted-foreground">
-                Description <span className="text-muted-foreground/60">(optional)</span>
+                Description <span className="text-muted-foreground">(optional)</span>
               </Label>
               <Input
                 id="suite-description"
@@ -565,7 +565,7 @@ export function ScenarioSuiteFormModal({
             </div>
 
             {form.steps.length === 0 && (
-              <p className="text-xs text-muted-foreground/60">No steps yet — add at least one request to run.</p>
+              <p className="text-xs text-muted-foreground">No steps yet — add at least one request to run.</p>
             )}
 
             <DndContext sensors={sensors} onDragEnd={handleDragEnd}>

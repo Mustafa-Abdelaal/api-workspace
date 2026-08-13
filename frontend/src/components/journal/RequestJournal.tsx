@@ -36,7 +36,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">
             {label}
             {scoped.length > 0 && (
-              <span className="font-mono text-muted-foreground/60 ml-1">({scoped.length})</span>
+              <span className="font-mono text-muted-foreground ml-1">({scoped.length})</span>
             )}
           </span>
           {scoped.length > 0 && (
@@ -52,9 +52,9 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
         <div className="flex-1 overflow-y-auto">
           {scoped.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-8 px-3 text-center">
-              <Clock size={20} className="text-muted-foreground/40" />
+              <Clock size={20} className="text-muted-foreground" />
               <p className="text-xs text-muted-foreground">No requests yet</p>
-              <p className="text-[11px] text-muted-foreground/70 max-w-[220px] leading-relaxed">
+              <p className="text-[11px] text-muted-foreground max-w-[220px] leading-relaxed">
                 {emptyDescriptionStandalone}
               </p>
             </div>
@@ -81,11 +81,11 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
             {label}
           </span>
           {scoped.length > 0 && (
-            <span className="text-[10px] font-mono text-muted-foreground/60">
+            <span className="text-[10px] font-mono text-muted-foreground">
               ({scoped.length})
             </span>
           )}
-          <span className="text-muted-foreground/40 ml-1 flex items-center">
+          <span className="text-muted-foreground ml-1 flex items-center">
             {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
           </span>
         </button>
