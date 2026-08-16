@@ -811,6 +811,57 @@ describe('executeImport', () => {
     expect(createExample).toHaveBeenCalledTimes(2)
   })
 
+  it('carries the captured originalRequest (method/url/headers/body) onto the example', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Create', request: { method: 'POST', url: { raw: '/items' } },
+        response: [{
+          name: 'Created',
+          code: 201,
+          body: JSON.stringify({ id: 1 }),
+          originalRequest: {
+            method: 'POST',
+            url: { raw: '/items' },
+            header: [
+              { key: 'X-Trace-Id', value: 'abc123' },
+              { key: 'X-Disabled', value: 'nope', disabled: true },
+            ],
+            body: { mode: 'raw', raw: JSON.stringify({ name: 'widget' }) },
+          },
+        }],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createExample).toHaveBeenCalledWith(EP_ID, expect.objectContaining({
+      request_method: 'POST',
+      request_url: '/items',
+      request_headers: { 'X-Trace-Id': 'abc123' },
+      request_body: { name: 'widget' },
+    }))
+  })
+
+  it('falls back to the item-level request when a response has no originalRequest of its own', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Create', request: {
+          method: 'POST', url: { raw: '/items' },
+          header: [{ key: 'Authorization', value: 'Bearer x' }],
+          body: { mode: 'raw', raw: JSON.stringify({ name: 'widget' }) },
+        },
+        response: [{ name: 'Created', code: 201, body: null }],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createExample).toHaveBeenCalledWith(EP_ID, expect.objectContaining({
+      request_method: 'POST',
+      request_url: '/items',
+      request_headers: { Authorization: 'Bearer x' },
+      request_body: { name: 'widget' },
+    }))
+  })
+
   it('skips resource creation when no example response has a JSON body', async () => {
     const col = makeCollection({
       item: [{
@@ -824,7 +875,7 @@ describe('executeImport', () => {
     expect(updateEndpoint).not.toHaveBeenCalled()
   })
 
-  it('creates a resource and fields from the first JSON example response, and links the endpoint', async () => {
+  it('does not create a resource by default, even when an example has a JSON body', async () => {
     const col = makeCollection({
       item: [{
         name: 'Get Items', request: { method: 'GET', url: { raw: '/items' } },
@@ -833,7 +884,20 @@ describe('executeImport', () => {
     })
     const plan = buildImportPlan(col, null)
     await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
-    expect(createResource).toHaveBeenCalledWith(PROJ_ID, { name: 'GetItemsResource' })
+    expect(createResource).not.toHaveBeenCalled()
+    expect(updateEndpoint).not.toHaveBeenCalled()
+  })
+
+  it('creates a resource and fields from the first JSON example response, and links the endpoint, when createResources is on', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Get Items', request: { method: 'GET', url: { raw: '/items' } },
+        response: [{ name: 'Success', code: 200, body: JSON.stringify({ id: 1, name: 'x' }) }],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {}, { createResources: true })
+    expect(createResource).toHaveBeenCalledWith(PROJ_ID, { name: 'Get Items' })
     expect(createBatchFieldsForResource).toHaveBeenCalledWith(RESOURCE_ID, [
       { name: 'id', type: 'integer', required: false },
       { name: 'name', type: 'string', required: false },
@@ -886,7 +950,7 @@ describe('executeImport', () => {
     })
     const env = makeEnvFile('Prod', [{ key: 'host', value: 'y' }])
     const plan = buildImportPlan(col, env)
-    const result = await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    const result = await executeImport(plan, { mode: 'new', name: 'Test' }, () => {}, { createResources: true })
     expect(result.projectId).toBe(PROJ_ID)
     expect(result.endpointCount).toBe(1)
     expect(result.dtoCount).toBe(1)

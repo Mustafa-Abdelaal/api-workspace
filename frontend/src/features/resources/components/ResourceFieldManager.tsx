@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/select'
 import { FieldTable } from '@/features/fields/components/FieldTable'
 import { InheritanceMatrix } from './InheritanceMatrix'
+import { ResourceContractTree } from './ResourceContractTree'
 import { useUpdateResource } from '@/features/resources/queries/useResourceMutations'
 import {
   useFieldListForResource,
@@ -108,8 +109,19 @@ export function ResourceFieldManager({
   // resource that already has its own parent (single-level inheritance, ResourceService.php)
   const parentOptions = getEligibleParentResources(allResources, resource.id)
 
+  const hasNestedResourceField = (fields ?? []).some((f) => !!f.resource_id)
+
+  // Escape/backdrop/X would otherwise discard unsaved name/description/parent
+  // edits with no warning, even though metaIsDirty already tracks exactly this.
+  function handleDialogOpenChange(nextOpen: boolean) {
+    if (!nextOpen && metaIsDirty && !window.confirm('Discard unsaved changes to this resource?')) {
+      return
+    }
+    onOpenChange(nextOpen)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-sm font-medium font-mono">
@@ -216,6 +228,21 @@ export function ResourceFieldManager({
 
           {/* ── Inherited fields ──────────────────────────────────────────── */}
           <InheritanceMatrix resource={resource} allResources={allResources} />
+
+          {/* ── Nested resource shapes ───────────────────────────────────────
+              Only shown once a field actually links to another resource — otherwise
+              this would just duplicate the flat Own Fields table above. */}
+          {hasNestedResourceField && (
+            <div className="flex flex-col gap-2">
+              <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+                Nested Shapes
+              </span>
+              <p className="text-[10px] text-muted-foreground -mt-1">
+                Fields linked to another resource expand in place to show its own shape.
+              </p>
+              <ResourceContractTree resourceId={resource.id} allResources={allResources} />
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

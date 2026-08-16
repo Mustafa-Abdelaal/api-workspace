@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Endpoint;
+use App\Models\Field;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\Resource;
@@ -393,6 +394,27 @@ class ResourceControllerTest extends TestCase
             ->assertJsonValidationErrors(['resource']);
 
         $this->assertDatabaseHas('resources', ['id' => $resource->id]);
+    }
+
+    public function test_destroy_blocked_when_resource_nested_in_another_resources_field(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $nested = Resource::factory()->create(['project_id' => $project->id]);
+        $parent = Resource::factory()->create(['project_id' => $project->id]);
+        Field::factory()->create([
+            'fieldable_id' => $parent->id,
+            'fieldable_type' => Resource::class,
+            'type' => 'object',
+            'resource_id' => $nested->id,
+        ]);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/resources/{$nested->id}")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['resource']);
+
+        $this->assertDatabaseHas('resources', ['id' => $nested->id]);
     }
 
     public function test_destroy_returns_404_for_another_users_resource(): void

@@ -1,6 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -77,7 +78,7 @@ describe('ExtractResourceDialog', () => {
   it('pre-fills resource name from endpoint name', () => {
     renderDialog()
     const input = screen.getByLabelText('Resource name') as HTMLInputElement
-    expect(input.value).toBe('GetUserResource')
+    expect(input.value).toBe('Get User')
   })
 
   it('renders detected scalar fields as checkboxes', () => {
@@ -172,6 +173,28 @@ describe('ExtractResourceDialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled())
   })
 
+  it('includes a scalar-array field (e.g. tags) as a plain untyped field instead of dropping it', async () => {
+    const batchBodies: Array<{ fields?: Array<{ name?: string; type?: string; resource_id?: string | null }> }> = []
+    server.use(
+      http.post(`${API}/resources/:resourceId/fields/batch`, async ({ request }) => {
+        const body = (await request.json()) as {
+          fields?: Array<{ name?: string; type?: string; resource_id?: string | null }>
+        }
+        batchBodies.push(body)
+        return HttpResponse.json({ data: [] }, { status: 201 })
+      }),
+    )
+    const onClose = vi.fn()
+    renderDialog({ onClose })
+
+    fireEvent.click(screen.getByRole('button', { name: /create resource/i }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+
+    const tagsField = batchBodies[0]?.fields?.find((f) => f.name === 'tags')
+    expect(tagsField).toMatchObject({ type: 'array' })
+    expect(tagsField?.resource_id ?? null).toBe(null)
+  })
+
   it('shows no-fields message when response body is not a JSON object', () => {
     seedResponse('[]')
     renderDialog()
@@ -188,10 +211,10 @@ describe('ExtractResourceDialog', () => {
     ).toBeInTheDocument()
   })
 
-  it('falls back to "NewResource" name when endpointName is null', () => {
+  it('falls back to "New Resource" name when endpointName is null', () => {
     renderDialog({ endpointName: null })
     const input = screen.getByLabelText('Resource name') as HTMLInputElement
-    expect(input.value).toBe('NewResource')
+    expect(input.value).toBe('New Resource')
   })
 
   it('shows an error state when resource creation fails', async () => {
@@ -236,11 +259,69 @@ describe('ExtractResourceDialog', () => {
     renderDialog()
 
     fireEvent.click(screen.getAllByRole('button', { name: /extract as resource/i })[1])
-    await waitFor(() => expect(screen.getByText('→ RoleResource')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('→ Role')).toBeInTheDocument())
 
     const buttons = screen.getAllByRole('button', { name: /extract as resource/i })
     expect(buttons).toHaveLength(2) // role no longer shows an Extract button once resolved
     expect(buttons[0]).not.toBeDisabled() // user — now unblocked
+  })
+
+  it('Undo on an extracted branch deletes the created resource and reopens the branch', async () => {
+    let deleteCalledWith: string | null = null
+    server.use(
+      http.delete(`${API}/resources/:id`, ({ params }) => {
+        deleteCalledWith = params.id as string
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    seedResponse(NESTED_RESPONSE_BODY)
+    renderDialog()
+
+    fireEvent.click(screen.getAllByRole('button', { name: /extract as resource/i })[1]) // role
+    await waitFor(() => expect(screen.getByText('→ Role')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /^undo$/i }))
+
+    await waitFor(() => expect(deleteCalledWith).toBe(mockCreatedResourceId))
+    await waitFor(() => expect(screen.queryByText('→ Role')).not.toBeInTheDocument())
+    // Branch reopens — extract/leave-opaque affordances for 'role' are back
+    expect(screen.getAllByRole('button', { name: /leave opaque/i })).toHaveLength(3)
+  })
+
+  it('shows an error toast (not a silent no-op) when Undo tries to delete a still-referenced resource', async () => {
+    const toastErrorSpy = vi.spyOn(toast, 'error')
+    server.use(
+      http.delete(`${API}/resources/:id`, () =>
+        HttpResponse.json(
+          { message: 'Validation failed.', errors: { resource: ["This resource cannot be deleted because it is nested inside another resource's field."] } },
+          { status: 422 },
+        ),
+      ),
+    )
+    seedResponse(NESTED_RESPONSE_BODY)
+    renderDialog()
+
+    fireEvent.click(screen.getAllByRole('button', { name: /extract as resource/i })[1]) // role
+    await waitFor(() => expect(screen.getByText('→ Role')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /^undo$/i }))
+
+    await waitFor(() =>
+      expect(toastErrorSpy).toHaveBeenCalledWith("This resource cannot be deleted because it is nested inside another resource's field."),
+    )
+    // Delete failed — the extracted state is left exactly as it was, not silently cleared
+    expect(screen.getByText('→ Role')).toBeInTheDocument()
+    toastErrorSpy.mockRestore()
+  })
+
+  it('shows a success toast after creating the root resource', async () => {
+    const toastSuccessSpy = vi.spyOn(toast, 'success')
+    renderDialog()
+
+    fireEvent.click(screen.getByRole('button', { name: /create resource/i }))
+
+    await waitFor(() => expect(toastSuccessSpy).toHaveBeenCalledWith('Created resource "Get User"'))
+    toastSuccessSpy.mockRestore()
   })
 
   it('Leave opaque marks a branch skipped, and Undo restores it to pending', () => {
@@ -248,16 +329,16 @@ describe('ExtractResourceDialog', () => {
     renderDialog()
 
     fireEvent.click(screen.getAllByRole('button', { name: /leave opaque/i })[0])
-    expect(screen.getByText('left opaque')).toBeInTheDocument()
+    expect(screen.getByText('kept as plain field')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /undo/i }))
-    expect(screen.queryByText('left opaque')).not.toBeInTheDocument()
+    expect(screen.queryByText('kept as plain field')).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /extract as resource/i })).toHaveLength(3)
   })
 
   it('performs a full bottom-up nested extraction session and wires resource_id through to submission', async () => {
     const onClose = vi.fn()
-    const batchBodies: Array<{ fields?: Array<{ name?: string; resource_id?: string | null }> }> = []
+    const batchBodies: Array<{ fields?: Array<{ name?: string; type?: string; resource_id?: string | null }> }> = []
     server.use(
       http.post(`${API}/resources/:resourceId/fields/batch`, async ({ request, params }) => {
         const body = (await request.json()) as {
@@ -288,11 +369,11 @@ describe('ExtractResourceDialog', () => {
 
     // Bottom-up: extract 'role' first (it has no nested branches of its own)
     fireEvent.click(screen.getAllByRole('button', { name: /extract as resource/i })[1])
-    await waitFor(() => expect(screen.getByText('→ RoleResource')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('→ Role')).toBeInTheDocument())
 
     // 'user' is now unblocked — extract it
     fireEvent.click(screen.getAllByRole('button', { name: /extract as resource/i })[0])
-    await waitFor(() => expect(screen.getByText('→ UserResource')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('→ User')).toBeInTheDocument())
 
     // Leave 'permissions' opaque
     fireEvent.click(screen.getByRole('button', { name: /leave opaque/i }))
@@ -305,7 +386,10 @@ describe('ExtractResourceDialog', () => {
 
     const rootBatch = batchBodies.find((b) => b.fields?.some((f) => f.name === 'user'))
     expect(rootBatch?.fields?.find((f) => f.name === 'user')?.resource_id).toBe(mockCreatedResourceId)
-    expect(rootBatch?.fields?.some((f) => f.name === 'permissions')).toBe(false)
+    // Left opaque, not extracted — still lands on the resource as a plain untyped field.
+    const permissionsField = rootBatch?.fields?.find((f) => f.name === 'permissions')
+    expect(permissionsField).toMatchObject({ type: 'array' })
+    expect(permissionsField?.resource_id ?? null).toBe(null)
   })
 
   it('Create button shows "Creating…" while pending', async () => {

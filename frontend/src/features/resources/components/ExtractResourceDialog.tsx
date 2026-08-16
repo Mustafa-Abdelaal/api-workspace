@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useCreateResourceWithFields } from '@/features/resources/queries/useCreateResourceWithFields'
 import { useCreateResourceWithOwnFields } from '@/features/resources/queries/useCreateResourceWithOwnFields'
+import { useDeleteResource } from '@/features/resources/queries/useResourceMutations'
 import { inferJsonTree, type JsonTreeNode } from '@/lib/inferJsonTypes'
 import { FIELD_TYPE_COLOR } from '@/lib/constants'
 import {
@@ -45,13 +47,23 @@ interface BranchState {
 
 const EMPTY_TREE: JsonTreeNode = { fields: [], branches: [], opaque: [] }
 
+const OPAQUE_EXPLANATION =
+  'Kept as a plain field on the resource, without breaking its inner shape into its own resource — extract it later if needed.'
+
+// Human-readable Title Case, e.g. "Get User" — no camelCase, no "Resource" suffix.
+// Kept in sync with importPostman.ts's defaultResourceName (same input shape/output).
+function toTitleCase(words: string): string {
+  return words
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ')
+}
+
 function defaultName(endpointName: string | null): string {
-  if (!endpointName) return 'NewResource'
-  const base = endpointName
-    .replace(/[^a-zA-Z0-9\s]/g, '')
-    .trim()
-    .replace(/\s+(.)/g, (_, c: string) => (c as string).toUpperCase())
-  return base.charAt(0).toUpperCase() + base.slice(1) + 'Resource'
+  if (!endpointName) return 'New Resource'
+  const cleaned = endpointName.replace(/[^a-zA-Z0-9\s]/g, ' ').trim()
+  return cleaned.length > 0 ? toTitleCase(cleaned) : 'New Resource'
 }
 
 function branchDefaultName(key: string, kind: 'object' | 'array'): string {
@@ -59,10 +71,13 @@ function branchDefaultName(key: string, kind: 'object' | 'array'): string {
   if (kind === 'array' && base.length > 1 && base.toLowerCase().endsWith('s') && !base.toLowerCase().endsWith('ss')) {
     base = base.slice(0, -1)
   }
-  const cleaned = base.replace(/[^a-zA-Z0-9\s_-]/g, ' ').trim()
-  const camel = cleaned.replace(/[\s_-]+(.)/g, (_, c: string) => (c as string).toUpperCase())
-  const pascal = camel.length > 0 ? camel.charAt(0).toUpperCase() + camel.slice(1) : 'Nested'
-  return pascal + 'Resource'
+  // Split camelCase/snake_case/kebab-case keys into separate words before Title Casing.
+  const cleaned = base
+    .replace(/[_-]+/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .trim()
+  return cleaned.length > 0 ? toTitleCase(cleaned) : 'Nested'
 }
 
 function joinPath(parent: PathKey, key: string): PathKey {
@@ -81,6 +96,7 @@ export function ExtractResourceDialog({
   const { data: resources = [] } = useResourceList(projectId)
   const { mutate: createRoot, isPending: isCreatingRoot } = useCreateResourceWithFields(projectId)
   const { mutate: createChild, isPending: isCreatingChild } = useCreateResourceWithOwnFields(projectId)
+  const { mutate: deleteExtractedResource, isPending: isUndoingExtracted } = useDeleteResource(projectId)
 
   const [rootName, setRootName] = useState(() => defaultName(endpointName))
   const [parentId, setParentId] = useState<string>('none')
@@ -167,22 +183,37 @@ export function ExtractResourceDialog({
       .filter((f) => selection.has(f.key))
       .map((f) => ({ name: f.key, type: f.type, nullable: f.nullable, required: !f.nullable }))
 
+    // Branches left opaque still become a field on the resource — just an untyped
+    // object/array with no resource_id link, instead of vanishing entirely.
     const branchPayloads: CreateFieldPayload[] = node.branches.flatMap((b) => {
       const childPath = joinPath(path, b.key)
       const state = branchState[childPath]
+      const type = b.kind === 'array' ? 'array' : 'object'
       if (state?.status === 'extracted' && state.resourceId) {
         return [{
           name: b.key,
-          type: b.kind === 'array' ? 'array' : 'object',
+          type,
           resource_id: state.resourceId,
           required: true,
           nullable: false,
         } satisfies CreateFieldPayload]
       }
+      if (state?.status === 'skipped') {
+        return [{ name: b.key, type, required: true, nullable: false } satisfies CreateFieldPayload]
+      }
       return []
     })
 
-    return [...scalarPayloads, ...branchPayloads]
+    // Arrays of scalars (e.g. tags: ["a","b"]) are never expanded into a resource
+    // shape, but still belong on the resource as a plain array field.
+    const opaquePayloads: CreateFieldPayload[] = node.opaque.map((sk) => ({
+      name: sk.key,
+      type: sk.kind === 'array' ? 'array' : 'object',
+      required: true,
+      nullable: false,
+    }))
+
+    return [...scalarPayloads, ...branchPayloads, ...opaquePayloads]
   }
 
   function handleExtractBranch(path: PathKey, key: string, kind: 'object' | 'array', node: JsonTreeNode) {
@@ -214,6 +245,24 @@ export function ExtractResourceDialog({
     })
   }
 
+  // "Extract as Resource →" writes immediately — there's no staged/deferred commit for
+  // nested branches. This is the recourse: delete the resource it created and reopen
+  // the branch for a fresh decision. Fails with a clear toast (via useDeleteResource's
+  // onError) if a since-extracted parent branch already references it.
+  function handleUndoExtracted(path: PathKey) {
+    const state = branchState[path]
+    if (state?.status !== 'extracted' || !state.resourceId) return
+    deleteExtractedResource(state.resourceId, {
+      onSuccess: () => {
+        setBranchState((prev) => {
+          const next = { ...prev }
+          delete next[path]
+          return next
+        })
+      },
+    })
+  }
+
   function handleCreateRoot() {
     const trimmedName = rootName.trim()
     if (!trimmedName) return
@@ -224,7 +273,12 @@ export function ExtractResourceDialog({
         resource: { name: trimmedName, parent_id: parentId === 'none' ? null : parentId },
         fields: buildFieldPayloads('', tree),
       },
-      { onSuccess: () => handleOpenChange(false) },
+      {
+        onSuccess: () => {
+          toast.success(`Created resource "${trimmedName}"`)
+          handleOpenChange(false)
+        },
+      },
     )
   }
 
@@ -294,6 +348,12 @@ export function ExtractResourceDialog({
             <span className="text-[10px] uppercase tracking-wide text-muted-foreground font-medium">
               Nested objects
             </span>
+            {node.branches.some((b) => b.node.branches.length > 0) && (
+              <p className="text-[10px] text-muted-foreground leading-snug -mt-1">
+                Branches with their own nested content must be resolved first — expand
+                one to extract or leave opaque what's inside it before extracting it.
+              </p>
+            )}
             {node.branches.map((branch) => {
               const childPath = joinPath(path, branch.key)
               const state = branchState[childPath]
@@ -317,18 +377,34 @@ export function ExtractResourceDialog({
                       <div className="w-3 shrink-0" />
                     )}
                     <span className="text-xs font-mono flex-1 truncate min-w-16">{branch.key}</span>
-                    <span className="text-[10px] font-mono text-purple-400 shrink-0">
+                    <span className="text-[10px] font-mono text-purple-600 dark:text-purple-400 shrink-0">
                       {branch.kind === 'array' ? `[…${branch.arrayLength ?? ''}]` : '{…}'}
                     </span>
 
                     {state?.status === 'extracted' && (
-                      <span className="text-[10px] font-mono text-emerald-500 shrink-0">
-                        → {state.resourceName}
-                      </span>
+                      <>
+                        <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-500 shrink-0">
+                          → {state.resourceName}
+                        </span>
+                        <button
+                          type="button"
+                          className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline shrink-0 disabled:opacity-50"
+                          disabled={isUndoingExtracted}
+                          title="Deletes the resource this created and reopens this branch"
+                          onClick={() => handleUndoExtracted(childPath)}
+                        >
+                          Undo
+                        </button>
+                      </>
                     )}
                     {state?.status === 'skipped' && (
                       <>
-                        <span className="text-[10px] text-muted-foreground shrink-0">left opaque</span>
+                        <span
+                          className="text-[10px] text-muted-foreground shrink-0"
+                          title={OPAQUE_EXPLANATION}
+                        >
+                          kept as plain field
+                        </span>
                         <button
                           type="button"
                           className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline shrink-0"
@@ -366,6 +442,7 @@ export function ExtractResourceDialog({
                         <button
                           type="button"
                           className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline shrink-0"
+                          title={OPAQUE_EXPLANATION}
                           onClick={() => handleSkipBranch(childPath)}
                         >
                           Leave opaque
@@ -386,18 +463,20 @@ export function ExtractResourceDialog({
         )}
 
         {node.opaque.length > 0 && (
-          <div className="flex flex-col gap-0.5 mt-1">
+          <div className="flex flex-col gap-1 mt-1">
+            <span className="text-[10px] uppercase tracking-wide text-muted-foreground font-medium">
+              Included as plain fields
+            </span>
+            <p className="text-[10px] text-muted-foreground leading-snug" title={OPAQUE_EXPLANATION}>
+              {OPAQUE_EXPLANATION}
+            </p>
             {node.opaque.map((sk) => (
-              <div
-                key={sk.key}
-                className="flex items-center gap-2 h-7 px-1 opacity-50"
-                title="Arrays of scalars are not expanded"
-              >
+              <div key={sk.key} className="flex items-center gap-2 h-7 px-1">
                 <div className="h-3.5 w-3.5 shrink-0" />
                 <span className="text-xs font-mono flex-1 truncate text-muted-foreground">
                   {sk.key}
                 </span>
-                <span className="text-[10px] font-mono text-purple-400 shrink-0">
+                <span className="text-[10px] font-mono text-purple-600 dark:text-purple-400 shrink-0">
                   {sk.kind === 'array' ? `[…${sk.arrayLength ?? ''}]` : '{…}'}
                 </span>
               </div>

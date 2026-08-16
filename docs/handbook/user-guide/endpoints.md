@@ -16,7 +16,7 @@ Two words that sound similar but mean different things here:
 - Right-click a folder for rename/delete.
 - Duplicate an existing endpoint from its row's context menu.
 - Search your current project's endpoints with `Cmd/Ctrl+K`. Click the boxes icon next to the search field to switch to **global search** across every project you're a member of — handy once you've lost track of which project a given endpoint lives in.
-- **Importing existing work**: the upload icon in the top bar imports a whole Postman-format collection (it shows you a preview of everything it's about to create before touching anything), and the terminal icon (`Cmd/Ctrl+Shift+U`) imports a single request from a pasted cURL command.
+- **Importing existing work**: the upload icon in the top bar imports a whole Postman-format collection (it shows you a preview of everything it's about to create before touching anything, and lets you confirm before creating anything). Every endpoint and saved example — including each example's captured request headers and body, not just its response — imports in full. Response Resources are only created if you check "Create resources from example responses" in the preview (off by default). The terminal icon (`Cmd/Ctrl+Shift+U`) imports a single request from a pasted cURL command.
 
 ---
 
@@ -78,7 +78,7 @@ A request sent from a blank scratchpad tab (no saved Endpoint attached) only get
 Two related but separate things live under the endpoint's **Contract** tab:
 
 - **Request DTO** — the shape you expect the *request body* to have: field names, types, which are required, defaults, examples, allowed enum values.
-- **Response Resource** — the shape you expect the *response* to have, managed from the **Resources** panel. A Resource can extend one parent Resource to share fields (an "Inheritance Matrix" view shows you which resources extend which). Use **Extract Resource** to generate one straight from an actual response body instead of typing it by hand.
+- **Response Resource** — the shape you expect the *response* to have, managed from the **Resources** panel. A Resource can extend one parent Resource to share fields (an "Inheritance Matrix" view shows you which resources extend which). Use **Extract Resource** to generate one straight from an actual response body instead of typing it by hand — a nested object/array can either be pulled out as its own linked Resource, or left as a plain field on the current one ("Leave opaque") if you don't need to model it yet; both ways it stays on the Resource, nothing is silently dropped. Once a Resource has a field linking to another one, opening it shows a "Nested Shapes" section where that link expands in place to show the linked Resource's own fields.
 
 Link a Resource to an endpoint's response from the Contract tab's Resource Linker — that same screen also shows how many Workflows currently use this endpoint, with a shortcut to add it to a new one.
 

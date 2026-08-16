@@ -120,6 +120,58 @@ describe('ResourceFieldManager', () => {
     expect(screen.queryByText(/inherited from/i)).not.toBeInTheDocument()
   })
 
+  it('does not show a Nested Shapes section when no field links to another resource', async () => {
+    renderWithProviders(
+      <ResourceFieldManager
+        resource={mockResources[0]}
+        allResources={mockResources}
+        projectId={projectId}
+        canEdit
+        open
+        onOpenChange={vi.fn()}
+      />,
+    )
+    await waitFor(() => screen.getByText(/own fields/i))
+    expect(screen.queryByText(/nested shapes/i)).not.toBeInTheDocument()
+  })
+
+  it('shows a Nested Shapes section that expands to reveal a linked resource\'s own fields', async () => {
+    server.use(
+      http.get(`${API}/resources/:resourceId/fields`, ({ params }) => {
+        if (params.resourceId === mockResources[0].id) {
+          return HttpResponse.json({
+            data: [
+              {
+                ...mockResourceFields[0],
+                name: 'owner',
+                type: 'object',
+                resource_id: mockResources[1].id,
+              },
+            ],
+          })
+        }
+        return HttpResponse.json({ data: mockResourceFields })
+      }),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(
+      <ResourceFieldManager
+        resource={mockResources[0]}
+        allResources={mockResources}
+        projectId={projectId}
+        canEdit
+        open
+        onOpenChange={vi.fn()}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText(/nested shapes/i)).toBeInTheDocument())
+
+    const toggle = await screen.findByRole('button', { name: /toggle adminresource shape/i })
+    await user.click(toggle)
+
+    await waitFor(() => expect(screen.getByText('name')).toBeInTheDocument())
+  })
+
   it('parent selector excludes itself and any resource that already has a parent', async () => {
     const user = userEvent.setup()
     const otherRoot = {
@@ -186,6 +238,53 @@ describe('ResourceFieldManager', () => {
       target: { value: 'UpdatedName' },
     })
     expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled()
+  })
+
+  it('confirms before closing with unsaved meta changes, and respects Cancel in that confirm', async () => {
+    const onOpenChange = vi.fn()
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    renderWithProviders(
+      <ResourceFieldManager
+        resource={mockResources[0]}
+        allResources={mockResources}
+        projectId={projectId}
+        canEdit
+        open
+        onOpenChange={onOpenChange}
+      />,
+    )
+    await waitFor(() => screen.getByLabelText('Resource name'))
+    fireEvent.change(screen.getByLabelText('Resource name'), { target: { value: 'UpdatedName' } })
+
+    // Escape triggers the dialog's onOpenChange(false)
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    expect(confirmSpy).toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    confirmSpy.mockRestore()
+  })
+
+  it('closes without prompting when there are no unsaved meta changes', async () => {
+    const onOpenChange = vi.fn()
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    renderWithProviders(
+      <ResourceFieldManager
+        resource={mockResources[0]}
+        allResources={mockResources}
+        projectId={projectId}
+        canEdit
+        open
+        onOpenChange={onOpenChange}
+      />,
+    )
+    await waitFor(() => screen.getByLabelText('Resource name'))
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    expect(confirmSpy).not.toHaveBeenCalled()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+
+    confirmSpy.mockRestore()
   })
 
   it('clicking Save fires PATCH /resources/:id with the updated name', async () => {

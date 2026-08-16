@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\DataTransferObjects\ResourceDTO;
 use App\Enums\ProjectRole;
+use App\Models\Field;
 use App\Models\Project;
 use App\Models\Resource;
 use App\Models\User;
@@ -68,6 +69,12 @@ class ResourceService extends BaseService
         if ($resource->endpoints()->exists()) {
             throw ValidationException::withMessages([
                 'resource' => ['This resource cannot be deleted because it is referenced by one or more endpoints.'],
+            ]);
+        }
+
+        if (Field::where('resource_id', $resource->id)->exists()) {
+            throw ValidationException::withMessages([
+                'resource' => ["This resource cannot be deleted because it is nested inside another resource's field."],
             ]);
         }
 

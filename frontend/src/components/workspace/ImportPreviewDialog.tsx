@@ -10,6 +10,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -51,6 +52,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
   const [progressLines, setProgressLines] = useState<string[]>([])
   const [result, setResult] = useState<ImportResult | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
+  const [createResources, setCreateResources] = useState(false)
 
   const progressRef = useRef<HTMLDivElement>(null)
 
@@ -104,6 +106,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
       setProgressLines([])
       setResult(null)
       setImportError(null)
+      setCreateResources(false)
       setPhase('preview')
     }, 200)
   }
@@ -120,15 +123,20 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
         : { mode: 'existing' as const, projectId: existingProjectId }
 
     try {
-      const importResult = await executeImport(plan, destination, (label, done, total) => {
-        setProgressLines((prev) => [...prev, `[${done}/${total}] ${label}`])
-        requestAnimationFrame(() => {
-          const el = progressRef.current
-          if (el && typeof el.scrollTo === 'function') {
-            el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-          }
-        })
-      })
+      const importResult = await executeImport(
+        plan,
+        destination,
+        (label, done, total) => {
+          setProgressLines((prev) => [...prev, `[${done}/${total}] ${label}`])
+          requestAnimationFrame(() => {
+            const el = progressRef.current
+            if (el && typeof el.scrollTo === 'function') {
+              el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+            }
+          })
+        },
+        { createResources },
+      )
 
       await queryClient.invalidateQueries({ queryKey: projectsQueryKey })
       setSelectedProject(importResult.projectId)
@@ -239,8 +247,30 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             )}
 
+            <div className="flex items-start gap-2">
+              <Checkbox
+                aria-labelledby="import-create-resources-label"
+                checked={createResources}
+                onCheckedChange={(v) => setCreateResources(v === true)}
+                className="mt-0.5"
+              />
+              <div className="flex flex-col gap-0.5">
+                <Label
+                  id="import-create-resources-label"
+                  className="text-xs cursor-pointer"
+                  onClick={() => setCreateResources((v) => !v)}
+                >
+                  Create resources from example responses
+                </Label>
+                <p className="text-[10px] text-muted-foreground leading-snug">
+                  Off: only endpoints and examples are imported. On: also creates a Response
+                  Resource per endpoint from its first successful example.
+                </p>
+              </div>
+            </div>
+
             <p className="text-[10px] text-muted-foreground leading-snug">
-              Import always creates new resources. Existing endpoints are never overwritten.
+              Import never overwrites existing endpoints — everything is created new.
             </p>
           </div>
         )}
@@ -387,7 +417,9 @@ function formatAuthType(rawAuthType: string): string {
 
 function dedupeAuthTypes(warnings: { originalAuthType: string }[]): string {
   const unique = Array.from(new Set(warnings.map((w) => formatAuthType(w.originalAuthType))))
-  return unique.join(', ')
+  if (unique.length <= 1) return unique.join('')
+  if (unique.length === 2) return unique.join(' and ')
+  return `${unique.slice(0, -1).join(', ')}, and ${unique[unique.length - 1]}`
 }
 
 function CountChip({ label, value }: { label: string; value: number }) {

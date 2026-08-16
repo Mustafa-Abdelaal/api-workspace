@@ -48,6 +48,7 @@ interface PostmanResponse {
   code?: number
   body?: string | null
   header?: PostmanHeader[]
+  originalRequest?: PostmanRequest
 }
 
 interface PostmanRequest {
@@ -106,6 +107,10 @@ export interface ImportPlanExample {
   name: string
   statusCode: number
   responseBody: Record<string, unknown> | null
+  requestMethod: HttpMethod | null
+  requestUrl: string | null
+  requestHeaders: Record<string, string> | null
+  requestBody: Record<string, unknown> | null
 }
 
 export interface ImportPlanEndpoint {
@@ -379,37 +384,57 @@ function extractDTOFields(body: PostmanBody | null | undefined): ImportPlanField
     .map((r) => ({ name: r.key, type: 'string' as FieldType }))
 }
 
-function extractExamples(responses: PostmanResponse[] | undefined): ImportPlanExample[] {
+function parseJsonBody(raw: string | null | undefined): Record<string, unknown> | null {
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>
+    }
+  } catch {
+    // Non-JSON body — skip
+  }
+  return null
+}
+
+function extractHeaderMap(headers: PostmanHeader[] | undefined): Record<string, string> | null {
+  const enabled = (headers ?? []).filter((h) => !h.disabled && h.key)
+  if (enabled.length === 0) return null
+  return Object.fromEntries(enabled.map((h) => [h.key, h.value ?? '']))
+}
+
+// Each response's own `originalRequest` (the exact request that produced it) takes
+// precedence; falls back to the item-level request when a response doesn't carry one.
+function extractExamples(
+  responses: PostmanResponse[] | undefined,
+  fallbackRequest: PostmanRequest | undefined,
+): ImportPlanExample[] {
   if (!responses) return []
   return responses.map((r) => {
-    let responseBody: Record<string, unknown> | null = null
-    if (r.body) {
-      try {
-        const parsed = JSON.parse(r.body) as unknown
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          responseBody = parsed as Record<string, unknown>
-        }
-      } catch {
-        // Non-JSON body — skip
-      }
-    }
+    const req = r.originalRequest ?? fallbackRequest
     return {
       name: r.name ?? 'Example',
       statusCode: r.code ?? 200,
-      responseBody,
+      responseBody: parseJsonBody(r.body),
+      requestMethod: req?.method ? normalizeMethod(req.method) : null,
+      requestUrl: req?.url ? extractPath(req.url) : null,
+      requestHeaders: extractHeaderMap(req?.header),
+      requestBody: req?.body?.mode === 'raw' ? parseJsonBody(req.body.raw) : null,
     }
   })
 }
 
-// Mirrors ExtractResourceDialog.tsx's `defaultName` naming convention so
-// Postman-imported Response Resources look like resources created any other way.
+// Mirrors ExtractResourceDialog.tsx's `defaultName` naming convention (human-readable
+// Title Case, no "Resource" suffix) so Postman-imported Response Resources look like
+// resources created any other way.
 function defaultResourceName(endpointName: string): string {
-  const base = endpointName
-    .replace(/[^a-zA-Z0-9\s]/g, '')
-    .trim()
-    .replace(/\s+(.)/g, (_, c: string) => (c as string).toUpperCase())
-  const pascal = base.length > 0 ? base.charAt(0).toUpperCase() + base.slice(1) : 'Endpoint'
-  return pascal + 'Resource'
+  const cleaned = endpointName.replace(/[^a-zA-Z0-9\s]/g, ' ').trim()
+  if (cleaned.length === 0) return 'Endpoint'
+  return cleaned
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ')
 }
 
 // Reuses `inferFieldType` (the same function `extractDTOFields` uses for request
@@ -458,7 +483,7 @@ function traverseItems(
       const req = item.request
       const baseName = item.name ?? 'Untitled'
       const name = namePrefix.length > 0 ? `${namePrefix.join(' / ')} / ${baseName}` : baseName
-      const examples = extractExamples(item.response)
+      const examples = extractExamples(item.response, req)
       endpoints.push({
         name,
         method: normalizeMethod(req.method),
@@ -553,10 +578,17 @@ export function planCounts(plan: ImportPlan) {
 
 // ── Import orchestration ──────────────────────────────────────────────────────
 
+export interface ImportOptions {
+  /** When false, endpoints/examples still import in full — only the auto-created
+   * Response Resource per endpoint (and its endpoint link) is skipped. */
+  createResources: boolean
+}
+
 export async function executeImport(
   plan: ImportPlan,
   destination: ImportDestination,
   onStep: ImportProgressCallback,
+  options: ImportOptions = { createResources: false },
 ): Promise<ImportResult> {
   const result: ImportResult = {
     projectId: '',
@@ -569,7 +601,9 @@ export async function executeImport(
   }
 
   const endpointsWithDTO = plan.endpoints.filter((e) => e.dtoFields.length > 0)
-  const endpointsWithResource = plan.endpoints.filter((e) => e.resourceFields.length > 0)
+  const endpointsWithResource = options.createResources
+    ? plan.endpoints.filter((e) => e.resourceFields.length > 0)
+    : []
   const totalExamples = plan.endpoints.reduce((n, e) => n + e.examples.length, 0)
   const hasEnv = plan.environmentName != null && plan.environmentVariables.length > 0
   const hasCollVars = plan.collectionVariables.length > 0
@@ -644,7 +678,7 @@ export async function executeImport(
       step(`Created DTO for "${ep.name}"`)
     }
 
-    if (ep.resourceFields.length > 0) {
+    if (options.createResources && ep.resourceFields.length > 0) {
       const resource = await createResource(projectId, { name: defaultResourceName(ep.name) })
       await createBatchFieldsForResource(
         resource.id,
@@ -664,6 +698,10 @@ export async function executeImport(
         name: ex.name,
         response_status_code: ex.statusCode,
         response_body: ex.responseBody,
+        request_method: ex.requestMethod,
+        request_url: ex.requestUrl,
+        request_headers: ex.requestHeaders,
+        request_body: ex.requestBody,
       })
       result.exampleCount++
       step(`Created example "${ex.name}"`)

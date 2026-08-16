@@ -137,7 +137,24 @@ describe('preview state', () => {
     renderDialog()
 
     await waitFor(() => {
-      expect(screen.getByText(/2 requests used Basic, API-Key auth, imported as no auth/)).toBeInTheDocument()
+      expect(screen.getByText(/2 requests used Basic and API-Key auth, imported as no auth/)).toBeInTheDocument()
+    })
+  })
+
+  it('uses an Oxford-comma list for three or more distinct auth types', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({
+      ...MOCK_PLAN,
+      authWarnings: [
+        { endpointName: 'A', originalAuthType: 'basic' },
+        { endpointName: 'B', originalAuthType: 'apikey' },
+        { endpointName: 'C', originalAuthType: 'digest' },
+      ],
+    })
+
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByText(/3 requests used Basic, API-Key, and Digest auth, imported as no auth/)).toBeInTheDocument()
     })
   })
 
@@ -195,6 +212,43 @@ describe('preview state', () => {
   it('does not render when open=false', () => {
     renderDialog(false, null)
     expect(screen.queryByText('Import Postman Collection')).not.toBeInTheDocument()
+  })
+
+  it('imports without creating resources by default (checkbox unchecked)', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    expect(screen.getByRole('checkbox', { name: /create resources from example responses/i })).not.toBeChecked()
+
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() =>
+      expect(executeImport).toHaveBeenCalledWith(
+        MOCK_PLAN,
+        expect.anything(),
+        expect.anything(),
+        { createResources: false },
+      ),
+    )
+  })
+
+  it('imports with resource creation once the checkbox is checked', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await user.click(screen.getByRole('checkbox', { name: /create resources from example responses/i }))
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() =>
+      expect(executeImport).toHaveBeenCalledWith(
+        MOCK_PLAN,
+        expect.anything(),
+        expect.anything(),
+        { createResources: true },
+      ),
+    )
   })
 })
 
