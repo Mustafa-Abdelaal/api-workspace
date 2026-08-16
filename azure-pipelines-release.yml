@@ -1,0 +1,127 @@
+# Desktop app release build.
+# Ported from .github/workflows/release.yml. Triggers on version tags (v*) only —
+# does not run on PRs or plain pushes to main (see azure-pipelines.yml for that).
+# Azure Repos has no equivalent of a GitHub Release, so instead of uploading to one,
+# each platform's installers are published as pipeline artifacts for download from
+# the completed run.
+trigger:
+  tags:
+    include:
+      - v*
+  branches:
+    exclude:
+      - '*'
+
+pr: none
+
+# VITE_API_BASE_URL must be defined as a secret pipeline variable (Pipeline > Edit >
+# Variables) or via a linked variable group in the Azure DevOps UI — secret values
+# can't be declared in YAML. It's then available to steps below as $(VITE_API_BASE_URL).
+
+jobs:
+  - job: build_linux
+    displayName: 'Build Linux (AppImage)'
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+      - task: NodeTool@0
+        inputs:
+          versionSpec: '20.x'
+        displayName: 'Use Node 20'
+
+      - script: npm ci
+        workingDirectory: frontend
+        displayName: 'Install frontend deps'
+
+      - script: npx vite build --mode electron
+        workingDirectory: frontend
+        env:
+          VITE_API_BASE_URL: $(VITE_API_BASE_URL)
+        displayName: 'Build frontend'
+
+      - script: npm ci
+        workingDirectory: electron
+        displayName: 'Install electron deps'
+
+      - script: npm run dist:linux
+        workingDirectory: electron
+        displayName: 'Build Linux (AppImage)'
+
+      - task: PublishPipelineArtifact@1
+        inputs:
+          targetPath: 'electron/dist'
+          artifactName: 'linux-appimage'
+          patterns: '*.AppImage'
+        displayName: 'Publish Linux artifact'
+
+  - job: build_windows
+    displayName: 'Build Windows (NSIS + portable)'
+    pool:
+      vmImage: windows-latest
+    steps:
+      - task: NodeTool@0
+        inputs:
+          versionSpec: '20.x'
+        displayName: 'Use Node 20'
+
+      - script: npm ci
+        workingDirectory: frontend
+        displayName: 'Install frontend deps'
+
+      - script: npx vite build --mode electron
+        workingDirectory: frontend
+        env:
+          VITE_API_BASE_URL: $(VITE_API_BASE_URL)
+        displayName: 'Build frontend'
+
+      - script: npm ci
+        workingDirectory: electron
+        displayName: 'Install electron deps'
+
+      - script: npm run dist:win
+        workingDirectory: electron
+        displayName: 'Build Windows (NSIS installer + portable)'
+
+      - task: PublishPipelineArtifact@1
+        inputs:
+          targetPath: 'electron/dist'
+          artifactName: 'windows-installer'
+          patterns: '*.exe'
+        displayName: 'Publish Windows artifact'
+
+  - job: build_mac
+    displayName: 'Build macOS (DMG + ZIP, Intel & Apple Silicon)'
+    pool:
+      vmImage: macOS-latest
+    steps:
+      - task: NodeTool@0
+        inputs:
+          versionSpec: '20.x'
+        displayName: 'Use Node 20'
+
+      - script: npm ci
+        workingDirectory: frontend
+        displayName: 'Install frontend deps'
+
+      - script: npx vite build --mode electron
+        workingDirectory: frontend
+        env:
+          VITE_API_BASE_URL: $(VITE_API_BASE_URL)
+        displayName: 'Build frontend'
+
+      - script: npm ci
+        workingDirectory: electron
+        displayName: 'Install electron deps'
+
+      - script: npm run dist:mac
+        workingDirectory: electron
+        displayName: 'Build macOS (DMG + ZIP for Intel and Apple Silicon)'
+
+      - task: PublishPipelineArtifact@1
+        inputs:
+          targetPath: 'electron/dist'
+          artifactName: 'macos-installers'
+          patterns: |
+            *.dmg
+            *.zip
+        displayName: 'Publish macOS artifacts'
