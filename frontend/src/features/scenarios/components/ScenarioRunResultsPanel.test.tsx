@@ -4,14 +4,18 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
 import { mockUser, mockScenarioSuites } from '@/test/handlers'
 import { ScenarioRunResultsPanel } from './ScenarioRunResultsPanel'
 
+const API = 'http://localhost:8000/api'
 const STEP_URL = 'https://api.example.com/coupons/redeem'
+const SUITE_PROJECT_ID = mockScenarioSuites[0].project_id
 
 describe('ScenarioRunResultsPanel', () => {
   beforeEach(() => {
+    resetUIStore()
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     resetScenarioRunStore()
   })
@@ -275,5 +279,199 @@ describe('ScenarioRunResultsPanel', () => {
       <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} autoRunSignal={2} />,
     )
     await waitFor(() => expect(callCount).toBe(10))
+  })
+
+  // ── Governing Environment (Phase 6.2 P0-6) ──────────────────────────────────
+
+  it('shows "No environment active" in the header when no environment governs the suite\'s project', async () => {
+    server.use(http.get(`${API}/projects/${SUITE_PROJECT_ID}/environments`, () => HttpResponse.json({ data: [] })))
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    await waitFor(() => expect(screen.getByText(/no environment active/i)).toBeInTheDocument())
+  })
+
+  it("shows the governing environment's name in the header when one is active for the suite's project", async () => {
+    server.use(
+      http.get(`${API}/projects/${SUITE_PROJECT_ID}/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-1', project_id: SUITE_PROJECT_ID, name: 'Storefront Dev', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    await waitFor(() => expect(screen.getByText(/environment: storefront dev/i)).toBeInTheDocument())
+  })
+
+  // ── Run Outcome Badge (Phase 6.2 P1-10) ─────────────────────────────────────
+
+  it('shows a passed badge once a completed run with a passing assertion finishes', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    const suiteWithAssertions = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      steps: [
+        {
+          ...mockScenarioSuites[0].steps[0],
+          assertions: { perThread: [{ type: 'status' as const, operator: 'eq' as const, expected: 201 }] },
+        },
+      ],
+    }
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={suiteWithAssertions} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+  })
+
+  it('shows an assertions-failed badge once a completed run with a failing assertion finishes', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    const suiteWithAssertions = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      steps: [
+        {
+          ...mockScenarioSuites[0].steps[0],
+          assertions: { perThread: [{ type: 'status' as const, operator: 'eq' as const, expected: 999 }] },
+        },
+      ],
+    }
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={suiteWithAssertions} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText('assertions failed')).toBeInTheDocument())
+  })
+
+  it('shows a run-error badge when a thread never reaches a real response', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.error()))
+
+    const singleThreadSuite = { ...mockScenarioSuites[0], thread_count: 1 }
+    renderWithProviders(<ScenarioRunResultsPanel suite={singleThreadSuite} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText('run error')).toBeInTheDocument())
+  })
+
+  // Phase 6.2 impeccable critique: a run that both dispatch-errors on one step AND fails
+  // assertions on a different step used to show only "run error," silently suppressing
+  // the more valuable "a real defect was caught" signal.
+  it('annotates the run-error badge with additional assertion failures from other steps, instead of suppressing them', async () => {
+    const VERIFY_URL = 'https://api.example.com/coupons/verify'
+    server.use(
+      http.post(STEP_URL, () => HttpResponse.error()),
+      http.post(VERIFY_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const suite = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      steps: [
+        mockScenarioSuites[0].steps[0],
+        {
+          ...mockScenarioSuites[0].steps[0],
+          id: 'step-verify',
+          label: 'Verify',
+          url: VERIFY_URL,
+          assertions: { perThread: [{ type: 'status' as const, operator: 'eq' as const, expected: 999 }] },
+        },
+      ],
+    }
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={suite} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    // The count/pluralization render as separate JSX text nodes within the same badge
+    // <span> — match on its aggregate textContent rather than a single node's own text.
+    await waitFor(() => {
+      const badge = document.querySelector('span.text-amber-700')
+      expect(badge?.textContent).toBe('run error · 1 step assertions also failed')
+    })
+  })
+
+  // ── Pre-flight Blocking (Phase 6.2 P0-5) ────────────────────────────────────
+
+  it('shows a blocking banner naming the unresolved variable and fires zero requests, instead of running', async () => {
+    let dispatchCount = 0
+    server.use(
+      http.post(STEP_URL, () => {
+        dispatchCount++
+        return HttpResponse.json({ ok: true }, { status: 201 })
+      }),
+    )
+
+    const unresolvedSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], url: `${STEP_URL}?base={{raceBaseUrl}}` }],
+    }
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={unresolvedSuite} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
+    expect(screen.getByText('raceBaseUrl')).toBeInTheDocument()
+    expect(dispatchCount).toBe(0)
+    expect(screen.queryByText(/^201 ·/)).not.toBeInTheDocument()
+  })
+
+  it('clears the blocked banner reactively once the variable resolves, without requiring another Run click (Phase 6.2 stale-banner regression)', async () => {
+    const unresolvedSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], url: `${STEP_URL}?base={{raceBaseUrl}}` }],
+    }
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={unresolvedSuite} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
+
+    useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'raceBaseUrl', value: 'https://api.example.com' }] })
+
+    // No second Run click needed — the stale-banner bug this regression guards against
+    // required re-clicking Run to see the fix reflected at all.
+    await waitFor(() => expect(screen.queryByText(/run blocked/i)).not.toBeInTheDocument())
+  })
+
+  it('clicking an unresolved variable in the blocking banner closes the dialog and opens the Variables panel focused on that key, scoped to the suite\'s own project (Phase 6.2 impeccable critique)', async () => {
+    const unresolvedSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], url: `${STEP_URL}?base={{raceBaseUrl}}` }],
+    }
+    const onOpenChange = vi.fn()
+    // The sidebar's currently-selected project is deliberately a *different* project here —
+    // live-found during an /impeccable polish pass: without passing the suite's own
+    // project_id through, the panel opened wherever the sidebar happened to be pointed,
+    // not necessarily where this suite's variables actually live.
+    useUIStore.setState({ selectedProjectId: 'some-unrelated-project' })
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={unresolvedSuite} open onOpenChange={onOpenChange} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: 'raceBaseUrl' }))
+
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(useUIStore.getState().globalVariablesPanelOpen).toBe(true)
+    expect(useUIStore.getState().globalVariablesPanelTab).toBe('project')
+    expect(useUIStore.getState().pendingVariableKeyToFocus).toBe('raceBaseUrl')
+    expect(useUIStore.getState().selectedProjectId).toBe(unresolvedSuite.project_id)
+  })
+
+  it('Clear button dismisses the blocked banner back to the empty state', async () => {
+    const unresolvedSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], url: `${STEP_URL}?base={{raceBaseUrl}}` }],
+    }
+
+    renderWithProviders(<ScenarioRunResultsPanel suite={unresolvedSuite} open onOpenChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /clear/i }))
+    expect(screen.getByText(/no runs yet/i)).toBeInTheDocument()
   })
 })

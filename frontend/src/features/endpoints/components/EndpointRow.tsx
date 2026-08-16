@@ -70,7 +70,7 @@ export function EndpointRow({ endpoint, isActive, canEdit, onOpen, onEdit, onDel
     >
       {canEdit && (
         <span
-          className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 cursor-grab active:cursor-grabbing"
+          className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 cursor-grab active:cursor-grabbing"
           {...attributes}
           {...listeners}
           onClick={(e) => e.stopPropagation()}
@@ -85,7 +85,7 @@ export function EndpointRow({ endpoint, isActive, canEdit, onOpen, onEdit, onDel
         <span className="flex-1 truncate font-mono text-xs text-muted-foreground" title={endpoint.path}>{endpoint.path}</span>
       )}
       {canEdit && (
-        <span className="shrink-0 flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+        <span className="shrink-0 flex gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
           <button
             className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
             onClick={(e) => {
@@ -110,7 +110,7 @@ export function EndpointRow({ endpoint, isActive, canEdit, onOpen, onEdit, onDel
             <Copy size={11} />
           </button>
           <button
-            className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
+            className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 p-0.5 rounded-sm"
             onClick={(e) => {
               e.stopPropagation()
               setIsPendingDelete(true)

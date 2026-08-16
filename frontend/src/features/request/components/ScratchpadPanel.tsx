@@ -103,7 +103,7 @@ export function ScratchpadPanel() {
       >
         {/* ── Context row ─────────────────────────────────────────────────── */}
         <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px] shrink-0">
-          <span className="text-xs text-muted-foreground/60 italic flex-1">Scratchpad — not saved</span>
+          <span className="text-xs text-muted-foreground italic flex-1">Scratchpad — not saved</span>
           {responseResult && (
             <button
               className="shrink-0 h-6 px-2 text-[10px] font-medium text-primary border border-primary/40 rounded hover:bg-primary/10 transition-colors"

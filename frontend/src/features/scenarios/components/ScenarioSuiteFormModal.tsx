@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import {
   DndContext,
@@ -16,8 +16,12 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { listExamples } from '@/features/examples/api'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
+import { getDTOForEndpoint } from '@/features/dtos/api'
+import { dtoQueryKey } from '@/features/dtos/queries/useDTOQuery'
+import { listFieldsForDTO } from '@/features/fields/api'
+import { fieldListForDTOQueryKey } from '@/features/fields/queries/useFieldList'
 import { dispatch } from '@/lib/requestDispatcher'
-import { interpolate, buildVariableMap } from '@/lib/interpolation'
+import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
 import { resolveRequestAuthHeaders } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { useUIStore } from '@/lib/store'
@@ -50,6 +54,7 @@ import {
   recordToHeaderRows,
   headerRowsToRecord,
   bodyTextToRows,
+  bodyRowsToText,
   newStepDraft,
   defaultForm,
   reorderSteps,
@@ -63,6 +68,10 @@ interface ScenarioSuiteFormModalProps {
   suite?: ScenarioSuite
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** P1-14 — "Add to Workflow" cross-link from an Endpoint's Contract tab. Create mode only:
+   * seeds one step bound to this Endpoint via the same `handleEndpointSelect` path the manual
+   * EndpointPicker already uses, so prefill (method/URL/auth/headers/body) is identical. */
+  initialEndpoint?: Endpoint
 }
 
 export function ScenarioSuiteFormModal({
@@ -70,6 +79,7 @@ export function ScenarioSuiteFormModal({
   suite,
   open,
   onOpenChange,
+  initialEndpoint,
 }: ScenarioSuiteFormModalProps) {
   const isEditMode = !!suite
   const [form, setForm] = useState(() => defaultForm(suite))
@@ -127,6 +137,18 @@ export function ScenarioSuiteFormModal({
     return suggestions
   }, [envVarRows, projectVarRows, globalVariables])
 
+  // Base URL resolution mirrors useExecuteRequest.ts — project.base_url is interpolated
+  // like any other template, so an active environment's `baseUrl` variable fills in its
+  // embedded `{{baseUrl}}` placeholder rather than replacing the whole template. Lifted
+  // out of `handleEndpointSelect` so P2-11's staleness check can reuse the exact same
+  // resolution without duplicating it per step render.
+  const effectiveBase = useMemo(() => {
+    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const globalScope = buildVariableMap(globalVariables)
+    return resolveEffectiveBaseUrl(project?.base_url ?? '', [envScope, projectScope, globalScope])
+  }, [envVarRows, projectVarRows, globalVariables, project])
+
   useEffect(() => {
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -142,6 +164,15 @@ export function ScenarioSuiteFormModal({
     // stable mutation refs — safe to omit
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, suite])
+
+  // P1-14 — seed-once guard for `initialEndpoint`; reset whenever the dialog closes. The effect
+  // that actually seeds is declared below, after `handleEndpointSelect`'s own declaration.
+  const seededInitialEndpointRef = useRef(false)
+  useEffect(() => {
+    if (!open) {
+      seededInitialEndpointRef.current = false
+    }
+  }, [open])
 
   const mutation = isEditMode ? updateSuite : createSuite
 
@@ -207,15 +238,6 @@ export function ScenarioSuiteFormModal({
     // Endpoints authored with a full absolute URL (no project base URL needed) must not
     // get the project's base URL prepended too — mirrors the same absolute-URL guard
     // useExecuteRequest.ts/useRefreshAuthToken.ts already apply before combineBaseAndPath.
-    // Base URL resolution mirrors useExecuteRequest.ts:150-151 — the active environment's
-    // `baseUrl` variable takes precedence over the legacy `project.base_url` field
-    // (Phase 6.1 Finding F-01: picking an endpoint previously ignored it entirely).
-    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const globalScope = buildVariableMap(globalVariables)
-    const scopes = [envScope, projectScope, globalScope]
-    const envBaseUrl = envScope['baseUrl'] ?? ''
-    const effectiveBase = interpolate(envBaseUrl || project?.base_url || '', scopes)
     const url = /^https?:\/\//i.test(endpoint.path)
       ? endpoint.path
       : combineBaseAndPath(effectiveBase, endpoint.path)
@@ -229,28 +251,74 @@ export function ScenarioSuiteFormModal({
       authConfig: endpoint.auth_config,
     })
 
+    let defaultExample: Awaited<ReturnType<typeof listExamples>>[number] | undefined
     try {
       const examples = await queryClient.fetchQuery({
         queryKey: exampleListQueryKey(endpoint.id),
         queryFn: () => listExamples(endpoint.id),
       })
-      const defaultExample = [...examples].sort((a, b) => a.order - b.order)[0]
+      defaultExample = [...examples].sort((a, b) => a.order - b.order)[0]
       if (defaultExample) {
         const bodyText = defaultExample.request_body ? JSON.stringify(defaultExample.request_body, null, 2) : ''
         updateStep(key, {
           headers: recordToHeaderRows(defaultExample.request_headers),
-          bodyMode: 'form',
-          bodyRows: bodyTextToRows(bodyText),
-          bodyText,
+          ...(defaultExample.request_body
+            ? { bodyMode: 'form', bodyRows: bodyTextToRows(bodyText), bodyText }
+            : {}),
         })
       }
-      // Finding 15 — surface *why* Headers/Body stayed empty (no saved Example to prefill
-      // from) instead of silently reading as a broken prefill feature.
-      setNoExampleHint((h) => ({ ...h, [key]: !defaultExample }))
     } catch {
       // Best-effort prefill — the picked endpoint/url/method above are already applied either way.
     }
+
+    // P0-7 — no saved Example (or one with no request body) to prefill from: fall back to
+    // the endpoint's linked Request DTO fields, mirroring BodyEditor.tsx's DTO-seed fallback
+    // (store.ts:819-827) so a DTO-backed endpoint's step never renders a permanently-empty Body form.
+    if (!defaultExample?.request_body) {
+      try {
+        const dto = await queryClient.fetchQuery({
+          queryKey: dtoQueryKey(endpoint.id),
+          queryFn: () => getDTOForEndpoint(endpoint.id),
+        })
+        if (dto) {
+          const dtoFields = await queryClient.fetchQuery({
+            queryKey: fieldListForDTOQueryKey(dto.id),
+            queryFn: () => listFieldsForDTO(dto.id),
+          })
+          if (dtoFields.length > 0) {
+            const bodyRows = dtoFields.map((f) => ({
+              id: crypto.randomUUID(),
+              key: f.name,
+              value: f.default_value ?? '',
+              enabled: true,
+            }))
+            updateStep(key, { bodyMode: 'form', bodyRows, bodyText: bodyRowsToText(bodyRows) })
+          }
+        }
+      } catch {
+        // Best-effort prefill — the picked endpoint/url/method above are already applied either way.
+      }
+    }
+
+    // Finding 15 — surface *why* Headers/Body stayed empty (no saved Example to prefill
+    // from) instead of silently reading as a broken prefill feature.
+    setNoExampleHint((h) => ({ ...h, [key]: !defaultExample }))
   }
+
+  // P1-14 — "Add to Workflow" cross-link. Create mode only: seed one step bound to
+  // `initialEndpoint` exactly once per open, reusing `handleEndpointSelect` verbatim so prefill
+  // (method/URL/auth/headers/body) matches the manual EndpointPicker path exactly.
+  useEffect(() => {
+    if (open && !isEditMode && initialEndpoint && !seededInitialEndpointRef.current) {
+      seededInitialEndpointRef.current = true
+      const draft = newStepDraft(defaultStepBodyMode, defaultStepAssertionsMode)
+      setForm((s) => ({ ...s, steps: [draft] }))
+      void handleEndpointSelect(draft.key, initialEndpoint)
+    }
+    // handleEndpointSelect/defaultStepBodyMode/defaultStepAssertionsMode are stable enough for
+    // this one-shot seed — re-running on their identity churn would fight the seeded-once guard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, isEditMode, initialEndpoint])
 
   async function handleDryRun(step: StepDraft) {
     const headers = headerRowsToRecord(step.headers)
@@ -287,7 +355,14 @@ export function ScenarioSuiteFormModal({
     if (bodyOut) {
       headersOut['Content-Type'] = 'application/json'
     }
-    const url = interpolate(step.url.trim(), scopes)
+    // A custom-mode step's url is a bare path with no project base URL applied yet
+    // (unlike an endpoint-mode step, whose url is already fully combined at selection
+    // time via combineBaseAndPath above) — combine it the same way the single-request
+    // builder does (useExecuteRequest.ts) and useRunScenarioSuite.ts's buildStepRequest
+    // does for the real run, so a dry run of a scheme-less path doesn't reach dispatch()
+    // and get silently resolved against the app's own origin by fetch().
+    const rawUrl = interpolate(step.url.trim(), scopes)
+    const url = effectiveBase && !rawUrl.match(/^https?:\/\//) ? combineBaseAndPath(effectiveBase, rawUrl) : rawUrl
 
     // Finding 11 — a dry run must reflect the same auth the real run would send, not just
     // the step's manually-typed headers (Headers alone silently 401 for an auth-required
@@ -335,9 +410,10 @@ export function ScenarioSuiteFormModal({
       ...r,
       [step.key]:
         result.response.status === 0
-          ? { status: 'error', error: result.response.statusText }
+          ? { status: 'error', error: result.response.statusText, requestUrl: url }
           : {
               status: 'done',
+              requestUrl: url,
               responseStatus: result.response.status,
               durationMs: result.response.durationMs,
               bodyPreview:
@@ -382,6 +458,7 @@ export function ScenarioSuiteFormModal({
         extract,
         thread_count: step.threadCountOverride.trim() ? Number(step.threadCountOverride) : null,
         delay_ms: step.delayMsOverride.trim() ? Number(step.delayMsOverride) : null,
+        blocking: step.blocking,
         auth_type: step.authType,
         auth_config:
           step.authType === 'none' || step.authType === 'inherit'
@@ -411,7 +488,7 @@ export function ScenarioSuiteFormModal({
       <DialogContent className="sm:max-w-4xl max-h-[85vh] overflow-y-auto" maximizable resizable>
         <DialogHeader>
           <DialogTitle className="text-sm font-medium">
-            {isEditMode ? 'Edit Scenario Suite' : 'New Scenario Suite'}
+            {isEditMode ? 'Edit Workflow' : 'New Workflow'}
           </DialogTitle>
         </DialogHeader>
 
@@ -419,7 +496,7 @@ export function ScenarioSuiteFormModal({
           <div className="flex gap-2 items-end">
             <div className="flex flex-col gap-1.5 flex-1">
               <Label htmlFor="suite-name" className="text-xs text-muted-foreground">
-                Suite name
+                Workflow name
               </Label>
               <Input
                 id="suite-name"
@@ -432,7 +509,7 @@ export function ScenarioSuiteFormModal({
             </div>
             <div className="flex flex-col gap-1.5 flex-1">
               <Label htmlFor="suite-description" className="text-xs text-muted-foreground">
-                Description <span className="text-muted-foreground/60">(optional)</span>
+                Description <span className="text-muted-foreground">(optional)</span>
               </Label>
               <Input
                 id="suite-description"
@@ -496,7 +573,7 @@ export function ScenarioSuiteFormModal({
             </div>
 
             {form.steps.length === 0 && (
-              <p className="text-xs text-muted-foreground/60">No steps yet — add at least one request to run.</p>
+              <p className="text-xs text-muted-foreground">No steps yet — add at least one request to run.</p>
             )}
 
             <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
@@ -516,6 +593,7 @@ export function ScenarioSuiteFormModal({
                     projectDefaultHeaders={projectDefaultHeaders}
                     suiteThreadCount={form.thread_count}
                     suiteDelayMs={form.delay_ms}
+                    effectiveBase={effectiveBase}
                     onToggleCollapse={() => toggleCollapsed(step.key)}
                     onUpdate={(patch) => updateStep(step.key, patch)}
                     onRemove={() => removeStep(step.key)}

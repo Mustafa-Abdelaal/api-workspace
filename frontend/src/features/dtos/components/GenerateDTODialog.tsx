@@ -119,7 +119,7 @@ export function GenerateDTODialog({
 
         <div className="flex flex-col gap-4 py-1">
           {skipped.length > 0 && (
-            <p className="text-[10px] text-muted-foreground/60">
+            <p className="text-[10px] text-muted-foreground">
               Nested objects and arrays are not expanded. Add them manually in the Contract tab.
             </p>
           )}
@@ -141,7 +141,7 @@ export function GenerateDTODialog({
           )}
 
           {parseError && (
-            <p className="text-xs text-amber-400" role="alert">
+            <p className="text-xs text-amber-700 dark:text-amber-400" role="alert">
               The request body isn't valid JSON — fix it in the Body tab, then try again.
             </p>
           )}
@@ -194,7 +194,7 @@ export function GenerateDTODialog({
                 ))}
               </div>
               {skipped.length > 0 && (
-                <p className="text-[10px] text-muted-foreground/60 mt-0.5">
+                <p className="text-[10px] text-muted-foreground mt-0.5">
                   Nested objects and arrays are not expanded. Add them manually in the Contract tab.
                 </p>
               )}

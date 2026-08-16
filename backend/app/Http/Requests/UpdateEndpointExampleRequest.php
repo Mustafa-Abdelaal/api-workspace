@@ -22,6 +22,13 @@ class UpdateEndpointExampleRequest extends FormRequest
             'request_body' => ['sometimes', 'nullable', 'array'],
             'response_status_code' => ['sometimes', 'nullable', 'integer', 'min:100', 'max:599'],
             'response_body' => ['sometimes', 'nullable', 'array'],
+            'contract_snapshot' => ['sometimes', 'nullable', 'array'],
+            'contract_snapshot.dto' => ['sometimes', 'nullable', 'array'],
+            'contract_snapshot.dto.*.name' => ['required_with:contract_snapshot.dto', 'string'],
+            'contract_snapshot.dto.*.type' => ['required_with:contract_snapshot.dto', 'string'],
+            'contract_snapshot.resource' => ['sometimes', 'nullable', 'array'],
+            'contract_snapshot.resource.*.name' => ['required_with:contract_snapshot.resource', 'string'],
+            'contract_snapshot.resource.*.type' => ['required_with:contract_snapshot.resource', 'string'],
             'order' => ['sometimes', 'integer', 'min:0'],
         ];
     }

@@ -57,7 +57,7 @@ export function ProjectCreateInline({ onCreated, onCancel }: ProjectCreateInline
         aria-label="New project name"
       />
       {errorMessage && (
-        <p className="px-0.5 text-xs text-red-400 leading-tight" role="alert">
+        <p className="px-0.5 text-xs text-red-700 dark:text-red-400 leading-tight" role="alert">
           {errorMessage}
         </p>
       )}

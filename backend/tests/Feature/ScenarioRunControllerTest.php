@@ -124,6 +124,26 @@ class ScenarioRunControllerTest extends TestCase
         ]);
     }
 
+    public function test_store_persists_step_blocking_flag_in_steps_snapshot(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+
+        $payload = $this->validRunPayload();
+        $payload['steps'][0]['blocking'] = false;
+
+        $response = $this->actingAs($user)->postJson("/api/scenario-suites/{$suite->id}/runs", $payload);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.blocking', false);
+
+        $runId = $response->json('data.id');
+        $this->actingAs($user)
+            ->getJson("/api/scenario-runs/{$runId}")
+            ->assertJsonPath('data.steps.0.blocking', false);
+    }
+
     public function test_store_requires_authentication(): void
     {
         $suite = ScenarioSuite::factory()->create();

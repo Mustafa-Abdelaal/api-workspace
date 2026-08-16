@@ -82,26 +82,6 @@ describe('journalStore', () => {
     expect(useJournalStore.getState().entries).toEqual([])
   })
 
-  // ── clearEntries ──────────────────────────────────────────────────────────
-
-  it('clearEntries removes only the entries matching the given ids', () => {
-    useJournalStore.getState().addEntry(makeEntry({ id: 'keep-1' }))
-    useJournalStore.getState().addEntry(makeEntry({ id: 'remove-1' }))
-    useJournalStore.getState().addEntry(makeEntry({ id: 'remove-2' }))
-
-    useJournalStore.getState().clearEntries(['remove-1', 'remove-2'])
-
-    const { entries } = useJournalStore.getState()
-    expect(entries).toHaveLength(1)
-    expect(entries[0].id).toBe('keep-1')
-  })
-
-  it('clearEntries is a no-op when given ids that do not match any entry', () => {
-    useJournalStore.getState().addEntry(makeEntry({ id: 'keep-1' }))
-    useJournalStore.getState().clearEntries(['nonexistent'])
-    expect(useJournalStore.getState().entries).toHaveLength(1)
-  })
-
   // ── Entry field preservation ──────────────────────────────────────────────
 
   it('preserves all fields of a stored entry', () => {

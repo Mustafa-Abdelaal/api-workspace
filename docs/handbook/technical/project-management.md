@@ -1,0 +1,108 @@
+# Project Settings — Technical Deep-Dive
+
+This is the "how it actually works" companion to the [Project Settings user guide](../user-guide/project-management.md). Concepts only — no function or class names — but precise about what's enforced where, and what's just UI convention.
+
+---
+
+## The container model
+
+A **Project** is the real top-level container. It's owned by exactly one user (the one who created it) and everyone else's access comes entirely through a membership record that pairs a user with a role, scoped to that one project. There is no "workspace" or "organization" layer above Project — a `Team` concept exists in the data model (every new user is silently auto-joined to a "default team" on registration) but nothing in the permission system, the UI, or any project's data actually reads from it. It's dead weight left over from an earlier design, not a real feature — don't design around it.
+
+Listing "your projects" means exactly one thing server-side: every project where you have a membership record, including the ones you own. There's no separate "public projects" or "all projects" view for a regular user (Admins get their own separate site-wide list — that's a different, unrelated permission system).
+
+Creating a project is a single atomic action that also seeds three related things: your ownership membership, a starter environment, and a set of default headers — so a brand-new project is never in a completely empty, unusable state.
+
+Only the creator can delete a project. This check happens on the server, not just as a hidden button in the UI.
+
+---
+
+## Base URL resolution — a client-side string check, nothing more
+
+The "two modes" described in the user guide come down to one rule, evaluated **entirely in the browser/desktop app, at the moment a request is built** — the server has no opinion on this at all, it just stores whatever string you typed as the project's Base URL.
+
+The rule: does the stored Base URL string literally contain the token `{{baseUrl}}`?
+
+- **Yes** → treat it as a template. Find that one placeholder, substitute in the active environment's `baseUrl` variable value, leave every other character as-is.
+- **No** (or the Base URL is empty) → if the active environment happens to define a `baseUrl` variable, that value replaces the whole Base URL outright. If it doesn't, the Base URL resolves to nothing and requests are built from a bare path.
+
+Combining the resolved Base URL with an endpoint's own path is overlap-aware — if the endpoint's saved path already repeats a segment that's also the tail of the base (a common copy-paste mistake), the duplicate is collapsed instead of doubled up in the final URL.
+
+Note there's no `base_url` column on the Environment model — an environment influences the Base URL purely by *also happening to define a variable named `baseUrl`*, which is really just an instance of the general variable-scope mechanism described below, given special meaning by the URL-building logic. It's not a structurally separate feature.
+
+---
+
+## The variable scope stack
+
+Every `{{token}}` anywhere a request gets built — URL, headers, body, params, the Base URL itself — is resolved against four layers, checked in a fixed order, first match wins:
+
+1. **Session** — held entirely in client-side, in-memory UI state. Never sent to the server, never persisted across a page reload. Exists purely as a scratch layer for the current working session (and, as it turns out, is reused as the mechanism a Workflow run uses to pass a value from one step to the next mid-run — see the Workflow technical guide).
+2. **Environment** — a real server-side row, tied to whichever Environment is currently marked active for that project. Only one environment can be active at a time.
+3. **Project** — a real server-side row, shared across every environment under that project.
+4. **Global** — lives only in the local browser/desktop install's persisted client state. Never synced to any server, never shared between teammates or devices. A personal, catch-all default layer.
+
+An unresolved token (nothing in any of the four layers defines it) is deliberately left in place, verbatim, rather than being blanked out — so if you send a request with a typo'd variable name, you see the literal `{{typo}}` in the failed request rather than a silently empty string, which would be much harder to debug.
+
+Default headers work the same way but are additive rather than layered — every project default header gets attached to a request automatically, and a request-specific header with the same name (compared case-insensitively) silently suppresses the default for that one request only. The case-insensitive matching isn't special-cased logic — it falls directly out of the database's default text collation treating differently-cased strings as equal, so `Content-Type` and `content-type` are already the same key as far as uniqueness and lookups are concerned, no extra normalization step required.
+
+---
+
+## The two "auth" features, mechanically
+
+### Project Default Auth
+Purely configuration data — an auth type plus a small JSON blob of settings — stored on the Project itself. It's applied at request-build time on the client: when an endpoint's own auth type is set to "inherit," the request-building logic substitutes in the project's stored type/config instead. Turning that into real request headers is a pure client-side operation:
+
+- Bearer → an `Authorization: Bearer <value>` header, value resolved through the four-scope stack like any other `{{variable}}`.
+- Basic → username and password are resolved the same way, then combined and base64-encoded (an *encoding*, not encryption — reversible by anyone, same as how HTTP Basic auth has always worked) into the `Authorization` header.
+- API Key → whatever variable you pointed at, sent under whatever header name you configured — an arbitrary name/value pair, no special handling.
+
+If a request already has an explicit `Authorization` header set by hand, none of this auth-injection logic runs at all — an explicit header always wins silently.
+
+Worth flagging precisely, since it's an exception to the rule in the section below: updating the Project's own type/config here goes through the same general-purpose "update this project" operation that Name/Description/Base URL use, and that operation performs **no role check at all** — only "is this user a member of the project, at all." The interface hides the editing controls from anyone who isn't Owner/Backend, but the update request itself doesn't re-verify that if called directly.
+
+### Login Token Automation
+This is a small, self-contained request/response cycle that reuses the exact same request-dispatch mechanism as any manually-sent request (see the Endpoints technical guide for what "dispatch" means and the direct-vs-proxy split — it applies here identically). Concretely, clicking "Refresh Token":
+
+1. Builds a request from scratch using the chosen Login Endpoint's method and resolved path, and the username/password typed into this specific form (not whatever body that endpoint would normally send — those are two independent things that happen to point at the same endpoint).
+2. Sends it.
+3. Reads the JSON response body and walks down the configured path (a dot-separated pointer like `data.access_token`) to find the token value.
+4. Writes that value into the *Environment* scope's variable store, under whatever key you configured (default `access_token`) — a normal update-or-create, so it either creates a new environment variable or overwrites the existing one.
+
+Unlike Project Default Auth above, this one genuinely is restricted server-side to Owner/Backend — see the Roles section below.
+
+Every failure mode along the way — no login endpoint chosen, no path configured, the login call itself failing, a non-JSON response, or the path not matching anything in the response — surfaces its own specific message rather than a generic error.
+
+---
+
+## Members, invites, and the provisioned-account flow
+
+Adding a member always goes through one server-side operation, and that operation always requires the acting user to be the project's Owner — checked server-side, not just hidden in the UI. Two shapes of input lead to two different outcomes inside that same operation:
+
+- **Pointing at an existing user** → a membership row is created linking that existing account to the project with the chosen role. No account-level changes happen.
+- **Supplying a brand-new email with no matching account** → a genuinely new user account is created in the same transaction as the membership row. This new account gets:
+  - a randomly generated password (never shown to anyone as-is),
+  - a flag marking that they must change their password on first login,
+  - that same random password stored a *second* time in an explicitly reversible, encrypted form — separate from the normal password field (which is hashed one-way, as usual, and used for actual login checks). The encrypted copy exists solely so the inviting Owner can retrieve and hand off the literal temporary password later; it's decrypted on-the-fly only when the Owner themselves requests the member list, and is never included in the API response to anyone who isn't that project's Owner.
+
+The first successful login with a temporary password is intercepted client-side by the "must change password" flag and redirected to a forced password-reset screen before the rest of the app becomes reachable. Completing that screen clears the flag and wipes the encrypted temp-password copy — it's a one-time-use artifact, not something that lingers.
+
+Removing a still-pending (never-logged-in) member doesn't just remove the membership — if that was their only project membership anywhere, the placeholder account itself is deleted too, so cancelling an invite doesn't leave an orphaned, unusable account behind. An account that has actually logged in is never deleted this way, no matter how many memberships get removed — only the membership row goes.
+
+### Roles: what's genuinely enforced, precisely
+
+The role system has exactly four values, and they are **domain labels, not a permission tier ladder** (they're not Admin/Editor/Viewer-shaped) — but don't mistake that for "roles are cosmetic." Two separate, genuinely-enforced server-side boundaries exist, plus one real gap worth knowing about:
+
+- **Owner vs. everyone else**, for membership and project lifecycle: creating members, changing a member's role, removing a member, and deleting the project all check "is the acting user this project's creator" before doing anything, independent of the UI. The Owner role itself can never be reassigned or given up through this system — a project has exactly one owner for its entire lifetime, its creator.
+- **Owner-or-Backend vs. Frontend/QA, for almost everything that authors project content.** A shared role-check is called consistently across the service layer for: Folders, Endpoints, Resources, Fields, Request DTOs, Environments, Environment Variables, Project Variables, Project Default Headers, and Login Token Automation — every create/update/delete operation on all of these requires the acting member's role to be Owner or Backend, checked on the server, not just hidden in the interface. A Frontend or QA member calling one of these operations directly (bypassing the UI entirely) is rejected exactly the same as a non-member would be. In practice, this means Frontend/QA members can *view* a project's endpoints, contracts, and environments, but cannot *create or modify* any of them — they're a real read-only tier for this content, not a cosmetic label.
+- **The one genuine gap:** the Project's own general-purpose update — Name, Description, Base URL, *and* Project Default Auth's type/config — goes through a single operation that performs no role check at all, only "is this user a member of the project." The interface hides these fields from anyone who isn't Owner (Overview) or Owner/Backend (Default Auth), but the underlying request doesn't re-verify that. **Workflows (Scenario Suites) and saved Examples are a second, deliberate exception** — creating, editing, and running a Workflow, and saving/replaying an Example, have no role restriction at all; any project member can do these regardless of role. Whether that's intentional (Workflows/Examples are considered lower-risk, exploratory actions) or simply not yet extended to match the rest of the authoring surface isn't something this document can determine — just know it's the actual current behavior.
+
+So: if you're deciding whether the Frontend/QA roles meaningfully restrict what someone can do, the honest answer is "yes, for most of the content-authoring surface" — with the two exceptions above being the parts to keep in mind.
+
+---
+
+## Frontend architecture for this module
+
+- **Server state** (the project list, member list, default headers, environment auth config) is entirely handled by the app's server-state cache layer — fetched, cached, and invalidated automatically after any change, never hand-copied into local component state as a source of truth.
+- **UI/session state** (which environment is currently active, which project is currently selected, session-scope variable overrides, and the global-variable layer) lives in a separate, purely client-side store — because none of it is genuinely "data from the server," even the global variables, which are deliberately never synced anywhere.
+- **In-progress form edits** (typing a new project name before hitting Save, filling out the invite form) live in plain local component state, seeded from the current server-confirmed value and reset whenever you switch to looking at a different project — so an unsaved edit in one project's Overview tab never bleeds into another project's form when you navigate away and back.
+- **Role-based UI gating** is computed from a "what's my role on this specific project" value that's delivered as part of the project data itself, so the interface never needs a separate round-trip just to figure out what buttons to show you.
+- **The invite search box** is a debounced live search against existing accounts; if nothing matches and what you typed looks like a valid email address, the "provision a new account" panel appears automatically. That's an interface heuristic, not a dedicated "does this email exist" check against the server — it's inferred from the search coming back empty.

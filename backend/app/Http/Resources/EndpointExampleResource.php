@@ -20,6 +20,7 @@ class EndpointExampleResource extends JsonResource
             'request_body' => $this->request_body,
             'response_status_code' => $this->response_status_code,
             'response_body' => $this->response_body,
+            'contract_snapshot' => $this->contract_snapshot,
             'order' => $this->order,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

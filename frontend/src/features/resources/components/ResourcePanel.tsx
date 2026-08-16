@@ -72,7 +72,7 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
         )}
 
         {!isLoading && !isError && resources?.length === 0 && (
-          <p className="px-2 py-1 text-xs text-muted-foreground/60">No resources yet.</p>
+          <p className="px-2 py-1 text-xs text-muted-foreground">No resources yet.</p>
         )}
 
         {!isLoading &&
@@ -151,14 +151,14 @@ function ResourceRow({ resource, allResources, canEdit, onOpen, onDelete }: Reso
     >
       <span className="flex-1 truncate font-mono text-foreground/90">{resource.name}</span>
       {parent && (
-        <span className="text-[10px] text-muted-foreground/60 truncate max-w-20">
+        <span className="text-[10px] text-muted-foreground truncate max-w-20">
           ↳ {parent.name}
         </span>
       )}
       {canEdit && (
-        <span className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+        <span className="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0">
           <button
-            className="text-muted-foreground hover:text-red-400 p-0.5 rounded-sm"
+            className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 p-0.5 rounded-sm"
             onClick={(e) => { e.stopPropagation(); onDelete() }}
             aria-label={`Delete resource ${resource.name}`}
           >
@@ -168,7 +168,7 @@ function ResourceRow({ resource, allResources, canEdit, onOpen, onDelete }: Reso
       )}
       <ChevronRight
         size={12}
-        className="text-muted-foreground/40 group-hover:text-muted-foreground shrink-0 transition-colors"
+        className="text-muted-foreground group-hover:text-muted-foreground shrink-0 transition-colors"
       />
     </div>
   )

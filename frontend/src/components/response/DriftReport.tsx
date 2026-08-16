@@ -12,7 +12,7 @@ const TYPE_LABEL: Record<DriftViolationType, string> = {
 }
 
 const TYPE_COLOR: Record<DriftViolationType, string> = {
-  missing_required: 'text-red-400 bg-red-500/10',
+  missing_required: 'text-red-700 dark:text-red-400 bg-red-500/10',
   type_mismatch: 'text-orange-400 bg-orange-500/10',
   nullable_violation: 'text-yellow-400 bg-yellow-500/10',
   enum_breach: 'text-purple-400 bg-purple-500/10',
@@ -29,7 +29,7 @@ export function DriftReport({ violations }: DriftReportProps) {
       <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
         {violations.length} drift {violations.length === 1 ? 'violation' : 'violations'}
       </span>
-      <p className="text-[11px] text-muted-foreground/70 -mt-0.5">
+      <p className="text-[11px] text-muted-foreground -mt-0.5">
         Drift: when the live response stops matching the shape you documented.
       </p>
       <ul className="flex flex-col gap-1">

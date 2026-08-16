@@ -327,6 +327,19 @@ interface VariableState {
   toggleGlobalVariablesPanel: () => void
   globalVariablesPanelTab: PanelTab
   setGlobalVariablesPanelTab: (tab: PanelTab) => void
+  /** One-shot payload: the exact `{{key}}` a user just clicked from an unresolved-variable
+   * error (e.g. the Workflow pre-flight block, P0-5) — opens the panel on the Project tab,
+   * auto-expands the governing environment, and pre-fills a ready-to-type row for this key.
+   * Cleared by the consumer once acted on, so re-opening the panel manually doesn't re-trigger it. */
+  pendingVariableKeyToFocus: string | null
+  /** `projectId` is the *owning* project of whatever raised the error (e.g. a Workflow's own
+   * `project_id`) — not necessarily the sidebar's currently-selected project. `selectedProjectId`
+   * is independent runtime state (not persisted, driven by whichever tab was last focused), so
+   * without this the panel can silently open on the wrong project's Project tab and show zero
+   * environments, exactly the ambiguity P0-6 already found and fixed for the Run dialog's own
+   * environment label — this closes the same gap for the Variables panel destination. */
+  focusVariablesPanelOnKey: (key: string, projectId: string) => void
+  clearPendingVariableKeyToFocus: () => void
 }
 
 interface EnvironmentState {
@@ -933,6 +946,16 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   globalVariablesPanelTab: 'global',
   setGlobalVariablesPanelTab: (tab) => set({ globalVariablesPanelTab: tab }),
 
+  pendingVariableKeyToFocus: null,
+  focusVariablesPanelOnKey: (key, projectId) =>
+    set({
+      globalVariablesPanelOpen: true,
+      globalVariablesPanelTab: 'project',
+      pendingVariableKeyToFocus: key,
+      selectedProjectId: projectId,
+    }),
+  clearPendingVariableKeyToFocus: () => set({ pendingVariableKeyToFocus: null }),
+
   // ── Environment State ───────────────────────────────────────────────────────
   activeEnvironmentId: _storedActiveEnvironmentId,
   setActiveEnvironment: (id) => {
@@ -1031,6 +1054,7 @@ export function resetUIStore() {
     globalVariables: [],
     globalVariablesPanelOpen: false,
     globalVariablesPanelTab: 'global',
+    pendingVariableKeyToFocus: null,
     sidebarSearchTrigger: 0,
     urlBarFocusTrigger: 0,
     activeScenarioSuiteId: null,

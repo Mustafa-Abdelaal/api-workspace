@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Environment;
+use App\Models\EnvironmentVariable;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\User;
@@ -91,6 +92,68 @@ class EnvironmentControllerTest extends TestCase
             ->postJson("/api/projects/{$project->id}/environments", ['name' => 'Local']);
 
         $response->assertStatus(201)->assertJsonPath('data.is_active', false);
+    }
+
+    public function test_store_seeds_variable_keys_from_sibling_environments_with_empty_values(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $dev = Environment::factory()->create(['project_id' => $project->id, 'name' => 'Development']);
+        EnvironmentVariable::factory()->create(['environment_id' => $dev->id, 'key' => 'baseUrl', 'value' => 'https://dev.example.com']);
+        EnvironmentVariable::factory()->create(['environment_id' => $dev->id, 'key' => 'token', 'value' => 'secret']);
+
+        $response = $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/environments", ['name' => 'Staging']);
+
+        $response->assertStatus(201);
+        $newEnvironmentId = $response->json('data.id');
+
+        $this->assertDatabaseHas('environment_variables', [
+            'environment_id' => $newEnvironmentId,
+            'key' => 'baseUrl',
+            'value' => null,
+        ]);
+        $this->assertDatabaseHas('environment_variables', [
+            'environment_id' => $newEnvironmentId,
+            'key' => 'token',
+            'value' => null,
+        ]);
+    }
+
+    public function test_store_does_not_duplicate_keys_shared_across_multiple_siblings(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $dev = Environment::factory()->create(['project_id' => $project->id, 'name' => 'Development']);
+        $prod = Environment::factory()->create(['project_id' => $project->id, 'name' => 'Production']);
+        EnvironmentVariable::factory()->create(['environment_id' => $dev->id, 'key' => 'baseUrl', 'value' => 'https://dev.example.com']);
+        EnvironmentVariable::factory()->create(['environment_id' => $prod->id, 'key' => 'baseUrl', 'value' => 'https://prod.example.com']);
+
+        $response = $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/environments", ['name' => 'Staging']);
+
+        $newEnvironmentId = $response->json('data.id');
+
+        $this->assertEquals(1, EnvironmentVariable::query()
+            ->where('environment_id', $newEnvironmentId)
+            ->where('key', 'baseUrl')
+            ->count());
+    }
+
+    public function test_store_creates_no_variables_when_project_has_no_existing_ones(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        Environment::factory()->create(['project_id' => $project->id, 'name' => 'Development']);
+
+        $response = $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/environments", ['name' => 'Staging']);
+
+        $newEnvironmentId = $response->json('data.id');
+
+        $this->assertEquals(0, EnvironmentVariable::query()
+            ->where('environment_id', $newEnvironmentId)
+            ->count());
     }
 
     public function test_store_returns_404_for_another_users_project(): void

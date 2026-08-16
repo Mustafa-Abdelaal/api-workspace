@@ -89,6 +89,14 @@ describe('AuthPanel', () => {
     expect(screen.getByRole('button', { name: 'API Key' })).toBeInTheDocument()
   })
 
+  it('exposes the selected auth type via aria-pressed, not color alone', () => {
+    renderWithProviders(
+      <AuthPanel endpoint={makeEndpoint({ auth_type: 'bearer' })} projectId={PROJECT_ID} />,
+    )
+    expect(screen.getByRole('button', { name: 'Bearer Token' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'No Auth' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
   it('switching to Bearer Token reveals the token input', async () => {
     const user = userEvent.setup()
     renderWithProviders(

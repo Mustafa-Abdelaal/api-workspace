@@ -66,7 +66,7 @@ export function ResourceLinker({ endpoint, resources, canEdit }: ResourceLinkerP
             Response Resource
           </span>
         </div>
-        <p className="text-[11px] text-muted-foreground/70">
+        <p className="text-[11px] text-muted-foreground">
           The shape your API returns — Postboy checks live responses against it automatically.
         </p>
       </div>

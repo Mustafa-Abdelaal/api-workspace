@@ -230,7 +230,7 @@ export function ExampleFormModal({
           </div>
 
           {fieldError && (
-            <p className="text-xs text-red-400">{fieldError}</p>
+            <p className="text-xs text-red-700 dark:text-red-400">{fieldError}</p>
           )}
 
           <DialogFooter className="pt-2">

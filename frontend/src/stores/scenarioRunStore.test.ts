@@ -8,6 +8,7 @@ const STEPS: ScenarioStepRun[] = [
   {
     stepId: 'step-1',
     label: 'Step One',
+    blocking: true,
     threads: [
       { threadIndex: 0, status: 'pending', responseStatus: null, durationMs: null, responseBody: null, firedAtMs: null },
       { threadIndex: 1, status: 'pending', responseStatus: null, durationMs: null, responseBody: null, firedAtMs: null },
@@ -32,6 +33,25 @@ describe('scenarioRunStore', () => {
     expect(run.status).toBe('running')
     expect(run.steps[0].threads.every((t) => t.status === 'pending')).toBe(true)
     expect(run.threadVariables).toEqual({})
+  })
+
+  // ── blockRun ──────────────────────────────────────────────────────────────
+
+  it('blockRun sets status to blocked with no threads and records the unresolved keys', () => {
+    useScenarioRunStore.getState().blockRun(SUITE, ['raceBaseUrl', 'fixtureId'])
+    const run = useScenarioRunStore.getState().runs[SUITE]
+    expect(run.status).toBe('blocked')
+    expect(run.steps).toEqual([])
+    expect(run.threadVariables).toEqual({})
+    expect(run.unresolvedVariables).toEqual(['raceBaseUrl', 'fixtureId'])
+  })
+
+  it('blockRun overwrites a prior run entry for the same suite (re-run after fixing variables)', () => {
+    useScenarioRunStore.getState().startRun(SUITE, STEPS)
+    useScenarioRunStore.getState().blockRun(SUITE, ['raceBaseUrl'])
+    const run = useScenarioRunStore.getState().runs[SUITE]
+    expect(run.status).toBe('blocked')
+    expect(run.steps).toEqual([])
   })
 
   // ── setThreadStatus ───────────────────────────────────────────────────────
@@ -90,15 +110,16 @@ describe('scenarioRunStore', () => {
 
   it('recordThreadFired stamps the targeted thread with a dispatch timestamp', () => {
     useScenarioRunStore.getState().startRun(SUITE, STEPS)
-    useScenarioRunStore.getState().recordThreadFired(SUITE, 'step-1', 0, 123.45)
+    useScenarioRunStore.getState().recordThreadFired(SUITE, 'step-1', 0, 123.45, 1700000000123.45)
 
     const threads = useScenarioRunStore.getState().runs[SUITE].steps[0].threads
     expect(threads[0].firedAtMs).toBe(123.45)
+    expect(threads[0].firedAtEpochMs).toBe(1700000000123.45)
     expect(threads[1].firedAtMs).toBeNull()
   })
 
   it('recordThreadFired is a no-op when the run does not exist', () => {
-    useScenarioRunStore.getState().recordThreadFired(SUITE, 'step-1', 0, 123.45)
+    useScenarioRunStore.getState().recordThreadFired(SUITE, 'step-1', 0, 123.45, 1700000000123.45)
     expect(useScenarioRunStore.getState().runs[SUITE]).toBeUndefined()
   })
 

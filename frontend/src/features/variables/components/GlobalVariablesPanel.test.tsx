@@ -96,6 +96,13 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.getByText('No global variables yet. Add one below.')).toBeInTheDocument()
   })
 
+  it('discloses that Global variables are browser-only, not shared with teammates (Phase 6.2 impeccable critique)', () => {
+    renderPanel()
+    expect(
+      screen.getByText(/stored in this browser only.*not shared with teammates/i),
+    ).toBeInTheDocument()
+  })
+
   it('adds a global variable row when Add Variable is clicked', async () => {
     const user = userEvent.setup()
     renderPanel()
@@ -216,6 +223,27 @@ describe('GlobalVariablesPanel', () => {
     await waitFor(() => expect(capturedBody).not.toBeNull())
     expect((capturedBody as { key: string; value: string }).key).toBe('baseUrl')
     expect((capturedBody as { key: string; value: string }).value).toBe('https://api.example.com')
+  })
+
+  it("previews the project's own Base URL as a placeholder when the environment has no override (P1-1)", async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProject('owner'), base_url: 'https://{{baseUrl}}/isupply-staging/' }] }),
+      ),
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'development')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    const baseUrlInput = await screen.findByLabelText('Base URL for active environment')
+    expect(baseUrlInput).toHaveAttribute(
+      'placeholder',
+      'Inherited from project: https://{{baseUrl}}/isupply-staging/',
+    )
   })
 
   // ── Project tab — bulk "Add Variable" (seeds every environment) ──────────
@@ -468,6 +496,74 @@ describe('GlobalVariablesPanel', () => {
     await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
   })
 
+  it('expands the environment accordion via keyboard (Enter), not just a mouse click (P1-2)', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+
+    const row = screen.getByRole('button', { name: 'Toggle Local variables' })
+    expect(row).toHaveAttribute('tabindex', '0')
+    row.focus()
+    expect(row).toHaveFocus()
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+
+    await user.keyboard(' ')
+    expect(row).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('flags a variable whose key is a near-miss of baseUrl (e.g. base_url) as inert (P0-2)', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('ev-1', 'base_url', 'http://localhost:8010/api')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+    await waitFor(() => expect(screen.getByDisplayValue('base_url')).toBeInTheDocument())
+    expect(screen.getByTitle(/won't be used as the base URL/)).toBeInTheDocument()
+  })
+
+  it('does not flag the exact key baseUrl as a near-miss', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('ev-1', 'baseUrl', 'https://api.example.com')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+    await waitFor(() => expect(screen.getByDisplayValue('baseUrl')).toBeInTheDocument())
+    expect(screen.queryByTitle(/won't be used as the base URL/)).not.toBeInTheDocument()
+  })
+
   it('activation dot activates the environment without collapsing the accordion', async () => {
     const user = userEvent.setup()
     server.use(
@@ -529,6 +625,69 @@ describe('GlobalVariablesPanel', () => {
 
     await waitFor(() => expect(capturedBody).not.toBeNull())
     expect((capturedBody as { key: string }).key).toBe('token')
+  })
+
+  // ── Actionable unresolved-variable errors (Phase 6.2 impeccable critique) ──
+
+  it('focusVariablesPanelOnKey opens the Project tab, auto-expands the active environment, and pre-fills a pending row for the key', async () => {
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local'), makeEnv('env-2', 'Staging')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+
+    useUIStore.getState().focusVariablesPanelOnKey('project_id', 'proj-1')
+    renderPanel()
+
+    expect(screen.getByRole('tab', { name: 'Project' })).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    // The active environment (env-1/Local), not the first one in the list, is the one
+    // auto-expanded and pre-filled — matches what the error's "select an environment
+    // that defines it" copy actually means: the one already governing this project.
+    expect(screen.getByRole('textbox', { name: 'Variable name' })).toHaveValue('project_id')
+    // Consumed — a later manual switch back to this tab must not re-trigger it.
+    expect(useUIStore.getState().pendingVariableKeyToFocus).toBeNull()
+  })
+
+  // Live-found during an /impeccable polish pass: the sidebar's `selectedProjectId` is
+  // independent, unpersisted runtime state that does not necessarily match the project
+  // that actually owns the error (e.g. a Workflow's own `project_id`) — the same P0-6
+  // ambiguity already fixed for the Run dialog's governing-environment label. Without this,
+  // the panel could open on an unrelated project with zero environments to fix anything in.
+  it('focusVariablesPanelOnKey scopes the panel to the given projectId, overriding whatever was previously selected', async () => {
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'some-other-project', activeEnvironmentId: null })
+
+    useUIStore.getState().focusVariablesPanelOnKey('project_id', 'proj-1')
+    renderPanel()
+
+    expect(useUIStore.getState().selectedProjectId).toBe('proj-1')
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    expect(screen.getByRole('textbox', { name: 'Variable name' })).toHaveValue('project_id')
+  })
+
+  it('does not duplicate a prefilled row for a key that is already defined in the target environment', async () => {
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('ev1', 'project_id', 'abc')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+
+    useUIStore.getState().focusVariablesPanelOnKey('project_id', 'proj-1')
+    renderPanel()
+
+    await waitFor(() => expect(screen.getByDisplayValue('project_id')).toBeInTheDocument())
+    // Exactly one "project_id" row (the already-committed one) — no second pending row added.
+    expect(screen.getAllByDisplayValue('project_id')).toHaveLength(1)
   })
 
   // Regression for Phase 5.12 Track 2: pressing Tab to move from the value field to the

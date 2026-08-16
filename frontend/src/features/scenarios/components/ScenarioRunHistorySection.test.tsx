@@ -23,9 +23,11 @@ function makeRun(overrides: Partial<ScenarioRun> = {}): ScenarioRun {
       {
         stepId: 'step-1',
         label: 'Redeem Coupon',
+        blocking: true,
         threads: [
           { threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 },
         ],
+        assertionResults: { perThread: [[{ pass: true, label: 'status eq 201' }]], batch: [] },
       },
     ],
     thread_variables: {},
@@ -80,24 +82,87 @@ describe('ScenarioRunHistorySection', () => {
     expect(screen.queryByText('Redeem Coupon', { exact: false })).not.toBeInTheDocument()
   })
 
-  it('shows a failed badge for a run with failing assertions', async () => {
-    server.use(
-      http.get(`${API}/scenario-suites/:suiteId/runs`, () =>
-        HttpResponse.json({ data: [makeRun({ passed: false })] }),
-      ),
-    )
+  it('shows an assertions-failed badge for a run with a failing assertion', async () => {
+    const run = makeRun({
+      steps: [
+        {
+          stepId: 'step-1',
+          label: 'Redeem Coupon',
+          blocking: true,
+          threads: [
+            { threadIndex: 0, status: 'success', responseStatus: 409, durationMs: 42, responseBody: null, firedAtMs: 100 },
+          ],
+          assertionResults: { perThread: [[{ pass: false, label: 'status eq 201' }]], batch: [] },
+        },
+      ],
+    })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [run] })))
     renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
-    await waitFor(() => expect(screen.getByText('failed')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('assertions failed')).toBeInTheDocument())
   })
 
   it('shows a neutral "no assertions" label when the run had nothing to assert', async () => {
-    server.use(
-      http.get(`${API}/scenario-suites/:suiteId/runs`, () =>
-        HttpResponse.json({ data: [makeRun({ passed: null })] }),
-      ),
-    )
+    const run = makeRun({
+      steps: [
+        {
+          stepId: 'step-1',
+          label: 'Redeem Coupon',
+          blocking: true,
+          threads: [
+            { threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 },
+          ],
+        },
+      ],
+    })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [run] })))
     renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
     await waitFor(() => expect(screen.getByText('no assertions')).toBeInTheDocument())
+  })
+
+  it('shows a run-error badge when a thread never reached a real response (responseStatus 0)', async () => {
+    const run = makeRun({
+      steps: [
+        {
+          stepId: 'step-1',
+          label: 'Redeem Coupon',
+          blocking: true,
+          threads: [
+            { threadIndex: 0, status: 'error', responseStatus: 0, durationMs: null, responseBody: null, firedAtMs: 100 },
+          ],
+        },
+      ],
+    })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [run] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+    await waitFor(() => expect(screen.getByText('run error')).toBeInTheDocument())
+  })
+
+  it('excludes a non-blocking step\'s failure from the run-level badge', async () => {
+    const run = makeRun({
+      steps: [
+        {
+          stepId: 'step-setup',
+          label: 'Register',
+          blocking: false,
+          threads: [
+            { threadIndex: 0, status: 'error', responseStatus: 422, durationMs: 10, responseBody: null, firedAtMs: 0 },
+          ],
+          assertionResults: { perThread: [[{ pass: false, label: 'status eq 201' }]], batch: [] },
+        },
+        {
+          stepId: 'step-1',
+          label: 'Redeem Coupon',
+          blocking: true,
+          threads: [
+            { threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 },
+          ],
+          assertionResults: { perThread: [[{ pass: true, label: 'status eq 201' }]], batch: [] },
+        },
+      ],
+    })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [run] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
   })
 
   it('expands a row on click to reveal its step run details', async () => {
@@ -131,6 +196,7 @@ describe('ScenarioRunHistorySection', () => {
         {
           stepId: 'step-setup',
           label: 'Register',
+          blocking: true,
           threads: [
             { threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 10, responseBody: null, firedAtMs: 0 },
           ],
@@ -139,6 +205,7 @@ describe('ScenarioRunHistorySection', () => {
         {
           stepId: 'step-race',
           label: 'Redeem Coupon',
+          blocking: true,
           threads: [
             { threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 },
             { threadIndex: 1, status: 'error', responseStatus: 409, durationMs: 30, responseBody: null, firedAtMs: 100 },

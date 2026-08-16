@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { ChevronRight, CheckCircle2, XCircle, History } from 'lucide-react'
+import { ChevronRight, History } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useScenarioRunList } from '@/features/scenarios/queries/useScenarioRunList'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
+import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
+import { computeRunOutcome, countStepsWithFailedAssertions } from '@/lib/scenarioRunOutcome'
 import type { ScenarioRun, ScenarioStepRun } from '@/types/scenario'
 
 interface ScenarioRunHistorySectionProps {
@@ -10,44 +12,33 @@ interface ScenarioRunHistorySectionProps {
 }
 
 /**
- * `true`/`false` once a step's own assertions all/some failed; `null` when the step
- * had no assertions configured — mirrors `overallPassed()` in `useRunScenarioSuite.ts`
- * but scoped to one step, so a passing race-step assertion stays visible even when the
- * run's aggregate `passed` collapsed to `false` because an unrelated setup step failed.
+ * `true`/`false` once a blocking step's own assertions all/some failed; `null` when the
+ * step had no assertions configured (or is itself non-blocking) — scoped to one step, so
+ * a passing race-step assertion stays visible even when the run's aggregate outcome
+ * collapsed to `assertions_failed`/`run_error` because an unrelated step failed.
  */
 function stepPassed(step: ScenarioStepRun): boolean | null {
+  if (step.blocking === false) return null
   const results = [...(step.assertionResults?.perThread.flat() ?? []), ...(step.assertionResults?.batch ?? [])]
   if (results.length === 0) return null
   return results.every((result) => result.pass)
 }
 
-/** `N/M steps passed` — only counting steps that actually configured assertions. `null` if none did. */
+/** `N/M steps passed` — only counting blocking steps that actually configured assertions. `null` if none did. */
 function stepPassFraction(steps: ScenarioStepRun[]): { passed: number; total: number } | null {
   const withAssertions = steps.map(stepPassed).filter((passed): passed is boolean => passed !== null)
   if (withAssertions.length === 0) return null
   return { passed: withAssertions.filter(Boolean).length, total: withAssertions.length }
 }
 
-function PassedBadge({ passed }: { passed: boolean | null }) {
-  if (passed === null) {
-    return <span className="text-[10px] text-muted-foreground/60">no assertions</span>
-  }
-  return passed ? (
-    <span className="inline-flex items-center gap-0.5 text-[10px] text-green-600 dark:text-green-400">
-      <CheckCircle2 size={11} className="shrink-0" />
-      passed
-    </span>
-  ) : (
-    <span className="inline-flex items-center gap-0.5 text-[10px] text-red-600 dark:text-red-400">
-      <XCircle size={11} className="shrink-0" />
-      failed
-    </span>
-  )
-}
-
 function ScenarioRunHistoryRow({ run }: { run: ScenarioRun }) {
   const [expanded, setExpanded] = useState(false)
   const fraction = stepPassFraction(run.steps)
+  // Recomputed live from the persisted `steps` snapshot rather than trusting the legacy
+  // `run.passed` boolean — makes the three-state distinction available for every historical
+  // row regardless of when it was persisted (Phase 6.2 P1-10). A persisted run is never
+  // itself the `blocked` pre-flight state (that path never reaches `persistRun`), so `false`.
+  const outcome = computeRunOutcome(run.steps, false)
 
   return (
     <div className="flex flex-col gap-1.5 rounded-sm bg-muted/10">
@@ -64,18 +55,21 @@ function ScenarioRunHistoryRow({ run }: { run: ScenarioRun }) {
         <span className="text-[11px] font-mono text-foreground/80 flex-1 truncate">
           {new Date(run.created_at).toLocaleString()}
         </span>
-        <span className="text-[10px] text-muted-foreground/60 shrink-0">
+        <span className="text-[10px] text-muted-foreground shrink-0">
           {run.steps.length} step{run.steps.length === 1 ? '' : 's'}
         </span>
         {fraction && (
           <span
-            className="text-[10px] text-muted-foreground/60 shrink-0"
+            className="text-[10px] text-muted-foreground shrink-0"
             title="Steps that configured assertions and passed all of them"
           >
             {fraction.passed}/{fraction.total} steps passed
           </span>
         )}
-        <PassedBadge passed={run.passed} />
+        <RunOutcomeBadge
+          outcome={outcome}
+          additionalAssertionFailureCount={countStepsWithFailedAssertions(run.steps)}
+        />
       </button>
 
       {expanded && (
@@ -122,7 +116,7 @@ export function ScenarioRunHistorySection({ suiteId }: ScenarioRunHistorySection
       {isError && <p className="px-1.5 py-1 text-xs text-muted-foreground">Failed to load run history.</p>}
 
       {!isLoading && !isError && runs?.length === 0 && (
-        <p className="px-1.5 py-1 text-xs text-muted-foreground/60">No past runs recorded yet.</p>
+        <p className="px-1.5 py-1 text-xs text-muted-foreground">No past runs recorded yet.</p>
       )}
 
       {!isLoading && !isError && runs && runs.length > 0 && (

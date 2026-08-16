@@ -1,3 +1,17 @@
+/** One field's name+type, as it existed on the linked DTO/Resource at Example-capture
+ * time (Phase 6.2 P2-7) — a lightweight field-set snapshot, not a full JSON-shape diff. */
+export interface ExampleContractSnapshotField {
+  name: string
+  type: string
+}
+
+/** `dto`/`resource` are independently nullable — an Example captured against an endpoint
+ * with no linked DTO (or no linked Resource) simply has `null` for that half. */
+export interface ExampleContractSnapshot {
+  dto: ExampleContractSnapshotField[] | null
+  resource: ExampleContractSnapshotField[] | null
+}
+
 export interface EndpointExample {
   id: string
   endpoint_id: string
@@ -9,6 +23,7 @@ export interface EndpointExample {
   request_body: Record<string, unknown> | null
   response_status_code: number | null
   response_body: Record<string, unknown> | null
+  contract_snapshot: ExampleContractSnapshot | null
   order: number
   created_at: string
   updated_at: string
@@ -23,6 +38,7 @@ export interface CreateExamplePayload {
   request_body?: Record<string, unknown> | null
   response_status_code?: number | null
   response_body?: Record<string, unknown> | null
+  contract_snapshot?: ExampleContractSnapshot | null
   order?: number
 }
 
@@ -35,5 +51,6 @@ export interface UpdateExamplePayload {
   request_body?: Record<string, unknown> | null
   response_status_code?: number | null
   response_body?: Record<string, unknown> | null
+  contract_snapshot?: ExampleContractSnapshot | null
   order?: number
 }

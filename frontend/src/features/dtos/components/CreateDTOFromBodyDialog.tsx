@@ -16,12 +16,12 @@ import type { FormBodyRow } from '@/types/request'
 
 const TYPE_COLOR: Record<string, string> = {
   string:  'text-blue-600 dark:text-blue-400',
-  integer: 'text-orange-600 dark:text-orange-400',
-  number:  'text-orange-600 dark:text-orange-400',
-  boolean: 'text-yellow-600 dark:text-yellow-400',
+  integer: 'text-orange-700 dark:text-orange-400',
+  number:  'text-orange-700 dark:text-orange-400',
+  boolean: 'text-yellow-700 dark:text-yellow-400',
   array:   'text-purple-600 dark:text-purple-400',
   object:  'text-purple-600 dark:text-purple-400',
-  enum:    'text-green-600 dark:text-green-400',
+  enum:    'text-green-700 dark:text-green-400',
 }
 
 function defaultDescription(endpointName: string | null): string {
@@ -96,7 +96,7 @@ export function CreateDTOFromBodyDialog({
               Fields to create · {fields.length}
             </p>
             {fields.length === 0 ? (
-              <p className="text-xs text-muted-foreground/60 italic">No typed rows detected.</p>
+              <p className="text-xs text-muted-foreground italic">No typed rows detected.</p>
             ) : (
               <div className="flex flex-col gap-0.5 max-h-48 overflow-y-auto rounded border border-border p-2 bg-muted/20">
                 {fields.map((f) => (
@@ -106,7 +106,7 @@ export function CreateDTOFromBodyDialog({
                       {f.type}
                     </span>
                     {f.nullable && (
-                      <span className="text-[10px] text-muted-foreground/60">nullable</span>
+                      <span className="text-[10px] text-muted-foreground">nullable</span>
                     )}
                   </div>
                 ))}

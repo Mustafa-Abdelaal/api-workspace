@@ -157,16 +157,40 @@ describe('useExecuteRequest', () => {
     expect(useJournalStore.getState().entries[0].endpointName).toBeNull()
   })
 
-  it('stores the endpointId in the journal entry when provided', async () => {
+  it('persists history server-side (not to the local journal) when endpointId is provided', async () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({})))
     seedDraft()
+
+    let postedEndpointId: string | null = null
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/history`, async ({ params, request }) => {
+        postedEndpointId = params.endpointId as string
+        const body = (await request.json()) as { response_status_code: number }
+        return HttpResponse.json({
+          data: {
+            id: 'hist-1',
+            endpoint_id: params.endpointId,
+            method: 'GET',
+            url: TEST_URL,
+            request_headers: {},
+            request_body: null,
+            response_status_code: body.response_status_code,
+            response_headers: {},
+            response_body: '{}',
+            duration_ms: 1,
+            created_at: '2026-01-01T00:00:00.000000Z',
+          },
+        }, { status: 201 })
+      }),
+    )
 
     const { result } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { endpointId: '01JRTESTENDPOINTID000001' }),
     )
     await act(async () => { await result.current.execute() })
 
-    expect(useJournalStore.getState().entries[0].endpointId).toBe('01JRTESTENDPOINTID000001')
+    await waitFor(() => expect(postedEndpointId).toBe('01JRTESTENDPOINTID000001'))
+    expect(useJournalStore.getState().entries).toHaveLength(0)
   })
 
   it('stores null endpointId when option is not provided', async () => {
@@ -461,6 +485,60 @@ describe('useExecuteRequest', () => {
     await act(async () => { await result.current.execute() })
 
     expect(capturedUrl).toBe('https://{{env}}.isupply.tech/items')
+  })
+
+  it('interpolates an env `baseUrl` variable into a `{{baseUrl}}` placeholder inside project.base_url, instead of discarding the surrounding template (RX regression)', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('baseUrl', 'rx-stg.isupply.tech')] }),
+      ),
+      http.post('https://rx-stg.isupply.tech/isupply-staging/api/v1/auth/login', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ method: 'POST', url: '/api/v1/auth/login' })
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    const { queryClient, result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://{{baseUrl}}/isupply-staging/' }),
+    )
+    await waitFor(() => {
+      const d = queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey('env-1'))
+      expect(d?.length).toBeGreaterThan(0)
+    })
+
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://rx-stg.isupply.tech/isupply-staging/api/v1/auth/login')
+  })
+
+  it('falls back to a raw env `baseUrl` variable as the full base when project.base_url is unset', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('baseUrl', 'https://env.example.com')] }),
+      ),
+      http.get('https://env.example.com/items', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ url: '/items' })
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    const { queryClient, result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { projectBaseUrl: '' }),
+    )
+    await waitFor(() => {
+      const d = queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey('env-1'))
+      expect(d?.length).toBeGreaterThan(0)
+    })
+
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://env.example.com/items')
   })
 
   // ── Scope resolution: env → project → global ──────────────────────────────
@@ -947,6 +1025,37 @@ describe('useExecuteRequest', () => {
     })
 
     const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedContentType).toBe('application/json')
+  })
+
+  // ── Project default header de-duplication (Phase 6.2 P0-2) ────────────────
+
+  it('sends a project default header only once even when the project has two rows differing only by key case', async () => {
+    let capturedContentType: string | null = null
+    server.use(
+      http.get(`${API}/projects/proj-1/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: 'proj-1', key: 'Content-Type', value: 'application/json', order: 0 },
+          { id: 'dh2', project_id: 'proj-1', key: 'content-type', value: 'application/json', order: 1 },
+        ] }),
+      ),
+      http.get(TEST_URL, ({ request }) => {
+        capturedContentType = request.headers.get('content-type')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      selectedProjectId: 'proj-1',
+    })
+
+    const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+    )
     await act(async () => { await result.current.execute() })
 
     expect(capturedContentType).toBe('application/json')

@@ -58,11 +58,11 @@ export const FIELD_STALE_TIME_MS = 30_000
  * Shared by every inferred-field checklist (ExtractResourceDialog, GenerateDTODialog).
  */
 export const FIELD_TYPE_COLOR: Record<string, string> = {
-  string: 'text-blue-400',
-  integer: 'text-orange-400',
-  number: 'text-orange-400',
-  boolean: 'text-yellow-400',
-  array: 'text-purple-400',
-  object: 'text-purple-400',
-  enum: 'text-green-400',
+  string: 'text-blue-700 dark:text-blue-400',
+  integer: 'text-orange-700 dark:text-orange-400',
+  number: 'text-orange-700 dark:text-orange-400',
+  boolean: 'text-yellow-700 dark:text-yellow-400',
+  array: 'text-purple-700 dark:text-purple-400',
+  object: 'text-purple-700 dark:text-purple-400',
+  enum: 'text-green-700 dark:text-green-400',
 }

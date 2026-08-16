@@ -28,6 +28,16 @@ function mockSuccessResponse(body: object): ExecutionResponse {
   }
 }
 
+function mockFailedResponse(status: number, body: object): ExecutionResponse {
+  return {
+    status,
+    statusText: 'Unauthorized',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    durationMs: 40,
+  }
+}
+
 function renderCard(
   endpoint: Endpoint,
   onNavigateToAuth: () => void = () => {},
@@ -64,8 +74,9 @@ describe('EndpointSummaryCard – ContractHealthBadge', () => {
 
   // ── Resource linked but no request sent ────────────────────────────────────
 
-  it('shows no health badge when a resource is linked but no request has been sent yet', () => {
+  it('shows the muted "Not yet validated" idle state when a resource is linked but no request has been sent yet', () => {
     renderCard(epWithResource)
+    expect(screen.getByText('Not yet validated')).toBeInTheDocument()
     expect(screen.queryByText(/response matches contract/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/drift detected/i)).not.toBeInTheDocument()
   })
@@ -99,6 +110,27 @@ describe('EndpointSummaryCard – ContractHealthBadge', () => {
     await waitFor(() =>
       expect(screen.getByText(/drift detected: 1 field$/i)).toBeInTheDocument(),
     )
+  })
+
+  // ── Post-response: request-level failure (P1-4) ────────────────────────────
+
+  it('shows "Request failed" instead of drift when the response is a 401, even though the body has none of the resource fields', async () => {
+    renderCard(epWithResource)
+    useExecutionStore.getState().setSuccess(TAB_ID, mockFailedResponse(401, { message: 'Unauthenticated.' }))
+    await waitFor(() =>
+      expect(screen.getByText(/request failed \(401\)/i)).toBeInTheDocument(),
+    )
+    expect(screen.queryByText(/drift detected/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/response matches contract/i)).not.toBeInTheDocument()
+  })
+
+  it('shows "Request failed (network error)" instead of "Not yet validated" when the dispatch itself errors with no response', async () => {
+    renderCard(epWithResource)
+    useExecutionStore.getState().setError(TAB_ID, 'Failed to fetch')
+    await waitFor(() =>
+      expect(screen.getByText(/request failed \(network error\)/i)).toBeInTheDocument(),
+    )
+    expect(screen.queryByText('Not yet validated')).not.toBeInTheDocument()
   })
 })
 
@@ -177,5 +209,46 @@ describe('EndpointSummaryCard – ResourceSummary click-to-edit parity', () => {
     expect(btn).toHaveTextContent(resource.name)
     await userEvent.click(btn)
     expect(onNavigateToContract).toHaveBeenCalledWith({ type: 'resource', resourceId: resource.id })
+  })
+})
+
+// ── Responsive pillar strip (Phase 6.2 P2-3) ────────────────────────────────
+// jsdom has no real layout engine, so these assert the CSS mechanism itself
+// (flex-wrap on the row, truncate on every label/value) rather than pixel
+// positions — the actual wrap/ellipsis behavior is verified visually via
+// Playwright at 900px/1024px in e2e/release-gate/responsive-shell.spec.ts.
+
+describe('EndpointSummaryCard – responsive pillar truncation', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetExecutionStore()
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('the pillar row wraps instead of forcing a fixed-width overflow', () => {
+    const { container } = renderCard(epWithResource)
+    const row = container.querySelector('.flex.flex-wrap.gap-x-6')
+    expect(row).toBeInTheDocument()
+  })
+
+  it('the Authentication value truncates with an ellipsis instead of breaking mid-word', () => {
+    // epWithDTO's base fixture (mockEndpoints[1]) has auth_type 'none'.
+    renderCard(epWithDTO)
+    expect(screen.getByText('None / Public')).toHaveClass('truncate')
+  })
+
+  it('the Response Resource name and its inherited-parent line both truncate', async () => {
+    renderCard(epWithResource)
+    const nameEl = await screen.findByText(resource.name)
+    expect(nameEl).toHaveClass('truncate')
+  })
+
+  it('the Request Schema value truncates', async () => {
+    renderCard(epWithDTO)
+    const btn = await screen.findByRole('button', { name: /edit request schema/i })
+    expect(btn).toHaveClass('truncate')
   })
 })

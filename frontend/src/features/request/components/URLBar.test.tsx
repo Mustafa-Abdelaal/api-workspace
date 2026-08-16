@@ -109,7 +109,7 @@ describe('URLBar', () => {
     renderBar()
     expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('{{baseUrl}}/v1/users')
     const chip = screen.getByText('{{baseUrl}}')
-    expect(chip).toHaveClass('text-red-600')
+    expect(chip).toHaveClass('text-red-700')
   })
 
   it('renders a green chip when the URL contains a resolved {{varName}}', async () => {
@@ -118,14 +118,14 @@ describe('URLBar', () => {
     renderBar()
     const chip = screen.getByText('{{baseUrl}}')
     expect(chip).toHaveClass('text-emerald-600')
-    expect(document.querySelector('.text-red-600')).not.toBeInTheDocument()
+    expect(document.querySelector('.text-red-700')).not.toBeInTheDocument()
   })
 
   it('does NOT render chip overlay when the URL has no {{}} tokens', () => {
     seedDraft('https://api.example.com/v1/users')
     renderBar()
     expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('https://api.example.com/v1/users')
-    expect(document.querySelector('.text-red-600')).not.toBeInTheDocument()
+    expect(document.querySelector('.text-red-700')).not.toBeInTheDocument()
     expect(document.querySelector('.text-emerald-600')).not.toBeInTheDocument()
   })
 
@@ -146,16 +146,65 @@ describe('URLBar', () => {
     expect(input).toHaveValue('{{token}}/resource')
   })
 
+  // ── Bare `{token}` path-parameter flagging (P0-3) ─────────────────────────────
+
+  it('flags a bare single-brace path parameter with the red unresolved treatment', () => {
+    seedDraft('/tasks/{id}')
+    renderBar()
+    const chip = screen.getByText('{id}')
+    expect(chip).toHaveClass('text-red-700')
+  })
+
+  it('does not misclassify a {{var}} token as a bare path parameter', () => {
+    seedDraft('{{baseUrl}}/v1/users')
+    renderBar()
+    expect(screen.getByText('{{baseUrl}}')).toBeInTheDocument()
+    expect(screen.queryByText('{baseUrl}')).not.toBeInTheDocument()
+  })
+
+  it('flags only the bare segment in a URL mixing a resolved {{var}} and a bare {token}', () => {
+    seedDraft('{{baseUrl}}/tasks/{id}')
+    useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'baseUrl', value: 'https://api.example.com' }] })
+    renderBar()
+    expect(screen.getByText('{{baseUrl}}')).toHaveClass('text-emerald-600')
+    expect(screen.getByText('{id}')).toHaveClass('text-red-700')
+  })
+
   // ── Base URL chip ──────────────────────────────────────────────────────────
 
-  it('renders a compact host-only chip for a resolved base URL, not the full pill', () => {
+  it('renders a compact host+path chip for a resolved base URL, not the full pill (Phase 6.2 P2-2)', () => {
     seedDraft('/v1/dashboard')
     renderWithProviders(
       <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api/" />,
     )
     const chip = screen.getByRole('button', { name: /Base URL:/ })
-    expect(chip).toHaveTextContent('rx-dev.isupply.tech…')
-    expect(chip).not.toHaveTextContent('isupply-development')
+    expect(chip).toHaveTextContent('rx-dev.isupply.tech/isupply-development/api')
+    // Still not the full pill — protocol is dropped, and a genuinely long value
+    // is left to the wrapping span's CSS `truncate` rather than a manual slice.
+    expect(chip).not.toHaveTextContent('https://')
+  })
+
+  it('preserves a non-default port in the base URL chip label (Phase 6.2 P2-2 regression)', () => {
+    seedDraft('/api/tasks')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://localhost:8010/api/" />,
+    )
+    const chip = screen.getByRole('button', { name: /Base URL:/ })
+    expect(chip).toHaveTextContent('localhost:8010/api')
+  })
+
+  it('leaves a genuinely long base URL to CSS truncation instead of hand-slicing it in JS (Phase 6.2 P2-2)', () => {
+    seedDraft('/dashboard')
+    const longBaseUrl = 'https://api.taskflow.dev/v1/internal/services/gateway/routing'
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl={longBaseUrl} />,
+    )
+    const chip = screen.getByRole('button', { name: /Base URL:/ })
+    // The label span carries the full host+path text and a bounded `truncate`
+    // class — the ellipsis is a rendered CSS effect, not a shorter string.
+    expect(chip).toHaveTextContent('api.taskflow.dev/v1/internal/services/gateway/routing')
+    const label = chip.querySelector('span')
+    expect(label).toHaveClass('truncate', 'max-w-[280px]')
   })
 
   it('shows the {{baseUrl}} token as the chip label when the base URL is an unresolved variable', () => {
@@ -199,6 +248,65 @@ describe('URLBar', () => {
     )
     await user.click(screen.getByRole('button', { name: /Base URL:/ }))
     expect(onOpenBaseUrlSettings).toHaveBeenCalledOnce()
+  })
+
+  // ── No-base-URL warning state (P0-3: the chip used to just disappear) ────────
+
+  it('shows a "No base URL set" warning chip instead of disappearing when nothing resolved', () => {
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" />,
+    )
+    const chip = screen.getByRole('button', { name: 'Base URL: not set' })
+    expect(chip).toHaveTextContent('No base URL set')
+  })
+
+  it('still does not render a chip at all when the path is absolute, even with no base URL', () => {
+    seedDraft('https://other.example.com/x')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" />,
+    )
+    expect(screen.queryByRole('button', { name: /Base URL/ })).not.toBeInTheDocument()
+  })
+
+  // ── Source-aware tooltip CTA (P0-1: the "fix it" link used to always say Project
+  // Settings even when an environment variable was the one actually winning) ──────
+
+  it('routes the chip click to the environment variable, not Project Settings, when an env override is the source', async () => {
+    const user = userEvent.setup()
+    const onOpenBaseUrlSettings = vi.fn()
+    const onOpenBaseUrlVariable = vi.fn()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        resolvedBaseUrl="https://rx-stg.isupply.tech"
+        baseUrlSource="environment-override"
+        onOpenBaseUrlSettings={onOpenBaseUrlSettings}
+        onOpenBaseUrlVariable={onOpenBaseUrlVariable}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /Base URL:/ }))
+    expect(onOpenBaseUrlVariable).toHaveBeenCalledOnce()
+    expect(onOpenBaseUrlSettings).not.toHaveBeenCalled()
+  })
+
+  it("tooltip explains an environment override is winning, not the project's Base URL field", async () => {
+    const user = userEvent.setup()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        resolvedBaseUrl="https://rx-stg.isupply.tech"
+        baseUrlSource="environment-override"
+      />,
+    )
+    await user.hover(screen.getByRole('button', { name: /Base URL:/ }))
+    expect(await screen.findByText(/overriding the project's Base URL field/)).toBeInTheDocument()
   })
 
   // ── Base/path overlap de-duplication (display only) ──────────────────────────

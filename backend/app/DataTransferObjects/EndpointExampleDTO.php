@@ -13,6 +13,7 @@ class EndpointExampleDTO extends BaseDTO
         public readonly mixed $requestBody = null,
         public readonly ?int $responseStatusCode = null,
         public readonly mixed $responseBody = null,
+        public readonly mixed $contractSnapshot = null,
         public readonly ?int $order = null,
         private readonly array $provided = [],
     ) {}
@@ -28,6 +29,7 @@ class EndpointExampleDTO extends BaseDTO
             requestBody: $data['request_body'] ?? null,
             responseStatusCode: $data['response_status_code'] ?? null,
             responseBody: $data['response_body'] ?? null,
+            contractSnapshot: $data['contract_snapshot'] ?? null,
             order: $data['order'] ?? null,
             provided: array_keys($data),
         );
@@ -44,6 +46,7 @@ class EndpointExampleDTO extends BaseDTO
             'request_body' => $this->requestBody,
             'response_status_code' => $this->responseStatusCode,
             'response_body' => $this->responseBody,
+            'contract_snapshot' => $this->contractSnapshot,
             'order' => $this->order,
         ], array_flip($this->provided));
     }
@@ -59,6 +62,13 @@ class EndpointExampleDTO extends BaseDTO
             'request_body' => ['sometimes', 'nullable', 'array'],
             'response_status_code' => ['sometimes', 'nullable', 'integer', 'min:100', 'max:599'],
             'response_body' => ['sometimes', 'nullable', 'array'],
+            'contract_snapshot' => ['sometimes', 'nullable', 'array'],
+            'contract_snapshot.dto' => ['sometimes', 'nullable', 'array'],
+            'contract_snapshot.dto.*.name' => ['required_with:contract_snapshot.dto', 'string'],
+            'contract_snapshot.dto.*.type' => ['required_with:contract_snapshot.dto', 'string'],
+            'contract_snapshot.resource' => ['sometimes', 'nullable', 'array'],
+            'contract_snapshot.resource.*.name' => ['required_with:contract_snapshot.resource', 'string'],
+            'contract_snapshot.resource.*.type' => ['required_with:contract_snapshot.resource', 'string'],
             'order' => ['sometimes', 'integer', 'min:0'],
         ];
     }

@@ -40,13 +40,13 @@ export function JsonBodyEditor({ value, onChange, isInvalid, placeholder, onBlur
     <div
       className={cn(
         'relative w-full h-36 bg-muted/30 border rounded resize-y overflow-hidden focus-within:ring-1',
-        isInvalid ? 'border-amber-400/50 focus-within:ring-amber-400/50' : 'border-border focus-within:ring-ring',
+        isInvalid ? 'border-amber-700/50 dark:border-amber-400/50 focus-within:ring-amber-700/50 dark:focus-within:ring-amber-400/50' : 'border-border focus-within:ring-ring',
       )}
     >
       <div
         ref={gutterRef}
         aria-hidden="true"
-        className="absolute inset-y-0 left-0 w-9 select-none overflow-hidden text-right pr-1.5 py-1.5 font-mono text-xs leading-5 text-muted-foreground/60"
+        className="absolute inset-y-0 left-0 w-9 select-none overflow-hidden text-right pr-1.5 py-1.5 font-mono text-xs leading-5 text-muted-foreground"
       >
         {Array.from({ length: lineCount }, (_, i) => (
           <div key={i}>{i + 1}</div>

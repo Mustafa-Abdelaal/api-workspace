@@ -1,0 +1,104 @@
+# Workflows (Scenario Suites) — Technical Deep-Dive
+
+Companion to the [Workflow user guide](../user-guide/scenario-suite.md). The app's interface calls this feature "Workflow"; internally (API, database, history records) it's called a "Scenario Suite" — both names refer to the same thing, and this document uses them interchangeably where it helps to be precise about which layer is being discussed.
+
+**A permissions note, since it stands out from the rest of the app:** creating, editing, and running a Workflow has no role restriction at all — every project member can do it, regardless of role. That's notably looser than Endpoints/Resources/Environments, where authoring is restricted to Owner/Backend (see the [Project Settings technical guide](project-management.md#roles-whats-genuinely-enforced-precisely)). Worth knowing if you're relying on roles to keep less-trusted members from firing large concurrent request batches against a target.
+
+---
+
+## The architectural boundary: the client is the only dispatcher
+
+The single most important design fact about this module: **the backend never runs, schedules, or orchestrates any part of a Workflow.** Every thread of every step is fired directly from the browser or desktop app itself — the exact same request-dispatch mechanism described in the [Endpoints technical guide](endpoints.md#direct-vs-proxied-dispatch--the-actual-decision-logic) (direct or proxied, decided the same way), just fired many times at once via a standard "wait for a batch of things to finish" primitive rather than one at a time.
+
+The backend's only involvement is passive: once a run finishes, the client sends the finished results over to be *saved* for history. The backend is a filing cabinet for this feature, not a driver of it.
+
+This is a deliberate, explicit architectural rule for this codebase, not an accident of how it happened to get built — the project's own scope guardrails explicitly forbid backend-side request orchestration for this feature, specifically to prevent Workflows from organically growing into a full server-side job-scheduling/worker system, which is intentionally out of scope. Keeping execution entirely client-side also has a nice side effect for the feature's actual purpose: it's testing *your* target API's concurrency safety, not testing anything about Postboy's own backend, so there's no reason for Postboy's backend to sit in the middle of that measurement at all.
+
+---
+
+## Fan-out mechanics, precisely
+
+- **Thread count is a per-step property**, not a per-suite one, even though a suite-level default exists. When a run executes, step 1 fires its own thread count, and the run *waits for every thread in that step to fully finish* (responses received, assertions evaluated, extractions applied) before step 2 begins. Steps never overlap with each other — only threads *within* one step are simultaneous.
+- **Delay is a between-steps pause**, applied immediately before a step's threads fire (and never before the very first step, since there's nothing to wait after). It does not stagger threads within a step apart from each other — every thread in a step is launched in the same batch, at the same moment, deliberately, since staggering them would defeat the purpose of testing genuine simultaneity.
+- **Concurrency override resolves per-step, falling back to the suite default.** If a step leaves its own thread count or delay blank, it inherits whatever the suite-level default is at run time (not baked in at authoring time) — so changing the suite-level default retroactively affects any step that hasn't explicitly overridden it.
+- Every thread within a step sends the **exact same, already-interpolated request** — same URL, same headers, same body. There's no per-thread variation of the request's own inputs; what does vary per thread is *which slot in a batch it occupies* (used for the timeline visualization and the deterministic variable-merge order described below).
+
+---
+
+## "Continue on failure," precisely
+
+The underlying stored value is inverted from the checkbox's label — checking "Continue on failure" sets a "this step is non-blocking" flag internally. What that flag controls is scoped tightly:
+
+- **It never affects whether a step executes.** Every step in a Workflow always runs, in order, regardless of any earlier step's outcome. There's no "abort the rest of the run" behavior at all, on or off — a common assumption to walk in with, and worth correcting explicitly.
+- **What it actually gates is inclusion in the run's overall outcome computation.** A step marked non-blocking can dispatch-fail or fail its own assertions freely without those failures counting toward the headline "Passed / Assertions failed / Run error" badge for the whole run. Its own per-step result is still recorded and shown — it's excluded from the *aggregate*, not hidden from the *report*.
+
+---
+
+## The assertion engine: a closed set, deliberately not a scripting language
+
+This codebase's scope rules explicitly forbid building a programmable assertion DSL or scripting engine for this feature, and the implementation reflects that constraint directly: assertions are a **fixed, small set of structured rule shapes**, each with a defined set of operators, not an expression language and not arbitrary code. You compose instances of these five rule types — you cannot define a new one:
+
+| Rule | Scope | Checks |
+|---|---|---|
+| `status` | Per-thread | Response status code, equals/not-equals |
+| `field` | Per-thread | A JSON-path value exists / equals / not-equals |
+| `arrayLength` | Per-thread | A JSON-path array's length, equals/at-most/at-least |
+| `schema` | Per-thread | Response body against a linked Resource's Field list — reuses the identical drift-checking logic used for a regular endpoint's live-response drift check |
+| `statusDistribution` | Batch (whole step) | Count of threads returning a given status, equals/at-least/at-most |
+
+The batch-level `statusDistribution` rule is what makes this feature capable of race-condition detection at all — a per-thread rule alone can only make a claim about one response in isolation; only an aggregate check across every thread in the step can express "exactly one of these fifty requests should have won."
+
+---
+
+## Pre-flight blocking — a dry run before the real one
+
+Before any thread fires, a run performs a full dry pass over every step, simulating the same interpolation logic the real run will use, and collects every `{{variable}}` reference that still can't be resolved. This check considers not just the current Session/Environment/Project/Global scopes, but also any variable a *later* step is configured to extract — so a step that references a variable an *earlier* step in the same run will produce isn't incorrectly flagged as broken.
+
+If anything remains unresolved anywhere across the whole suite, the entire run is blocked before a single request goes out — surfaced as its own distinct status, separate from a run that genuinely executed and then failed. This exists specifically to prevent a batch of concurrent threads from firing with a literal, un-substituted `{{token}}` string baked into a URL or header, which would otherwise produce a whole batch of confusing, misleading failures instead of one clear "you're missing a variable" message up front.
+
+---
+
+## Run outcome computation
+
+A run that wasn't blocked pre-flight resolves to exactly one of four states, computed from every *blocking* (i.e. not "continue on failure") step's results:
+
+- **`run_error`** — at least one blocking step never got a real HTTP response at all (a genuine dispatch failure — network, CORS, DNS, or similar — distinct from any actual status code the target server returned). This takes priority over an assertion-failure outcome: if a step never got a meaningful response, there was nothing for its assertions to meaningfully evaluate in the first place.
+- **`assertions_failed`** — every blocking step got a real response, but at least one blocking step's assertions failed.
+- **`passed`** — every blocking step's assertions (wherever configured) all passed.
+- **`no_assertions`** — the run completed with real responses throughout, but no step anywhere configured any assertions at all — deliberately kept distinct from `passed`, since nothing was actually verified and reporting it as a pass would be misleading.
+
+Non-blocking steps are entirely excluded from this computation — their dispatch failures and assertion failures cannot, by themselves, produce `run_error` or `assertions_failed` for the overall run. A secondary count of "how many steps had a failed assertion" is tracked alongside the primary outcome specifically so a genuine assertion failure in one step doesn't get silently swallowed just because an unrelated step's dispatch error already claimed the headline `run_error` badge for the run.
+
+---
+
+## Variable extraction: shared pool + persistent write, together
+
+An extraction rule on a step does two things simultaneously when a thread's response comes back:
+
+1. Writes the value into a **run-local "shared thread variables" pool** — visible immediately to any *later step in the same run*, and given the highest priority in the interpolation scope stack for the remainder of that run (freshest data wins over whatever a persisted variable might already say).
+2. Writes the same value into its **real, persistent scope** (Environment, Project, or Global, whichever you chose) — the actual variable store used everywhere else in the app, so the extracted value survives after the run finishes and the dialog closes, and is available to ordinary single requests too, not just later steps in the same Workflow run.
+
+When multiple threads within one step all extract the same variable key, the merge is deterministic: **the highest thread index wins**, not "whichever response happened to arrive first over the network." This matters because network response order is inherently non-deterministic between runs — using thread index instead means the same run configuration produces the same extracted-variable outcome every time, which matters if you're debugging a flaky test.
+
+---
+
+## The Concurrency Timeline: literal wall-clock anchoring
+
+Each thread's fire and response moments are captured using a high-resolution, monotonic client-side timer. What makes the timeline genuinely useful for proving a race (rather than just looking suggestive) is that each thread's fire moment is anchored back to the run's real start moment — a genuine wall-clock timestamp captured once, right when the run began. That anchoring is what lets the hover tooltip show an absolute, literal time ("fired at 14:32:07.418, responded at 14:32:07.502") rather than only a relative offset that only means something inside one browser session. A literal wall-clock timestamp is portable — you can compare it against your target server's own logs, a database's `updated_at` column, or another observability tool entirely, which a purely relative number never lets you do.
+
+---
+
+## The Concurrency Fixture: an intentional, safe bug to practice on
+
+The Concurrency Fixture is a tiny, purpose-built backend resource: a counter of remaining "slots," with a claim action that is **deliberately implemented without any locking or atomicity protection** — a genuine time-of-check-to-time-of-use (TOCTOU) race, left in on purpose. Multiple simultaneous claim requests can each read the same pre-decrement count before any of them has written back their own decrement, letting more requests succeed than the fixture's remaining slots should allow.
+
+It exists purely as a safe, reproducible practice target — seed one with a known slot count, race its claim endpoint from a Workflow step with a `statusDistribution` batch assertion, and you get to see the entire detection pipeline (fan-out, timeline, batch assertion) prove a real race exists, without needing a genuine production bug on hand first, and without risking anything real.
+
+---
+
+## Frontend architecture for this module
+
+- **Run state lives in its own dedicated client-side store**, separate from both the general authoring/UI store and the single-request execution store described in the Endpoints guide. A Workflow run's shape — steps × threads × assertions × extracted variables, tracked across an entire run's lifetime — is meaningfully more complex than either of those, so it gets isolated rather than bolted onto either existing store.
+- **Step reordering** is drag-and-drop, backed by a standard accessible sortable-list interaction pattern, persisting the new order as soon as you drop a step.
+- **The same pure calculation logic powers both a live, in-progress run and historical replay.** Run outcome computation, assertion evaluation, and variable-merge logic are written as self-contained functions fed by whatever step/thread/response data they're given — the live run dialog and the "reopen a past run from History" view call the exact same functions on the exact same underlying data shape. This guarantees the two views can never disagree about what a given run's outcome actually was, since there's only one implementation of "what does this data mean," not two that could drift apart from each other over time.
+- **Pre-flight simulation and the real run share the same request-building logic** — the dry-run pass isn't a separate, simplified approximation of interpolation; it's the identical code path used for the real thing, just without actually sending anything. That's what makes the pre-flight check trustworthy: it can't miss something the real run would have hit, because it isn't a second, parallel implementation that could diverge from the first.

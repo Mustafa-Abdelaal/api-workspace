@@ -124,7 +124,7 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
         {/* Users table */}
         <section className="rounded-lg border border-border bg-muted/10 overflow-hidden">
           <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
-            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60">
+            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
               Users
             </h2>
             <Input
@@ -180,7 +180,7 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
                     <td className="px-2 py-2">
                       {u.id !== currentUserId && (
                         <button
-                          className="text-muted-foreground hover:text-red-400 p-1 rounded-sm transition-colors"
+                          className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 p-1 rounded-sm transition-colors"
                           onClick={() => setDeleteTarget(u)}
                           aria-label={`Delete ${u.name}`}
                         >
@@ -197,7 +197,7 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
 
         {/* Create user form */}
         <section className="rounded-lg border border-border bg-muted/10 p-4">
-          <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 mb-3">
+          <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
             Create User
           </h2>
           <form onSubmit={handleCreate} className="space-y-3">

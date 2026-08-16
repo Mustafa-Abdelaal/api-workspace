@@ -1,0 +1,87 @@
+# CI build validation.
+# Runs on every push to main and on every PR targeting main (i.e. gates PR completion
+# via branch policy "Build validation"). Mirrors the checks a dev would run locally
+# per CLAUDE.md: frontend typecheck/build/lint/tests, backend PHPUnit via Docker.
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+jobs:
+  - job: Frontend
+    displayName: 'Frontend: lint, typecheck, build, unit tests'
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+      - task: NodeTool@0
+        inputs:
+          versionSpec: '20.x'
+        displayName: 'Use Node 20'
+
+      - script: npm ci
+        workingDirectory: frontend
+        displayName: 'Install dependencies'
+
+      - script: npm run lint
+        workingDirectory: frontend
+        displayName: 'Lint'
+
+      - script: npm run build
+        workingDirectory: frontend
+        displayName: 'Typecheck & build (tsc -b && vite build)'
+
+      - script: npm run test:run
+        workingDirectory: frontend
+        displayName: 'Unit tests (vitest run)'
+
+  - job: Backend
+    displayName: 'Backend: PHPUnit (via Docker, matches local dev)'
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+      - script: |
+          cp backend/.env.example backend/.env
+          cp backend/.env.testing.example backend/.env.testing
+        displayName: 'Prepare env files (gitignored locally)'
+
+      - script: docker compose build app
+        displayName: 'Build app image'
+
+      - script: docker compose run --rm app composer install --no-interaction --prefer-dist
+        displayName: 'Install backend dependencies'
+
+      - script: docker compose up -d
+        displayName: 'Start containers (app, mysql, redis)'
+
+      - script: |
+          echo "Waiting for MySQL to accept connections..."
+          for i in $(seq 1 30); do
+            if docker compose exec -T mysql mysqladmin ping -uroot -psecret --silent; then
+              echo "MySQL is up."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MySQL did not become ready in time." >&2
+          exit 1
+        displayName: 'Wait for MySQL'
+
+      - script: |
+          docker compose exec -T mysql mysql -uroot -psecret \
+            -e "CREATE DATABASE IF NOT EXISTS api_workspace_test;"
+        displayName: 'Create test database'
+
+      - script: docker compose exec -T app php artisan key:generate --env=testing --force
+        displayName: 'Generate app key (.env.testing)'
+
+      - script: docker compose exec -T app php artisan test
+        displayName: 'Run PHPUnit test suite'
+
+      - script: docker compose down -v
+        condition: always()
+        displayName: 'Tear down containers'

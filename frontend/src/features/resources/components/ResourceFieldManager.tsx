@@ -28,6 +28,7 @@ import {
   useUpdateField,
   useDeleteField,
 } from '@/features/fields/queries/useFieldMutations'
+import { getEligibleParentResources } from '@/lib/resourceHierarchy'
 import type { Resource } from '@/types/resource'
 
 interface ResourceFieldManagerProps {
@@ -103,8 +104,9 @@ export function ResourceFieldManager({
     })
   }
 
-  // Eligible parents: all resources in the project except the current one (no self-reference)
-  const parentOptions = allResources.filter((r) => r.id !== resource.id)
+  // Eligible parents: exclude the current resource (no self-reference) and any
+  // resource that already has its own parent (single-level inheritance, ResourceService.php)
+  const parentOptions = getEligibleParentResources(allResources, resource.id)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

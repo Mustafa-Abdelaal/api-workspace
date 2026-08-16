@@ -1,7 +1,8 @@
 import { arrayMove } from '@dnd-kit/sortable'
 import { flattenJsonPaths, type FlattenedJsonPath } from '@/lib/jsonPath'
+import { combineBaseAndPath } from '@/lib/urlUtils'
 import type { AuthConfig } from '@/lib/authInjector'
-import type { EndpointAuthType, HttpMethod } from '@/types/endpoint'
+import type { Endpoint, EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import type {
   FieldAssertion,
   PerThreadAssertion,
@@ -254,10 +255,10 @@ export function parseJsonField(text: string, label: string): Record<string, unkn
 
 export function statusColorClass(status: number): string {
   if (status === 0) return 'text-muted-foreground'
-  if (status < 300) return 'text-green-400'
-  if (status < 400) return 'text-blue-400'
-  if (status < 500) return 'text-yellow-400'
-  return 'text-red-400'
+  if (status < 300) return 'text-green-700 dark:text-green-400'
+  if (status < 400) return 'text-blue-700 dark:text-blue-400'
+  if (status < 500) return 'text-yellow-700 dark:text-yellow-400'
+  return 'text-red-700 dark:text-red-400'
 }
 
 export const ASSERTIONS_ERROR_MESSAGE =
@@ -269,6 +270,12 @@ export const BODY_ERROR_MESSAGE = 'Invalid JSON — body must be a JSON object.'
  * a read-only authoring aid (Finding 7). Never persisted as a ScenarioRun. */
 export interface DryRunResult {
   status: 'sending' | 'done' | 'error'
+  /** The fully-resolved URL actually dispatched (base URL combined + variables interpolated) —
+   * shown alongside the result so an error can't be mistaken for one from a different endpoint,
+   * and so a same-origin routing bug (a scheme-less path silently resolving against the app's
+   * own dev server, e.g. Laravel's own 404 JSON) is visibly distinguishable from a real
+   * response from the intended host. */
+  requestUrl?: string
   responseStatus?: number
   durationMs?: number
   bodyPreview?: string
@@ -374,6 +381,9 @@ export interface StepDraft {
   /** Empty string inherits the suite-level thread_count/delay_ms. */
   threadCountOverride: string
   delayMsOverride: string
+  /** When `false`, this step's failure doesn't fail the run or block downstream steps
+   * (Phase 6.2 P1-11). Defaults to `true`. */
+  blocking: boolean
   /** Snapshot of the selected Endpoint's own auth at pick-time (or a manual override) —
    * `'none'` sends no auth headers. Re-picking an Endpoint refreshes this, same as
    * headers/body. Defaults to `'none'` for brand-new steps and custom-mode steps. */
@@ -430,6 +440,7 @@ export function newStepDraft(
     extract: [],
     threadCountOverride: '',
     delayMsOverride: '',
+    blocking: true,
     authType: 'none',
     authConfig: null,
   }
@@ -459,6 +470,7 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       extract: extractRulesToRows(step.extract),
       threadCountOverride: step.thread_count != null ? String(step.thread_count) : '',
       delayMsOverride: step.delay_ms != null ? String(step.delay_ms) : '',
+      blocking: step.blocking,
       authType: step.auth_type ?? 'none',
       authConfig: step.auth_config ?? null,
     })),
@@ -473,4 +485,24 @@ export function reorderSteps(steps: StepDraft[], activeKey: string, overKey: str
   const newIndex = steps.findIndex((s) => s.key === overKey)
   if (oldIndex === -1 || newIndex === -1) return steps
   return arrayMove(steps, oldIndex, newIndex)
+}
+
+/** A step stores a one-time snapshot of its bound Endpoint's method/URL/auth (taken at pick
+ * time, `handleEndpointSelect`) — this deliberately never auto-syncs (Finding 12/P2-11's own
+ * DOD: informational only, no re-pick, no auto-sync). This compares that snapshot against the
+ * endpoint's *current* live state, so a since-changed endpoint can be flagged without altering
+ * the step. `effectiveBase` must be resolved the same way `handleEndpointSelect` resolves it
+ * (env `baseUrl` override, else `project.base_url`, interpolated) so a step authored against an
+ * unrelated environment doesn't spuriously read as diverged. Custom-mode steps (no live
+ * `endpoint` reference) never diverge — there's nothing to compare against. */
+export function stepEndpointDivergence(step: StepDraft, endpoint: Endpoint | undefined, effectiveBase: string): string[] {
+  if (!endpoint) return []
+  const diverged: string[] = []
+  if (step.method !== endpoint.method) diverged.push('method')
+  const expectedUrl = /^https?:\/\//i.test(endpoint.path)
+    ? endpoint.path
+    : combineBaseAndPath(effectiveBase, endpoint.path)
+  if (step.url !== expectedUrl) diverged.push('URL')
+  if (step.authType !== endpoint.auth_type) diverged.push('auth')
+  return diverged
 }

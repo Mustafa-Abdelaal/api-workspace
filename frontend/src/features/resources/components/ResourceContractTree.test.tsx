@@ -157,6 +157,36 @@ describe('ResourceContractTree', () => {
     expect(screen.queryByText('null')).not.toBeInTheDocument()
   })
 
+  // ── Parent-chain (Own Fields / Extends) rendering — Phase 6.2 P2-8 ────────────
+  // Confirms the endpoint Contract tab's existing per-field inheritance display
+  // (already wired via ContractView.tsx, shipped pre-Phase-6.2) actually renders
+  // both an "Own Fields" and an "Extends <Parent>" section, each with their own
+  // fields, for a resource that has a `parent_id` — the exact scenario the P2-8
+  // finding claimed was missing.
+
+  it('renders both "Own Fields" and "Extends <Parent>" sections with their respective fields for a resource with a parent_id', async () => {
+    const adminResource: Resource = {
+      ...loginResource,
+      id: '01JRTEST000000RSRC00ADMIN1',
+      name: 'AdminResource',
+      parent_id: userResource.id,
+    }
+    const adminFields: Field[] = [
+      field({ fieldable_id: adminResource.id, name: 'role', type: 'string' }),
+    ]
+    mockNestedFieldEndpoints({ [adminResource.id]: adminFields, [userResource.id]: userFields })
+    renderWithProviders(
+      <ResourceContractTree resourceId={adminResource.id} allResources={[...allResources, adminResource]} />,
+    )
+
+    await waitFor(() => expect(screen.getByText('role')).toBeInTheDocument())
+    expect(screen.getByText('Own Fields')).toBeInTheDocument()
+    expect(screen.getByText('Extends')).toBeInTheDocument()
+    expect(screen.getAllByText('UserResource').length).toBeGreaterThan(0)
+    expect(screen.getByText('id')).toBeInTheDocument()
+    expect(screen.getByText('email')).toBeInTheDocument()
+  })
+
   // ── Cycle guard ────────────────────────────────────────────────────────────────
 
   it('falls back to a plain type badge instead of rendering an infinite link when resource_id references the current resource itself', async () => {

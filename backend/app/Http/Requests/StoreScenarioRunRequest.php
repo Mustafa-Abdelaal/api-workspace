@@ -23,6 +23,7 @@ class StoreScenarioRunRequest extends FormRequest
             'steps' => ['required', 'array'],
             'steps.*.stepId' => ['required', 'string'],
             'steps.*.label' => ['required', 'string'],
+            'steps.*.blocking' => ['sometimes', 'nullable', 'boolean'],
             'steps.*.threads' => ['required', 'array'],
             'steps.*.threads.*.threadIndex' => ['required', 'integer', 'min:0'],
             'steps.*.threads.*.status' => ['required', 'string', Rule::in(['pending', 'running', 'success', 'error'])],
@@ -30,6 +31,7 @@ class StoreScenarioRunRequest extends FormRequest
             'steps.*.threads.*.durationMs' => ['sometimes', 'nullable', 'numeric'],
             'steps.*.threads.*.responseBody' => ['sometimes', 'nullable', 'string'],
             'steps.*.threads.*.firedAtMs' => ['sometimes', 'nullable', 'numeric'],
+            'steps.*.threads.*.firedAtEpochMs' => ['sometimes', 'nullable', 'numeric'],
 
             'steps.*.assertionResults' => ['sometimes', 'nullable', 'array'],
             'steps.*.assertionResults.perThread' => ['sometimes', 'array'],

@@ -31,9 +31,9 @@ describe('ResponseBodyView', () => {
       <ResponseBodyView body='{"name":"Alice","age":30,"active":true,"nickname":null}' bodyMode="raw" />,
     )
     expect(container.querySelector('.text-foreground')).toHaveTextContent('"name":')
-    expect(container.querySelector('.text-green-400')).toHaveTextContent('"Alice"')
-    expect(container.querySelector('.text-blue-400')).toHaveTextContent('30')
-    expect(container.querySelector('.text-yellow-400')).toHaveTextContent('true')
+    expect(container.querySelector('.text-green-700')).toHaveTextContent('"Alice"')
+    expect(container.querySelector('.text-blue-700')).toHaveTextContent('30')
+    expect(container.querySelector('.text-yellow-700')).toHaveTextContent('true')
     expect(container.querySelector('.text-muted-foreground')).toHaveTextContent('null')
   })
 

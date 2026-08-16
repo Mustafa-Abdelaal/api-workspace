@@ -68,7 +68,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending }: Fiel
           )}
         </span>
         <span className={cn('font-mono w-16 shrink-0', TYPE_COLORS[field.type])}>{field.type}</span>
-        <span className={cn('w-8 text-center shrink-0', field.nullable ? 'text-foreground' : 'text-muted-foreground/40')}>
+        <span className={cn('w-8 text-center shrink-0', field.nullable ? 'text-foreground' : 'text-muted-foreground')}>
           {field.nullable ? 'null' : '—'}
         </span>
         {field.default_value && (
@@ -78,7 +78,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending }: Fiel
         )}
         <span className="flex-1" />
         {canEdit && (
-          <span className="hidden group-hover:flex items-center gap-1">
+          <span className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
             <Button
               variant="ghost"
               size="sm"
@@ -92,7 +92,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending }: Fiel
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-red-400"
+              className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400"
               onClick={() => onDelete(field.id)}
               disabled={isPending}
               aria-label={`Delete field ${field.name}`}

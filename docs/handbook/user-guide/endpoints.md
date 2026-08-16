@@ -1,0 +1,100 @@
+# Endpoints & Request Builder — User Guide
+
+This is the heart of Postboy: building requests, sending them, and keeping a documented contract of what each one is supposed to look like — both what you send and what you get back.
+
+Two words that sound similar but mean different things here:
+
+- An **Endpoint** is something you *save* — a method, a URL, some default headers/auth, sitting in your project's sidebar, permanent until you delete it.
+- A **Request** is the act of actually *sending* something, right now, to a live server. You can send a request against a saved Endpoint, or open a blank "scratchpad" tab and send something that was never saved anywhere.
+
+---
+
+## 1. Creating and organizing Endpoints
+
+- In the sidebar, click **+** next to a folder (or your project's root) to open the new-Endpoint form: method, path, whether it requires auth, and a description.
+- Drag endpoints and folders around to reorganize them — folders nest one level deep.
+- Right-click a folder for rename/delete.
+- Duplicate an existing endpoint from its row's context menu.
+- Search your current project's endpoints with `Cmd/Ctrl+K`. Click the boxes icon next to the search field to switch to **global search** across every project you're a member of — handy once you've lost track of which project a given endpoint lives in.
+- **Importing existing work**: the upload icon in the top bar imports a whole Postman-format collection (it shows you a preview of everything it's about to create before touching anything), and the terminal icon (`Cmd/Ctrl+Shift+U`) imports a single request from a pasted cURL command.
+
+---
+
+## 2. Building a request
+
+Open an endpoint's tab and you'll find a row of sub-tabs:
+
+| Tab | What it's for |
+|---|---|
+| **Params** | Query string parameters |
+| **Headers** | Request headers — your project's default headers show up here too, already merged in |
+| **Body** | JSON/form/raw body editor |
+| **Auth** | This request's own auth — pick a type directly, or leave it as "Inherit from Project" |
+| **Scripts** | Rules that pull a value out of the response and save it as a variable |
+
+A couple of details worth knowing:
+
+- The URL bar shows your resolved Base URL as a muted prefix — type `{{variableName}}` anywhere (URL, headers, body) and it gets highlighted as a "chip": red if nothing currently fills it, muted/normal once it resolves.
+- If you type a URL with a bare `{param}` (single braces — a common style from other tools), Postboy flags it inline as unresolved and reminds you the variable syntax here is double braces: `{{param}}`.
+- `Cmd/Ctrl+E` toggles the whole request into raw cURL for a quick manual edit; `Cmd/Ctrl+Shift+C` copies it as cURL without leaving the form.
+
+Hit **Send** (or `Cmd/Ctrl+Enter`). The response shows up in the Response panel — headers, and a pretty or raw view of the body. If the request never actually reached the server (a network problem, a CORS block, an unreachable host, a `{{variable}}` that never resolved), you'll get a specific reason instead of a blank failure wherever Postboy can figure one out.
+
+Save your changes with `Cmd/Ctrl+S`.
+
+---
+
+## 3. Direct vs. proxied requests — why you might see either
+
+Sometimes your request goes straight from your browser or the desktop app to the target API. Sometimes it quietly routes through Postboy's own backend first. You don't have to choose — Postboy decides automatically, based on what it's likely to actually work:
+
+```mermaid
+flowchart TD
+    A["You hit Send"] --> B{"Running as the\ndesktop app (Postboy)?"}
+    B -- "Yes" --> C["Always sent directly"]
+    B -- "No — in a browser" --> D{"Is the target a\nlocal/private address?\n(localhost, your own network...)"}
+    D -- "Yes" --> C
+    D -- "No — a public host" --> E["Routed through Postboy's\nown backend as a proxy"]
+```
+
+- **Desktop app:** always direct, no exceptions. The desktop shell has its own way of talking to any server without the restrictions a web page has, so there's never a reason to route through anything else.
+- **Browser, and the target is on your own machine or local network** (like `localhost` or an internal IP): sent directly from the browser. Postboy's backend almost certainly can't even reach your local network anyway, so there'd be no point routing it there.
+- **Browser, and the target is a public API:** routed through Postboy's backend, which fetches it on your behalf and hands the response back to your browser. This is purely to work around a browser security rule (CORS) that would otherwise silently block the response — most public APIs don't explicitly grant permission for a page hosted somewhere else to read their responses directly, and there's nothing you or Postboy can do about that from inside the browser. Server-to-server, that restriction doesn't exist, so bouncing the request through Postboy's own backend sidesteps it entirely.
+
+Either way, you're looking at the real response the target server sent — the proxy path doesn't change or inspect anything, it's purely a pass-through to get around a browser-only restriction.
+
+---
+
+## 4. History
+
+Every request you send against a **saved Endpoint** gets logged on the server — visible to your whole team, not just you, capped at the most recent 50 per endpoint. Open the endpoint's **History** tab to browse past requests and click one to reload it into the runner exactly as it was sent.
+
+A request sent from a blank scratchpad tab (no saved Endpoint attached) only gets logged locally, in your own browser — there's nowhere server-side to attach it to.
+
+---
+
+## 5. Contracts: defining what "correct" looks like
+
+Two related but separate things live under the endpoint's **Contract** tab:
+
+- **Request DTO** — the shape you expect the *request body* to have: field names, types, which are required, defaults, examples, allowed enum values.
+- **Response Resource** — the shape you expect the *response* to have, managed from the **Resources** panel. A Resource can extend one parent Resource to share fields (an "Inheritance Matrix" view shows you which resources extend which). Use **Extract Resource** to generate one straight from an actual response body instead of typing it by hand.
+
+Link a Resource to an endpoint's response from the Contract tab's Resource Linker — that same screen also shows how many Workflows currently use this endpoint, with a shortcut to add it to a new one.
+
+### Checking for drift
+
+Once you've defined a contract, Postboy checks your *actual* responses against it every time you send a request. On the endpoint summary card and the Response panel's **Validation** tab, you'll see one of:
+
+| State | Meaning |
+|---|---|
+| **Matches** (green) | The response lines up with what you documented. |
+| **Drift detected** (yellow) | Something doesn't match, with a field-by-field checklist of what's off (missing, wrong type, unexpectedly null, an enum value you didn't declare). |
+| **Not yet evaluated** (gray) | Linked, but you haven't sent a request yet. |
+| **Request failed** | A distinct state for a network error or non-2xx status — so a login error or a 500 never gets mistaken for your contract being wrong. |
+
+---
+
+## 6. Examples
+
+After a successful send, **Save as Example** stores a documented request/response pair you can browse and replay later from the Examples tab. Postboy also snapshots the DTO/Resource field list at the moment you saved it — if the contract changes afterward (a field added, removed, or retyped), the saved Example gets flagged as stale in the list with a tooltip explaining exactly what changed. It's a heads-up, not a blocker — the example still works, it's just telling you the contract has moved since you captured it.

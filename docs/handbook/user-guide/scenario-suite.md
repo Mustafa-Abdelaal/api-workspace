@@ -1,0 +1,147 @@
+# Workflows (Scenario Suites) — User Guide
+
+> The app calls this feature **Workflow** everywhere in its interface. The database and API call it a **Scenario Suite** — same feature, and you'll see that name if you ever go looking at raw history data or exports. This guide uses "Workflow" throughout.
+
+A Workflow does two related jobs:
+
+1. **Chains several requests together** into a repeatable sequence — register, then log in, then create something, then verify it — the way you'd naturally test a multi-step flow by hand, except saved and re-runnable.
+2. **Fires the same request from many threads at once**, to hunt for **race conditions** — bugs that only show up when two things happen at the exact same moment (double-spending a coupon, over-booking a seat, two requests both thinking they "won" a limited resource).
+
+That second job is the reason this feature exists. A single request can never expose a race condition — you need genuine, simultaneous concurrency, and that's exactly what a Workflow gives you.
+
+---
+
+## The mental model
+
+A Workflow is an **ordered list of steps**. Each step is one HTTP request — either bound to one of your project's saved Endpoints (the normal, recommended path) or a hand-typed custom URL for something you haven't saved as an Endpoint yet.
+
+Every step has its own **thread count**. A thread count of `1` makes it behave like a completely normal, single-shot step. Anything higher fires that many *identical, simultaneous* copies of that step's request, all at once — genuinely racing each other against your API, not queued one after another.
+
+```mermaid
+flowchart LR
+    subgraph Step1["Step 1 — thread count 1"]
+        A1["1 request"]
+    end
+    subgraph Step2["Step 2 — thread count 1"]
+        A2["1 request"]
+    end
+    subgraph Step3["Step 3 — thread count 50"]
+        B1["thread 1"]
+        B2["thread 2"]
+        B3["..."]
+        B4["thread 50"]
+    end
+    Step1 --> Step2 --> Step3
+```
+
+Steps always run **in order**, top to bottom. Threads *within* one step always fire **together, at the same instant** — that simultaneity is the entire point.
+
+---
+
+## Creating and authoring a Workflow
+
+1. Sidebar → **Workflows** section → **+ New workflow** (or `Cmd/Ctrl+Shift+S`). You can also start one pre-filled with a specific endpoint already added as a step, by opening that endpoint's Contract tab and clicking **Add to Workflow**.
+2. Give it a name and description, and set the suite-level defaults — every step starts out inheriting these unless you override them individually:
+   - **Thread count** — how many simultaneous copies of a step's request fire by default.
+   - **Delay (ms)** — a pause *before a step's threads fire*, applied between steps (never before the very first one — there's nothing to wait after). Good for giving a downstream system a moment to settle between, say, a "create" step and a "verify" step. It does **not** stagger the threads within a step — they always fire together, no spacing between them.
+3. **Add a step** for each request in your sequence:
+   - **Endpoint mode** (the default) — pick one of the project's saved Endpoints from a picker. Postboy auto-fills the method, resolved URL, and best-effort headers/body from that endpoint's saved Example (or its Request DTO if there's no Example yet). Anything pre-filled stays fully editable.
+   - **Custom mode** — for a URL you haven't saved as an Endpoint. Type it directly.
+   - **Concurrency override (optional)** — a per-step Thread count / Delay that overrides the suite-level defaults just for this one step. This is the key to building a real test: most steps stay at thread count 1 for clean, one-time setup, and only the one step you actually want to race gets bumped up.
+   - **Continue on failure** — see below, it's more specific than it sounds.
+   - Per-step **Send** — a quick dry run of just this one step, useful while you're authoring, to sanity-check its URL/headers/body before committing to running the whole Workflow.
+   - Drag a step's handle to reorder it. Click its header to collapse it to a one-line summary once you're done editing it.
+   - If a step is bound to an endpoint whose method, URL, or auth type has changed since you added it, you'll see a small warning naming exactly what diverged — informational only, nothing auto-syncs for you.
+
+### "Continue on failure" — what it actually controls
+
+The checkbox reads *"Continue on failure — don't fail the run if this step fails."* The important nuance: **every step always runs, in the order you defined, no matter what happened in an earlier step.** There is no "stop the whole run" behavior anywhere in a Workflow, checked or not.
+
+What this toggle really decides is narrower: whether *this step's own* failures are allowed to drag down the *overall run's* pass/fail badge. Turn it on for a step you expect might legitimately fail sometimes (a "register" call that 422s because the test account already exists, say) without wanting that to paint the whole run red.
+
+---
+
+## Assertions — telling a Workflow what "correct" looks like
+
+Add assertions to a step (all optional) to turn "I ran some requests" into "I proved something."
+
+### Per-thread assertions
+Checked against **each individual thread's own response**, separately:
+
+| Rule | Checks |
+|---|---|
+| **status** | The response's status code, equals or not-equals a value you pick |
+| **field** | A value at a JSON path (e.g. `data.id`) exists, equals, or doesn't equal something |
+| **arrayLength** | An array at a JSON path has a length that's equal to / at most / at least some number |
+| **schema** | The response body matches a linked Resource's declared shape — the exact same drift-check used for regular endpoints |
+
+### Batch assertions — the actual race-condition detector
+
+Checked against the **whole group of threads in a step together**, not any single one. Right now there's one type: **statusDistribution** — "exactly / at least / at most N threads returned status X."
+
+This is the mechanism that actually proves a race exists or doesn't. The canonical example: you're testing a "redeem coupon" endpoint that should only let exactly one request win.
+
+```
+Batch assertion:
+  exactly 1  thread → status 201
+  exactly 49 threads → status 409
+```
+
+Fire that step with 50 threads. If your API is correctly guarded, you get exactly one `201` and forty-nine `409`s — assertion passes. If two threads both slipped through with a `201`, the assertion fails — **you've caught the race**, with a precise, reproducible count of how badly it failed.
+
+Assertion failures never stop a run early — they're a report, not a gate — so you always get the complete picture of every thread's outcome, not just the first failure.
+
+---
+
+## Extracting variables
+
+Per step, pull a value out of a response by JSON path and save it as a named variable, scoped to an Environment, the Project, or Global (defaults to Environment). This is what lets you chain "log in → grab the token → use it as the next step's Authorization header."
+
+The extracted value genuinely persists to your real variable store — it's not just shown in the run's results. A later Workflow run, or even an unrelated request tab, can reference `{{yourVariableName}}` and get the value the last run extracted.
+
+---
+
+## The setup-then-race pattern
+
+Because thread count is set per-step, the standard way to build a real concurrency test is one Workflow mixing low- and high-concurrency steps:
+
+| Step | Thread count | Purpose |
+|---|---|---|
+| 1. Register | 1 | Set up a clean account |
+| 2. Log in | 1 | → extract `{{authToken}}` |
+| 3. Create a fixture (e.g. a coupon with 1 use left) | 1 | → extract `{{fixtureId}}` |
+| 4. Redeem the coupon | **50** | Batch assertion: exactly 1×201, exactly 49×409 |
+
+Steps 1–3 run once each, in order, building the exact state the race needs. Step 4 is the only one that actually fires concurrently — 50 simultaneous requests, all racing to claim the same limited resource.
+
+---
+
+## Reading the results
+
+- **Concurrency timeline** — a millisecond-accurate horizontal bar per thread, positioned by exactly when it fired and sized by how long it took to respond, colored by status family (green 2xx, blue 3xx, yellow 4xx, red 5xx+). Hover any bar for the *literal wall-clock* time it fired and responded (e.g. "fired at 14:32:07.418") — not just a relative offset — so you can genuinely confirm two requests overlapped in real time, rather than just looking "close" in a list.
+- **Serialization warning** — if a step's thread durations line up suspiciously with the order threads were sent (a tell that they were actually processed one-at-a-time rather than truly in parallel), an amber notice appears under the timeline. In local development this almost always means your backend server is running in a single-worker mode — see the note at the bottom of this guide.
+- **Run outcome badge** — one of four states:
+
+  | Badge | Meaning |
+  |---|---|
+  | **Passed** | Every blocking step's assertions passed |
+  | **Assertions failed** | At least one blocking step had a failed assertion |
+  | **Run error** | The run was blocked before it even started (an unresolved `{{variable}}` somewhere), or a blocking step failed to get any response at all |
+  | **No assertions** | The run completed cleanly, but nothing was configured to check — deliberately not shown as "Passed," since nothing was actually verified |
+
+  History also shows a per-step "N of M steps passed" breakdown, so a passing race step doesn't get lost inside an overall "failed" run caused by an unrelated setup step.
+
+- **Pre-flight check** — before a single thread fires, Postboy simulates every step's variable resolution ahead of time. If anything would resolve to an unfilled `{{variable}}`, the whole run is blocked up front — zero requests sent — and the missing variable names are shown to you directly, instead of quietly sending a literal `{{token}}` string as your Authorization header. The run dialog also always tells you which environment is governing the run.
+- **Run History** — every completed run is saved (the latest 50), reopenable to the exact same timeline/assertion view you'd see live.
+
+---
+
+## Trying it without hunting for a real bug first
+
+Postboy ships a small built-in practice target specifically for this: a **Concurrency Fixture** — a counter with a starting number of "slots" — and a claim action that's *intentionally* built without any protection against simultaneous claims. Seed a fixture with 1 slot remaining, point a Workflow step at its claim endpoint, fire 50 threads, and assert `exactly 1×201 / exactly 49×409`. You'll watch the detection pipeline catch a real, live race end-to-end without needing an actual production bug to test against first.
+
+---
+
+## Testing concurrency locally
+
+If you're running the backend locally via the default dev server, it silently processes one request at a time by default — meaning every thread in a step will look artificially serialized, even against a perfectly race-safe endpoint (this is exactly what the Serialization warning above is watching for). To see genuine overlapping execution locally, start a second local server configured for multiple workers and point your Endpoint at that instead. Ask your team's engineering docs for the exact local command if you need to set this up.

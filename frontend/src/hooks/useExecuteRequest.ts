@@ -1,15 +1,17 @@
 import { useCallback } from 'react'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
-import { interpolate, buildVariableMap } from '@/lib/interpolation'
+import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
 import { combineBaseAndPath } from '@/lib/urlUtils'
 import { buildAuthHeaders } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
+import { dedupeProjectDefaultHeaders } from '@/lib/headerDedupe'
 import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore } from '@/stores/journalStore'
+import { useCreateRequestHistoryEntry } from '@/features/history/queries/useRequestHistory'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
@@ -78,6 +80,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
 
   const addEntry = useJournalStore((s) => s.addEntry)
+  const createHistoryEntry = useCreateRequestHistoryEntry(endpointId ?? null)
 
   const isLoading = tabExecution?.status === 'loading'
   const status = tabExecution?.status ?? 'idle'
@@ -125,11 +128,13 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       headers['Content-Type'] = 'application/json'
     }
 
-    // Endpoint-specific header keys (any state) suppress matching project defaults
+    // Endpoint-specific header keys (any state) suppress matching project defaults.
+    // Dedup first so a duplicate project-default row (Phase 6.2 P0-2) can't put the
+    // same header key on the wire twice.
     const draftHeaderKeys = new Set(
       draft.headers.filter((h) => h.key.trim()).map((h) => h.key.trim().toLowerCase()),
     )
-    for (const ph of projectDefaultHeaders) {
+    for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
       if (disabledProjectHeaders.includes(ph.id)) continue
       const key = ph.key.trim()
       if (key && !draftHeaderKeys.has(key.toLowerCase())) {
@@ -144,11 +149,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     }
 
     const rawUrl = interpolate(draft.url, scopes)
-    // Resolve base URL: env `baseUrl` variable takes precedence over project.base_url.
-    // Interpolate so a project base URL like `https://{{env}}.example.com` resolves
-    // its embedded variable segments the same way headers/params/body already do.
-    const envBaseUrl = flatVariableMap['baseUrl'] ?? ''
-    const effectiveBase = interpolate(envBaseUrl || projectBaseUrl, scopes)
+    const effectiveBase = resolveEffectiveBaseUrl(projectBaseUrl, scopes)
     let resolvedUrl = effectiveBase && !rawUrl.match(/^https?:\/\//)
       ? combineBaseAndPath(effectiveBase, rawUrl)
       : rawUrl
@@ -180,18 +181,35 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       setSuccess(tabId, result.response)
     }
 
-    addEntry({
-      id: crypto.randomUUID(),
-      endpointName: endpointName ?? null,
-      endpointId: endpointId ?? null,
-      method: draft.method,
-      url: resolvedUrl,
-      status: result.response.status,
-      durationMs: result.response.durationMs,
-      timestamp: new Date().toISOString(),
-      request,
-      response: result.response,
-    })
+    // Endpoint-scoped runs persist history server-side (Phase 6.2 P1-9) so it's
+    // visible to teammates and capped per-endpoint instead of a client-only global
+    // cap; scratchpad runs (no endpoint) have nowhere to scope persistence to and
+    // keep using the client-only journal.
+    if (endpointId) {
+      createHistoryEntry.mutate({
+        method: draft.method,
+        url: resolvedUrl,
+        request_headers: headers,
+        request_body: resolvedBody,
+        response_status_code: result.response.status,
+        response_headers: result.response.headers,
+        response_body: result.response.body,
+        duration_ms: result.response.durationMs,
+      })
+    } else {
+      addEntry({
+        id: crypto.randomUUID(),
+        endpointName: endpointName ?? null,
+        endpointId: null,
+        method: draft.method,
+        url: resolvedUrl,
+        status: result.response.status,
+        durationMs: result.response.durationMs,
+        timestamp: new Date().toISOString(),
+        request,
+        response: result.response,
+      })
+    }
 
     // Apply post-request chain rules: extract JSON path values into variables
     if (chainRules.length > 0 && result.response.body) {
@@ -255,6 +273,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     setError,
     setLastExecutedRequest,
     addEntry,
+    createHistoryEntry,
     upsertGlobalVariable,
     upsertProjectVariable,
     upsertEnvVariable,

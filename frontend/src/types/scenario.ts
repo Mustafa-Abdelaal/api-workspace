@@ -76,6 +76,9 @@ export interface ScenarioStep {
    * the Endpoint refreshes it, matching `method`/`url`/`headers`/`body`'s existing snapshot behavior. */
   auth_type: EndpointAuthType | null
   auth_config: AuthConfig | null
+  /** When `false`, this step's failure (a dispatch error or a failed assertion) does not mark the
+   * overall run as failed and is excluded from the run's aggregate outcome. Defaults to `true`. */
+  blocking: boolean
   created_at: string
   updated_at: string
 }
@@ -106,6 +109,7 @@ export interface ScenarioStepPayload {
   delay_ms?: number | null
   auth_type?: EndpointAuthType | null
   auth_config?: AuthConfig | null
+  blocking?: boolean
   sort_order?: number
 }
 
@@ -135,6 +139,12 @@ export interface ScenarioThreadResult {
   responseBody: string | null
   /** `performance.now()` captured the instant this thread's dispatch call fired — proves simultaneity. */
   firedAtMs: number | null
+  /** Absolute wall-clock epoch ms for the same instant as `firedAtMs`, derived once at capture time
+   * from the run's own `started_at` anchor — NOT `performance.timeOrigin` at render time, which is
+   * re-evaluated fresh on every page load and produces a plausible but fabricated time for any run
+   * viewed in a later session than the one that produced it. Optional so runs persisted before this
+   * field existed degrade to the (already-inaccurate) legacy display instead of breaking. */
+  firedAtEpochMs?: number | null
 }
 
 export interface AssertionResult {
@@ -151,17 +161,23 @@ export interface StepAssertionResults {
 export interface ScenarioStepRun {
   stepId: string
   label: string
+  /** Snapshot of the step's own `blocking` config at run-start — excluded from the run's aggregate
+   * outcome (`computeRunOutcome`) when `false`. */
+  blocking: boolean
   threads: ScenarioThreadResult[]
   assertionResults?: StepAssertionResults
 }
 
-export type ScenarioRunStatus = 'idle' | 'running' | 'done'
+export type ScenarioRunStatus = 'idle' | 'running' | 'done' | 'blocked'
 
 export interface ScenarioRunResult {
   status: ScenarioRunStatus
   steps: ScenarioStepRun[]
   /** Shared variable pool populated by step `extract` rules, read by later steps' interpolation. */
   threadVariables: Record<string, string>
+  /** Populated only when `status === 'blocked'` — the exact `{{key}}` names that could not be
+   * resolved from any scope (env/project/global) or any step's `extract` rules before dispatch. */
+  unresolvedVariables?: string[]
 }
 
 /** A persisted, historical record of a completed run — see `ScenarioRunResult` for the live/ephemeral shape. */

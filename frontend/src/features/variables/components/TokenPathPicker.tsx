@@ -10,12 +10,12 @@ import type { Field, FieldType } from '@/types/field'
 
 const TYPE_COLORS: Record<FieldType, string> = {
   string:  'text-blue-600 dark:text-blue-400',
-  integer: 'text-orange-600 dark:text-orange-400',
-  number:  'text-orange-600 dark:text-orange-400',
-  boolean: 'text-yellow-600 dark:text-yellow-400',
+  integer: 'text-orange-700 dark:text-orange-400',
+  number:  'text-orange-700 dark:text-orange-400',
+  boolean: 'text-yellow-700 dark:text-yellow-400',
   array:   'text-purple-600 dark:text-purple-400',
   object:  'text-purple-600 dark:text-purple-400',
-  enum:    'text-green-600 dark:text-green-400',
+  enum:    'text-green-700 dark:text-green-400',
 }
 
 interface TokenPathPickerProps {
@@ -77,7 +77,7 @@ function PathLevel({ resourceId, prefix, allResources, visitedIds, onSelect }: P
   }
 
   if (!fields || fields.length === 0) {
-    return <p className="text-[10px] text-muted-foreground/60 py-0.5">No fields defined.</p>
+    return <p className="text-[10px] text-muted-foreground py-0.5">No fields defined.</p>
   }
 
   return (

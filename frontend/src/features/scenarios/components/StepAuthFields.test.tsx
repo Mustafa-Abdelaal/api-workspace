@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { StepAuthFields } from './StepAuthFields'
 
@@ -7,6 +8,12 @@ describe('StepAuthFields', () => {
     render(<StepAuthFields authType="none" authConfig={null} onChange={vi.fn()} suggestions={[]} />)
     expect(screen.getByRole('button', { name: 'No Auth' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Bearer token')).not.toBeInTheDocument()
+  })
+
+  it('exposes the selected primary auth type via aria-pressed, not color alone', () => {
+    render(<StepAuthFields authType="bearer" authConfig={{ type: 'bearer' }} onChange={vi.fn()} suggestions={[]} />)
+    expect(screen.getByRole('button', { name: 'No Auth' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Bearer Token' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows bearer token field when authType is bearer', () => {
@@ -86,5 +93,47 @@ describe('StepAuthFields', () => {
   it('disables the type selector buttons when disabled', () => {
     render(<StepAuthFields authType="none" authConfig={null} onChange={vi.fn()} suggestions={[]} disabled />)
     expect(screen.getByRole('button', { name: 'Bearer Token' })).toBeDisabled()
+  })
+
+  // ── Collapsed long-tail auth types (Phase 6.2 impeccable critique — cognitive load) ──
+
+  it('shows only 3 primary type buttons plus a "More" overflow trigger, not 5 flat options', () => {
+    render(<StepAuthFields authType="none" authConfig={null} onChange={vi.fn()} suggestions={[]} />)
+    expect(screen.getByRole('button', { name: 'No Auth' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Inherit from Project' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Bearer Token' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Basic Auth' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'API Key' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More auth types' })).toBeInTheDocument()
+  })
+
+  it('selects Basic Auth from the overflow menu and calls onChange', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<StepAuthFields authType="none" authConfig={null} onChange={onChange} suggestions={[]} />)
+    await user.click(screen.getByRole('button', { name: 'More auth types' }))
+    await user.click(await screen.findByText('Basic Auth'))
+    expect(onChange).toHaveBeenCalledWith({ authType: 'basic', authConfig: { type: 'basic' } })
+  })
+
+  it('selects API Key from the overflow menu and calls onChange', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<StepAuthFields authType="none" authConfig={null} onChange={onChange} suggestions={[]} />)
+    await user.click(screen.getByRole('button', { name: 'More auth types' }))
+    await user.click(await screen.findByText('API Key'))
+    expect(onChange).toHaveBeenCalledWith({ authType: 'api_key', authConfig: { type: 'api_key' } })
+  })
+
+  it('shows the selected overflow type\'s own label on the trigger instead of "More" once active', () => {
+    render(
+      <StepAuthFields
+        authType="basic"
+        authConfig={{ type: 'basic', username: 'alice', password: 'secret' }}
+        onChange={vi.fn()}
+        suggestions={[]}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'More auth types' })).toHaveTextContent('Basic Auth')
   })
 })

@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { X, Plus, ChevronRight, ChevronDown, Globe, Info, Eye, EyeOff } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { X, Plus, ChevronRight, ChevronDown, Globe, Info, Eye, EyeOff, AlertTriangle } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
+import { isBaseUrlNearMiss } from '@/lib/interpolation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { VariableInput } from '@/features/request/components/VariableInput'
@@ -88,9 +89,24 @@ function GlobalTab() {
   const removeGlobalVariable = useUIStore((s) => s.removeGlobalVariable)
 
   return (
-    <LocalVariableList rows={globalVariables} onAdd={addGlobalVariable}
-      onUpdate={updateGlobalVariable} onRemove={removeGlobalVariable}
-      emptyMessage="No global variables yet. Add one below." />
+    <div className="flex-1 flex flex-col overflow-hidden">
+      {/* Disclosure: unlike Project/Environment variables (backend-persisted, shared with
+          every teammate on the project), Global variables live only in this browser's own
+          storage — no API call is ever made for them. Surfacing this up front, rather than
+          letting it be discovered via silent data loss on a cleared profile or a new machine,
+          matches the care already given this phase's other idle/informational states
+          (Phase 6.2 impeccable critique, "Global scope durability" finding). */}
+      <div className="flex items-start gap-1.5 px-3 pt-2 pb-1 shrink-0">
+        <Info className="h-3 w-3 text-muted-foreground/50 shrink-0 mt-0.5" />
+        <p className="text-[10px] text-muted-foreground leading-snug">
+          Stored in this browser only — not shared with teammates or synced across devices.
+          Use Project variables for anything the team should share.
+        </p>
+      </div>
+      <LocalVariableList rows={globalVariables} onAdd={addGlobalVariable}
+        onUpdate={updateGlobalVariable} onRemove={removeGlobalVariable}
+        emptyMessage="No global variables yet. Add one below." />
+    </div>
   )
 }
 
@@ -132,10 +148,12 @@ function BaseUrlInput({
   initialValue,
   suggestions,
   onCommit,
+  placeholder,
 }: {
   initialValue: string
   suggestions: VariableSuggestion[]
   onCommit: (value: string) => void
+  placeholder?: string
 }) {
   const [value, setValue] = useState(initialValue)
   return (
@@ -144,7 +162,7 @@ function BaseUrlInput({
       onChange={setValue}
       onBlur={() => onCommit(value)}
       suggestions={suggestions}
-      placeholder="https://api.example.com"
+      placeholder={placeholder || 'https://api.example.com'}
       aria-label="Base URL for active environment"
       className="h-7 font-mono text-xs"
       chips
@@ -248,13 +266,36 @@ function EditableVariableValue({
   )
 }
 
-function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
+/** P0-2: `base_url`/`baseURL`/etc. look like the base-URL mechanism but are just an
+ * inert variable — only the exact key `baseUrl` feeds `resolveBaseUrl`. */
+function BaseUrlNearMissWarning({ variableKey }: { variableKey: string }) {
+  return (
+    <span
+      className="shrink-0 text-amber-600 dark:text-amber-400"
+      title={`"${variableKey}" won't be used as the base URL — only the exact key "baseUrl" is. Rename it to baseUrl, or it will be treated as a normal, unused variable.`}
+    >
+      <AlertTriangle className="w-3 h-3" />
+    </span>
+  )
+}
+
+function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: boolean; prefillKey?: string }) {
   const [pending, setPending] = useState<PendingVar[]>([])
   const { data: vars = [], isLoading } = useEnvironmentVariableList(envId)
   const variableSuggestions = useAllVariableSuggestions()
   const create = useCreateEnvironmentVariable(envId)
   const update = useUpdateEnvironmentVariable(envId)
   const remove = useDeleteEnvironmentVariable(envId)
+
+  // Arriving from an unresolved-variable error's clickable key (Phase 6.2 impeccable
+  // critique) — seed a ready-to-type row for it, unless it's already defined here.
+  useEffect(() => {
+    if (!prefillKey || !canEdit) return
+    if (vars.some((v) => v.key === prefillKey)) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot: prefillKey arrives once per navigation from the error banner, no cascading-render risk
+    setPending((p) => (p.some((r) => r.key === prefillKey) ? p : [...p, { id: crypto.randomUUID(), key: prefillKey, value: '' }]))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per prefillKey arrival, not on every `vars`/`pending` change
+  }, [prefillKey, canEdit])
 
   function addPending() { setPending((p) => [...p, { id: crypto.randomUUID(), key: '', value: '' }]) }
   function removePending(id: string) { setPending((p) => p.filter((r) => r.id !== id)) }
@@ -280,6 +321,7 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
       {!canEdit && vars.map((v) => (
         <div key={v.id} className="flex items-center gap-1">
           <span className="w-32 shrink-0 h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate" title={v.key}>{v.key}</span>
+          {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
           <MaskedVariableValue value={v.value ?? ''} />
         </div>
       ))}
@@ -288,6 +330,7 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
           <Input className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground" placeholder="variable_name" defaultValue={v.key} title={v.key}
             onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
             aria-label="Variable name" />
+          {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
           <EditableVariableValue
             initialValue={v.value ?? ''}
             onCommit={(value) => update.mutate({ id: v.id, payload: { value: value || null } })}
@@ -317,6 +360,7 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
             aria-label="Variable name"
           />
+          {isBaseUrlNearMiss(pr.key) && <BaseUrlNearMissWarning variableKey={pr.key} />}
           <Input
             className="flex-1 h-7 font-mono text-xs truncate"
             placeholder="value"
@@ -352,15 +396,33 @@ function EnvVariables({ envId, canEdit }: { envId: string; canEdit: boolean }) {
 function ProjectTab() {
   const [expandedEnvId, setExpandedEnvId] = useState<string | null>(null)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
+  // Captures the key from `pendingVariableKeyToFocus` for the one render where it's needed as
+  // an `EnvVariables` prop — the store field itself is cleared right after being read, below.
+  const [prefillTarget, setPrefillTarget] = useState<{ envId: string; key: string } | null>(null)
 
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
+  const pendingVariableKeyToFocus = useUIStore((s) => s.pendingVariableKeyToFocus)
+  const clearPendingVariableKeyToFocus = useUIStore((s) => s.clearPendingVariableKeyToFocus)
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === selectedProjectId)
   const canEdit = project?.my_role != null && CAN_EDIT.includes(project.my_role)
 
   const { data: environments = [], isLoading } = useEnvironmentList(selectedProjectId)
+
+  // Arrived here via a clickable unresolved-variable key (Phase 6.2 impeccable critique) —
+  // jump straight to the governing environment instead of leaving the user to find it.
+  // Consumes (clears) the request so re-opening this tab manually doesn't re-trigger it.
+  useEffect(() => {
+    if (!pendingVariableKeyToFocus || environments.length === 0) return
+    const targetEnvId = activeEnvironmentId ?? environments[0].id
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot: pendingVariableKeyToFocus arrives once per navigation from the error banner, no cascading-render risk
+    setExpandedEnvId(targetEnvId)
+    setPrefillTarget({ envId: targetEnvId, key: pendingVariableKeyToFocus })
+    clearPendingVariableKeyToFocus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per pending key arrival, not on every environments/activeEnvironmentId change
+  }, [pendingVariableKeyToFocus, environments.length])
   const create = useCreateEnvironment(selectedProjectId ?? '')
   const rename = useRenameEnvironment(selectedProjectId ?? '')
   const remove = useDeleteEnvironment(selectedProjectId ?? '')
@@ -424,12 +486,15 @@ function ProjectTab() {
         </div>
       )}
 
-      {/* Base URL — pinned row that reads/writes {{baseUrl}} in the active environment */}
+      {/* Base URL — pinned row that reads/writes {{baseUrl}} in the active environment.
+          Relates to (but is a different field from) the project's own Base URL field in
+          Project Settings — see the disambiguation rule in the tooltip below and in
+          OverviewTab.tsx's hint text, which states the same rule. */}
       <div className="flex flex-col gap-1 px-2 pt-2 pb-2 border-b border-border/50 shrink-0">
         <div className="flex items-center gap-1 px-1">
           <Globe className="h-3 w-3 text-muted-foreground shrink-0" />
-          <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">Base URL</span>
-          <span title="Set this value in each environment to define the root URL for all requests in this project. Referenced as {{baseUrl}} in the URL bar.">
+          <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide flex-1">Base URL</span>
+          <span title="If the project's Base URL field (Project Settings) contains {{baseUrl}}, this value fills that placeholder. Otherwise, this value replaces the project's Base URL entirely for this environment. Leave empty to use the project's Base URL as-is.">
             <Info className="h-3 w-3 text-muted-foreground/50 cursor-default shrink-0" />
           </span>
         </div>
@@ -437,7 +502,7 @@ function ProjectTab() {
           <p className="text-xs text-muted-foreground px-1">Activate an environment below to set the base URL.</p>
         ) : !canEdit ? (
           <p className="text-xs font-mono text-muted-foreground px-1 truncate">
-            {baseUrlVar?.value || 'Not set'}
+            {baseUrlVar?.value || (project?.base_url ? `Inherited from project: ${project.base_url}` : 'Not set')}
           </p>
         ) : (
           <BaseUrlInput
@@ -445,6 +510,7 @@ function ProjectTab() {
             initialValue={baseUrlVar?.value ?? ''}
             suggestions={variableSuggestions}
             onCommit={handleBaseUrlCommit}
+            placeholder={project?.base_url ? `Inherited from project: ${project.base_url}` : undefined}
           />
         )}
       </div>
@@ -468,7 +534,18 @@ function ProjectTab() {
                   if ((e.target as HTMLElement).closest('input, button')) return
                   setExpandedEnvId(isExpanded ? null : env.id)
                 }}
+                onKeyDown={(e) => {
+                  // Only the row itself, not a nested input/button that happens to
+                  // bubble a keydown up (e.g. Space while renaming) — those already
+                  // have their own key handling.
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setExpandedEnvId(isExpanded ? null : env.id)
+                  }
+                }}
                 role="button"
+                tabIndex={0}
                 aria-expanded={isExpanded}
                 aria-label={`Toggle ${env.name} variables`}
               >
@@ -520,7 +597,11 @@ function ProjectTab() {
               </div>
               {isExpanded && (
                 <div className="px-2 pb-1 bg-muted/10">
-                  <EnvVariables envId={env.id} canEdit={canEdit} />
+                  <EnvVariables
+                    envId={env.id}
+                    canEdit={canEdit}
+                    prefillKey={prefillTarget?.envId === env.id ? prefillTarget.key : undefined}
+                  />
                 </div>
               )}
             </div>
@@ -578,7 +659,7 @@ export function GlobalVariablesPanel() {
   return (
     <aside className="w-full flex flex-col overflow-hidden" aria-label="Variables">
       <div className="flex items-center h-9 px-3 border-b border-border shrink-0">
-        <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">Variables</span>
+        <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide flex-1">Variables</span>
         <button className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
           onClick={toggleGlobalVariablesPanel} aria-label="Close variables panel">
           <X className="w-3 h-3" />
@@ -587,7 +668,7 @@ export function GlobalVariablesPanel() {
       <div className="flex h-8 shrink-0 border-b border-border" role="tablist" aria-label="Variable scope">
         {TABS.map((tab) => (
           <button key={tab.id} role="tab" aria-selected={activeTab === tab.id}
-            className={`flex-1 text-[10px] font-medium border-b-2 transition-colors ${activeTab === tab.id ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            className={`flex-1 text-[11px] font-medium border-b-2 transition-colors ${activeTab === tab.id ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
             onClick={() => setActiveTab(tab.id)}>
             {tab.label}
           </button>

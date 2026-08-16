@@ -10,11 +10,11 @@ import type { WorkspaceTab } from '@/lib/store'
 import type { HttpMethod } from '@/types/endpoint'
 
 const METHOD_BOTTOM_BORDER: Record<HttpMethod, string> = {
-  GET: 'border-b-blue-400',
-  POST: 'border-b-green-400',
-  PUT: 'border-b-yellow-400',
-  PATCH: 'border-b-orange-400',
-  DELETE: 'border-b-red-400',
+  GET: 'border-b-blue-700 dark:border-b-blue-400',
+  POST: 'border-b-green-700 dark:border-b-green-400',
+  PUT: 'border-b-yellow-700 dark:border-b-yellow-400',
+  PATCH: 'border-b-orange-700 dark:border-b-orange-400',
+  DELETE: 'border-b-red-700 dark:border-b-red-400',
 }
 
 // ── TabItem ───────────────────────────────────────────────────────────────────
@@ -86,7 +86,7 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
               endpoint ? METHOD_BOTTOM_BORDER[endpoint.method] : 'border-b-border',
               'border-l-border border-r-border border-t-border',
             )
-          : 'text-muted-foreground/70 hover:bg-muted/40 hover:text-muted-foreground',
+          : 'text-muted-foreground hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -101,7 +101,7 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
           )}
           {isDirty && (
             <button
-              className="w-1.5 h-1.5 rounded-full border border-amber-400 shrink-0 hover:bg-amber-400/30 transition-colors"
+              className="w-1.5 h-1.5 rounded-full border border-amber-700 dark:border-amber-400 shrink-0 hover:bg-amber-400/30 transition-colors"
               title="Unsaved endpoint changes — click to save (⌘S / Ctrl+S)"
               onClick={(e) => {
                 e.stopPropagation()
@@ -113,13 +113,13 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
           <StatusDot tabId={tab.id} />
         </>
       ) : (
-        <span className="text-muted-foreground/60 italic">Loading…</span>
+        <span className="text-muted-foreground italic">Loading…</span>
       )}
       <button
         className={cn(
           'ml-1 shrink-0 rounded-sm w-4 h-4 flex items-center justify-center',
-          'text-muted-foreground/60 hover:text-foreground hover:bg-muted',
-          'opacity-0 group-hover:opacity-100',
+          'text-muted-foreground hover:text-foreground hover:bg-muted',
+          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
           isActive && 'opacity-100',
         )}
         onClick={(e) => {
@@ -145,7 +145,7 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         'rounded-t-md text-xs select-none group transition-colors',
         isActive
           ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
-          : 'text-muted-foreground/70 hover:bg-muted/40 hover:text-muted-foreground',
+          : 'text-muted-foreground hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -155,8 +155,8 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       <button
         className={cn(
           'ml-1 shrink-0 rounded-sm w-4 h-4 flex items-center justify-center',
-          'text-muted-foreground/60 hover:text-foreground hover:bg-muted',
-          'opacity-0 group-hover:opacity-100',
+          'text-muted-foreground hover:text-foreground hover:bg-muted',
+          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
           isActive && 'opacity-100',
         )}
         onClick={(e) => {
@@ -182,7 +182,7 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
         'rounded-t-md text-xs select-none group transition-colors',
         isActive
           ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
-          : 'text-muted-foreground/70 hover:bg-muted/40 hover:text-muted-foreground',
+          : 'text-muted-foreground hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -192,8 +192,8 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
       <button
         className={cn(
           'ml-1 shrink-0 rounded-sm w-4 h-4 flex items-center justify-center',
-          'text-muted-foreground/60 hover:text-foreground hover:bg-muted',
-          'opacity-0 group-hover:opacity-100',
+          'text-muted-foreground hover:text-foreground hover:bg-muted',
+          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
           isActive && 'opacity-100',
         )}
         onClick={(e) => { e.stopPropagation(); onClose(tab.id) }}

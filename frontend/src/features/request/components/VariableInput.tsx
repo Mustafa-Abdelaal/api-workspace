@@ -216,7 +216,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
               )}
               {groups.map((group) => (
                 <div key={group.scope}>
-                  <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70 select-none">
+                  <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground select-none">
                     {group.label}
                   </div>
                   {group.items.map((item) => {

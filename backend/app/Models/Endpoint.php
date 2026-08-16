@@ -70,4 +70,9 @@ class Endpoint extends BaseULIDModel
     {
         return $this->hasMany(EndpointExample::class);
     }
+
+    public function historyEntries(): HasMany
+    {
+        return $this->hasMany(RequestHistoryEntry::class);
+    }
 }

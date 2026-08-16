@@ -175,6 +175,16 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             </div>
 
+            {plan.authWarnings.length > 0 && (
+              <div className="flex gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3">
+                <AlertTriangle size={14} className="text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-700 dark:text-amber-400 leading-snug">
+                  {plan.authWarnings.length} request{plan.authWarnings.length === 1 ? '' : 's'} used{' '}
+                  {dedupeAuthTypes(plan.authWarnings)} auth, imported as no auth — reconfigure manually.
+                </p>
+              </div>
+            )}
+
             <div className="flex flex-col gap-1.5">
               <Label className="text-xs text-muted-foreground">Destination</Label>
               <Select
@@ -247,7 +257,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               {progressLines.map((line, i) => (
                 <span key={i} className="leading-relaxed">{line}</span>
               ))}
-              <span className="flex items-center gap-1.5 text-muted-foreground/60">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
                 <Loader2 size={10} className="animate-spin" />
                 Working…
               </span>
@@ -258,7 +268,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
         {/* Done phase */}
         {phase === 'done' && result && (
           <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2 text-green-600 dark:text-green-500">
+            <div className="flex items-center gap-2 text-green-700 dark:text-green-400">
               <CheckCircle2 size={16} />
               <span className="text-sm font-medium">Import complete</span>
             </div>
@@ -266,6 +276,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               <StatRow label="Folders" value={result.folderCount} />
               <StatRow label="Endpoints" value={result.endpointCount} />
               <StatRow label="DTOs created" value={result.dtoCount} />
+              <StatRow label="Resources created" value={result.resourceCount} />
               <StatRow label="Examples" value={result.exampleCount} />
               <StatRow label="Variables" value={result.variableCount} />
             </div>
@@ -357,6 +368,26 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
       </DialogContent>
     </Dialog>
   )
+}
+
+const AUTH_TYPE_LABELS: Record<string, string> = {
+  basic: 'Basic',
+  apikey: 'API-Key',
+  oauth1: 'OAuth1',
+  oauth2: 'OAuth2',
+  digest: 'Digest',
+  awsv4: 'AWS Signature',
+  ntlm: 'NTLM',
+  hawk: 'Hawk',
+}
+
+function formatAuthType(rawAuthType: string): string {
+  return AUTH_TYPE_LABELS[rawAuthType] ?? rawAuthType
+}
+
+function dedupeAuthTypes(warnings: { originalAuthType: string }[]): string {
+  const unique = Array.from(new Set(warnings.map((w) => formatAuthType(w.originalAuthType))))
+  return unique.join(', ')
 }
 
 function CountChip({ label, value }: { label: string; value: number }) {

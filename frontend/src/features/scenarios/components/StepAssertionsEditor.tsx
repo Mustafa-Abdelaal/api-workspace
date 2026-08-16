@@ -76,7 +76,7 @@ export function StepAssertionsEditor({
     <div className="flex flex-col gap-3">
       {/* Per-thread rules — evaluated against each individual thread's own response. */}
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] text-muted-foreground/60">Per-thread rules</span>
+        <span className="text-[10px] text-muted-foreground">Per-thread rules</span>
         {perThreadRows.map((row) => (
           <div key={row.id} className="flex items-center gap-1 flex-wrap">
             <Select
@@ -226,10 +226,10 @@ export function StepAssertionsEditor({
 
       {/* Batch rules — evaluated against the aggregate outcome of every thread in the step. */}
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] text-muted-foreground/60">Batch — status distribution</span>
+        <span className="text-[10px] text-muted-foreground">Batch — status distribution</span>
         {batchRows.map((row) => (
           <div key={row.id} className="flex items-center gap-1">
-            <span className="text-[10px] text-muted-foreground/60 shrink-0">Status</span>
+            <span className="text-[10px] text-muted-foreground shrink-0">Status</span>
             <Input
               type="number"
               className="h-6 w-16 text-[11px] font-mono"
@@ -239,7 +239,7 @@ export function StepAssertionsEditor({
               aria-label="Batch rule status code"
               disabled={disabled}
             />
-            <span className="text-[10px] text-muted-foreground/60 shrink-0">count</span>
+            <span className="text-[10px] text-muted-foreground shrink-0">count</span>
             <Select value={row.operator} onValueChange={(operator: 'eq' | 'lte' | 'gte' | null) => { if (operator) updateBatchRow(row.id, { operator }) }}>
               <SelectTrigger size="sm" className="h-6 w-16 text-[11px]" aria-label="Batch rule count operator" disabled={disabled}>
                 <SelectValue />

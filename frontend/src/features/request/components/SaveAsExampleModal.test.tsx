@@ -8,6 +8,7 @@ import { useUIStore, resetUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockEndpoints, mockCreatedExampleId } from '@/test/handlers'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
+import type { ExampleContractSnapshot } from '@/types/example'
 
 const ENDPOINT = mockEndpoints[0]
 const TAB_ID = 'save-modal-test-tab'
@@ -48,7 +49,7 @@ function seedState(opts: {
   })
 }
 
-function renderModal(onClose = vi.fn()) {
+function renderModal(onClose = vi.fn(), contractSnapshot?: ExampleContractSnapshot) {
   return {
     onClose,
     ...renderWithProviders(
@@ -57,6 +58,7 @@ function renderModal(onClose = vi.fn()) {
         onClose={onClose}
         endpointId={ENDPOINT.id}
         tabId={TAB_ID}
+        contractSnapshot={contractSnapshot}
       />,
     ),
   }
@@ -239,6 +241,84 @@ describe('SaveAsExampleModal', () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
     expect(capturedBody).toMatchObject({ response_status_code: null })
+  })
+
+  // ── Contract snapshot (Phase 6.2 P2-7) ────────────────────────────────────
+
+  it('sends the caller-provided contract_snapshot in the create payload', async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+    const snapshot: ExampleContractSnapshot = {
+      dto: [{ name: 'email', type: 'string' }],
+      resource: null,
+    }
+
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({
+          data: {
+            id: mockCreatedExampleId,
+            endpoint_id: ENDPOINT.id,
+            name: 'With Snapshot',
+            request_headers: null,
+            request_query_params: null,
+            request_body: null,
+            response_status_code: 200,
+            response_body: null,
+            contract_snapshot: snapshot,
+            order: 0,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        })
+      }),
+    )
+
+    seedState({})
+    const { onClose } = renderModal(vi.fn(), snapshot)
+
+    await user.type(screen.getByLabelText('Example name'), 'With Snapshot')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(capturedBody).toMatchObject({ contract_snapshot: snapshot })
+  })
+
+  it('sends contract_snapshot: null when the caller provides none (e.g. the History-triggered mount)', async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({
+          data: {
+            id: mockCreatedExampleId,
+            endpoint_id: ENDPOINT.id,
+            name: 'No Snapshot',
+            request_headers: null,
+            request_query_params: null,
+            request_body: null,
+            response_status_code: 200,
+            response_body: null,
+            contract_snapshot: null,
+            order: 0,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        })
+      }),
+    )
+
+    seedState({})
+    const { onClose } = renderModal()
+
+    await user.type(screen.getByLabelText('Example name'), 'No Snapshot')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(capturedBody).toMatchObject({ contract_snapshot: null })
   })
 
   // ── Loading / pending state ───────────────────────────────────────────────

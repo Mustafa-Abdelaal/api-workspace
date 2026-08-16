@@ -16,7 +16,7 @@ const STATUS_LABEL: Record<FieldChecklistStatus, string> = {
 const STATUS_COLOR: Record<FieldChecklistStatus, string> = {
   present_valid: 'text-green-400',
   present_invalid: 'text-yellow-400',
-  missing_required: 'text-red-400',
+  missing_required: 'text-red-700 dark:text-red-400',
   missing_optional: 'text-muted-foreground/50',
 }
 
@@ -44,7 +44,7 @@ export function ContractChecklist({ entries }: ContractChecklistProps) {
           <li key={entry.key} className="flex items-center gap-2 text-xs font-mono">
             <StatusIcon status={entry.status} />
             <span className="text-foreground">{entry.key}</span>
-            <span className="text-muted-foreground/60">{entry.type}</span>
+            <span className="text-muted-foreground">{entry.type}</span>
             {!entry.required && (
               <span className="text-[10px] font-sans text-muted-foreground/50">optional</span>
             )}

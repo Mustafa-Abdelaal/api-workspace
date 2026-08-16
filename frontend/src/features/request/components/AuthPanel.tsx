@@ -67,6 +67,7 @@ export function AuthPanel({ endpoint, projectId }: AuthPanelProps) {
             <button
               key={t.value}
               onClick={() => setAuthType(t.value)}
+              aria-pressed={authType === t.value}
               className={`h-7 px-2.5 rounded text-xs font-medium border transition-colors ${
                 authType === t.value
                   ? 'bg-muted border-border text-foreground'

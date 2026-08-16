@@ -27,8 +27,8 @@ const SHORTCUTS: Shortcut[] = [
   { action: 'Cycle active environment', mac: '⌘⇧E', win: 'Ctrl+Shift+E' },
   { action: 'Switch to tab 1–9',      mac: '⌘1–9', win: 'Ctrl+1–9' },
   { action: 'New project',            mac: '⌘⇧N',  win: 'Ctrl+Shift+N' },
-  { action: 'Open Scenario Suite panel', mac: '⌘⇧S', win: 'Ctrl+Shift+S' },
-  { action: 'Run active suite',       mac: '⌘⇧R',  win: 'Ctrl+Shift+R' },
+  { action: 'Open Workflow panel',    mac: '⌘⇧S', win: 'Ctrl+Shift+S' },
+  { action: 'Run active workflow',    mac: '⌘⇧R',  win: 'Ctrl+Shift+R' },
   { action: 'Keyboard shortcuts',     mac: '?',    win: '?' },
 ]
 

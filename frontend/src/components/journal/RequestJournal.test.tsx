@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
+import { useAuthStore } from '@/lib/authStore'
+import { mockUser } from '@/test/handlers'
 import { RequestJournal } from './RequestJournal'
 import type { JournalEntry } from '@/types/execution'
+
+const API = 'http://localhost:8000/api'
 
 function makeEntry(overrides: Partial<JournalEntry> = {}): JournalEntry {
   return {
@@ -206,28 +212,54 @@ describe('RequestJournal — Clear button guard', () => {
 })
 
 // ── Per-endpoint filtering (Finding 2.2) ────────────────────────────────────────
+// Endpoint-scoped views (Phase 6.2 P1-9) read from the server-persisted, per-endpoint
+// history API rather than the client-only journalStore — mocked at the network layer.
+
+function makeServerEntry(overrides: Partial<{
+  id: string
+  endpoint_id: string
+  url: string
+}> = {}) {
+  return {
+    id: crypto.randomUUID(),
+    endpoint_id: ENDPOINT_A,
+    method: 'GET',
+    url: 'https://api.example.com/a',
+    request_headers: null,
+    request_body: null,
+    response_status_code: 200,
+    response_headers: null,
+    response_body: '{"data":[]}',
+    duration_ms: 80,
+    created_at: '2025-01-01T12:00:00.000000Z',
+    ...overrides,
+  }
+}
+
+const ENDPOINT_A = '01JRTEST000000ENDPOINT0A'
 
 describe('RequestJournal — endpoint scoping', () => {
-  const ENDPOINT_A = '01JRTEST000000ENDPOINT0A'
-  const ENDPOINT_B = '01JRTEST000000ENDPOINT0B'
-
   beforeEach(() => {
     resetJournalStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
   })
 
-  it('only shows entries matching the given endpointId', () => {
-    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/a', endpointId: ENDPOINT_A }))
-    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/b', endpointId: ENDPOINT_B }))
+  it('fetches and renders history scoped to the given endpointId', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, ({ params }) => {
+        expect(params.endpointId).toBe(ENDPOINT_A)
+        return HttpResponse.json({ data: [makeServerEntry({ url: 'https://api.example.com/a' })] })
+      }),
+    )
 
     renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
 
-    expect(screen.getByText('https://api.example.com/a')).toBeInTheDocument()
-    expect(screen.queryByText('https://api.example.com/b')).not.toBeInTheDocument()
+    expect(await screen.findByText('https://api.example.com/a')).toBeInTheDocument()
   })
 
-  it('shows all entries (unfiltered) when no endpointId is given', () => {
-    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/a', endpointId: ENDPOINT_A }))
-    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/b', endpointId: ENDPOINT_B }))
+  it('shows local journal entries (unfiltered) when no endpointId is given', () => {
+    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/a', endpointId: null }))
+    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/b', endpointId: null }))
 
     renderWithProviders(<RequestJournal standalone />)
 
@@ -235,8 +267,10 @@ describe('RequestJournal — endpoint scoping', () => {
     expect(screen.getByText('https://api.example.com/b')).toBeInTheDocument()
   })
 
-  it('labels the header "Requests" (not "All Requests") when scoped to an endpoint', () => {
-    useJournalStore.getState().addEntry(makeEntry({ endpointId: ENDPOINT_A }))
+  it('labels the header "Requests" (not "All Requests") when scoped to an endpoint', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () => HttpResponse.json({ data: [] })),
+    )
     renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
 
     expect(screen.getByText('Requests')).toBeInTheDocument()
@@ -250,23 +284,38 @@ describe('RequestJournal — endpoint scoping', () => {
     expect(screen.getByText('All Requests')).toBeInTheDocument()
   })
 
-  it('shows an endpoint-specific empty state when scoped and no entries match', () => {
-    useJournalStore.getState().addEntry(makeEntry({ endpointId: ENDPOINT_B }))
+  it('shows an endpoint-specific empty state when scoped and no entries match', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () => HttpResponse.json({ data: [] })),
+    )
     renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
 
-    expect(screen.getByText('No requests recorded yet for this endpoint. Send a request to see it here.')).toBeInTheDocument()
+    expect(await screen.findByText('No requests yet')).toBeInTheDocument()
+    expect(screen.getByText('Send a request to this endpoint to see it recorded here.')).toBeInTheDocument()
   })
 
-  it('clicking Clear in a scoped view only removes that endpoint\'s entries, leaving others intact', async () => {
+  it('clicking Clear in a scoped view calls the per-endpoint delete route and empties the list', async () => {
     const user = userEvent.setup()
-    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/a', endpointId: ENDPOINT_A }))
-    useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/b', endpointId: ENDPOINT_B }))
+    let cleared = false
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({ data: cleared ? [] : [makeServerEntry({ url: 'https://api.example.com/a' })] }),
+      ),
+      http.delete(`${API}/endpoints/:endpointId/history`, ({ params }) => {
+        expect(params.endpointId).toBe(ENDPOINT_A)
+        cleared = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
 
     renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
+    await screen.findByText('https://api.example.com/a')
+
     await user.click(screen.getByRole('button', { name: 'Clear history' }))
 
-    const { entries } = useJournalStore.getState()
-    expect(entries).toHaveLength(1)
-    expect(entries[0].endpointId).toBe(ENDPOINT_B)
+    await waitFor(() => {
+      expect(screen.getByText('No requests yet')).toBeInTheDocument()
+    })
+    expect(screen.getByText('Send a request to this endpoint to see it recorded here.')).toBeInTheDocument()
   })
 })

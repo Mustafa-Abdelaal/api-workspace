@@ -21,12 +21,12 @@ export function renderHighlightedJson(source: string): ReactNode[] {
     const className = isKey
       ? 'text-foreground'
       : token.startsWith('"')
-        ? 'text-green-400'
+        ? 'text-green-700 dark:text-green-400'
         : token === 'true' || token === 'false'
-          ? 'text-yellow-400'
+          ? 'text-yellow-700 dark:text-yellow-400'
           : token === 'null'
             ? 'text-muted-foreground'
-            : 'text-blue-400'
+            : 'text-blue-700 dark:text-blue-400'
     nodes.push(
       <span key={match.index} className={className}>
         {token}

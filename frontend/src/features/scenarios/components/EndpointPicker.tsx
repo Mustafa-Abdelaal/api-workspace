@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import type { Endpoint } from '@/types/endpoint'
 import { Input } from '@/components/ui/input'
@@ -8,12 +8,21 @@ interface EndpointPickerProps {
   value: string | null
   onSelect: (endpoint: Endpoint) => void
   disabled?: boolean
+  /** Stable per-instance identifier (e.g. a Scenario Suite step's `key`) — applied as a
+   * `data-testid` suffix on the input and its suggestion listbox so automated interaction
+   * across multiple simultaneously-rendered pickers (one per step) can target a specific
+   * instance instead of relying on the identical `aria-label`/`placeholder` every instance
+   * shares (Phase 6.2 P2-10). */
+  stepKey?: string
 }
 
-export function EndpointPicker({ projectId, value, onSelect, disabled }: EndpointPickerProps) {
+export function EndpointPicker({ projectId, value, onSelect, disabled, stepKey }: EndpointPickerProps) {
   const { data: endpoints, isLoading } = useEndpointList(projectId)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
+  const [highlightedIndex, setHighlightedIndex] = useState(0)
+  const listboxId = useId()
+  const optionId = (index: number) => `${listboxId}-option-${index}`
 
   const selected = (endpoints ?? []).find((e) => e.id === value) ?? null
   const filtered = (endpoints ?? []).filter((e) => {
@@ -26,42 +35,82 @@ export function EndpointPicker({ projectId, value, onSelect, disabled }: Endpoin
     )
   })
 
+  function selectEndpoint(endpoint: Endpoint) {
+    onSelect(endpoint)
+    setOpen(false)
+    setQuery('')
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!open || filtered.length === 0) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setHighlightedIndex((i) => Math.min(i + 1, filtered.length - 1))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setHighlightedIndex((i) => Math.max(i - 1, 0))
+    } else if (e.key === 'Enter' && filtered[highlightedIndex]) {
+      e.preventDefault()
+      selectEndpoint(filtered[highlightedIndex])
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      setOpen(false)
+    }
+  }
+
   return (
     <div className="relative flex-[2]">
       <Input
         className="h-7 text-xs font-mono"
         placeholder={isLoading ? 'Loading endpoints…' : 'Search endpoints…'}
+        data-testid={stepKey ? `endpoint-picker-input-${stepKey}` : undefined}
         value={open ? query : selected ? `${selected.method} ${selected.path}` : ''}
         onChange={(e) => {
           setQuery(e.target.value)
           setOpen(true)
+          setHighlightedIndex(0)
         }}
         onFocus={() => {
           setOpen(true)
           setQuery('')
+          setHighlightedIndex(0)
         }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={handleKeyDown}
         disabled={disabled || isLoading}
         aria-label="Search endpoints"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls={listboxId}
+        aria-activedescendant={open && filtered.length > 0 ? optionId(highlightedIndex) : undefined}
       />
       {open && filtered.length > 0 && (
-        <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-48 overflow-y-auto bg-popover border border-border rounded-md shadow-md">
-          {filtered.map((endpoint) => (
+        <div
+          id={listboxId}
+          role="listbox"
+          aria-label="Endpoint suggestions"
+          data-testid={stepKey ? `endpoint-picker-listbox-${stepKey}` : undefined}
+          className="absolute top-full left-0 right-0 z-50 mt-1 max-h-48 overflow-y-auto bg-popover border border-border rounded-md shadow-md"
+        >
+          {filtered.map((endpoint, index) => (
             <button
               key={endpoint.id}
+              id={optionId(index)}
               type="button"
-              className="w-full text-left px-2 py-1.5 text-xs hover:bg-accent flex flex-col"
+              role="option"
+              aria-selected={index === highlightedIndex}
+              className={`w-full text-left px-2 py-1.5 text-xs flex flex-col ${
+                index === highlightedIndex ? 'bg-accent' : 'hover:bg-accent'
+              }`}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                onSelect(endpoint)
-                setOpen(false)
-                setQuery('')
-              }}
+              onMouseEnter={() => setHighlightedIndex(index)}
+              onClick={() => selectEndpoint(endpoint)}
             >
               <span className="font-mono">
                 <span className="text-muted-foreground">{endpoint.method}</span> {endpoint.path}
               </span>
-              {endpoint.name && <span className="text-muted-foreground/70">{endpoint.name}</span>}
+              {endpoint.name && <span className="text-muted-foreground">{endpoint.name}</span>}
             </button>
           ))}
         </div>

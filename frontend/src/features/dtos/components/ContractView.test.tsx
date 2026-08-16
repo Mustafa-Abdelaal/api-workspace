@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -128,5 +128,94 @@ describe('ContractView', () => {
       expect(screen.getByText(/generate the contract instead of typing it by hand/i)).toBeInTheDocument(),
     )
     expect(screen.queryByText(/view-only access to this project's contracts/i)).not.toBeInTheDocument()
+  })
+
+  // ── P1-14 — "Add to Workflow" cross-link + "Used in N Workflows" indicator ─
+
+  it('shows "Not used in any workflow yet" when no suite references this endpoint', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [] })),
+    )
+    renderContractView(bareEndpoint)
+    await waitFor(() =>
+      expect(screen.getByText(/not used in any workflow yet/i)).toBeInTheDocument(),
+    )
+  })
+
+  it('shows "Used in N Workflows" counting only suites with a step bound to this endpoint', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/scenario-suites`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              id: 'suite-a',
+              project_id: endpointWithDTO.project_id,
+              created_by: mockUser.id,
+              name: 'Suite A',
+              description: null,
+              thread_count: 1,
+              delay_ms: 0,
+              steps: [{ id: 'step-a', scenario_suite_id: 'suite-a', endpoint_id: endpointWithDTO.id, sort_order: 0, label: '', method: 'GET', url: '', headers: null, body: null, assertions: null, extract: null, thread_count: null, delay_ms: null, auth_type: null, auth_config: null, blocking: true, created_at: '2026-01-01T00:00:00.000000Z', updated_at: '2026-01-01T00:00:00.000000Z' }],
+              created_at: '2026-01-01T00:00:00.000000Z',
+              updated_at: '2026-01-01T00:00:00.000000Z',
+            },
+            {
+              id: 'suite-b',
+              project_id: endpointWithDTO.project_id,
+              created_by: mockUser.id,
+              name: 'Suite B',
+              description: null,
+              thread_count: 1,
+              delay_ms: 0,
+              steps: [{ id: 'step-b', scenario_suite_id: 'suite-b', endpoint_id: endpointWithDTO.id, sort_order: 0, label: '', method: 'GET', url: '', headers: null, body: null, assertions: null, extract: null, thread_count: null, delay_ms: null, auth_type: null, auth_config: null, blocking: true, created_at: '2026-01-01T00:00:00.000000Z', updated_at: '2026-01-01T00:00:00.000000Z' }],
+              created_at: '2026-01-01T00:00:00.000000Z',
+              updated_at: '2026-01-01T00:00:00.000000Z',
+            },
+            {
+              id: 'suite-c',
+              project_id: bareEndpoint.project_id,
+              created_by: mockUser.id,
+              name: 'Suite C — unrelated endpoint',
+              description: null,
+              thread_count: 1,
+              delay_ms: 0,
+              steps: [{ id: 'step-c', scenario_suite_id: 'suite-c', endpoint_id: bareEndpoint.id, sort_order: 0, label: '', method: 'GET', url: '', headers: null, body: null, assertions: null, extract: null, thread_count: null, delay_ms: null, auth_type: null, auth_config: null, blocking: true, created_at: '2026-01-01T00:00:00.000000Z', updated_at: '2026-01-01T00:00:00.000000Z' }],
+              created_at: '2026-01-01T00:00:00.000000Z',
+              updated_at: '2026-01-01T00:00:00.000000Z',
+            },
+          ],
+        }),
+      ),
+    )
+    renderContractView(endpointWithDTO)
+    await waitFor(() => expect(screen.getByText(/used in 2 workflows/i)).toBeInTheDocument())
+  })
+
+  it('"Add to Workflow" opens Workflow creation with this endpoint pre-added as a step', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [] })),
+    )
+    renderContractView(bareEndpoint)
+    await waitFor(() => expect(screen.getByText(/not used in any workflow yet/i)).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /add to workflow/i }))
+
+    expect(screen.getByText('New Workflow')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        screen.getByDisplayValue(`${bareEndpoint.method} ${bareEndpoint.path}`),
+      ).toBeInTheDocument(),
+    )
+  })
+
+  it('hides the "Add to Workflow" button when canEdit is false, but still shows the workflow-count indicator', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [] })),
+    )
+    renderContractView(bareEndpoint, false)
+    await waitFor(() =>
+      expect(screen.getByText(/not used in any workflow yet/i)).toBeInTheDocument(),
+    )
+    expect(screen.queryByRole('button', { name: /add to workflow/i })).not.toBeInTheDocument()
   })
 })

@@ -260,9 +260,9 @@ App icons live in `electron/resources/` (`icon.icns`/`.ico`/`.png`); `electron/g
 
 ---
 
-## Feature Guide
+## Feature Guide (User's Manual)
 
-The desktop/web workspace (branded **Postboy**) is organized as: **Projects → Folders → Endpoints**, with a request-runner center pane and a right-side variables panel.
+The desktop/web workspace (branded **Postboy**) is organized as: **Projects → Folders → Endpoints**, with a request-runner center pane and a right-side variables panel. Every dialog (Workflow authoring, Workflow run results, etc.) can be dragged to resize from any edge/corner, or maximized to full-window via the header icon — useful for anything with a lot of content, like a multi-step Workflow or a wide concurrency timeline.
 
 ### Auth & Accounts
 - **Register** — from the login screen, click "Register" (only shown if self-registration is enabled). Otherwise, an admin creates your account under **Admin → Users**.
@@ -271,47 +271,143 @@ The desktop/web workspace (branded **Postboy**) is organized as: **Projects → 
 - **Manage users (admin only)** — click the shield icon in the top-right header → **Admin Users** page (visible only to admins). Create or delete users here since registration is invite-only by default.
 
 ### Projects, Folders & Endpoints
-- **Create a project** — left sidebar → **+ New project** (inline create).
-- **Organize endpoints into folders** — left sidebar, drag-and-drop endpoints/folders to reorder or nest them (dnd-kit powered), or right-click a folder for rename/delete.
+- **Create a project** — left sidebar → **+ New project** (inline create, or `Cmd/Ctrl+Shift+N`).
+- **Organize endpoints into folders** — left sidebar, drag-and-drop endpoints/folders to reorder or nest them (dnd-kit powered, folders nest one level deep), or right-click a folder for rename/delete.
 - **Create an endpoint** — inside a project, click **+** next to a folder (or the project root) to open the endpoint form modal (method, path, auth flag, description).
 - **Duplicate an endpoint** — from the endpoint row's context menu.
-- **Search endpoints** — `Cmd/Ctrl+K` or the search icon in the sidebar.
-- **Import a collection** — top bar → the upload icon opens **Import Collection**, which previews and lets you confirm before creating endpoints/folders.
-- **Import a single request from cURL** — top bar → terminal icon (or `Cmd/Ctrl+Shift+U`) opens **Import from cURL**.
+- **Search endpoints within a project** — `Cmd/Ctrl+K` or the search icon in the sidebar, filters that project's own tree by name/path.
+- **Search endpoints across every project** — click the boxes icon next to the search input to switch the same search box to **global mode**; results list each match with its owning project labeled, and clicking one jumps you straight to that project/endpoint (auto-expanding the sidebar to it). Useful once you have more than a couple of projects and don't remember which one an endpoint lives in.
+- **Import a collection** — top bar → the upload icon opens **Import Collection** (Postman-format), which previews the plan (endpoints/folders/DTOs/Resources to be created, plus any auth-downgrade warnings for non-bearer auth types Postman used) and lets you confirm before creating anything. A Request DTO is inferred from each saved example body, and a Response Resource is inferred from each saved example response, the same way manual "Create DTO/Resource from Body" does.
+- **Import a single request from cURL** — top bar → terminal icon (or `Cmd/Ctrl+Shift+U`) opens **Import from cURL**; a Request DTO is inferred from the parsed body here too.
 
 ### Building & Running a Request
 Open an endpoint tab, then use the sub-tabs in the request panel:
 - **Params** — query parameters.
-- **Headers** — request headers, including any project default headers.
-- **Body** — JSON, form, or raw body editor; can also generate a Request DTO directly from an example body ("Create DTO from Body").
+- **Headers** — request headers, including any project default headers (de-duplicated automatically if two rows resolve to the same header name).
+- **Body** — JSON, form, or raw body editor; auto-seeds from the endpoint's linked Request DTO the first time you open the tab if there's no saved Example to seed from instead. Can also generate a Request DTO directly from an example body ("Create DTO from Body").
 - **Auth** — per-endpoint auth configuration (e.g. bearer token, inherited or overridden).
-- **Scripts** — pre-request/test scripts for the request.
+- **Scripts** — pre-request/test scripts, including variable-extraction rules that pull a value out of the response and persist it into an environment/project/global variable.
 - **Edit as cURL** (`Cmd/Ctrl+E`) — toggle the whole request into a raw cURL command for quick edits; **Copy as cURL** (`Cmd/Ctrl+Shift+C`) copies the equivalent command.
-- Click **Send** (or `Cmd/Ctrl+Enter`) to execute the request directly against the live API and view the response in the **Response** panel (headers, pretty/raw body).
+- A URL containing a bare `{param}` (as opposed to `{{variable}}`) is flagged inline as an unresolved path parameter, with a hint that the workspace's variable syntax is double-braced.
+- Click **Send** (or `Cmd/Ctrl+Enter`) to execute the request directly against the live API and view the response in the **Response** panel (headers, pretty/raw body). A failed dispatch (network error, CORS, unreachable host, unresolved URL) surfaces a specific reason instead of a generic error where one can be determined.
 - **Save endpoint** with `Cmd/Ctrl+S`.
 
 ### Contracts (DTOs & Resources)
 - **Define the request contract** — endpoint tab → **Contract** view tab → manage the Request DTO's fields (type, required, nullable, default, example, enum values).
-- **Define/reuse response contracts** — **Resources** panel: create a `[Domain]Resource`, extend at most one parent resource, and manage its fields. Use **Extract Resource** to pull a resource straight out of an endpoint's response body, and the **Inheritance Matrix** to see which resources extend which.
-- **Link a resource to an endpoint's response** — via the Resource Linker in the endpoint's Contract view.
-- **Check for drift** — after sending a request, the **Drift Report** in the response viewer compares the live response against the linked resource contract and flags mismatches.
+- **Define/reuse response contracts** — **Resources** panel: create a `[Domain]Resource`, extend at most one parent resource, and manage its fields. Use **Extract Resource** to pull a resource straight out of an endpoint's response body, and the **Inheritance Matrix** to see which resources extend which. The Contract tab's own tree view shows a resource's own fields plus each inherited level, labeled by which ancestor they came from.
+- **Link a resource to an endpoint's response** — via the Resource Linker in the endpoint's Contract view. The same tab shows an **"Used in N Workflows"** count and an **"Add to Workflow"** button, which opens the Workflow creation dialog pre-seeded with a step bound to this endpoint.
+- **Check for drift** — after sending a request, **Contract Health** on the endpoint summary card and the **Validation** tab in the response viewer compare the live response against the linked resource contract and flag mismatches: green (matches), yellow (drift detected, with a per-field checklist), gray/muted (linked but never sent yet), or a distinct "request failed — contract not evaluated" state for a non-2xx or network-failed response, so an auth error or 500 is never confused with a real contract mismatch.
 
 ### Examples
 - Endpoint tab → **Examples** view tab → **Save as Example** after a successful send to store a documented request/response pair; browse and replay saved examples from the same tab.
+- An Example saved this way also captures a lightweight snapshot of the endpoint's DTO/Resource field names+types at the moment it was saved. If the contract later changes (a field added, removed, or retyped), the Example is flagged as stale in the list, with a tooltip naming what changed — a heads-up that the saved example may no longer represent the current contract, not a blocker.
 
 ### History
-- Endpoint tab → **History** view tab (the Request Journal) — every sent request is logged; click a row to reload that exact request into the runner.
+- Endpoint tab → **History** view tab (the Request Journal) — every sent request against that endpoint is logged server-side (so it's visible to every teammate on the project, not just your browser), capped at the most recent 50 entries **per endpoint**. Click a row to reload that exact request into the runner. A scratchpad tab with no saved endpoint still logs locally only, since there's no endpoint to scope it to server-side.
 
 ### Environments & Variables
 - **Switch active environment** — dropdown in the top bar (also shows **+ New environment…**).
-- **Manage environments and their variables** — top bar → braces icon (or `Cmd/Ctrl+Shift+V`) opens the **Variables panel**, with tabs for project-level variables and per-environment variables.
-- **Use a variable in a URL/header/body** — reference it with the workspace's variable syntax in any field; unresolved vs. resolved values are shown inline as you type.
+- **Manage environments and their variables** — top bar → braces icon (or `Cmd/Ctrl+Shift+V`) opens the **Variables panel**, with tabs for project-level variables and per-environment variables. `Cmd/Ctrl+Shift+E` cycles the active environment without opening the panel.
+- **Use a variable in a URL/header/body** — reference it with `{{variableName}}` in any field; unresolved vs. resolved values are shown inline as you type (chips render red when unresolved, muted when resolved).
+
+---
+
+## Workflows & Concurrency Testing
+
+**Workflows** (called "Scenario Suites" in the API/database — the UI copy was renamed to "Workflow" as it better describes what the feature actually does) are the platform's tool for two related jobs: chaining several requests together into a repeatable sequence (e.g. register → log in → create a resource), and **firing the same request from many simultaneous threads to hunt for race conditions** — duplicate-prevention bugs, lock contention, and transaction leakage that a single request can never expose.
+
+### The mental model
+
+A Workflow is an **ordered list of steps**. Each step is one HTTP request, either bound to one of your project's saved Endpoints (the default and recommended path — reuses that endpoint's method/URL/auth automatically) or hand-typed as a custom URL (an escape hatch for a target with no saved Endpoint). Every step runs with its own **thread count**: `1` makes it a normal, single-shot step; anything higher fires that many *identical, concurrent* copies of the request via `Promise.all`, all in the same JavaScript tick, so they genuinely race each other against your backend rather than running one after another.
+
+### Creating and authoring a Workflow
+
+1. Left sidebar → **Workflows** section → **+ New workflow** (or the keyboard shortcut `Cmd/Ctrl+Shift+S` to open the panel). You can also start one pre-seeded with a specific endpoint by opening that endpoint's **Contract** tab and clicking **Add to Workflow**.
+2. Give it a name/description, and set the suite-level defaults: **Thread count** and **Delay (ms)** (the pause before that step's threads fire — lets you space steps out, or stagger a burst).
+3. **Add a step** for each request in the sequence:
+   - Leave it in **endpoint mode** and use the picker to select one of the project's saved Endpoints — this auto-fills the method, resolved URL, and (best-effort) headers/body from that endpoint's default saved Example, or from its linked Request DTO if there's no Example. Everything pre-filled stays editable.
+   - Switch to **custom mode** only if you need a URL with no corresponding saved Endpoint.
+   - Headers and Body use the same row-editor components as the single-request builder — no hand-written JSON required.
+   - **Concurrency override (opt.)** — a per-step Thread count / Delay (ms) that overrides the suite-level default just for this one step (the field's placeholder shows what it currently inherits). This is the key to the pattern below: most steps stay at thread count 1, and only the step you actually want to race gets a high thread count.
+   - **Continue on failure** — marks a step as non-blocking: if it fails (dispatch error, or a failed assertion), the rest of the Workflow still runs, and this step alone won't drag the overall run's outcome down. Useful for a setup step you expect to sometimes fail idempotently (e.g. a "register" call that 422s if the fixture already exists).
+   - **Send** (per-step) — a dry run of just this one step, without executing the rest of the suite. Use it while authoring to sanity-check a step's URL/headers/body before committing to a full run.
+   - Drag the step's handle to reorder it; click its header to collapse it to a one-line summary once it's finished being edited.
+   - If a step was bound to an endpoint whose method/URL/auth-type has since changed, the step shows a small warning icon naming which field(s) diverged from the endpoint's current definition — informational only, nothing auto-syncs.
+
+4. **Assertions** (per step, optional) — how you tell a Workflow what "correct" looks like:
+   - **Per-thread rules** check each individual thread's own response: status code, a field's value (by JSON path, e.g. `data.id`), an array's length, or that the response matches a linked Resource's schema.
+   - **Batch rules** check the *aggregate* outcome across every thread in that step — this is the actual race-condition-detection mechanism. The canonical example: racing a "redeem coupon" endpoint at 50 threads with a batch rule of `status 201, count == 1` plus `status 409, count == 49` asserts that **exactly one** thread should win and every other thread should be correctly rejected. If two threads both get `201`, the assertion fails — you've caught the race.
+   - Assertion failure never stops the run early; it's a reporter, not a gate, so every step still executes and you get a complete picture of the batch.
+
+5. **Extract Variables** (per step, optional) — pull a value out of each thread's response body by JSON path and write it into a named variable (scoped to an environment, the project, or global), so a later step can reference it as `{{variableKey}}`. This is what lets you chain "login → grab the token → use it in the next step's Authorization header." Extraction genuinely persists to the real variable store (it's not just shown in the run results) — a later Workflow run, or even a different tab entirely, can read it.
+
+### The setup-then-race pattern
+
+Because thread count is per-step, the standard way to build a real concurrency test is one Workflow with mixed concurrency:
+
+```
+Step 1  Register            thread count 1
+Step 2  Log in              thread count 1   → extract {{authToken}}
+Step 3  Create fixture       thread count 1   → extract {{fixtureId}}
+Step 4  Redeem coupon        thread count 50  → batch assertion: 1×201, 49×409
+```
+
+Steps 1–3 run once each, in order, setting up clean state and capturing the variables the race needs. Step 4 is the only one that actually fires concurrently — 50 simultaneous `POST` requests against the same fixture, all racing to claim the same limited resource.
+
+### Reading the results
+
+- **Concurrency timeline** — a millisecond-accurate bar chart, one row per thread, positioned by when it actually fired and sized by how long it took to respond; bar color follows the same status-code family colors used elsewhere (2xx green / 3xx blue / 4xx yellow / 5xx red). Hover a bar for the literal wall-clock fired/responded timestamps, so you can visually confirm two requests genuinely overlapped rather than trusting relative offsets alone.
+- **Serialization warning** — if a step's thread durations correlate suspiciously with thread order (a tell that requests were actually processed one at a time rather than truly in parallel), an amber notice appears under the timeline. This most often means the backend you're pointed at is running Laravel's plain `php artisan serve` (single-worker by default) rather than something that can actually handle concurrent requests — see the "Testing concurrency locally" note below.
+- **Run outcome badge** — one of four states per run: **Passed** (every blocking step's assertions passed), **Assertions failed**, **Run error** (the run was blocked pre-flight by an unresolved variable, or a blocking step failed to dispatch at all), or **No assertions** (nothing was configured to check). History also shows a per-step `N/M steps passed` fraction, so a passing race-step doesn't get lost inside an overall "failed" run caused by an unrelated setup step.
+- **Pre-flight check** — before any thread fires, the Workflow simulates every step's variable interpolation; if anything would resolve to an unfilled `{{variable}}`, the run is blocked up front (zero requests sent) and the unresolved variable names are shown, instead of quietly sending the literal `{{token}}` string as your Authorization header. The run dialog also always names which environment is governing the run.
+- **Run History** — every completed run is saved per Workflow (latest 50), reopenable to the exact same thread-chip/timeline/assertion view as a live run.
+
+### Trying it out without writing your own race
+
+The backend ships a small built-in demo endpoint specifically for practicing this feature: `POST /concurrency-fixtures` creates a fixture with a starting `slots_remaining` count, and `POST /concurrency-fixtures/{id}/claim` is a **genuinely unguarded** claim — no locking — so under real concurrent load, multiple threads can all read the same pre-decrement value and over-claim past zero. Point a Project at your local backend, add an Endpoint for the claim route, seed a fixture with `slots_remaining: 1`, and race it at 50 threads with a `1×201 / 49×409` batch assertion to see the whole detection pipeline work end to end.
+
+### Testing concurrency locally
+
+`docker compose up`'s dev server (`php artisan serve`) silently forces single-worker request handling unless started with `--no-reload`, so requests against it are always processed one at a time regardless of how many threads a Workflow fires — this is exactly what the in-app serialization warning above is watching for. To see real overlapping execution locally, run a second, disposable server with multiple workers and point your Endpoint at it instead:
+
+```bash
+docker compose run -d --rm -p 8001:8001 \
+  -e PHP_CLI_SERVER_WORKERS=8 \
+  app php artisan serve --port=8001 --no-reload
+```
+
+---
 
 ### Workspace Chrome
 - **Toggle light/dark theme** — sun/moon icon in the top bar, or `Cmd/Ctrl+Shift+T`.
 - **Keyboard shortcuts reference** — `?` or the keyboard icon in the top bar.
 - **Backend/DB health indicator** — colored dot in the top bar (green = healthy, amber = DB warming up, red = backend offline); click to see details or retry.
+- **Responsive collapse** — below about 900–1024px (with the Variables panel open) the sidebar automatically collapses into a slide-out drawer (reopen via the slim edge tab, or `Escape`/backdrop-click to dismiss) so the request bar and Send button always stay reachable.
 - **Close the active tab** — `Cmd/Ctrl+W`.
+
+### Keyboard Shortcuts
+
+The full reference is always available in-app via `?` or the keyboard icon in the top bar.
+
+| Action | Mac | Windows/Linux |
+|---|---|---|
+| Send request | `⌘↵` | `Ctrl+↵` |
+| Save endpoint | `⌘S` | `Ctrl+S` |
+| Close active tab | `⌘W` | `Ctrl+W` |
+| Search endpoints | `⌘K` | `Ctrl+K` |
+| Focus URL bar | `⌘L` | `Ctrl+L` |
+| Toggle theme | `⌘⇧T` | `Ctrl+Shift+T` |
+| Toggle Variables panel | `⌘⇧V` | `Ctrl+Shift+V` |
+| Import from cURL | `⌘⇧U` | `Ctrl+Shift+U` |
+| Copy as cURL | `⌘⇧C` | `Ctrl+Shift+C` |
+| Edit as cURL | `⌘E` | `Ctrl+E` |
+| Format request body | `⌘⇧F` | `Ctrl+Shift+F` |
+| Cycle active environment | `⌘⇧E` | `Ctrl+Shift+E` |
+| Switch to tab 1–9 | `⌘1`–`⌘9` | `Ctrl+1`–`Ctrl+9` |
+| New project | `⌘⇧N` | `Ctrl+Shift+N` |
+| Open Workflow panel | `⌘⇧S` | `Ctrl+Shift+S` |
+| Run active workflow | `⌘⇧R` | `Ctrl+Shift+R` |
+| Keyboard shortcuts | `?` | `?` |
 
 ---
 
@@ -324,6 +420,7 @@ Open an endpoint tab, then use the sub-tabs in the request panel:
 
 ## Further Reading
 
+- [`docs/handbook/`](docs/handbook/README.md) — the full user's manual: a plain-language walkthrough plus a technical deep-dive for each module (Project Settings, Endpoints, Workflows so far).
 - [`docs/product-vision.md`](docs/product-vision.md) — product rationale and long-term direction.
 - [`docs/rules/`](docs/rules) — canonical engineering rules (architecture, backend, frontend, testing, naming, UI).
 - [`docs/decisions/`](docs/decisions) — architecture decision records (ADRs).

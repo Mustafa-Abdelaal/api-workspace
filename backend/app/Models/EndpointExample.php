@@ -25,6 +25,7 @@ class EndpointExample extends BaseULIDModel
         'request_body',
         'response_status_code',
         'response_body',
+        'contract_snapshot',
         'order',
     ];
 
@@ -35,6 +36,7 @@ class EndpointExample extends BaseULIDModel
             'request_query_params' => 'array',
             'request_body' => 'array',
             'response_body' => 'array',
+            'contract_snapshot' => 'array',
         ];
     }
 

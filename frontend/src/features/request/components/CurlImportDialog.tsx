@@ -1,4 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -8,17 +10,78 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { parseCurl } from '@/lib/parseCurl'
+import { parseCurl, parseFormBody } from '@/lib/parseCurl'
 import type { ParsedCurl } from '@/lib/parseCurl'
+import { inferJsonTypes } from '@/lib/inferJsonTypes'
 import { useUIStore } from '@/lib/store'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useCreateEndpoint, useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
+import { createDTO } from '@/features/dtos/api'
+import { createFieldForDTO } from '@/features/fields/api'
+import { dtoQueryKey } from '@/features/dtos/queries/useDTOQuery'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore } from '@/stores/journalStore'
 import { dispatch } from '@/lib/requestDispatcher'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestHeader } from '@/types/request'
 import type { ExecutionRequest } from '@/types/execution'
+import type { CreateFieldPayload } from '@/types/field'
 import { methodColorClass } from '@/components/journal/journalUtils'
+
+/**
+ * Infer Request DTO fields from a parsed cURL body — mirrors `inferFromFormRows`'s
+ * own field-shape mapping so this produces the same `CreateFieldPayload` shape the
+ * rest of the app already writes DTOs from (see `CreateDTOFromBodyDialog.tsx`).
+ */
+function inferDTOFieldsFromCurlBody(parsed: ParsedCurl): CreateFieldPayload[] {
+  if (!parsed.body) return []
+
+  if (parsed.bodyMode === 'form') {
+    return parseFormBody(parsed.body)
+      .filter((p) => p.key)
+      .map((p) => ({ name: p.key, type: 'string' as const, required: true, nullable: false }))
+  }
+
+  let json: unknown
+  try {
+    json = JSON.parse(parsed.body)
+  } catch {
+    return []
+  }
+  if (json === null || typeof json !== 'object' || Array.isArray(json)) return []
+
+  const { fields } = inferJsonTypes(json)
+  return fields.map((f) => ({
+    name: f.key,
+    type: f.type,
+    required: !f.nullable,
+    nullable: f.nullable,
+  }))
+}
+
+/**
+ * Endpoint paths are always relative to the project's own Base URL (see
+ * `combineBaseAndPath` in `URLBar.tsx`) — there is no per-endpoint host override, so
+ * `handleCreateEndpoint` always keeps only the pathname from a pasted curl URL and
+ * silently sends future requests to the project's Base URL instead. That's the
+ * architecturally correct behavior, not a bug — but it used to happen with zero
+ * signal, letting a re-sent imported request quietly hit the wrong server (Phase 6.2
+ * impeccable critique). Returns a human-readable warning when the two hosts differ,
+ * or null when they match / can't be compared (relative URL, no project base URL set).
+ */
+function describeHostMismatch(curlUrl: string, projectBaseUrl: string | null | undefined): string | null {
+  if (!projectBaseUrl) return null
+  let curlHost: string
+  let projectHost: string
+  try {
+    curlHost = new URL(curlUrl).host
+    projectHost = new URL(projectBaseUrl).host
+  } catch {
+    return null
+  }
+  if (curlHost === projectHost) return null
+  return `This command targets ${curlHost}, but requests will use this project's Base URL (${projectHost}) — only the path is imported.`
+}
 
 const VALID_METHODS = new Set<string>(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
 
@@ -46,6 +109,9 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
 
   const createEndpoint = useCreateEndpoint(selectedProjectId ?? '')
   const updateEndpoint = useUpdateEndpoint(selectedProjectId ?? '')
+  const queryClient = useQueryClient()
+  const { data: projects } = useProjectList()
+  const selectedProject = projects?.find((p) => p.id === selectedProjectId)
 
   const setLoading = useExecutionStore((s) => s.setLoading)
   const setSuccess = useExecutionStore((s) => s.setSuccess)
@@ -80,6 +146,8 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
     : 'GET'
 
   const headerEntries = parsed ? Object.entries(parsed.headers) : []
+  const dtoFieldsPreview = useMemo(() => (parsed ? inferDTOFieldsFromCurlBody(parsed) : []), [parsed])
+  const hostMismatch = parsed ? describeHostMismatch(parsed.url, selectedProject?.base_url) : null
 
   function handleClose() {
     setInput('')
@@ -205,6 +273,18 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
             updateEndpoint.mutate({ id: endpoint.id, payload: { query_params: parsed.params } })
           }
 
+          // Create a Request DTO from the parsed body, same as Postman import does
+          // for its own request bodies — fire-and-forget, matching the query_params
+          // call above; a failure here shouldn't block the endpoint itself existing.
+          // Reuses the same fields already shown in the preview (`dtoFieldsPreview`)
+          // rather than re-deriving them, so what's created always matches what was shown.
+          if (dtoFieldsPreview.length > 0) {
+            void createDTO(endpoint.id, {}).then(async (dto) => {
+              await Promise.all(dtoFieldsPreview.map((field) => createFieldForDTO(dto.id, field)))
+              void queryClient.invalidateQueries({ queryKey: dtoQueryKey(endpoint.id) })
+            })
+          }
+
           handleClose()
         },
       },
@@ -235,7 +315,7 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
                 <span className={`shrink-0 ${methodColorClass(method)}`}>{method}</span>
                 <span className="min-w-0 flex-1 text-foreground/80 break-all truncate">{parsed.url}</span>
                 {parsed.authType !== 'none' && (
-                  <span className="ml-auto shrink-0 text-[10px] text-yellow-600 dark:text-yellow-400 border border-yellow-400/30 rounded px-1 py-0.5 whitespace-nowrap">
+                  <span className="ml-auto shrink-0 text-[10px] text-yellow-700 dark:text-yellow-400 border border-yellow-400/30 rounded px-1 py-0.5 whitespace-nowrap">
                     {parsed.authType === 'bearer' ? 'Bearer' : 'Basic'}
                   </span>
                 )}
@@ -283,6 +363,19 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
                   {parsed.body}
                 </pre>
               )}
+
+              {dtoFieldsPreview.length > 0 && (
+                <p className="text-[10px] text-muted-foreground">
+                  Request Schema: {dtoFieldsPreview.length} field{dtoFieldsPreview.length === 1 ? '' : 's'} will be created
+                </p>
+              )}
+            </div>
+          )}
+
+          {hostMismatch && (
+            <div className="flex gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3">
+              <AlertTriangle size={14} className="text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+              <p className="text-xs text-amber-700 dark:text-amber-400 leading-snug">{hostMismatch}</p>
             </div>
           )}
 

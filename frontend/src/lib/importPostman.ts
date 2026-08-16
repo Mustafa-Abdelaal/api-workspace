@@ -1,8 +1,9 @@
 import { createProject } from '@/features/projects/api'
 import { createFolder } from '@/features/folders/api'
-import { createEndpoint } from '@/features/endpoints/api'
+import { createEndpoint, updateEndpoint } from '@/features/endpoints/api'
 import { createDTO } from '@/features/dtos/api'
-import { createFieldForDTO } from '@/features/fields/api'
+import { createResource } from '@/features/resources/api'
+import { createFieldForDTO, createBatchFieldsForResource } from '@/features/fields/api'
 import { createExample } from '@/features/examples/api'
 import {
   createEnvironment,
@@ -114,12 +115,18 @@ export interface ImportPlanEndpoint {
   authType: 'bearer' | 'none'
   folderId: string | null
   dtoFields: ImportPlanField[]
+  resourceFields: ImportPlanField[]
   examples: ImportPlanExample[]
 }
 
 export interface ImportPlanVariable {
   key: string
   value: string | null
+}
+
+export interface ImportPlanAuthWarning {
+  endpointName: string
+  originalAuthType: string
 }
 
 export interface ImportPlan {
@@ -130,6 +137,7 @@ export interface ImportPlan {
   environmentName: string | null
   environmentVariables: ImportPlanVariable[]
   baseUrl: string | null
+  authWarnings: ImportPlanAuthWarning[]
 }
 
 export interface ImportResult {
@@ -137,6 +145,7 @@ export interface ImportResult {
   folderCount: number
   endpointCount: number
   dtoCount: number
+  resourceCount: number
   exampleCount: number
   variableCount: number
 }
@@ -392,6 +401,28 @@ function extractExamples(responses: PostmanResponse[] | undefined): ImportPlanEx
   })
 }
 
+// Mirrors ExtractResourceDialog.tsx's `defaultName` naming convention so
+// Postman-imported Response Resources look like resources created any other way.
+function defaultResourceName(endpointName: string): string {
+  const base = endpointName
+    .replace(/[^a-zA-Z0-9\s]/g, '')
+    .trim()
+    .replace(/\s+(.)/g, (_, c: string) => (c as string).toUpperCase())
+  const pascal = base.length > 0 ? base.charAt(0).toUpperCase() + base.slice(1) : 'Endpoint'
+  return pascal + 'Resource'
+}
+
+// Reuses `inferFieldType` (the same function `extractDTOFields` uses for request
+// bodies) against the first example response with a parsed JSON object body.
+function extractResourceFields(examples: ImportPlanExample[]): ImportPlanField[] {
+  const withBody = examples.find((ex) => ex.responseBody !== null)
+  if (!withBody?.responseBody) return []
+  return Object.entries(withBody.responseBody).map(([name, value]) => ({
+    name,
+    type: inferFieldType(value),
+  }))
+}
+
 // Backend folders support at most 2 levels (root, then one level of sub-folders —
 // see FolderService::enforceMaxDepth). Anything nested deeper is flattened onto the
 // deepest creatable folder, with the excess folder names prepended to descendant names.
@@ -403,6 +434,7 @@ function traverseItems(
   depth: number,
   folders: ImportPlanFolder[],
   endpoints: ImportPlanEndpoint[],
+  authWarnings: ImportPlanAuthWarning[],
   nextId: () => string,
   namePrefix: string[] = [],
 ): void {
@@ -413,11 +445,11 @@ function traverseItems(
       if (depth < MAX_FOLDER_DEPTH) {
         const folderId = nextId()
         folders.push({ _id: folderId, name: item.name, parentId: parentFolderId, depth })
-        traverseItems(item.item, folderId, depth + 1, folders, endpoints, nextId, [])
+        traverseItems(item.item, folderId, depth + 1, folders, endpoints, authWarnings, nextId, [])
       } else {
         // Too deep to create as a real folder — flatten into the parent folder and
         // carry the folder name forward as a prefix for whatever it contains.
-        traverseItems(item.item, parentFolderId, depth + 1, folders, endpoints, nextId, [
+        traverseItems(item.item, parentFolderId, depth + 1, folders, endpoints, authWarnings, nextId, [
           ...namePrefix,
           item.name,
         ])
@@ -426,6 +458,7 @@ function traverseItems(
       const req = item.request
       const baseName = item.name ?? 'Untitled'
       const name = namePrefix.length > 0 ? `${namePrefix.join(' / ')} / ${baseName}` : baseName
+      const examples = extractExamples(item.response)
       endpoints.push({
         name,
         method: normalizeMethod(req.method),
@@ -433,8 +466,15 @@ function traverseItems(
         authType: req.auth?.type === 'bearer' ? 'bearer' : 'none',
         folderId: parentFolderId,
         dtoFields: extractDTOFields(req.body),
-        examples: extractExamples(item.response),
+        resourceFields: extractResourceFields(examples),
+        examples,
       })
+      // A non-bearer, non-empty auth type is silently downgraded to 'none' above —
+      // surface it instead of dropping it with no signal (P1-7).
+      const rawAuthType = req.auth?.type
+      if (rawAuthType && rawAuthType !== 'bearer' && rawAuthType !== 'noauth') {
+        authWarnings.push({ endpointName: name, originalAuthType: rawAuthType })
+      }
     }
   }
 }
@@ -457,7 +497,8 @@ export function buildImportPlan(
   const nextId = () => `f${++_counter}`
   const folders: ImportPlanFolder[] = []
   const endpoints: ImportPlanEndpoint[] = []
-  traverseItems(col.item ?? [], null, 0, folders, endpoints, nextId)
+  const authWarnings: ImportPlanAuthWarning[] = []
+  traverseItems(col.item ?? [], null, 0, folders, endpoints, authWarnings, nextId)
 
   // Detect base URL from collection variables (e.g., {{baseUrl}})
   const collectionVariables: ImportPlanVariable[] = (col.variable ?? [])
@@ -497,6 +538,7 @@ export function buildImportPlan(
     environmentName,
     environmentVariables,
     baseUrl,
+    authWarnings,
   }
 }
 
@@ -521,11 +563,13 @@ export async function executeImport(
     folderCount: 0,
     endpointCount: 0,
     dtoCount: 0,
+    resourceCount: 0,
     exampleCount: 0,
     variableCount: 0,
   }
 
   const endpointsWithDTO = plan.endpoints.filter((e) => e.dtoFields.length > 0)
+  const endpointsWithResource = plan.endpoints.filter((e) => e.resourceFields.length > 0)
   const totalExamples = plan.endpoints.reduce((n, e) => n + e.examples.length, 0)
   const hasEnv = plan.environmentName != null && plan.environmentVariables.length > 0
   const hasCollVars = plan.collectionVariables.length > 0
@@ -536,6 +580,7 @@ export async function executeImport(
     plan.folders.length +
     plan.endpoints.length +
     endpointsWithDTO.length +
+    endpointsWithResource.length +
     totalExamples +
     (hasCollVars ? 1 : 0) +
     (hasEnv ? 1 : 0)
@@ -597,6 +642,21 @@ export async function executeImport(
       }
       result.dtoCount++
       step(`Created DTO for "${ep.name}"`)
+    }
+
+    if (ep.resourceFields.length > 0) {
+      const resource = await createResource(projectId, { name: defaultResourceName(ep.name) })
+      await createBatchFieldsForResource(
+        resource.id,
+        ep.resourceFields.map((field) => ({
+          name: field.name,
+          type: field.type,
+          required: false,
+        })),
+      )
+      await updateEndpoint(created.id, { resource_id: resource.id })
+      result.resourceCount++
+      step(`Created resource for "${ep.name}"`)
     }
 
     for (const ex of ep.examples) {

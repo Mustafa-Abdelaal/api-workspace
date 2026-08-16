@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useUIStore } from '@/lib/store'
-import { interpolate, buildVariableMap } from '@/lib/interpolation'
+import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
 import { combineBaseAndPath } from '@/lib/urlUtils'
 import { dispatch } from '@/lib/requestDispatcher'
 import { resolveJsonPath } from '@/lib/jsonPath'
@@ -63,7 +63,7 @@ export function useRefreshAuthToken({
 
       const method = loginEndpoint.method
       const rawUrl = interpolate(loginEndpoint.path, scopes)
-      const resolvedBase = interpolate(projectBaseUrl, scopes)
+      const resolvedBase = resolveEffectiveBaseUrl(projectBaseUrl, scopes)
       const resolvedUrl = /^https?:\/\//.test(rawUrl) ? rawUrl : combineBaseAndPath(resolvedBase, rawUrl)
 
       const headers: Record<string, string> = {

@@ -6,7 +6,9 @@ import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
-import { mockUser } from '@/test/handlers'
+import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
+import { mockUser, mockProjects } from '@/test/handlers'
+import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import type { ScenarioSuite } from '@/types/scenario'
 import { useRunScenarioSuite } from './useRunScenarioSuite'
 
@@ -39,6 +41,7 @@ const suite: ScenarioSuite = {
       delay_ms: null,
       auth_type: null,
       auth_config: null,
+      blocking: true,
       created_at: '',
       updated_at: '',
     },
@@ -58,6 +61,7 @@ const suite: ScenarioSuite = {
       delay_ms: null,
       auth_type: null,
       auth_config: null,
+      blocking: true,
       created_at: '',
       updated_at: '',
     },
@@ -105,6 +109,41 @@ describe('useRunScenarioSuite', () => {
     expect(result.current.run?.steps[1].threads.every((t) => t.status === 'success' && t.responseStatus === 201)).toBe(true)
   })
 
+  // P0 regression — a custom-mode step's scheme-less url (e.g. typed as a bare path,
+  // or a host with no protocol) must be combined with the project's base URL the same
+  // way the single-request builder (useExecuteRequest.ts) does, instead of reaching
+  // dispatch() unresolved and silently getting resolved against the app's own origin
+  // by fetch() (found live: a step url of `rx-stg.isupply.tech/api/v1/pos/cart` fired
+  // against `http://localhost:5173/rx-stg.isupply.tech/api/v1/pos/cart` instead).
+  it("combines a step's scheme-less url with the project's base URL before dispatching", async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], id: 'proj-1', base_url: 'https://api.example.com/v1' }] }),
+      ),
+    )
+    let called = false
+    server.use(
+      http.get('https://api.example.com/v1/pos/cart', () => {
+        called = true
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+    const bareUrlSuite: ScenarioSuite = {
+      ...suite,
+      thread_count: 1,
+      steps: [{ ...suite.steps[0], url: '/pos/cart' }],
+    }
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(bareUrlSuite))
+    await waitFor(() => expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(called).toBe(true)
+    expect(result.current.run?.steps[0].threads[0].status).toBe('success')
+  })
+
   it("merges the project's default headers into every step's request, without overriding an explicit step header of the same key", async () => {
     let stepOneHeaders: Headers | null = null
     let stepTwoHeaders: Headers | null = null
@@ -140,6 +179,35 @@ describe('useRunScenarioSuite', () => {
     expect(stepTwoHeaders!.get('accept')).toBe('text/plain')
   })
 
+  // Phase 6.2 P0-2: a duplicate project-default row (same key, different case) must
+  // not put the same header on the wire twice.
+  it('merges a project default header only once when the project has two rows differing only by key case', async () => {
+    let stepOneHeaders: Headers | null = null
+    server.use(
+      http.get(`${API}/projects/proj-1/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: 'proj-1', key: 'Content-Type', value: 'application/json', order: 0 },
+          { id: 'dh2', project_id: 'proj-1', key: 'content-type', value: 'application/json', order: 1 },
+        ] }),
+      ),
+      http.get(STEP_ONE_URL, ({ request }) => {
+        stepOneHeaders = request.headers
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+    )
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(stepOneHeaders!.get('content-type')).toBe('application/json')
+  })
+
   it('stamps every thread with a firedAtMs timestamp captured before dispatch resolves', async () => {
     server.use(
       http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
@@ -163,6 +231,36 @@ describe('useRunScenarioSuite', () => {
       Math.max(...stepOneThreads.map((t) => t.firedAtMs as number)) -
       Math.min(...stepOneThreads.map((t) => t.firedAtMs as number))
     expect(stepOneSpread).toBeLessThan(50)
+  })
+
+  it('anchors firedAtEpochMs to the run\'s own started_at, not to performance.timeOrigin at read time', async () => {
+    // Phase 6.2 P2-12 follow-up: the concurrency timeline used to compute a thread's wall-clock
+    // fire time as `performance.timeOrigin + firedAtMs` at RENDER time — since `timeOrigin` resets
+    // every page load, reopening a run in a later session silently produced a plausible but wrong
+    // time. `firedAtEpochMs` must be computed once, here, from the anchor pair (`startedAt` wall
+    // clock + `performance.now()` captured in the same tick) — so it stays correct regardless of
+    // what `performance.timeOrigin` happens to read later.
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const beforeEpochMs = Date.now()
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    await act(async () => {
+      await result.current.execute()
+    })
+    const afterEpochMs = Date.now()
+
+    const allThreads = [...(result.current.run?.steps[0].threads ?? []), ...(result.current.run?.steps[1].threads ?? [])]
+    expect(allThreads.length).toBeGreaterThan(0)
+    for (const thread of allThreads) {
+      expect(typeof thread.firedAtEpochMs).toBe('number')
+      // A real wall-clock epoch, bounded by the test's own wall-clock window — not derived from
+      // whatever `performance.timeOrigin` this test process happens to have.
+      expect(thread.firedAtEpochMs as number).toBeGreaterThanOrEqual(beforeEpochMs - 1)
+      expect(thread.firedAtEpochMs as number).toBeLessThanOrEqual(afterEpochMs + 1)
+    }
   })
 
   it('does not fire step two until step one has fully resolved', async () => {
@@ -291,6 +389,7 @@ describe('useRunScenarioSuite', () => {
         delay_ms: null,
         auth_type: null,
         auth_config: null,
+        blocking: true,
         created_at: '',
         updated_at: '',
       },
@@ -375,6 +474,7 @@ describe('useRunScenarioSuite', () => {
         delay_ms: null,
         auth_type: null,
         auth_config: null,
+        blocking: true,
         created_at: '',
         updated_at: '',
       },
@@ -394,6 +494,7 @@ describe('useRunScenarioSuite', () => {
         delay_ms: null,
         auth_type: null,
         auth_config: null,
+        blocking: true,
         created_at: '',
         updated_at: '',
       },
@@ -440,6 +541,132 @@ describe('useRunScenarioSuite', () => {
     })
 
     expect(capturedUrl).toContain('token={{couponToken}}')
+  })
+
+  // ── Pre-flight Unresolved-Variable Check (Phase 6.2 P0-5) ──────────────────
+
+  it('blocks the run and fires zero requests when a step references a variable no scope or extract rule can ever resolve', async () => {
+    let dispatchCount = 0
+    const unresolvedSuite: ScenarioSuite = {
+      ...suite,
+      steps: [{ ...suite.steps[0], url: `${STEP_ONE_URL}?base={{raceBaseUrl}}` }, suite.steps[1]],
+    }
+    server.use(
+      http.get(STEP_ONE_URL, () => {
+        dispatchCount++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => {
+        dispatchCount++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(unresolvedSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(dispatchCount).toBe(0)
+    expect(result.current.run?.status).toBe('blocked')
+    expect(result.current.run?.unresolvedVariables).toEqual(['raceBaseUrl'])
+  })
+
+  it('recomputes unresolvedVariables live as global variables change, without requiring another execute() call (Phase 6.2 stale-banner regression)', async () => {
+    const unresolvedSuite: ScenarioSuite = {
+      ...suite,
+      steps: [{ ...suite.steps[0], url: `${STEP_ONE_URL}?base={{raceBaseUrl}}` }, suite.steps[1]],
+    }
+
+    const { result, rerender } = renderHookWithProviders(() => useRunScenarioSuite(unresolvedSuite))
+
+    // Reflects the unresolved variable immediately — even before any execute() call — since
+    // this is now a memoized live value, not something only populated by a blocked run.
+    expect(result.current.unresolvedVariables).toEqual(['raceBaseUrl'])
+
+    act(() => {
+      useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'raceBaseUrl', value: 'https://api.example.com' }] })
+    })
+    rerender()
+
+    // Fixing the variable and reopening/re-rendering — with no execute() call in between —
+    // clears the stale unresolved state, unlike the pre-fix version where the blocked banner
+    // only recomputed inside execute() and stayed stale until Run was clicked again.
+    expect(result.current.unresolvedVariables).toEqual([])
+  })
+
+  it("blocks a suite referencing a variable that only a LATER step's extract rule declares (used before defined)", async () => {
+    let dispatchCount = 0
+    const usedBeforeDefinedSuite: ScenarioSuite = {
+      ...extractSuite,
+      steps: [extractSuite.steps[1], extractSuite.steps[0]],
+    }
+    server.use(
+      http.get(`${STEP_TWO_URL}*`, () => {
+        dispatchCount++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_ONE_URL, () => {
+        dispatchCount++
+        return HttpResponse.json({ data: { token: 'abc123' } }, { status: 200 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(usedBeforeDefinedSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(dispatchCount).toBe(0)
+    expect(result.current.run?.status).toBe('blocked')
+    expect(result.current.run?.unresolvedVariables).toEqual(['couponToken'])
+  })
+
+  it("does not resolve variables from a foreign project's active environment (cross-project leak guard)", async () => {
+    // `env-2` belongs to a different project than this suite ('proj-1') — the globally
+    // selected `activeEnvironmentId` must not silently govern a suite from another project.
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/environments/env-2/variables`, () =>
+        HttpResponse.json({
+          data: [
+            { id: 'v1', environment_id: 'env-2', key: 'raceBaseUrl', value: 'https://foreign.example.com', created_at: '', updated_at: '' },
+          ],
+        }),
+      ),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-2' })
+
+    const unresolvedSuite: ScenarioSuite = {
+      ...suite,
+      steps: [{ ...suite.steps[0], url: `${STEP_ONE_URL}?base={{raceBaseUrl}}` }, suite.steps[1]],
+    }
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(unresolvedSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(result.current.run?.status).toBe('blocked')
+    expect(result.current.run?.unresolvedVariables).toEqual(['raceBaseUrl'])
+  })
+
+  it('does not block a suite whose only {{var}} references are declared by an earlier step\'s extract rule', async () => {
+    // Regression guard for the simulation itself: `extractSuite`'s step 2 references
+    // `{{couponToken}}`, which only step 1's `extract` rule declares (not yet a real value
+    // at pre-flight time) — this must NOT be treated as unresolved, matching the existing
+    // "extracts a variable..." test's dispatching behavior above.
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { token: 'abc123' } }, { status: 200 })),
+      http.get(`${STEP_TWO_URL}*`, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(extractSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(result.current.run?.status).toBe('done')
   })
 
   // ── Historical Audit Log persistence ───────────────────────────────────────
@@ -504,6 +731,51 @@ describe('useRunScenarioSuite', () => {
     expect(capturedBody?.passed).toBe(true)
   })
 
+  // ── Non-Blocking Step Flag (Phase 6.2 P1-11) ───────────────────────────────
+
+  it('persists passed: true when only a non-blocking step\'s assertion fails', async () => {
+    const nonBlockingSetupSuite: ScenarioSuite = {
+      ...assertionSuite,
+      thread_count: 1,
+      steps: [
+        {
+          ...assertionSuite.steps[0],
+          blocking: false,
+          assertions: {
+            perThread: [{ type: 'status', operator: 'eq', expected: 999 }],
+            batch: [],
+          },
+        },
+        {
+          ...assertionSuite.steps[0],
+          id: 'step-race',
+          label: 'Redeem Coupon',
+          assertions: {
+            perThread: [{ type: 'status', operator: 'eq', expected: 201 }],
+            batch: [],
+          },
+        },
+      ],
+    }
+
+    let capturedBody: Record<string, unknown> | undefined
+    server.use(
+      http.post(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 201 })),
+      http.post(`${API}/scenario-suites/:suiteId/runs`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { id: 'run-1' } }, { status: 201 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(nonBlockingSetupSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    await waitFor(() => expect(capturedBody).toBeDefined())
+    expect(capturedBody?.passed).toBe(true)
+  })
+
   // ── Variable Extraction Persistence (Finding 8) ────────────────────────────
 
   it('persists an extracted variable with no scope to the active environment (default scope)', async () => {
@@ -511,6 +783,12 @@ describe('useRunScenarioSuite', () => {
     server.use(
       http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { token: 'abc123' } }, { status: 200 })),
       http.get(`${STEP_TWO_URL}*`, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      // Must belong to `suite.project_id` ('proj-1') — `useGoverningEnvironment` only treats
+      // `activeEnvironmentId` as governing when it's a member of the suite's own project's
+      // environment list (Phase 6.2 P0-6).
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-1', project_id: 'proj-1', name: 'Env 1', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
       http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
         capturedPayload = (await request.json()) as { key: string; value: string }
         return HttpResponse.json(
@@ -521,7 +799,11 @@ describe('useRunScenarioSuite', () => {
     )
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
 
-    const { result } = renderHookWithProviders(() => useRunScenarioSuite(extractSuite))
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(extractSuite))
+    // Let the suite-project-scoped environment membership check (Phase 6.2 P0-6) resolve
+    // before firing execute() — mirrors a real Run dialog mount, which has time to settle
+    // this query before a user can physically click Run.
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
     await act(async () => {
       await result.current.execute()
     })

@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { Play, FileCode2, BookOpen, Clock, ShieldCheck, Plus } from 'lucide-react'
+import { Play, FileCode2, BookOpen, Clock, ShieldCheck, Plus, PanelLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useWindowWidth } from '@/hooks/useWindowWidth'
+import { computeShellCollapse } from '@/lib/workspaceShellLayout'
 import { Button } from '@/components/ui/button'
 import { TopBar } from '@/components/workspace/TopBar'
 import { TabBar } from '@/components/workspace/TabBar'
@@ -21,7 +23,9 @@ import { useUIStore, useActiveTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
-import { useEnvironmentList, useActivateEnvironment } from '@/features/variables/queries/useEnvironments'
+import { useEnvironmentList, useActivateEnvironment, useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
+import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
+import { resolveEffectiveBaseUrl, resolveBaseUrlSource, buildVariableMap } from '@/lib/interpolation'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { ProjectRole } from '@/types/project'
 import type { Endpoint } from '@/types/endpoint'
@@ -148,6 +152,21 @@ export function WorkspacePage() {
   const sidebarWidth = useUIStore((s) => s.sidebarWidth)
   const setSidebarWidth = useUIStore((s) => s.setSidebarWidth)
   const loadFromHistory = useUIStore((s) => s.loadFromHistory)
+
+  // Responsive shell collapse (P0-1): below MIN_CENTER_WIDTH, the sidebar switches
+  // from a flex sibling to an overlay/drawer instead of shrinking the center
+  // request-bar column below the point where its controls (the Send button)
+  // become unreachable. The Variables panel stays a normal flex sibling — see
+  // workspaceShellLayout.ts for why an overlay wouldn't help there. See also
+  // docs/rules/frontend.md.
+  const windowWidth = useWindowWidth()
+  const { sidebarOverlay } = computeShellCollapse({
+    windowWidth,
+    sidebarWidth,
+    variablesPanelWidth,
+    variablesPanelOpen: globalVariablesPanelOpen,
+  })
+  const [sidebarDrawerOpen, setSidebarDrawerOpen] = useState(false)
   const activeTab = useActiveTab()
   const closeTab = useUIStore((s) => s.closeTab)
   const openTab = useUIStore((s) => s.openTab)
@@ -155,6 +174,7 @@ export function WorkspacePage() {
   const openTabs = useUIStore((s) => s.openTabs)
   const activeTabId = useUIStore((s) => s.activeTabId)
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
+  const setGlobalVariablesPanelTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const triggerSidebarSearch = useUIStore((s) => s.triggerSidebarSearch)
   const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
@@ -168,6 +188,25 @@ export function WorkspacePage() {
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
   const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
+  const sidebarDrawerRef = useRef<HTMLElement>(null)
+
+  // Escape closes the sidebar drawer when it's open (P0-1), matching the Dialog
+  // primitive's own Escape-to-close convention elsewhere in the app.
+  useEffect(() => {
+    if (!sidebarDrawerOpen) return
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setSidebarDrawerOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [sidebarDrawerOpen])
+
+  // Move focus into the drawer on open so keyboard/screen-reader users get the same
+  // "focus moved somewhere" signal a Dialog gives (found via /impeccable audit — the
+  // drawer opened with focus left on <body>, no indication anything happened).
+  useEffect(() => {
+    if (sidebarDrawerOpen) sidebarDrawerRef.current?.focus()
+  }, [sidebarDrawerOpen])
 
   const handlePanelDragStart = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
@@ -219,10 +258,36 @@ export function WorkspacePage() {
     ? endpoints?.find((e) => e.id === activeTab.endpointId)
     : undefined
 
-  // Resolve base URL for the active endpoint's project
+  // Resolve base URL for the active endpoint's project.
+  //
+  // `resolvedBaseUrl` stays the RAW `project.base_url` template — RequestPanel forwards
+  // it into useExecuteRequest's `projectBaseUrl` option, which does its own resolution
+  // at send time with live scopes; passing an already-resolved string there would
+  // double-resolve it (an env `baseUrl` override would look like it's winning a second
+  // time against a value that no longer contains the `{{baseUrl}}` placeholder to check).
+  // `displayBaseUrl`/`displayBaseUrlSource` are the resolved value + which field is
+  // driving it, for the URL bar chip to *display* — same resolution useExecuteRequest.ts
+  // applies when it actually sends the request, so the chip never diverges from Send.
   const { data: projects } = useProjectList()
   const activeProject = projects?.find((p) => p.id === activeTab?.projectId)
   const resolvedBaseUrl = activeProject?.base_url ?? ''
+  const { data: displayBaseUrlProjectVars = [] } = useProjectVariableList(activeTab?.projectId ?? null)
+  const { data: displayBaseUrlEnvVars = [] } = useEnvironmentVariableList(activeEnvironmentId)
+  const globalVariables = useUIStore((s) => s.globalVariables)
+  const baseUrlScopes = useMemo(() => {
+    const envScope = buildVariableMap(displayBaseUrlEnvVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const projectScope = buildVariableMap(displayBaseUrlProjectVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const globalScope = buildVariableMap(globalVariables)
+    return [envScope, projectScope, globalScope]
+  }, [displayBaseUrlEnvVars, displayBaseUrlProjectVars, globalVariables])
+  const displayBaseUrl = useMemo(
+    () => resolveEffectiveBaseUrl(resolvedBaseUrl, baseUrlScopes),
+    [resolvedBaseUrl, baseUrlScopes],
+  )
+  const displayBaseUrlSource = useMemo(
+    () => resolveBaseUrlSource(resolvedBaseUrl, baseUrlScopes),
+    [resolvedBaseUrl, baseUrlScopes],
+  )
   const canEditActiveProject = activeProject?.my_role != null && CAN_EDIT.includes(activeProject.my_role)
   const selectedProject = projects?.find((p) => p.id === selectedProjectId)
   const canEditSelectedProject = selectedProject?.my_role != null && CAN_EDIT.includes(selectedProject.my_role)
@@ -251,6 +316,14 @@ export function WorkspacePage() {
     if (!activeTab) return
     openTab({ type: 'project', id: activeTab.projectId, endpointId: '', projectId: activeTab.projectId, label: activeProject?.name })
   }, [activeTab, activeProject?.name, openTab])
+
+  // Base URL chip CTA when an environment variable is the authoritative source
+  // (P0-1) — Project Settings would have zero effect on the resolved value in
+  // that state, so route to where it's actually set instead.
+  const handleOpenBaseUrlVariable = useCallback(() => {
+    if (!globalVariablesPanelOpen) toggleGlobalVariablesPanel()
+    setGlobalVariablesPanelTab('project')
+  }, [globalVariablesPanelOpen, toggleGlobalVariablesPanel, setGlobalVariablesPanelTab])
 
   const { data: projectDefaultHeaders } = useProjectDefaultHeaders(activeTab?.projectId ?? '')
   const projectHeaderKeys = useMemo(
@@ -413,34 +486,95 @@ export function WorkspacePage() {
     return () => window.electronAPI?.removeCloseActiveTab?.(handler)
   }, []) // register once — logic updates via ref
 
+  // Shared between the inline sidebar and its overlay/drawer form (P0-1) — the
+  // wrapper changes, this content never does.
+  const sidebarBody = (
+    <>
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <ProjectPanel />
+          {selectedProjectId && (
+            <ResourcePanel projectId={selectedProjectId} canEdit={canEditSelectedProject} />
+          )}
+          {selectedProjectId && (
+            <ScenarioSuitePanel projectId={selectedProjectId} canEdit={canEditSelectedProject} />
+          )}
+        </div>
+      </div>
+      {/* 4px drag handle on right border */}
+      <div
+        className="w-1 shrink-0 cursor-col-resize hover:bg-accent/50 transition-colors"
+        onMouseDown={handleSidebarDragStart}
+        onDoubleClick={() => setSidebarWidth(256)}
+        title="Drag to resize · Double-click to reset"
+        role="separator"
+        aria-label="Resize sidebar"
+      />
+    </>
+  )
+
+  // Shared between the inline Variables panel and its overlay/drawer form (P0-1).
+  const variablesBody = (
+    <>
+      {/* 4px drag handle on left border */}
+      <div
+        className="w-1 shrink-0 cursor-col-resize hover:bg-accent/50 transition-colors border-l border-border"
+        onMouseDown={handlePanelDragStart}
+        onDoubleClick={() => setVariablesPanelWidth(340)}
+        title="Drag to resize · Double-click to reset"
+        role="separator"
+        aria-label="Resize variables panel"
+      />
+      <div className="flex-1 min-w-0 border-l border-border flex flex-col overflow-hidden">
+        <GlobalVariablesPanel />
+      </div>
+    </>
+  )
+
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-background text-foreground">
       <TopBar />
 
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* Sidebar */}
-        <aside className="shrink-0 flex border-r border-border overflow-hidden bg-sidebar" style={{ width: sidebarWidth }}>
-          <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-            <div className="flex-1 min-h-0 overflow-y-auto">
-              <ProjectPanel />
-              {selectedProjectId && (
-                <ResourcePanel projectId={selectedProjectId} canEdit={canEditSelectedProject} />
-              )}
-              {selectedProjectId && (
-                <ScenarioSuitePanel projectId={selectedProjectId} canEdit={canEditSelectedProject} />
-              )}
-            </div>
-          </div>
-          {/* 4px drag handle on right border */}
-          <div
-            className="w-1 shrink-0 cursor-col-resize hover:bg-accent/50 transition-colors"
-            onMouseDown={handleSidebarDragStart}
-            onDoubleClick={() => setSidebarWidth(256)}
-            title="Drag to resize · Double-click to reset"
-            role="separator"
-            aria-label="Resize sidebar"
-          />
-        </aside>
+      <div className="flex flex-1 min-h-0 overflow-hidden relative">
+        {/* Sidebar — inline flex sibling once there's room for it */}
+        {!sidebarOverlay && (
+          <aside className="shrink-0 flex border-r border-border overflow-hidden bg-sidebar" style={{ width: sidebarWidth }}>
+            {sidebarBody}
+          </aside>
+        )}
+
+        {/* Sidebar — collapsed to an overlay/drawer below the shell's minimum center
+            width (P0-1). A slim edge tab reopens it without permanently stealing space
+            from the center column the way a flex sibling would. */}
+        {sidebarOverlay && !sidebarDrawerOpen && (
+          <button
+            type="button"
+            onClick={() => setSidebarDrawerOpen(true)}
+            aria-label="Open sidebar"
+            title="Open sidebar"
+            className="absolute left-0 top-1/2 -translate-y-1/2 z-40 h-16 w-4 flex items-center justify-center rounded-r-md border border-l-0 border-border bg-sidebar text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
+          >
+            <PanelLeft size={12} />
+          </button>
+        )}
+        {sidebarOverlay && sidebarDrawerOpen && (
+          <>
+            <div
+              className="absolute inset-0 z-40 bg-black/10 supports-backdrop-filter:backdrop-blur-xs"
+              aria-hidden
+              onClick={() => setSidebarDrawerOpen(false)}
+            />
+            <aside
+              ref={sidebarDrawerRef}
+              tabIndex={-1}
+              className="absolute inset-y-0 left-0 z-50 flex border-r border-border bg-sidebar shadow-lg overflow-hidden outline-none"
+              style={{ width: sidebarWidth }}
+              aria-label="Sidebar"
+            >
+              {sidebarBody}
+            </aside>
+          </>
+        )}
 
         {/* Main content area */}
         <main className="flex-1 min-w-0 flex overflow-hidden">
@@ -505,10 +639,13 @@ export function WorkspacePage() {
                     <RequestPanel
                       tab={activeTab}
                       resolvedBaseUrl={resolvedBaseUrl}
+                      displayBaseUrl={displayBaseUrl}
+                      displayBaseUrlSource={displayBaseUrlSource}
                       projectDefaultAuthType={activeProject?.default_auth_type}
                       projectDefaultAuthConfig={activeProject?.default_auth_config as AuthConfig | null | undefined}
                       onNavigateToContract={() => setViewMode('contract')}
                       onOpenBaseUrlSettings={handleOpenBaseUrlSettings}
+                      onOpenBaseUrlVariable={handleOpenBaseUrlVariable}
                     />
                   )}
                   {viewMode === 'contract' && activeEndpoint && (
@@ -542,21 +679,15 @@ export function WorkspacePage() {
             )}
           </div>
 
-          {/* Global Variables right panel with resize handle */}
+          {/* Global Variables right panel — always a flex sibling. Its width is
+              reserved from the center column whenever it's open regardless of
+              rendering strategy (see workspaceShellLayout.ts), so — unlike the
+              sidebar — an overlay form would buy nothing here; the sidebar
+              overlaying below MIN_CENTER_WIDTH is what keeps the center column
+              usable instead. */}
           {globalVariablesPanelOpen && (
             <div className="flex shrink-0" style={{ width: variablesPanelWidth }}>
-              {/* 4px drag handle on left border */}
-              <div
-                className="w-1 shrink-0 cursor-col-resize hover:bg-accent/50 transition-colors border-l border-border"
-                onMouseDown={handlePanelDragStart}
-                onDoubleClick={() => setVariablesPanelWidth(340)}
-                title="Drag to resize · Double-click to reset"
-                role="separator"
-                aria-label="Resize variables panel"
-              />
-              <div className="flex-1 min-w-0 border-l border-border flex flex-col overflow-hidden">
-                <GlobalVariablesPanel />
-              </div>
+              {variablesBody}
             </div>
           )}
         </main>

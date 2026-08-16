@@ -66,25 +66,25 @@ describe('ResponseViewer', () => {
   it('applies green class for 2xx status', () => {
     seedResponse(ok({ status: 200 }))
     render()
-    expect(screen.getByLabelText('Response status code')).toHaveClass('text-green-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-green-700')
   })
 
   it('applies blue class for 3xx status', () => {
     seedResponse(ok({ status: 301, statusText: 'Moved Permanently' }))
     render()
-    expect(screen.getByLabelText('Response status code')).toHaveClass('text-blue-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-blue-700')
   })
 
   it('applies yellow class for 4xx status', () => {
     seedResponse(ok({ status: 422, statusText: 'Unprocessable' }))
     render()
-    expect(screen.getByLabelText('Response status code')).toHaveClass('text-yellow-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-yellow-700')
   })
 
   it('applies red class for 5xx status', () => {
     seedResponse(ok({ status: 500, statusText: 'Server Error' }))
     render()
-    expect(screen.getByLabelText('Response status code')).toHaveClass('text-red-400')
+    expect(screen.getByLabelText('Response status code')).toHaveClass('text-red-700')
   })
 
   it('applies muted class for status 0', () => {
@@ -116,7 +116,7 @@ describe('ResponseViewer', () => {
   it('applies red latency class for > 800 ms', () => {
     seedResponse(ok({ durationMs: 1200 }))
     render()
-    expect(screen.getByLabelText('Response time')).toHaveClass('text-red-400')
+    expect(screen.getByLabelText('Response time')).toHaveClass('text-red-700', 'dark:text-red-400')
   })
 
   // ── Body tab (default) ─────────────────────────────────────────────────────
@@ -303,6 +303,53 @@ describe('ResponseViewer', () => {
     await waitFor(() =>
       expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument(),
     )
+  })
+
+  // ── Request-level failure vs. contract drift (P1-4) ────────────────────────
+
+  it('shows a "contract not evaluated" indicator, not a drift count, in the tab label for a 401 response', async () => {
+    seedResponse(ok({ status: 401, statusText: 'Unauthorized', body: '{"message":"Unauthenticated."}' }))
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Contract not evaluated — request failed')).toBeInTheDocument(),
+    )
+    expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument()
+  })
+
+  it('shows a "Request failed" message, not DriftReport, in the Validation tab for a 401 response', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ status: 401, statusText: 'Unauthorized', body: '{"message":"Unauthenticated."}' }))
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Contract not evaluated — request failed')).toBeInTheDocument(),
+    )
+    await user.click(screen.getByRole('tab', { name: /^Validation/ }))
+
+    expect(screen.getByText(/request failed \(401\)/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Drift violations')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('No contract violations — response matches the linked resource schema.'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows a "Contract not evaluated" note in the Network Error state when a resource is linked (P1-4 follow-up)', async () => {
+    // useExecuteRequest.ts routes a dispatch-level failure (status:0) to setError, never
+    // setSuccess — response stays null and the component takes its early-return path.
+    useExecutionStore.getState().setError(TAB_ID, 'Failed to fetch')
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+
+    expect(await screen.findByText('Network Error')).toBeInTheDocument()
+    expect(screen.getByText('Contract not evaluated')).toBeInTheDocument()
+  })
+
+  it('omits the "Contract not evaluated" note in the Network Error state when no resource is linked', async () => {
+    useExecutionStore.getState().setError(TAB_ID, 'Failed to fetch')
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} />)
+
+    expect(await screen.findByText('Network Error')).toBeInTheDocument()
+    expect(screen.queryByText('Contract not evaluated')).not.toBeInTheDocument()
   })
 
   it('shows the expected-fields checklist in the Validation tab, including missing fields', async () => {

@@ -328,7 +328,7 @@ export function ExtractResourceDialog({
                     )}
                     {state?.status === 'skipped' && (
                       <>
-                        <span className="text-[10px] text-muted-foreground/60 shrink-0">left opaque</span>
+                        <span className="text-[10px] text-muted-foreground shrink-0">left opaque</span>
                         <button
                           type="button"
                           className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline shrink-0"

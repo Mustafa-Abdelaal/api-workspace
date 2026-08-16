@@ -5,9 +5,12 @@ import { http, HttpResponse } from 'msw'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { server } from '@/test/server'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
 import { resetExecutionStore } from '@/stores/executionStore'
-import { mockProjects, mockUser, mockCreatedEndpointId } from '@/test/handlers'
+import { mockProjects, mockUser, mockCreatedEndpointId, mockCreatedDTOId } from '@/test/handlers'
 import { CurlImportDialog } from './CurlImportDialog'
+
+const API = 'http://localhost:8000/api'
 
 // A cURL that avoids { } so userEvent.type doesn't misinterpret braces as key modifiers.
 // For braces-heavy payloads we use fireEvent.change instead.
@@ -15,6 +18,10 @@ const SIMPLE_CURL = "curl -X GET 'https://api.example.com/users'"
 const BODY_CURL = "curl -X POST 'https://api.example.com/users' -H 'Content-Type: application/json' -d '{\"name\":\"Alice\"}'"
 const BEARER_CURL =
   "curl -X GET 'https://api.example.com/profile' -H 'Authorization: Bearer secret-token-123'"
+const MIXED_TYPE_BODY_CURL =
+  "curl -X POST 'https://api.example.com/users' -H 'Content-Type: application/json' -d '{\"name\":\"Alice\",\"age\":30,\"active\":true}'"
+const FORM_BODY_CURL =
+  "curl -X POST 'https://api.example.com/users' -H 'Content-Type: application/x-www-form-urlencoded' -d 'name=Alice&age=30'"
 
 describe('CurlImportDialog', () => {
   beforeEach(() => {
@@ -189,5 +196,167 @@ describe('CurlImportDialog', () => {
     const created = useUIStore.getState().requestDrafts[mockCreatedEndpointId]
     expect(created?.body).toBe('{"name":"Alice"}')
     expect(created?.headers.some((h) => h.key === 'Content-Type' && h.value === 'application/json')).toBe(true)
+  })
+
+  // Task P1-5: cURL import creates a linked Request DTO from the parsed body,
+  // reusing `inferJsonTypes` (the same primitive `CreateDTOFromBodyDialog` uses).
+  it('creates a Request DTO whose fields match a JSON body\'s keys/types on Create Endpoint', async () => {
+    localStorage.setItem('auth-storage', JSON.stringify({ state: { token: 'valid-token', user: mockUser } }))
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+
+    // POST /endpoints/:endpointId/dto uses the default handler (test/handlers.ts),
+    // which already returns mockCreatedDTOId — only the fields call needs capturing.
+    const postFieldCalls: { name: string; type: string; required: boolean; nullable: boolean }[] = []
+    server.use(
+      http.post(`${API}/dtos/:dtoId/fields`, async ({ request }) => {
+        const body = (await request.json()) as { name: string; type: string; required: boolean; nullable: boolean }
+        postFieldCalls.push(body)
+        return HttpResponse.json({ data: { id: 'field-1', fieldable_id: mockCreatedDTOId, fieldable_type: 'dto', ...body, default_value: null, example: null, enum_values: null, created_at: '2026-01-01T00:00:00.000000Z', updated_at: '2026-01-01T00:00:00.000000Z' } }, { status: 201 })
+      }),
+    )
+
+    const onOpenChange = vi.fn()
+    renderWithProviders(<CurlImportDialog open onOpenChange={onOpenChange} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: MIXED_TYPE_BODY_CURL },
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: /create endpoint/i })).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: /create endpoint/i }))
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(postFieldCalls).toHaveLength(3))
+
+    expect(postFieldCalls).toEqual(
+      expect.arrayContaining([
+        { name: 'name', type: 'string', required: true, nullable: false },
+        { name: 'age', type: 'integer', required: true, nullable: false },
+        { name: 'active', type: 'boolean', required: true, nullable: false },
+      ]),
+    )
+  })
+
+  it('types every field as string when the cURL body is form-encoded', async () => {
+    localStorage.setItem('auth-storage', JSON.stringify({ state: { token: 'valid-token', user: mockUser } }))
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+
+    const postFieldCalls: { name: string; type: string }[] = []
+    server.use(
+      http.post(`${API}/dtos/:dtoId/fields`, async ({ request }) => {
+        const body = (await request.json()) as { name: string; type: string; required: boolean; nullable: boolean }
+        postFieldCalls.push(body)
+        return HttpResponse.json({ data: { id: 'field-1', fieldable_id: mockCreatedDTOId, fieldable_type: 'dto', ...body, default_value: null, example: null, enum_values: null, created_at: '2026-01-01T00:00:00.000000Z', updated_at: '2026-01-01T00:00:00.000000Z' } }, { status: 201 })
+      }),
+    )
+
+    const onOpenChange = vi.fn()
+    renderWithProviders(<CurlImportDialog open onOpenChange={onOpenChange} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: FORM_BODY_CURL },
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: /create endpoint/i })).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: /create endpoint/i }))
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(postFieldCalls).toHaveLength(2))
+
+    expect(postFieldCalls).toEqual(
+      expect.arrayContaining([
+        { name: 'name', type: 'string', required: true, nullable: false },
+        { name: 'age', type: 'string', required: true, nullable: false },
+      ]),
+    )
+  })
+
+  it('does not create a Request DTO when the cURL command has no body', async () => {
+    localStorage.setItem('auth-storage', JSON.stringify({ state: { token: 'valid-token', user: mockUser } }))
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+
+    const postFieldCalls: unknown[] = []
+    server.use(
+      http.post(`${API}/dtos/:dtoId/fields`, async ({ request }) => {
+        postFieldCalls.push(await request.json())
+        return HttpResponse.json({ data: {} }, { status: 201 })
+      }),
+    )
+
+    const onOpenChange = vi.fn()
+    renderWithProviders(<CurlImportDialog open onOpenChange={onOpenChange} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: SIMPLE_CURL },
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: /create endpoint/i })).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: /create endpoint/i }))
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    expect(postFieldCalls).toHaveLength(0)
+  })
+
+  // ── Host-mismatch warning + Request Schema preview (Phase 6.2 impeccable critique) ──
+
+  it('shows a Request Schema field-count preview before Create Endpoint is clicked', async () => {
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: BODY_CURL },
+    })
+
+    await waitFor(() => expect(screen.getByText('Request Schema: 1 field will be created')).toBeInTheDocument())
+  })
+
+  it('warns when the pasted host differs from the project Base URL, without blocking Create Endpoint', async () => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], base_url: 'https://internal.taskflow.dev' }] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: SIMPLE_CURL }, // hits api.example.com
+    })
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(/This command targets api\.example\.com, but requests will use this project's Base URL \(internal\.taskflow\.dev\)/),
+      ).toBeInTheDocument(),
+    )
+    expect(screen.getByRole('button', { name: /create endpoint/i })).not.toBeDisabled()
+  })
+
+  it('does not warn when the pasted host matches the project Base URL', async () => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], base_url: 'https://api.example.com' }] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: SIMPLE_CURL },
+    })
+
+    await waitFor(() => expect(screen.getByText('GET')).toBeInTheDocument())
+    expect(screen.queryByText(/but requests will use this project's Base URL/)).not.toBeInTheDocument()
+  })
+
+  it('does not warn when the project has no Base URL set', async () => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id }) // mockProjects[0].base_url is null
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: SIMPLE_CURL },
+    })
+
+    await waitFor(() => expect(screen.getByText('GET')).toBeInTheDocument())
+    expect(screen.queryByText(/but requests will use this project's Base URL/)).not.toBeInTheDocument()
   })
 })

@@ -102,7 +102,7 @@ export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState }: DTOMa
           </Button>
         </div>
         {!body.trim() && (
-          <p className="text-[10px] text-muted-foreground/60">
+          <p className="text-[10px] text-muted-foreground">
             Add a request body in the Run tab to generate from it.
           </p>
         )}
@@ -240,7 +240,7 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedBy
           <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
             Request Schema (DTO)
           </span>
-          <span className="text-[11px] text-muted-foreground/70">
+          <span className="text-[11px] text-muted-foreground">
             What your API expects in the body — used to catch bad requests before you send them.
           </span>
         </div>
@@ -248,7 +248,7 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedBy
           <Button
             variant="ghost"
             size="sm"
-            className="h-6 px-2 text-[10px] text-muted-foreground hover:text-red-400"
+            className="h-6 px-2 text-[10px] text-muted-foreground hover:text-red-700 dark:hover:text-red-400"
             onClick={() => setDeleteDialogOpen(true)}
           >
             Delete Schema

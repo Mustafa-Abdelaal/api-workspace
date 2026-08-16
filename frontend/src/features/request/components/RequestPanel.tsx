@@ -7,6 +7,9 @@ import type { WorkspaceTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
+import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
+import { useResourceList } from '@/features/resources/queries/useResourceList'
+import { useFieldListForDTO, useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { MethodSelector } from './MethodSelector'
@@ -29,14 +32,21 @@ import type { EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { RequestHeader } from '@/types/request'
 import type { ExecutionRequest } from '@/types/execution'
+import type { ExampleContractSnapshot } from '@/types/example'
+import type { BaseUrlSource } from '@/lib/interpolation'
 
 interface RequestPanelProps {
   tab: WorkspaceTab
   resolvedBaseUrl?: string
+  /** Resolved base URL value for the URL bar chip to *display* — see WorkspacePage.tsx. */
+  displayBaseUrl?: string
+  displayBaseUrlSource?: BaseUrlSource
   projectDefaultAuthType?: EndpointAuthType | null
   projectDefaultAuthConfig?: AuthConfig | null
   onNavigateToContract?: () => void
   onOpenBaseUrlSettings?: () => void
+  /** Chip CTA when an environment variable (not Project Settings) is authoritative — see P0-1. */
+  onOpenBaseUrlVariable?: () => void
 }
 
 const EMPTY_HEADERS: RequestHeader[] = []
@@ -46,10 +56,13 @@ const MIN_RESPONSE_HEIGHT = 200
 export function RequestPanel({
   tab,
   resolvedBaseUrl = '',
+  displayBaseUrl = '',
+  displayBaseUrlSource = 'none',
   projectDefaultAuthType,
   projectDefaultAuthConfig,
   onNavigateToContract,
   onOpenBaseUrlSettings,
+  onOpenBaseUrlVariable,
 }: RequestPanelProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
@@ -69,6 +82,19 @@ export function RequestPanel({
 
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
   const updateEndpoint = useUpdateEndpoint(tab.projectId)
+
+  // Phase 6.2 P2-7 — same data sources EndpointSummaryCard/ContractView already warm for
+  // this tab (docs/rules/frontend.md "EndpointSummaryCard Rules") — a cache hit in the
+  // common case, used to build the contract snapshot passed into SaveAsExampleModal below.
+  const { data: dto } = useDTOQuery(tab.endpointId)
+  const { data: dtoFields } = useFieldListForDTO(dto?.id)
+  const { data: resources } = useResourceList(tab.projectId)
+  const linkedResource = resources?.find((r) => r.id === endpoint?.resource_id)
+  const { data: resourceFields } = useFieldListForResource(linkedResource?.id)
+  const contractSnapshot: ExampleContractSnapshot = {
+    dto: dto ? (dtoFields ?? []).map((f) => ({ name: f.name, type: f.type })) : null,
+    resource: linkedResource ? (resourceFields ?? []).map((f) => ({ name: f.name, type: f.type })) : null,
+  }
 
   // Compare base path only — draftUrl may include ?params from ParamsEditor sync.
   const isDirty = !!endpoint && !!draftMethod && !!draftUrl &&
@@ -223,14 +249,14 @@ export function RequestPanel({
         {/* ── Endpoint context row ────────────────────────────────────────── */}
         <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px] shrink-0">
           {endpoint.description && (
-            <span className="text-xs text-muted-foreground/70 truncate flex-1">
+            <span className="text-xs text-muted-foreground truncate flex-1">
               {endpoint.description}
             </span>
           )}
           {!endpoint.description && <div className="flex-1" />}
           {isDirty && (
             <button
-              className="shrink-0 h-6 px-2 text-[10px] font-medium text-amber-400 border border-amber-400/40 rounded hover:bg-amber-400/10 transition-colors disabled:opacity-50"
+              className="shrink-0 h-6 px-2 text-[10px] font-medium text-amber-700 dark:text-amber-400 border border-amber-700/40 dark:border-amber-400/40 rounded hover:bg-amber-400/10 transition-colors disabled:opacity-50"
               onClick={() => updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod, path: getParamsBasePath(draftUrl!) } })}
               disabled={updateEndpoint.isPending}
               aria-label="Save endpoint changes"
@@ -246,7 +272,7 @@ export function RequestPanel({
             <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
               <MethodSelector tabId={tab.id} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} />
+              <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} />
             </div>
           </div>
         )}
@@ -432,6 +458,7 @@ export function RequestPanel({
         onClose={() => setSaveModalOpen(false)}
         endpointId={tab.endpointId}
         tabId={tab.id}
+        contractSnapshot={contractSnapshot}
       />
 
       <ExtractResourceDialog

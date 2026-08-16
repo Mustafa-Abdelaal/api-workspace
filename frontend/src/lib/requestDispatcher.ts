@@ -1,10 +1,42 @@
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 import { apiFetch } from '@/lib/api'
 import { isPrivateHost } from '@/lib/urlUtils'
+import { describeUnresolvedUrl } from '@/lib/urlTokens'
 
 export interface DispatchResult {
   request: ExecutionRequest
   response: ExecutionResponse
+}
+
+/**
+ * fetch() deliberately hides *why* a request failed (security), so a genuine
+ * connection-refused/unreachable-host case and an actual CORS rejection both
+ * surface as the same opaque "Failed to fetch"/"Load failed" error — no browser
+ * signal distinguishes them from JS. Two things are still detectable without
+ * that signal, both from data already in hand: a protocol mismatch is visible
+ * directly from the URL (an https:// target on a private/local host — local
+ * dev backends are conventionally plain HTTP), and Electron can never hit a
+ * CORS rejection at all (electron/main.js gives it its own CORS passthrough),
+ * so a failure there is always connection-refused/unreachable, never CORS.
+ */
+function describeConnectionFailure(url: string, isElectronBuild: boolean): string {
+  let parsed: URL | null
+  try {
+    parsed = new URL(url)
+  } catch {
+    parsed = null
+  }
+
+  if (parsed?.protocol === 'https:' && isPrivateHost(url)) {
+    const httpUrl = `http:${url.slice(parsed.protocol.length)}`
+    return `Could not connect over HTTPS to ${parsed.host} — local/private servers are usually plain HTTP. Try ${httpUrl} instead`
+  }
+
+  if (isElectronBuild) {
+    return `Could not connect to ${parsed?.host ?? 'the server'} — it appears to be unreachable (connection refused, or not running)`
+  }
+
+  return 'Could not connect — the server may be unreachable or blocking cross-origin requests (CORS)'
 }
 
 /**
@@ -63,9 +95,11 @@ async function dispatchDirect(request: ExecutionRequest): Promise<DispatchResult
       request,
       response: {
         status: 0,
-        statusText: isCorsLikely
-          ? 'Could not connect — the server may be unreachable or blocking cross-origin requests (CORS)'
-          : message,
+        statusText:
+          describeUnresolvedUrl(request.url) ??
+          (isCorsLikely
+            ? describeConnectionFailure(request.url, Boolean(window.electronAPI))
+            : message),
         headers: {},
         body: '',
         durationMs,
@@ -90,7 +124,13 @@ async function dispatchViaProxy(request: ExecutionRequest): Promise<DispatchResu
 
     return {
       request,
-      response: { status: 0, statusText: message, headers: {}, body: '', durationMs },
+      response: {
+        status: 0,
+        statusText: describeUnresolvedUrl(request.url) ?? message,
+        headers: {},
+        body: '',
+        durationMs,
+      },
     }
   }
 }

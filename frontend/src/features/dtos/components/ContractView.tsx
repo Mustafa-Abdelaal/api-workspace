@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { FileCode2, Layers } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { FileCode2, Layers, Plus, Workflow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import { DTOManager } from './DTOManager'
@@ -11,6 +11,8 @@ import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
+import { ScenarioSuiteFormModal } from '@/features/scenarios/components/ScenarioSuiteFormModal'
+import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
 import type { Endpoint } from '@/types/endpoint'
 
 interface ContractViewProps {
@@ -32,6 +34,15 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
 
   const [generateOpen, setGenerateOpen] = useState(false)
   const [extractOpen, setExtractOpen] = useState(false)
+  const [addToWorkflowOpen, setAddToWorkflowOpen] = useState(false)
+
+  // P1-14 — "Used in N Workflows" reuses the already-loaded scenario_steps.endpoint_id link;
+  // no new query, no new data model (useScenarioSuiteList already eager-loads `steps`).
+  const { data: scenarioSuites = [] } = useScenarioSuiteList(endpoint.project_id)
+  const workflowCount = useMemo(
+    () => scenarioSuites.filter((suite) => suite.steps.some((step) => step.endpoint_id === endpoint.id)).length,
+    [scenarioSuites, endpoint.id],
+  )
 
   // Nothing configured yet — teach instead of presenting two bare, unrelated empty panels.
   const showGuidedEmptyState = !dtoLoading && !dto && !linkedResource
@@ -43,6 +54,30 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
           <RestrictedAccessNotice resource="contracts" />
         </div>
       )}
+
+      <div className="p-4 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Workflow size={12} />
+          {workflowCount > 0 ? (
+            <span>
+              Used in {workflowCount} workflow{workflowCount === 1 ? '' : 's'}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">Not used in any workflow yet</span>
+          )}
+        </span>
+        {canEdit && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 px-2.5 text-xs"
+            onClick={() => setAddToWorkflowOpen(true)}
+          >
+            <Plus size={11} />
+            Add to Workflow
+          </Button>
+        )}
+      </div>
 
       {showGuidedEmptyState && (
         <div className="p-4 flex flex-col gap-3">
@@ -65,7 +100,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
             <div className="pl-3">
               <span className="text-foreground">"id"</span>
               <span className="text-orange-600 dark:text-orange-400 ml-2">integer</span>
-              <span className="text-muted-foreground/60 ml-2">// inferred from your JSON</span>
+              <span className="text-muted-foreground ml-2">// inferred from your JSON</span>
             </div>
             <div className="pl-3">
               <span className="text-foreground">"email"</span>
@@ -98,7 +133,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
             </div>
           )}
           {canEdit && !body.trim() && !hasSuccessResponse && (
-            <p className="text-[10px] text-muted-foreground/60">
+            <p className="text-[10px] text-muted-foreground">
               Add a request body or run the request once in the Run tab to unlock either action.
             </p>
           )}
@@ -128,6 +163,12 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
         endpointId={endpoint.id}
         endpointName={endpoint.name}
         projectId={endpoint.project_id}
+      />
+      <ScenarioSuiteFormModal
+        projectId={endpoint.project_id}
+        open={addToWorkflowOpen}
+        onOpenChange={setAddToWorkflowOpen}
+        initialEndpoint={endpoint}
       />
     </div>
   )

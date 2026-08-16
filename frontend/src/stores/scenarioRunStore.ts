@@ -9,6 +9,9 @@ import type {
 interface ScenarioRunState {
   runs: Record<string, ScenarioRunResult>
   startRun: (suiteId: string, steps: ScenarioStepRun[]) => void
+  /** Pre-flight rejection: no thread ever fired. `unresolvedVariables` names the exact
+   * `{{key}}`s that couldn't be resolved from any scope or any step's `extract` rules. */
+  blockRun: (suiteId: string, unresolvedVariables: string[]) => void
   setThreadStatus: (
     suiteId: string,
     stepId: string,
@@ -23,7 +26,13 @@ interface ScenarioRunState {
     durationMs: number,
     responseBody: string,
   ) => void
-  recordThreadFired: (suiteId: string, stepId: string, threadIndex: number, firedAtMs: number) => void
+  recordThreadFired: (
+    suiteId: string,
+    stepId: string,
+    threadIndex: number,
+    firedAtMs: number,
+    firedAtEpochMs: number,
+  ) => void
   recordAssertionResults: (
     suiteId: string,
     stepId: string,
@@ -64,6 +73,14 @@ export const useScenarioRunStore = create<ScenarioRunState>((set) => ({
       runs: { ...s.runs, [suiteId]: { status: 'running', steps, threadVariables: {} } },
     })),
 
+  blockRun: (suiteId, unresolvedVariables) =>
+    set((s) => ({
+      runs: {
+        ...s.runs,
+        [suiteId]: { status: 'blocked', steps: [], threadVariables: {}, unresolvedVariables },
+      },
+    })),
+
   setThreadStatus: (suiteId, stepId, threadIndex, status) =>
     set((s) => {
       const run = s.runs[suiteId]
@@ -84,11 +101,16 @@ export const useScenarioRunStore = create<ScenarioRunState>((set) => ({
       }
     }),
 
-  recordThreadFired: (suiteId, stepId, threadIndex, firedAtMs) =>
+  recordThreadFired: (suiteId, stepId, threadIndex, firedAtMs, firedAtEpochMs) =>
     set((s) => {
       const run = s.runs[suiteId]
       if (!run) return s
-      return { runs: { ...s.runs, [suiteId]: updateThread(run, stepId, threadIndex, { firedAtMs }) } }
+      return {
+        runs: {
+          ...s.runs,
+          [suiteId]: updateThread(run, stepId, threadIndex, { firedAtMs, firedAtEpochMs }),
+        },
+      }
     }),
 
   recordAssertionResults: (suiteId, stepId, perThread, batch) =>

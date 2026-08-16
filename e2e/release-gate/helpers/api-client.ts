@@ -23,6 +23,7 @@ export interface TestProject {
   id: string;
   name: string;
   created_by: string;
+  base_url?: string | null;
 }
 
 export interface TestEndpoint {
@@ -147,6 +148,15 @@ export async function createProject(token: string, name?: string): Promise<TestP
 
 export async function deleteProject(token: string, id: string): Promise<void> {
   await req<void>('DELETE', `/projects/${id}`, undefined, token);
+}
+
+export async function updateProject(
+  token: string,
+  id: string,
+  patch: { base_url?: string | null; name?: string },
+): Promise<TestProject> {
+  const data = await req<{ data: TestProject }>('PUT', `/projects/${id}`, patch, token);
+  return data.data;
 }
 
 // ── Endpoints ─────────────────────────────────────────────────────────────────

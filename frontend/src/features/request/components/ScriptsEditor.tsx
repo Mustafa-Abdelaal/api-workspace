@@ -162,7 +162,7 @@ export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
       )}
 
       {rules.length > 0 && (
-        <p className="text-[10px] text-muted-foreground/60">
+        <p className="text-[10px] text-muted-foreground">
           Values are extracted after each request and written to the selected variable scope.
         </p>
       )}

@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, Copy, Link2, Pencil, Terminal } from 'lucide-react'
+import { AlertTriangle, Check, Copy, Link2, Pencil, Terminal } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,29 +14,58 @@ import { SendButton } from '@/components/request/SendButton'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { VariableInput } from './VariableInput'
 import { VariableChipSpan } from './variableChips'
-import { parseVariableChips } from './variableChipParsing'
+import { PathParamChipSpan } from './pathParamChip'
+import { parseUrlTokens } from '@/lib/urlTokens'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import type { BaseUrlSource } from '@/lib/interpolation'
 
 // ── Base URL chip ────────────────────────────────────────────────────────────
 
-/** Compact chip label: the literal {{baseUrl}} token if that's the whole value, otherwise host-only, elided. */
+/**
+ * Chip label: the literal {{baseUrl}} token if that's the whole value, otherwise
+ * host + path (query/hash dropped as noise) — CSS `truncate` on the wrapping span
+ * elides with an ellipsis only once it genuinely doesn't fit (Phase 6.2 P2-2: the
+ * chip used to hard-truncate to hostname-only even at full viewport width, hiding
+ * exactly the path info this control exists to let a user trust before Send).
+ */
 function getBaseChipLabel(base: string): string {
   const trimmed = base.trim()
   if (/^\{\{[^}]+}}$/.test(trimmed)) return trimmed
   try {
-    return `${new URL(trimmed).hostname}…`
+    const parsed = new URL(trimmed)
+    const path = parsed.pathname !== '/' ? parsed.pathname.replace(/\/$/, '') : ''
+    return `${parsed.host}${path}`
   } catch {
-    const host = trimmed.replace(/^\/+/, '').split('/')[0]
-    return host ? `${host}…` : trimmed
+    return trimmed.replace(/^\/+/, '').replace(/\/$/, '') || trimmed
   }
 }
 
 interface BaseUrlChipProps {
   resolvedBaseUrl: string
+  /** Which field is actually driving `resolvedBaseUrl` — governs tooltip copy and which
+   * settings screen the chip opens (P0-1: the old always-"Project Settings" CTA was wrong
+   * whenever an environment variable was the one actually winning). */
+  baseUrlSource?: BaseUrlSource
   onOpenSettings?: () => void
+  onOpenVariable?: () => void
 }
 
-function BaseUrlChip({ resolvedBaseUrl, onOpenSettings }: BaseUrlChipProps) {
+const SOURCE_COPY: Record<BaseUrlSource, { tooltip: string; cta: string }> = {
+  project: {
+    tooltip: "From this project's Base URL field.",
+    cta: 'Click to edit in Project Settings',
+  },
+  'environment-override': {
+    tooltip: "Set by this environment's `baseUrl` variable — overriding the project's Base URL field.",
+    cta: 'Click to edit in the Variables panel',
+  },
+  none: {
+    tooltip: 'No base URL is set for this project or environment — the request below has no resolvable host.',
+    cta: 'Click to set a Base URL in Project Settings',
+  },
+}
+
+function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, onOpenVariable }: BaseUrlChipProps) {
   const chipRef = useRef<HTMLButtonElement>(null)
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [rect, setRect] = useState<DOMRect | null>(null)
@@ -65,7 +94,17 @@ function BaseUrlChip({ resolvedBaseUrl, onOpenSettings }: BaseUrlChipProps) {
     setTimeout(() => setCopied(false), 1200)
   }
 
-  const label = getBaseChipLabel(resolvedBaseUrl)
+  // Driven by the actual value, not the source prop alone — a caller that only passes
+  // `resolvedBaseUrl` (source left at its default) must still render a real chip, not
+  // fall into the warning state just because `baseUrlSource` wasn't wired up.
+  const isUnset = !resolvedBaseUrl
+  const effectiveSource: BaseUrlSource = isUnset ? 'none' : baseUrlSource === 'none' ? 'project' : baseUrlSource
+  const label = isUnset ? 'No base URL set' : getBaseChipLabel(resolvedBaseUrl)
+  const copy = SOURCE_COPY[effectiveSource]
+  // The chip's own click target routes to wherever the resolved value actually comes
+  // from — Project Settings for the 'project'/'none' cases, the Variables panel when
+  // an environment variable is the one currently winning.
+  const handleClick = effectiveSource === 'environment-override' ? onOpenVariable : onOpenSettings
 
   const tooltip =
     open && rect
@@ -76,22 +115,27 @@ function BaseUrlChip({ resolvedBaseUrl, onOpenSettings }: BaseUrlChipProps) {
             onMouseEnter={cancelHide}
             onMouseLeave={scheduleHide}
           >
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] text-muted-foreground font-mono break-all flex-1">
-                {resolvedBaseUrl}
-              </span>
-              <button
-                type="button"
-                className="shrink-0 text-muted-foreground hover:text-foreground"
-                onClick={handleCopy}
-                aria-label="Copy base URL"
-                title="Copy base URL"
-              >
-                {copied ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
-              </button>
-            </div>
-            {onOpenSettings && (
-              <span className="text-[10px] text-muted-foreground/70">Click to edit in Project Settings</span>
+            {!isUnset && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-muted-foreground font-mono break-all flex-1">
+                  {resolvedBaseUrl}
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 text-muted-foreground hover:text-foreground"
+                  onClick={handleCopy}
+                  aria-label="Copy base URL"
+                  title="Copy base URL"
+                >
+                  {copied ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+                </button>
+              </div>
+            )}
+            <span className={cn('text-[10px]', isUnset ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
+              {copy.tooltip}
+            </span>
+            {handleClick && (
+              <span className="text-[10px] text-muted-foreground">{copy.cta}</span>
             )}
           </div>,
           document.body,
@@ -103,15 +147,20 @@ function BaseUrlChip({ resolvedBaseUrl, onOpenSettings }: BaseUrlChipProps) {
       <button
         type="button"
         ref={chipRef}
-        className="shrink-0 inline-flex items-center gap-1 px-1.5 h-9 rounded-lg text-[11px] font-mono border border-border bg-muted/40 text-muted-foreground hover:bg-muted/60 transition-colors"
+        className={cn(
+          'shrink-0 inline-flex items-center gap-1 px-1.5 h-9 rounded-lg text-[11px] font-mono border transition-colors',
+          isUnset
+            ? 'border-amber-600/40 bg-amber-600/10 text-amber-700 hover:bg-amber-600/20 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-400 dark:hover:bg-amber-400/20'
+            : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted/60',
+        )}
         onMouseEnter={show}
         onMouseLeave={scheduleHide}
-        onClick={onOpenSettings}
-        aria-label={`Base URL: ${resolvedBaseUrl}`}
-        title={resolvedBaseUrl}
+        onClick={handleClick}
+        aria-label={isUnset ? 'Base URL: not set' : `Base URL: ${resolvedBaseUrl}`}
+        title={isUnset ? 'No base URL set' : resolvedBaseUrl}
       >
-        <Link2 size={11} />
-        <span className="truncate max-w-[140px]">{label}</span>
+        {isUnset ? <AlertTriangle size={11} /> : <Link2 size={11} />}
+        <span className="truncate max-w-[280px]">{label}</span>
       </button>
       {tooltip}
     </>
@@ -132,9 +181,11 @@ interface URLBarProps {
   curlPreviewOpen?: boolean
   onEditCurl?: () => void
   onOpenBaseUrlSettings?: () => void
+  onOpenBaseUrlVariable?: () => void
+  baseUrlSource?: BaseUrlSource
 }
 
-export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings }: URLBarProps) {
+export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', baseUrlSource = 'none', inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, onOpenBaseUrlVariable }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
@@ -170,8 +221,10 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
     }
   }, [])
 
-  // Show base URL prefix when: a base URL is resolved, the path doesn't start with http(s)://
-  const showPrefix = !!resolvedBaseUrl && !url.match(/^https?:\/\//)
+  // Show the Base URL chip whenever the path isn't already absolute — including when
+  // nothing resolved, so the "No base URL set" warning state (P0-3) is visible instead
+  // of the chip just disappearing and leaving the bare unresolvable path with no cue.
+  const showPrefix = !url.match(/^https?:\/\//)
 
   // Display-only overlap fix: when the path already repeats the base URL's own path
   // segment (import artifact — see Track D), hide the duplicate while unfocused.
@@ -181,8 +234,11 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
   const hasOverlap = dedupedUrl !== url
 
   const displayUrl = !focused && hasOverlap ? dedupedUrl : url
-  const chips = parseVariableChips(displayUrl)
-  const hasChips = chips.some((p) => p.type === 'var')
+  // URL-specific token parsing (not the shared variableChipParsing.ts) — the URL bar is
+  // the one field where a bare single-brace `{token}` is a meaningful, flaggable mismatch
+  // (Postman/Swagger-style path parameter) rather than incidental text (see P0-3).
+  const chips = parseUrlTokens(displayUrl)
+  const hasChips = chips.some((p) => p.type === 'var' || p.type === 'pathParam')
   // Chip mode: variable-token formatting is live (on regardless of focus, per Postman-grade
   // UX — no need to blur to see it); the base-path overlap dedupe is a separate, unrelated
   // display-only fix that stays blur-only (hides the duplicate only while not editing).
@@ -212,7 +268,12 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
        * applied when the chip overlay is replacing the visual text.
        */}
       {showPrefix && (
-        <BaseUrlChip resolvedBaseUrl={resolvedBaseUrl} onOpenSettings={onOpenBaseUrlSettings} />
+        <BaseUrlChip
+          resolvedBaseUrl={resolvedBaseUrl}
+          baseUrlSource={baseUrlSource}
+          onOpenSettings={onOpenBaseUrlSettings}
+          onOpenVariable={onOpenBaseUrlVariable}
+        />
       )}
       <div className="relative flex-1 min-w-0">
         <VariableInput
@@ -240,18 +301,22 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
               className="flex items-center overflow-hidden whitespace-nowrap"
               style={{ transform: `translateX(-${scrollLeft}px)` }}
             >
-              {chips.map((part, i) =>
-                part.type === 'text' ? (
-                  <span
-                    key={i}
-                    className="font-mono text-xs text-foreground whitespace-pre"
-                  >
-                    {part.content}
-                  </span>
-                ) : (
-                  <VariableChipSpan key={i} varKey={part.key} suggestions={suggestions} />
-                ),
-              )}
+              {chips.map((part, i) => {
+                if (part.type === 'text') {
+                  return (
+                    <span
+                      key={i}
+                      className="font-mono text-xs text-foreground whitespace-pre"
+                    >
+                      {part.content}
+                    </span>
+                  )
+                }
+                if (part.type === 'pathParam') {
+                  return <PathParamChipSpan key={i} token={part.token} />
+                }
+                return <VariableChipSpan key={i} varKey={part.key} suggestions={suggestions} />
+              })}
             </span>
           </div>
         )}
@@ -306,7 +371,7 @@ export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', inputCl
               <DropdownMenuItem onClick={onEditCurl} className="text-xs gap-2">
                 <Pencil size={11} />
                 Edit as cURL
-                <span className="ml-auto text-muted-foreground/60 font-mono text-[10px]">⌘E</span>
+                <span className="ml-auto text-muted-foreground font-mono text-[10px]">⌘E</span>
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

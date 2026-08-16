@@ -1,0 +1,49 @@
+# Auth & Accounts — Technical Deep-Dive
+
+Companion to the [Auth & Accounts user guide](../user-guide/auth-accounts.md). Concepts only.
+
+---
+
+## Registration: a global switch, not per-project
+
+Whether self-registration is allowed at all is controlled by a single global configuration flag, off by default. When it's off, the registration endpoint refuses every request outright with a plain "closed" response, before it even looks at the submitted form — there's no partial or per-project registration mode. When it's on, the only requirements are a name, a unique email, and a password of at least 8 characters (confirmed by typing it twice) — there is no email-verification step anywhere in the system; a successful registration logs you in immediately.
+
+---
+
+## Two login paths, one endpoint
+
+Both login methods hit the same operation, and which one runs is decided purely by which fields you submitted — a device name is always required either way (it's the human-readable label your session gets, useful for the "Regenerate token" behavior described below):
+
+### Email + password
+The standard path: look up the account by email, and check the submitted password against the account's stored password hash. A wrong email or wrong password produces the exact same generic "credentials are incorrect" message — deliberately not revealing which of the two was wrong, a standard precaution against confirming whether a given email has an account at all.
+
+### Raw access-token string
+Instead of email/password, you can submit a `token` field containing a **literal personal access token string** — the exact value you'd find sitting in the token storage table, copied and pasted as-is. This is matched with a **plain, unhashed equality comparison** against the stored value — deliberately bypassing the framework's normal token-verification path, which would otherwise hash whatever you submit before comparing it against a hashed value in storage. The code carries an explicit comment marking this as intentional: it exists specifically so a token can be copied straight out of the database (during development or test-fixture seeding, for example) and pasted directly into the login form to authenticate as that account, without ever touching a password.
+
+Worth being precise about what this means in practice: **anyone who can read a row out of the access-token table can log in as that account**, with no password involved at all. That's a deliberate developer/QA convenience for this tool, not a production-grade credential exchange — treat it accordingly, and don't treat a copyable token value as something safe to leave lying around.
+
+Either path finishes the same way: any existing session under the same device name is deleted first (so logging in again under the same device name replaces that session rather than piling up a second one), and a fresh token is issued with a long default expiration (roughly a year, configurable).
+
+---
+
+## Session persistence and validation
+
+The client keeps the current token and user object in a small, persisted, purely client-side store — not part of the server-data cache layer, since it's genuinely local session state, not something fetched from an API in the usual sense. On a cold app start, a lightweight "who am I" check silently re-validates the stored token against the server once the persisted store has finished loading; a failure clears the local session (which is what actually triggers a redirect to the login screen), a success refreshes the cached user details. This check is deliberately infrequent — it's not re-run on every navigation, just periodically, to avoid hammering the server for something that rarely changes.
+
+Route access is gated by two complementary guards: one that redirects an unauthenticated visitor away from anything requiring a session, and a mirror-image one that redirects an already-authenticated user away from the login/register screens themselves (so you can't "log in" again while already logged in).
+
+**Logging out** deletes only the current session's token server-side — other devices or browser sessions you're logged into elsewhere are entirely unaffected. Client-side, logging out always clears local session state, cached data, and open-tab state regardless of whether the server-side delete call actually succeeds — this is deliberate, specifically so that an already-expired or already-invalid session can still be "logged out of" locally, and so nothing from one person's session can leak into the next person's, if they share a machine.
+
+**Regenerating your token** is more aggressive than logging out: it deletes every session token you currently have, everywhere, and issues exactly one new one, under the same device-name label the request came from. There's no separate refresh-token rotation mechanism — a token is simply valid until it expires or you explicitly regenerate it.
+
+---
+
+## The provisioned-account password mechanism
+
+This is the same mechanism described in the [Project Settings technical guide](project-management.md#members-invites-and-the-provisioned-account-flow) — when a project Owner invites someone by email who has no existing account, a new account is created with a random password, a "must change password" flag, and that same random password stored a second time in a reversible, encrypted form solely so the inviting Owner can retrieve and hand it off. On that account's first successful login, the "must change password" flag is what redirects the client straight to a forced password-set screen instead of the rest of the app. Completing that screen is a normal password-change operation that also clears the flag and wipes the encrypted temporary-password copy — after that point, it's an entirely ordinary account with no trace of the provisioning step left behind.
+
+---
+
+## Admin-created accounts
+
+A site admin creating an account directly (see the [Admin guide](admin.md)) is a third, separate path — the admin sets a real password directly at creation time (not a generated temporary one), and there's no "must change password" flag involved. It's a plain, immediately-usable account from the start. Optionally, the same operation can add the new account straight into a chosen project with a chosen role in the same step, skipping the normal invite flow entirely.

@@ -69,34 +69,34 @@ export function ColdStartPanel({ backendOnline, dbOnline, onClose }: Props) {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             {backendOnline
-              ? <CheckCircle2 size={12} className="text-green-400 shrink-0" />
-              : <Loader2 size={12} className="text-amber-400 shrink-0 animate-spin" />}
+              ? <CheckCircle2 size={12} className="text-green-700 dark:text-green-400 shrink-0" />
+              : <Loader2 size={12} className="text-amber-700 dark:text-amber-400 shrink-0 animate-spin" />}
             <span className="text-foreground">Backend</span>
             <span className="text-muted-foreground/50">Render</span>
           </div>
-          <span className="text-muted-foreground/40">~60 s</span>
+          <span className="text-muted-foreground">~60 s</span>
         </div>
 
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             {dbOnline
-              ? <CheckCircle2 size={12} className="text-green-400 shrink-0" />
+              ? <CheckCircle2 size={12} className="text-green-700 dark:text-green-400 shrink-0" />
               : backendOnline
-                ? <Loader2 size={12} className="text-amber-400 shrink-0 animate-spin" />
+                ? <Loader2 size={12} className="text-amber-700 dark:text-amber-400 shrink-0 animate-spin" />
                 : <Loader2 size={12} className="text-muted-foreground/30 shrink-0" />}
             <span className="text-foreground">Database</span>
             <span className="text-muted-foreground/50">Aiven MySQL</span>
           </div>
-          <span className="text-muted-foreground/40">~5 min</span>
+          <span className="text-muted-foreground">~5 min</span>
         </div>
       </div>
 
-      <div className="px-3 pb-1 flex items-center justify-between text-[10px] text-muted-foreground/40">
+      <div className="px-3 pb-1 flex items-center justify-between text-[10px] text-muted-foreground">
         <span>Elapsed</span>
         <span>{formatElapsed(elapsed)}</span>
       </div>
 
-      <div className="mx-3 mb-3 mt-1 rounded bg-muted/30 border border-border/60 p-2 h-[88px] overflow-y-auto text-[10px] text-muted-foreground/60 leading-relaxed">
+      <div className="mx-3 mb-3 mt-1 rounded bg-muted/30 border border-border/60 p-2 h-[88px] overflow-y-auto text-[10px] text-muted-foreground leading-relaxed">
         {log.slice(-8).map((line, i) => (
           <div key={i}>{line}</div>
         ))}

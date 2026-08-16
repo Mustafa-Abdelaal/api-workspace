@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Globe, FolderPlus, Plus, Search, X } from 'lucide-react'
+import { Boxes, Globe, FolderPlus, Plus, Search, X } from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -21,9 +21,12 @@ import { useUIStore } from '@/lib/store'
 import { FolderRow } from './FolderRow'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
+import { GlobalEndpointSearchResults } from '@/features/endpoints/components/GlobalEndpointSearchResults'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
+import { matchesEndpointQuery } from '@/lib/endpointSearch'
 import type { Endpoint } from '@/types/endpoint'
+import type { Project } from '@/types/project'
 
 const ROOT_DROP_ID = '__root__'
 
@@ -54,6 +57,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const openTab = useUIStore((s) => s.openTab)
   const closeTab = useUIStore((s) => s.closeTab)
   const initDraft = useUIStore((s) => s.initDraft)
+  const setSelectedProject = useUIStore((s) => s.setSelectedProject)
 
   const { data: defaultHeaders } = useProjectDefaultHeaders(projectId)
 
@@ -65,6 +69,10 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const [activeEndpoint, setActiveEndpoint] = useState<Endpoint | null>(null)
   const [showSearch, setShowSearch] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
+  // Phase 6.2 P2-5 — 'project' (default, unchanged behavior) filters this panel's own
+  // endpoint tree; 'global' swaps the tree for a flat cross-project result list covering
+  // every one of the user's projects, not only already-expanded sidebar panels.
+  const [searchScope, setSearchScope] = useState<'project' | 'global'>('project')
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const sidebarSearchTrigger = useUIStore((s) => s.sidebarSearchTrigger)
@@ -92,21 +100,21 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const subFoldersOf = (parentId: string) =>
     [...(folders ?? [])].filter((f) => f.parent_id === parentId).sort((a, b) => a.order - b.order)
 
-  const q = filterQuery.trim().toLowerCase()
-  const isFiltering = q.length > 0
+  const isFiltering = filterQuery.trim().length > 0
+  const isGlobalSearch = showSearch && searchScope === 'global' && isFiltering
 
   const endpointsInFolder = useCallback(
     (folderId: string) => {
       const all = (endpoints ?? []).filter((e) => e.folder_id === folderId)
       if (!isFiltering) return all
-      return all.filter((e) => (e.name ?? '').toLowerCase().includes(q) || e.path.toLowerCase().includes(q))
+      return all.filter((e) => matchesEndpointQuery(e, filterQuery))
     },
-    [endpoints, isFiltering, q],
+    [endpoints, isFiltering, filterQuery],
   )
 
   const ungroupedEndpoints = [...(endpoints ?? [])]
     .filter((e) => e.folder_id === null)
-    .filter((e) => !isFiltering || (e.name ?? '').toLowerCase().includes(q) || e.path.toLowerCase().includes(q))
+    .filter((e) => !isFiltering || matchesEndpointQuery(e, filterQuery))
     .sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
 
   const ungroupedIds = ungroupedEndpoints.map((e) => e.id)
@@ -150,6 +158,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   function closeSearch() {
     setShowSearch(false)
     setFilterQuery('')
+    setSearchScope('project')
+  }
+
+  function handleGlobalResultSelect(endpoint: Endpoint, project: Project) {
+    setSelectedProject(project.id)
+    openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId: project.id })
+    closeSearch()
   }
 
   function toggleSearch() {
@@ -246,7 +261,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
       <div className="flex flex-col">
         {/* Header */}
         <div className="px-2 py-1.5 flex items-center justify-between shrink-0 border-b border-border/40">
-          <span className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest">
+          <span className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
             <Globe size={10} />
             Endpoints
           </span>
@@ -310,10 +325,27 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                 <X size={11} />
               </button>
             )}
+            <button
+              className={cn(
+                'p-0.5 rounded-sm shrink-0',
+                searchScope === 'global' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+              )}
+              onClick={() => setSearchScope((s) => (s === 'global' ? 'project' : 'global'))}
+              aria-pressed={searchScope === 'global'}
+              aria-label={searchScope === 'global' ? 'Search this project only' : 'Search all projects'}
+              title={searchScope === 'global' ? 'Search this project only' : 'Search all projects'}
+            >
+              <Boxes size={12} />
+            </button>
           </div>
         )}
 
-        {/* Tree */}
+        {/* Global (cross-project) search results — Phase 6.2 P2-5 — replaces the tree
+            entirely while active, rather than hiding it via CSS, so a matching endpoint
+            name can never appear twice in the DOM at once. */}
+        {isGlobalSearch ? (
+          <GlobalEndpointSearchResults query={filterQuery} onSelect={handleGlobalResultSelect} />
+        ) : (
         <div className="px-1 space-y-0.5">
           {isLoading && (
             <>
@@ -398,6 +430,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             </>
           )}
         </div>
+        )}
 
         <EndpointFormModal
           projectId={projectId}
