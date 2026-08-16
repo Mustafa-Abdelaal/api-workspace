@@ -225,6 +225,27 @@ describe('GlobalVariablesPanel', () => {
     expect((capturedBody as { key: string; value: string }).value).toBe('https://api.example.com')
   })
 
+  it("previews the project's own Base URL as a placeholder when the environment has no override (P1-1)", async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProject('owner'), base_url: 'https://{{baseUrl}}/isupply-staging/' }] }),
+      ),
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'development')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    const baseUrlInput = await screen.findByLabelText('Base URL for active environment')
+    expect(baseUrlInput).toHaveAttribute(
+      'placeholder',
+      'Inherited from project: https://{{baseUrl}}/isupply-staging/',
+    )
+  })
+
   // ── Project tab — bulk "Add Variable" (seeds every environment) ──────────
 
   it('Add Variable (top-level) is disabled when the project has no environments yet', async () => {
@@ -473,6 +494,74 @@ describe('GlobalVariablesPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Expand' }))
 
     await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
+  })
+
+  it('expands the environment accordion via keyboard (Enter), not just a mouse click (P1-2)', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+
+    const row = screen.getByRole('button', { name: 'Toggle Local variables' })
+    expect(row).toHaveAttribute('tabindex', '0')
+    row.focus()
+    expect(row).toHaveFocus()
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+
+    await user.keyboard(' ')
+    expect(row).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('flags a variable whose key is a near-miss of baseUrl (e.g. base_url) as inert (P0-2)', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('ev-1', 'base_url', 'http://localhost:8010/api')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+    await waitFor(() => expect(screen.getByDisplayValue('base_url')).toBeInTheDocument())
+    expect(screen.getByTitle(/won't be used as the base URL/)).toBeInTheDocument()
+  })
+
+  it('does not flag the exact key baseUrl as a near-miss', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('ev-1', 'baseUrl', 'https://api.example.com')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+    await waitFor(() => expect(screen.getByDisplayValue('baseUrl')).toBeInTheDocument())
+    expect(screen.queryByTitle(/won't be used as the base URL/)).not.toBeInTheDocument()
   })
 
   it('activation dot activates the environment without collapsing the accordion', async () => {

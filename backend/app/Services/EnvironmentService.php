@@ -5,6 +5,7 @@ namespace App\Services;
 use App\DataTransferObjects\EnvironmentDTO;
 use App\Enums\ProjectRole;
 use App\Models\Environment;
+use App\Models\EnvironmentVariable;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
@@ -32,7 +33,29 @@ class EnvironmentService extends BaseService
     {
         $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
 
-        return $project->environments()->create($dto->toArray());
+        $environment = $project->environments()->create($dto->toArray());
+        $this->seedVariableKeysFromSiblings($project, $environment);
+
+        return $environment;
+    }
+
+    /** New environments start with every variable key already used elsewhere in the
+     * project (empty values — values are always per-environment) so that adding a
+     * fresh environment doesn't force re-declaring every key by hand. */
+    private function seedVariableKeysFromSiblings(Project $project, Environment $environment): void
+    {
+        $existingKeys = EnvironmentVariable::query()
+            ->whereIn('environment_id', $project->environments()->where('id', '!=', $environment->id)->pluck('id'))
+            ->distinct()
+            ->pluck('key');
+
+        if ($existingKeys->isEmpty()) {
+            return;
+        }
+
+        $environment->variables()->createMany(
+            $existingKeys->map(fn (string $key) => ['key' => $key, 'value' => null])->all()
+        );
     }
 
     public function findForUser(User $user, string $id): Environment

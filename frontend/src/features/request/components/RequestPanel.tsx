@@ -33,14 +33,20 @@ import type { AuthConfig } from '@/lib/authInjector'
 import type { RequestHeader } from '@/types/request'
 import type { ExecutionRequest } from '@/types/execution'
 import type { ExampleContractSnapshot } from '@/types/example'
+import type { BaseUrlSource } from '@/lib/interpolation'
 
 interface RequestPanelProps {
   tab: WorkspaceTab
   resolvedBaseUrl?: string
+  /** Resolved base URL value for the URL bar chip to *display* — see WorkspacePage.tsx. */
+  displayBaseUrl?: string
+  displayBaseUrlSource?: BaseUrlSource
   projectDefaultAuthType?: EndpointAuthType | null
   projectDefaultAuthConfig?: AuthConfig | null
   onNavigateToContract?: () => void
   onOpenBaseUrlSettings?: () => void
+  /** Chip CTA when an environment variable (not Project Settings) is authoritative — see P0-1. */
+  onOpenBaseUrlVariable?: () => void
 }
 
 const EMPTY_HEADERS: RequestHeader[] = []
@@ -50,10 +56,13 @@ const MIN_RESPONSE_HEIGHT = 200
 export function RequestPanel({
   tab,
   resolvedBaseUrl = '',
+  displayBaseUrl = '',
+  displayBaseUrlSource = 'none',
   projectDefaultAuthType,
   projectDefaultAuthConfig,
   onNavigateToContract,
   onOpenBaseUrlSettings,
+  onOpenBaseUrlVariable,
 }: RequestPanelProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
@@ -263,7 +272,7 @@ export function RequestPanel({
             <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
               <MethodSelector tabId={tab.id} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={resolvedBaseUrl} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} />
+              <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} />
             </div>
           </div>
         )}

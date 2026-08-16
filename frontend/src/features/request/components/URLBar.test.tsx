@@ -250,6 +250,65 @@ describe('URLBar', () => {
     expect(onOpenBaseUrlSettings).toHaveBeenCalledOnce()
   })
 
+  // ── No-base-URL warning state (P0-3: the chip used to just disappear) ────────
+
+  it('shows a "No base URL set" warning chip instead of disappearing when nothing resolved', () => {
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" />,
+    )
+    const chip = screen.getByRole('button', { name: 'Base URL: not set' })
+    expect(chip).toHaveTextContent('No base URL set')
+  })
+
+  it('still does not render a chip at all when the path is absolute, even with no base URL', () => {
+    seedDraft('https://other.example.com/x')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" />,
+    )
+    expect(screen.queryByRole('button', { name: /Base URL/ })).not.toBeInTheDocument()
+  })
+
+  // ── Source-aware tooltip CTA (P0-1: the "fix it" link used to always say Project
+  // Settings even when an environment variable was the one actually winning) ──────
+
+  it('routes the chip click to the environment variable, not Project Settings, when an env override is the source', async () => {
+    const user = userEvent.setup()
+    const onOpenBaseUrlSettings = vi.fn()
+    const onOpenBaseUrlVariable = vi.fn()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        resolvedBaseUrl="https://rx-stg.isupply.tech"
+        baseUrlSource="environment-override"
+        onOpenBaseUrlSettings={onOpenBaseUrlSettings}
+        onOpenBaseUrlVariable={onOpenBaseUrlVariable}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /Base URL:/ }))
+    expect(onOpenBaseUrlVariable).toHaveBeenCalledOnce()
+    expect(onOpenBaseUrlSettings).not.toHaveBeenCalled()
+  })
+
+  it("tooltip explains an environment override is winning, not the project's Base URL field", async () => {
+    const user = userEvent.setup()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        resolvedBaseUrl="https://rx-stg.isupply.tech"
+        baseUrlSource="environment-override"
+      />,
+    )
+    await user.hover(screen.getByRole('button', { name: /Base URL:/ }))
+    expect(await screen.findByText(/overriding the project's Base URL field/)).toBeInTheDocument()
+  })
+
   // ── Base/path overlap de-duplication (display only) ──────────────────────────
 
   it('hides a path segment that duplicates the base URL path when unfocused', () => {

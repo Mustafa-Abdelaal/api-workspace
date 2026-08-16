@@ -4,7 +4,8 @@ import { BODY_METHODS, FIELD_STALE_TIME_MS } from '@/lib/constants'
 import { dispatch } from '@/lib/requestDispatcher'
 import { listFieldsForResource } from '@/features/fields/api'
 import { fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
-import { interpolate, buildVariableMap } from '@/lib/interpolation'
+import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
+import { combineBaseAndPath } from '@/lib/urlUtils'
 import { evaluateBatchAssertions, evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
 import { computeRunOutcome, outcomeToLegacyPassed } from '@/lib/scenarioRunOutcome'
 import { mergeThreadVariables } from '@/lib/scenarioVariables'
@@ -105,8 +106,15 @@ function buildStepRequest(
     collectUnresolvedKeys(body, unresolved)
     headers['Content-Type'] = 'application/json'
   }
-  const url = interpolate(step.url, scopes)
-  collectUnresolvedKeys(url, unresolved)
+  // A custom-mode step's url is a bare path with no project base URL applied yet
+  // (unlike an endpoint-mode step, whose url is already fully combined at selection
+  // time) — combine it the same way the single-request builder does
+  // (useExecuteRequest.ts) so a scheme-less path doesn't reach dispatch() and get
+  // silently resolved against the app's own origin by fetch().
+  const rawUrl = interpolate(step.url, scopes)
+  collectUnresolvedKeys(rawUrl, unresolved)
+  const effectiveBase = resolveEffectiveBaseUrl(project?.base_url ?? '', scopes)
+  const url = effectiveBase && !rawUrl.match(/^https?:\/\//) ? combineBaseAndPath(effectiveBase, rawUrl) : rawUrl
 
   return {
     request: { method: step.method, url, headers, body },

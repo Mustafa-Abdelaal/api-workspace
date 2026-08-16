@@ -270,6 +270,12 @@ export const BODY_ERROR_MESSAGE = 'Invalid JSON — body must be a JSON object.'
  * a read-only authoring aid (Finding 7). Never persisted as a ScenarioRun. */
 export interface DryRunResult {
   status: 'sending' | 'done' | 'error'
+  /** The fully-resolved URL actually dispatched (base URL combined + variables interpolated) —
+   * shown alongside the result so an error can't be mistaken for one from a different endpoint,
+   * and so a same-origin routing bug (a scheme-less path silently resolving against the app's
+   * own dev server, e.g. Laravel's own 404 JSON) is visibly distinguishable from a real
+   * response from the intended host. */
+  requestUrl?: string
   responseStatus?: number
   durationMs?: number
   bodyPreview?: string

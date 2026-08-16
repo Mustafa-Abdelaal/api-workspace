@@ -19,6 +19,10 @@
 | `CLAUDE.md`                   | Append permanent global directives or workspace quirks only             |
 | `docs/phase-6.md`             | Toggle DOD checkboxes `[ ]` → `[x]`; update route inventory if modified |
 | `docs/decisions/NNN-title.md` | Create when an architecture decision is detected (see below)            |
+| `README.md` (Feature Guide / user-manual section) | A user-visible flow, option, keyboard shortcut, or default changed, was added, or was removed |
+| `docs/handbook/user-guide/*.md`   | Same module's user-visible behavior changed (new option, changed default, renamed label, added/removed step) |
+| `docs/handbook/technical/*.md`    | Same module's underlying mechanism changed (what's enforced server- vs. client-side, state ownership, a documented algorithm/decision rule) — including correcting a doc whose claim the change falsifies |
+| `docs/handbook/README.md`         | A module gains/loses handbook coverage, or its one-line summary goes stale |
 
 ## ADR Detection — Create `docs/decisions/` entry when:
 1. MySQL schema definition changes (new table, index, isolation change)

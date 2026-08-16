@@ -1,0 +1,56 @@
+# Auth & Accounts — User Guide
+
+How to get into Postboy, the two different ways to log in, and what your profile lets you do.
+
+---
+
+## Registration
+
+Postboy is **invite-only by default** — self-registration is usually switched off. If it's off, you won't see a "Register" link on the login screen at all; instead, a project Owner adds you as a member (see the [Members section of the Project Settings guide](project-management.md#5-members--roles), which also creates your account for you), or a site admin creates your account directly under **Admin → Users**.
+
+If self-registration happens to be turned on for your install, click **Register** from the login screen and fill in your name, email, and a password (at least 8 characters, typed twice to confirm). You're logged in immediately — there's no "check your email to verify" step.
+
+---
+
+## Two ways to log in
+
+The login screen normally asks for your **email and password**. But there's a second option: logging in with a **raw access token** instead.
+
+| Method | What you provide |
+|---|---|
+| **Email + password** | The usual — your account email and password. |
+| **Access token** | A personal access token string, pasted directly into a token field, with no password needed at all. |
+
+The access-token method is mainly a convenience for development and testing — for example, a teammate or a script hands you a token string directly and you paste it in to log in as that account, without ever needing to know (or reset) its password. If you're a regular user, you'll almost always use email + password; the token option exists for people who specifically have a token in hand.
+
+Either way, logging in gives your browser/desktop app a fresh session that stays valid for a long time (about a year by default) — you won't be asked to log in again every day.
+
+---
+
+## Your Profile
+
+Click your email in the top-right corner of the workspace header to open your **Profile**. From here you can:
+
+- **Update your display name.**
+- **Change your password** — you'll need to type your current password plus a new one (twice, to confirm).
+- **Regenerate your API token** — invalidates every session you currently have logged in anywhere (all devices, all browser tabs) and issues you one brand-new token. Use this if you think a token of yours may have leaked, or just want a clean slate.
+
+---
+
+## Logging out
+
+**Log out** is in the top-right of the workspace header. It only ends *this* session — if you're logged in elsewhere (another browser, another device), those stay active. Logging out also clears everything local to this browser about your session — open tabs, your active environment, cached data — so the next person to log in on this machine never sees anything left over from your session.
+
+---
+
+## If you were invited by email
+
+If a project Owner added you by typing your email (rather than picking you from a list of existing users), Postboy created a brand-new account for you automatically, with a randomly generated temporary password. The Owner will hand you that password directly (however your team normally shares things — Slack, in person, etc.).
+
+Log in with your email and that temporary password. Postboy will immediately walk you through a **"Set your password"** screen — confirm the temporary password once more, then choose your own — before letting you into the rest of the app. After that, it's your account like any other.
+
+---
+
+## Admin-managed accounts
+
+If self-registration is off and nobody's invited you to a project yet, a site admin can create your account directly from **Admin → Users** (visible only to admins — look for the shield icon in the top-right header). See the [Admin guide](admin.md) for what that involves.

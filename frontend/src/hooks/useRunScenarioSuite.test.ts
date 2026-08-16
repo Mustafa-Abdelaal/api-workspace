@@ -7,7 +7,8 @@ import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
-import { mockUser } from '@/test/handlers'
+import { mockUser, mockProjects } from '@/test/handlers'
+import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import type { ScenarioSuite } from '@/types/scenario'
 import { useRunScenarioSuite } from './useRunScenarioSuite'
 
@@ -106,6 +107,41 @@ describe('useRunScenarioSuite', () => {
     expect(result.current.run?.status).toBe('done')
     expect(result.current.run?.steps[0].threads.every((t) => t.status === 'success' && t.responseStatus === 200)).toBe(true)
     expect(result.current.run?.steps[1].threads.every((t) => t.status === 'success' && t.responseStatus === 201)).toBe(true)
+  })
+
+  // P0 regression — a custom-mode step's scheme-less url (e.g. typed as a bare path,
+  // or a host with no protocol) must be combined with the project's base URL the same
+  // way the single-request builder (useExecuteRequest.ts) does, instead of reaching
+  // dispatch() unresolved and silently getting resolved against the app's own origin
+  // by fetch() (found live: a step url of `rx-stg.isupply.tech/api/v1/pos/cart` fired
+  // against `http://localhost:5173/rx-stg.isupply.tech/api/v1/pos/cart` instead).
+  it("combines a step's scheme-less url with the project's base URL before dispatching", async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], id: 'proj-1', base_url: 'https://api.example.com/v1' }] }),
+      ),
+    )
+    let called = false
+    server.use(
+      http.get('https://api.example.com/v1/pos/cart', () => {
+        called = true
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+    const bareUrlSuite: ScenarioSuite = {
+      ...suite,
+      thread_count: 1,
+      steps: [{ ...suite.steps[0], url: '/pos/cart' }],
+    }
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(bareUrlSuite))
+    await waitFor(() => expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(called).toBe(true)
+    expect(result.current.run?.steps[0].threads[0].status).toBe('success')
   })
 
   it("merges the project's default headers into every step's request, without overriding an explicit step header of the same key", async () => {

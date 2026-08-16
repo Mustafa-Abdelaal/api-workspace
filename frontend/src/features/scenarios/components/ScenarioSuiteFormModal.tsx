@@ -21,7 +21,7 @@ import { dtoQueryKey } from '@/features/dtos/queries/useDTOQuery'
 import { listFieldsForDTO } from '@/features/fields/api'
 import { fieldListForDTOQueryKey } from '@/features/fields/queries/useFieldList'
 import { dispatch } from '@/lib/requestDispatcher'
-import { interpolate, buildVariableMap } from '@/lib/interpolation'
+import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
 import { resolveRequestAuthHeaders } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { useUIStore } from '@/lib/store'
@@ -137,16 +137,16 @@ export function ScenarioSuiteFormModal({
     return suggestions
   }, [envVarRows, projectVarRows, globalVariables])
 
-  // Base URL resolution mirrors useExecuteRequest.ts:150-151 — the active environment's
-  // `baseUrl` variable takes precedence over the legacy `project.base_url` field (Phase 6.1
-  // Finding F-01). Lifted out of `handleEndpointSelect` so P2-11's staleness check can reuse
-  // the exact same resolution without duplicating it per step render.
+  // Base URL resolution mirrors useExecuteRequest.ts — project.base_url is interpolated
+  // like any other template, so an active environment's `baseUrl` variable fills in its
+  // embedded `{{baseUrl}}` placeholder rather than replacing the whole template. Lifted
+  // out of `handleEndpointSelect` so P2-11's staleness check can reuse the exact same
+  // resolution without duplicating it per step render.
   const effectiveBase = useMemo(() => {
     const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const globalScope = buildVariableMap(globalVariables)
-    const envBaseUrl = envScope['baseUrl'] ?? ''
-    return interpolate(envBaseUrl || project?.base_url || '', [envScope, projectScope, globalScope])
+    return resolveEffectiveBaseUrl(project?.base_url ?? '', [envScope, projectScope, globalScope])
   }, [envVarRows, projectVarRows, globalVariables, project])
 
   useEffect(() => {
@@ -355,7 +355,14 @@ export function ScenarioSuiteFormModal({
     if (bodyOut) {
       headersOut['Content-Type'] = 'application/json'
     }
-    const url = interpolate(step.url.trim(), scopes)
+    // A custom-mode step's url is a bare path with no project base URL applied yet
+    // (unlike an endpoint-mode step, whose url is already fully combined at selection
+    // time via combineBaseAndPath above) — combine it the same way the single-request
+    // builder does (useExecuteRequest.ts) and useRunScenarioSuite.ts's buildStepRequest
+    // does for the real run, so a dry run of a scheme-less path doesn't reach dispatch()
+    // and get silently resolved against the app's own origin by fetch().
+    const rawUrl = interpolate(step.url.trim(), scopes)
+    const url = effectiveBase && !rawUrl.match(/^https?:\/\//) ? combineBaseAndPath(effectiveBase, rawUrl) : rawUrl
 
     // Finding 11 — a dry run must reflect the same auth the real run would send, not just
     // the step's manually-typed headers (Headers alone silently 401 for an auth-required
@@ -403,9 +410,10 @@ export function ScenarioSuiteFormModal({
       ...r,
       [step.key]:
         result.response.status === 0
-          ? { status: 'error', error: result.response.statusText }
+          ? { status: 'error', error: result.response.statusText, requestUrl: url }
           : {
               status: 'done',
+              requestUrl: url,
               responseStatus: result.response.status,
               durationMs: result.response.durationMs,
               bodyPreview:

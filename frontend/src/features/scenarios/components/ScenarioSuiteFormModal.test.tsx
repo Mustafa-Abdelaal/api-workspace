@@ -6,6 +6,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import {
   mockUser,
   mockScenarioSuites,
@@ -595,6 +596,33 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
     await waitFor(() => expect(screen.getByText('201')).toBeInTheDocument())
     expect(screen.getByText(/^\d+ms$/)).toBeInTheDocument()
     expect(screen.getByText('{"id":"abc"}')).toBeInTheDocument()
+  })
+
+  // P0 regression — a custom-mode step's scheme-less url must be combined with the
+  // project's base URL before dispatch, the same way the single-request builder
+  // (useExecuteRequest.ts) does. Without this, dry-running a step typed as a bare path
+  // (or a host with no protocol) silently resolves against the app's own dev server
+  // instead of the intended host.
+  it('combines a scheme-less step url with the project base URL on dry run', async () => {
+    let called = false
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], base_url: 'https://api.example.com/v1' }] }),
+      ),
+      http.get('https://api.example.com/v1/pos/cart', () => {
+        called = true
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+    const { queryClient } = renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Cart', '/pos/cart')
+    // effectiveBase (memoized from the project query) must have resolved before Send is
+    // clicked — otherwise the click races an unresolved project.base_url and no combining happens.
+    await waitFor(() => expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(screen.getByText('200')).toBeInTheDocument())
+    expect(called).toBe(true)
   })
 
   it('a GET step with a leftover body value omits the body/Content-Type on dry run, matching the real run', async () => {

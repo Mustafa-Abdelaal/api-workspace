@@ -11,6 +11,7 @@ import { StepAssertionsEditor } from '@/features/scenarios/components/StepAssert
 import { StepExtractRows } from '@/features/scenarios/components/StepExtractRows'
 import { StepAuthFields } from '@/features/scenarios/components/StepAuthFields'
 import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
+import { JsonTreeNode } from '@/features/request/components/JsonTreeNode'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { getVisibleProjectDefaultHeaders } from '@/lib/headerDedupe'
@@ -122,6 +123,18 @@ export function ScenarioStepCard({
   )
   const bodyInvalid = useMemo(() => parseJsonField(step.bodyText, 'Body') === undefined, [step.bodyText])
   const extractSuggestionChips = useMemo(() => extractSuggestions(dryRun), [dryRun])
+
+  // A dry run's response defaults to the same truncated single-line preview it always
+  // had; this only tracks whether the user asked to see the full body below it.
+  const [dryRunBodyExpanded, setDryRunBodyExpanded] = useState(false)
+  const parsedDryRunBody = useMemo(() => {
+    if (!dryRun?.responseBody) return null
+    try {
+      return { ok: true as const, value: JSON.parse(dryRun.responseBody) }
+    } catch {
+      return { ok: false as const }
+    }
+  }, [dryRun?.responseBody])
 
   // Shared with `HeadersEditor.tsx` — dedupes duplicate project-default rows and
   // suppresses any whose key the step's own headers already override, same
@@ -599,17 +612,48 @@ export function ScenarioStepCard({
             )}
           </div>
           {dryRun && (
-            <div className="flex items-start gap-2 text-[10px] font-mono" role="status">
-              {dryRun.status === 'sending' ? (
-                <span className="text-muted-foreground">Sending…</span>
-              ) : dryRun.status === 'error' ? (
-                <span className="text-red-700 dark:text-red-400">{dryRun.error}</span>
-              ) : (
-                <>
-                  <span className={statusColorClass(dryRun.responseStatus ?? 0)}>{dryRun.responseStatus}</span>
-                  <span className="text-muted-foreground shrink-0">{dryRun.durationMs}ms</span>
-                  <span className="text-muted-foreground truncate">{dryRun.bodyPreview}</span>
-                </>
+            <div className="flex flex-col gap-1 text-[10px] font-mono" role="status">
+              <div className="flex items-start gap-2">
+                {dryRun.status === 'sending' ? (
+                  <span className="text-muted-foreground">Sending…</span>
+                ) : dryRun.status === 'error' ? (
+                  <span className="text-red-700 dark:text-red-400">{dryRun.error}</span>
+                ) : (
+                  <>
+                    <span className={statusColorClass(dryRun.responseStatus ?? 0)}>{dryRun.responseStatus}</span>
+                    <span className="text-muted-foreground shrink-0">{dryRun.durationMs}ms</span>
+                    {dryRun.responseBody ? (
+                      <button
+                        type="button"
+                        className="text-muted-foreground hover:text-foreground truncate text-left underline decoration-dotted underline-offset-2 min-w-0"
+                        onClick={() => setDryRunBodyExpanded((e) => !e)}
+                        aria-expanded={dryRunBodyExpanded}
+                        aria-label={dryRunBodyExpanded ? 'Collapse response body' : 'Expand response body'}
+                      >
+                        {dryRun.bodyPreview}
+                      </button>
+                    ) : (
+                      <span className="text-muted-foreground truncate">{dryRun.bodyPreview}</span>
+                    )}
+                  </>
+                )}
+              </div>
+              {/* Always shown alongside the outcome — makes it obvious whether the error/response
+                  actually came from the intended host, versus a routing bug silently hitting the
+                  app's own dev server or a stale base URL. */}
+              {dryRun.requestUrl && (
+                <span className="text-muted-foreground/60 truncate" title={dryRun.requestUrl}>
+                  → {dryRun.requestUrl}
+                </span>
+              )}
+              {dryRunBodyExpanded && dryRun.responseBody && (
+                <div className="bg-muted/30 rounded p-2 overflow-auto max-h-64" aria-label="Response body">
+                  {parsedDryRunBody?.ok ? (
+                    <JsonTreeNode value={parsedDryRunBody.value} />
+                  ) : (
+                    <pre className="whitespace-pre-wrap break-all">{dryRun.responseBody}</pre>
+                  )}
+                </div>
               )}
             </div>
           )}

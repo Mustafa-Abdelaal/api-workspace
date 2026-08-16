@@ -1,0 +1,152 @@
+# Project Settings — User Guide
+
+Everything you build in Postboy — endpoints, workflows, saved examples — lives inside a **Project**. Think of a Project as a workspace-within-the-workspace: one team, one API, one set of settings everyone on that team shares.
+
+This guide covers the four Project Settings tabs (**Overview**, **Auth**, **Headers**, **Members**), plus Environments & Variables, which live in their own panel but are really an extension of project settings.
+
+---
+
+## 1. Creating a project
+
+From the sidebar, click **+ New project** (or `Cmd/Ctrl+Shift+N`). Give it a name — that's the only required field.
+
+The moment a project exists, three things are already true, for free:
+
+- **You're the Owner.** The person who creates a project is permanently its owner (more on what that means in [§5](#5-members--roles)).
+- **You have a starter Environment.** So you can immediately start saving `{{variables}}` without a setup step.
+- **You have some starter default headers.** Common headers get pre-seeded so you're not starting from a totally blank slate.
+
+---
+
+## 2. Overview tab — name, description, Base URL
+
+The Overview tab holds the basics: **Name**, **Description**, and — the one worth understanding properly — **Base URL**.
+
+### Base URL: two modes
+
+Base URL is a single text field, but it behaves in one of two ways depending on whether it contains the special token `{{baseUrl}}`:
+
+| Mode | What you type in Project Settings | What an environment's own `baseUrl` variable does |
+|---|---|---|
+| **Templated** | `https://{{baseUrl}}/api/` | Fills in *just* the `{{baseUrl}}` slot. The scheme and path around it stay fixed. |
+| **Full override** | `https://api.example.com` (no `{{baseUrl}}` token at all) | Replaces the *entire* value, if the active environment defines a `baseUrl` variable. |
+
+In plain terms: use **Templated** mode when only the hostname changes between environments (`{{baseUrl}}` might resolve to `api.example.com` in Production and `localhost:8010` in Local, but `/api/` stays the same everywhere). Use **Full override** when Local and Production genuinely look nothing alike (different scheme, different path structure) and it's easier to just swap the whole thing per environment.
+
+If you leave both empty, requests are built from a bare path with no host — you'll see this reflected as an empty prefix in the URL bar.
+
+Base URL also accepts *any* `{{variable}}`, not just `{{baseUrl}}` — it's the exact same variable-highlighting input you'll see everywhere else in the app.
+
+> Only the project **Owner** can edit Name, Description, and Base URL. Everyone else sees a read-only view.
+
+---
+
+## 3. Auth tab — two different "auth" concepts, don't mix them up
+
+This tab holds two features that both say "auth" but do completely different jobs.
+
+### 3a. Project Default Auth
+
+This is a *template* that individual Endpoints can opt into. When you're building an Endpoint and its own Auth is set to **"Inherit from Project,"** it uses whatever's configured here instead of repeating the same token on every endpoint.
+
+Pick one of four types:
+
+| Type | What you fill in |
+|---|---|
+| **No Auth** | Nothing. |
+| **Bearer Token** | A single token field — type a literal string, or a `{{variable}}` reference like `{{access_token}}`. |
+| **Basic Auth** | Username + Password, each accepting a literal value or a `{{variable}}`. |
+| **API Key** | Which variable holds the key (defaults to `api_key`), and which header to send it in (defaults to `X-API-Key`). |
+
+### 3b. Login Token Automation — "log into the API you're testing"
+
+This is unrelated to logging into Postboy itself. It's a convenience for APIs that require you to log in and get back a session token before you can call anything else.
+
+Set it up once per Environment:
+
+1. Pick one of your project's own saved **Endpoints** as the "Login Endpoint" (e.g. your API's `/login` route).
+2. Type a Username and Password (independent of whatever body that endpoint normally sends — these are built fresh, just for this).
+3. Give a **Response Token Path** — where in the JSON response the token lives (e.g. `data.access_token`).
+4. Optionally rename the variable the token gets saved into (defaults to `access_token`).
+
+Click **Refresh Token**, and Postboy fires that login request for you, pulls the token out of the response, and writes it straight into the active environment's variables — so any request referencing `{{access_token}}` immediately picks up the fresh value. Handy for OAuth-protected or session-token-protected APIs where tokens expire and you don't want to copy-paste a new one by hand every time.
+
+> Both Auth features are editable only by the **Owner** or a **Backend**-role member — Frontend/QA members see a read-only summary. For Login Token Automation this is genuinely locked down: a Frontend/QA member cannot change it no matter how they try. Project Default Auth's own type/config is a softer case — see the [technical guide](../technical/project-management.md#roles-whats-genuinely-enforced-precisely) if you need the exact detail.
+
+---
+
+## 4. Headers tab — defaults for every request
+
+Anything listed here gets automatically attached to every request sent under this project — before your per-request headers are applied. If a request sets its own header with the same name, yours wins (case doesn't matter: `Content-Type` and `content-type` are treated as the same header).
+
+Header values support `{{variable}}` too, just like everything else.
+
+---
+
+## 5. Members & Roles
+
+### Adding someone
+
+Open the **Members** tab and start typing a name or email in the invite box. Two things can happen:
+
+```mermaid
+flowchart TD
+    A["Type a name or email"] --> B{"Found an existing account?"}
+    B -- "Yes" --> C["Pick them from the list, choose a role, click Add"]
+    B -- "No, but it looks like an email" --> D["Type a display name and provision a new account"]
+    C --> E["They appear in the Members list immediately"]
+    D --> F["A brand-new account is created,\nwith a generated temporary password"]
+    F --> G["They appear under 'Pending — not yet signed in'"]
+```
+
+- **They already have a Postboy account** — pick them from the search results, choose a role, click Add. Done.
+- **They don't have an account yet** — if what you typed looks like an email and nobody matches, Postboy offers to provision a brand-new account for them right there. You give a display name, and a fresh account is created with a randomly generated temporary password.
+
+### Handing off a temporary password
+
+For anyone you've provisioned this way, the Members list shows them under **"Pending — not yet signed in."** As the project owner, you can reveal (and copy) their temporary password — masked by default, with an eye icon to show it. Hand that password to them however you normally would (Slack, in person, whatever your team uses).
+
+The first time they log in with it, Postboy forces them through a **"Set your password"** screen before letting them into the rest of the app — they confirm the temp password, choose a real one, and they're in.
+
+If you cancel a pending invite before they've ever logged in, the whole placeholder account is cleaned up automatically — nothing orphaned sitting around.
+
+### Roles
+
+| Role | Color | What it's for |
+|---|---|---|
+| **Owner** | Yellow | The project's creator. Exactly one per project, permanent — ownership can't be transferred or reassigned. Only the Owner can add/remove members, change roles, or delete the project. |
+| **Backend** | Blue | Can create and edit Endpoints, Folders, Resources/Fields/DTOs, Environments & their variables, and the Auth/Headers settings — in addition to everything Frontend/QA can do. |
+| **Frontend** | Purple | Can view everything, and freely use Workflows and save Examples, but can't create or edit Endpoints, Folders, Resources, Environments, or project settings. |
+| **QA** | Green | Same access as Frontend. |
+
+> **Be aware:** Owner-vs-everyone-else and Backend-vs-Frontend/QA are both genuinely locked down on the server, not just hidden buttons — Frontend/QA members really can't create or edit most project content, even by going around the interface. The one place this is looser than you might expect: Workflows and saved Examples currently have **no role restriction at all** — any member, any role, can create and run a Workflow or save an Example.
+
+---
+
+## 6. Environments & Variables
+
+Open the **Variables panel** (braces icon in the top bar, or `Cmd/Ctrl+Shift+V`) to manage this. Switch which environment is active from the dropdown in the top bar, or cycle through them with `Cmd/Ctrl+Shift+E`.
+
+There are four layers a `{{variable}}` can come from, and when the same name exists in more than one, the most specific one wins:
+
+```mermaid
+flowchart LR
+    S["Session\n(this tab, right now)"] --> E["Active Environment\n(Local / Staging / ...)"]
+    E --> P["Project\n(shared by every environment)"]
+    P --> G["Global\n(this browser/install only)"]
+    style S fill:#fde68a
+    style E fill:#bfdbfe
+    style P fill:#bbf7d0
+    style G fill:#e5e7eb
+```
+
+| Scope | Where it lives | Good for |
+|---|---|---|
+| **Session** | This browser tab only, cleared when you close it | A quick one-off override you don't want to commit anywhere |
+| **Environment** | Server-side, tied to whichever environment is active | Things that differ per stage — hostnames, per-stage tokens. This is also where a special `baseUrl` variable lives (see §2). |
+| **Project** | Server-side, shared across every environment in the project | Things that don't change between Local/Staging/Production but are specific to this API |
+| **Global** | This browser/install only, never synced to the server | Personal defaults you want everywhere, in every project |
+
+Practical example: set a global default like `timeout = 30`, then override it to `timeout = 5` in just your Local environment for faster iteration — no need to touch or delete the global one.
+
+Environments themselves are just named containers — "Local," "Staging," "Production" is a convention, not a fixed list. Create as many as you want, and only one is "active" at a time.

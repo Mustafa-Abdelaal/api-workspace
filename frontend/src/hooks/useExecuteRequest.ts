@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
-import { interpolate, buildVariableMap } from '@/lib/interpolation'
+import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
 import { combineBaseAndPath } from '@/lib/urlUtils'
 import { buildAuthHeaders } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -149,11 +149,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     }
 
     const rawUrl = interpolate(draft.url, scopes)
-    // Resolve base URL: env `baseUrl` variable takes precedence over project.base_url.
-    // Interpolate so a project base URL like `https://{{env}}.example.com` resolves
-    // its embedded variable segments the same way headers/params/body already do.
-    const envBaseUrl = flatVariableMap['baseUrl'] ?? ''
-    const effectiveBase = interpolate(envBaseUrl || projectBaseUrl, scopes)
+    const effectiveBase = resolveEffectiveBaseUrl(projectBaseUrl, scopes)
     let resolvedUrl = effectiveBase && !rawUrl.match(/^https?:\/\//)
       ? combineBaseAndPath(effectiveBase, rawUrl)
       : rawUrl

@@ -26,6 +26,7 @@
 8. **4-tier endpoint coverage required:** `2xx Happy`, `401 Unauth`, `404 Cross-Tenant` (not 403 — hide-existence pattern: `findForUser → findOrFail` returns 404 to authenticated users who don't own the resource), `422 Validation`.
 9. **No speculative abstractions.** Forbidden: repositories, query interfaces, abstract factories, CQRS, event sourcing, plugin systems, extensibility hooks.
 10. **Additive contracts only.** No field renames, removals, or nullability changes on existing public API resources.
+11. **User-facing docs stay in sync.** Any change to a module covered by `README.md`'s Feature Guide or `docs/handbook/` (see `docs/handbook/README.md` for current coverage — currently all modules) — a new option, a changed default, a renamed label, an added/removed permission check, a new run/config field — gets a matching doc update in the same commit/PR. This includes correcting a doc if the change falsifies something it currently claims (e.g. a permission that used to be UI-only becoming server-enforced, or vice versa). Skip only for changes with no user-visible or behavioral effect (refactors, internal renames, test-only changes). See the `docs-sync` skill's Active Documents table.
 
 ---
 
@@ -53,7 +54,7 @@ ALIGN        → Verify the task is in scope for Phase 6 (docs/phase-6.md).
 PLAN         → State affected files. Note dependency risks. Confirm approach.
 IMPLEMENT    → Bottom-up: migration → model → service → controller → resource → tests.
 TEST         → Run targeted test subset: docker compose exec app php artisan test --filter=...
-VERIFY       → State which DOD items are satisfied. Update docs if contracts shifted.
+VERIFY       → State which DOD items are satisfied. Update docs if contracts shifted, including `README.md`/`docs/handbook/` per Rule 11 if user-facing behavior changed.
 ```
 
 ## 4a. Engineering Agent Execution Protocol

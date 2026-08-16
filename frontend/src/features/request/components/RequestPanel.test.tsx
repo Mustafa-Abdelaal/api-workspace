@@ -372,6 +372,43 @@ describe('RequestPanel', () => {
     )
   })
 
+  // ── Base URL prop wiring (WorkspacePage passes `resolvedBaseUrl` raw and
+  // `displayBaseUrl`/`displayBaseUrlSource` separately, already-resolved, for the URL
+  // bar chip — see WorkspacePage.tsx). Passing the already-resolved value into
+  // `resolvedBaseUrl` too would double-resolve it: an env `baseUrl` override wouldn't
+  // find its own `{{baseUrl}}` placeholder anymore (already substituted) and would
+  // incorrectly take the full-override branch against the resolved-not-raw string. ──
+
+  it('sends using the raw templated project.base_url (resolvedBaseUrl), not the pre-resolved display value', async () => {
+    const user = userEvent.setup()
+
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [{ id: 'ev-1', environment_id: 'env-1', key: 'baseUrl', value: 'rx-stg.isupply.tech', created_at: '', updated_at: '' }] }),
+      ),
+      http.get('https://rx-stg.isupply.tech/isupply-staging/users', () =>
+        HttpResponse.json({ ok: true }),
+      ),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    renderWithProviders(
+      <RequestPanel
+        tab={tab(ep1)}
+        resolvedBaseUrl="https://{{baseUrl}}/isupply-staging/"
+        displayBaseUrl="https://rx-stg.isupply.tech/isupply-staging/"
+        displayBaseUrlSource="project"
+      />,
+    )
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('200'),
+    )
+  })
+
   // ── Post-response contract nudge ──────────────────────────────────────────
 
   describe('contract nudge', () => {

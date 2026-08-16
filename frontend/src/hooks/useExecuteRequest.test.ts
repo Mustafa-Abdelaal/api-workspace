@@ -487,6 +487,60 @@ describe('useExecuteRequest', () => {
     expect(capturedUrl).toBe('https://{{env}}.isupply.tech/items')
   })
 
+  it('interpolates an env `baseUrl` variable into a `{{baseUrl}}` placeholder inside project.base_url, instead of discarding the surrounding template (RX regression)', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('baseUrl', 'rx-stg.isupply.tech')] }),
+      ),
+      http.post('https://rx-stg.isupply.tech/isupply-staging/api/v1/auth/login', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ method: 'POST', url: '/api/v1/auth/login' })
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    const { queryClient, result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://{{baseUrl}}/isupply-staging/' }),
+    )
+    await waitFor(() => {
+      const d = queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey('env-1'))
+      expect(d?.length).toBeGreaterThan(0)
+    })
+
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://rx-stg.isupply.tech/isupply-staging/api/v1/auth/login')
+  })
+
+  it('falls back to a raw env `baseUrl` variable as the full base when project.base_url is unset', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('baseUrl', 'https://env.example.com')] }),
+      ),
+      http.get('https://env.example.com/items', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ url: '/items' })
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    const { queryClient, result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { projectBaseUrl: '' }),
+    )
+    await waitFor(() => {
+      const d = queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey('env-1'))
+      expect(d?.length).toBeGreaterThan(0)
+    })
+
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://env.example.com/items')
+  })
+
   // ── Scope resolution: env → project → global ──────────────────────────────
   //
   // Variable data now lives in TanStack Query (server state). Tests pre-populate

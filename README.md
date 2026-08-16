@@ -420,6 +420,7 @@ The full reference is always available in-app via `?` or the keyboard icon in th
 
 ## Further Reading
 
+- [`docs/handbook/`](docs/handbook/README.md) — the full user's manual: a plain-language walkthrough plus a technical deep-dive for each module (Project Settings, Endpoints, Workflows so far).
 - [`docs/product-vision.md`](docs/product-vision.md) — product rationale and long-term direction.
 - [`docs/rules/`](docs/rules) — canonical engineering rules (architecture, backend, frontend, testing, naming, UI).
 - [`docs/decisions/`](docs/decisions) — architecture decision records (ADRs).

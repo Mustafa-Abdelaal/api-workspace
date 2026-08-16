@@ -23,7 +23,9 @@ import { useUIStore, useActiveTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
-import { useEnvironmentList, useActivateEnvironment } from '@/features/variables/queries/useEnvironments'
+import { useEnvironmentList, useActivateEnvironment, useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
+import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
+import { resolveEffectiveBaseUrl, resolveBaseUrlSource, buildVariableMap } from '@/lib/interpolation'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { ProjectRole } from '@/types/project'
 import type { Endpoint } from '@/types/endpoint'
@@ -172,6 +174,7 @@ export function WorkspacePage() {
   const openTabs = useUIStore((s) => s.openTabs)
   const activeTabId = useUIStore((s) => s.activeTabId)
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
+  const setGlobalVariablesPanelTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const triggerSidebarSearch = useUIStore((s) => s.triggerSidebarSearch)
   const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
@@ -255,10 +258,36 @@ export function WorkspacePage() {
     ? endpoints?.find((e) => e.id === activeTab.endpointId)
     : undefined
 
-  // Resolve base URL for the active endpoint's project
+  // Resolve base URL for the active endpoint's project.
+  //
+  // `resolvedBaseUrl` stays the RAW `project.base_url` template — RequestPanel forwards
+  // it into useExecuteRequest's `projectBaseUrl` option, which does its own resolution
+  // at send time with live scopes; passing an already-resolved string there would
+  // double-resolve it (an env `baseUrl` override would look like it's winning a second
+  // time against a value that no longer contains the `{{baseUrl}}` placeholder to check).
+  // `displayBaseUrl`/`displayBaseUrlSource` are the resolved value + which field is
+  // driving it, for the URL bar chip to *display* — same resolution useExecuteRequest.ts
+  // applies when it actually sends the request, so the chip never diverges from Send.
   const { data: projects } = useProjectList()
   const activeProject = projects?.find((p) => p.id === activeTab?.projectId)
   const resolvedBaseUrl = activeProject?.base_url ?? ''
+  const { data: displayBaseUrlProjectVars = [] } = useProjectVariableList(activeTab?.projectId ?? null)
+  const { data: displayBaseUrlEnvVars = [] } = useEnvironmentVariableList(activeEnvironmentId)
+  const globalVariables = useUIStore((s) => s.globalVariables)
+  const baseUrlScopes = useMemo(() => {
+    const envScope = buildVariableMap(displayBaseUrlEnvVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const projectScope = buildVariableMap(displayBaseUrlProjectVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const globalScope = buildVariableMap(globalVariables)
+    return [envScope, projectScope, globalScope]
+  }, [displayBaseUrlEnvVars, displayBaseUrlProjectVars, globalVariables])
+  const displayBaseUrl = useMemo(
+    () => resolveEffectiveBaseUrl(resolvedBaseUrl, baseUrlScopes),
+    [resolvedBaseUrl, baseUrlScopes],
+  )
+  const displayBaseUrlSource = useMemo(
+    () => resolveBaseUrlSource(resolvedBaseUrl, baseUrlScopes),
+    [resolvedBaseUrl, baseUrlScopes],
+  )
   const canEditActiveProject = activeProject?.my_role != null && CAN_EDIT.includes(activeProject.my_role)
   const selectedProject = projects?.find((p) => p.id === selectedProjectId)
   const canEditSelectedProject = selectedProject?.my_role != null && CAN_EDIT.includes(selectedProject.my_role)
@@ -287,6 +316,14 @@ export function WorkspacePage() {
     if (!activeTab) return
     openTab({ type: 'project', id: activeTab.projectId, endpointId: '', projectId: activeTab.projectId, label: activeProject?.name })
   }, [activeTab, activeProject?.name, openTab])
+
+  // Base URL chip CTA when an environment variable is the authoritative source
+  // (P0-1) — Project Settings would have zero effect on the resolved value in
+  // that state, so route to where it's actually set instead.
+  const handleOpenBaseUrlVariable = useCallback(() => {
+    if (!globalVariablesPanelOpen) toggleGlobalVariablesPanel()
+    setGlobalVariablesPanelTab('project')
+  }, [globalVariablesPanelOpen, toggleGlobalVariablesPanel, setGlobalVariablesPanelTab])
 
   const { data: projectDefaultHeaders } = useProjectDefaultHeaders(activeTab?.projectId ?? '')
   const projectHeaderKeys = useMemo(
@@ -602,10 +639,13 @@ export function WorkspacePage() {
                     <RequestPanel
                       tab={activeTab}
                       resolvedBaseUrl={resolvedBaseUrl}
+                      displayBaseUrl={displayBaseUrl}
+                      displayBaseUrlSource={displayBaseUrlSource}
                       projectDefaultAuthType={activeProject?.default_auth_type}
                       projectDefaultAuthConfig={activeProject?.default_auth_config as AuthConfig | null | undefined}
                       onNavigateToContract={() => setViewMode('contract')}
                       onOpenBaseUrlSettings={handleOpenBaseUrlSettings}
+                      onOpenBaseUrlVariable={handleOpenBaseUrlVariable}
                     />
                   )}
                   {viewMode === 'contract' && activeEndpoint && (
