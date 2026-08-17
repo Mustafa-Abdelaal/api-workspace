@@ -181,6 +181,11 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 <CountChip label="Examples" value={counts!.examples} />
                 <CountChip label="Variables" value={counts!.variables} />
               </div>
+              {plan!.folders.length > 0 && (
+                <p className="text-[10px] text-muted-foreground">
+                  Nested up to {maxFolderDepth(plan!)} level{maxFolderDepth(plan!) === 1 ? '' : 's'} deep — the full folder structure is preserved, nothing is flattened.
+                </p>
+              )}
             </div>
 
             {plan.authWarnings.length > 0 && (
@@ -409,6 +414,11 @@ const AUTH_TYPE_LABELS: Record<string, string> = {
   awsv4: 'AWS Signature',
   ntlm: 'NTLM',
   hawk: 'Hawk',
+}
+
+// `depth` is 0-indexed (a root folder is depth 0) — the displayed count is levels, so +1.
+function maxFolderDepth(plan: ImportPlan): number {
+  return plan.folders.reduce((max, f) => Math.max(max, f.depth), 0) + 1
 }
 
 function formatAuthType(rawAuthType: string): string {

@@ -3,8 +3,8 @@
 Folders are purely organizational — a way to keep a project's sidebar tidy as it grows past a handful of endpoints. They don't affect how a request behaves, what auth it uses, or anything else; they're just grouping.
 
 - **Create a folder** from a project's sidebar, alongside creating endpoints.
-- **Drag and drop** endpoints and folders to reorder them or move them into a folder.
-- **Nesting** goes one level deep — a folder can hold endpoints and sub-folders, but a sub-folder can't itself contain another sub-folder. If you try to drag a folder into another folder that's already nested, Postboy blocks it with an explanation.
-- **Rename or delete** a folder from its right-click context menu. Deleting a folder moves any endpoints inside it back to the project's root (they aren't deleted) — but a sub-folder inside the deleted folder is deleted along with it.
+- **Drag and drop** endpoints to reorder them or move them into a folder, and drag folders onto other folders to re-nest them, or onto the root drop zone to move them back to the top level.
+- **Nesting is unlimited** — folders can hold endpoints and sub-folders to any depth, just like Postman or a regular file explorer. The only thing blocked is dragging a folder into itself or into one of its own sub-folders — Postboy simply won't let the drop land there.
+- **Rename or delete** a folder from its right-click context menu. Deleting a folder moves any endpoints inside it back to the project's root (they aren't deleted) — but any sub-folders inside the deleted folder are deleted along with it, at every depth.
 
 > Creating, renaming, or deleting a folder requires the **Owner** or **Backend** role on the project — Frontend/QA members can see and use folders, but can't reorganize them.

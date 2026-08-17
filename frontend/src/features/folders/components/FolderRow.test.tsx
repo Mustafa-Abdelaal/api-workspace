@@ -7,19 +7,42 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { mockFolders, mockEndpoints, mockUser } from '@/test/handlers'
 import { FolderRow } from './FolderRow'
+import type { Folder } from '@/types/folder'
+import type { Endpoint } from '@/types/endpoint'
 
 const API = 'http://localhost:8000/api'
 const PROJECT_ID = mockFolders[0].project_id
 const rootFolder = mockFolders[0]
 const subFolder = mockFolders[1]
+// Third level — not present in the shared handlers fixture, added here to exercise
+// depth beyond what the old 2-level component could ever render.
+const subSubFolder: Folder = {
+  id: '01JRTEST000000FOLD0000003',
+  project_id: PROJECT_ID,
+  parent_id: subFolder.id,
+  name: 'Permissions',
+  order: 0,
+  created_at: '2026-01-03T00:00:00.000000Z',
+  updated_at: '2026-01-03T00:00:00.000000Z',
+}
+
+function makeChildrenOf(folders: Folder[]) {
+  return (parentId: string) =>
+    folders.filter((f) => f.parent_id === parentId).sort((a, b) => a.order - b.order)
+}
+
+function makeEndpointsInFolder(byFolderId: Record<string, Endpoint[]>) {
+  return (folderId: string) => byFolderId[folderId] ?? []
+}
 
 function renderRow(overrides?: Partial<Parameters<typeof FolderRow>[0]>) {
   return renderWithProviders(
     <FolderRow
       folder={rootFolder}
-      endpoints={[]}
-      subFolders={[subFolder]}
-      endpointsInSubFolder={() => []}
+      depth={0}
+      childrenOf={makeChildrenOf([rootFolder, subFolder])}
+      endpointsInFolder={makeEndpointsInFolder({})}
+      invalidDropIds={new Set()}
       activeTabId={null}
       projectId={PROJECT_ID}
       canEdit
@@ -90,8 +113,33 @@ describe('FolderRow', () => {
   it('shows endpoint rows when expanded with endpoints', async () => {
     const user = userEvent.setup()
     const ep = { ...mockEndpoints[0], folder_id: rootFolder.id }
-    renderRow({ endpoints: [ep] })
+    renderRow({ endpointsInFolder: makeEndpointsInFolder({ [rootFolder.id]: [ep] }) })
     await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.getByText('/users')).toBeInTheDocument()
+  })
+
+  // ── Arbitrary depth (unlimited nesting) ────────────────────────────────────
+
+  it('renders a third level of nesting when expanded all the way down', async () => {
+    const user = userEvent.setup()
+    renderRow({ childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]) })
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.getByText('Admin')).toBeInTheDocument()
+    expect(screen.queryByText('Permissions')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /toggle folder admin/i }))
+    expect(screen.getByText('Permissions')).toBeInTheDocument()
+  })
+
+  it('shows an endpoint nested three levels deep once every ancestor is expanded', async () => {
+    const user = userEvent.setup()
+    const ep = { ...mockEndpoints[0], folder_id: subSubFolder.id }
+    renderRow({
+      childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]),
+      endpointsInFolder: makeEndpointsInFolder({ [subSubFolder.id]: [ep] }),
+    })
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('button', { name: /toggle folder admin/i }))
+    await user.click(screen.getByRole('button', { name: /toggle folder permissions/i }))
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
@@ -211,6 +259,34 @@ describe('FolderRow', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
+  it('discloses how many sub-folders will be permanently deleted, by name', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
+    const dialog = await screen.findByRole('dialog')
+    // rootFolder (Users) has one descendant folder (Admin) via the default childrenOf
+    expect(dialog).toHaveTextContent('1 sub-folder (Admin) will be permanently deleted')
+  })
+
+  it('discloses every level of a multi-level sub-tree, not just direct children', async () => {
+    const user = userEvent.setup()
+    renderRow({ childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]) })
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('2 sub-folders (Admin, Permissions) will be permanently deleted')
+  })
+
+  it('does not mention sub-folder deletion for a folder with no descendants', async () => {
+    const user = userEvent.setup()
+    renderRow({ folder: subFolder, childrenOf: makeChildrenOf([rootFolder, subFolder]) })
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).not.toHaveTextContent('will be permanently deleted')
+  })
+
   it('cancels delete on Cancel click', async () => {
     const user = userEvent.setup()
     renderRow()
@@ -319,7 +395,7 @@ describe('FolderRow', () => {
     )
   })
 
-  // ── SubFolderRow mutations ─────────────────────────────────────────────────
+  // ── Recursive sub-folder mutations ─────────────────────────────────────────
 
   it('renames a subfolder via double-click', async () => {
     const user = userEvent.setup()
@@ -391,35 +467,52 @@ describe('FolderRow', () => {
 
   it('auto-expands when activeTabId matches a direct endpoint', async () => {
     const ep = { ...mockEndpoints[0], folder_id: rootFolder.id }
-    renderRow({ endpoints: [ep], activeTabId: ep.id })
+    renderRow({
+      endpointsInFolder: makeEndpointsInFolder({ [rootFolder.id]: [ep] }),
+      activeTabId: ep.id,
+    })
     expect(await screen.findByText(ep.path)).toBeInTheDocument()
   })
 
   it('auto-expands when activeTabId matches an endpoint in a subfolder', async () => {
     const ep = { ...mockEndpoints[0], folder_id: subFolder.id }
     renderRow({
-      endpoints: [],
-      subFolders: [subFolder],
-      endpointsInSubFolder: (id) => (id === subFolder.id ? [ep] : []),
+      endpointsInFolder: makeEndpointsInFolder({ [subFolder.id]: [ep] }),
       activeTabId: ep.id,
     })
     // Root folder expands, revealing the subfolder name
     expect(await screen.findByText('Admin')).toBeInTheDocument()
   })
 
+  it('auto-expands every ancestor when activeTabId matches an endpoint three levels deep', async () => {
+    const ep = { ...mockEndpoints[0], folder_id: subSubFolder.id }
+    renderRow({
+      childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]),
+      endpointsInFolder: makeEndpointsInFolder({ [subSubFolder.id]: [ep] }),
+      activeTabId: ep.id,
+    })
+    expect(await screen.findByText('Admin')).toBeInTheDocument()
+    expect(await screen.findByText('Permissions')).toBeInTheDocument()
+    expect(await screen.findByText(ep.path)).toBeInTheDocument()
+  })
+
   it('does not collapse when activeTabId changes to a non-member endpoint', async () => {
     const ep = { ...mockEndpoints[0], folder_id: rootFolder.id }
     const outsideId = 'some-other-endpoint-id'
-    const { rerender } = renderRow({ endpoints: [ep], activeTabId: ep.id })
+    const { rerender } = renderRow({
+      endpointsInFolder: makeEndpointsInFolder({ [rootFolder.id]: [ep] }),
+      activeTabId: ep.id,
+    })
     // Folder is auto-expanded for ep
     expect(await screen.findByText(ep.path)).toBeInTheDocument()
     // Tab switches to an unrelated endpoint
     rerender(
       <FolderRow
         folder={rootFolder}
-        endpoints={[ep]}
-        subFolders={[subFolder]}
-        endpointsInSubFolder={() => []}
+        depth={0}
+        childrenOf={makeChildrenOf([rootFolder, subFolder])}
+        endpointsInFolder={makeEndpointsInFolder({ [rootFolder.id]: [ep] })}
+        invalidDropIds={new Set()}
         activeTabId={outsideId}
         projectId={PROJECT_ID}
         canEdit
@@ -435,14 +528,17 @@ describe('FolderRow', () => {
 
   it('auto-expanding one folder does not expose endpoints from unrelated folders', async () => {
     const ep = { ...mockEndpoints[0], folder_id: rootFolder.id }
-    // An endpoint that belongs to a completely different folder — not passed to this FolderRow
+    // An endpoint that belongs to a completely different folder — not reachable from this FolderRow
     const unrelatedPath = '/admin/settings'
 
-    renderRow({ endpoints: [ep], activeTabId: ep.id })
+    renderRow({
+      endpointsInFolder: makeEndpointsInFolder({ [rootFolder.id]: [ep] }),
+      activeTabId: ep.id,
+    })
 
     // Root folder's endpoint is visible
     expect(await screen.findByText(ep.path)).toBeInTheDocument()
-    // Unrelated endpoint is never rendered inside this FolderRow
+    // Unrelated endpoint is never rendered inside this FolderRow's subtree
     expect(screen.queryByText(unrelatedPath)).not.toBeInTheDocument()
   })
 
@@ -464,5 +560,77 @@ describe('FolderRow', () => {
     renderRow({ canEdit: false })
     await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
     expect(screen.getByText('Admin')).toBeInTheDocument()
+  })
+
+  // ── Drag-to-reparent affordance ─────────────────────────────────────────────
+
+  it('shows a drag handle for the folder when canEdit is true', () => {
+    renderRow({ canEdit: true })
+    expect(screen.getByLabelText(/drag folder users/i)).toBeInTheDocument()
+  })
+
+  it('hides the drag handle when canEdit is false', () => {
+    renderRow({ canEdit: false })
+    expect(screen.queryByLabelText(/drag folder users/i)).not.toBeInTheDocument()
+  })
+
+  // ── Move to… (keyboard-reachable re-parenting) ──────────────────────────────
+
+  describe('Move to…', () => {
+    beforeEach(() => {
+      // FolderRow fetches the full folder list itself (useFolderList) to populate the
+      // move-target picker — override it per-test with whatever tree shape is needed.
+      server.use(
+        http.get(`${API}/projects/${PROJECT_ID}/folders`, () =>
+          HttpResponse.json({ data: [rootFolder, subFolder, subSubFolder] }),
+        ),
+      )
+    })
+
+    it('opens a folder-picker dialog from the context menu', async () => {
+      const user = userEvent.setup()
+      renderRow()
+      fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+      await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
+      expect(await screen.findByRole('dialog')).toHaveTextContent('Move “Users” to…')
+    })
+
+    it('moves the folder to the selected target', async () => {
+      const user = userEvent.setup()
+      let capturedBody: unknown = null
+      server.use(
+        http.put(`${API}/folders/${subFolder.id}`, async ({ request }) => {
+          capturedBody = await request.json()
+          return HttpResponse.json({ data: { ...subFolder, parent_id: null } })
+        }),
+      )
+      renderRow({ folder: subFolder, childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]) })
+      fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+      await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(within(dialog).getByRole('button', { name: /select folder/i }))
+      await user.click(await screen.findByText('None (root)'))
+      await waitFor(() => expect(capturedBody).toMatchObject({ parent_id: null }))
+    })
+
+    it('excludes the folder itself and its own descendants from the move-target picker', async () => {
+      const user = userEvent.setup()
+      renderRow({ folder: subFolder, childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]) })
+      fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+      await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(within(dialog).getByRole('button', { name: /select folder/i }))
+      // Users (a valid ancestor target, not a descendant of Admin) is offered...
+      expect(await screen.findByRole('option', { name: 'Users' })).toBeInTheDocument()
+      // ...but Admin (itself) and Permissions (its own descendant) are not.
+      expect(screen.queryByRole('option', { name: 'Admin' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('option', { name: 'Permissions' })).not.toBeInTheDocument()
+    })
+
+    it('does not show Move to… when canEdit is false', () => {
+      renderRow({ canEdit: false })
+      fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+      expect(screen.queryByRole('menuitem', { name: /move to/i })).not.toBeInTheDocument()
+    })
   })
 })

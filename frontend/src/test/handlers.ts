@@ -972,7 +972,7 @@ export const handlers = [
     if (!auth?.startsWith('Bearer ')) {
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
-    const body = (await request.json()) as { name?: string; order?: number }
+    const body = (await request.json()) as { name?: string; parent_id?: string | null; order?: number }
     const target = mockFolders.find((f) => f.id === params.id)
     if (!target) {
       return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })

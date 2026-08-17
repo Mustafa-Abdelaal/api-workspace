@@ -24,7 +24,18 @@ const subFolder: Folder = {
   updated_at: '',
 }
 
+const subSubFolder: Folder = {
+  id: 'subsub-1',
+  project_id: 'proj-1',
+  parent_id: 'sub-1',
+  name: 'Permissions',
+  order: 0,
+  created_at: '',
+  updated_at: '',
+}
+
 const folders = [rootFolder, subFolder]
+const deepFolders = [rootFolder, subFolder, subSubFolder]
 
 function renderPicker(props: Partial<Parameters<typeof FolderTreePicker>[0]> = {}) {
   const onChange = vi.fn()
@@ -62,6 +73,11 @@ describe('FolderTreePicker', () => {
     expect(screen.getByRole('button', { name: /select folder/i })).toHaveTextContent('None (root)')
   })
 
+  it('shows the full ancestor breadcrumb for a folder nested three levels deep', () => {
+    renderPicker({ folders: deepFolders, value: subSubFolder.id })
+    expect(screen.getByRole('button', { name: /select folder/i })).toHaveTextContent('Users / Admin / Permissions')
+  })
+
   // ── Popover open ───────────────────────────────────────────────────────────
 
   it('opens popover on trigger click — folder option becomes visible', async () => {
@@ -70,6 +86,14 @@ describe('FolderTreePicker', () => {
     await user.click(screen.getByRole('button', { name: /select folder/i }))
     // "Users" only appears when the popover is open
     expect(await screen.findByRole('option', { name: 'Users' })).toBeInTheDocument()
+  })
+
+  it('renders a folder icon on each row, matching the sidebar tree treatment', async () => {
+    const user = userEvent.setup()
+    renderPicker()
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+    const option = await screen.findByRole('option', { name: 'Users' })
+    expect(option.querySelector('.lucide-folder, .lucide-folder-open')).not.toBeNull()
   })
 
   it('shows "None (root)" option inside the opened popover', async () => {
@@ -127,6 +151,39 @@ describe('FolderTreePicker', () => {
     await user.click(screen.getByRole('button', { name: /select folder/i }))
     // Parent is auto-expanded because its child is selected
     expect(await screen.findByRole('option', { name: 'Admin' })).toBeInTheDocument()
+  })
+
+  // ── Unlimited nesting ──────────────────────────────────────────────────────
+
+  it('recurses into a grandchild folder once its parent is expanded (previously hardcoded to never render)', async () => {
+    const user = userEvent.setup()
+    renderPicker({ folders: deepFolders, value: null })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+    await user.click(await screen.findByRole('button', { name: /expand/i }))
+    expect(screen.queryByRole('option', { name: 'Permissions' })).not.toBeInTheDocument()
+    const expandButtons = await screen.findAllByRole('button', { name: /expand/i })
+    await user.click(expandButtons[expandButtons.length - 1])
+    expect(await screen.findByRole('option', { name: 'Permissions' })).toBeInTheDocument()
+  })
+
+  it('auto-expands every ancestor when the selected value is nested three levels deep', async () => {
+    const user = userEvent.setup()
+    renderPicker({ folders: deepFolders, value: subSubFolder.id })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+    expect(await screen.findByRole('option', { name: 'Admin' })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: 'Permissions' })).toBeInTheDocument()
+  })
+
+  it('calls onChange with the grandchild id when a deeply nested folder is selected', async () => {
+    const user = userEvent.setup()
+    const { onChange } = renderPicker({ folders: deepFolders, value: null })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+    const expandButtons = await screen.findAllByRole('button', { name: /expand/i })
+    await user.click(expandButtons[0])
+    const nestedExpand = await screen.findAllByRole('button', { name: /expand/i })
+    await user.click(nestedExpand[nestedExpand.length - 1])
+    await user.click(await screen.findByRole('option', { name: 'Permissions' }))
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(subSubFolder.id))
   })
 
   // ── Disabled state ─────────────────────────────────────────────────────────

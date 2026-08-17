@@ -125,6 +125,30 @@ describe('preview state', () => {
     expect(ones.length).toBeGreaterThanOrEqual(2)
   })
 
+  it('shows the max nesting depth when the plan has folders', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({
+      ...MOCK_PLAN,
+      folders: [
+        { _id: 'f1', name: 'Payments', parentId: null, depth: 0 },
+        { _id: 'f2', name: 'Providers', parentId: 'f1', depth: 1 },
+        { _id: 'f3', name: 'Stripe', parentId: 'f2', depth: 2 },
+      ],
+    })
+
+    renderDialog()
+
+    // Deepest folder is at depth=2 (0-indexed) → 3 real levels
+    await waitFor(() => {
+      expect(screen.getByText(/nested up to 3 levels deep/i)).toBeInTheDocument()
+    })
+  })
+
+  it('does not show a depth line when the plan has no folders', async () => {
+    renderDialog()
+    await waitFor(() => screen.getByText('Import Postman Collection'))
+    expect(screen.queryByText(/nested up to/i)).not.toBeInTheDocument()
+  })
+
   it('shows an auth-downgrade warning banner when the plan has authWarnings', async () => {
     vi.mocked(buildImportPlan).mockReturnValue({
       ...MOCK_PLAN,

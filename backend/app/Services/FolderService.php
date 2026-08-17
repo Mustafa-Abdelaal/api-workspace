@@ -66,10 +66,6 @@ class FolderService extends BaseService
         Validator::validate($dto->toArray(), [
             'parent_id' => ['nullable', Rule::exists('folders', 'id')->where('project_id', $project->id)],
         ]);
-
-        if ($dto->parentId !== null) {
-            $this->enforceMaxDepth($dto->parentId);
-        }
     }
 
     protected function validateBeforeUpdate(Folder $folder, FolderDTO $dto): void
@@ -79,18 +75,26 @@ class FolderService extends BaseService
         ]);
 
         if (array_key_exists('parent_id', $dto->toArray()) && $dto->parentId !== null) {
-            $this->enforceMaxDepth($dto->parentId);
+            $this->assertNoCycle($folder, $dto->parentId);
         }
     }
 
-    private function enforceMaxDepth(string $parentId): void
+    private function assertNoCycle(Folder $folder, string $newParentId): void
     {
-        $parent = $this->getQuery()->find($parentId);
-
-        if ($parent && $parent->parent_id !== null) {
+        if ($newParentId === $folder->id) {
             throw ValidationException::withMessages([
-                'parent_id' => ['Maximum folder depth of 2 levels exceeded. A sub-folder cannot contain another sub-folder.'],
+                'parent_id' => ['A folder cannot be its own parent.'],
             ]);
+        }
+
+        $current = $this->getQuery()->find($newParentId);
+        while ($current !== null) {
+            if ($current->id === $folder->id) {
+                throw ValidationException::withMessages([
+                    'parent_id' => ['A folder cannot be moved into one of its own sub-folders.'],
+                ]);
+            }
+            $current = $current->parent_id !== null ? $this->getQuery()->find($current->parent_id) : null;
         }
     }
 }

@@ -16,5 +16,6 @@ export interface CreateFolderPayload {
 
 export interface UpdateFolderPayload {
   name?: string
+  parent_id?: string | null
   order?: number
 }

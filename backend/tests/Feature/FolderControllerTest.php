@@ -106,7 +106,7 @@ class FolderControllerTest extends TestCase
         ]);
     }
 
-    public function test_store_rejects_depth_exceeding_two_levels(): void
+    public function test_store_allows_folder_depth_beyond_two_levels(): void
     {
         $user = User::factory()->create();
         $project = $this->createOwnedProject($user);
@@ -114,12 +114,22 @@ class FolderControllerTest extends TestCase
         $sub = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => $root->id]);
 
         $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/folders", [
-            'name' => 'Too Deep',
+            'name' => 'Sub-sub-folder',
             'parent_id' => $sub->id,
         ]);
 
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors(['parent_id']);
+        $response->assertStatus(201)
+            ->assertJsonPath('data.parent_id', $sub->id);
+
+        $subSub = Folder::where('name', 'Sub-sub-folder')->firstOrFail();
+
+        $deeper = $this->actingAs($user)->postJson("/api/projects/{$project->id}/folders", [
+            'name' => 'Sub-sub-sub-folder',
+            'parent_id' => $subSub->id,
+        ]);
+
+        $deeper->assertStatus(201)
+            ->assertJsonPath('data.parent_id', $subSub->id);
     }
 
     public function test_store_rejects_parent_from_different_project(): void
@@ -235,7 +245,7 @@ class FolderControllerTest extends TestCase
         $this->assertDatabaseHas('folders', ['id' => $folder->id, 'name' => 'New Name']);
     }
 
-    public function test_update_rejects_depth_exceeding_two_levels(): void
+    public function test_update_allows_reparenting_beyond_two_levels(): void
     {
         $user = User::factory()->create();
         $project = $this->createOwnedProject($user);
@@ -245,8 +255,36 @@ class FolderControllerTest extends TestCase
 
         $this->actingAs($user)
             ->putJson("/api/folders/{$target->id}", ['parent_id' => $sub->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.parent_id', $sub->id);
+    }
+
+    public function test_update_rejects_folder_as_its_own_parent(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $folder = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
+
+        $this->actingAs($user)
+            ->putJson("/api/folders/{$folder->id}", ['parent_id' => $folder->id])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['parent_id']);
+    }
+
+    public function test_update_rejects_parent_that_is_own_descendant(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $root = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
+        $sub = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => $root->id]);
+        $subSub = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => $sub->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/folders/{$root->id}", ['parent_id' => $subSub->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['parent_id']);
+
+        $this->assertDatabaseHas('folders', ['id' => $root->id, 'parent_id' => null]);
     }
 
     public function test_update_returns_404_for_another_users_folder(): void

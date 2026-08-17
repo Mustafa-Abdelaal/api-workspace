@@ -1,9 +1,9 @@
 /**
- * Release-gate: Folder CRUD, endpoint assignment, and depth-limit enforcement.
+ * Release-gate: Folder CRUD, endpoint assignment, and unlimited nesting.
  *
  * DOD coverage:
- *   - Folder Tree Renders (two-level hierarchy in sidebar)
- *   - Depth Guard Enforced (sub-subfolder → 422, UI disables action)
+ *   - Folder Tree Renders (unlimited-depth hierarchy in sidebar)
+ *   - Cycle Guard Enforced (folder as its own ancestor → 422, UI blocks the drop)
  *   - Folder Cascade Safe (delete folder → endpoints move to root, not deleted)
  *   - Endpoint assignment to folder
  */

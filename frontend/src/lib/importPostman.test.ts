@@ -220,7 +220,7 @@ describe('buildImportPlan', () => {
     expect(child.parentId).toBe(root._id)
   })
 
-  it('flattens folders beyond max depth instead of failing, prefixing endpoint names', () => {
+  it('creates every folder at its real Postman depth, with no flattening or name-prefixing', () => {
     const col = makeCollection({
       item: [{
         name: 'Root', item: [{
@@ -236,21 +236,28 @@ describe('buildImportPlan', () => {
     })
     const { folders, endpoints } = buildImportPlan(col, null)
 
-    // Only 2 levels of real folders get created (Root, Child)
-    expect(folders).toHaveLength(2)
-    expect(folders.map((f) => f.name).sort()).toEqual(['Child', 'Root'])
+    // All 4 levels become real folders — nothing is flattened.
+    expect(folders).toHaveLength(4)
+    expect(folders.map((f) => f.name).sort()).toEqual(['Child', 'Grandchild', 'GreatGrandchild', 'Root'])
     const root = folders.find((f) => f.name === 'Root')!
     const child = folders.find((f) => f.name === 'Child')!
+    const grandchild = folders.find((f) => f.name === 'Grandchild')!
+    const greatGrandchild = folders.find((f) => f.name === 'GreatGrandchild')!
     expect(child.parentId).toBe(root._id)
+    expect(grandchild.parentId).toBe(child._id)
+    expect(greatGrandchild.parentId).toBe(grandchild._id)
+    expect(root.depth).toBe(0)
+    expect(child.depth).toBe(1)
+    expect(grandchild.depth).toBe(2)
+    expect(greatGrandchild.depth).toBe(3)
 
-    // The endpoint is attached to the deepest real folder (Child), with the
-    // flattened folder names prefixed onto its name.
+    // The endpoint is attached to the real deepest folder, with no name-prefixing.
     expect(endpoints).toHaveLength(1)
-    expect(endpoints[0].folderId).toBe(child._id)
-    expect(endpoints[0].name).toBe('Grandchild / GreatGrandchild / Ep')
+    expect(endpoints[0].folderId).toBe(greatGrandchild._id)
+    expect(endpoints[0].name).toBe('Ep')
   })
 
-  it('flattens multiple sibling sub-subfolders independently', () => {
+  it('creates independent sibling sub-subfolders at full depth', () => {
     const col = makeCollection({
       item: [{
         name: 'Root', item: [{
@@ -263,12 +270,14 @@ describe('buildImportPlan', () => {
     })
     const { folders, endpoints } = buildImportPlan(col, null)
 
-    expect(folders).toHaveLength(2)
-    const epA = endpoints.find((e) => e.name.includes('EpA'))!
-    const epB = endpoints.find((e) => e.name.includes('EpB'))!
-    expect(epA.name).toBe('DeepA / EpA')
-    expect(epB.name).toBe('DeepB / EpB')
-    expect(epA.folderId).toBe(epB.folderId)
+    expect(folders).toHaveLength(4)
+    const deepA = folders.find((f) => f.name === 'DeepA')!
+    const deepB = folders.find((f) => f.name === 'DeepB')!
+    const epA = endpoints.find((e) => e.name === 'EpA')!
+    const epB = endpoints.find((e) => e.name === 'EpB')!
+    expect(epA.folderId).toBe(deepA._id)
+    expect(epB.folderId).toBe(deepB._id)
+    expect(deepA.parentId).toBe(deepB.parentId)
   })
 
   it('assigns unique _ids across folders within a single plan', () => {

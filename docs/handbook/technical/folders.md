@@ -6,7 +6,7 @@ Companion to the [Folders user guide](../user-guide/folders.md). This is a genui
 
 ## Structure
 
-A Folder belongs to exactly one Project, and optionally to one parent Folder. Nesting is explicitly capped at two levels: a Folder that already has a parent cannot itself be chosen as a parent for another Folder — enforced as a validation rule at creation and move time, not just a UI restriction. Ordering within a level is a plain sortable position value, updated when you drag something to a new spot.
+A Folder belongs to exactly one Project, and optionally to one parent Folder. Nesting depth is unlimited — the schema is a plain self-referencing `parent_id`, and there is no depth cap of any kind, soft or hard. What *is* enforced (at move time, server-side, not just a UI restriction) is cycle safety: a Folder cannot be set as its own parent, and cannot be moved underneath any of its own descendants at any depth — `FolderService::assertNoCycle` walks the target parent's ancestor chain and rejects the move if the Folder being moved appears anywhere in it. Ordering within a level is a plain sortable position value, updated when you drag something to a new spot.
 
 ## Deletion behavior
 
@@ -21,4 +21,6 @@ Creating, renaming, reordering, and deleting a Folder all require the acting mem
 
 ## Frontend
 
-Reordering and re-nesting is a drag-and-drop interaction (the same underlying library used for Workflow step reordering — see the [Workflow technical guide](scenario-suite.md#frontend-architecture-for-this-module)), which persists the new order/parent immediately on drop rather than requiring a separate save step. The folder tree itself is ordinary server-fetched data, kept in the app's server-state cache layer like everything else that comes from the API — there's no folder-specific client-side store.
+The tree renders recursively — one `FolderRow` per level, expand/collapse state and indentation compounding naturally with depth — so there's no artificial rendering limit either, matching the backend's unlimited nesting.
+
+Endpoint reordering/re-filing and folder re-parenting are both drag-and-drop interactions (the same underlying library used for Workflow step reordering — see the [Workflow technical guide](scenario-suite.md#frontend-architecture-for-this-module)), persisting immediately on drop rather than requiring a separate save step. Dragging a folder onto another folder re-parents it as that folder's child, appended at the end of its existing children (not a precise sibling-position insert — the same append-at-end convention already used by "New Subfolder"); dragging it onto the root drop zone moves it back to the project root. Dragging a folder onto itself or onto one of its own descendants is blocked client-side before the drop is even attempted — the target row's drop zone is disabled for exactly those ids, computed by walking the dragged folder's descendants — with the server's `assertNoCycle` check as defense in depth. The folder tree itself is ordinary server-fetched data, kept in the app's server-state cache layer like everything else that comes from the API — there's no folder-specific client-side store.

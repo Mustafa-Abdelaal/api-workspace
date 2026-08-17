@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Boxes, Globe, FolderPlus, Plus, Search, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Boxes, Globe, FolderPlus, Folder as FolderIcon, Plus, Search, X } from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -7,17 +7,20 @@ import {
   useSensor,
   useSensors,
   useDroppable,
+  type Announcements,
   type DragEndEvent,
+  type DragOverEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
-import { useCreateFolder } from '@/features/folders/queries/useFolderMutations'
+import { useCreateFolder, useUpdateFolder } from '@/features/folders/queries/useFolderMutations'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useMoveEndpoint } from '@/features/endpoints/queries/useMoveEndpoint'
 import { useUIStore } from '@/lib/store'
+import { subtreeHasEndpoint } from '@/lib/folderTree'
 import { FolderRow } from './FolderRow'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
@@ -26,6 +29,7 @@ import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 import { matchesEndpointQuery } from '@/lib/endpointSearch'
 import type { Endpoint } from '@/types/endpoint'
+import type { Folder } from '@/types/folder'
 import type { Project } from '@/types/project'
 
 const ROOT_DROP_ID = '__root__'
@@ -41,6 +45,34 @@ function RootDropZone() {
       )}
     />
   )
+}
+
+// dnd-kit's default screen-reader announcements name the dragged/target item by its raw
+// ULID ("Draggable item 01m08a5x0... was dropped") — meaningless to a screen-reader user.
+// Resolves an id to a human label for the `announcements` prop below.
+function describeDragItem(id: string, folders: Folder[], endpoints: Endpoint[]): string {
+  const folder = folders.find((f) => f.id === id)
+  if (folder) return `Folder ${folder.name}`
+  const endpoint = endpoints.find((e) => e.id === id)
+  if (endpoint) return `Endpoint ${endpoint.name ?? endpoint.path}`
+  return 'Item'
+}
+
+// The dragged folder's own id + every descendant at any depth — none of these may
+// become its new parent without creating a cycle (mirrors FolderService::assertNoCycle).
+function descendantIds(folderId: string, allFolders: Folder[]): Set<string> {
+  const ids = new Set<string>([folderId])
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const f of allFolders) {
+      if (f.parent_id && ids.has(f.parent_id) && !ids.has(f.id)) {
+        ids.add(f.id)
+        changed = true
+      }
+    }
+  }
+  return ids
 }
 
 interface FolderTreePanelProps {
@@ -85,6 +117,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   }, [sidebarSearchTrigger])
 
   const createFolder = useCreateFolder(projectId)
+  const updateFolder = useUpdateFolder(projectId)
   const moveEndpoint = useMoveEndpoint()
 
   const sensors = useSensors(
@@ -93,12 +126,38 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
 
   const isLoading = foldersLoading || endpointsLoading
 
-  const rootFolders = [...(folders ?? [])]
-    .filter((f) => f.parent_id === null)
-    .sort((a, b) => a.order - b.order)
+  const childrenOf = useCallback(
+    (parentId: string | null) =>
+      [...(folders ?? [])].filter((f) => f.parent_id === parentId).sort((a, b) => a.order - b.order),
+    [folders],
+  )
 
-  const subFoldersOf = (parentId: string) =>
-    [...(folders ?? [])].filter((f) => f.parent_id === parentId).sort((a, b) => a.order - b.order)
+  const rootFolders = childrenOf(null)
+
+  const [draggedFolderId, setDraggedFolderId] = useState<string | null>(null)
+  const [overInvalid, setOverInvalid] = useState(false)
+  const invalidDropIds = useMemo(
+    () => (draggedFolderId ? descendantIds(draggedFolderId, folders ?? []) : new Set<string>()),
+    [draggedFolderId, folders],
+  )
+
+  const announcements: Announcements = useMemo(
+    () => ({
+      onDragStart: ({ active }) =>
+        `Picked up ${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])}.`,
+      onDragOver: ({ active, over }) =>
+        over
+          ? `${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])} is over ${describeDragItem(over.id as string, folders ?? [], endpoints ?? [])}.`
+          : `${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])} is no longer over a droppable area.`,
+      onDragEnd: ({ active, over }) =>
+        over
+          ? `${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])} was dropped on ${describeDragItem(over.id as string, folders ?? [], endpoints ?? [])}.`
+          : `${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])} was dropped.`,
+      onDragCancel: ({ active }) =>
+        `Dragging ${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])} was cancelled.`,
+    }),
+    [folders, endpoints],
+  )
 
   const isFiltering = filterQuery.trim().length > 0
   const isGlobalSearch = showSearch && searchScope === 'global' && isFiltering
@@ -193,17 +252,62 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   }
 
   function handleDragStart(event: DragStartEvent) {
-    const dragged = (endpoints ?? []).find((e) => e.id === event.active.id)
+    setOverInvalid(false)
+    const draggedId = event.active.id as string
+    const draggedFolder = (folders ?? []).find((f) => f.id === draggedId)
+    if (draggedFolder) {
+      setDraggedFolderId(draggedId)
+      setActiveEndpoint(null)
+      return
+    }
+    setDraggedFolderId(null)
+    const dragged = (endpoints ?? []).find((e) => e.id === draggedId)
     setActiveEndpoint(dragged ?? null)
   }
 
+  function handleDragOver(event: DragOverEvent) {
+    if (!draggedFolderId) { setOverInvalid(false); return }
+    const overId = event.over?.id as string | undefined
+    setOverInvalid(!!overId && invalidDropIds.has(overId))
+  }
+
   function handleDragEnd(event: DragEndEvent) {
+    const wasFolderDrag = draggedFolderId !== null
     setActiveEndpoint(null)
+    setDraggedFolderId(null)
+    setOverInvalid(false)
     const { active, over } = event
     if (!over || active.id === over.id) return
 
     const draggedId = active.id as string
     const overId = over.id as string
+
+    if (wasFolderDrag) {
+      const draggedFolder = (folders ?? []).find((f) => f.id === draggedId)
+      if (!draggedFolder) return
+
+      let newParentId: string | null
+      if (overId === ROOT_DROP_ID) {
+        newParentId = null
+      } else if ((folders ?? []).some((f) => f.id === overId)) {
+        newParentId = overId
+      } else {
+        // Dropped over something that isn't a valid folder target (e.g. an endpoint row).
+        return
+      }
+
+      // Defense in depth — the target row's `useDroppable` is already disabled for
+      // self/descendant, so this should be unreachable, but guard it anyway.
+      if (newParentId !== null && descendantIds(draggedId, folders ?? []).has(newParentId)) return
+      if (newParentId === draggedFolder.parent_id) return
+
+      const targetSiblings = (folders ?? []).filter((f) => f.parent_id === newParentId && f.id !== draggedId)
+      const newOrder = targetSiblings.length > 0 ? Math.max(...targetSiblings.map((f) => f.order)) + 1 : 0
+
+      updateFolder.mutate({ id: draggedId, payload: { parent_id: newParentId, order: newOrder } })
+      return
+    }
+
     const dragged = (endpoints ?? []).find((e) => e.id === draggedId)
     if (!dragged) return
 
@@ -257,7 +361,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   }
 
   return (
-    <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+    <DndContext
+      sensors={sensors}
+      onDragStart={handleDragStart}
+      onDragOver={handleDragOver}
+      onDragEnd={handleDragEnd}
+      accessibility={{ announcements }}
+    >
       <div className="flex flex-col">
         {/* Header */}
         <div className="px-2 py-1.5 flex items-center justify-between shrink-0 border-b border-border/40">
@@ -346,7 +456,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
         {isGlobalSearch ? (
           <GlobalEndpointSearchResults query={filterQuery} onSelect={handleGlobalResultSelect} />
         ) : (
-        <div className="px-1 space-y-0.5">
+        <div className="px-1 space-y-0.5 overflow-x-auto">
           {isLoading && (
             <>
               <Skeleton className="h-7 w-full" />
@@ -365,19 +475,16 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
               {rootFolders
                 .filter((folder) => {
                   if (!isFiltering) return true
-                  const directMatch = endpointsInFolder(folder.id).length > 0
-                  const subMatch = subFoldersOf(folder.id).some(
-                    (sf) => endpointsInFolder(sf.id).length > 0,
-                  )
-                  return directMatch || subMatch
+                  return subtreeHasEndpoint(folder.id, () => true, childrenOf, endpointsInFolder)
                 })
                 .map((folder) => (
                   <FolderRow
                     key={folder.id}
                     folder={folder}
-                    endpoints={endpointsInFolder(folder.id)}
-                    subFolders={subFoldersOf(folder.id)}
-                    endpointsInSubFolder={endpointsInFolder}
+                    depth={0}
+                    childrenOf={childrenOf}
+                    endpointsInFolder={endpointsInFolder}
+                    invalidDropIds={invalidDropIds}
                     activeTabId={activeTabId}
                     projectId={projectId}
                     canEdit={canEdit}
@@ -422,7 +529,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
               </SortableContext>
 
               {/* Root drop zone — visible drop target when dragging */}
-              {activeEndpoint && <RootDropZone />}
+              {(activeEndpoint || draggedFolderId) && <RootDropZone />}
 
               {rootFolders.length === 0 && ungroupedEndpoints.length === 0 && !isCreatingRootFolder && (
                 <p className="px-2 py-1 text-xs text-muted-foreground">No endpoints yet.</p>
@@ -454,6 +561,28 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             )}
           </div>
         )}
+        {draggedFolderId && (() => {
+          const draggedFolder = (folders ?? []).find((f) => f.id === draggedFolderId)
+          if (!draggedFolder) return null
+          return (
+            <div className="flex flex-col gap-1">
+              <div
+                className={cn(
+                  'h-7 px-2 flex items-center gap-1.5 rounded-sm shadow-lg opacity-90 cursor-grabbing',
+                  overInvalid ? 'bg-red-500/10 text-red-700 dark:text-red-400' : 'bg-accent text-accent-foreground',
+                )}
+              >
+                <FolderIcon size={12} className="shrink-0" />
+                <span className="flex-1 truncate text-xs">{draggedFolder.name}</span>
+              </div>
+              {overInvalid && (
+                <span className="text-[10px] text-red-700 dark:text-red-400 bg-background/90 rounded-sm px-1.5 py-0.5 shadow-sm">
+                  Can&rsquo;t drop a folder into itself or a sub-folder
+                </span>
+              )}
+            </div>
+          )
+        })()}
       </DragOverlay>
     </DndContext>
   )

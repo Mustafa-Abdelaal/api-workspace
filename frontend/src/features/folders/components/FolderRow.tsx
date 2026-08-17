@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react'
-import { ChevronRight, Folder as FolderIcon, FolderOpen } from 'lucide-react'
-import { useDroppable } from '@dnd-kit/core'
+import { ChevronRight, Folder as FolderIcon, FolderOpen, GripVertical } from 'lucide-react'
+import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { CSS } from '@dnd-kit/utilities'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { cn } from '@/lib/utils'
+import { subtreeHasEndpoint, collectDescendantFolders } from '@/lib/folderTree'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
+import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { useUpdateFolder, useDeleteFolder, useCreateFolder } from '@/features/folders/queries/useFolderMutations'
+import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -25,11 +30,22 @@ import {
 import type { Folder } from '@/types/folder'
 import type { Endpoint } from '@/types/endpoint'
 
+const MAX_NAMED_DESCENDANTS = 5
+
+function formatDescendantNames(folders: Folder[]): string {
+  const names = folders.map((f) => f.name)
+  if (names.length <= MAX_NAMED_DESCENDANTS) return names.join(', ')
+  const shown = names.slice(0, MAX_NAMED_DESCENDANTS)
+  const remaining = names.length - MAX_NAMED_DESCENDANTS
+  return `${shown.join(', ')}, and ${remaining} more`
+}
+
 interface FolderRowProps {
   folder: Folder
-  endpoints: Endpoint[]
-  subFolders: Folder[]
-  endpointsInSubFolder: (folderId: string) => Endpoint[]
+  depth: number
+  childrenOf: (parentId: string) => Folder[]
+  endpointsInFolder: (folderId: string) => Endpoint[]
+  invalidDropIds: Set<string>
   activeTabId: string | null
   projectId: string
   canEdit: boolean
@@ -40,183 +56,19 @@ interface FolderRowProps {
   forceExpand?: boolean
 }
 
-interface SubFolderRowProps {
-  folder: Folder
-  endpoints: Endpoint[]
-  activeTabId: string | null
-  projectId: string
-  canEdit: boolean
-  onOpenEndpoint: (endpoint: Endpoint) => void
-  onEditEndpoint: (endpoint: Endpoint) => void
-  onEndpointDeleted: (id: string) => void
-  forceExpand?: boolean
-}
-
-function SubFolderRow({
-  folder,
-  endpoints,
-  activeTabId,
-  projectId,
-  canEdit,
-  onOpenEndpoint,
-  onEditEndpoint,
-  onEndpointDeleted,
-  forceExpand,
-}: SubFolderRowProps) {
-  const [isExpanded, setIsExpanded] = useState(false)
-  const expanded = isExpanded || !!forceExpand
-  const [isEditing, setIsEditing] = useState(false)
-  const [editName, setEditName] = useState(folder.name)
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
-  const updateFolder = useUpdateFolder(projectId)
-  const deleteFolder = useDeleteFolder(projectId)
-
-  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: folder.id })
-  const sortedEndpoints = [...endpoints].sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
-  const endpointIds = sortedEndpoints.map((e) => e.id)
-
-  useEffect(() => {
-    if (activeTabId && endpoints.some((ep) => ep.id === activeTabId)) {
-      setIsExpanded(true) // eslint-disable-line react-hooks/set-state-in-effect -- one-directional: only opens, never closes; no cycle risk
-    }
-  }, [activeTabId, endpoints])
-
-  function commitRename() {
-    const name = editName.trim()
-    if (!name || name === folder.name) { setIsEditing(false); return }
-    updateFolder.mutate(
-      { id: folder.id, payload: { name } },
-      { onSettled: () => setIsEditing(false) },
-    )
-  }
-
-  function confirmDelete() {
-    deleteFolder.mutate(folder.id, {
-      onSettled: () => setShowDeleteDialog(false),
-    })
-  }
-
-  function startRename() {
-    setEditName(folder.name)
-    setIsEditing(true)
-  }
-
-  if (isEditing) {
-    return (
-      <input
-        autoFocus
-        className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm outline-none focus:border-muted-foreground"
-        value={editName}
-        onChange={(e) => setEditName(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') { e.preventDefault(); commitRename() }
-          if (e.key === 'Escape') { e.preventDefault(); setIsEditing(false) }
-        }}
-        onBlur={commitRename}
-        aria-label="Rename folder"
-      />
-    )
-  }
-
-  return (
-    <>
-      <ContextMenu>
-        <ContextMenuTrigger>
-          <div
-            ref={setDropRef}
-            className={cn(
-              'h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer hover:bg-accent hover:text-accent-foreground',
-              isOver && 'ring-2 ring-inset ring-blue-500',
-            )}
-            role="button"
-            tabIndex={0}
-            aria-label={`Toggle folder ${folder.name}`}
-            onClick={() => setIsExpanded((v) => !v)}
-            onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename() }}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
-          >
-            <ChevronRight
-              size={11}
-              className={cn('shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')}
-            />
-            {expanded
-              ? <FolderOpen size={12} className="shrink-0 text-muted-foreground" />
-              : <FolderIcon size={12} className="shrink-0 text-muted-foreground" />}
-            <span className="flex-1 truncate text-xs text-muted-foreground">{folder.name}</span>
-          </div>
-        </ContextMenuTrigger>
-        {canEdit && (
-          <ContextMenuContent>
-            <ContextMenuItem onClick={startRename}>Rename</ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem
-              className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
-              onClick={() => setShowDeleteDialog(true)}
-            >
-              Delete
-            </ContextMenuItem>
-          </ContextMenuContent>
-        )}
-      </ContextMenu>
-
-      {expanded && (
-        <div className="ml-3 border-l border-border/50 pl-1">
-          <SortableContext items={endpointIds} strategy={verticalListSortingStrategy}>
-            {sortedEndpoints.map((ep) => (
-              <EndpointRow
-                key={ep.id}
-                endpoint={ep}
-                isActive={activeTabId === ep.id}
-                canEdit={canEdit}
-                onOpen={onOpenEndpoint}
-                onEdit={onEditEndpoint}
-                onDeleted={onEndpointDeleted}
-              />
-            ))}
-          </SortableContext>
-          {endpoints.length === 0 && (
-            <p className="px-2 py-1 text-[10px] text-muted-foreground">No endpoints.</p>
-          )}
-        </div>
-      )}
-
-      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete folder</AlertDialogTitle>
-            <AlertDialogDescription>
-              Delete folder &ldquo;{folder.name}&rdquo;? Endpoints inside will be moved to the root level.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setShowDeleteDialog(false)}>
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-red-600 hover:bg-red-700 text-white"
-              onClick={confirmDelete}
-              disabled={deleteFolder.isPending}
-            >
-              {deleteFolder.isPending ? 'Deleting…' : 'Delete'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
-  )
-}
-
 export function FolderRow({
   folder,
-  endpoints,
-  subFolders,
-  endpointsInSubFolder,
+  depth,
+  childrenOf,
+  endpointsInFolder,
+  invalidDropIds,
   activeTabId,
   projectId,
   canEdit,
   onOpenEndpoint,
   onEditEndpoint,
   onEndpointDeleted,
+  onAddEndpoint,
   forceExpand,
 }: FolderRowProps) {
   const [isExpanded, setIsExpanded] = useState(false)
@@ -226,23 +78,48 @@ export function FolderRow({
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isCreatingSubFolder, setIsCreatingSubFolder] = useState(false)
   const [newSubFolderName, setNewSubFolderName] = useState('')
+  const [isMoveDialogOpen, setIsMoveDialogOpen] = useState(false)
 
   const updateFolder = useUpdateFolder(projectId)
   const deleteFolder = useDeleteFolder(projectId)
   const createFolder = useCreateFolder(projectId)
+  // Keyboard-reachable alternative to drag-and-drop re-parenting (Move to… context menu
+  // item below) — same query key FolderTreePanel already uses, so this is a cache read,
+  // not an extra request.
+  const { data: allFolders } = useFolderList(projectId)
 
-  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: folder.id })
+  const children = childrenOf(folder.id)
+  const endpoints = endpointsInFolder(folder.id)
+  const descendantFolders = showDeleteDialog ? collectDescendantFolders(folder.id, childrenOf) : []
+  // Excludes this folder and its own subtree from the "Move to…" picker — the same
+  // self/descendant rule the drag-and-drop path enforces, just via a keyboard-reachable UI.
+  const moveTargetFolders = isMoveDialogOpen
+    ? (allFolders ?? []).filter(
+        (f) => f.id !== folder.id && !collectDescendantFolders(folder.id, childrenOf).some((d) => d.id === f.id),
+      )
+    : []
   const sortedEndpoints = [...endpoints].sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
   const endpointIds = sortedEndpoints.map((e) => e.id)
+  const sortedChildren = [...children].sort((a, b) => a.order - b.order)
+
+  const { attributes, listeners, setNodeRef: setDragRef, transform, isDragging } = useDraggable({
+    id: folder.id,
+    data: { type: 'folder' },
+  })
+  // Deliberately not `disabled` — a disabled droppable never reports `isOver`, which would
+  // make an invalid drop target look identical to "no target found yet" (no feedback at
+  // all). Kept droppable so `isOver` still fires here; `isInvalidTarget` renders it as a
+  // blocked state instead. `handleDragEnd`'s own invalidDropIds check is what actually
+  // prevents the reparent — this only controls visual feedback.
+  const isInvalidTarget = invalidDropIds.has(folder.id)
+  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: folder.id })
 
   useEffect(() => {
     if (!activeTabId) return
-    const inDirect = endpoints.some((ep) => ep.id === activeTabId)
-    const inSub = subFolders.some((sf) =>
-      endpointsInSubFolder(sf.id).some((ep) => ep.id === activeTabId),
-    )
-    if (inDirect || inSub) setIsExpanded(true) // eslint-disable-line react-hooks/set-state-in-effect -- one-directional: only opens, never closes; no cycle risk
-  }, [activeTabId, endpoints, subFolders, endpointsInSubFolder])
+    if (subtreeHasEndpoint(folder.id, (ep) => ep.id === activeTabId, childrenOf, endpointsInFolder)) {
+      setIsExpanded(true) // eslint-disable-line react-hooks/set-state-in-effect -- one-directional: only opens, never closes; no cycle risk
+    }
+  }, [activeTabId, folder.id, childrenOf, endpointsInFolder])
 
   function commitRename() {
     const name = editName.trim()
@@ -273,7 +150,7 @@ export function FolderRow({
     const name = newSubFolderName.trim()
     if (!name) { setIsCreatingSubFolder(false); return }
     createFolder.mutate(
-      { name, parent_id: folder.id, order: subFolders.length },
+      { name, parent_id: folder.id, order: children.length },
       {
         onSuccess: () => {
           setNewSubFolderName('')
@@ -281,6 +158,16 @@ export function FolderRow({
         },
         onError: () => setIsCreatingSubFolder(false),
       },
+    )
+  }
+
+  function handleMoveTo(newParentId: string | null) {
+    if (newParentId === folder.parent_id) { setIsMoveDialogOpen(false); return }
+    const siblings = (allFolders ?? []).filter((f) => f.parent_id === newParentId && f.id !== folder.id)
+    const newOrder = siblings.length > 0 ? Math.max(...siblings.map((f) => f.order)) + 1 : 0
+    updateFolder.mutate(
+      { id: folder.id, payload: { parent_id: newParentId, order: newOrder } },
+      { onSettled: () => setIsMoveDialogOpen(false) },
     )
   }
 
@@ -306,10 +193,17 @@ export function FolderRow({
       <ContextMenu>
         <ContextMenuTrigger>
           <div
-            ref={setDropRef}
+            ref={(node) => {
+              setDragRef(node)
+              setDropRef(node)
+            }}
+            style={{ transform: CSS.Translate.toString(transform) }}
             className={cn(
-              'h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer hover:bg-accent hover:text-accent-foreground',
-              isOver && 'ring-2 ring-inset ring-blue-500',
+              'h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer group',
+              'hover:bg-accent hover:text-accent-foreground',
+              isOver && !isInvalidTarget && 'ring-2 ring-inset ring-blue-500',
+              isOver && isInvalidTarget && 'ring-2 ring-inset ring-red-500 cursor-not-allowed',
+              isDragging && 'opacity-50',
             )}
             role="button"
             tabIndex={0}
@@ -318,6 +212,17 @@ export function FolderRow({
             onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename() }}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
           >
+            {canEdit && (
+              <span
+                className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 cursor-grab active:cursor-grabbing"
+                {...attributes}
+                {...listeners}
+                onClick={(e) => e.stopPropagation()}
+                aria-label={`Drag folder ${folder.name}`}
+              >
+                <GripVertical size={11} />
+              </span>
+            )}
             <ChevronRight
               size={11}
               className={cn('shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')}
@@ -325,13 +230,16 @@ export function FolderRow({
             {expanded
               ? <FolderOpen size={12} className="shrink-0 text-muted-foreground" />
               : <FolderIcon size={12} className="shrink-0 text-muted-foreground" />}
-            <span className="flex-1 truncate text-xs font-medium">{folder.name}</span>
+            <span className={cn('flex-1 min-w-10 truncate text-xs', depth === 0 ? 'font-medium' : 'text-muted-foreground')}>
+              {folder.name}
+            </span>
           </div>
         </ContextMenuTrigger>
         {canEdit && (
           <ContextMenuContent>
             <ContextMenuItem onClick={startRename}>Rename</ContextMenuItem>
             <ContextMenuItem onClick={startNewSubFolder}>New Subfolder</ContextMenuItem>
+            <ContextMenuItem onClick={() => setIsMoveDialogOpen(true)}>Move to…</ContextMenuItem>
             <ContextMenuSeparator />
             <ContextMenuItem
               className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
@@ -346,19 +254,23 @@ export function FolderRow({
       {expanded && (
         <div className="ml-3 border-l border-border/50 pl-1">
           {(forceExpand
-            ? subFolders.filter((sf) => endpointsInSubFolder(sf.id).length > 0)
-            : subFolders
-          ).map((sub) => (
-            <SubFolderRow
-              key={sub.id}
-              folder={sub}
-              endpoints={endpointsInSubFolder(sub.id)}
+            ? sortedChildren.filter((child) => subtreeHasEndpoint(child.id, () => true, childrenOf, endpointsInFolder))
+            : sortedChildren
+          ).map((child) => (
+            <FolderRow
+              key={child.id}
+              folder={child}
+              depth={depth + 1}
+              childrenOf={childrenOf}
+              endpointsInFolder={endpointsInFolder}
+              invalidDropIds={invalidDropIds}
               activeTabId={activeTabId}
               projectId={projectId}
               canEdit={canEdit}
               onOpenEndpoint={onOpenEndpoint}
               onEditEndpoint={onEditEndpoint}
               onEndpointDeleted={onEndpointDeleted}
+              onAddEndpoint={onAddEndpoint}
               forceExpand={forceExpand}
             />
           ))}
@@ -401,6 +313,13 @@ export function FolderRow({
             <AlertDialogTitle>Delete folder</AlertDialogTitle>
             <AlertDialogDescription>
               Delete folder &ldquo;{folder.name}&rdquo;? Endpoints inside will be moved to the root level.
+              {descendantFolders.length > 0 && (
+                <>
+                  {' '}
+                  {descendantFolders.length} sub-folder{descendantFolders.length === 1 ? '' : 's'}
+                  {' '}({formatDescendantNames(descendantFolders)}) will be permanently deleted.
+                </>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -417,6 +336,21 @@ export function FolderRow({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={isMoveDialogOpen} onOpenChange={setIsMoveDialogOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-sm font-medium">
+              Move &ldquo;{folder.name}&rdquo; to…
+            </DialogTitle>
+          </DialogHeader>
+          <FolderTreePicker
+            folders={moveTargetFolders}
+            value={folder.parent_id}
+            onChange={handleMoveTo}
+          />
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

@@ -82,6 +82,33 @@ describe('FolderTreePanel', () => {
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
+  // ── Unlimited nesting ──────────────────────────────────────────────────────
+
+  it('renders and expands a third level of folder nesting end-to-end', async () => {
+    const user = userEvent.setup()
+    const thirdLevel = {
+      id: '01JRTEST000000FOLD0000003',
+      project_id: PROJECT_ID,
+      parent_id: mockFolders[1].id,
+      name: 'Permissions',
+      order: 0,
+      created_at: '2026-01-03T00:00:00.000000Z',
+      updated_at: '2026-01-03T00:00:00.000000Z',
+    }
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () =>
+        HttpResponse.json({ data: [...mockFolders, thirdLevel] }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.getByText('Admin')).toBeInTheDocument()
+    expect(screen.queryByText('Permissions')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /toggle folder admin/i }))
+    expect(screen.getByText('Permissions')).toBeInTheDocument()
+  })
+
   // ── Create root folder ────────────────────────────────────────────────────
 
   it('shows folder name input when +dir is clicked', async () => {

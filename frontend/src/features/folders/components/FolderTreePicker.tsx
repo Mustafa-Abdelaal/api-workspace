@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronRight, ChevronDown, Check } from 'lucide-react'
+import { ChevronRight, ChevronDown, Check, Folder as FolderIcon, FolderOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverTrigger, PopoverClose, PopoverContent } from '@/components/ui/popover'
 import type { Folder } from '@/types/folder'
@@ -11,28 +11,46 @@ interface FolderTreePickerProps {
   disabled?: boolean
 }
 
+// Walks the parent_id chain all the way up, so a deeply-nested selection shows its
+// full ancestry (e.g. "Auth / OAuth / Providers / Google"), not just one level.
 function getFolderLabel(folderId: string | null, folders: Folder[]): string {
   if (!folderId) return 'None (root)'
   const folder = folders.find((f) => f.id === folderId)
   if (!folder) return 'None (root)'
-  if (folder.parent_id) {
-    const parent = folders.find((f) => f.id === folder.parent_id)
-    return parent ? `${parent.name} / ${folder.name}` : folder.name
+
+  const names: string[] = [folder.name]
+  let current = folder
+  while (current.parent_id) {
+    const parent = folders.find((f) => f.id === current.parent_id)
+    if (!parent) break
+    names.unshift(parent.name)
+    current = parent
   }
-  return folder.name
+  return names.join(' / ')
+}
+
+// Whether `folderId`'s subtree (at any depth) contains `targetId` — used to
+// auto-expand every ancestor of the currently-selected folder.
+function subtreeContains(folderId: string, targetId: string, folders: Folder[]): boolean {
+  const children = folders.filter((f) => f.parent_id === folderId)
+  if (children.some((c) => c.id === targetId)) return true
+  return children.some((c) => subtreeContains(c.id, targetId, folders))
 }
 
 interface FolderItemProps {
   folder: Folder
-  subFolders: Folder[]
+  allFolders: Folder[]
   selectedId: string | null
   onSelect: (id: string | null) => void
   depth?: number
 }
 
-function FolderItem({ folder, subFolders, selectedId, onSelect, depth = 0 }: FolderItemProps) {
+function FolderItem({ folder, allFolders, selectedId, onSelect, depth = 0 }: FolderItemProps) {
+  const subFolders = allFolders
+    .filter((f) => f.parent_id === folder.id)
+    .sort((a, b) => a.order - b.order)
   const [expanded, setExpanded] = useState(
-    subFolders.length > 0 && subFolders.some((sf) => sf.id === selectedId),
+    selectedId !== null && subtreeContains(folder.id, selectedId, allFolders),
   )
   const isSelected = selectedId === folder.id
   const hasChildren = subFolders.length > 0
@@ -61,6 +79,9 @@ function FolderItem({ folder, subFolders, selectedId, onSelect, depth = 0 }: Fol
         ) : (
           <span className="w-[11px] shrink-0" />
         )}
+        {expanded
+          ? <FolderOpen size={12} className="shrink-0 text-muted-foreground" />
+          : <FolderIcon size={12} className="shrink-0 text-muted-foreground" />}
         <span className="flex-1 truncate">{folder.name}</span>
         {isSelected && <Check size={11} className="shrink-0 text-muted-foreground" />}
       </div>
@@ -71,7 +92,7 @@ function FolderItem({ folder, subFolders, selectedId, onSelect, depth = 0 }: Fol
             <FolderItem
               key={sub.id}
               folder={sub}
-              subFolders={[]}
+              allFolders={allFolders}
               selectedId={selectedId}
               onSelect={onSelect}
               depth={depth + 1}
@@ -89,9 +110,6 @@ export function FolderTreePicker({ folders, value, onChange, disabled }: FolderT
   const rootFolders = folders
     .filter((f) => f.parent_id === null)
     .sort((a, b) => a.order - b.order)
-
-  const subFoldersOf = (parentId: string) =>
-    folders.filter((f) => f.parent_id === parentId).sort((a, b) => a.order - b.order)
 
   function handleSelect(folderId: string | null) {
     onChange(folderId)
@@ -148,7 +166,7 @@ export function FolderTreePicker({ folders, value, onChange, disabled }: FolderT
           <FolderItem
             key={folder.id}
             folder={folder}
-            subFolders={subFoldersOf(folder.id)}
+            allFolders={folders}
             selectedId={value}
             onSelect={handleSelect}
           />

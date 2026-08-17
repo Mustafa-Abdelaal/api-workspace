@@ -448,11 +448,8 @@ function extractResourceFields(examples: ImportPlanExample[]): ImportPlanField[]
   }))
 }
 
-// Backend folders support at most 2 levels (root, then one level of sub-folders —
-// see FolderService::enforceMaxDepth). Anything nested deeper is flattened onto the
-// deepest creatable folder, with the excess folder names prepended to descendant names.
-const MAX_FOLDER_DEPTH = 2
-
+// Folders nest to their real Postman depth — the backend places no limit on folder
+// nesting (self-referencing parent_id, cycle-guarded, no depth cap).
 function traverseItems(
   items: PostmanItem[],
   parentFolderId: string | null,
@@ -461,28 +458,17 @@ function traverseItems(
   endpoints: ImportPlanEndpoint[],
   authWarnings: ImportPlanAuthWarning[],
   nextId: () => string,
-  namePrefix: string[] = [],
 ): void {
   for (const item of items) {
     if (Array.isArray(item.item)) {
       // Folder — skip if name missing or no child requests at any depth
       if (!item.name || item.item.length === 0) continue
-      if (depth < MAX_FOLDER_DEPTH) {
-        const folderId = nextId()
-        folders.push({ _id: folderId, name: item.name, parentId: parentFolderId, depth })
-        traverseItems(item.item, folderId, depth + 1, folders, endpoints, authWarnings, nextId, [])
-      } else {
-        // Too deep to create as a real folder — flatten into the parent folder and
-        // carry the folder name forward as a prefix for whatever it contains.
-        traverseItems(item.item, parentFolderId, depth + 1, folders, endpoints, authWarnings, nextId, [
-          ...namePrefix,
-          item.name,
-        ])
-      }
+      const folderId = nextId()
+      folders.push({ _id: folderId, name: item.name, parentId: parentFolderId, depth })
+      traverseItems(item.item, folderId, depth + 1, folders, endpoints, authWarnings, nextId)
     } else if (item.request) {
       const req = item.request
-      const baseName = item.name ?? 'Untitled'
-      const name = namePrefix.length > 0 ? `${namePrefix.join(' / ')} / ${baseName}` : baseName
+      const name = item.name ?? 'Untitled'
       const examples = extractExamples(item.response, req)
       endpoints.push({
         name,
