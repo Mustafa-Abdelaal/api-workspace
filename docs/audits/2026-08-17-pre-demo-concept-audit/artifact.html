@@ -1,0 +1,1175 @@
+<title>Postboy Pre-Demo Audit</title>
+<style>
+:root{
+  --paper:#f5f8f8;
+  --surface:#ffffff;
+  --surface-2:#eef3f3;
+  --ink:#101a1c;
+  --ink-2:#2c3b3e;
+  --muted:#55696c;
+  --rule:#cfdedd;
+  --rule-soft:#e2ebea;
+  --accent:#0d5c63;
+  --accent-soft:#e0efef;
+  --p0:#a51d2d;
+  --p1:#8a5300;
+  --p2:#3f5a72;
+  --p3:#66787a;
+  --ok:#186a41;
+  --shadow:0 1px 2px rgba(16,26,28,.05), 0 8px 24px -16px rgba(16,26,28,.25);
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Times New Roman",serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Code","Roboto Mono",Menlo,Consolas,monospace;
+  --measure:70ch;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0a1214;
+    --surface:#0f1a1c;
+    --surface-2:#152325;
+    --ink:#e2eceb;
+    --ink-2:#c2d3d2;
+    --muted:#8ba3a4;
+    --rule:#26393b;
+    --rule-soft:#1c2c2e;
+    --accent:#63c9cd;
+    --accent-soft:#12302f;
+    --p0:#ef8b93;
+    --p1:#e0aa5c;
+    --p2:#9cb6cd;
+    --p3:#93a5a6;
+    --ok:#6ec898;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.8);
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0a1214;
+  --surface:#0f1a1c;
+  --surface-2:#152325;
+  --ink:#e2eceb;
+  --ink-2:#c2d3d2;
+  --muted:#8ba3a4;
+  --rule:#26393b;
+  --rule-soft:#1c2c2e;
+  --accent:#63c9cd;
+  --accent-soft:#12302f;
+  --p0:#ef8b93;
+  --p1:#e0aa5c;
+  --p2:#9cb6cd;
+  --p3:#93a5a6;
+  --ok:#6ec898;
+  --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.8);
+}
+
+*{box-sizing:border-box;}
+body{
+  margin:0;
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--serif);
+  font-size:17px;
+  line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+.skip{position:absolute;left:-9999px;}
+.skip:focus{left:1rem;top:1rem;z-index:99;background:var(--surface);color:var(--ink);padding:.5rem .9rem;border:2px solid var(--accent);border-radius:4px;}
+
+/* ---------- masthead ---------- */
+.masthead{
+  border-bottom:1px solid var(--rule);
+  background:var(--surface);
+}
+.masthead-inner{
+  max-width:1200px;margin:0 auto;padding:2.6rem 1.6rem 2rem;
+  display:flex;flex-direction:column;gap:1rem;
+}
+.eyebrow{
+  font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--muted);margin:0;
+}
+h1{
+  font-family:var(--serif);font-weight:600;font-size:clamp(2rem,4.4vw,3rem);
+  line-height:1.08;letter-spacing:-.02em;margin:0;text-wrap:balance;max-width:22ch;
+}
+.dek{margin:0;color:var(--ink-2);max-width:62ch;font-size:1.05rem;}
+.meta{
+  display:flex;flex-wrap:wrap;gap:.4rem 1.4rem;
+  font-family:var(--mono);font-size:12px;color:var(--muted);
+  padding-top:.4rem;border-top:1px solid var(--rule-soft);margin-top:.4rem;
+}
+.meta b{color:var(--ink-2);font-weight:500;}
+
+/* ---------- shell ---------- */
+.shell{max-width:1200px;margin:0 auto;padding:0 1.6rem 5rem;display:grid;gap:3rem;grid-template-columns:1fr;}
+@media (min-width:1040px){
+  .shell{grid-template-columns:242px minmax(0,1fr);gap:3.4rem;align-items:start;}
+  .rail{position:sticky;top:1.6rem;max-height:calc(100vh - 3.2rem);overflow-y:auto;}
+}
+.rail{padding-top:2.4rem;}
+.rail h2{font-family:var(--mono);font-size:10.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);margin:0 0 .7rem;font-weight:500;}
+.rail nav{display:flex;flex-direction:column;gap:.1rem;margin-bottom:1.8rem;}
+.rail nav a{
+  font-family:var(--mono);font-size:12.5px;color:var(--ink-2);text-decoration:none;
+  padding:.32rem .5rem;border-radius:3px;border-left:2px solid transparent;line-height:1.35;
+}
+.rail nav a:hover{background:var(--surface-2);border-left-color:var(--accent);color:var(--ink);}
+.rail nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+
+.scorecard{background:var(--surface);border:1px solid var(--rule);border-radius:6px;padding:.95rem 1rem;margin-bottom:.8rem;box-shadow:var(--shadow);}
+.scorecard .label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);}
+.scorecard .value{font-family:var(--serif);font-size:1.85rem;font-weight:600;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:.15rem;}
+.scorecard .band{font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.4;display:block;margin-top:.2rem;}
+.delta{font-family:var(--mono);font-size:11px;color:var(--p0);font-weight:600;}
+
+main{padding-top:2.4rem;min-width:0;}
+section{margin-bottom:3.6rem;scroll-margin-top:1.6rem;}
+h2.sec{
+  font-size:1.6rem;font-weight:600;letter-spacing:-.015em;line-height:1.2;margin:0 0 .3rem;
+  padding-bottom:.5rem;border-bottom:2px solid var(--ink);text-wrap:balance;
+}
+h2.sec .num{font-family:var(--mono);font-size:.72em;color:var(--accent);font-weight:500;margin-right:.55rem;letter-spacing:0;}
+h3{font-size:1.16rem;font-weight:600;letter-spacing:-.01em;margin:2.2rem 0 .5rem;line-height:1.3;text-wrap:balance;}
+h4{font-size:1rem;font-weight:600;margin:1.6rem 0 .4rem;line-height:1.35;text-wrap:balance;}
+p{margin:0 0 .9rem;max-width:var(--measure);}
+ul,ol{max-width:var(--measure);padding-left:1.3rem;margin:0 0 1rem;}
+li{margin-bottom:.4rem;}
+a{color:var(--accent);}
+strong{font-weight:600;color:var(--ink);}
+code{font-family:var(--mono);font-size:.855em;background:var(--surface-2);padding:.1em .34em;border-radius:3px;color:var(--ink-2);word-break:break-word;}
+pre{
+  font-family:var(--mono);font-size:12.5px;line-height:1.55;background:var(--surface);
+  border:1px solid var(--rule);border-left:3px solid var(--accent);border-radius:4px;
+  padding:.85rem 1rem;overflow-x:auto;margin:0 0 1rem;color:var(--ink-2);
+}
+pre code{background:none;padding:0;font-size:inherit;}
+.lede{font-size:1.08rem;color:var(--ink-2);}
+
+/* ---------- callout ---------- */
+.note{
+  background:var(--surface);border:1px solid var(--rule);border-left:3px solid var(--accent);
+  border-radius:4px;padding:.9rem 1.1rem;margin:0 0 1.4rem;max-width:var(--measure);
+}
+.note p:last-child{margin-bottom:0;}
+.note .tag{font-family:var(--mono);font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--accent);display:block;margin-bottom:.35rem;font-weight:600;}
+
+/* ---------- tables ---------- */
+.tw{overflow-x:auto;margin:0 0 1.4rem;border:1px solid var(--rule);border-radius:5px;background:var(--surface);}
+table{border-collapse:collapse;width:100%;font-size:14px;font-family:var(--serif);}
+th,td{text-align:left;padding:.5rem .75rem;border-bottom:1px solid var(--rule-soft);vertical-align:top;}
+thead th{
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--muted);font-weight:500;background:var(--surface-2);border-bottom:1px solid var(--rule);
+  white-space:nowrap;position:sticky;top:0;
+}
+tbody tr:last-child td{border-bottom:none;}
+td code{font-size:12px;}
+.num-col{font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:12.5px;white-space:nowrap;}
+
+/* ---------- findings ---------- */
+.finding{
+  background:var(--surface);border:1px solid var(--rule);border-radius:5px;
+  padding:1.05rem 1.2rem 1.1rem;margin:0 0 1.3rem;box-shadow:var(--shadow);
+  border-left:4px solid var(--p2);
+}
+.finding.p0{border-left-color:var(--p0);}
+.finding.p1{border-left-color:var(--p1);}
+.finding.p2{border-left-color:var(--p2);}
+.finding.p3{border-left-color:var(--p3);}
+.finding > :last-child{margin-bottom:0;}
+.finding h4{margin-top:0;}
+.fhead{display:flex;flex-wrap:wrap;gap:.5rem;align-items:baseline;margin-bottom:.15rem;}
+.chip{
+  font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  padding:.16rem .42rem;border-radius:3px;border:1px solid currentColor;white-space:nowrap;line-height:1.3;
+}
+.chip.p0{color:var(--p0);}
+.chip.p1{color:var(--p1);}
+.chip.p2{color:var(--p2);}
+.chip.p3{color:var(--p3);}
+.chip.id{color:var(--accent);}
+.chip.cls{color:var(--muted);font-weight:500;}
+.prov{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin:0 0 .7rem;line-height:1.5;max-width:var(--measure);}
+.prov b{color:var(--ink-2);font-weight:600;}
+.scenario{border-top:1px solid var(--rule-soft);margin-top:.85rem;padding-top:.75rem;}
+.scenario .tag{font-family:var(--mono);font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:.3rem;}
+
+/* ---------- status marks ---------- */
+.st{font-family:var(--mono);font-size:11px;font-weight:700;white-space:nowrap;}
+.st.fixed{color:var(--ok);}
+.st.part{color:var(--p1);}
+.st.open{color:var(--p0);}
+
+/* ---------- quick wins ---------- */
+.qw{counter-reset:qw;display:flex;flex-direction:column;gap:.75rem;margin:0 0 1.5rem;}
+.qwi{
+  display:grid;grid-template-columns:auto 1fr;gap:0 1rem;align-items:start;
+  background:var(--surface);border:1px solid var(--rule);border-radius:5px;padding:.9rem 1.1rem;
+  box-shadow:var(--shadow);
+}
+.qwi::before{
+  counter-increment:qw;content:counter(qw,decimal-leading-zero);
+  font-family:var(--mono);font-size:15px;font-weight:700;color:var(--accent);
+  line-height:1.35;font-variant-numeric:tabular-nums;
+}
+.qwi > div{min-width:0;}
+.qwi h4{margin:0 0 .3rem;font-size:1rem;}
+.qwi p{margin:0 0 .35rem;font-size:14.5px;}
+.qwi .where{font-family:var(--mono);font-size:11.5px;color:var(--muted);display:block;margin-bottom:.4rem;word-break:break-word;}
+.qwi .cost{font-family:var(--mono);font-size:11px;color:var(--accent);font-weight:600;letter-spacing:.04em;}
+.total{font-family:var(--mono);font-size:13px;color:var(--ink-2);background:var(--accent-soft);border:1px solid var(--rule);border-radius:5px;padding:.75rem 1rem;max-width:var(--measure);}
+
+/* ---------- backlog ---------- */
+.bl{margin-bottom:1.6rem;}
+.bl h4{margin-top:1.4rem;}
+
+hr.rule{border:none;border-top:1px solid var(--rule);margin:2.4rem 0;}
+footer{border-top:1px solid var(--rule);margin-top:2rem;padding-top:1.4rem;font-family:var(--mono);font-size:12px;color:var(--muted);max-width:var(--measure);}
+footer p{font-family:var(--mono);font-size:12px;}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
+</style>
+
+<a class="skip" href="#main">Skip to report</a>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <p class="eyebrow">Combined critique · technical audit · concept coherence</p>
+    <h1>Postboy Pre-Demo Audit</h1>
+    <p class="dek">Four isolated agents against the live stack, hunting the class of defect two prior audits missed: concepts that are silently duplicated, contradictory, or hardcoded in a way that breaks under real API variation.</p>
+    <div class="meta">
+      <span><b>Date</b> 2026-08-17</span>
+      <span><b>HEAD</b> ca3179e</span>
+      <span><b>Method</b> quad-agent, no degradation</span>
+      <span><b>Findings</b> 3 P0 · 21 P1 · 16 P2 · 10 P3</span>
+    </div>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="rail">
+    <div class="scorecard">
+      <span class="label">Design Health</span>
+      <div class="value">24<span style="color:var(--muted);font-size:.6em;">/40</span></div>
+      <span class="band">Fair, top of band · <span class="delta">−4</span> vs. 08-13</span>
+    </div>
+    <div class="scorecard">
+      <span class="label">Audit Health</span>
+      <div class="value">12<span style="color:var(--muted);font-size:.6em;">/20</span></div>
+      <span class="band">Acceptable — significant work · <span class="delta">−2</span></span>
+    </div>
+
+    <h2>Contents</h2>
+    <nav>
+      <a href="#scores">1 · Scores</a>
+      <a href="#coherence">2 · Concept Coherence</a>
+      <a href="#specificity">3 · Design Specificity</a>
+      <a href="#status">4 · Prior findings status</a>
+      <a href="#folders">5 · Folders, first audit</a>
+      <a href="#working">6 · What's working</a>
+      <a href="#personas">7 · Persona red flags</a>
+      <a href="#patterns">8 · Systemic patterns</a>
+      <a href="#questions">9 · Questions</a>
+      <a href="#quickwins">10 · Quick wins</a>
+      <a href="#backlog">11 · Backlog</a>
+      <a href="#cleanup">12 · Cleanup</a>
+    </nav>
+  </aside>
+
+  <main id="main">
+
+    <section id="method">
+      <h2 class="sec"><span class="num">00</span>Method</h2>
+      <p class="lede"><code>Method: quad-agent (A: design-review · B: detector+evidence · C: 5-dimension technical · D: concept coherence)</code> — no degradation. All four ran as isolated sub-agents against the live dev stack (Vite <code>:5175</code> / Laravel <code>:8010</code>), logged in as the seeded <code>test@example.com</code> account. No lane saw another lane's output before synthesis; Lane D was additionally barred from reading the prior audit reports until after its own findings were written.</p>
+
+      <div class="tw"><table>
+        <thead><tr><th>Lane</th><th>Brief</th></tr></thead>
+        <tbody>
+          <tr><td><b>A</b> — Design Review</td><td>Nielsen heuristics, cognitive load, personas, design specificity. No deterministic tooling.</td></tr>
+          <tr><td><b>B</b> — Detector + Evidence</td><td><code>detect.mjs</code> + live overlay + measured WCAG math + literal wire capture. Evidence only, no judgment.</td></tr>
+          <tr><td><b>C</b> — Technical Audit</td><td>5 dimensions + backend integrity + re-verification of the 08-13 P1s.</td></tr>
+          <tr><td><b>D</b> — Concept Coherence</td><td><b>New lane.</b> Traces the <em>concept</em>, not the screen: duplicated ownership, hardcoded assumptions, silent branches.</td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="note">
+        <span class="tag">Verification note</span>
+        <p>The Playwright MCP browser can only host one session, so Lanes A, B and C each fell back to driving an independent Chromium via the repo's own <code>@playwright/test</code> install — the same CDP-backed engine <code>e2e/release-gate/*.spec.ts</code> runs on, which per <code>CLAUDE.md</code> §9 is the trustworthy one. This was an improvement, not a degradation: it gave real <code>getComputedStyle</code>, real canvas-based sRGB math, and real <code>request.headersArray()</code> on the wire.</p>
+      </div>
+
+      <div class="note">
+        <span class="tag">Scope</span>
+        <p>Every recommendation stays inside <code>docs/phase-6.md</code> § Guardrails and <code>PRODUCT.md</code> Capabilities &amp; Constraints: the client remains the sole request dispatcher, no backend request orchestration, no assertion DSL or scripting engine, no realtime/WebSocket, no plugin system, single-level Resource inheritance.</p>
+      </div>
+    </section>
+
+    <section id="scores">
+      <h2 class="sec"><span class="num">01</span>Scores</h2>
+
+      <div class="tw"><table>
+        <thead><tr><th>Score</th><th class="num-col">Value</th><th>Band</th><th class="num-col">Δ vs. 08-13</th></tr></thead>
+        <tbody>
+          <tr><td><b>Design Health</b> (Nielsen ×10, Lane A)</td><td class="num-col"><b>24 / 40</b></td><td>Fair (top of band)</td><td class="num-col">−4</td></tr>
+          <tr><td><b>Audit Health</b> (5-dimension, Lane C)</td><td class="num-col"><b>12 / 20</b></td><td>Acceptable — significant work needed</td><td class="num-col">−2</td></tr>
+        </tbody>
+      </table></div>
+
+      <p>Both scores fell, and the cause is a single one: <strong>an unbounded folder hierarchy shipped without upgrading the affordances that were only ever adequate for a bounded one.</strong> The commit that removed the 2-level cap (<code>ca3179e</code>) is genuinely good work in its backend design and its destructive-action disclosure — and it inherited six affordances (right-click-only actions, no <code>aria-expanded</code>, no truncation tooltip, a 4 px root drop target, an unbounded delete, no undo) that the removed cap had been silently paying for.</p>
+
+      <h3>Design Health — Nielsen's 10 Heuristics</h3>
+      <div class="tw"><table>
+        <thead><tr><th class="num-col">#</th><th>Heuristic</th><th class="num-col">Score</th><th class="num-col">Δ</th><th>Key issue (verified live)</th></tr></thead>
+        <tbody>
+          <tr><td class="num-col">1</td><td>Visibility of System Status</td><td class="num-col">2</td><td class="num-col">−1</td><td>Expanding an empty folder renders a measured <b>189 × 0 px</b> void. After a drag-reparent the moved subtree collapses and vanishes with zero toast/undo (<code>undoButtons: 0</code>). Folder rows expose no <code>aria-expanded</code> at all.</td></tr>
+          <tr><td class="num-col">2</td><td>Match System / Real World</td><td class="num-col">3</td><td class="num-col">0</td><td>File-explorer nesting now matches how developers think. The 08-13 <code>{id}</code> vs <code>{{id}}</code> mismatch is untouched.</td></tr>
+          <tr><td class="num-col">3</td><td>User Control and Freedom</td><td class="num-col">2</td><td class="num-col">−1</td><td>A folder drag can <b>only</b> re-parent — dragging <code>Level 4</code> onto <code>Level 1</code> nested it (x 76 → 42) rather than reordering. No sibling reorder exists anywhere. No undo. The only "back to root" target measures <b>4 px</b> tall.</td></tr>
+          <tr><td class="num-col">4</td><td>Consistency and Standards</td><td class="num-col">2</td><td class="num-col">0</td><td>The same commit gave <code>EndpointRow.tsx:83,85</code> a <code>title=</code> and <code>FolderRow.tsx:233</code> none. <code>FolderTreePicker.tsx:128</code> re-introduces <code>ring-ring/50</code> after the shared primitives were swept clean of it. <code>role="option"</code> divs outside any <code>role="listbox"</code>.</td></tr>
+          <tr><td class="num-col">5</td><td>Error Prevention</td><td class="num-col"><b>3</b></td><td class="num-col"><b>+1</b></td><td>Genuine improvement: <code>FolderService::assertNoCycle</code> rejects self-parent <em>and</em> descendant-parent with two distinct human messages — both verified <code>422</code> live, server-side, not UI-only.</td></tr>
+          <tr><td class="num-col">6</td><td>Recognition Rather Than Recall</td><td class="num-col">2</td><td class="num-col">−1</td><td>All four folder actions live <b>only</b> behind right-click (<code>FolderRow.tsx:238-251</code>), with no visible affordance on the row. At depth 6–8 names truncate to <b>65 / 48 / 40 px</b> with no <code>title</code> tooltip.</td></tr>
+          <tr><td class="num-col">7</td><td>Flexibility and Efficiency</td><td class="num-col">3</td><td class="num-col">−1</td><td>The 18 shortcuts, drag-reorder and duplicate that earned the 08-13 "4" all still hold — but the newest feature's primary operation is mouse-only. That is a capability gap, not an accelerator gap.</td></tr>
+          <tr><td class="num-col">8</td><td>Aesthetic and Minimalist</td><td class="num-col">3</td><td class="num-col">0</td><td>The folder row is correctly minimal and density-consistent (28 px row, 11–12 px glyphs, 12 px label). No new clutter.</td></tr>
+          <tr><td class="num-col">9</td><td>Error Recovery</td><td class="num-col">2</td><td class="num-col">0</td><td>The 08-13 pattern ("names the problem, offers no way out") extends verbatim: a mis-drag has no undo, no toast, and no re-open of the collapsed subtree.</td></tr>
+          <tr><td class="num-col">10</td><td>Help and Documentation</td><td class="num-col">2</td><td class="num-col">−1</td><td>Documentation now actively contradicts the product in six files, and <code>README.md:275</code> promises folder reordering that does not exist.</td></tr>
+          <tr><td class="num-col"></td><td><b>Total</b></td><td class="num-col"><b>24/40</b></td><td class="num-col"><b>−4</b></td><td>Bottom of "Good" → top of "Fair"</td></tr>
+        </tbody>
+      </table></div>
+
+      <p><strong>Cognitive load: 4 of 8 items fail</strong> — chunking (every folder at depth ≥1 renders identical <code>oklch(0.708 0 0)</code> / 400 / 12 px at depths 1 through 7), visual hierarchy (<code>FolderRow.tsx:233</code> hard-codes differentiation for depth 0 only, in an explicitly unlimited tree), working memory (labels truncate with <code>title: null</code>), progressive disclosure (empty folders disclose a 0 px void; collapsed folders show no item count).</p>
+
+      <h3>Audit Health — 5 Dimensions</h3>
+      <div class="tw"><table>
+        <thead><tr><th class="num-col">#</th><th>Dimension</th><th class="num-col">Score</th><th>Key finding</th></tr></thead>
+        <tbody>
+          <tr><td class="num-col">1</td><td>Accessibility</td><td class="num-col"><b>2</b></td><td>Drag-and-drop has no <code>KeyboardSensor</code>, and its advertised keyboard alternative is itself not keyboard-operable; 43% of focusables below 24×24; no <code>aria-expanded</code>, no tree semantics, zero headings on the workspace page</td></tr>
+          <tr><td class="num-col">2</td><td>Performance</td><td class="num-col"><b>3</b></td><td>No N+1 on the API (single flat folder fetch — genuinely well-designed); typecheck clean under <code>npx tsc -b --force</code>; but O(n²) tree-render structure and one unbounded per-ancestor DB query loop</td></tr>
+          <tr><td class="num-col">3</td><td>Theming</td><td class="num-col"><b>3</b></td><td>Live theme-swap sweep found <b>0</b> colors that fail to update; <code>METHOD_COLORS</code> properly tokenized; but 26 bare <code>-400</code> sites remain and the newest file re-introduced two swept patterns</td></tr>
+          <tr><td class="num-col">4</td><td>Responsive</td><td class="num-col"><b>2</b></td><td>No horizontal page overflow at any width on the resize path (the 08-13 regression is fixed); but the folder tree is unreadable from depth 6 and structurally broken from depth 11</td></tr>
+          <tr><td class="num-col">5</td><td>Implementation Integrity</td><td class="num-col"><b>2</b></td><td>Three parallel implementations of the descendant/cycle rule; a second, weaker folder tree; a design-system regression inside the newest file; two now-false doc claims</td></tr>
+          <tr><td class="num-col"></td><td><b>Total</b></td><td class="num-col"><b>12/20</b></td><td><b>Acceptable — significant work needed</b></td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="coherence">
+      <h2 class="sec"><span class="num">02</span>Concept Coherence Findings</h2>
+
+      <div class="note">
+        <span class="tag">Lane D — the new lane</span>
+        <p>Its unit of analysis is the <em>concept</em>, not the screen: mechanisms that silently duplicate, contradict, or hardcode an assumption that breaks under realistic API variation. <b>28 findings (24 verified, 4 suspected).</b> Classification: <b>(a)</b> ownership collision · <b>(b)</b> hardcoded assumption · <b>(c)</b> silent conditional branch with no UI indicator.</p>
+      </div>
+
+      <h3>2.0 &nbsp;The structural headline</h3>
+      <p><strong>There are four independent implementations of "build the outbound request."</strong></p>
+      <div class="tw"><table>
+        <thead><tr><th class="num-col">#</th><th>Builder</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td class="num-col">1</td><td><code>hooks/useExecuteRequest.ts:93-152</code></td><td>Single-request Send</td></tr>
+          <tr><td class="num-col">2</td><td><code>hooks/useRunScenarioSuite.ts:69-116</code> (<code>buildStepRequest</code>)</td><td>Workflow real run</td></tr>
+          <tr><td class="num-col">3</td><td><code>ScenarioSuiteFormModal.tsx:338-380</code> (<code>handleDryRun</code>)</td><td>Workflow dry run</td></tr>
+          <tr><td class="num-col">4</td><td><code>RequestPanel.tsx:152-159</code> (<code>draftAsCurlRequest</code>)</td><td>Copy/Preview as cURL</td></tr>
+        </tbody>
+      </table></div>
+      <p>They disagree on <strong>auth-vs-header precedence</strong>, <strong>Content-Type precedence</strong>, <strong>the variable scope chain</strong>, and <strong>header de-duplication</strong>. Separately, <code>endpoints.auth_config</code> has <strong>two editors writing two incompatible schemas</strong>, and <code>baseUrl</code> has <strong>a fourth owner nobody documented</strong>.</p>
+      <p><code>lib/authInjector.ts:104-107</code> carries a docblock stating it was extracted from <code>useExecuteRequest</code> "so scenario step dispatch can reuse it instead of reimplementing it." The single-request path was never migrated onto it. That is the shape of the whole section: <em>the consolidation was started and stopped.</em></p>
+
+      <h3>2.1 &nbsp;Auth — the four surfaces do <em>not</em> compose predictably</h3>
+      <div class="tw"><table>
+        <thead><tr><th>Dispatch path</th><th>File:line</th><th>Explicit <code>Authorization</code> suppresses auth?</th><th>Checks <em>project default</em> headers?</th><th>Who wins on the wire</th><th>Session overrides?</th></tr></thead>
+        <tbody>
+          <tr><td>Single request (Send)</td><td><code>useExecuteRequest.ts:104-149</code></td><td>Yes — draft headers only</td><td><b>No</b></td><td><b>Project default wins</b></td><td>Yes</td></tr>
+          <tr><td>Workflow real run</td><td><code>useRunScenarioSuite.ts:86-101</code></td><td>Yes — step headers only</td><td><b>No</b></td><td><b>Injected auth wins</b></td><td><b>No</b></td></tr>
+          <tr><td>Workflow dry run</td><td><code>ScenarioSuiteFormModal.tsx:370-380</code></td><td>Yes — step headers only</td><td><b>No</b></td><td><b>Injected auth wins</b></td><td><b>No</b></td></tr>
+          <tr><td>Login Token Automation</td><td><code>useRefreshAuthToken.ts:69-78</code></td><td>n/a — sends <b>no</b> auth</td><td><b>No — ignores them entirely</b></td><td>n/a</td><td>Yes</td></tr>
+          <tr><td>Copy/Preview as cURL (pre-Send)</td><td><code>RequestPanel.tsx:152-159</code></td><td>n/a — <b>injects no auth at all</b></td><td>n/a</td><td>n/a</td><td><b>No</b></td></tr>
+        </tbody>
+      </table></div>
+      <p><code>'inherit'</code> resolves to <code>project.default_auth_type</code>; if <em>that</em> is itself <code>none</code>/<code>inherit</code>/null it produces <code>{}</code>. The DB default for <code>endpoints.auth_type</code> <strong>is</strong> <code>inherit</code> (verified: <code>DESCRIBE endpoints</code>), so this is the default path, not an edge case.</p>
+
+      <div class="finding p0">
+        <div class="fhead"><span class="chip p0">P0</span><span class="chip id">F-A1</span><span class="chip cls">(a) ownership collision</span></div>
+        <h4><code>auth_config</code> has two editors writing two incompatible schemas; the older one silently deletes the newer one's data</h4>
+        <p class="prov"><b>Found by</b> D · independently re-verified by the synthesis pass.</p>
+        <p><b>Proof.</b> <code>AuthPanel.tsx:37-53</code> (the endpoint Auth tab) writes the <b>current</b> model — <code>{type, token, username, password, keyVariable, keyHeader}</code>. <code>EndpointFormModal.tsx:68-74</code> (<code>buildAuthConfig</code>, used by the New/Edit Endpoint dialog) writes the <b>legacy</b> model only — <code>{type:'bearer', tokenVariable}</code> — and <b>returns <code>null</code> when its single "Credential variable name" input is empty</b> (<code>:69-72</code>). <code>getCredentialVariable</code> (<code>:59-66</code>) reads only the legacy keys, so an Auth-tab-configured endpoint seeds that field as <code>''</code>. <code>handleSubmit</code> (<code>:172-181</code>) then always sends <code>auth_config: authConfig</code>, never merging. The backend does not defend: <code>UpdateEndpointRequest.php:25</code> validates it as <code>['sometimes','nullable','array']</code> — no shape check, no <code>type</code> cross-check.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A backend dev sets Bearer → <code>{{access_token}}</code> on an endpoint's Auth tab and saves. A week later they right-click that endpoint → <b>Edit</b>, just to rename it or move it into a folder, and press Save. <code>auth_config</code> is silently overwritten to <code>null</code>. <code>auth_type</code> is still <code>bearer</code> and the Auth tab still shows "Bearer Token" selected — but <code>buildAuthHeaders</code> now falls through to the legacy branch (<code>authInjector.ts:65-68</code>), looks for a variable literally named <code>token</code>, finds none, and returns <code>{}</code>. <b>Every subsequent Send goes out unauthenticated and 401s while the UI claims Bearer auth is configured.</b> Nothing warns.</p>
+        </div>
+        <p style="margin-top:.85rem;"><b>Fix (in scope).</b> Make <code>EndpointFormModal</code> stop owning <code>auth_config</code> — either omit it from the payload entirely or merge <code>{...endpoint.auth_config, ...buildAuthConfig(...)}</code>. Add a backend <code>Rule::in</code> cross-checking <code>auth_config.type</code> against <code>auth_type</code>.</p>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-A4</span><span class="chip cls">(a) + (c)</span></div>
+        <h4>Endpoint auth and a project default header with the same key collide, and the two dispatch paths resolve it in <em>opposite</em> directions; when the case differs, neither wins and the values <em>merge</em></h4>
+        <p class="prov"><b>Found by</b> D (static trace + Node-verified runtime semantics) <b>and</b> B (literal wire capture, independently). <b>This is the strongest-evidence finding in the report</b> — two lanes reached it from opposite ends.</p>
+        <p><b>Proof — code.</b> <code>useExecuteRequest.ts:104</code> computes <code>hasAuthHeader</code> from <code>draft.headers</code> <b>only</b>; project defaults are never consulted. Auth is injected at <code>:113</code>, then project defaults are written at <code>:141</code>, gated only on <code>draftHeaderKeys</code>. ⇒ a project default <code>Authorization</code> silently overwrites the endpoint's Bearer token. <code>useRunScenarioSuite.ts:86</code> does the <b>opposite</b>.</p>
+        <p><b>Proof — wire</b> (Lane B, <code>request.headersArray()</code> on a real send):</p>
+        <pre><code>Authorization: Bearer ENDPOINTBEARER, Basic PROJECTDEFAULT</code></pre>
+        <p>and the app's own persisted history record proves the internal object literally held two distinct keys:</p>
+        <pre><code>"request_headers": {
+  "Authorization": "Bearer ENDPOINTBEARER",
+  "authorization": "Basic PROJECTDEFAULT",
+  ...
+}</code></pre>
+        <p>The Headers tab rendered <b>both</b> rows, stacked, with no conflict indication.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev adds a project default header <code>authorization: Bearer {{service_token}}</code> (lowercase, as copied from DevTools "Copy as fetch") and leaves an endpoint on Bearer auth. From the Run view the wire header becomes a malformed comma-joined credential that every server rejects as 401. Run the <em>same</em> request as a Workflow step and it silently sends only the endpoint token and passes. <b>Same config, two answers, no indicator in either UI.</b></p>
+        </div>
+        <p style="margin-top:.85rem;"><b>Fix (in scope).</b> Route every header write through a case-normalizing setter in <code>headerDedupe.ts</code> (which already owns <code>normalizeHeaderKey</code>); make <code>hasExplicitAuthHeader</code> consider project defaults; pick one precedence and render the losing row struck-through in <code>HeadersEditor</code>.</p>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-A8 / 5b</span><span class="chip cls">(a)</span></div>
+        <h4><code>useExecuteRequest</code> inlines its own copy of the auth resolver and drops <code>type</code>, silently sending no auth</h4>
+        <p class="prov"><b>Found by</b> D (static) <b>and</b> B (wire capture).</p>
+        <p><code>authInjector.ts:124</code> builds <code>{...(effectiveConfig ?? {}), type: effectiveType}</code> — <code>auth_type</code> wins. <code>useExecuteRequest.ts:111</code> builds <code>effectiveConfig ?? {type: effectiveType}</code> — when a config object exists it is used <b>as-is</b>, so a config lacking <code>type</code> leaves <code>config.type === undefined</code> and the switch falls to <code>default: return {}</code>.</p>
+        <p><b>Verified on the wire:</b> with <code>auth_config: {"token":"ENDPOINTBEARER"}</code> (no <code>type</code>), <b>no <code>Authorization</code> header was sent at all</b>, while the EndpointSummaryCard displayed <code>AUTHENTICATION: Bearer Token</code>. <b>Reachability:</b> the Postman importer (<code>importPostman.ts:644-649</code>) sets <code>auth_type: 'bearer'</code> but <b>never sets <code>auth_config</code></b> — so every imported bearer endpoint takes the legacy fallback path.</p>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-A2</span><span class="chip cls">(b) + (c)</span></div>
+        <h4>API Key's "Key Variable" is a bare key <em>name</em>, but its own autocomplete inserts <code>{{key}}</code> and its own preview renders <code>{{key}}</code></h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p><code>authInjector.ts:87-93</code> does <code>variables[config.keyVariable ?? 'api_key']</code> — a <b>direct map lookup, no <code>interpolate()</code></b> — unlike <code>bearer</code>/<code>basic</code> at <code>:60-85</code>, which do interpolate. But <code>AuthPanel.tsx:137-144</code> renders that field as a <code>VariableInput</code> <b>with <code>suggestions</code> attached</b>, and <code>VariableInput.tsx:38-49</code> inserts <code>{{varKey}}</code> on pick. <code>HeadersEditor.tsx:38-42</code> then previews the header with braces — the read-only preview teaches the exact syntax the input must not contain.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev whose API uses <code>X-API-Key</code> picks API Key, clicks into "Key Variable", types <code>api</code>, and selects <code>apiKey</code> from the dropdown <b>the field itself offers</b>. The field now holds <code>{{apiKey}}</code>; the lookup returns <code>undefined</code>; <b>no <code>X-API-Key</code> header is sent at all</b>. No error, no red chip, and the Headers tab still shows a preview row as if it were being sent.</p>
+        </div>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-A5</span><span class="chip cls">(b) + (c)</span></div>
+        <h4>Login Token Automation writes <code>access_token</code>; the bearer fallback and every Postman-imported endpoint read <code>token</code></h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p><code>useRefreshAuthToken.ts:99</code> upserts into <code>authConfig.token_variable_key</code>, defaulted to <code>'access_token'</code> (<code>LoginTokenAutomationSection.tsx:99</code>). <code>authInjector.ts:66</code> — the no-<code>config.token</code> fallback — uses <code>config.tokenVariable ?? 'token'</code>. Two features that exist specifically to work together silently don't: a dev imports their Postman collection, configures Login Token Automation, clicks <b>Refresh Token</b>, sees the green "token saved" state and a populated <code>access_token</code> variable — and every imported endpoint sends no <code>Authorization</code> header, because it is looking for a variable named <code>token</code>.</p>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-A3</span><span class="chip cls">(b)</span></div>
+        <h4>No query-param API key, no custom auth scheme</h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p><code>authInjector.ts:59-98</code> is the complete auth vocabulary: <code>bearer</code> → hardcoded <code>Bearer ${token}</code>, <code>basic</code> → hardcoded <code>Basic</code>, <code>api_key</code> → header only, <code>none</code> → <code>{}</code>. No query-parameter injection anywhere; no free-form scheme prefix.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev whose staging API takes <code>?api_key=…</code> in the query string (very common for read-only APIs), or <code>Authorization: Token abc123</code> (DRF's default), or <code>Authorization: ApiKey …</code>, has no auth type that expresses it. The nearest workaround — an <code>Authorization</code> header row — is <b>not persisted</b> (F-H3) and suppresses the Auth tab entirely.</p>
+        </div>
+        <p style="margin-top:.85rem;"><b>Fix (in scope, additive per Rule 10).</b> Add an <code>in: 'header' | 'query'</code> discriminator to the existing <code>api_key</code> config, and let <code>bearer</code> carry an optional <code>scheme</code> defaulting to <code>'Bearer'</code>. ~10 lines plus two fields in the two auth editors.</p>
+      </div>
+
+      <h4>Remaining auth findings</h4>
+      <div class="tw"><table>
+        <thead><tr><th>ID</th><th>Sev</th><th>Class</th><th>Finding</th></tr></thead>
+        <tbody>
+          <tr><td><b>F-A6</b></td><td><span class="chip p2">P2</span></td><td>(b)</td><td>The login request hardcodes exactly two headers and ignores project defaults entirely (<code>useRefreshAuthToken.ts:69-78</code>); it can only speak JSON in and JSON out, so a token in a response <b>header</b> or <code>Set-Cookie</code> is unreachable, and an OAuth2 form-encoded <code>POST /token</code> cannot be used at all.</td></tr>
+          <tr><td><b>F-A7</b></td><td><span class="chip p2">P2</span></td><td>(c)</td><td><code>'inherit'</code> endpoints — <b>the DB default</b> — show <b>no</b> auth header preview even though one is sent (<code>HeadersEditor.tsx:26</code> early-returns <code>null</code>). "Inherits Bearer" and "inherits nothing" are visually indistinguishable.</td></tr>
+          <tr><td><b>F-A9</b></td><td><span class="chip p2">P2</span></td><td>(c)</td><td>"Edit as cURL" silently discards <code>-u user:pass</code>: <code>parseCurl.ts:143-150</code> derives <code>authType</code>/<code>authConfig</code>, but <code>RequestPanel.tsx:130-141</code> maps only <code>method</code>/<code>url</code>/<code>headers</code>/<code>body</code>. The <em>other</em> cURL entry point handles it correctly, which is what makes the omission invisible.</td></tr>
+          <tr><td><b>F-A10</b></td><td><span class="chip p2">P2</span></td><td>(a)</td><td>Resolved Bearer/Basic credentials are persisted <b>verbatim</b> to per-endpoint history (<code>useExecuteRequest.ts:189-198</code> → <code>RequestHistoryEntryResource.php:17</code>, returned to any project member) while <code>HeadersEditor.tsx:71-73</code> masks the same value behind an eye toggle.</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3>2.2 &nbsp;Base URL — the precedence chain, and who actually wins</h3>
+      <div class="tw"><table>
+        <thead><tr><th class="num-col">#</th><th>Condition</th><th>Result</th><th>Reported <code>BaseUrlSource</code></th><th>Truthful?</th></tr></thead>
+        <tbody>
+          <tr><td class="num-col">1</td><td>a variable named exactly <code>baseUrl</code> exists in <b>any</b> scope (session/env/<b>project</b>/global) AND <code>project.base_url</code> does <b>not</b> contain <code>{{baseUrl}}</code></td><td>that variable</td><td><code>environment-override</code></td><td><b>No</b> — the winner may be project/global/session</td></tr>
+          <tr><td class="num-col">2</td><td><code>project.base_url</code> non-empty</td><td><code>project.base_url</code>, with any <code>{{baseUrl}}</code> filled by rule 1</td><td><code>project</code></td><td>yes</td></tr>
+          <tr><td class="num-col">3</td><td>only a <code>baseUrl</code> variable exists</td><td>that variable</td><td><code>environment-override</code></td><td>partially</td></tr>
+          <tr><td class="num-col">4</td><td>neither</td><td><code>''</code></td><td><code>none</code></td><td>yes</td></tr>
+          <tr><td class="num-col">—</td><td>any near-miss key (<code>base_url</code>, <code>baseURL</code>)</td><td><b>inert</b>, tooltip only (<code>interpolation.ts:91</code>)</td><td>n/a</td><td><em>known calibration case</em></td></tr>
+        </tbody>
+      </table></div>
+
+      <p><b>Read sites, and whether they implement the same chain:</b></p>
+      <div class="tw"><table>
+        <thead><tr><th>Read site</th><th>File:line</th><th>Scope list</th><th>Same as dispatch?</th></tr></thead>
+        <tbody>
+          <tr><td>Send (dispatch)</td><td><code>useExecuteRequest.ts:152</code></td><td><code>[session, env, project, global]</code></td><td>— (reference)</td></tr>
+          <tr><td>Base URL chip (display)</td><td><code>WorkspacePage.tsx:283-290</code></td><td><code>[env, project, global]</code></td><td><b>No — session tier missing</b></td></tr>
+          <tr><td>Workflow run</td><td><code>useRunScenarioSuite.ts:116</code></td><td><code>[thread, env, project, global]</code></td><td><b>No — session tier missing</b></td></tr>
+          <tr><td>Workflow dry run</td><td><code>ScenarioSuiteFormModal.tsx:145-150</code></td><td><code>[env, project, global]</code></td><td><b>No</b></td></tr>
+          <tr><td>Login Token Automation</td><td><code>useRefreshAuthToken.ts:66</code></td><td><code>[session, env, project, global]</code></td><td>yes</td></tr>
+          <tr><td><b>Copy as cURL (pre-Send)</b></td><td><code>RequestPanel.tsx:154</code></td><td>none</td><td><b>No — raw <code>project.base_url</code> string-concatenated, never interpolated</b></td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-B1</span><span class="chip cls">(a)</span></div>
+        <h4>The Postman importer creates <em>both</em> <code>project.base_url</code> and a <code>baseUrl</code> project variable, after which editing Project Settings → Base URL is permanently inert</h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p><code>importPostman.ts:259-274</code> picks the collection variable named <code>baseUrl</code> as <code>plan.baseUrl</code>; <code>:616</code> writes it into <code>projects.base_url</code> as a <b>literal URL with no <code>{{baseUrl}}</code> placeholder</b>; <code>:698-704</code> <em>also</em> creates every collection variable — including that same <code>baseUrl</code> — as a project variable. Since the project's <code>base_url</code> contains no placeholder, <code>interpolation.ts:56-60</code> branch 1 fires and the <b>variable</b> wins.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev imports their team's Postman collection (which, per Postman's own convention, defines a <code>baseUrl</code> collection variable). Everything works. Later they point the project at a new host by editing Project Settings → Base URL and pressing Save. <b>Nothing changes</b> — every request still goes to the old host. The Base URL chip even tells them the value is "Set by this environment's <code>baseUrl</code> variable," pointing at an environment that may not exist.</p>
+        </div>
+        <p style="margin-top:.85rem;"><b>Fix (one line, either way).</b> Have the importer write a <code>https://{{baseUrl}}</code>-style template into <code>base_url</code> so the variable <em>fills</em> rather than replaces it, or skip creating a project variable for the key already promoted to <code>project.base_url</code>.</p>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-B2</span><span class="chip cls">(c)</span></div>
+        <h4><code>BaseUrlSource</code> has three values for a four-owner concept</h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p><code>interpolation.ts:56</code> searches every scope; <code>:34</code> declares only <code>'project' | 'environment-override' | 'none'</code>. <code>URLBar.tsx</code>'s copy reads <em>"Set by this environment's <code>baseUrl</code> variable"</em> with the CTA <em>"Click to edit in the Variables panel"</em> — and <code>WorkspacePage.tsx:323-326</code> opens the panel on the <b><code>project</code></b> tab regardless. With no environment active at all, the tooltip still blames "this environment."</p>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-B3</span><span class="chip cls">(c)</span></div>
+        <h4>The Base URL chip resolves <em>without</em> the session tier that dispatch uses — and the chip is itself the UI that creates session overrides</h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p><code>WorkspacePage.tsx:268-270</code> carries a comment explicitly claiming <em>"same resolution <code>useExecuteRequest.ts</code> applies when it actually sends the request, so the chip never diverges from Send."</em> Falsified by the missing tier at <code>:277-282</code>. And <code>variableChips.tsx:75-83</code> renders a "Session override…" input inside the chip's own hover card.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev hovers <code>{{baseUrl}}</code>, types a session override to hit a colleague's machine for one test. The request correctly goes to the override. The chip, the URL-bar preview, and the "→ resolved URL" tooltip all keep showing the <b>old</b> host. They believe they are testing staging while hitting a laptop. <b>Fix: one line.</b></p>
+        </div>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-B4</span><span class="chip cls">(a) + (c)</span></div>
+        <h4>"Copy as cURL" before the first Send emits a <em>different request</em> than Send would</h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p><code>RequestPanel.tsx:161-167</code> uses <code>lastExecutedRequest ?? draftAsCurlRequest</code>. The fallback (<code>:152-159</code>) does naive string concatenation of the <b>raw, un-interpolated</b> <code>project.base_url</code> template (so an embedded <code>{{baseUrl}}</code> survives into the copied command, and no <code>combineBaseAndPath</code> slash handling runs), passes <b>draft headers only</b> (no project defaults, no auth, no <code>Content-Type</code>), and passes the <b>raw</b> body — so a request authored in the default Form body mode copies with <b>no body at all</b>.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev configures an endpoint (Bearer auth, form body) and — before ever pressing Send — clicks "Copy as cURL" to paste into a bug report. What they hand over is an unauthenticated command against <code>https://{{baseUrl}}/api/orders</code> with no body. It fails for the recipient, who reasonably concludes the API is broken. The <b>same button</b> produces a fully correct command one Send later, with nothing indicating which of the two you got.</p>
+        </div>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-B5</span><span class="chip cls">data, not code</span></div>
+        <h4>Live demo data currently ships the inert key and an <code>https://localhost</code> base</h4>
+        <p class="prov"><b>Found by</b> D · <b>independently re-verified against the live DB during synthesis.</b> <b>Fix before the demo.</b></p>
+        <pre><code>environment_variables:  base_url → 10 rows (INERT)   baseUrl → 6 rows (working)
+projects: E-Commerce Platform API  base_url = https://localhost:8010/api/
+          TaskFlow Management API  base_url = https://localhost:8010</code></pre>
+        <p>Per <code>interpolation.ts:56</code>, all ten <code>base_url</code> rows are inert — switching environments during the demo will appear to do nothing. And <b><code>https://</code> to localhost</b> fails the TLS handshake, which is exactly the failure <code>describeConnectionFailure</code> (<code>requestDispatcher.ts:30-33</code>) exists to explain.</p>
+      </div>
+
+      <h3>2.3 &nbsp;Variable precedence — claimed chain: session → environment → project → global</h3>
+      <div class="tw"><table>
+        <thead><tr><th>Resolution site</th><th>File:line</th><th>session</th><th>thread</th><th>env</th><th>project</th><th>global</th><th>Environment chosen by</th></tr></thead>
+        <tbody>
+          <tr><td>Single-request dispatch</td><td><code>useExecuteRequest.ts:93-100</code></td><td>✅</td><td>—</td><td>✅</td><td>✅</td><td>✅</td><td>raw global <code>activeEnvironmentId</code></td></tr>
+          <tr><td>Chip resolved/unresolved state</td><td><code>useAllVariableSuggestions.ts:17-59</code></td><td>✅</td><td>❌</td><td>✅</td><td>✅</td><td>✅</td><td>raw global + <b>global <code>selectedProjectId</code></b></td></tr>
+          <tr><td>Workflow real run</td><td><code>useRunScenarioSuite.ts:311</code></td><td><b>❌</b></td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td><code>useGoverningEnvironment(suite.project_id)</code></td></tr>
+          <tr><td>Workflow pre-flight blocker</td><td><code>useRunScenarioSuite.ts:147</code></td><td><b>❌</b></td><td>declared-only</td><td>✅</td><td>✅</td><td>✅</td><td>same</td></tr>
+          <tr><td>Workflow dry run</td><td><code>ScenarioSuiteFormModal.tsx:338</code></td><td><b>❌</b></td><td>❌</td><td>✅</td><td>✅</td><td>✅</td><td>raw global</td></tr>
+          <tr><td>Login Token Automation</td><td><code>useRefreshAuthToken.ts:62</code></td><td>✅</td><td>—</td><td>✅</td><td>✅</td><td>✅</td><td>raw global</td></tr>
+          <tr><td>Base URL chip</td><td><code>WorkspacePage.tsx:281</code></td><td><b>❌</b></td><td>—</td><td>✅</td><td>✅</td><td>✅</td><td>raw global</td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-V1</span><span class="chip cls">(a) + (c)</span></div>
+        <h4>The Workflow runner silently drops the session tier — and its pre-flight blocker will <em>refuse to run</em> a suite whose variable exists only as a session override</h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p><code>useRunScenarioSuite.ts:311</code> builds <code>[threadScope, envScope, projectScope, globalScope]</code> — <code>sessionOverrides</code> is never read anywhere in the file. <code>simulateUnresolvedVariables</code> (<code>:135-158</code>) uses the same tier-less list, and <code>execute()</code> (<code>:264-267</code>) <b>hard-blocks the run</b> on anything it can't resolve.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev debugging a race hovers <code>{{orderId}}</code>, sets a session override, confirms the single request works, then opens the Workflow that uses the same variable and clicks <b>Run</b>. The run is <b>blocked</b> with "unresolved variable: orderId" — for a variable the app is visibly resolving green one panel over. Conversely, a session override of an <em>already-defined</em> variable is silently ignored by the run, which quietly uses the environment value instead — <b>the run reports green against the wrong data.</b></p>
+        </div>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-V2</span><span class="chip cls">(c)</span></div>
+        <h4>Chip resolved/unresolved state resolves against a <em>different project</em> than dispatch does</h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p><code>useAllVariableSuggestions.ts:20-24</code> reads <code>useUIStore.selectedProjectId</code> (the <em>sidebar's</em> focused project); <code>RequestPanel.tsx:111</code> passes <code>tab.projectId</code> into <code>useExecuteRequest</code>. Tabs persist across project switches (<code>store.ts:42</code>), so the two diverge for as long as a tab stays open.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev has an endpoint from Project A open, clicks Project B in the sidebar, comes back to the tab. <code>{{tenantId}}</code> (a Project-B variable) renders <b>green/resolved</b>; pressing Send resolves against Project A, leaves <code>{{tenantId}}</code> literal in the URL, and 404s. The chip and the wire disagree with no indication.</p>
+        </div>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-V4</span><span class="chip cls">(a) + (c)</span></div>
+        <h4>"Which environment is active" has two owners; the main selector writes only one, and nothing ever reads the other</h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p>Server: <code>environments.is_active</code>, set by <code>EnvironmentService.php:99-103</code> as a <b>project-wide</b> write affecting all members. Client: <code>store.ts</code> persists <code>activeEnvironmentId</code> to localStorage. <b><code>TopBar.tsx:149</code></b> — the primary Environment dropdown — calls <code>setActiveEnvironment(value)</code> <b>only</b>. <code>GlobalVariablesPanel.tsx:461-468</code> and <code>WorkspacePage.tsx:436-437</code> call <b>both</b>. <code>grep is_active frontend/src</code> → three hits, all in <code>types/variable.ts:14</code>. <b>Nothing reads it.</b></p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev activates "Staging" from the Variables panel (server + client), then switches to "Production" from the top bar (client only). They demo from a second machine, or after clearing site data: localStorage is empty, so Postboy shows <b>"No Environment"</b> and every <code>{{baseUrl}}</code>/<code>{{token}}</code> goes unresolved — while the server has recorded an active environment the whole time. Meanwhile their harmless-looking activation silently mutated shared project state for every teammate.</p>
+        </div>
+      </div>
+
+      <h4>Remaining variable findings</h4>
+      <div class="tw"><table>
+        <thead><tr><th>ID</th><th>Sev</th><th>Class</th><th>Finding</th></tr></thead>
+        <tbody>
+          <tr><td><b>F-V3</b></td><td><span class="chip p2">P2</span></td><td>(a)</td><td><code>useGoverningEnvironment</code> — which exists precisely because <code>activeEnvironmentId</code> may belong to another project — is applied at <b>2 of 7</b> sites. <code>useExecuteRequest.ts:64,69,74</code>, <code>ScenarioSuiteFormModal.tsx:99-108</code>, <code>useRefreshAuthToken</code>, <code>useAllVariableSuggestions.ts:21</code> and <code>WorkspacePage.tsx:275</code> all use the raw global.</td></tr>
+          <tr><td><b>F-V5</b></td><td><span class="chip p2">P2</span></td><td>(b)</td><td><code>jsonPath.ts:28-29</code> returns <code>String(current)</code> guarded only against <code>null</code>/<code>undefined</code>, so a path landing on an object writes the literal string <b><code>"[object Object]"</code></b>. Not <code>null</code>, so the "not found in response" guard passes, the green save path runs, and every subsequent request sends <code>Authorization: Bearer [object Object]</code>.</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3>2.4 &nbsp;Headers</h3>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-H1</span><span class="chip cls">(b)</span></div>
+        <h4>Case-mismatched header keys <em>merge</em> rather than override</h4>
+        <p class="prov"><b>Found by</b> D (Node-verified) <b>and</b> B (wire). <em>[overlaps prior: 2026-08-11 P0-2]</em></p>
+        <p><b>What's new:</b> P0-2 was about duplicate <em>rows in the data</em>; <code>headerDedupe.ts</code> plus the <code>(project_id, key)</code> unique index closed that. This is the <b>builder-side</b> collision dedupe cannot see — keys differing in case between two <b>different sources</b>. Verified: <code>new Headers({'Content-Type':'application/json','content-type':'application/xml'})</code> → <code>content-type: "application/json, application/xml"</code>. Guzzle's PSR-7 <code>setHeaders</code> merges identically, so the proxy path behaves the same.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev sends XML to a legacy endpoint: Raw body, plus a header row <code>content-type: application/xml</code> (lowercase, as curl prints it). <code>useExecuteRequest.ts:128</code> has already set <code>Content-Type: application/json</code>; the wire becomes <code>application/json, application/xml</code> and the server 415s. The Headers tab shows exactly one, correct-looking row.</p>
+        </div>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-H2</span><span class="chip cls">(b) + (a)</span></div>
+        <h4><code>Content-Type: application/json</code> is hardcoded, and the two Workflow builders apply it <em>after</em> the step's own headers, overwriting an explicit value</h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p><code>useExecuteRequest.ts:127-129</code> sets it <b>before</b> the draft loop (<code>:145-149</code>) ⇒ user override wins. <code>useRunScenarioSuite.ts:103-108</code> sets it <b>after</b> the step loop (<code>:78-82</code>) ⇒ user value destroyed. <code>ScenarioSuiteFormModal.tsx:353-357</code> — same. Three builders, two orderings.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev targeting a JSON:API service sets <code>Content-Type: application/vnd.api+json</code> on a Workflow step (required by spec; 415 otherwise). Dry run and real run both silently rewrite it to <code>application/json</code>; the single-request Run view honours it. The step card shows the header the user typed.</p>
+        </div>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-H3</span><span class="chip cls">(a)</span></div>
+        <h4>Endpoint-level headers have <em>no server-side owner at all</em></h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p>Live schema: <code>DESCRIBE endpoints</code> has no headers column. <code>store.ts:570</code> initialises <code>requestDrafts: {}</code> with <b>no</b> localStorage rehydration. <code>RequestPanel.tsx:173-181</code> re-seeds a reopened tab from <code>endpoint.path</code> + <code>query_params</code> only. No update path sends headers.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev adds <code>X-Tenant-Id: acme</code> and <code>Idempotency-Key: {{run_id}}</code> on an endpoint's Headers tab, gets a green 201, closes the laptop. Next morning — or after any page refresh, or on a teammate's machine — the rows are <b>gone</b> and the next Send 400s. Nothing was ever marked unsaved (<code>RequestPanel</code>'s <code>isDirty</code> at <code>:192</code> tracks only method and path). Postman-imported request headers land in the same void, with no warning.</p>
+        </div>
+      </div>
+
+      <div class="tw"><table>
+        <thead><tr><th>ID</th><th>Sev</th><th>Class</th><th>Finding</th></tr></thead>
+        <tbody>
+          <tr><td><b>F-H4</b></td><td><span class="chip p2">P2</span></td><td>(a)</td><td>The dry-run builder (<code>ScenarioSuiteFormModal.tsx:344</code>) is the one header path that never calls <code>dedupeProjectDefaultHeaders</code>. Latent — the DB constraint now prevents new duplicates (verified: <code>project_default_headers_project_id_key_unique</code> under <code>utf8mb4_unicode_ci</code>, genuinely case-insensitive) — but it is the one surface that would re-expose legacy bad data.</td></tr>
+          <tr><td><b>F-H5</b></td><td><span class="chip p2">P2</span></td><td>(c)</td><td>Forbidden headers (<code>Cookie</code>, <code>Host</code>, <code>Origin</code>…) are silently dropped on the direct-fetch branch and honoured via the proxy — <code>requestDispatcher.ts:56</code> picks the branch by <code>isPrivateHost</code>. <code>parseCurl.ts:73-74</code> maps <code>-b/--cookie</code> straight into <code>headers['Cookie']</code>, so this is one paste away. Point the same setup at localhost and the cookie silently disappears.</td></tr>
+          <tr><td><b>F-H6</b></td><td><span class="chip p3">P3</span></td><td>(b)</td><td><code>headerDedupe.ts:6</code> normalizes with <code>.trim().toLowerCase()</code>; MySQL's <code>utf8mb4_unicode_ci</code> is PAD SPACE but does <b>not</b> ignore leading whitespace, so <code>' Content-Type'</code> and <code>'Content-Type'</code> are two valid DB rows the frontend collapses into one — the second silently disappears.</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3>2.5 &nbsp;Path params vs. <code>{{var}}</code> — P0-3 status: <span class="st part">PARTIALLY FIXED</span></h3>
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-P1</span><span class="chip cls">(c)</span></div>
+        <h4>The display and message layers landed; the concept was never unified, Send is still not blocked, and the improved message is unreachable on the dispatch path the seeded demo actually uses</h4>
+        <p class="prov"><b>Found by</b> D. <em>[overlaps prior: 2026-08-11 P0-3]</em></p>
+        <p><b>What shipped (verified).</b> <code>urlTokens.ts:12</code> recognises single-brace <code>{token}</code> as a distinct part type and <code>URLBar.tsx</code> renders it via <code>PathParamChipSpan</code> — measured at 5.39:1 by Lane B ✅. <code>urlTokens.ts:58-73</code> (<code>describeUnresolvedUrl</code>) produces a token-specific message ✅ — <em>conditionally</em>.</p>
+        <p><b>What is still open (verified).</b></p>
+        <ol>
+          <li><b>The improved message is unreachable on the path the demo actually uses.</b> <code>describeUnresolvedUrl</code> is called at <code>requestDispatcher.ts:99</code> and <code>:129</code> — <b>both inside <code>catch</code> blocks</b>. Node-verified: <code>new URL('http://localhost:8010/api/users/{id}').href</code> → <code>…/users/%7Bid%7D</code>, and <code>fetch</code> does <b>not</b> throw. So on <code>dispatchDirect</code> — taken for every <code>localhost</code>/private host, i.e. <b>every endpoint in the seeded demo</b> — the request is really sent, the server returns a plain <b>404</b>, and <code>describeUnresolvedUrl</code> never runs.</li>
+          <li><b>Send is not blocked.</b> <code>URLBar.tsx:257-259</code> has no token check, while the Workflow runner <em>does</em> hard-block (<code>useRunScenarioSuite.ts:264-267</code>). Two answers to "may this fire with an unresolved token?"</li>
+          <li><b>Workflow steps don't flag <code>{id}</code> at all.</b> <code>collectUnresolvedKeys</code> matches <code>/\{\{([^}]+)}}/g</code> only. A step URL containing <code>{id}</code> passes pre-flight and fires N threads at <code>%7Bid%7D</code>.</li>
+          <li><b>The concept is still two systems</b> — <code>urlTokens.ts</code> (URL-only, knows <code>{token}</code>) vs. <code>variableChipParsing.ts</code> vs. <code>interpolation.ts</code> (both <code>{{var}}</code>-only).</li>
+        </ol>
+        <p><b>Fix (in scope).</b> Either auto-normalize <code>{token}</code> → <code>{{token}}</code> on endpoint save/import (one regex; removes the second syntax permanently), or gate Send the way the Workflow runner already gates Run, which makes the existing message reachable on <b>both</b> branches.</p>
+      </div>
+
+      <h3>2.6 &nbsp;Other concepts</h3>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-O1</span><span class="chip cls">(b)</span></div>
+        <h4>A <code>schema</code> assertion <em>passes</em> against a root array, an empty body, or an HTML error page</h4>
+        <p class="prov"><b>Found by</b> D · <b>independently re-verified during synthesis.</b></p>
+        <p><code>driftValidator.ts:47-49</code>: <code>if (typeof body !== 'object' || body === null || Array.isArray(body)) return []</code> — zero violations, indistinguishable from "fully valid." <code>scenarioAssertions.ts:71-75</code>: <code>const pass = !!fields &amp;&amp; validateDrift(fields, body).length === 0</code>. <code>parseBody</code> returns <code>undefined</code> for non-JSON.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev adds <code>matches schema (User)</code> to a Workflow step hitting <code>GET /users</code>, which returns a root array — the single most common list-endpoint shape. The assertion reports <b>green</b> without inspecting a single field. When that endpoint later starts returning a 500 HTML page, the assertion is <b>still green</b>. <em>In a QA-and-concurrency product, an assertion that is green when the response isn't even JSON is the worst possible failure mode.</em></p>
+        </div>
+        <p style="margin-top:.85rem;"><b>Fix (in scope).</b> Return an explicit <code>not_an_object</code> violation instead of <code>[]</code> (additive to <code>DriftViolation</code>), and for <code>type: 'array'</code>-rooted contracts validate each element. No DSL needed — the Resource model already expresses both shapes.</p>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-O2</span><span class="chip cls">(c)</span></div>
+        <h4>Editing and re-saving a Workflow silently corrupts a string <code>expected</code> into a number</h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p><code>stepDraft.ts</code> — <code>coerceExpectedValue(text)</code> does <code>JSON.parse</code> with a raw-string fallback; <code>expectedValueToText(value)</code> emits a string <b>without quotes</b>. Round trip: stored <code>"42"</code> → text <code>42</code> → re-coerced to <code>42</code> (number). <code>evaluatePerThreadAssertions</code> compares with strict <code>===</code>.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev asserts <code>data.code eq "0"</code> against an API returning numeric-looking string codes (Stripe-style IDs, <code>"200"</code> envelopes, zero-padded refs). It passes. Later they open the suite to rename a step and press Save — untouched, the assertion is rewritten to <code>expected: 0</code> and now fails on every run. The failure label reads <code>data.code eq 0</code> and never prints the actual value.</p>
+        </div>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip id">F-O3</span><span class="chip cls">(b)</span></div>
+        <h4>Postman import drops all item-level headers and ignores collection-level auth, warning about neither</h4>
+        <p class="prov"><b>Found by</b> D.</p>
+        <p><code>importPostman.ts:469-489</code> builds the endpoint from <code>method</code>/<code>url</code>/<code>auth</code>/<code>body</code> only; <code>req.header</code> is consumed exclusively for examples. <code>PostmanCollection</code> (<code>:75-79</code>) has <b>no <code>auth</code> field at all</b> — collection- and folder-level auth are never parsed. <code>authWarnings</code> only fires on an <em>item-level</em> auth type, so both downgrades are warning-free.</p>
+        <div class="scenario">
+          <span class="tag">Failure scenario</span>
+          <p>A dev imports a 60-request collection whose auth is set once at the collection root as Bearer <code>{{token}}</code>, and whose requests carry <code>Accept: application/vnd.myapi.v2+json</code>. The import reports success with <b>0 warnings</b>; every endpoint arrives as <b>No Auth</b> with <b>no headers</b>, and all 60 fail on first Send. Compounded by F-A5 and F-B1 — an imported collection currently fails for three independent reasons.</p>
+        </div>
+      </div>
+
+      <div class="tw"><table>
+        <thead><tr><th>ID</th><th>Sev</th><th>Class</th><th>Finding</th></tr></thead>
+        <tbody>
+          <tr><td><b>F-O4</b></td><td><span class="chip p2">P2</span></td><td>(b)</td><td>A Workflow step body can only be a flat JSON <b>object</b> (<code>types/scenario.ts</code>; <code>stepDraft.ts</code> throws for arrays). No concurrency test can be written against a bulk endpoint taking <code>[{…},{…}]</code>, nor an OAuth <code>POST /token</code> taking form-encoding — in a feature whose entire purpose is racing real endpoints.</td></tr>
+          <tr><td><b>F-O5</b></td><td><span class="chip p2">P2</span></td><td>docs</td><td><code>PRODUCT.md:39</code> ("up to 2 levels") and <code>README.md:275</code> ("one level deep") are both false, contradict the shipped unlimited nesting, <b>and contradict each other</b>.</td></tr>
+        </tbody>
+      </table></div>
+
+      <h4>Suspected, unverified</h4>
+      <ul>
+        <li><code>neq</code> field assertion passes on a <b>missing</b> field (<code>scenarioAssertions.ts:58</code>) — reads as intentional-but-debatable.</li>
+        <li><code>buildStepRequest</code> ignores the per-tab <code>disabledProjectHeaders</code> toggle that <code>useExecuteRequest.ts:138</code> honours — arguably a design question.</li>
+        <li>Electron's forbidden-header behaviour (F-H5) is inferred; the desktop build was not run.</li>
+        <li><code>urlTokens.ts</code> flags <code>{id}</code> but not Express/Rails-style <code>:id</code>; no import path was confirmed to produce <code>:id</code>.</li>
+      </ul>
+    </section>
+
+    <section id="specificity">
+      <h2 class="sec"><span class="num">03</span>Design Specificity Verdict — 6.5 / 10</h2>
+      <p class="prov"><b>Found by</b> A, called before any tooling. Was 7/10 on 2026-08-13.</p>
+      <p>The authored core is intact and still the best thing about the product: the 3-pillar contract strip above the URL bar, the concurrency timeline's per-thread offset bars, the Workflow step card's IDE-artifact density. Density discipline is still real and measured (<code>h-7</code> rows, 11–12 px glyphs, 12 px labels) — that is why this is 6.5 and not 4.</p>
+      <p>What changed is that <strong>the newest shipped surface is the least authored one in the product.</strong> <code>FolderRow.tsx:226-235</code> renders a chevron, a folder glyph, and a name — byte-for-byte the generic file-explorer row — and the handbook copy shipped alongside it says so out loud: <em>"just like Postman or a regular file explorer."</em> That is a category-interchangeable answer delivered in the voice of the category <code>PRODUCT.md</code>'s Brand Commitments explicitly reject.</p>
+      <p>The miss is concrete, not stylistic. A contract-first workspace's tree is the one place a <strong>contract-health roll-up</strong> belongs — "this folder holds 11 endpoints, 3 have drifted" — and <code>PRODUCT.md</code> Principle 5 says the contract is never more than zero navigation away. Measured live, a folder row carries exactly four attributes and zero product-specific signal. Unlimited nesting made this <em>more</em> generic, not less.</p>
+
+      <h3>Deterministic scan</h3>
+      <p><code>detect.mjs --json</code> across all 13 required directories returned <strong><code>[]</code>, exit 0</strong> — genuine clean. This was proven not to be a no-op by a control probe against a deliberately-flawed scratch file (<strong>exit 2, 6 findings</strong>: gradient-text, ai-color-palette, bounce-easing ×2, overused-font). A widened scan of all of <code>frontend/src</code> returned exactly <strong>one</strong> finding — <code>lib/funMode.ts:174</code> bounce-easing — a false positive (the isolated easter-egg module; overshoot easing is its point).</p>
+
+      <h3>Visual overlay</h3>
+      <p>Script injection succeeded (<code>{"titleOK":true,"scriptOK":true,"cspMeta":[]}</code>); <code>live-server.mjs</code> was started on <code>:8400</code>, <code>detect.js</code> injected into 3 views, and the server stopped. Console reported <strong>7 / 15 / 16</strong> anti-patterns: <code>undersized-ui-text</code> ×15 (including <b>9 px</b> "project" origin tags in <code>HeadersEditor</code>), <code>tiny-text</code> ×6, <code>clipped-overflow-container</code> ×6, <code>layout-transition</code> ×3 (<code>body</code> animating <code>height</code>), <code>radial-spotlight-glow</code> ×2, <code>cramped-padding</code>, <code>border-accent-on-rounded</code>.</p>
+      <p>Note the delta vs. the static scan: the static pass on the same code is clean, and every overlay finding requires rendered geometry. <code>text-occlusion</code> ×11 is reported but <strong>unconfirmed</strong> — the selectors are positional and Lane B did not independently resolve them. <em>No overlay is currently visible in a browser tab — the live server was stopped as required.</em></p>
+    </section>
+
+    <section id="status">
+      <h2 class="sec"><span class="num">04</span>Status of the 2026-08-13 findings</h2>
+      <p class="prov"><b>Found by</b> B and C independently, converging. Re-verified, not assumed.</p>
+
+      <div class="tw"><table>
+        <thead><tr><th>08-13 finding</th><th>Status</th><th>Proof from current code / live app</th></tr></thead>
+        <tbody>
+          <tr><td>Fabricated wall-clock timestamps (<code>ConcurrencyTimeline</code>)</td><td><span class="st fixed">FIXED</span></td><td><code>useRunScenarioSuite.ts:323</code> anchors <code>firedAtEpochMs = Date.parse(startedAt) + (firedAtMs − runOriginPerfMs)</code>; <code>performance.timeOrigin</code> no longer appears anywhere in <code>src/</code>; regression test at <code>useRunScenarioSuite.test.ts:236</code> states the invariant by name. <b>Residual:</b> runs persisted <em>before</em> the fix still render legacy values via the fallback, with no marker.</td></tr>
+          <tr><td>Hover-only row actions invisible on focus</td><td><span class="st fixed">FIXED TO ZERO</span></td><td>11/11 <code>group-hover:opacity</code> sites now paired (10 × <code>group-focus-within:opacity-100</code>, 1 × <code>focus-visible:opacity-100</code>). The one sweep that actually reached zero.</td></tr>
+          <tr><td><code>EndpointPicker</code> incomplete combobox ARIA</td><td><span class="st fixed">FIXED</span></td><td><code>EndpointPicker.tsx:82-91</code> now carries the complete set: <code>role="combobox"</code>, <code>aria-controls</code>, <code>aria-activedescendant</code>, <code>role="listbox"</code> on the popup.</td></tr>
+          <tr><td><code>prefers-reduced-motion</code> (P3)</td><td><span class="st fixed">FIXED AS SCOPED</span></td><td>Two media blocks apply under <code>reducedMotion: 'reduce'</code> — <code>index.css:163</code> pins dialog enter/exit scale to identity, plus a sonner block. Correctly scoped, not a blanket duration kill.</td></tr>
+          <tr><td>P0-1 sidebar-drawer resize regression</td><td><span class="st fixed">FIXED</span> <span style="color:var(--muted);">(partially verified)</span></td><td><code>WorkspacePage.tsx:169</code> — <code>sidebarDrawerOpen</code> initialises <code>false</code> and is only set by explicit user action. Live resize 1440 → 1200 → 1024 → 900 → 768 with the Variables panel open: <b>no horizontal overflow at any width</b>, no backdrop element. <em>Partially verified</em> only because the Send button did not render in the headless session.</td></tr>
+          <tr><td>Un-swept <code>-600</code> field-type rows</td><td><span class="st fixed">FIXED</span> for the failing values</td><td><code>enum</code> is now <code>green-700</code>, <code>number</code>/<code>integer</code> <code>orange-700</code> in all four maps. Remaining <code>-600</code> are <code>blue-600</code> (5.10:1) and <code>purple-600</code> (5.39:1), both passing. <b>But see the new finding below.</b></td></tr>
+          <tr><td>Bare <code>-400</code> semantic color layer</td><td><span class="st part">PARTIALLY</span></td><td>Highest-traffic instance fixed (<code>MethodBadge.tsx:5-11</code> is now <code>text-X-700 dark:text-X-400</code>), and a live theme-swap diff found <b>0</b> colors that fail to update. <b>26 unpaired occurrences in 11 files remain</b>, light ratios <b>1.34–2.81:1</b> — including <code>EndpointFormModal.tsx:412</code>, a <code>role="alert"</code> validation message in <code>text-red-400</code> (2.81:1).</td></tr>
+          <tr><td><code>/50</code> ring + <code>/40–/70</code> muted-foreground ladder</td><td><span class="st part">PARTIALLY</span></td><td>Ring: <code>input.tsx</code> and <code>textarea.tsx</code> moved to full-opacity <code>ring-ring</code> — <b>2 instances survive, and one is new</b> (<code>FolderTreePicker.tsx:128</code>; the other is <code>VariableInput.tsx:285</code>, measured <b>1.94:1</b> live). Ladder: <code>/40</code> and <code>/70</code> gone; <b><code>/50</code> ×21 (2.58:1), <code>/30</code> (1.70:1), <code>/60</code> (3.27:1) all still fail in both themes.</b> Two of the <code>/50</code> sites are the shared <code>input</code>/<code>textarea</code> <b>placeholder color</b> — every text field in the product.</td></tr>
+          <tr><td><code>text-X</code> on <code>bg-X/10</code> tinted grounds</td><td><span class="st part">PARTIALLY</span></td><td>Fixed at the two safety-critical sites named (<code>pathParamChip.tsx:62</code>, <code>variableChips.tsx:114</code> → 5.39:1). <b>Still open</b> at <code>DriftReport.tsx:16-18</code> (bare <code>-400</code> <em>and</em> a tint, the worst combination in the codebase, <b>1.43–2.40:1</b>), <code>ResponseViewer.tsx:191</code> (<b>1.34:1</b>), and the P0-5 trust banner itself (<b>3.87:1</b>).</td></tr>
+        </tbody>
+      </table></div>
+
+      <p><strong>Summary: 5 fixed outright, 4 partially fixed with concrete residue, 0 regressed — but one pattern was re-introduced by new code.</strong></p>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip cls">NEW</span></div>
+        <h4>The <code>-700</code> fix was validated against <em>white</em>; the surfaces it renders on are not white</h4>
+        <p class="prov"><b>Found by</b> C <b>and</b> B independently, from different probes.</p>
+        <div class="tw"><table>
+          <thead><tr><th>Instance</th><th>Composited ground</th><th class="num-col">Ratio</th><th class="num-col">Need</th></tr></thead>
+          <tbody>
+            <tr><td><code>POST</code> badge, sidebar endpoint row</td><td><code>#dae2eb</code> / <code>#dbe6f0</code></td><td class="num-col"><b>3.78 / 3.91</b> ✗</td><td class="num-col">4.5</td></tr>
+            <tr><td><code>POST</code> badge, open tab strip</td><td><code>#ebf0f5</code></td><td class="num-col"><b>4.30</b> ✗</td><td class="num-col">4.5</td></tr>
+            <tr><td><code>PUT</code> (<code>yellow-700</code>), sidebar</td><td><code>#dbe6f0</code></td><td class="num-col"><b>3.90</b> ✗</td><td class="num-col">4.5</td></tr>
+            <tr><td><code>PATCH</code> (<code>orange-700</code>), sidebar</td><td><code>#dbe6f0</code></td><td class="num-col"><b>4.18</b> ✗</td><td class="num-col">4.5</td></tr>
+            <tr><td><code>GET</code> (<code>blue-700</code>), sidebar</td><td><code>#dbe6f0</code></td><td class="num-col">5.40 ✓</td><td class="num-col">4.5</td></tr>
+          </tbody>
+        </table></div>
+        <p>Same class, same file (<code>MethodBadge.tsx:7</code>). The fix holds on the page background (<code>green-700</code> 4.81:1) and fails on the row backgrounds it actually renders on. <strong>This is the identical "measured against the wrong background" root cause the 08-13 report flagged for <code>bg-X/10</code> tints — recurring one level up, on an opaque surface token.</strong></p>
+      </div>
+
+      <div class="tw"><table>
+        <thead><tr><th>Sev</th><th>Finding</th></tr></thead>
+        <tbody>
+          <tr><td><span class="chip p2">P2</span></td><td><b><code>ROLE_COLORS</code> — a light-theme layer no sweep has reached.</b> <code>features/projects/constants.ts:10-15</code> pairs correctly but chose <code>-500</code> for the light half: owner <code>yellow-500</code> <b>1.86:1</b>, qa <code>green-500</code> <b>2.16:1</b>, backend <code>blue-500</code> <b>3.66:1</b>, frontend <code>purple-500</code> <b>4.01:1</b>. All four fail, rendered at <code>text-xs font-medium</code> in <code>MembersTab.tsx:49,72,158</code>. <em>(B)</em></td></tr>
+          <tr><td><span class="chip p3">P3</span></td><td><b><code>TYPE_COLORS</code> has diverged across its four duplicate copies.</b> <code>fieldFormUtils.ts:5</code> uses <code>-700</code>; <code>TokenPathPicker.tsx:11</code>, <code>InheritanceMatrix.tsx:7</code> and <code>ResourceContractTree.tsx:10</code> use <code>-600</code>. All four pass AA — the finding is that the same semantic token now renders <b>two different colors</b> depending on which duplicate a surface happened to import. <em>(B)</em></td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="folders">
+      <h2 class="sec"><span class="num">05</span>The Folders feature — first audit</h2>
+      <p class="prov">Commit <code>ca3179e</code>, "Support unlimited folder nesting with drag-to-reparent and faithful Postman import." Never previously audited.</p>
+
+      <div class="finding p0">
+        <div class="fhead"><span class="chip p0">P0</span><span class="chip cls">Correctness / Availability</span></div>
+        <h4><code>assertNoCycle</code>'s walk has no termination guard — one bad row wedges the entire backend</h4>
+        <p class="prov"><b>Found by</b> C (live fault injection) · <b>code independently re-verified during synthesis.</b> <b>Location:</b> <code>backend/app/Services/FolderService.php:90-98</code></p>
+        <pre><code>$current = $this-&gt;getQuery()-&gt;find($newParentId);
+while ($current !== null) {          // no visited-set, no depth cap, no iteration limit
+    if ($current-&gt;id === $folder-&gt;id) { throw ...; }
+    $current = $current-&gt;parent_id !== null ? $this-&gt;getQuery()-&gt;find($current-&gt;parent_id) : null;
+}</code></pre>
+        <p><b>Verified live.</b> A two-node cycle was written directly into <code>folders</code> via tinker (A.parent = B, B.parent = A), then one ordinary <code>PATCH /api/folders/{C}</code> was issued:</p>
+        <ul>
+          <li>the request <b>never returned</b> — aborted at <b>20,002 ms</b>;</li>
+          <li>an <em>unrelated</em> <code>GET /api/projects</code> issued afterwards took <b>12.19 s</b> (normal ~0.012 s), because the wedged request held the single PHP worker;</li>
+          <li>after removing the cycle, the same request returned in <b>0.012 s</b>.</li>
+        </ul>
+        <p><b>How a cycle can arise (partially verified).</b> <code>update()</code> (<code>:49-56</code>) does read-then-write with <b>no transaction and no row lock</b>. Two concurrent <code>PATCH</code>es — A→B and B→A — each pass <code>assertNoCycle</code> against the pre-write state and both commit. Lane C could <b>not</b> reproduce this end-to-end (25 attempts, all serialized) because <code>docker compose up</code> runs <code>php artisan serve</code> single-worker — the exact trap <code>CLAUDE.md</code> §9 documents. <b>The consequence of a cycle is fully verified; the race that produces one is code-level reasoning plus a documented inability to test it on this server.</b> Note the irony: Phase 6 is the race-detection phase.</p>
+        <p><b>Fix.</b> (a) Add a visited-set or hard iteration cap and fail closed with a 422 rather than spinning; (b) wrap <code>update()</code> in a transaction with <code>lockForUpdate()</code>; (c) replace the per-level <code>find()</code> with one recursive CTE. All inside the service layer — no orchestration.</p>
+      </div>
+
+      <div class="finding p0">
+        <div class="fhead"><span class="chip p0">P0</span><span class="chip cls">Accessibility</span></div>
+        <h4>Re-parenting a folder is mouse-only, and the product tells screen-reader users otherwise</h4>
+        <p class="prov"><b>Found by</b> A (filed P0) <b>and</b> C (filed P1), independently, with identical measurements. Filed here as <b>P0</b> because it prevents task completion entirely for an entire class of user.</p>
+        <p>Three independent blocks, each measured:</p>
+        <ol>
+          <li><b><code>FolderTreePanel.tsx:123-125</code></b> registers only <code>PointerSensor</code>. <code>grep -rn KeyboardSensor frontend/src</code> → <b>0 hits</b>. Live: focusing a drag handle and pressing <code>Space</code> produced <b>empty</b> <code>aria-live</code> regions and no drag session.</li>
+          <li><b>dnd-kit's default instructions are still wired up and announced.</b> Every grip carries <code>aria-describedby="DndDescribedBy-0"</code>, whose text reads <em>"To pick up a draggable item, press the space bar…"</em> <b>The product is actively instructing AT users to use a mechanism it did not build.</b></li>
+          <li><b>The documented fallback fails too.</b> <code>ca3179e</code>'s own commit message names "a keyboard-reachable <em>Move to…</em> action" as the alternative. In <code>FolderTreePicker</code> (<code>:60-70</code>) folder options are bare <code>&lt;div role="option"&gt;</code> with no <code>tabIndex</code> and no key handler; <code>role="listbox"</code> ancestors = <b>0</b>. Live on an 8-option picker: <code>ArrowDown</code> left <code>document.activeElement</code> unchanged across 8 presses, and <code>Tab</code> walked <b>straight out of the popover</b>. <b>Only "None (root)" is reachable.</b></li>
+        </ol>
+        <p>The consequence is that both <code>announcements</code> (<code>FolderTreePanel.tsx:144-160</code>) and the <code>describeDragItem</code> helper — real, thoughtful, well-written work — are <b>unreachable</b>, because the one line that makes them fire was never added.</p>
+        <p><b>Fix.</b> Add <code>useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })</code> (one line, and it activates the announcements already written); make <code>FolderTreePicker</code> a real listbox with roving <code>tabIndex</code> — the exact pattern <code>EndpointPicker.tsx:82-91</code> already ships correctly in this codebase.</p>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip cls">Validation + Responsive</span></div>
+        <h4>No depth cap anywhere: 32+ levels accepted server-side; the tree is unreadable from depth 6</h4>
+        <p class="prov"><b>Found by</b> C (API + live measurement), corroborated by A.</p>
+        <p>Built via the API — <b>all 32 additional levels returned <code>201</code></b>. Rendered at 1440 px with the sidebar at its 255 px default (tree container <code>clientWidth = 226</code>):</p>
+        <div class="tw"><table>
+          <thead><tr><th class="num-col">Depth</th><th class="num-col">Row width</th><th class="num-col">Label width</th><th>Truncated</th></tr></thead>
+          <tbody>
+            <tr><td class="num-col">1</td><td class="num-col">218</td><td class="num-col">150</td><td>no</td></tr>
+            <tr><td class="num-col">3</td><td class="num-col">184</td><td class="num-col">116</td><td>no</td></tr>
+            <tr><td class="num-col"><b>6</b></td><td class="num-col">133</td><td class="num-col"><b>65</b></td><td><b>yes</b></td></tr>
+            <tr><td class="num-col">8</td><td class="num-col">99</td><td class="num-col">40 (floor)</td><td>yes</td></tr>
+            <tr><td class="num-col">11</td><td class="num-col">48</td><td class="num-col">40</td><td>yes</td></tr>
+            <tr><td class="num-col">31</td><td class="num-col"><b>16</b></td><td class="num-col">40</td><td>yes</td></tr>
+          </tbody>
+        </table></div>
+        <p><code>scrollWidth = 767</code> vs. <code>clientWidth = 226</code>; <b>27 of 40 rows truncated.</b> The <code>min-w-10</code> floor added by this commit applies to the <em>label span</em> only — the row <code>&lt;div&gt;</code> has no minimum, so from ~depth 11 the row collapses to a 16 px sliver with its 40 px label spilling outside it. The commit's claimed <em>"horizontal scroll fallback"</em> measurably never engages at realistic depths. And the same commit gave <code>EndpointRow.tsx:83,85</code> a <code>title=</code> while giving the identical span at <code>FolderRow.tsx:233</code> <b>none</b>.</p>
+        <p><b>Standard:</b> WCAG 1.4.10 Reflow, 1.4.4 Resize Text. <b>Fix:</b> cap indentation past ~depth 4 with a depth chip, give the row a <code>min-w</code>, add <code>title={folder.name}</code>, and add a server-side depth ceiling.</p>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip cls">Data loss risk</span></div>
+        <h4>A folder drag can <em>only</em> re-parent — a reorder attempt silently restructures the tree</h4>
+        <p class="prov"><b>Found by</b> A (live, twice).</p>
+        <p><code>FolderTreePanel.tsx:285-308</code> maps every folder drop to <code>parent_id = overId</code> and always sets <code>newOrder = max(siblings.order) + 1</code>. There is no sibling-position insert. After the mutation the moved row remounts, its component-local <code>isExpanded</code> (<code>FolderRow.tsx:74</code>) resets to <code>false</code>, and no toast, undo, or scroll-into-view fires.</p>
+        <div class="scenario">
+          <span class="tag">Repro (measured)</span>
+          <p>Dragging <code>Level 4 folder</code> (depth 3) onto <code>Level 1 folder</code>, intending to place it <em>beside</em> <code>Level 1</code>: <code>Level 4</code> moves to x = 42 (depth 1, now a <b>child</b> of <code>Level 1</code>) and <code>Level 5</code>–<code>Level 8</code> <b>disappear from the tree entirely</b> until manually re-expanded. <code>README.md:275</code> explicitly promises the other behaviour.</p>
+        </div>
+        <p style="margin-top:.85rem;"><b>Fix.</b> Add a drop-position band — top/bottom thirds insert as a sibling (writing a real <code>order</code>), middle third re-parents — with a distinct insertion-line vs. row-ring indicator. Lift expansion state into a keyed map. Add a toast with Undo.</p>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip cls">Accessibility</span></div>
+        <h4>No tree semantics anywhere in the sidebar</h4>
+        <p class="prov"><b>Found by</b> A <b>and</b> C, identical measurements.</p>
+        <p><code>role="tree"</code> = 0, <code>role="treeitem"</code> = 0, <code>role="group"</code> = 0, page-wide. A folder row's complete attribute set is <code>class</code>, <code>role="button"</code>, <code>tabindex="0"</code>, <code>aria-label="Toggle folder X"</code> — <b>no <code>aria-expanded</code></b> (measured 0/2 rows) despite the row being a pure disclosure toggle, and <b>no <code>aria-level</code></b>. Depth is conveyed exclusively by 17 px of indent.</p>
+        <p>Under the old 2-level cap this was survivable. At depth 8 the same announcement is "button, Toggle folder Level 1 folder" repeated eight times with no expanded state and no parent-child relation. <b><code>aria-expanded={expanded}</code> is one line and closes the worst of it immediately.</b></p>
+      </div>
+
+      <div class="finding p1">
+        <div class="fhead"><span class="chip p1">P1</span><span class="chip cls">Accessibility</span></div>
+        <h4>All 7 endpoint drag handles have no accessible name</h4>
+        <p class="prov"><b>Found by</b> C.</p>
+        <p><code>FolderRow.tsx:221</code> has <code>aria-label={`Drag folder ${folder.name}`}</code>; <code>EndpointRow.tsx:72-79</code> has none. Of 10 handles sampled, all 7 endpoint handles reported <code>accessibleName: "(NONE)"</code> with <code>role="button" tabIndex=0</code>. With 17 endpoints in the test project that is 17 anonymous tab stops. <b>WCAG 4.1.2 (A). One attribute.</b></p>
+      </div>
+
+      <h3>Structural &amp; performance</h3>
+      <div class="finding p2">
+        <div class="fhead"><span class="chip p2">P2</span><span class="chip cls">Implementation integrity</span></div>
+        <h4>Three parallel implementations of the same descendant/cycle rule</h4>
+        <p class="prov"><b>Found by</b> C.</p>
+        <div class="tw"><table>
+          <thead><tr><th>Implementation</th><th>File</th><th>Algorithm</th></tr></thead>
+          <tbody>
+            <tr><td><code>assertNoCycle</code></td><td><code>FolderService.php:82-99</code></td><td>ancestor walk, one query per level, <b>no termination guard</b></td></tr>
+            <tr><td><code>descendantIds</code></td><td><code>FolderTreePanel.tsx:63-76</code></td><td>iterative fixed-point — cycle-safe</td></tr>
+            <tr><td><code>collectDescendantFolders</code></td><td><code>lib/folderTree.ts:22-28</code></td><td>naive recursion — <b>not</b> cycle-safe</td></tr>
+          </tbody>
+        </table></div>
+        <p>Two of the three are called from the <em>same component</em> to enforce the <em>same</em> rule. <code>folderTree.ts</code> was created by this commit specifically to be the shared module, then absorbed only two of four recursive helpers. Separately, <code>FolderTreePicker</code> is a <b>second folder tree</b> with strictly worse semantics than the sidebar's, rather than a reuse of the one that already exists one file over.</p>
+      </div>
+
+      <div class="finding p2">
+        <div class="fhead"><span class="chip p2">P2</span><span class="chip cls">Performance</span></div>
+        <h4>The tree is O(n²) by construction</h4>
+        <p class="prov"><b>Found by</b> C.</p>
+        <p><code>childrenOf</code> (<code>FolderTreePanel.tsx:129-133</code>) spreads and filters the <b>entire</b> folder array on every call, and <code>FolderRow</code> calls it 2–3× per row → O(folders²) per render. <code>endpointsInFolder</code> does the same against the endpoint array. The auto-expand effect (<code>FolderRow.tsx:117-122</code>) runs a full recursive subtree walk in <b>every</b> mounted row on every <code>activeTabId</code> change. <code>FolderRow.tsx:89</code> calls <code>useFolderList(projectId)</code> in every row. No <code>React.memo</code>, no <code>useMemo</code> in the file.</p>
+        <p><b>Measured: not currently biting</b> (0.3 ms layout read at 40 rows / 966 DOM nodes). A structural finding that now grows with a depth limit that no longer exists.</p>
+      </div>
+
+      <div class="finding p2">
+        <div class="fhead"><span class="chip p2">P2</span><span class="chip cls">Design-system drift</span></div>
+        <h4><code>FolderTreePicker</code> re-introduces <code>ring-ring/50</code> and hard-codes DnD feedback colors</h4>
+        <p class="prov"><b>Found by</b> C <b>and</b> B.</p>
+        <p><code>FolderTreePicker.tsx:128</code> is one of only <b>two</b> surviving <code>focus-visible:ring-ring/50</code> instances app-wide (measured <b>1.94:1</b>) — the newest file in the repo copied the pre-fix version of a pattern the 08-13 remediation removed from the shared primitives. Drag feedback uses raw palette values with no token and no dark variant (<code>ring-blue-500</code>/<code>ring-red-500</code>, <code>bg-red-600 hover:bg-red-700</code> on delete) where a <code>destructive</code> token and button variant already exist.</p>
+      </div>
+
+      <h4>Additional folder-feature items <span class="chip p3">P3</span></h4>
+      <ul>
+        <li><b>Postman import recurses unboundedly over untrusted JSON</b> (<code>importPostman.ts:454-470</code>) with no depth guard, and creates folders one sequential <code>await</code> at a time — a 200-folder collection is 200 serial round-trips. <em>(C)</em></li>
+        <li><b>Nested interactive elements</b> — 9 elements with <code>role="button"</code> contain a nested button. <em>(C)</em></li>
+        <li><b><code>Space</code> on a row does not <code>preventDefault</code></b> (<code>FolderRow.tsx:213</code>), so it also scrolls the container. <em>Partially verified</em> — confirmed in code, not observed live. <em>(C)</em></li>
+        <li><b>New subfolders can land mid-list</b>: <code>FolderRow.tsx:153</code> uses <code>order: children.length</code> while drag/move use <code>max(order)+1</code>. <em>(A)</em></li>
+        <li><b>The Move dialog can be a dead end</b> — right-clicking a root folder that is everything's ancestor opens a picker whose only option is "None (root)", where it already is. <em>(A)</em></li>
+        <li><b>Expanding an empty folder emits a measured 189 × 0 px void</b> — <code>FolderRow.tsx:254-308</code> has no empty branch. <em>(A)</em></li>
+        <li><b>The blocked-drop warning shows the wrong reason</b> — moving the pointer off a descendant onto a non-droppable header leaves the red ring and caption on the <em>previous</em> target. Behaviour verified; mechanism inferred. <em>(A)</em></li>
+        <li><b>Contradictory comments in the same feature</b> — <code>FolderTreePanel.tsx:299-300</code> calls a guard "unreachable"; <code>FolderRow.tsx:111-113</code> documents (correctly) why it isn't. A future reader trusting the stale comment could delete the only client-side block. <em>(A)</em></li>
+      </ul>
+
+      <div class="finding p2">
+        <div class="fhead"><span class="chip p2">P2</span><span class="chip cls">Docs · CLAUDE.md Rule 11</span></div>
+        <h4>Documentation contradicts the product in six files, and contradicts itself</h4>
+        <p class="prov"><b>Found by</b> A, C <b>and</b> D, independently.</p>
+        <p><code>ca3179e</code> updated <code>docs/handbook/user-guide/folders.md</code> and <code>docs/handbook/technical/folders.md</code> correctly — and stopped. Still asserting the removed cap:</p>
+        <ul>
+          <li><code>PRODUCT.md:39</code> — <em>"Projects → Folders (up to 2 levels) → Endpoints"</em> — the product-schema source of truth every future audit reads</li>
+          <li><code>README.md:275</code> — <em>"folders nest one level deep"</em>, <b>and</b> <em>"drag-and-drop endpoints/folders to reorder or nest them"</em> (folder reordering is not implemented at all)</li>
+          <li><code>docs/rules/architecture.md:12</code> — <b>worse than user-facing: a canonical rule file agents are instructed to load, which will actively re-introduce the cap</b></li>
+          <li><code>docs/product-vision.md:67</code>, <code>docs/phase-6.2.md:155</code>, <code>.claude/skills/api-contract-design/SKILL.md:46</code></li>
+        </ul>
+        <p><code>PRODUCT.md</code> and <code>README.md</code> do not even agree with each other on what the removed cap was.</p>
+      </div>
+    </section>
+
+    <section id="working">
+      <h2 class="sec"><span class="num">06</span>What's Working</h2>
+      <ol>
+        <li><b>The folder list API is genuinely well-designed.</b> <code>FolderService::list()</code> is a single flat query; the tree is assembled entirely client-side. No N+1, no per-level fetch, no recursive query. Unlimited nesting was made possible <em>without</em> adding a query per level on the read path — the correct call. <em>(C)</em></li>
+        <li><b>Cycle prevention is real and server-enforced</b>, verified live with <code>422</code> and two distinct, human-readable messages. The client mirrors it and — with a well-reasoned comment at <code>FolderRow.tsx:111-113</code> — deliberately keeps the droppable <em>enabled</em> so a blocked target renders red rather than looking like "no target found." Server truth, client feedback, no client-only enforcement. <b>This is how the rest of the product should handle destructive constraints.</b> <em>(A, C)</em></li>
+        <li><b>The delete dialog names what it will destroy, not just how much.</b> <code>formatDescendantNames</code> lists up to 5 descendants then "and N more" — verified rendering all 7 live. Most tools show a bare count. <em>(A, C)</em></li>
+        <li><b>4-tier test coverage is fully met</b> across all five folder actions (26 tests passing), including role-based 404s applied correctly per the hide-existence pattern, plus a specific test for cascade-deletes-folders-preserves-endpoints. <em>(C)</em></li>
+        <li><b>The prior audit's most serious finding is properly fixed <em>with a regression test</em> whose name states the invariant.</b> This is not a codebase that files findings and ignores them — which is exactly why the two places new code re-introduced retired patterns are worth naming rather than shrugging at. <em>(A, C)</em></li>
+        <li><b>The <code>focus-within</code> sweep reached zero</b> — 11/11 sites, plus the one button that correctly needed <code>focus-visible</code> instead. The only sweep in this repo's history that actually completed. <em>(B, C)</em></li>
+        <li><b><code>prefers-reduced-motion</code> was implemented with judgment, not reflex</b> — scoped to dialog transforms, deliberately preserving opacity/color feedback, with the reasoning committed as a comment. <em>(C)</em></li>
+        <li><b>The detector is clean and provably live.</b> Zero findings across 13 directories, proven not to be a no-op by a control probe. Typecheck clean under <code>npx tsc -b --force</code>; all 90 folder-related frontend tests pass. <em>(B, C)</em></li>
+        <li><b>The contract strip and the pre-flight block remain the product's best seconds.</b> Nothing in this pass diminishes them. <em>(A)</em></li>
+      </ol>
+    </section>
+
+    <section id="personas">
+      <h2 class="sec"><span class="num">07</span>Persona Red Flags</h2>
+
+      <h3>Alex — Impatient Power User</h3>
+      <ul>
+        <li>Cannot reorder sibling folders at all; his reorder attempt silently restructures the tree instead — verified twice.</li>
+        <li>Returning a folder to the project root by drag requires hitting a <b>4 px</b> strip (measured <code>{h: 4}</code>).</li>
+        <li>"Copy as cURL" hands his teammate a broken command unless he happens to have pressed Send first (F-B4).</li>
+        <li>A session override he sets to debug a race will <b>block</b> the Workflow that needs it (F-V1).</li>
+        <li>Carried from 08-13 and still open: the <code>muted-foreground/N</code> opacity ladder, unpaired <code>-400</code> shades.</li>
+      </ul>
+
+      <h3>Sam — Accessibility-Dependent</h3>
+      <ul>
+        <li><b>Cannot move a folder into another folder by any means</b> — three independent blocks, and the app announces "press the space bar" for a sensor it never registered.</li>
+        <li>34 of 79 focusables (<b>43%</b>) fall below the 24×24 WCAG 2.2 floor; six measure <b>11 × 11</b>, one of those with <b>no accessible name at all</b>.</li>
+        <li>An unlimited hierarchy is announced as a flat list of identical buttons — no <code>aria-expanded</code>, no <code>aria-level</code>, no tree semantics.</li>
+        <li>35 of 40 tab stops have <b>no app-defined focus style</b>, falling back to the browser default — reported as a consistency gap, not a contrast failure.</li>
+        <li>Every text field in the product renders its placeholder at <b>2.58:1</b>.</li>
+        <li><b>Credit where due:</b> Shift+F10 opens the folder context menu with all four items, and <code>FolderRow.tsx:217</code>'s drag handle correctly resolves the 08-13 invisible-on-focus P1 (measured <code>opacity: 0</code> at rest, <code>1</code> on focus).</li>
+      </ul>
+
+      <h3>QA Engineer — <code>PRODUCT.md</code> persona 4</h3>
+      <ul>
+        <li><b>A <code>matches schema</code> assertion reports green against a root array, an empty body, or an HTML 500 page</b> (F-O1). This is the persona's primary tool reporting success on evidence it never examined.</li>
+        <li>Editing a suite to rename a step silently corrupts her string assertions into numbers (F-O2).</li>
+        <li>A folder delete now cascades to unlimited depth with a confirmation that counts sub-folders but never counts the <b>endpoints</b> it re-homes to root — including endpoints held six levels down.</li>
+        <li>Deep-import is her likeliest entry path and lands directly in the truncation zone; the preview's entire disclosure of that is one <b>10 px</b> sentence.</li>
+        <li>Carried from 08-13: <code>detectSerializedExecution</code> needs ≥5 settled threads while the seeded demo suite runs 3 — she gets silently-serialized results with no warning on the demo most likely to be shown first.</li>
+      </ul>
+    </section>
+
+    <section id="patterns">
+      <h2 class="sec"><span class="num">08</span>Patterns &amp; Systemic Issues</h2>
+      <ol>
+        <li><b>The consolidation was started and stopped, four times.</b> <code>authInjector.ts</code> was extracted "so scenario step dispatch can reuse it instead of reimplementing it" — and the single-request path was never migrated. <code>headerDedupe.ts</code> covers three of four builders. <code>folderTree.ts</code> was created as the shared tree module and absorbed two of four helpers. <code>useGoverningEnvironment</code> was applied to two of seven sites. <b>Every one of these is a correct abstraction that was built and then not finished</b>, and each unfinished half is now a divergence.</li>
+        <li><b>Fixes are validated against the wrong background, repeatedly.</b> The 08-13 report identified this for <code>bg-X/10</code> tints. The remediation fixed those two sites — then validated the <code>-600 → -700</code> sweep against <b>white</b>, and the same failure class reappeared on the opaque sidebar token (POST 3.91:1). Every color fix in this repo so far has been measured against an assumed ground rather than the composited one.</li>
+        <li><b>Sweeps stop at the named files.</b> <code>-400</code>: the named file was fixed, 26 unnamed siblings were not. <code>ring-ring/50</code>: the two named primitives were fixed, two other sites were not — and one <em>new</em> file re-introduced it. The pattern is "fix the file cited in the finding" rather than "grep the pattern to zero," which is why every re-audit finds the same class again.</li>
+        <li><b>Accessibility is built for the mouse path and then labelled.</b> Folders shipped genuinely thoughtful a11y <em>artifacts</em> — human-readable drag announcements, a <code>describeDragItem</code> resolver, <code>aria-label</code>s, a "Move to…" alternative — and <b>none of them work</b>, because the one line that makes them reachable was never added. The intent is real; the keyboard path was never executed. This is precisely what <code>docs/phase-6.2.md</code>'s <b>V-4</b> (keyboard-only completion, still <code>[ ]</code>) exists to catch, and it has now gone unverified through three audit cycles.</li>
+        <li><b>The UI is a second, divergent implementation of the wire.</b> The chip says resolved while dispatch sends the literal token (F-V2). The Base URL chip omits a tier dispatch uses (F-B3). The Headers tab previews an <code>api_key</code> header that is never sent (F-A2) and hides an <code>inherit</code> header that is (F-A7). "Copy as cURL" emits a request Send would not (F-B4). <em>In a product whose thesis is "prove it, don't trust it," the display layer is repeatedly a different answer from the transport layer — and it is always the more optimistic one.</em></li>
+        <li><b>Trust guardrails name the problem and stop.</b> Unchanged from 08-13, and now with new instances: the pre-flight banner, the path-param error, and the blocked-drop warning are all precisely worded and all one click short of being actionable.</li>
+        <li><b>Docs sync is partial by module.</b> <code>docs/handbook/</code> was updated correctly and thoroughly; <code>README.md</code>, <code>PRODUCT.md</code>, and <code>docs/rules/architecture.md</code> were not, and now carry mutually contradictory false claims — one of them in a file agents load as a constraint.</li>
+      </ol>
+    </section>
+
+    <section id="questions">
+      <h2 class="sec"><span class="num">09</span>Questions to Consider</h2>
+      <ol>
+        <li><b>If the same request can be built four different ways, which one is the product?</b> Send, Workflow run, dry run, and Copy-as-cURL disagree on auth precedence, Content-Type precedence, the variable scope chain, and de-duplication. Is <code>buildExecutionRequest()</code> a refactor, or is it the actual product boundary that was never drawn?</li>
+        <li><b>The tree is the most-scanned surface in the product and the one surface with zero contract signal.</b> If <code>PRODUCT.md</code> Principle 5 says the contract is never a navigation away, why can't a collapsed folder show "11 endpoints · 3 drifted"?</li>
+        <li><b>Removing the depth cap removed a constraint that was silently paying for six affordances.</b> Which of those was the cap actually load-bearing for — and should it come back as a <em>soft</em> cap (a warning past depth 4) rather than nothing at all?</li>
+        <li><b>A <code>matches schema</code> assertion is green on an HTML 500 page.</b> In a product whose positioning is "proven, not trusted," what is the cheapest self-checking property that would make an assertion refuse to report success on evidence it never examined?</li>
+        <li><b><code>baseUrl</code> has four owners and the UI names one of them, incorrectly.</b> Is Base URL a project field that variables can fill, or a variable that a project field defaults? Both are defensible; shipping both is what produces the inert <code>base_url</code> key.</li>
+        <li><b>dnd-kit tells every screen-reader user "press the space bar" and the app registers no <code>KeyboardSensor</code>.</b> How many other library defaults is this product announcing on behalf of behavior it never implemented?</li>
+        <li><b>The Move picker builds a full ancestry breadcrumb</b> ("Auth / OAuth / Providers / Google") — exactly what the tree needs and doesn't have. Why does the <em>modal</em> know where a folder lives and the <em>tree</em> doesn't?</li>
+        <li><b>Every mutation in the Folders feature is fire-and-forget</b> — no toast, no undo, no confirmation for moves. For a product whose thesis is "prove it," is optimistic silence the right default for structural change?</li>
+        <li><b><code>docs/rules/architecture.md</code> still specifies the cap the code removed, and agents are instructed to load it.</b> If the handbook is where truth lives now, what is that file for?</li>
+      </ol>
+    </section>
+
+    <section id="quickwins">
+      <h2 class="sec"><span class="num">10</span>Quick Wins — safe to ship before tomorrow</h2>
+      <p class="lede">Each is well under an hour, low blast radius, and independently verifiable. <strong>Numbered by demo impact</strong> — this is a real sequence, not a list.</p>
+
+      <div class="qw">
+        <div class="qwi"><div>
+          <h4>Rename the 10 <code>base_url</code> env keys to <code>baseUrl</code>; change both demo projects' <code>base_url</code> to <code>http://</code></h4>
+          <span class="where">live DB — data only, no code · F-B5</span>
+          <p>Today, switching environments during the demo appears to do nothing, and every request against TaskFlow / E-Commerce fails the TLS handshake. <b>The single highest-risk item on the list, and it is a data edit.</b></p>
+          <span class="cost">~10 min</span>
+        </div></div>
+
+        <div class="qwi"><div>
+          <h4>Delete the four audit-scratch projects from the demo account</h4>
+          <span class="where">live DB</span>
+          <p>The demo account owns 7 projects and <b>4 are scratch</b> (<code>Audit Live Test</code>, <code>Lane A Depth Probe</code>, <code>LaneB Header Wire Probe</code>, <code>Detector Evidence Scratch</code>). First thing on screen.</p>
+          <span class="cost">~5 min</span>
+        </div></div>
+
+        <div class="qwi"><div>
+          <h4>Stop <code>EndpointFormModal</code> from owning <code>auth_config</code></h4>
+          <span class="where">EndpointFormModal.tsx:172-181 · F-A1</span>
+          <p><b>The only P0 in the concept lane.</b> Today, right-clicking an endpoint → Edit → Save silently deletes its Bearer token while the UI keeps claiming it's configured. One-line payload change.</p>
+          <span class="cost">~15 min</span>
+        </div></div>
+
+        <div class="qwi"><div>
+          <h4>Guard <code>assertNoCycle</code>'s walk with a visited-set or iteration cap</h4>
+          <span class="where">FolderService.php:90-98</span>
+          <p><b>P0.</b> One bad row wedges the whole API for every user — verified 12.19 s cross-request blast radius. The transaction/lock half can wait; the guard cannot.</p>
+          <span class="cost">~15 min</span>
+        </div></div>
+
+        <div class="qwi"><div>
+          <h4>Add <code>sessionOverrides</code> to the Workflow runner and the Base URL chip scope lists</h4>
+          <span class="where">useRunScenarioSuite.ts:311 + :147 · WorkspacePage.tsx:277 · F-V1, F-B3</span>
+          <p>Two lines, two files. Removes a "Run is blocked on a variable that's visibly green" moment — a bad thing to hit live.</p>
+          <span class="cost">~10 min</span>
+        </div></div>
+
+        <div class="qwi"><div>
+          <h4>Register <code>KeyboardSensor</code> in <code>useSensors</code></h4>
+          <span class="where">FolderTreePanel.tsx:123-125</span>
+          <p><b>P0 for Sam.</b> One line, and it activates the drag announcements the feature already wrote. Doesn't fix the picker, but stops the product announcing a mechanism it lacks.</p>
+          <span class="cost">~10 min</span>
+        </div></div>
+
+        <div class="qwi"><div>
+          <h4>Three attributes: <code>aria-expanded</code>, an endpoint drag-handle <code>aria-label</code>, and <code>title={folder.name}</code></h4>
+          <span class="where">FolderRow.tsx:208-213, :233 · EndpointRow.tsx:72-79</span>
+          <p>Closes the worst of the tree-semantics P1, 17 anonymous tab stops, and the depth-6 truncation recovery.</p>
+          <span class="cost">~10 min</span>
+        </div></div>
+
+        <div class="qwi"><div>
+          <h4>Fix the six stale doc lines</h4>
+          <span class="where">PRODUCT.md:39 · README.md:275 · docs/rules/architecture.md:12 · docs/product-vision.md:67 · docs/phase-6.2.md:155 · api-contract-design/SKILL.md:46</span>
+          <p><code>CLAUDE.md</code> Rule 11. <code>docs/rules/architecture.md</code> is the urgent one — agents load it as a constraint and it will re-introduce the cap. Also correct README's false reordering claim.</p>
+          <span class="cost">~15 min</span>
+        </div></div>
+
+        <div class="qwi"><div>
+          <h4>Drop the two remaining <code>ring-ring/50</code> to full-opacity <code>ring-ring</code></h4>
+          <span class="where">FolderTreePicker.tsx:128 · VariableInput.tsx:285</span>
+          <p>1.94:1 → 4.58:1, measured. Two characters each. The URL input is the most-focused control in the product.</p>
+          <span class="cost">~5 min</span>
+        </div></div>
+
+        <div class="qwi"><div>
+          <h4>Return a <code>not_an_object</code> violation instead of <code>[]</code> for non-object bodies</h4>
+          <span class="where">driftValidator.ts:47-49 · F-O1</span>
+          <p>If any demo step asserts <code>matches schema</code> against a list endpoint, it currently reports <b>green without looking</b>. Slightly riskier than the others — take it only if you have time to re-run the suite.</p>
+          <span class="cost">~30 min</span>
+        </div></div>
+      </div>
+
+      <p class="total"><b>Total for items 01–09: roughly 1.5 hours, none of them structural.</b></p>
+    </section>
+
+    <section id="backlog">
+      <h2 class="sec"><span class="num">11</span>Backlog</h2>
+
+      <div class="bl">
+        <h3>Structural — the highest-leverage work, post-demo</h3>
+        <div class="tw"><table>
+          <thead><tr><th>Item</th><th>Closes</th><th>Note</th></tr></thead>
+          <tbody>
+            <tr><td><b>Extract <code>buildExecutionRequest()</code></b> — one pure function shared by all four request builders</td><td><b>F-A4, F-A8, F-B4, F-H1, F-H2, F-H4</b></td><td>The single highest-value refactor in this report. Six findings, one function, and it structurally prevents a fifth builder.</td></tr>
+            <tr><td>Route every header write through a case-normalizing setter in <code>headerDedupe.ts</code></td><td>F-H1, F-H2</td><td>Prerequisite for the above; closes the auth↔project-default axis dedupe never covered.</td></tr>
+            <tr><td>Pick one owner for <b>"active environment"</b> (server <code>is_active</code> vs. localStorage)</td><td>F-V4</td><td>Cheapest coherent option: seed from <code>is_active</code> on project load when localStorage is empty, and make <code>TopBar</code> call the same mutation the other two call.</td></tr>
+            <tr><td>Pick one owner for <b>endpoint headers</b> — persist them, or make the ephemerality visible</td><td>F-H3</td><td>A nullable <code>headers</code> json column mirrors the already-shipped <code>query_params</code> exactly. If out of phase scope, an "unsaved, this session only" badge is the honest minimum.</td></tr>
+            <tr><td>Unify <b>path params</b> — auto-normalize <code>{token}</code> → <code>{{token}}</code> on save/import, or gate Send the way Run is gated</td><td>F-P1</td><td>Either choice makes the already-shipped message reachable on both dispatch branches.</td></tr>
+            <tr><td>Wrap <code>FolderService::update</code> in a transaction with <code>lockForUpdate()</code></td><td>Folders P0 (second half)</td><td>The cycle <em>guard</em> is the quick win; the <em>race</em> that creates cycles is this.</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+
+      <div class="bl">
+        <h4>Auth model gaps</h4>
+        <ul>
+          <li>Query-param API keys and custom auth schemes (<code>Token</code>, <code>ApiKey</code>) — additive <code>in</code> and <code>scheme</code> discriminators <em>(F-A3)</em></li>
+          <li>API Key "Key Variable" interpolation vs. its own autocomplete <em>(F-A2)</em></li>
+          <li>Align the Login Token Automation default (<code>access_token</code>) with the bearer fallback (<code>token</code>) and the importer <em>(F-A5)</em></li>
+          <li>Login request: apply project default headers; support non-JSON bodies and header/<code>Set-Cookie</code> token sources <em>(F-A6)</em></li>
+          <li>Render the resolved <code>inherit</code> auth header in the Headers tab <em>(F-A7)</em></li>
+          <li>Carry <code>parsed.authType</code>/<code>authConfig</code> through <code>handleApplyCurl</code> <em>(F-A9)</em></li>
+          <li>Redact credentials before persisting to shared request history <em>(F-A10)</em></li>
+        </ul>
+      </div>
+
+      <div class="bl">
+        <h4>Base URL &amp; variables</h4>
+        <ul>
+          <li>Import: stop creating both a <code>base_url</code> field and a <code>baseUrl</code> variable <em>(F-B1)</em></li>
+          <li>Extend <code>BaseUrlSource</code> to name the winning scope; fix the CTA's target tab <em>(F-B2)</em></li>
+          <li>Pass <code>tab.projectId</code> into <code>useAllVariableSuggestions</code> so chips and dispatch agree <em>(F-V2)</em></li>
+          <li>Route the five remaining sites through <code>useGoverningEnvironment</code> <em>(F-V3)</em></li>
+          <li><code>resolveJsonPath</code>: return <code>null</code> for non-primitive leaves instead of <code>"[object Object]"</code> <em>(F-V5)</em></li>
+        </ul>
+      </div>
+
+      <div class="bl">
+        <h4>Assertion &amp; import truthfulness</h4>
+        <ul>
+          <li>Root-array / non-JSON schema validation <em>(F-O1)</em></li>
+          <li>Quote strings in <code>expectedValueToText</code> <em>(F-O2)</em></li>
+          <li>Parse collection- and folder-level Postman auth and map item headers, or warn <em>(F-O3)</em></li>
+          <li>Widen Workflow step body beyond a flat object <em>(F-O4)</em></li>
+        </ul>
+      </div>
+
+      <div class="bl">
+        <h4>Folders</h4>
+        <ul>
+          <li>Drop-position bands so a drag can reorder <em>and</em> re-parent, with distinct indicators <span class="chip p1">P1</span></li>
+          <li><code>FolderTreePicker</code> → real listbox with roving focus, mirroring <code>EndpointPicker</code> <span class="chip p0">P0 second half</span></li>
+          <li>Server-side depth ceiling + indentation cap + row <code>min-w</code> <span class="chip p1">P1</span></li>
+          <li>Full tree semantics: <code>role="tree"</code>/<code>treeitem</code>/<code>group</code>, <code>aria-level</code> <span class="chip p1">P1</span></li>
+          <li>Toast + Undo on every folder mutation; preserve expansion state across a move <span class="chip p1">P1</span></li>
+          <li>Consolidate the three cycle/descendant implementations into <code>folderTree.ts</code> <span class="chip p2">P2</span></li>
+          <li>Memoize the tree (<code>Map&lt;parentId, Folder[]&gt;</code>, <code>React.memo</code>, hoist <code>useFolderList</code>) <span class="chip p2">P2</span></li>
+          <li>Empty-folder empty state; endpoint count in the delete dialog; unify the two <code>order</code> schemes; 24 px hit areas <span class="chip p2">P2/P3</span></li>
+        </ul>
+      </div>
+
+      <div class="bl">
+        <h4>Color &amp; accessibility — carried, with new residue</h4>
+        <ul>
+          <li><b>Re-measure the semantic palette against <em>every</em> surface token it renders on</b> — <code>sidebar</code>, <code>accent</code>, <code>card</code>, <code>muted</code>, <code>popover</code> — not just <code>background</code> <span class="chip p1">the new P1</span></li>
+          <li>Finish the bare <code>-400</code> sweep to zero: 26 occurrences / 11 files, incl. a <code>role="alert"</code> at 2.81:1</li>
+          <li>Retire the <code>muted-foreground/{30,50,60}</code> ladder — 23 occurrences, all failing both themes, including every input placeholder</li>
+          <li><code>ROLE_COLORS</code> light half (<code>-500</code> → <code>-700</code>), <code>DriftReport.tsx:16-18</code>, <code>ResponseViewer.tsx:191</code>, the P0-5 banner at 3.87:1</li>
+          <li>Collapse the four diverged <code>TYPE_COLORS</code> copies into one</li>
+          <li>34 of 79 focusables under 24×24; 35 of 40 tab stops with no app-defined focus style</li>
+          <li><code>undersized-ui-text</code> ×15 from the live overlay, including 9 px origin tags</li>
+        </ul>
+      </div>
+
+      <div class="bl">
+        <h4>Docs</h4>
+        <ul>
+          <li>The six stale files (quick win 08), plus a note that <code>docs/handbook/</code> is now the authoritative source for folder behaviour</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="cleanup">
+      <h2 class="sec"><span class="num">12</span>Cleanup created by this audit</h2>
+      <p>Three scratch projects were created by the audit lanes and <strong>have not been deleted</strong> — they belong to the demo account and will be visible in the sidebar tomorrow:</p>
+      <ul>
+        <li><code>Lane A Depth Probe</code> (<code>01m08gag3nyvtgwf59v4hykcms</code>) — an 8-level folder chain</li>
+        <li><code>Detector Evidence Scratch</code></li>
+        <li><code>LaneB Header Wire Probe</code> — <em>Lane B reported deleting this; it still resolves in the project list, so verify before assuming</em></li>
+      </ul>
+      <p>Plus <code>Audit Live Test</code>, left over from the 2026-08-11 audit.</p>
+      <p>Lane B's live server (<code>:8400</code>) was started and stopped; no repo files were modified by any lane. <strong>No fixes from this report have been applied.</strong></p>
+
+      <footer>
+        <p>Repo copy: <code>docs/audits/2026-08-17-pre-demo-concept-audit/report.md</code> — the durable, diffable source, per <code>CLAUDE.md</code> §10. This page is its published mirror.</p>
+      </footer>
+    </section>
+
+  </main>
+</div>
