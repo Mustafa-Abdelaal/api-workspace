@@ -7,6 +7,7 @@ import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
 import { dedupeProjectDefaultHeaders, redactAuthorizationHeader, setHeader, normalizeHeaderKey } from '@/lib/headerDedupe'
+import { describeUnresolvedUrl } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -220,6 +221,19 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     if (isLoading) return
     const request = buildRequest()
     if (!request) return
+
+    // Block on an unresolved `{{variable}}` or bare `{pathParam}` left in the URL after
+    // interpolation, instead of firing it — on a private/local host (the demo's own
+    // target) `dispatchDirect`'s `fetch()` never throws for a malformed-but-syntactically-
+    // valid URL like `.../users/%7Bid%7D`, so `describeUnresolvedUrl`'s catch-block message
+    // in `requestDispatcher.ts` was unreachable on exactly the path this app is demoed on
+    // (2026-08-17 audit §2.5, findings 1-2). The Workflow runner already hard-blocks the
+    // same way (`useRunScenarioSuite.ts`); this makes Send consistent with it.
+    const unresolvedMessage = describeUnresolvedUrl(request.url)
+    if (unresolvedMessage) {
+      setError(tabId, unresolvedMessage)
+      return
+    }
 
     setLoading(tabId)
 

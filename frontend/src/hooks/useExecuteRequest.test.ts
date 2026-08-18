@@ -590,13 +590,13 @@ describe('useExecuteRequest', () => {
     expect(capturedUrl).toBe('https://staging.isupply.tech/isupply-development/api/v1/dashboard')
   })
 
-  it('leaves an unresolved {{variable}} segment in project.base_url literal when no variable is defined', async () => {
-    let capturedUrl: string | null = null
+  it('blocks send instead of firing when an unresolved {{variable}} segment remains in project.base_url (2026-08-17 audit §2.5)', async () => {
+    let dispatched = false
     server.use(
       // Literal `{{`/`}}` can't be expressed as an MSW string route pattern (path-to-regexp
       // treats `{`/`}` as its own optional-group syntax) — match with a RegExp instead.
-      http.get(/^https:\/\/\{\{env}}\.isupply\.tech\/items$/, ({ request }) => {
-        capturedUrl = request.url
+      http.get(/^https:\/\/\{\{env}}\.isupply\.tech\/items$/, () => {
+        dispatched = true
         return HttpResponse.json({})
       }),
     )
@@ -607,7 +607,27 @@ describe('useExecuteRequest', () => {
     )
     await act(async () => { await result.current.execute() })
 
-    expect(capturedUrl).toBe('https://{{env}}.isupply.tech/items')
+    expect(dispatched).toBe(false)
+    expect(result.current.status).toBe('error')
+    expect(useExecutionStore.getState().tabs[TAB_ID].error).toContain('{{env}}')
+  })
+
+  it('blocks send instead of firing when the URL contains a bare {pathParam} (single-brace) token', async () => {
+    let dispatched = false
+    server.use(
+      http.get('https://api.example.com/users/:id', () => {
+        dispatched = true
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ url: 'https://api.example.com/users/{id}' })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(dispatched).toBe(false)
+    expect(result.current.status).toBe('error')
+    expect(useExecutionStore.getState().tabs[TAB_ID].error).toContain('{id}')
   })
 
   it('interpolates an env `baseUrl` variable into a `{{baseUrl}}` placeholder inside project.base_url, instead of discarding the surrounding template (RX regression)', async () => {

@@ -638,6 +638,33 @@ describe('useRunScenarioSuite', () => {
     expect(result.current.run?.unresolvedVariables).toEqual(['raceBaseUrl'])
   })
 
+  it('blocks the run and fires zero requests when a step url contains a bare {pathParam} (single-brace) token (2026-08-17 audit §2.5)', async () => {
+    let dispatchCount = 0
+    const pathParamSuite: ScenarioSuite = {
+      ...suite,
+      steps: [{ ...suite.steps[0], url: `${STEP_ONE_URL}/{id}` }, suite.steps[1]],
+    }
+    server.use(
+      http.get(`${STEP_ONE_URL}/:id`, () => {
+        dispatchCount++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => {
+        dispatchCount++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(pathParamSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(dispatchCount).toBe(0)
+    expect(result.current.run?.status).toBe('blocked')
+    expect(result.current.run?.unresolvedVariables).toEqual(['{id}'])
+  })
+
   it('recomputes unresolvedVariables live as global variables change, without requiring another execute() call (Phase 6.2 stale-banner regression)', async () => {
     const unresolvedSuite: ScenarioSuite = {
       ...suite,

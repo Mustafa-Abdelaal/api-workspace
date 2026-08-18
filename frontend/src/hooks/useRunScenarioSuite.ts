@@ -10,6 +10,7 @@ import { evaluateBatchAssertions, evaluatePerThreadAssertions } from '@/lib/scen
 import { computeRunOutcome, outcomeToLegacyPassed } from '@/lib/scenarioRunOutcome'
 import { mergeThreadVariables } from '@/lib/scenarioVariables'
 import { dedupeProjectDefaultHeaders, setHeader, normalizeHeaderKey } from '@/lib/headerDedupe'
+import { extractUrlTokens } from '@/lib/urlTokens'
 import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
@@ -122,6 +123,15 @@ function buildStepRequest(
   // silently resolved against the app's own origin by fetch().
   const rawUrl = interpolate(step.url, scopes)
   collectUnresolvedKeys(rawUrl, unresolved)
+  // A bare `{pathParam}` (single-brace, Postman/Swagger-style) is never touched by
+  // `interpolate()` (which only recognizes `{{var}}`) — so a step url authored with the
+  // wrong syntax previously reached dispatch untouched, firing `thread_count` real requests
+  // at the literal, percent-encoded token instead of being caught pre-flight (2026-08-17
+  // audit §2.5, finding 3). Reuses `{token}`-bracketed form (not the bare name) so it reads
+  // distinctly from a `{{var}}`-style entry in the same blocked-run list.
+  for (const token of extractUrlTokens(rawUrl).pathParams) {
+    unresolved.add(`{${token}}`)
+  }
   const effectiveBase = resolveEffectiveBaseUrl(project?.base_url ?? '', scopes)
   let url = effectiveBase && !rawUrl.match(/^https?:\/\//) ? combineBaseAndPath(effectiveBase, rawUrl) : rawUrl
 
