@@ -6,11 +6,13 @@ import {
   assertionsTextToRows,
   bodyRowsToText,
   bodyTextToRows,
+  defaultForm,
   extractRowsToRules,
   extractRulesToRows,
   extractSuggestions,
   insertExtractRuleRow,
   newStepDraft,
+  parseJsonField,
   reorderSteps,
   stepEndpointDivergence,
   type BatchRuleRowDraft,
@@ -20,6 +22,7 @@ import {
   type StepDraft,
 } from './stepDraft'
 import type { Endpoint } from '@/types/endpoint'
+import type { ScenarioSuite } from '@/types/scenario'
 
 function endpoint(overrides: Partial<Endpoint> = {}): Endpoint {
   return {
@@ -85,6 +88,78 @@ describe('bodyTextToRows', () => {
 
   it('returns an empty array for a non-object JSON value (e.g. an array)', () => {
     expect(bodyTextToRows('[1,2,3]')).toEqual([])
+  })
+})
+
+describe('parseJsonField (2026-08-17 audit F-O4 — array bodies)', () => {
+  it('accepts a flat JSON object', () => {
+    expect(parseJsonField('{"code":"SAVE10"}', 'Body')).toEqual({ code: 'SAVE10' })
+  })
+
+  it('accepts a JSON array (a bulk endpoint\'s body)', () => {
+    expect(parseJsonField('[{"sku":"A1"},{"sku":"B2"}]', 'Body')).toEqual([{ sku: 'A1' }, { sku: 'B2' }])
+  })
+
+  it('returns null for blank text', () => {
+    expect(parseJsonField('', 'Body')).toBeNull()
+  })
+
+  it('returns undefined for invalid JSON', () => {
+    expect(parseJsonField('{not valid', 'Body')).toBeUndefined()
+  })
+
+  it('returns undefined for a non-object, non-array JSON value', () => {
+    expect(parseJsonField('"just a string"', 'Body')).toBeUndefined()
+    expect(parseJsonField('42', 'Body')).toBeUndefined()
+  })
+})
+
+describe('defaultForm — array step body forces raw mode (2026-08-17 audit F-O4)', () => {
+  function suiteWithBody(body: unknown): ScenarioSuite {
+    return {
+      id: 'suite-1',
+      project_id: 'proj-1',
+      created_by: 'user-1',
+      name: 'Bulk Suite',
+      description: null,
+      thread_count: 1,
+      delay_ms: 0,
+      steps: [
+        {
+          id: 'step-1',
+          scenario_suite_id: 'suite-1',
+          endpoint_id: null,
+          sort_order: 0,
+          label: 'Bulk Create',
+          method: 'POST',
+          url: 'https://api.example.com/orders/bulk',
+          headers: null,
+          body: body as never,
+          assertions: null,
+          extract: null,
+          thread_count: null,
+          delay_ms: null,
+          auth_type: null,
+          auth_config: null,
+          blocking: true,
+          created_at: '',
+          updated_at: '',
+        },
+      ],
+      created_at: '',
+      updated_at: '',
+    }
+  }
+
+  it('seeds bodyMode as raw when the loaded step body is an array', () => {
+    const form = defaultForm(suiteWithBody([{ sku: 'A1' }, { sku: 'B2' }]))
+    expect(form.steps[0].bodyMode).toBe('raw')
+    expect(form.steps[0].bodyText).toBe(JSON.stringify([{ sku: 'A1' }, { sku: 'B2' }], null, 2))
+  })
+
+  it('still seeds bodyMode as form when the loaded step body is a flat object', () => {
+    const form = defaultForm(suiteWithBody({ code: 'SAVE10' }))
+    expect(form.steps[0].bodyMode).toBe('form')
   })
 })
 

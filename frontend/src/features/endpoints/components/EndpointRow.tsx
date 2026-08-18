@@ -66,7 +66,14 @@ export function EndpointRow({ endpoint, isActive, canEdit, onOpen, onEdit, onDel
         isDragging && 'opacity-50',
       )}
       onClick={() => onOpen(endpoint)}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpen(endpoint)}
+      onKeyDown={(e) => {
+        // `Space` also scrolls the sidebar by default on a non-native `role="button"` div
+        // unless prevented (2026-08-17 audit "Space on a row does not preventDefault").
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onOpen(endpoint)
+        }
+      }}
     >
       {canEdit && (
         <span

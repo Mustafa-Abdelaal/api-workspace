@@ -135,6 +135,31 @@ class ScenarioSuiteControllerTest extends TestCase
         ]);
     }
 
+    public function test_store_accepts_array_step_body(): void
+    {
+        // 2026-08-17 audit F-O4 — a step body is legitimately a JSON array for a bulk endpoint
+        // (`POST /orders/bulk` taking `[{...},{...}]`); confirms the existing `array` validation
+        // rule (which never distinguished object vs. array) round-trips one end-to-end.
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Bulk Import Race',
+            'steps' => [
+                [
+                    'label' => 'Bulk Create Orders',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/orders/bulk',
+                    'body' => [['sku' => 'A1'], ['sku' => 'B2']],
+                    'sort_order' => 0,
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.body', [['sku' => 'A1'], ['sku' => 'B2']]);
+    }
+
     public function test_store_applies_default_thread_count_and_delay(): void
     {
         $user = User::factory()->create();

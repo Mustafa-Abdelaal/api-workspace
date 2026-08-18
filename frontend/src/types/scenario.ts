@@ -45,6 +45,11 @@ export interface StepAssertionConfig {
   batch?: BatchAssertion[]
 }
 
+/** A step body is either a flat JSON object (the common case, and the only shape the Form
+ * row-editor can represent) or a JSON array — needed for bulk endpoints taking `[{…},{…}]`
+ * (2026-08-17 audit F-O4). Array bodies are authored in Raw mode only. */
+export type ScenarioStepBody = Record<string, unknown> | unknown[]
+
 export type VariableExtractionScope = 'env' | 'project' | 'global'
 
 export interface VariableExtractionRule {
@@ -65,7 +70,7 @@ export interface ScenarioStep {
   method: HttpMethod
   url: string
   headers: Record<string, string> | null
-  body: Record<string, unknown> | null
+  body: ScenarioStepBody | null
   assertions: StepAssertionConfig | null
   extract: VariableExtractionRule[] | null
   /** Overrides the suite-level `thread_count`/`delay_ms` for this step only. `null` inherits the suite value. */
@@ -102,7 +107,7 @@ export interface ScenarioStepPayload {
   method: HttpMethod
   url: string
   headers?: Record<string, string> | null
-  body?: Record<string, unknown> | null
+  body?: ScenarioStepBody | null
   assertions?: StepAssertionConfig | null
   extract?: VariableExtractionRule[] | null
   thread_count?: number | null

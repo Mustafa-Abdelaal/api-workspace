@@ -6,6 +6,7 @@ import type { Endpoint, EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import type {
   FieldAssertion,
   PerThreadAssertion,
+  ScenarioStepBody,
   ScenarioSuite,
   StatusDistributionRule,
   StepAssertionConfig,
@@ -253,14 +254,18 @@ export function bodyRowsToText(rows: StepBodyRowDraft[]): string {
     : ''
 }
 
-export function parseJsonField(text: string, label: string): Record<string, unknown> | null | undefined {
+/** Accepts a JSON object *or* a JSON array (2026-08-17 audit F-O4 — a bulk endpoint's body is
+ * legitimately `[{…},{…}]`, and there was previously no way to author that as a Workflow step).
+ * The Form row-editor only ever represents a flat object (`bodyTextToRows` returns `[]` for an
+ * array body) — an array body is authored in Raw mode only. */
+export function parseJsonField(text: string, label: string): ScenarioStepBody | null | undefined {
   if (!text.trim()) return null
   try {
     const parsed: unknown = JSON.parse(text)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      throw new Error(`${label} must be a JSON object`)
+    if (typeof parsed !== 'object' || parsed === null) {
+      throw new Error(`${label} must be a JSON object or array`)
     }
-    return parsed as Record<string, unknown>
+    return parsed as ScenarioStepBody
   } catch {
     return undefined
   }
@@ -473,7 +478,9 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       method: step.method,
       url: step.url,
       headers: recordToHeaderRows(step.headers),
-      bodyMode: 'form',
+      // An array body can't round-trip through the flat-object Form row editor (`bodyTextToRows`
+      // returns `[]` for it) — loading it into Form mode would silently drop it on the next save.
+      bodyMode: Array.isArray(step.body) ? 'raw' : 'form',
       bodyRows: bodyTextToRows(step.body ? JSON.stringify(step.body) : ''),
       bodyText: step.body ? JSON.stringify(step.body, null, 2) : '',
       assertionsMode: 'form',

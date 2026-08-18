@@ -260,7 +260,14 @@ export function FolderRow({
             aria-expanded={expanded}
             onClick={() => setIsExpanded((v) => !v)}
             onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename() }}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
+            onKeyDown={(e) => {
+              // `Space` also scrolls the sidebar by default on a non-native `role="button"` div
+              // unless prevented (2026-08-17 audit "Space on a row does not preventDefault").
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                setIsExpanded((v) => !v)
+              }
+            }}
           >
             {/* Sibling-insertion indicator (audit §5 P1 — a folder drag used to only ever
                 re-parent). An absolutely-positioned line rather than a real border so it

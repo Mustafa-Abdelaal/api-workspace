@@ -47,6 +47,7 @@ Steps always run **in order**, top to bottom. Threads *within* one step always f
 3. **Add a step** for each request in your sequence:
    - **Endpoint mode** (the default) — pick one of the project's saved Endpoints from a picker. Postboy auto-fills the method, resolved URL, and best-effort headers/body from that endpoint's saved Example (or its Request DTO if there's no Example yet). Anything pre-filled stays fully editable.
    - **Custom mode** — for a URL you haven't saved as an Endpoint. Type it directly.
+   - **Body** — a key/value row editor by default; switch to **Raw** for anything the row editor can't express, including a JSON array body (`[{...}, {...}]`) for a bulk endpoint that takes a list of records at once.
    - **Concurrency override (optional)** — a per-step Thread count / Delay that overrides the suite-level defaults just for this one step. This is the key to building a real test: most steps stay at thread count 1 for clean, one-time setup, and only the one step you actually want to race gets bumped up.
    - **Continue on failure** — see below, it's more specific than it sounds.
    - Per-step **Send** — a quick dry run of just this one step, useful while you're authoring, to sanity-check its URL/headers/body before committing to running the whole Workflow.
