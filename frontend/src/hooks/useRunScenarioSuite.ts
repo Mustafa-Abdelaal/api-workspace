@@ -5,12 +5,12 @@ import { dispatch } from '@/lib/requestDispatcher'
 import { listFieldsForResource } from '@/features/fields/api'
 import { fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
 import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
-import { combineBaseAndPath } from '@/lib/urlUtils'
+import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
 import { evaluateBatchAssertions, evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
 import { computeRunOutcome, outcomeToLegacyPassed } from '@/lib/scenarioRunOutcome'
 import { mergeThreadVariables } from '@/lib/scenarioVariables'
 import { dedupeProjectDefaultHeaders } from '@/lib/headerDedupe'
-import { resolveRequestAuthHeaders } from '@/lib/authInjector'
+import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
@@ -114,7 +114,21 @@ function buildStepRequest(
   const rawUrl = interpolate(step.url, scopes)
   collectUnresolvedKeys(rawUrl, unresolved)
   const effectiveBase = resolveEffectiveBaseUrl(project?.base_url ?? '', scopes)
-  const url = effectiveBase && !rawUrl.match(/^https?:\/\//) ? combineBaseAndPath(effectiveBase, rawUrl) : rawUrl
+  let url = effectiveBase && !rawUrl.match(/^https?:\/\//) ? combineBaseAndPath(effectiveBase, rawUrl) : rawUrl
+
+  // Query-param API key auth (e.g. `?api_key=...`) — the one auth shape a header can't
+  // express (2026-08-17 audit F-A3).
+  const authQueryParams = resolveRequestAuthQueryParams(
+    step.auth_type,
+    step.auth_config,
+    project?.default_auth_type,
+    project?.default_auth_config as AuthConfig | null,
+    flatVariableMap,
+  )
+  for (const value of Object.values(authQueryParams)) {
+    collectUnresolvedKeys(value, unresolved)
+  }
+  url = appendQueryParams(url, authQueryParams)
 
   return {
     request: { method: step.method, url, headers, body },

@@ -1,4 +1,5 @@
 import { ChevronDown } from 'lucide-react'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   DropdownMenu,
@@ -105,16 +106,29 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, di
       </div>
 
       {authType === 'bearer' && (
-        <div className="flex flex-col gap-1">
-          <Label className="text-[10px] text-muted-foreground">Token</Label>
-          <VariableInput
-            className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
-            placeholder="{{access_token}} or paste literal token"
-            value={authConfig?.token ?? ''}
-            onChange={(v) => patchConfig({ token: v || undefined })}
-            suggestions={suggestions}
-            aria-label="Bearer token"
-          />
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1">
+            <Label className="text-[10px] text-muted-foreground">Token</Label>
+            <VariableInput
+              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+              placeholder="{{access_token}} or paste literal token"
+              value={authConfig?.token ?? ''}
+              onChange={(v) => patchConfig({ token: v || undefined })}
+              suggestions={suggestions}
+              aria-label="Bearer token"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label className="text-[10px] text-muted-foreground">Scheme</Label>
+            <Input
+              className="h-6 text-[11px] font-mono"
+              placeholder="Bearer"
+              value={authConfig?.scheme ?? ''}
+              onChange={(e) => patchConfig({ scheme: e.target.value || undefined })}
+              aria-label="Bearer auth scheme"
+              disabled={disabled}
+            />
+          </div>
         </div>
       )}
 
@@ -159,16 +173,51 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, di
             />
           </div>
           <div className="flex flex-col gap-1">
-            <Label className="text-[10px] text-muted-foreground">Header Name</Label>
-            <VariableInput
-              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
-              placeholder="X-API-Key"
-              value={authConfig?.keyHeader ?? ''}
-              onChange={(v) => patchConfig({ keyHeader: v || undefined })}
-              suggestions={suggestions}
-              aria-label="API key header name"
-            />
+            <Label className="text-[10px] text-muted-foreground">Send Via</Label>
+            <div className="flex flex-wrap gap-1">
+              {(['header', 'query'] as const).map((loc) => (
+                <button
+                  key={loc}
+                  type="button"
+                  onClick={() => patchConfig({ keyLocation: loc === 'header' ? undefined : loc })}
+                  aria-pressed={(authConfig?.keyLocation ?? 'header') === loc}
+                  className={`h-6 px-2 rounded text-[10px] font-medium border transition-colors ${
+                    (authConfig?.keyLocation ?? 'header') === loc
+                      ? 'bg-muted border-border text-foreground'
+                      : 'border-border/50 text-muted-foreground hover:text-foreground hover:border-border'
+                  }`}
+                  disabled={disabled}
+                >
+                  {loc === 'header' ? 'Header' : 'Query Param'}
+                </button>
+              ))}
+            </div>
           </div>
+          {(authConfig?.keyLocation ?? 'header') === 'header' ? (
+            <div className="flex flex-col gap-1">
+              <Label className="text-[10px] text-muted-foreground">Header Name</Label>
+              <VariableInput
+                className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+                placeholder="X-API-Key"
+                value={authConfig?.keyHeader ?? ''}
+                onChange={(v) => patchConfig({ keyHeader: v || undefined })}
+                suggestions={suggestions}
+                aria-label="API key header name"
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <Label className="text-[10px] text-muted-foreground">Query Param Name</Label>
+              <VariableInput
+                className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+                placeholder="api_key"
+                value={authConfig?.keyParamName ?? ''}
+                onChange={(v) => patchConfig({ keyParamName: v || undefined })}
+                suggestions={suggestions}
+                aria-label="API key query param name"
+              />
+            </div>
+          )}
         </div>
       )}
 

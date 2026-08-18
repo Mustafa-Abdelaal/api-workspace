@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { buildAuthHeaders, resolveRequestAuthHeaders } from './authInjector'
+import {
+  buildAuthHeaders,
+  buildAuthQueryParams,
+  resolveRequestAuthHeaders,
+  resolveRequestAuthQueryParams,
+} from './authInjector'
+import type { AuthConfig } from './authInjector'
 
 const VARS = {
   token: 'my-token',
@@ -32,6 +38,28 @@ describe('buildAuthHeaders — bearer', () => {
   it('returns empty object when the custom tokenVariable is absent', () => {
     const result = buildAuthHeaders({ type: 'bearer', tokenVariable: 'access_token' }, VARS)
     expect(result).toEqual({})
+  })
+
+  // ── Custom scheme (audit F-A3) ─────────────────────────────────────────────
+  // No auth type expressed DRF's `Token`/a custom `ApiKey` prefix — the scheme was
+  // hardcoded to 'Bearer'.
+
+  it('uses a custom scheme prefix when provided', () => {
+    const result = buildAuthHeaders({ type: 'bearer', scheme: 'Token' }, VARS)
+    expect(result).toEqual({ Authorization: 'Token my-token' })
+  })
+
+  it('applies a custom scheme to the legacy tokenVariable lookup path too', () => {
+    const result = buildAuthHeaders(
+      { type: 'bearer', scheme: 'ApiKey', tokenVariable: 'access_token' },
+      { access_token: 'custom-tok' },
+    )
+    expect(result).toEqual({ Authorization: 'ApiKey custom-tok' })
+  })
+
+  it('defaults to Bearer when scheme is an empty/whitespace-only string', () => {
+    expect(buildAuthHeaders({ type: 'bearer', scheme: '' }, VARS)).toEqual({ Authorization: 'Bearer my-token' })
+    expect(buildAuthHeaders({ type: 'bearer', scheme: '   ' }, VARS)).toEqual({ Authorization: 'Bearer my-token' })
   })
 })
 
@@ -136,6 +164,56 @@ describe('buildAuthHeaders — api_key', () => {
     const result = buildAuthHeaders({ type: 'api_key', keyVariable: 'api_key' }, VARS)
     expect(result).toEqual({ 'X-API-Key': 'key-abc' })
   })
+
+  // ── Query-param location (audit F-A3) ───────────────────────────────────────
+  // `api_key` could only ever be a header — no way to express `?api_key=...`.
+
+  it('returns empty object (no header) when keyLocation is query', () => {
+    const result = buildAuthHeaders({ type: 'api_key', keyLocation: 'query' }, VARS)
+    expect(result).toEqual({})
+  })
+})
+
+// ── API Key — query-param location ─────────────────────────────────────────────
+
+describe('buildAuthQueryParams', () => {
+  it('returns empty object for non-api_key types', () => {
+    expect(buildAuthQueryParams({ type: 'bearer' }, VARS)).toEqual({})
+    expect(buildAuthQueryParams({ type: 'basic' }, VARS)).toEqual({})
+    expect(buildAuthQueryParams({ type: 'none' }, VARS)).toEqual({})
+  })
+
+  it('returns empty object for api_key configs not in query mode (default is header)', () => {
+    expect(buildAuthQueryParams({ type: 'api_key' }, VARS)).toEqual({})
+    expect(buildAuthQueryParams({ type: 'api_key', keyLocation: 'header' }, VARS)).toEqual({})
+  })
+
+  it('returns a default `api_key` query param when keyLocation is query', () => {
+    const result = buildAuthQueryParams({ type: 'api_key', keyLocation: 'query' }, VARS)
+    expect(result).toEqual({ api_key: 'key-abc' })
+  })
+
+  it('returns empty object when the key variable is absent from scope', () => {
+    const result = buildAuthQueryParams({ type: 'api_key', keyLocation: 'query' }, {})
+    expect(result).toEqual({})
+  })
+
+  it('uses a custom keyParamName when provided', () => {
+    const result = buildAuthQueryParams(
+      { type: 'api_key', keyLocation: 'query', keyParamName: 'token' },
+      VARS,
+    )
+    expect(result).toEqual({ token: 'key-abc' })
+  })
+
+  it('uses a custom keyVariable and interpolates a {{variable}} form, matching the header path', () => {
+    expect(
+      buildAuthQueryParams({ type: 'api_key', keyLocation: 'query', keyVariable: 'my_key' }, { my_key: 'xyz' }),
+    ).toEqual({ api_key: 'xyz' })
+    expect(
+      buildAuthQueryParams({ type: 'api_key', keyLocation: 'query', keyVariable: '{{my_key}}' }, { my_key: 'xyz' }),
+    ).toEqual({ api_key: 'xyz' })
+  })
 })
 
 // ── None ──────────────────────────────────────────────────────────────────────
@@ -201,5 +279,84 @@ describe('resolveRequestAuthHeaders', () => {
       { authToken: 'resolved-value' },
     )
     expect(result).toEqual({ Authorization: 'Bearer resolved-value' })
+  })
+
+  // ── Type-less auth_config (audit F-A8) ──────────────────────────────────────
+  // A config object present but missing its own `type` key (e.g. every Postman-imported
+  // bearer endpoint, whose importer sets auth_type but never auth_config.type) used to
+  // fall through buildAuthHeaders' `default: {}` branch, silently sending no auth while
+  // the UI still showed "Bearer Token" configured.
+
+  it('still resolves auth when authConfig is present but missing its own type field', () => {
+    const result = resolveRequestAuthHeaders(
+      'bearer',
+      { token: 'my-token' } as AuthConfig,
+      null,
+      null,
+      false,
+      {},
+    )
+    expect(result).toEqual({ Authorization: 'Bearer my-token' })
+  })
+
+  it('still resolves an inherited config missing its own type field', () => {
+    const result = resolveRequestAuthHeaders(
+      'inherit',
+      null,
+      'bearer',
+      { token: 'inherited-token' } as AuthConfig,
+      false,
+      {},
+    )
+    expect(result).toEqual({ Authorization: 'Bearer inherited-token' })
+  })
+})
+
+// ── resolveRequestAuthQueryParams ───────────────────────────────────────────────
+
+describe('resolveRequestAuthQueryParams', () => {
+  it('returns empty object for auth type none/unconfigured', () => {
+    expect(resolveRequestAuthQueryParams('none', null, null, null, VARS)).toEqual({})
+    expect(resolveRequestAuthQueryParams(null, null, null, null, VARS)).toEqual({})
+  })
+
+  it('returns empty object for a header-mode api_key config (the default)', () => {
+    const result = resolveRequestAuthQueryParams('api_key', { type: 'api_key' }, null, null, VARS)
+    expect(result).toEqual({})
+  })
+
+  it('returns query params for a query-mode api_key config', () => {
+    const result = resolveRequestAuthQueryParams(
+      'api_key',
+      { type: 'api_key', keyLocation: 'query' },
+      null,
+      null,
+      VARS,
+    )
+    expect(result).toEqual({ api_key: 'key-abc' })
+  })
+
+  it('resolves inherit to the project default config', () => {
+    const result = resolveRequestAuthQueryParams(
+      'inherit',
+      null,
+      'api_key',
+      { type: 'api_key', keyLocation: 'query', keyParamName: 'key' },
+      VARS,
+    )
+    expect(result).toEqual({ key: 'key-abc' })
+  })
+
+  it('does not suppress on an explicit Authorization header the way resolveRequestAuthHeaders does', () => {
+    // Query-string auth never collides with a header row, so there is no
+    // hasExplicitAuthHeader-equivalent parameter to pass here.
+    const result = resolveRequestAuthQueryParams(
+      'api_key',
+      { type: 'api_key', keyLocation: 'query' },
+      null,
+      null,
+      VARS,
+    )
+    expect(result).toEqual({ api_key: 'key-abc' })
   })
 })

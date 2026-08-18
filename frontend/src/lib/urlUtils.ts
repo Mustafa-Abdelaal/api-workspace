@@ -85,3 +85,20 @@ export function combineBaseAndPath(baseUrl: string, path: string): string {
     return `${baseUrl}${path}`
   }
 }
+
+/**
+ * Appends already-resolved (interpolated, encoded) query params to a URL string,
+ * respecting whether it already has a query string. Single source of truth for the
+ * three request builders (single-request Send, Workflow real run, Workflow dry run)
+ * that each append both endpoint-defined params and query-param API-key auth
+ * (2026-08-17 audit F-A3) — a prior version of this appended params inline in each
+ * builder, matching `combineBaseAndPath`'s own "don't let three implementations drift"
+ * rationale above.
+ */
+export function appendQueryParams(url: string, params: Record<string, string>): string {
+  const entries = Object.entries(params)
+  if (entries.length === 0) return url
+  const separator = url.includes('?') ? '&' : '?'
+  const qs = entries.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&')
+  return url + separator + qs
+}

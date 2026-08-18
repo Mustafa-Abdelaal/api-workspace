@@ -51,9 +51,9 @@ Default headers work the same way but are additive rather than layered — every
 ### Project Default Auth
 Purely configuration data — an auth type plus a small JSON blob of settings — stored on the Project itself. It's applied at request-build time on the client: when an endpoint's own auth type is set to "inherit," the request-building logic substitutes in the project's stored type/config instead. Turning that into real request headers is a pure client-side operation:
 
-- Bearer → an `Authorization: Bearer <value>` header, value resolved through the four-scope stack like any other `{{variable}}`.
+- Bearer → an `Authorization: <scheme> <value>` header (scheme defaults to `Bearer`, overridable per config for APIs expecting `Token`/`ApiKey`/etc.), value resolved through the four-scope stack like any other `{{variable}}`.
 - Basic → username and password are resolved the same way, then combined and base64-encoded (an *encoding*, not encryption — reversible by anyone, same as how HTTP Basic auth has always worked) into the `Authorization` header.
-- API Key → whatever variable you pointed at, sent under whatever header name you configured — an arbitrary name/value pair, no special handling.
+- API Key → whatever variable you pointed at, sent either as a header under whatever header name you configured (the default) or, for APIs that take the key as a query-string parameter instead, appended to the request URL under whatever param name you configured — the same variable/value resolution either way, just a different injection point.
 
 If a request already has an explicit `Authorization` header set by hand, none of this auth-injection logic runs at all — an explicit header always wins silently.
 

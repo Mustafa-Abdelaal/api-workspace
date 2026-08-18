@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
@@ -95,6 +96,19 @@ export function AuthPanel({ endpoint, projectId }: AuthPanelProps) {
           <p className="text-[10px] text-muted-foreground">
             Appends <code className="font-mono">Authorization: Bearer &lt;value&gt;</code> to every request. Use <code className="font-mono">{'{{variable}}'}</code> to reference an environment variable.
           </p>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Scheme</Label>
+            <Input
+              className="h-7 text-xs font-mono"
+              placeholder="Bearer"
+              value={config.scheme ?? ''}
+              onChange={(e) => patch({ scheme: e.target.value || undefined })}
+              aria-label="Bearer auth scheme"
+            />
+            <p className="text-[10px] text-muted-foreground">
+              Prefix sent before the token (e.g. <code className="font-mono">Token</code>, <code className="font-mono">ApiKey</code>). Defaults to <code className="font-mono">Bearer</code>.
+            </p>
+          </div>
         </div>
       )}
 
@@ -144,16 +158,49 @@ export function AuthPanel({ endpoint, projectId }: AuthPanelProps) {
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label className="text-xs text-muted-foreground">Header Name</Label>
-            <VariableInput
-              className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
-              placeholder="X-API-Key"
-              value={config.keyHeader ?? ''}
-              onChange={(v) => patch({ keyHeader: v || undefined })}
-              suggestions={suggestions}
-              aria-label="API key header name"
-            />
+            <Label className="text-xs text-muted-foreground">Send Via</Label>
+            <div className="flex flex-wrap gap-1">
+              {(['header', 'query'] as const).map((loc) => (
+                <button
+                  key={loc}
+                  onClick={() => patch({ keyLocation: loc === 'header' ? undefined : loc })}
+                  aria-pressed={(config.keyLocation ?? 'header') === loc}
+                  className={`h-7 px-2.5 rounded text-xs font-medium border transition-colors ${
+                    (config.keyLocation ?? 'header') === loc
+                      ? 'bg-muted border-border text-foreground'
+                      : 'border-border/50 text-muted-foreground hover:text-foreground hover:border-border'
+                  }`}
+                >
+                  {loc === 'header' ? 'Header' : 'Query Param'}
+                </button>
+              ))}
+            </div>
           </div>
+          {(config.keyLocation ?? 'header') === 'header' ? (
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs text-muted-foreground">Header Name</Label>
+              <VariableInput
+                className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+                placeholder="X-API-Key"
+                value={config.keyHeader ?? ''}
+                onChange={(v) => patch({ keyHeader: v || undefined })}
+                suggestions={suggestions}
+                aria-label="API key header name"
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs text-muted-foreground">Query Param Name</Label>
+              <VariableInput
+                className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+                placeholder="api_key"
+                value={config.keyParamName ?? ''}
+                onChange={(v) => patch({ keyParamName: v || undefined })}
+                suggestions={suggestions}
+                aria-label="API key query param name"
+              />
+            </div>
+          )}
         </div>
       )}
 

@@ -2,8 +2,8 @@ import { useCallback } from 'react'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
 import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
-import { combineBaseAndPath } from '@/lib/urlUtils'
-import { buildAuthHeaders } from '@/lib/authInjector'
+import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
+import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
 import { dedupeProjectDefaultHeaders } from '@/lib/headerDedupe'
@@ -104,14 +104,20 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     const hasAuthHeader = draft.headers.some(
       (h) => h.enabled && h.key.trim().toLowerCase() === 'authorization',
     )
-    // 'inherit' resolves to the project's default auth configuration.
-    const effectiveType = authType === 'inherit' ? (projectDefaultAuthType ?? 'none') : authType
-    const effectiveConfig = authType === 'inherit' ? projectDefaultAuthConfig : authConfig
-    if (effectiveType && effectiveType !== 'none' && effectiveType !== 'inherit' && !hasAuthHeader) {
-      const config: AuthConfig = effectiveConfig ?? { type: effectiveType }
-      const injected = buildAuthHeaders(config, flatVariableMap)
-      Object.assign(headers, injected)
-    }
+    // Shared with the Workflow real-run/dry-run paths so 'inherit' resolution and a
+    // type-less auth_config (e.g. Postman-imported endpoints) resolve identically
+    // everywhere instead of Send silently sending no auth (2026-08-17 audit F-A8).
+    Object.assign(
+      headers,
+      resolveRequestAuthHeaders(
+        authType,
+        authConfig,
+        projectDefaultAuthType,
+        projectDefaultAuthConfig,
+        hasAuthHeader,
+        flatVariableMap,
+      ),
+    )
 
     // Determine effective body string: form rows take precedence over raw draft body
     const effectiveBody: string | null = (() => {
@@ -156,13 +162,23 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
     // Append enabled query params from endpoint definition
     const enabledParams = (queryParams ?? []).filter((p) => p.enabled && p.key.trim())
-    if (enabledParams.length > 0) {
-      const separator = resolvedUrl.includes('?') ? '&' : '?'
-      const qs = enabledParams
-        .map((p) => `${encodeURIComponent(p.key)}=${encodeURIComponent(interpolate(p.value, scopes))}`)
-        .join('&')
-      resolvedUrl = resolvedUrl + separator + qs
-    }
+    resolvedUrl = appendQueryParams(
+      resolvedUrl,
+      Object.fromEntries(enabledParams.map((p) => [p.key, interpolate(p.value, scopes)])),
+    )
+
+    // Query-param API key auth (e.g. `?api_key=...`) — the one auth shape a header
+    // can't express (2026-08-17 audit F-A3).
+    resolvedUrl = appendQueryParams(
+      resolvedUrl,
+      resolveRequestAuthQueryParams(
+        authType,
+        authConfig,
+        projectDefaultAuthType,
+        projectDefaultAuthConfig,
+        flatVariableMap,
+      ),
+    )
     const resolvedBody = effectiveBody ? interpolate(effectiveBody, scopes) : null
 
     const request: ExecutionRequest = {

@@ -703,6 +703,56 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
     expect(capturedHeaders!.get('accept')).toBe('text/plain')
   })
 
+  // F-H4 — the dry-run builder was the one header-assembly path that never deduped
+  // project default headers, the one surface that would re-expose a legacy duplicate row.
+  it('dedupes duplicate (case-insensitive) project default header rows before merging into the dry run', async () => {
+    let capturedHeaders: Headers | null = null
+    server.use(
+      http.get(`${API}/projects/${projectId}/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: projectId, key: 'Accept', value: 'application/json', order: 0 },
+          { id: 'dh2', project_id: projectId, key: 'accept', value: 'text/plain', order: 1 },
+        ] }),
+      ),
+      http.get('https://api.example.com/x', ({ request }) => {
+        capturedHeaders = request.headers
+        return HttpResponse.json({})
+      }),
+    )
+    const { queryClient } = renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step', 'https://api.example.com/x')
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', projectId, 'default-headers'])).toBeDefined(),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(capturedHeaders).not.toBeNull())
+    // Without dedupe, `fetch`'s Headers constructor comma-joins same-name entries into
+    // "application/json, text/plain" — the exact garbled-wire failure mode from audit F-H1.
+    expect(capturedHeaders!.get('accept')).toBe('application/json')
+  })
+
+  // F-A3 — a query-param API key is injected into the URL, not a header.
+  it('appends a query-param API key auth to the dry run URL instead of a header', async () => {
+    let capturedUrl = ''
+    server.use(
+      http.get('https://api.example.com/x', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({}, { status: 200 })
+      }),
+    )
+    useUIStore.setState({ globalVariables: [{ id: 'v1', key: 'api_key', value: 'secret-key' }] })
+    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step', 'https://api.example.com/x')
+    fireEvent.click(screen.getByRole('button', { name: /more auth types/i }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'API Key' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Query Param' }))
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(screen.getByText('200')).toBeInTheDocument())
+    expect(capturedUrl).toBe('https://api.example.com/x?api_key=secret-key')
+  })
+
   it('invalid JSON in the step body blocks the dry run with an inline error and never dispatches', async () => {
     let dispatched = false
     server.use(

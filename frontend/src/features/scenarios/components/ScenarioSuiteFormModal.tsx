@@ -10,7 +10,7 @@ import {
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
-import { combineBaseAndPath } from '@/lib/urlUtils'
+import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
 import { ScenarioStepCard } from '@/features/scenarios/components/ScenarioStepCard'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
@@ -22,8 +22,9 @@ import { listFieldsForDTO } from '@/features/fields/api'
 import { fieldListForDTOQueryKey } from '@/features/fields/queries/useFieldList'
 import { dispatch } from '@/lib/requestDispatcher'
 import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
-import { resolveRequestAuthHeaders } from '@/lib/authInjector'
+import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
+import { dedupeProjectDefaultHeaders } from '@/lib/headerDedupe'
 import { useUIStore } from '@/lib/store'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
@@ -341,7 +342,7 @@ export function ScenarioSuiteFormModal({
     // Same project-defaults merge useRunScenarioSuite.ts applies to a real run — a dry
     // run should preview exactly what will actually be sent, including inherited headers.
     const stepHeaderKeys = new Set(Object.keys(headers).map((k) => k.trim().toLowerCase()))
-    for (const ph of projectDefaultHeaders) {
+    for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
       const key = ph.key.trim()
       if (key && !stepHeaderKeys.has(key.toLowerCase())) {
         headersOut[key] = interpolate(ph.value, scopes)
@@ -362,7 +363,7 @@ export function ScenarioSuiteFormModal({
     // does for the real run, so a dry run of a scheme-less path doesn't reach dispatch()
     // and get silently resolved against the app's own origin by fetch().
     const rawUrl = interpolate(step.url.trim(), scopes)
-    const url = effectiveBase && !rawUrl.match(/^https?:\/\//) ? combineBaseAndPath(effectiveBase, rawUrl) : rawUrl
+    let url = effectiveBase && !rawUrl.match(/^https?:\/\//) ? combineBaseAndPath(effectiveBase, rawUrl) : rawUrl
 
     // Finding 11 — a dry run must reflect the same auth the real run would send, not just
     // the step's manually-typed headers (Headers alone silently 401 for an auth-required
@@ -378,6 +379,19 @@ export function ScenarioSuiteFormModal({
       flatVariableMap,
     )
     Object.assign(headersOut, authHeaders)
+
+    // Query-param API key auth (e.g. `?api_key=...`) — the one auth shape a header
+    // can't express (2026-08-17 audit F-A3).
+    url = appendQueryParams(
+      url,
+      resolveRequestAuthQueryParams(
+        step.authType,
+        step.authConfig,
+        project?.default_auth_type,
+        project?.default_auth_config as AuthConfig | null,
+        flatVariableMap,
+      ),
+    )
 
     const result = await dispatch({ method: step.method, url, headers: headersOut, body: bodyOut })
 

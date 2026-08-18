@@ -1,11 +1,42 @@
 import { describe, expect, it } from 'vitest'
 import {
+  appendQueryParams,
   combineBaseAndPath,
   getBasePathname,
   getParamsBasePath,
   isPrivateHost,
   stripBaseOverlap,
 } from './urlUtils'
+
+describe('appendQueryParams', () => {
+  it('returns the url unchanged when params is empty', () => {
+    expect(appendQueryParams('https://api.example.com/items', {})).toBe('https://api.example.com/items')
+  })
+
+  it('appends with a leading ? when the url has no query string', () => {
+    expect(appendQueryParams('https://api.example.com/items', { api_key: 'abc' })).toBe(
+      'https://api.example.com/items?api_key=abc',
+    )
+  })
+
+  it('appends with a leading & when the url already has a query string', () => {
+    expect(appendQueryParams('https://api.example.com/items?page=1', { api_key: 'abc' })).toBe(
+      'https://api.example.com/items?page=1&api_key=abc',
+    )
+  })
+
+  it('joins multiple params with &, in insertion order', () => {
+    expect(appendQueryParams('https://api.example.com/items', { a: '1', b: '2' })).toBe(
+      'https://api.example.com/items?a=1&b=2',
+    )
+  })
+
+  it('URI-encodes both keys and values', () => {
+    expect(appendQueryParams('https://api.example.com/items', { 'a key': 'a value&b' })).toBe(
+      'https://api.example.com/items?a%20key=a%20value%26b',
+    )
+  })
+})
 
 describe('getParamsBasePath', () => {
   it('strips the query string', () => {

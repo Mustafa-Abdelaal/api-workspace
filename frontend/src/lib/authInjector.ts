@@ -32,8 +32,14 @@ export interface AuthConfig {
    * Defaults to the variable named 'api_key'.
    */
   keyVariable?: string
-  /** Header name for API key injection. Defaults to 'X-API-Key'. */
+  /** Header name for API key injection. Defaults to 'X-API-Key'. Used when `keyLocation` is 'header' (the default). */
   keyHeader?: string
+  /** Where the API key is injected. Defaults to 'header'. */
+  keyLocation?: 'header' | 'query'
+  /** Query parameter name for API key injection. Defaults to 'api_key'. Used when `keyLocation` is 'query'. */
+  keyParamName?: string
+  /** Auth scheme prefix for a bearer token (e.g. `Token`, `ApiKey`). Defaults to 'Bearer'. */
+  scheme?: string
 }
 
 /** Migrate a legacy variable-name config to the new literal/{{var}} model for display. */
@@ -62,14 +68,15 @@ export function buildAuthHeaders(
 
   switch (config.type) {
     case 'bearer': {
+      const scheme = config.scheme?.trim() || 'Bearer'
       if (config.token) {
         const token = interpolate(config.token, scopes)
-        return token ? { Authorization: `Bearer ${token}` } : {}
+        return token ? { Authorization: `${scheme} ${token}` } : {}
       }
       // Legacy: tokenVariable is a plain variable key name (no {{}} syntax)
       const varKey = config.tokenVariable ?? 'token'
       const token = variables[varKey]
-      return token ? { Authorization: `Bearer ${token}` } : {}
+      return token ? { Authorization: `${scheme} ${token}` } : {}
     }
 
     case 'basic': {
@@ -89,6 +96,9 @@ export function buildAuthHeaders(
     }
 
     case 'api_key': {
+      // Query-param API keys are injected into the URL, not a header — see
+      // `buildAuthQueryParams` (2026-08-17 audit F-A3).
+      if (config.keyLocation === 'query') return {}
       const raw = config.keyVariable ?? 'api_key'
       // The Key-variable field is a `VariableInput` with suggestions attached, so picking
       // from its own dropdown writes `{{apiKey}}` — accept that as well as the legacy bare
@@ -103,6 +113,44 @@ export function buildAuthHeaders(
     default:
       return {}
   }
+}
+
+/**
+ * Returns the query-string params derived from the given config — the `api_key` /
+ * `keyLocation: 'query'` counterpart to `buildAuthHeaders`, for APIs that take
+ * `?api_key=...` rather than a header (2026-08-17 audit F-A3). Empty for every other
+ * type/location, mirroring `buildAuthHeaders`'s `{}` convention.
+ */
+export function buildAuthQueryParams(
+  config: AuthConfig,
+  variables: Record<string, string>,
+): Record<string, string> {
+  if (config.type !== 'api_key' || config.keyLocation !== 'query') return {}
+  const scopes = [variables]
+  const raw = config.keyVariable ?? 'api_key'
+  const value = raw.includes('{{') ? interpolate(raw, scopes) : variables[raw]
+  if (!value) return {}
+  const param = config.keyParamName ?? 'api_key'
+  return { [param]: value }
+}
+
+/** Shared by `resolveRequestAuthHeaders`/`resolveRequestAuthQueryParams` — resolves
+ * `'inherit'` against the project default and always forces `type` onto the resulting
+ * config, so a config object missing `type` (e.g. a Postman-imported endpoint) still
+ * resolves instead of silently falling through `buildAuthHeaders`'s `default: {}` branch
+ * (2026-08-17 audit F-A8). Returns `null` when the resolved type is `'none'`/`'inherit'`
+ * with no project default. */
+function resolveEffectiveAuthConfig(
+  authType: EndpointAuthType | null | undefined,
+  authConfig: AuthConfig | null | undefined,
+  projectDefaultAuthType: EndpointAuthType | null | undefined,
+  projectDefaultAuthConfig: AuthConfig | null | undefined,
+): AuthConfig | null {
+  const effectiveType = authType === 'inherit' ? (projectDefaultAuthType ?? 'none') : (authType ?? 'none')
+  if (!effectiveType || effectiveType === 'none' || effectiveType === 'inherit') return null
+
+  const effectiveConfig = authType === 'inherit' ? projectDefaultAuthConfig : authConfig
+  return { ...(effectiveConfig ?? {}), type: effectiveType as AuthConfig['type'] }
 }
 
 /**
@@ -124,10 +172,24 @@ export function resolveRequestAuthHeaders(
 ): Record<string, string> {
   if (hasExplicitAuthHeader) return {}
 
-  const effectiveType = authType === 'inherit' ? (projectDefaultAuthType ?? 'none') : (authType ?? 'none')
-  if (!effectiveType || effectiveType === 'none' || effectiveType === 'inherit') return {}
-
-  const effectiveConfig = authType === 'inherit' ? projectDefaultAuthConfig : authConfig
-  const config: AuthConfig = { ...(effectiveConfig ?? {}), type: effectiveType as AuthConfig['type'] }
+  const config = resolveEffectiveAuthConfig(authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig)
+  if (!config) return {}
   return buildAuthHeaders(config, variables)
+}
+
+/**
+ * Query-param counterpart to `resolveRequestAuthHeaders`, for `api_key` configs with
+ * `keyLocation: 'query'` (2026-08-17 audit F-A3). No explicit-header suppression concept
+ * applies here — a query-string credential doesn't collide with a header row.
+ */
+export function resolveRequestAuthQueryParams(
+  authType: EndpointAuthType | null | undefined,
+  authConfig: AuthConfig | null | undefined,
+  projectDefaultAuthType: EndpointAuthType | null | undefined,
+  projectDefaultAuthConfig: AuthConfig | null | undefined,
+  variables: Record<string, string>,
+): Record<string, string> {
+  const config = resolveEffectiveAuthConfig(authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig)
+  if (!config) return {}
+  return buildAuthQueryParams(config, variables)
 }

@@ -29,7 +29,7 @@ Open an endpoint's tab and you'll find a row of sub-tabs:
 | **Params** | Query string parameters |
 | **Headers** | Request headers — your project's default headers show up here too, already merged in, along with a locked, read-only preview of whichever auth header this request will actually send (including one inherited from the project). If you add your own `Authorization` header, that preview disappears, because yours is what gets sent. |
 | **Body** | JSON/form/raw body editor |
-| **Auth** | This request's own auth — pick a type directly, or leave it as "Inherit from Project" |
+| **Auth** | This request's own auth — pick a type directly, or leave it as "Inherit from Project". Bearer Token has an optional **Scheme** field (defaults to `Bearer`, for APIs expecting `Token`/`ApiKey`/etc.); API Key has a **Send Via** toggle to send it as a header (default) or a query-string parameter instead. |
 | **Scripts** | Rules that pull a value out of the response and save it as a variable |
 
 A couple of details worth knowing:

@@ -307,6 +307,67 @@ describe('useExecuteRequest', () => {
     expect(capturedAuth).toBe('Bearer custom-tok')
   })
 
+  // ── Type-less auth_config (audit F-A8) ────────────────────────────────────
+  // A previous version of this hook inlined its own auth resolver and used
+  // `effectiveConfig ?? { type: effectiveType }` — when a config object existed but
+  // had no `type` of its own (e.g. every Postman-imported bearer endpoint), it was
+  // used as-is with `config.type === undefined`, silently sending no Authorization
+  // header. Now routed through the shared `resolveRequestAuthHeaders`, which always
+  // forces `type` onto the resolved config.
+
+  it('still injects auth when authConfig is present but missing its own type field', async () => {
+    let capturedAuth: string | null = null
+    server.use(
+      http.get(TEST_URL, ({ request }) => {
+        capturedAuth = request.headers.get('Authorization')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
+      },
+      globalVariables: [{ id: 'v1', key: 'token', value: 'my-token' }],
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { authType: 'bearer', authConfig: { token: 'my-token' } as never }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedAuth).toBe('Bearer my-token')
+  })
+
+  // ── Query-param API key auth (audit F-A3) ─────────────────────────────────
+
+  it('appends a query-param API key to the resolved URL instead of a header', async () => {
+    let capturedUrl = ''
+    server.use(
+      http.get(TEST_URL, ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
+      },
+      globalVariables: [{ id: 'v1', key: 'api_key', value: 'secret-key' }],
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, {
+        authType: 'api_key',
+        authConfig: { type: 'api_key', keyLocation: 'query' },
+      }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe(`${TEST_URL}?api_key=secret-key`)
+  })
+
   it('does not inject auth when authType=none', async () => {
     let capturedAuth: string | null = null
     server.use(

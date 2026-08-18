@@ -982,6 +982,37 @@ describe('useRunScenarioSuite', () => {
     expect(capturedAuthHeader).toBeNull()
   })
 
+  // F-A3 — a query-param API key is injected into the URL, not a header.
+  it('appends a query-param API key auth to the step URL instead of a header', async () => {
+    let capturedUrl = ''
+    const authSuite: ScenarioSuite = {
+      ...suite,
+      steps: [
+        {
+          ...suite.steps[0],
+          auth_type: 'api_key',
+          auth_config: { type: 'api_key', keyLocation: 'query', keyVariable: 'apiKey', keyParamName: 'key' },
+        },
+        suite.steps[1],
+      ],
+    }
+    server.use(
+      http.get(STEP_ONE_URL, ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+    useUIStore.setState({ globalVariables: [{ id: 'v1', key: 'apiKey', value: 'secret-key' }] })
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(authSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(capturedUrl).toBe(`${STEP_ONE_URL}?key=secret-key`)
+  })
+
   it('uses a step-level delay_ms override instead of the suite-level delay before that step', async () => {
     const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
     const delayedSuite: ScenarioSuite = {
