@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { ChevronRight, Folder as FolderIcon, FolderOpen, GripVertical } from 'lucide-react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
@@ -175,9 +176,27 @@ export function FolderRow({
     if (newParentId === folder.parent_id) { setIsMoveDialogOpen(false); return }
     const siblings = (allFolders ?? []).filter((f) => f.parent_id === newParentId && f.id !== folder.id)
     const newOrder = siblings.length > 0 ? Math.max(...siblings.map((f) => f.order)) + 1 : 0
+    // Same fire-and-forget gap as the drag-reparent path in FolderTreePanel — this is the
+    // keyboard-reachable equivalent of that same mutation, so it gets the same Undo.
+    const previousParentId = folder.parent_id
+    const previousOrder = folder.order
     updateFolder.mutate(
       { id: folder.id, payload: { parent_id: newParentId, order: newOrder } },
-      { onSettled: () => setIsMoveDialogOpen(false) },
+      {
+        onSuccess: () => {
+          toast.success(`Moved "${folder.name}"`, {
+            action: {
+              label: 'Undo',
+              onClick: () =>
+                updateFolder.mutate({
+                  id: folder.id,
+                  payload: { parent_id: previousParentId, order: previousOrder },
+                }),
+            },
+          })
+        },
+        onSettled: () => setIsMoveDialogOpen(false),
+      },
     )
   }
 
@@ -232,7 +251,7 @@ export function FolderRow({
           >
             {canEdit && (
               <span
-                className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 cursor-grab active:cursor-grabbing"
+                className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 cursor-grab active:cursor-grabbing"
                 {...attributes}
                 {...listeners}
                 onClick={(e) => e.stopPropagation()}

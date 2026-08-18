@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -98,6 +99,13 @@ describe('FolderRow', () => {
     expect(row.querySelector('.lucide-folder, .lucide-folder-open')).not.toBeNull()
     // The old pattern hid the chevron entirely via `invisible` — must not regress.
     expect(row.querySelector('.invisible')).toBeNull()
+  })
+
+  it('gives the drag handle a 24×24 hit area even though the grip glyph itself stays 11px (WCAG 2.2 target size)', () => {
+    renderRow()
+    const handle = screen.getByLabelText(`Drag folder ${rootFolder.name}`)
+    expect(handle).toHaveClass('w-6', 'h-6')
+    expect(handle.querySelector('.lucide-grip-vertical')).not.toBeNull()
   })
 
   it('rotates the chevron and swaps to the open-folder icon when expanded', async () => {
@@ -699,6 +707,37 @@ describe('FolderRow', () => {
       await user.click(within(dialog).getByRole('button', { name: /select folder/i }))
       await user.click(await screen.findByText('None (root)'))
       await waitFor(() => expect(capturedBody).toMatchObject({ parent_id: null }))
+    })
+
+    it('shows a success toast with an Undo action that restores the folder to its previous parent (audit Pattern #8)', async () => {
+      const user = userEvent.setup()
+      const toastSuccessSpy = vi.spyOn(toast, 'success')
+      const putBodies: unknown[] = []
+      server.use(
+        http.put(`${API}/folders/${subFolder.id}`, async ({ request }) => {
+          putBodies.push(await request.json())
+          return HttpResponse.json({ data: { ...subFolder, parent_id: null } })
+        }),
+      )
+      renderRow({ folder: subFolder, childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]) })
+      fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+      await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(within(dialog).getByRole('button', { name: /select folder/i }))
+      await user.click(await screen.findByText('None (root)'))
+      await waitFor(() => expect(putBodies).toHaveLength(1))
+
+      expect(toastSuccessSpy).toHaveBeenCalledWith(
+        'Moved "Admin"',
+        expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+      )
+      const [, options] = toastSuccessSpy.mock.calls[0] as Parameters<typeof toast.success>
+      const action = options?.action as unknown as { onClick: (e: unknown) => void }
+      action.onClick(undefined)
+
+      await waitFor(() => expect(putBodies).toHaveLength(2))
+      expect(putBodies[1]).toMatchObject({ parent_id: rootFolder.id, order: subFolder.order })
+      toastSuccessSpy.mockRestore()
     })
 
     it('excludes the folder itself and its own descendants from the move-target picker', async () => {

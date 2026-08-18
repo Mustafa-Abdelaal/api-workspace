@@ -82,6 +82,7 @@ describe('useRefreshAuthToken', () => {
     server.use(
       http.get(`${API}/environments/env-1/variables`, () => HttpResponse.json({ data: [] })),
       http.get(`${API}/projects/proj-1/variables`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/proj-1/default-headers`, () => HttpResponse.json({ data: [] })),
       http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
         const body = (await request.json()) as { key: string; value: string }
         return HttpResponse.json({ data: makeEnvVar('ev-new', body.key, body.value) }, { status: 201 })
@@ -114,6 +115,64 @@ describe('useRefreshAuthToken', () => {
     expect(capturedHeaders?.['accept']).toBe('application/json')
     await waitFor(() => expect(capturedUpsert).toEqual({ key: 'token', value: 'abc123' }))
     expect(result.current.error).toBeNull()
+  })
+
+  it('applies project default headers to the login request (audit F-A6)', async () => {
+    server.use(
+      http.get(`${API}/projects/proj-1/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: 'proj-1', key: 'X-Tenant-Id', value: 'acme', order: 0 },
+        ] }),
+      ),
+      http.post(LOGIN_URL, () => HttpResponse.json({ data: { token: 'abc123' } })),
+    )
+
+    const rendered = await renderReadyHook(makeAuthConfig())
+    await waitFor(() =>
+      expect(rendered.queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+    )
+
+    let capturedHeaders: Record<string, string> | null = null
+    server.use(
+      http.post(LOGIN_URL, async ({ request }) => {
+        capturedHeaders = Object.fromEntries(request.headers.entries())
+        return HttpResponse.json({ data: { token: 'abc123' } })
+      }),
+    )
+
+    await act(async () => { await rendered.result.current.refresh() })
+
+    expect(capturedHeaders?.['x-tenant-id']).toBe('acme')
+  })
+
+  it('lets its own Content-Type/Accept headers override a case-mismatched project default instead of merging (audit F-H1)', async () => {
+    server.use(
+      http.get(`${API}/projects/proj-1/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: 'proj-1', key: 'content-type', value: 'application/xml', order: 0 },
+        ] }),
+      ),
+    )
+
+    const rendered = await renderReadyHook(makeAuthConfig())
+    await waitFor(() =>
+      expect(rendered.queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+    )
+
+    let capturedContentType: string | null = null
+    let contentTypeCount = 0
+    server.use(
+      http.post(LOGIN_URL, ({ request }) => {
+        capturedContentType = request.headers.get('content-type')
+        contentTypeCount = [...request.headers.keys()].filter((k) => k === 'content-type').length
+        return HttpResponse.json({ data: { token: 'abc123' } })
+      }),
+    )
+
+    await act(async () => { await rendered.result.current.refresh() })
+
+    expect(capturedContentType).toBe('application/json')
+    expect(contentTypeCount).toBe(1)
   })
 
   it("resolves the auth config's own username/password templates against env/project/global variables", async () => {

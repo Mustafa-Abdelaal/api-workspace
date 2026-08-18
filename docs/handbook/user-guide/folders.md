@@ -4,6 +4,7 @@ Folders are purely organizational — a way to keep a project's sidebar tidy as 
 
 - **Create a folder** from a project's sidebar, alongside creating endpoints.
 - **Drag and drop** endpoints to reorder them or move them into a folder, and drag folders onto other folders to re-nest them, or onto the root drop zone to move them back to the top level.
+- **Moving a folder** (by drag, or via the right-click **Move to…** picker) or moving an endpoint into a different folder shows a confirmation toast naming what moved, with an **Undo** button that puts it straight back — no need to re-drag if it lands somewhere you didn't intend. A plain reorder within the same folder doesn't need this, since nothing structurally changed.
 - **Nesting goes up to 20 levels deep** — folders can hold endpoints and sub-folders that deep, just like Postman or a regular file explorer. The only thing blocked is dragging a folder into itself or into one of its own sub-folders — Postboy simply won't let the drop land there.
 - **Rename or delete** a folder from its right-click context menu. Deleting a folder moves any endpoints inside it back to the project's root (they aren't deleted) — but any sub-folders inside the deleted folder are deleted along with it, at every depth.
 

@@ -4,8 +4,10 @@ import { interpolate, buildVariableMap, resolveEffectiveBaseUrl, unwrapVariableK
 import { combineBaseAndPath } from '@/lib/urlUtils'
 import { dispatch } from '@/lib/requestDispatcher'
 import { resolveJsonPath } from '@/lib/jsonPath'
+import { dedupeProjectDefaultHeaders, setHeader } from '@/lib/headerDedupe'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
+import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import type { EnvironmentAuthConfig } from '@/types/variable'
 
@@ -40,6 +42,7 @@ export function useRefreshAuthToken({
 
   const { data: envVarRows = [] } = useEnvironmentVariableList(environmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
+  const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(projectId ?? '')
   const upsertEnvVariable = useUpsertEnvironmentVariable(environmentId)
 
   const refresh = useCallback(async () => {
@@ -66,10 +69,17 @@ export function useRefreshAuthToken({
       const resolvedBase = resolveEffectiveBaseUrl(projectBaseUrl, scopes)
       const resolvedUrl = /^https?:\/\//.test(rawUrl) ? rawUrl : combineBaseAndPath(resolvedBase, rawUrl)
 
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
+      // Project defaults first, then the request's own fixed headers — mirrors
+      // useExecuteRequest.ts's precedence (F-A6: this request used to skip project
+      // defaults entirely, so a project-wide header like `X-Tenant-Id` never reached
+      // the one dispatch path that exists specifically to hit an external auth server).
+      const headers: Record<string, string> = {}
+      for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
+        const key = ph.key.trim()
+        if (key) setHeader(headers, key, interpolate(ph.value, scopes))
       }
+      setHeader(headers, 'Content-Type', 'application/json')
+      setHeader(headers, 'Accept', 'application/json')
       const body = JSON.stringify({
         username: interpolate(authConfig.username ?? '', scopes),
         password: interpolate(authConfig.password ?? '', scopes),
@@ -107,6 +117,7 @@ export function useRefreshAuthToken({
     loginEndpoint,
     envVarRows,
     projectVarRows,
+    projectDefaultHeaders,
     globalVariables,
     sessionOverrides,
     projectBaseUrl,

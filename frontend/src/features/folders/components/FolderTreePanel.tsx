@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { Boxes, Globe, FolderPlus, Folder as FolderIcon, Plus, Search, X } from 'lucide-react'
 import {
   DndContext,
@@ -298,7 +299,30 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
       const targetSiblings = (folders ?? []).filter((f) => f.parent_id === newParentId && f.id !== draggedId)
       const newOrder = targetSiblings.length > 0 ? Math.max(...targetSiblings.map((f) => f.order)) + 1 : 0
 
-      updateFolder.mutate({ id: draggedId, payload: { parent_id: newParentId, order: newOrder } })
+      // Every folder drag re-parents with no confirmation step (unlike delete, which has
+      // one) — a mis-drag silently restructured the tree with nothing to undo it (audit
+      // Pattern #8 / "Alex" persona flag). Capture the pre-move position before the write
+      // so Undo can restore it exactly, rather than re-deriving a "best guess" position.
+      const previousParentId = draggedFolder.parent_id
+      const previousOrder = draggedFolder.order
+
+      updateFolder.mutate(
+        { id: draggedId, payload: { parent_id: newParentId, order: newOrder } },
+        {
+          onSuccess: () => {
+            toast.success(`Moved "${draggedFolder.name}"`, {
+              action: {
+                label: 'Undo',
+                onClick: () =>
+                  updateFolder.mutate({
+                    id: draggedId,
+                    payload: { parent_id: previousParentId, order: previousOrder },
+                  }),
+              },
+            })
+          },
+        },
+      )
       return
     }
 
@@ -351,7 +375,34 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
       }
     }
 
-    moveEndpoint.mutate({ id: draggedId, projectId, folder_id: newFolderId, order: newOrder })
+    // Only a real folder change is a "silent restructuring" worth an Undo — a same-folder
+    // reorder is the routine, already-legible drag-and-drop reorder every list in the app
+    // supports, not the surprise-reparent this audit finding targets.
+    const movedFolders = newFolderId !== dragged.folder_id
+    const previousFolderId = dragged.folder_id
+    const previousOrder = dragged.order
+
+    moveEndpoint.mutate(
+      { id: draggedId, projectId, folder_id: newFolderId, order: newOrder },
+      movedFolders
+        ? {
+            onSuccess: () => {
+              toast.success(`Moved "${dragged.name ?? dragged.path}"`, {
+                action: {
+                  label: 'Undo',
+                  onClick: () =>
+                    moveEndpoint.mutate({
+                      id: draggedId,
+                      projectId,
+                      folder_id: previousFolderId,
+                      order: previousOrder,
+                    }),
+                },
+              })
+            },
+          }
+        : undefined,
+    )
   }
 
   return (

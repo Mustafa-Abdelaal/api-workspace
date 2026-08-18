@@ -61,6 +61,13 @@ describe('EndpointRow', () => {
     expect(getRowEl()).toHaveClass('bg-accent')
   })
 
+  it('gives the drag handle a 24×24 hit area even though the grip glyph itself stays 11px (WCAG 2.2 target size)', () => {
+    renderRow()
+    const handle = screen.getByLabelText(`Drag ${endpoint.path}`)
+    expect(handle).toHaveClass('w-6', 'h-6')
+    expect(handle.querySelector('.lucide-grip-vertical')).not.toBeNull()
+  })
+
   // ── Interaction ────────────────────────────────────────────────────────────
 
   it('calls onOpen when clicked', async () => {
