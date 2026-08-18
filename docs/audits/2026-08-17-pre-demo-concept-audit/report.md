@@ -34,10 +34,18 @@ state; where the two disagree, this table wins.
 | 2026-08-18 | **F-H3** `endpoints.headers` is now a persisted, nullable JSON column (additive, mirrors the already-shipped `query_params` field exactly) — headers configured on an endpoint's Headers tab now survive a refresh/reopen instead of living only in the ephemeral per-tab draft; edits debounce-autosave via the same `useUpdateEndpoint` mutation `ParamsEditor` already uses · Folders — `FolderService` now enforces a server-side max nesting depth of 20 levels on both create and re-parent (`assertWithinDepthLimit`, reusing the existing cycle-safe ancestor walk), closing "32+ levels accepted server-side"; the sidebar tree also stops adding further visual indentation past depth 3 so a deep tree stays legible instead of collapsing to an unreadable sliver · `ROLE_COLORS`/`TYPE_COLORS` light-theme contrast/consistency fixes (`-500`→`-700`, `-600`→`-700`), same class of fix as the already-shipped `MethodBadge` `-600`→`-700` sweep | `b3222e7` |
 | 2026-08-18 | New P1 (§4, "validated against white") — `MethodBadge.tsx`'s `-700` fix passed only against `background` (white, 4.81:1) and measurably failed (3.76–4.30:1) against the `--sidebar`/`--sidebar-accent` tokens rows actually composite onto; POST/PUT/PATCH bumped to `-800` (verified ≥4.30:1 minimum across sidebar-row/sidebar-accent/tab-strip, up to 6.37:1), GET/DELETE left at `-700` (already passing) · **F-O3** the Postman importer now walks collection→folder→request `auth` inheritance (a request's own auth always wins; an explicit `noauth` opts out without inheriting) instead of only reading `item.request.auth`, extracts the real bearer token value out of Postman's `auth.bearer` array into the endpoint's `auth_config` (previously `auth_type` was set with no `auth_config` at all — the exact F-A8 reachability gap for every imported bearer endpoint), and maps a request's own headers onto the endpoint's now-persisted `headers` field (F-H3) instead of only onto its examples | uncommitted (this session) |
 
-**Still open, deliberately:** §10 quick wins **#1 and #2** — both are live-DB *data* edits (rename the 10 `base_url`
-environment keys to `baseUrl`; change both demo projects' base URL from `https://localhost:8010` to `http://`;
-delete the four scratch projects listed in §12). No code change closes them. They remain the highest-risk
-items in this report.
+**2026-08-18 (data, no commit):** §10 quick wins **#1 and #2** closed. **#1** — re-inspected live: both demo
+projects' `base_url` was already `http://localhost:8010...` (not `https://`), and every one of their own
+environments already keys the variable `baseUrl` (not `base_url`) — apparently fixed outside this report's
+own tracking between 08-17 and today. No `base_url`-keyed row exists under either demo project any more.
+(Four unrelated `base_url` rows do still exist, but they belong to a different account's own projects
+entirely — out of scope, left untouched.) **#2** — deleted `Audit Live Test`, `Detector Evidence Scratch`,
+and `Lane A Depth Probe` via `ProjectService::delete` (the same path `DELETE /projects/{id}` uses, cascades
+included) after confirming each held only the throwaway audit content described in §12.
+`LaneB Header Wire Probe` no longer existed — Lane B's "reported deleting this" claim is now confirmed correct.
+**Residual, not part of this report's list:** a `Race Verification` project (created 2026-08-04, empty
+`base_url`, 1 endpoint, 0 folders) also sits on the demo account from the Concurrency Fixture live-verification
+work — left alone since it was never named as cleanup here; flag for a future pass if it should go too.
 
 Everything in §11 not named above is still open. F-A4 (auth-vs-project-default header precedence) turned out to
 already be resolved as a side effect of F-H1/F-H2: both `useExecuteRequest.ts` and `useRunScenarioSuite.ts` now
