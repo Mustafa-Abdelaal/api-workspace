@@ -236,8 +236,8 @@ describe('EndpointFormModal — edit mode', () => {
     const user = userEvent.setup()
     const bearerEndpoint = {
       ...mockEndpoints[0],
-      auth_type: 'bearer',
-      auth_config: { type: 'bearer', token: '{{access_token}}' },
+      auth_type: 'bearer' as const,
+      auth_config: { type: 'bearer' as const, token: '{{access_token}}' },
     }
     let payload: Record<string, unknown> | undefined
     server.use(
@@ -260,8 +260,8 @@ describe('EndpointFormModal — edit mode', () => {
     const user = userEvent.setup()
     const bearerEndpoint = {
       ...mockEndpoints[0],
-      auth_type: 'bearer',
-      auth_config: { type: 'bearer', token: '{{access_token}}' },
+      auth_type: 'bearer' as const,
+      auth_config: { type: 'bearer' as const, token: '{{access_token}}' },
     }
     let payload: Record<string, unknown> | undefined
     server.use(

@@ -56,7 +56,7 @@ function makeConfig(overrides: Partial<EnvironmentAuthConfig> = {}): Environment
     token_path: null,
     username: null,
     password: null,
-    token_variable_key: 'access_token',
+    token_variable_key: 'token',
     created_at: '',
     updated_at: '',
     ...overrides,
@@ -145,6 +145,48 @@ describe('LoginTokenAutomationSection', () => {
       username: 'alice',
       password: 'secret',
     })))
+  })
+
+  // ── Token variable key (audit F-A5 / F-A2) ─────────────────────────────────
+
+  it('defaults the Token Variable field to `token`, matching the bearer auth fallback', async () => {
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByLabelText('Token variable key')).toHaveValue('token'))
+  })
+
+  it('re-saves a `{{token}}`-form Token Variable as the bare key name it has to be', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    // What the field's own autocomplete writes when a suggestion is picked — a template,
+    // not a key name, so the upsert would create a variable literally named `{{apiToken}}`.
+    mockAuthConfig(makeConfig({ token_variable_key: '{{apiToken}}' }))
+    let capturedBody: unknown = null
+    server.use(
+      http.put(`${API}/environments/env-1/auth-config`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: makeConfig({ token_variable_key: 'apiToken' }) })
+      }),
+    )
+
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByLabelText('Token variable key')).toHaveValue('{{apiToken}}'))
+    await user.type(screen.getByLabelText('Login username'), 'alice')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(capturedBody).toEqual(expect.objectContaining({
+      token_variable_key: 'apiToken',
+    })))
+  })
+
+  it('shows the unwrapped key in the "reference it as" hint, not a double-wrapped one', async () => {
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    mockAuthConfig(makeConfig({ token_variable_key: '{{apiToken}}' }))
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByText('{{apiToken}}', { selector: 'code' })).toBeInTheDocument())
   })
 
   // ── Disabled / boundary states ────────────────────────────────────────────

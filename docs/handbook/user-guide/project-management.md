@@ -54,9 +54,9 @@ Pick one of four types:
 | Type | What you fill in |
 |---|---|
 | **No Auth** | Nothing. |
-| **Bearer Token** | A single token field — type a literal string, or a `{{variable}}` reference like `{{access_token}}`. |
+| **Bearer Token** | A single token field — type a literal string, or a `{{variable}}` reference like `{{token}}`. |
 | **Basic Auth** | Username + Password, each accepting a literal value or a `{{variable}}`. |
-| **API Key** | Which variable holds the key (defaults to `api_key`), and which header to send it in (defaults to `X-API-Key`). |
+| **API Key** | Which variable holds the key (defaults to `api_key`), and which header to send it in (defaults to `X-API-Key`). The key field accepts either a bare variable name (`api_key`) or a `{{variable}}` reference — including one picked from its own autocomplete. |
 
 ### 3b. Login Token Automation — "log into the API you're testing"
 
@@ -67,9 +67,9 @@ Set it up once per Environment:
 1. Pick one of your project's own saved **Endpoints** as the "Login Endpoint" (e.g. your API's `/login` route).
 2. Type a Username and Password (independent of whatever body that endpoint normally sends — these are built fresh, just for this).
 3. Give a **Response Token Path** — where in the JSON response the token lives (e.g. `data.access_token`).
-4. Optionally rename the variable the token gets saved into (defaults to `access_token`).
+4. Optionally rename the variable the token gets saved into (defaults to `token` — the same name Bearer auth looks for when an endpoint has no token of its own, so the two features line up out of the box). This is a variable *name*; if you pick it from the autocomplete and it comes out as `{{token}}`, Postboy saves the bare name.
 
-Click **Refresh Token**, and Postboy fires that login request for you, pulls the token out of the response, and writes it straight into the active environment's variables — so any request referencing `{{access_token}}` immediately picks up the fresh value. Handy for OAuth-protected or session-token-protected APIs where tokens expire and you don't want to copy-paste a new one by hand every time.
+Click **Refresh Token**, and Postboy fires that login request for you, pulls the token out of the response, and writes it straight into the active environment's variables — so any request referencing `{{token}}` immediately picks up the fresh value. Handy for OAuth-protected or session-token-protected APIs where tokens expire and you don't want to copy-paste a new one by hand every time.
 
 > Both Auth features are editable only by the **Owner** or a **Backend**-role member — Frontend/QA members see a read-only summary. For Login Token Automation this is genuinely locked down: a Frontend/QA member cannot change it no matter how they try. Project Default Auth's own type/config is a softer case — see the [technical guide](../technical/project-management.md#roles-whats-genuinely-enforced-precisely) if you need the exact detail.
 

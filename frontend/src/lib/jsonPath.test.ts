@@ -87,6 +87,31 @@ describe('resolveJsonPath', () => {
   it('trims leading and trailing whitespace from the path', () => {
     expect(resolveJsonPath({ token: 'abc' }, '  token  ')).toBe('abc')
   })
+
+  // ── Non-primitive leaves (audit F-V5) ────────────────────────────────────────
+  // `String(value)` used to be returned unconditionally, so these produced the
+  // literal "[object Object]" / "a,b" — a truthy result that passed every
+  // caller's "not found in response" guard and got saved as a variable value.
+
+  it('returns null when the path lands on an object', () => {
+    expect(resolveJsonPath({ data: { token: 'abc' } }, 'data')).toBeNull()
+  })
+
+  it('returns null when the path lands on an empty object', () => {
+    expect(resolveJsonPath({ data: {} }, 'data')).toBeNull()
+  })
+
+  it('returns null when the path lands on an array', () => {
+    expect(resolveJsonPath({ items: ['a', 'b'] }, 'items')).toBeNull()
+  })
+
+  it('returns null when the path lands on an array of objects', () => {
+    expect(resolveJsonPath({ users: [{ id: 'u1' }] }, 'users')).toBeNull()
+  })
+
+  it('still resolves a primitive one level below a non-primitive leaf', () => {
+    expect(resolveJsonPath({ data: { token: 'abc' } }, 'data.token')).toBe('abc')
+  })
 })
 
 describe('flattenJsonPaths', () => {

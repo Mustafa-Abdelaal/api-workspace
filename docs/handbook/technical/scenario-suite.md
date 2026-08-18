@@ -46,6 +46,8 @@ This codebase's scope rules explicitly forbid building a programmable assertion 
 | `schema` | Per-thread | Response body against a linked Resource's Field list — reuses the identical drift-checking logic used for a regular endpoint's live-response drift check |
 | `statusDistribution` | Batch (whole step) | Count of threads returning a given status, equals/at-least/at-most |
 
+A `field` rule's expected value is genuinely typed — `42` and `"42"` are different assertions, compared with a strict equality check that does no coercion. Because the row editor is a text field, the form's two directions have to be exact inverses of each other: text is parsed as JSON with a fall-back to the raw string, and a stored *string* is therefore re-emitted **quoted** whenever its bare text would parse back as something other than a string (`"42"`, `"true"`, `"null"`, `""`). Without that, opening a suite and re-saving it untouched would silently retype the assertion and it would fail from then on.
+
 The batch-level `statusDistribution` rule is what makes this feature capable of race-condition detection at all — a per-thread rule alone can only make a claim about one response in isolation; only an aggregate check across every thread in the step can express "exactly one of these fifty requests should have won."
 
 ---

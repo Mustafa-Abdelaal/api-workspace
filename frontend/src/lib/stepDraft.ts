@@ -104,9 +104,22 @@ function coerceExpectedValue(text: string): unknown {
   }
 }
 
+/** Inverse of `coerceExpectedValue`, and it has to be exactly that: a string whose bare
+ * text would re-parse as JSON (`"42"`, `"true"`, `"null"`, `"[1]"`) must be emitted
+ * *quoted*, or a round trip through the form editor silently retypes it — stored `"42"`
+ * came back as text `42` and re-saved as the number `42`, which `evaluatePerThreadAssertions`
+ * then compares with strict `===` and fails forever (2026-08-17 audit F-O2). Plain text like
+ * `active` is unambiguous and stays unquoted, so the row editor doesn't sprout quotes. */
 function expectedValueToText(value: unknown): string {
   if (value === undefined) return ''
-  return typeof value === 'string' ? value : JSON.stringify(value)
+  if (typeof value !== 'string') return JSON.stringify(value)
+  // The empty string has to be quoted too, or `assertionRowsToConfig`'s blank-row guard
+  // drops the whole `expected` and the assertion silently starts comparing against
+  // `undefined` — `eq ""` is a legitimate assertion.
+  if (value === '') return '""'
+  // Emit the bare string only when `coerceExpectedValue` gives it back unchanged;
+  // otherwise quote it, which always round-trips (JSON.parse of a quoted string).
+  return coerceExpectedValue(value) === value ? value : JSON.stringify(value)
 }
 
 /** Row drafts → `StepAssertionConfig`, dropping incomplete rows silently (a fixed-option

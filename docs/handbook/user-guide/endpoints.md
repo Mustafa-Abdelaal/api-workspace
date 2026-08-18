@@ -27,7 +27,7 @@ Open an endpoint's tab and you'll find a row of sub-tabs:
 | Tab | What it's for |
 |---|---|
 | **Params** | Query string parameters |
-| **Headers** | Request headers — your project's default headers show up here too, already merged in |
+| **Headers** | Request headers — your project's default headers show up here too, already merged in, along with a locked, read-only preview of whichever auth header this request will actually send (including one inherited from the project). If you add your own `Authorization` header, that preview disappears, because yours is what gets sent. |
 | **Body** | JSON/form/raw body editor |
 | **Auth** | This request's own auth — pick a type directly, or leave it as "Inherit from Project" |
 | **Scripts** | Rules that pull a value out of the response and save it as a variable |

@@ -188,6 +188,171 @@ describe('HeadersEditor', () => {
     expect(screen.queryByRole('button', { name: 'Copy header value' })).not.toBeInTheDocument()
   })
 
+  // ── Inherited auth row (audit F-A7) ────────────────────────────────────────
+  // `'inherit'` is the DB default for every endpoint, and used to render nothing at all,
+  // so "inherits Bearer" and "inherits nothing" looked identical while one sent a header.
+
+  it('renders the project default auth header when the endpoint auth type is inherit', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor({
+      authType: 'inherit',
+      authConfig: null,
+      projectDefaultAuthType: 'bearer',
+      projectDefaultAuthConfig: { type: 'bearer', token: 'project-token' },
+    })
+
+    expect(screen.getByText('Authorization')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show authorization value' }))
+    expect(screen.getByText('Bearer project-token')).toBeInTheDocument()
+  })
+
+  it('marks an inherited auth row as project-inherited, not Auth-tab-derived', () => {
+    seedDraft()
+    renderEditor({
+      authType: 'inherit',
+      authConfig: null,
+      projectDefaultAuthType: 'bearer',
+      projectDefaultAuthConfig: { type: 'bearer', token: 'project-token' },
+    })
+
+    expect(screen.getByLabelText('Project-inherited auth header')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Auth-derived header')).not.toBeInTheDocument()
+  })
+
+  it('marks a directly-configured auth row as Auth-tab-derived, not inherited', () => {
+    seedDraft()
+    renderEditor({ authType: 'bearer', authConfig: { type: 'bearer', token: 'own-token' } })
+
+    expect(screen.getByLabelText('Auth-derived header')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Project-inherited auth header')).not.toBeInTheDocument()
+  })
+
+  it('renders no auth row when inherit resolves to no project default', () => {
+    seedDraft()
+    renderEditor({ authType: 'inherit', authConfig: null, projectDefaultAuthType: null, projectDefaultAuthConfig: null })
+
+    expect(screen.queryByText('Authorization')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show authorization value' })).not.toBeInTheDocument()
+  })
+
+  it('renders no auth row when inherit resolves to a project default of none', () => {
+    seedDraft()
+    renderEditor({ authType: 'inherit', authConfig: null, projectDefaultAuthType: 'none', projectDefaultAuthConfig: null })
+
+    expect(screen.queryByText('Authorization')).not.toBeInTheDocument()
+  })
+
+  it('inherits an api_key project default under its configured header name', () => {
+    seedDraft()
+    renderEditor({
+      authType: 'inherit',
+      authConfig: null,
+      projectDefaultAuthType: 'api_key',
+      projectDefaultAuthConfig: { type: 'api_key', keyVariable: 'tenant_key', keyHeader: 'X-Tenant-Key' },
+    })
+
+    expect(screen.getByText('X-Tenant-Key')).toBeInTheDocument()
+    expect(screen.getByText('{{tenant_key}}')).toBeInTheDocument()
+  })
+
+  it('ignores the project default when the endpoint sets its own auth type', () => {
+    seedDraft()
+    renderEditor({
+      authType: 'api_key',
+      authConfig: { type: 'api_key', keyVariable: 'own_key' },
+      projectDefaultAuthType: 'bearer',
+      projectDefaultAuthConfig: { type: 'bearer', token: 'project-token' },
+    })
+
+    expect(screen.getByText('X-API-Key')).toBeInTheDocument()
+    expect(screen.queryByText('Authorization')).not.toBeInTheDocument()
+  })
+
+  // ── Preview must not claim a header dispatch suppresses ─────────────────────
+
+  it('hides the derived auth row when an explicit Authorization header is present', () => {
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'GET',
+          url: '/test',
+          headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer typed-by-hand', enabled: true }],
+          body: '',
+        },
+      },
+    })
+    renderEditor({ authType: 'bearer', authConfig: { type: 'bearer', token: 'endpoint-token' } })
+
+    expect(screen.queryByRole('button', { name: 'Show authorization value' })).not.toBeInTheDocument()
+  })
+
+  it('matches the explicit header case-insensitively, as dispatch does', () => {
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'GET',
+          url: '/test',
+          headers: [{ id: 'h1', key: 'authorization', value: 'Bearer typed-by-hand', enabled: true }],
+          body: '',
+        },
+      },
+    })
+    renderEditor({ authType: 'bearer', authConfig: { type: 'bearer', token: 'endpoint-token' } })
+
+    expect(screen.queryByRole('button', { name: 'Show authorization value' })).not.toBeInTheDocument()
+  })
+
+  it('still shows the derived auth row when the explicit Authorization header is disabled', () => {
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'GET',
+          url: '/test',
+          headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer typed-by-hand', enabled: false }],
+          body: '',
+        },
+      },
+    })
+    renderEditor({ authType: 'bearer', authConfig: { type: 'bearer', token: 'endpoint-token' } })
+
+    expect(screen.getByRole('button', { name: 'Show authorization value' })).toBeInTheDocument()
+  })
+
+  it('keeps an api_key auth row visible alongside an explicit Authorization header', () => {
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'GET',
+          url: '/test',
+          headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer typed-by-hand', enabled: true }],
+          body: '',
+        },
+      },
+    })
+    renderEditor({ authType: 'api_key', authConfig: { type: 'api_key', keyVariable: 'tenant_key' } })
+
+    // Only the Authorization-carrying types collide; a custom key header still ships.
+    expect(screen.getByText('X-API-Key')).toBeInTheDocument()
+  })
+
+  // ── API key preview: no double-wrapping (audit F-A2) ────────────────────────
+
+  it('previews a {{variable}}-form keyVariable without wrapping it a second time', () => {
+    seedDraft()
+    renderEditor({ authType: 'api_key', authConfig: { type: 'api_key', keyVariable: '{{tenant_key}}' } })
+
+    expect(screen.getByText('{{tenant_key}}')).toBeInTheDocument()
+    expect(screen.queryByText('{{{{tenant_key}}}}')).not.toBeInTheDocument()
+  })
+
+  it('still wraps a bare keyVariable name for the preview', () => {
+    seedDraft()
+    renderEditor({ authType: 'api_key', authConfig: { type: 'api_key', keyVariable: 'tenant_key' } })
+
+    expect(screen.getByText('{{tenant_key}}')).toBeInTheDocument()
+  })
+
   // ── Locked auth row: masking ───────────────────────────────────────────────
 
   it('masks the auth-derived header value by default', () => {

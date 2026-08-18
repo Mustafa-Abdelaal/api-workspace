@@ -30,7 +30,8 @@ class EnvironmentAuthConfigControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('data.environment_id', $environment->id)
             ->assertJsonPath('data.login_endpoint_id', null)
-            ->assertJsonPath('data.token_variable_key', 'access_token')
+            // 'token' aligns with the bearer auth fallback and Postman-imported endpoints (audit F-A5)
+            ->assertJsonPath('data.token_variable_key', 'token')
             ->assertJsonStructure(['data' => [
                 'id', 'environment_id', 'login_endpoint_id', 'token_path',
                 'username', 'password', 'token_variable_key', 'created_at', 'updated_at',

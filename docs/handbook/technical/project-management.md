@@ -64,8 +64,8 @@ This is a small, self-contained request/response cycle that reuses the exact sam
 
 1. Builds a request from scratch using the chosen Login Endpoint's method and resolved path, and the username/password typed into this specific form (not whatever body that endpoint would normally send — those are two independent things that happen to point at the same endpoint).
 2. Sends it.
-3. Reads the JSON response body and walks down the configured path (a dot-separated pointer like `data.access_token`) to find the token value.
-4. Writes that value into the *Environment* scope's variable store, under whatever key you configured (default `access_token`) — a normal update-or-create, so it either creates a new environment variable or overwrites the existing one.
+3. Reads the JSON response body and walks down the configured path (a dot-separated pointer like `data.access_token`) to find the token value. The path has to land on a primitive — a path that stops on an object or an array counts as "not found," rather than saving a stringified object as if it were a token.
+4. Writes that value into the *Environment* scope's variable store, under whatever key you configured (default `token`, which is also the variable Bearer auth falls back to for an endpoint carrying no token of its own — the two defaults are deliberately the same name so the features compose) — a normal update-or-create, so it either creates a new environment variable or overwrites the existing one. The configured key is treated as a variable *name*: a `{{token}}`-style value left over from the field's autocomplete is unwrapped to `token` before the write.
 
 Unlike Project Default Auth above, this one genuinely is restricted server-side to Owner/Backend — see the Roles section below.
 

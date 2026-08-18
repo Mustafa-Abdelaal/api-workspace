@@ -19,7 +19,7 @@ class EnvironmentAuthConfigFactory extends Factory
             'token_path' => null,
             'username' => null,
             'password' => null,
-            'token_variable_key' => 'access_token',
+            'token_variable_key' => 'token',
         ];
     }
 }

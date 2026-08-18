@@ -17,28 +17,52 @@ interface HeadersEditorProps {
   projectDefaultHeaders?: ProjectDefaultHeader[]
   authType?: EndpointAuthType
   authConfig?: AuthConfig | null
+  projectDefaultAuthType?: EndpointAuthType | null
+  projectDefaultAuthConfig?: AuthConfig | null
 }
 
+/** `{{var}}`-wrap a bare variable name, but leave an already-templated value alone —
+ * the Key-variable field's own autocomplete inserts `{{apiKey}}`, and `buildAuthHeaders`
+ * now accepts both forms, so the preview must not double-wrap it (audit F-A2). */
+function asTemplate(value: string): string {
+  return value.includes('{{') ? value : `{{${value}}}`
+}
+
+/**
+ * The header this request will actually send, resolved the same way
+ * `resolveRequestAuthHeaders` resolves it — including `'inherit'`, which is the DB
+ * default and therefore the most common state: it previously rendered nothing at all,
+ * making "inherits Bearer" and "inherits nothing" visually identical (audit F-A7).
+ */
 function getAuthHeaderRow(
   authType: EndpointAuthType | undefined,
   config: AuthConfig | null | undefined,
-): { key: string; value: string } | null {
-  if (!authType || authType === 'none' || authType === 'inherit') return null
-  switch (authType) {
+  projectDefaultAuthType: EndpointAuthType | null | undefined,
+  projectDefaultAuthConfig: AuthConfig | null | undefined,
+): { key: string; value: string; inherited: boolean } | null {
+  const inherited = authType === 'inherit'
+  const effectiveType = inherited ? (projectDefaultAuthType ?? 'none') : authType
+  const effectiveConfig = inherited ? projectDefaultAuthConfig : config
+
+  if (!effectiveType || effectiveType === 'none' || effectiveType === 'inherit') return null
+  switch (effectiveType) {
     case 'bearer':
       return {
         key: 'Authorization',
-        value: `Bearer ${config?.token ?? (config?.tokenVariable ? `{{${config.tokenVariable}}}` : '<token>')}`,
+        value: `Bearer ${effectiveConfig?.token ?? (effectiveConfig?.tokenVariable ? `{{${effectiveConfig.tokenVariable}}}` : '<token>')}`,
+        inherited,
       }
     case 'basic':
       return {
         key: 'Authorization',
-        value: `Basic <encoded ${config?.username ?? (config?.usernameVariable ? `{{${config.usernameVariable}}}` : 'username')}>`,
+        value: `Basic <encoded ${effectiveConfig?.username ?? (effectiveConfig?.usernameVariable ? `{{${effectiveConfig.usernameVariable}}}` : 'username')}>`,
+        inherited,
       }
     case 'api_key':
       return {
-        key: config?.keyHeader ?? 'X-API-Key',
-        value: `{{${config?.keyVariable ?? 'api_key'}}}`,
+        key: effectiveConfig?.keyHeader ?? 'X-API-Key',
+        value: asTemplate(effectiveConfig?.keyVariable ?? 'api_key'),
+        inherited,
       }
     default:
       return null
@@ -48,7 +72,14 @@ function getAuthHeaderRow(
 const EMPTY_HEADERS: RequestHeader[] = []
 const EMPTY_DISABLED: string[] = []
 
-export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConfig }: HeadersEditorProps) {
+export function HeadersEditor({
+  tabId,
+  projectDefaultHeaders,
+  authType,
+  authConfig,
+  projectDefaultAuthType,
+  projectDefaultAuthConfig,
+}: HeadersEditorProps) {
   const headers = useUIStore((s) => s.requestDrafts[tabId]?.headers ?? EMPTY_HEADERS)
   const addHeader = useUIStore((s) => s.addHeader)
   const removeHeader = useUIStore((s) => s.removeHeader)
@@ -64,7 +95,17 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
   // (Phase 6.2 P0-2/P1-3).
   const visibleProjectDefaults = getVisibleProjectDefaultHeaders(projectDefaultHeaders ?? [], headers)
 
-  const authHeaderRow = getAuthHeaderRow(authType, authConfig)
+  // Dispatch drops the derived auth header entirely when the user has typed their own
+  // enabled `Authorization` row (`useExecuteRequest.ts`'s `hasAuthHeader`), so previewing
+  // one here would claim a header that never reaches the wire — the same preview-vs-wire
+  // divergence audit F-A7 flagged for `'inherit'`, in the opposite direction.
+  const hasExplicitAuthHeader = headers.some(
+    (h) => h.enabled && h.key.trim().toLowerCase() === 'authorization',
+  )
+  const derivedAuthRow = getAuthHeaderRow(authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig)
+  const authHeaderRow = hasExplicitAuthHeader && derivedAuthRow?.key.toLowerCase() === 'authorization'
+    ? null
+    : derivedAuthRow
   const [authHeaderRevealed, setAuthHeaderRevealed] = useState(false)
 
   // Mask the auth header value when not revealed
@@ -97,8 +138,12 @@ export function HeadersEditor({ tabId, projectDefaultHeaders, authType, authConf
             </span>
             <span
               className="shrink-0 flex items-center gap-1"
-              title="Derived from Auth tab — edit in Auth tab"
-              aria-label="Auth-derived header"
+              title={
+                authHeaderRow.inherited
+                  ? "Inherited from the project's default auth — edit in Project Settings → Auth"
+                  : 'Derived from Auth tab — edit in Auth tab'
+              }
+              aria-label={authHeaderRow.inherited ? 'Project-inherited auth header' : 'Auth-derived header'}
             >
               <Lock size={9} className="text-yellow-700 dark:text-yellow-400" />
               <Button

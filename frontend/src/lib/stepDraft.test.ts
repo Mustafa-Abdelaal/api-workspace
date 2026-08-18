@@ -223,6 +223,61 @@ describe('assertionsConfigToRows / assertionsTextToRows round-trip', () => {
     const text = assertionRowsToText([statusRow()], [])
     expect(text).toBe(JSON.stringify({ perThread: [{ type: 'status', operator: 'eq', expected: 201 }] }, null, 2))
   })
+
+  // ── String `expected` type preservation (audit F-O2) ────────────────────────
+  // `expectedValueToText` used to emit strings unquoted, so opening a suite and
+  // pressing Save — without touching the assertion — silently retyped a stored
+  // string `"42"` into the number `42`, which strict `===` then never matches.
+
+  it.each([
+    ['numeric-looking string', '42'],
+    ['zero-padded reference', '007'],
+    ['boolean-looking string', 'true'],
+    ['null-looking string', 'null'],
+    ['zero string', '0'],
+    ['array-looking string', '[1,2]'],
+    ['object-looking string', '{"a":1}'],
+    ['whitespace-padded string', 'abc '],
+  ])('round-trips a %s field `expected` without changing its type', (_label, expected) => {
+    const config = {
+      perThread: [{ type: 'field' as const, path: 'data.code', operator: 'eq' as const, expected }],
+    }
+    const { perThread, batch } = assertionsConfigToRows(config)
+    const result = assertionRowsToConfig(perThread, batch)
+    expect(result).toEqual(config)
+    const assertion = result?.perThread?.[0]
+    expect(assertion?.type).toBe('field')
+    if (assertion?.type === 'field') expect(typeof assertion.expected).toBe('string')
+  })
+
+  it('preserves an `eq ""` assertion instead of dropping its expected value', () => {
+    const config = {
+      perThread: [{ type: 'field' as const, path: 'data.note', operator: 'eq' as const, expected: '' }],
+    }
+    const { perThread, batch } = assertionsConfigToRows(config)
+    expect(assertionRowsToConfig(perThread, batch)).toEqual(config)
+  })
+
+  it('leaves an unambiguous plain string unquoted in the row editor', () => {
+    const config = {
+      perThread: [{ type: 'field' as const, path: 'data.state', operator: 'eq' as const, expected: 'active' }],
+    }
+    const { perThread } = assertionsConfigToRows(config)
+    expect(perThread[0].expected).toBe('active')
+    expect(assertionRowsToConfig(perThread, [])).toEqual(config)
+  })
+
+  it('round-trips genuinely non-string `expected` values unchanged', () => {
+    const config = {
+      perThread: [
+        { type: 'field' as const, path: 'a', operator: 'eq' as const, expected: 42 },
+        { type: 'field' as const, path: 'b', operator: 'eq' as const, expected: true },
+        { type: 'field' as const, path: 'c', operator: 'eq' as const, expected: null },
+      ],
+    }
+    const { perThread, batch } = assertionsConfigToRows(config)
+    expect(assertionRowsToConfig(perThread, batch)).toEqual(config)
+  })
 })
 
 describe('reorderSteps', () => {

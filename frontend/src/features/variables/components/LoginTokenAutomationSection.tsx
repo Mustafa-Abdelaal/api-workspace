@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useUIStore } from '@/lib/store'
+import { unwrapVariableKey } from '@/lib/interpolation'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useEnvironmentAuthConfig, useUpdateEnvironmentAuthConfig } from '@/features/variables/queries/useEnvironments'
 import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
@@ -44,7 +45,7 @@ function formFromConfig(config: {
     token_path: config?.token_path ?? '',
     username: config?.username ?? '',
     password: config?.password ?? '',
-    token_variable_key: config?.token_variable_key ?? 'access_token',
+    token_variable_key: config?.token_variable_key ?? 'token',
   }
 }
 
@@ -96,7 +97,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
       token_path: form.token_path || null,
       username: form.username || null,
       password: form.password || null,
-      token_variable_key: form.token_variable_key || 'access_token',
+      token_variable_key: unwrapVariableKey(form.token_variable_key) || 'token',
     })
   }
 
@@ -174,7 +175,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
           <Label className="text-xs text-muted-foreground">Token Variable</Label>
           <VariableInput
             className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 max-w-xs"
-            placeholder="access_token"
+            placeholder="token"
             value={form.token_variable_key}
             onChange={(v) => patch({ token_variable_key: v })}
             suggestions={suggestions}
@@ -182,7 +183,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
           />
           <p className="text-[11px] text-muted-foreground">
             Environment variable that Refresh Token writes into — reference it as{' '}
-            <code className="font-mono">{`{{${form.token_variable_key || 'access_token'}}}`}</code>.
+            <code className="font-mono">{`{{${unwrapVariableKey(form.token_variable_key) || 'token'}}}`}</code>.
           </p>
         </div>
       </div>

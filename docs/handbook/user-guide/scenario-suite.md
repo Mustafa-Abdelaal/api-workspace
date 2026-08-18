@@ -71,7 +71,7 @@ Checked against **each individual thread's own response**, separately:
 | Rule | Checks |
 |---|---|
 | **status** | The response's status code, equals or not-equals a value you pick |
-| **field** | A value at a JSON path (e.g. `data.id`) exists, equals, or doesn't equal something |
+| **field** | A value at a JSON path (e.g. `data.id`) exists, equals, or doesn't equal something. The expected value keeps its type across an edit-and-re-save: a string that looks like a number, a boolean, or `null` (`"0"`, `"true"`) is shown quoted in the row editor so it stays a string, and `eq ""` stays a real assertion rather than being dropped. |
 | **arrayLength** | An array at a JSON path has a length that's equal to / at most / at least some number |
 | **schema** | The response body matches a linked Resource's declared shape — the exact same drift-check used for regular endpoints |
 
@@ -98,6 +98,8 @@ Assertion failures never stop a run early — they're a report, not a gate — s
 Per step, pull a value out of a response by JSON path and save it as a named variable, scoped to an Environment, the Project, or Global (defaults to Environment). This is what lets you chain "log in → grab the token → use it as the next step's Authorization header."
 
 The extracted value genuinely persists to your real variable store — it's not just shown in the run's results. A later Workflow run, or even an unrelated request tab, can reference `{{yourVariableName}}` and get the value the last run extracted.
+
+The path has to land on a single value. A path that stops on an object or an array is reported as not found and nothing is saved, rather than storing a stringified object that would then be sent as if it were a real token.
 
 ---
 

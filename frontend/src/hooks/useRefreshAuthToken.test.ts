@@ -38,7 +38,7 @@ function makeAuthConfig(overrides: Partial<EnvironmentAuthConfig> = {}): Environ
     token_path: 'data.token',
     username: 'alice',
     password: 'secret',
-    token_variable_key: 'access_token',
+    token_variable_key: 'token',
     created_at: '',
     updated_at: '',
     ...overrides,
@@ -100,7 +100,7 @@ describe('useRefreshAuthToken', () => {
       }),
       http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
         capturedUpsert = await request.json()
-        return HttpResponse.json({ data: makeEnvVar('ev-new', 'access_token', 'abc123') }, { status: 201 })
+        return HttpResponse.json({ data: makeEnvVar('ev-new', 'token', 'abc123') }, { status: 201 })
       }),
     )
 
@@ -111,7 +111,7 @@ describe('useRefreshAuthToken', () => {
     expect(capturedBody).toEqual({ username: 'alice', password: 'secret' })
     expect(capturedHeaders?.['content-type']).toBe('application/json')
     expect(capturedHeaders?.['accept']).toBe('application/json')
-    await waitFor(() => expect(capturedUpsert).toEqual({ key: 'access_token', value: 'abc123' }))
+    await waitFor(() => expect(capturedUpsert).toEqual({ key: 'token', value: 'abc123' }))
     expect(result.current.error).toBeNull()
   })
 
@@ -156,6 +156,43 @@ describe('useRefreshAuthToken', () => {
     await act(async () => { await result.current.refresh() })
 
     await waitFor(() => expect(capturedUpsert).toEqual({ key: 'my_token', value: 'nested-token' }))
+  })
+
+  it('unwraps a `{{var}}`-form token_variable_key before upserting (audit F-A2/F-A5)', async () => {
+    server.use(http.post(LOGIN_URL, () => HttpResponse.json({ data: { token: 'fresh-token' } })))
+    let capturedUpsert: unknown = null
+    server.use(
+      http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
+        capturedUpsert = await request.json()
+        return HttpResponse.json({ data: makeEnvVar('ev-new', 'apiToken', 'fresh-token') }, { status: 201 })
+      }),
+    )
+
+    const { result } = await renderReadyHook(makeAuthConfig({ token_variable_key: '{{apiToken}}' }))
+
+    await act(async () => { await result.current.refresh() })
+
+    // Without the unwrap this creates a variable literally named `{{apiToken}}`, which no
+    // `{{apiToken}}` reference can ever resolve against.
+    await waitFor(() => expect(capturedUpsert).toEqual({ key: 'apiToken', value: 'fresh-token' }))
+  })
+
+  it('reports the token path as unresolved when it lands on an object, not "[object Object]" (audit F-V5)', async () => {
+    server.use(http.post(LOGIN_URL, () => HttpResponse.json({ data: { token: { access_token: 'nested' } } })))
+    let upsertCalled = false
+    server.use(
+      http.post(`${API}/environments/env-1/variables`, async () => {
+        upsertCalled = true
+        return HttpResponse.json({ data: makeEnvVar('ev-new', 'token', 'x') }, { status: 201 })
+      }),
+    )
+
+    const { result } = await renderReadyHook(makeAuthConfig({ token_path: 'data.token' }))
+
+    await act(async () => { await result.current.refresh() })
+
+    expect(result.current.error).toBe('Path "data.token" not found in response')
+    expect(upsertCalled).toBe(false)
   })
 
   it('sets an error and does not dispatch when no login endpoint is configured', async () => {

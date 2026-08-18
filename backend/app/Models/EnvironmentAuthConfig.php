@@ -11,8 +11,12 @@ class EnvironmentAuthConfig extends BaseULIDModel
     /** @use HasFactory<EnvironmentAuthConfigFactory> */
     use HasFactory;
 
+    // 'token' matches the variable name every other consumer already reads: the bearer
+    // auth fallback (frontend authInjector) and every Postman-imported endpoint, which
+    // arrive with no auth_config at all. Defaulting to 'access_token' meant Login Token
+    // Automation wrote a variable nothing was looking for (2026-08-17 audit F-A5).
     protected $attributes = [
-        'token_variable_key' => 'access_token',
+        'token_variable_key' => 'token',
     ];
 
     protected $fillable = [

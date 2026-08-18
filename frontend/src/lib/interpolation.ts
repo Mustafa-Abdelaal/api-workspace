@@ -92,6 +92,19 @@ export function isBaseUrlNearMiss(key: string): boolean {
   return key !== 'baseUrl' && key.toLowerCase().replace(/[_-]/g, '') === 'baseurl'
 }
 
+/**
+ * Strips a `{{…}}` wrapper off a value that is meant to be a variable *name*, not a
+ * template. Any field typed as a bare key but rendered as a `VariableInput` with
+ * suggestions attached hands back `{{token}}` when the user picks from its own dropdown
+ * (audit F-A2) — for a write target like Login Token Automation's Token Variable that
+ * would create a variable literally named `{{token}}`. Returns the trimmed input
+ * unchanged when it isn't a single wrapped reference.
+ */
+export function unwrapVariableKey(value: string): string {
+  const match = value.trim().match(/^\{\{\s*([^{}]+?)\s*\}\}$/)
+  return match ? match[1] : value.trim()
+}
+
 /** Converts a `GlobalVariableRow[]` from the store into a plain lookup map. */
 export function buildVariableMap(
   rows: Array<{ key: string; value: string }>,

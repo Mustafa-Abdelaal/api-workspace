@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useUIStore } from '@/lib/store'
-import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
+import { interpolate, buildVariableMap, resolveEffectiveBaseUrl, unwrapVariableKey } from '@/lib/interpolation'
 import { combineBaseAndPath } from '@/lib/urlUtils'
 import { dispatch } from '@/lib/requestDispatcher'
 import { resolveJsonPath } from '@/lib/jsonPath'
@@ -96,7 +96,9 @@ export function useRefreshAuthToken({
         return
       }
 
-      await upsertEnvVariable.mutateAsync({ key: authConfig.token_variable_key, value: token })
+      // `token_variable_key` is a variable *name*, but its editor is a `VariableInput` with
+      // suggestions, so an already-saved config may hold `{{token}}` (audit F-A2/F-A5).
+      await upsertEnvVariable.mutateAsync({ key: unwrapVariableKey(authConfig.token_variable_key), value: token })
     } finally {
       setIsPending(false)
     }

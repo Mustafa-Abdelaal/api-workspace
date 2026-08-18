@@ -92,6 +92,50 @@ describe('buildAuthHeaders — api_key', () => {
     )
     expect(result).toEqual({ Authorization: 'abc' })
   })
+
+  // ── {{variable}} form (audit F-A2) ──────────────────────────────────────────
+  // The Key-variable field is a `VariableInput` with suggestions, so picking from its
+  // own dropdown writes `{{apiKey}}`. That used to fall through a bare map lookup and
+  // send no header at all.
+
+  it('interpolates a keyVariable written in {{variable}} form', () => {
+    const result = buildAuthHeaders(
+      { type: 'api_key', keyVariable: '{{my_key}}' },
+      { my_key: 'xyz' },
+    )
+    expect(result).toEqual({ 'X-API-Key': 'xyz' })
+  })
+
+  it('supports a {{variable}} keyVariable combined with a custom keyHeader', () => {
+    const result = buildAuthHeaders(
+      { type: 'api_key', keyVariable: '{{my_key}}', keyHeader: 'X-Tenant-Key' },
+      { my_key: 'xyz' },
+    )
+    expect(result).toEqual({ 'X-Tenant-Key': 'xyz' })
+  })
+
+  it('interpolates a keyVariable template mixing literal text and a reference', () => {
+    const result = buildAuthHeaders(
+      { type: 'api_key', keyVariable: 'prefix-{{my_key}}' },
+      { my_key: 'xyz' },
+    )
+    expect(result).toEqual({ 'X-API-Key': 'prefix-xyz' })
+  })
+
+  it('leaves an unresolved {{variable}} marker in place, exactly as bearer/basic do', () => {
+    // `interpolate` preserves unmatched markers rather than blanking them, so the literal
+    // token reaches the wire and is visible in the Headers preview — the same behaviour
+    // `bearer` has always had. Deliberately consistent, not a separate policy per type.
+    expect(buildAuthHeaders({ type: 'api_key', keyVariable: '{{missing}}' }, VARS))
+      .toEqual({ 'X-API-Key': '{{missing}}' })
+    expect(buildAuthHeaders({ type: 'bearer', token: '{{missing}}' }, VARS))
+      .toEqual({ Authorization: 'Bearer {{missing}}' })
+  })
+
+  it('still treats a bare keyVariable as a variable name, not a literal value', () => {
+    const result = buildAuthHeaders({ type: 'api_key', keyVariable: 'api_key' }, VARS)
+    expect(result).toEqual({ 'X-API-Key': 'key-abc' })
+  })
 })
 
 // ── None ──────────────────────────────────────────────────────────────────────

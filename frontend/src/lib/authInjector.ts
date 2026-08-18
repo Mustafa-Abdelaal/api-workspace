@@ -26,7 +26,11 @@ export interface AuthConfig {
   password?: string
   /** @deprecated Use `password` with {{variable}} syntax instead. */
   passwordVariable?: string
-  /** Variable name holding the API key value. Defaults to 'api_key'. */
+  /**
+   * API key value: either a bare variable *name* (legacy, e.g. `api_key`) or a template
+   * containing {{variable}} references — the field's own autocomplete inserts the latter.
+   * Defaults to the variable named 'api_key'.
+   */
   keyVariable?: string
   /** Header name for API key injection. Defaults to 'X-API-Key'. */
   keyHeader?: string
@@ -85,8 +89,11 @@ export function buildAuthHeaders(
     }
 
     case 'api_key': {
-      const varKey = config.keyVariable ?? 'api_key'
-      const value = variables[varKey]
+      const raw = config.keyVariable ?? 'api_key'
+      // The Key-variable field is a `VariableInput` with suggestions attached, so picking
+      // from its own dropdown writes `{{apiKey}}` — accept that as well as the legacy bare
+      // name, or the header is silently never sent (2026-08-17 audit F-A2).
+      const value = raw.includes('{{') ? interpolate(raw, scopes) : variables[raw]
       if (!value) return {}
       const header = config.keyHeader ?? 'X-API-Key'
       return { [header]: value }

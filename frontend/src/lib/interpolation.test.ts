@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { interpolate, buildVariableMap } from './interpolation'
+import { interpolate, buildVariableMap, unwrapVariableKey } from './interpolation'
 
 // ── Core substitution ─────────────────────────────────────────────────────────
 
@@ -137,5 +137,50 @@ describe('buildVariableMap', () => {
       { key: 'x', value: 'second' },
     ])
     expect(map['x']).toBe('second')
+  })
+})
+
+// ── unwrapVariableKey (audit F-A2 / F-A5) ──────────────────────────────────────
+// Fields typed as a variable *name* but rendered as a `VariableInput` with suggestions
+// hand back `{{token}}` when the user picks from the dropdown.
+
+describe('unwrapVariableKey', () => {
+  it('strips a single {{…}} wrapper', () => {
+    expect(unwrapVariableKey('{{token}}')).toBe('token')
+  })
+
+  it('tolerates whitespace inside the braces', () => {
+    expect(unwrapVariableKey('{{ token }}')).toBe('token')
+  })
+
+  it('tolerates whitespace around the wrapper', () => {
+    expect(unwrapVariableKey('  {{token}}  ')).toBe('token')
+  })
+
+  it('leaves a bare key name unchanged', () => {
+    expect(unwrapVariableKey('token')).toBe('token')
+  })
+
+  it('trims a bare key name', () => {
+    expect(unwrapVariableKey('  token  ')).toBe('token')
+  })
+
+  it('returns an empty string for an empty or whitespace-only input', () => {
+    expect(unwrapVariableKey('')).toBe('')
+    expect(unwrapVariableKey('   ')).toBe('')
+  })
+
+  it('leaves a template that is not a single whole reference alone', () => {
+    expect(unwrapVariableKey('prefix-{{token}}')).toBe('prefix-{{token}}')
+    expect(unwrapVariableKey('{{a}}{{b}}')).toBe('{{a}}{{b}}')
+  })
+
+  it('leaves an unbalanced wrapper alone', () => {
+    expect(unwrapVariableKey('{{token')).toBe('{{token')
+    expect(unwrapVariableKey('token}}')).toBe('token}}')
+  })
+
+  it('returns an empty string for an empty reference', () => {
+    expect(unwrapVariableKey('{{}}')).toBe('{{}}')
   })
 })
