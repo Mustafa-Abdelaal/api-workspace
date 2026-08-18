@@ -36,6 +36,7 @@ function endpoint(overrides: Partial<Endpoint> = {}): Endpoint {
     auth_type: 'bearer',
     auth_config: null,
     query_params: null,
+    headers: null,
     created_at: '',
     updated_at: '',
     ...overrides,

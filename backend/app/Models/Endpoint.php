@@ -27,6 +27,7 @@ class Endpoint extends BaseULIDModel
         'auth_type',
         'auth_config',
         'query_params',
+        'headers',
         'order',
     ];
 
@@ -37,6 +38,7 @@ class Endpoint extends BaseULIDModel
             'auth_type' => AuthType::class,
             'auth_config' => 'array',
             'query_params' => 'array',
+            'headers' => 'array',
             'order' => 'integer',
         ];
     }

@@ -64,7 +64,7 @@ These features drive the multi-phase build plan. Consult `docs/phase-N.md` for p
 
 1. **Project Workspaces** — Centralized spaces to catalog and isolate API endpoints by project.
 2. **Endpoint Definitions** — Method, path, auth state, request DTO, and response Resource schema.
-3. **Folder Organization** — Arbitrarily nested folder tree within projects for grouping endpoints. Endpoints may exist at project root.
+3. **Folder Organization** — Nested folder tree (up to 20 levels deep) within projects for grouping endpoints. Endpoints may exist at project root.
 4. **Request Examples** — Named snapshots of a request (headers, params, body) paired with expected response (status + raw JSON). Multiple per endpoint.
 5. **Request DTO System** — Laravel-style validation signatures mapping explicit incoming payloads.
 6. **Response Resource System** — Semantic, client-facing serialization layouts for outbound data.

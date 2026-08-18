@@ -36,7 +36,7 @@ A generic REST client lets you fire requests and inspect JSON, but has no notion
 
 ## Operating Context
 
-- **Workspace hierarchy:** Projects → Folders (nested to any depth) → Endpoints, with a request-runner center pane and a right-side variables panel — an IDE-style, density-first layout, not a marketing dashboard.
+- **Workspace hierarchy:** Projects → Folders (nested up to 20 levels deep, server-enforced) → Endpoints, with a request-runner center pane and a right-side variables panel — an IDE-style, density-first layout, not a marketing dashboard.
 - **Ships two ways:** a web app, and an Electron desktop app (branded **Postboy** in the UI) wrapping the same built frontend, for localhost/VPN/internal-network access. Same design language in both — the desktop shell does not get native OS chrome or a separate visual system.
 - **Requests run client-side, always.** Whether in the browser or the Electron renderer, requests execute directly against the real target API — a single request or a multi-threaded Scenario Suite batch alike. Laravel is persistence and schema storage only — it never proxies or sits between the request builder and the API under test.
 - **Contract-first core workflow:** define an endpoint's contract → build a request against it (Params/Headers/Body/Auth/Scripts) → send it live → inspect the Drift Report comparing the response to the linked Resource → save as a named Example → chain variables extracted from one response into a later request.

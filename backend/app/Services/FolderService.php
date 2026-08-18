@@ -16,6 +16,11 @@ use Illuminate\Validation\ValidationException;
 
 class FolderService extends BaseService
 {
+    /** Past this many ancestor levels the sidebar tree becomes unreadable/unusable
+     * regardless of any client-side affordance (audit: "unreadable from depth 6,
+     * structurally broken from depth 11") — the API must not be able to outrun the UI. */
+    private const MAX_DEPTH = 20;
+
     public function __construct(
         private readonly Folder $folder,
         private readonly ProjectMemberService $projectMemberService,
@@ -76,6 +81,10 @@ class FolderService extends BaseService
         Validator::validate($dto->toArray(), [
             'parent_id' => ['nullable', Rule::exists('folders', 'id')->where('project_id', $project->id)],
         ]);
+
+        if ($dto->parentId !== null) {
+            $this->assertWithinDepthLimit($dto->parentId);
+        }
     }
 
     protected function validateBeforeUpdate(Folder $folder, FolderDTO $dto): void
@@ -86,6 +95,25 @@ class FolderService extends BaseService
 
         if (array_key_exists('parent_id', $dto->toArray()) && $dto->parentId !== null) {
             $this->assertNoCycle($folder, $dto->parentId);
+            $this->assertWithinDepthLimit($dto->parentId);
+        }
+    }
+
+    /** Rejects a parent whose own ancestor chain is already at {@see self::MAX_DEPTH} —
+     * without this, `assertNoCycle`'s cycle-safe walk still lets the API accept unbounded
+     * nesting the frontend tree cannot render (audit: 32+ levels accepted server-side). */
+    private function assertWithinDepthLimit(string $newParentId): void
+    {
+        $depth = 0;
+        $current = $this->getQuery()->find($newParentId);
+        while ($current !== null) {
+            $depth++;
+            if ($depth >= self::MAX_DEPTH) {
+                throw ValidationException::withMessages([
+                    'parent_id' => ['Folders cannot be nested more than '.self::MAX_DEPTH.' levels deep.'],
+                ]);
+            }
+            $current = $current->parent_id !== null ? $this->getQuery()->find($current->parent_id) : null;
         }
     }
 

@@ -9,12 +9,12 @@ import type { Resource } from '@/types/resource'
 import type { Field, FieldType } from '@/types/field'
 
 const TYPE_COLORS: Record<FieldType, string> = {
-  string:  'text-blue-600 dark:text-blue-400',
+  string:  'text-blue-700 dark:text-blue-400',
   integer: 'text-orange-700 dark:text-orange-400',
   number:  'text-orange-700 dark:text-orange-400',
   boolean: 'text-yellow-700 dark:text-yellow-400',
-  array:   'text-purple-600 dark:text-purple-400',
-  object:  'text-purple-600 dark:text-purple-400',
+  array:   'text-purple-700 dark:text-purple-400',
+  object:  'text-purple-700 dark:text-purple-400',
   enum:    'text-green-700 dark:text-green-400',
 }
 
@@ -120,7 +120,7 @@ function PathFieldRow({ field, prefix, allResources, visitedIds, onSelect }: Pat
           type="button"
           onClick={() => setExpanded((e) => !e)}
           aria-expanded={expanded}
-          className="flex items-center gap-1 py-0.5 text-[11px] font-mono text-purple-600 dark:text-purple-400 hover:underline underline-offset-2"
+          className="flex items-center gap-1 py-0.5 text-[11px] font-mono text-purple-700 dark:text-purple-400 hover:underline underline-offset-2"
         >
           {expanded ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
           <span>{field.name}{field.type === 'array' ? '[]' : ''}</span>

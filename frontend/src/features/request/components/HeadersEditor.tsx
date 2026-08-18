@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X, Plus, Lock, Eye, EyeOff } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { VariableInput } from './VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { getVisibleProjectDefaultHeaders } from '@/lib/headerDedupe'
 import type { RequestHeader } from '@/types/request'
 import type { ProjectDefaultHeader } from '@/types/project'
@@ -15,6 +16,11 @@ import type { AuthConfig } from '@/lib/authInjector'
 interface HeadersEditorProps {
   tabId: string
   projectId?: string
+  /** When set, edits persist to the endpoint's `headers` column (debounced), matching
+   * ParamsEditor's autosave — headers otherwise lived only in the ephemeral per-tab draft
+   * and vanished on refresh/reopen (audit F-H3). Omitted in contexts with no real
+   * endpoint (e.g. ScratchpadPanel), where edits stay draft-only as before. */
+  endpointId?: string
   projectDefaultHeaders?: ProjectDefaultHeader[]
   authType?: EndpointAuthType
   authConfig?: AuthConfig | null
@@ -76,6 +82,7 @@ const EMPTY_DISABLED: string[] = []
 export function HeadersEditor({
   tabId,
   projectId,
+  endpointId,
   projectDefaultHeaders,
   authType,
   authConfig,
@@ -88,6 +95,42 @@ export function HeadersEditor({
   const updateHeader = useUIStore((s) => s.updateHeader)
   const disabledProjectHeaders = useUIStore((s) => s.disabledProjectHeaders[tabId] ?? EMPTY_DISABLED)
   const toggleDisabledProjectHeader = useUIStore((s) => s.toggleDisabledProjectHeader)
+
+  const updateEndpoint = useUpdateEndpoint(projectId ?? '')
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+  }, [])
+
+  // Single persistence entrypoint, called alongside every store mutation below —
+  // mirrors ParamsEditor's applyRows (debounced autosave triggered by the edit itself,
+  // never by a passive effect watching the draft, which would also fire on tab-switch
+  // reseeds and risk overwriting an endpoint's headers with a stale/empty value).
+  function persistHeaders(nextHeaders: RequestHeader[]) {
+    if (!endpointId) return
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(() => {
+      updateEndpoint.mutate({
+        id: endpointId,
+        payload: { headers: nextHeaders.map(({ key, value, enabled }) => ({ key, value, enabled })) },
+      })
+    }, 500)
+  }
+
+  function handleAddHeader() {
+    addHeader(tabId)
+    persistHeaders([...headers, { id: '', key: '', value: '', enabled: true }])
+  }
+
+  function handleRemoveHeader(headerId: string) {
+    removeHeader(tabId, headerId)
+    persistHeaders(headers.filter((h) => h.id !== headerId))
+  }
+
+  function handleUpdateHeader(headerId: string, patch: Partial<Omit<RequestHeader, 'id'>>) {
+    updateHeader(tabId, headerId, patch)
+    persistHeaders(headers.map((h) => (h.id === headerId ? { ...h, ...patch } : h)))
+  }
 
   // Fetched once at this level and passed down — avoids redundant hook calls per row.
   const suggestions = useAllVariableSuggestions(projectId)
@@ -209,14 +252,14 @@ export function HeadersEditor({
             id={`header-enabled-${header.id}`}
             checked={header.enabled}
             onCheckedChange={(checked) =>
-              updateHeader(tabId, header.id, { enabled: checked })
+              handleUpdateHeader(header.id, { enabled: checked })
             }
             aria-label="Enable header"
           />
           <div className="flex-1 min-w-0">
             <VariableInput
               value={header.key}
-              onChange={(key) => updateHeader(tabId, header.id, { key })}
+              onChange={(key) => handleUpdateHeader(header.id, { key })}
               suggestions={suggestions}
               placeholder="Header name"
               aria-label="Header name"
@@ -226,7 +269,7 @@ export function HeadersEditor({
           <div className="flex-1 min-w-0 h-7 flex items-center gap-1 px-2 rounded border border-input bg-input/30">
             <VariableInput
               value={header.value}
-              onChange={(value) => updateHeader(tabId, header.id, { value })}
+              onChange={(value) => handleUpdateHeader(header.id, { value })}
               suggestions={suggestions}
               placeholder="Value"
               aria-label="Header value"
@@ -239,7 +282,7 @@ export function HeadersEditor({
             variant="ghost"
             size="sm"
             className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-            onClick={() => removeHeader(tabId, header.id)}
+            onClick={() => handleRemoveHeader(header.id)}
             aria-label="Remove header"
           >
             <X className="w-3 h-3" />
@@ -251,7 +294,7 @@ export function HeadersEditor({
         variant="ghost"
         size="sm"
         className="h-7 px-2 text-xs text-muted-foreground self-start mt-1 flex items-center gap-1"
-        onClick={() => addHeader(tabId)}
+        onClick={handleAddHeader}
       >
         <Plus size={11} />
         Add Header

@@ -239,6 +239,7 @@ export const mockEndpoints: Endpoint[] = [
     auth_type: 'bearer',
     auth_config: null,
     query_params: null,
+    headers: null,
     created_at: '2026-01-01T00:00:00.000000Z',
     updated_at: '2026-01-01T00:00:00.000000Z',
   },
@@ -256,6 +257,7 @@ export const mockEndpoints: Endpoint[] = [
     auth_type: 'none',
     auth_config: null,
     query_params: null,
+    headers: null,
     created_at: '2026-01-02T00:00:00.000000Z',
     updated_at: '2026-01-02T00:00:00.000000Z',
   },
@@ -486,6 +488,7 @@ export const handlers = [
       auth_type: body.auth_type ?? 'inherit',
       auth_config: body.auth_config ?? null,
       query_params: null,
+      headers: null,
       created_at: '2026-05-27T00:00:00.000000Z',
       updated_at: '2026-05-27T00:00:00.000000Z',
     }

@@ -5,12 +5,12 @@ import type { Resource } from '@/types/resource'
 import type { FieldType } from '@/types/field'
 
 const TYPE_COLORS: Record<FieldType, string> = {
-  string:  'text-blue-600 dark:text-blue-400',
+  string:  'text-blue-700 dark:text-blue-400',
   integer: 'text-orange-700 dark:text-orange-400',
   number:  'text-orange-700 dark:text-orange-400',
   boolean: 'text-yellow-700 dark:text-yellow-400',
-  array:   'text-purple-600 dark:text-purple-400',
-  object:  'text-purple-600 dark:text-purple-400',
+  array:   'text-purple-700 dark:text-purple-400',
+  object:  'text-purple-700 dark:text-purple-400',
   enum:    'text-green-700 dark:text-green-400',
 }
 

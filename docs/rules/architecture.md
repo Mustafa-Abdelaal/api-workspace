@@ -9,7 +9,7 @@ User
       ├── ProjectDefaultHeader (ordered key-value rows; seeded with Content-Type + Accept on create)
       ├── Resource (Owned by Project — supports self-referential single inheritance)
       │    └── Field (polymorphic — fieldable_type = Resource)
-      ├── Folder (Owned by Project — unlimited nesting depth; cycles rejected server-side)
+      ├── Folder (Owned by Project — max 20 levels deep, cycles rejected server-side)
       │    └── Folder (Sub-folder — parent_id points to parent Folder)
       └── Endpoint (Owned by Project — optional folder_id)
            ├── RequestDTO (1:1 with Endpoint)

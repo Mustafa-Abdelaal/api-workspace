@@ -190,7 +190,11 @@ export function RequestPanel({
     const enabledParams = (endpoint.query_params ?? []).filter((p) => p.enabled && p.key.trim())
     const qs = enabledParams.map((p) => `${p.key.trim()}=${p.value}`).join('&')
     const url = qs ? `${endpoint.path}?${qs}` : endpoint.path
-    initDraft(tab.id, { method: endpoint.method, url })
+    // Seed persisted headers the same way (audit F-H3) — previously headers lived only
+    // in this ephemeral draft and vanished on refresh/reopen since nothing here read
+    // them back from the endpoint.
+    const headers = (endpoint.headers ?? []).map((h) => ({ id: crypto.randomUUID(), ...h }))
+    initDraft(tab.id, { method: endpoint.method, url, headers })
   }, [tab.id, endpoint, initDraft])
 
   useEffect(() => {
@@ -394,7 +398,7 @@ export function RequestPanel({
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
         {!curlEditMode && subTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} onCountChange={setDraftParamCount} />}
-        {!curlEditMode && subTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
+        {!curlEditMode && subTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} endpointId={endpoint.id} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
         {!curlEditMode && subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
         {!curlEditMode && subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} />}
         {!curlEditMode && subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}

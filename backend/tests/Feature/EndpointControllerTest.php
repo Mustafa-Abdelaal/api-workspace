@@ -36,7 +36,7 @@ class EndpointControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonCount(3, 'data')
             ->assertJsonStructure([
-                'data' => [['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'created_at', 'updated_at']],
+                'data' => [['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'headers', 'created_at', 'updated_at']],
             ]);
     }
 
@@ -108,7 +108,7 @@ class EndpointControllerTest extends TestCase
             ->assertJsonPath('data.description', 'Create a new user.')
             ->assertJsonPath('data.auth_type', 'bearer')
             ->assertJsonPath('data.auth_config', null)
-            ->assertJsonStructure(['data' => ['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'created_at', 'updated_at']]);
+            ->assertJsonStructure(['data' => ['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'headers', 'created_at', 'updated_at']]);
 
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
         $this->assertDatabaseHas('endpoints', [
@@ -192,6 +192,46 @@ class EndpointControllerTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('data.query_params', null);
+    }
+
+    public function test_store_persists_headers(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $headers = [
+            ['key' => 'X-Tenant-Id', 'value' => 'acme', 'enabled' => true],
+            ['key' => 'Idempotency-Key', 'value' => '{{run_id}}', 'enabled' => false],
+        ];
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/users',
+            'auth_type' => 'none',
+            'headers' => $headers,
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.headers.0.key', 'X-Tenant-Id')
+            ->assertJsonPath('data.headers.0.value', 'acme')
+            ->assertJsonPath('data.headers.0.enabled', true)
+            ->assertJsonPath('data.headers.1.key', 'Idempotency-Key')
+            ->assertJsonPath('data.headers.1.enabled', false);
+    }
+
+    public function test_store_defaults_headers_to_null(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/users',
+            'auth_type' => 'none',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.headers', null);
     }
 
     public function test_store_persists_name_field(): void
@@ -506,6 +546,39 @@ class EndpointControllerTest extends TestCase
             ->putJson("/api/endpoints/{$endpoint->id}", ['query_params' => null])
             ->assertStatus(200)
             ->assertJsonPath('data.query_params', null);
+    }
+
+    public function test_update_sets_headers(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $headers = [
+            ['key' => 'Accept', 'value' => 'application/vnd.myapi.v2+json', 'enabled' => true],
+        ];
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['headers' => $headers])
+            ->assertStatus(200)
+            ->assertJsonPath('data.headers.0.key', 'Accept')
+            ->assertJsonPath('data.headers.0.value', 'application/vnd.myapi.v2+json')
+            ->assertJsonPath('data.headers.0.enabled', true);
+    }
+
+    public function test_update_clears_headers(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create([
+            'project_id' => $project->id,
+            'headers' => [['key' => 'X-Tenant-Id', 'value' => 'acme', 'enabled' => true]],
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['headers' => null])
+            ->assertStatus(200)
+            ->assertJsonPath('data.headers', null);
     }
 
     public function test_update_returns_404_for_another_users_endpoint(): void

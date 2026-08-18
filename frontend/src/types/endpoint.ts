@@ -10,6 +10,12 @@ export interface QueryParamRow {
   enabled: boolean
 }
 
+export interface EndpointHeaderRow {
+  key: string
+  value: string
+  enabled: boolean
+}
+
 export interface Endpoint {
   id: string
   project_id: string
@@ -24,6 +30,7 @@ export interface Endpoint {
   auth_type: EndpointAuthType
   auth_config: AuthConfig | null
   query_params: QueryParamRow[] | null
+  headers: EndpointHeaderRow[] | null
   created_at: string
   updated_at: string
 }
@@ -39,6 +46,7 @@ export interface CreateEndpointPayload {
   request_schema_id?: string | null
   folder_id?: string | null
   query_params?: QueryParamRow[] | null
+  headers?: EndpointHeaderRow[] | null
 }
 
 export interface UpdateEndpointPayload {
@@ -53,4 +61,5 @@ export interface UpdateEndpointPayload {
   folder_id?: string | null
   order?: number
   query_params?: QueryParamRow[] | null
+  headers?: EndpointHeaderRow[] | null
 }

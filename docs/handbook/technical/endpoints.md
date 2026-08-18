@@ -11,7 +11,7 @@ Four concepts sit underneath "Endpoint," and it's worth being precise about how 
 - A **Resource** is a named, reusable shape — "User," "Order," whatever. It's not tied to any one endpoint; several endpoints can point at the same Resource for their response shape. Resources can nest — one Resource can extend a single parent Resource to inherit its fields.
 - A **Field** is one typed property (a name, a type, required/nullable, a default, an example, allowed enum values). A Field always belongs to exactly one *something* — either a Resource, or a Request DTO — the same Field concept is reused in both places rather than having two separate mini-schema systems.
 - A **Request DTO** is "what this endpoint's request body should look like" — its own list of Fields, scoped to one specific Endpoint (or, if you choose to reuse one, shared across a few endpoints that intentionally accept the same shape).
-- An **Endpoint** ties it together: a method and a URL template, optionally a Resource (what it returns) and a Request DTO (what it expects to receive), plus its own auth setting and default query params. It lives inside a Folder, which lives inside a Project.
+- An **Endpoint** ties it together: a method and a URL template, optionally a Resource (what it returns) and a Request DTO (what it expects to receive), plus its own auth setting, default query params, and default headers. It lives inside a Folder, which lives inside a Project.
 
 This is deliberately a *contract* layer, decoupled from anything about how the target API is actually implemented — Postboy has no idea what database table or backend framework sits behind the endpoint you're documenting. It's just recording an agreement about shape.
 

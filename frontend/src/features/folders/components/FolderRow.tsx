@@ -263,7 +263,11 @@ export function FolderRow({
       </ContextMenu>
 
       {expanded && (
-        <div className="ml-3 border-l border-border/50 pl-1" role="group" aria-label={`${folder.name} contents`}>
+        <div
+          className={cn('border-l border-border/50 pl-1', depth < 3 && 'ml-3')}
+          role="group"
+          aria-label={`${folder.name} contents`}
+        >
           {(forceExpand
             ? sortedChildren.filter((child) => subtreeHasEndpoint(child.id, () => true, childrenOf, endpointsInFolder))
             : sortedChildren

@@ -308,6 +308,41 @@ class FolderControllerTest extends TestCase
         $this->assertDatabaseHas('folders', ['id' => $target->id, 'parent_id' => null]);
     }
 
+    public function test_store_rejects_a_parent_already_at_the_max_depth(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $parentId = null;
+        for ($i = 0; $i < 20; $i++) {
+            $parentId = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => $parentId])->id;
+        }
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/folders", ['name' => 'Too Deep', 'parent_id' => $parentId])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['parent_id']);
+    }
+
+    public function test_update_rejects_reparenting_into_a_chain_already_at_the_max_depth(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $parentId = null;
+        for ($i = 0; $i < 20; $i++) {
+            $parentId = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => $parentId])->id;
+        }
+        $target = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
+
+        $this->actingAs($user)
+            ->putJson("/api/folders/{$target->id}", ['parent_id' => $parentId])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['parent_id']);
+
+        $this->assertDatabaseHas('folders', ['id' => $target->id, 'parent_id' => null]);
+    }
+
     public function test_update_returns_404_for_another_users_folder(): void
     {
         $user = User::factory()->create();
