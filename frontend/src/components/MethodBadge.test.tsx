@@ -12,19 +12,19 @@ describe('MethodBadge', () => {
   it('renders POST with green color class', () => {
     const { container } = render(<MethodBadge method="POST" />)
     expect(screen.getByText('POST')).toBeInTheDocument()
-    expect(container.firstChild).toHaveClass('text-green-700')
+    expect(container.firstChild).toHaveClass('text-green-800')
   })
 
   it('renders PUT with yellow color class', () => {
     const { container } = render(<MethodBadge method="PUT" />)
     expect(screen.getByText('PUT')).toBeInTheDocument()
-    expect(container.firstChild).toHaveClass('text-yellow-700')
+    expect(container.firstChild).toHaveClass('text-yellow-800')
   })
 
   it('renders PATCH with orange color class', () => {
     const { container } = render(<MethodBadge method="PATCH" />)
     expect(screen.getByText('PATCH')).toBeInTheDocument()
-    expect(container.firstChild).toHaveClass('text-orange-700')
+    expect(container.firstChild).toHaveClass('text-orange-800')
   })
 
   it('renders DELETE with red color class', () => {

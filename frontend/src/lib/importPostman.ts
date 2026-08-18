@@ -10,8 +10,9 @@ import {
   createEnvironmentVariable,
 } from '@/features/variables/api'
 import { createProjectVariable } from '@/features/variables/api'
-import type { HttpMethod } from '@/types/endpoint'
+import type { EndpointHeaderRow, HttpMethod } from '@/types/endpoint'
 import type { FieldType } from '@/types/field'
+import type { AuthConfig } from '@/lib/authInjector'
 
 // ── Postman raw shapes (parsed from unknown JSON) ─────────────────────────────
 
@@ -39,8 +40,15 @@ interface PostmanBody {
   urlencoded?: PostmanBodyFormRow[]
 }
 
+interface PostmanAuthValue {
+  key: string
+  value?: string
+}
+
 interface PostmanAuth {
   type: string
+  /** Present when `type === 'bearer'` — an array of {key,value} pairs; the token itself is the `key: 'token'` entry. */
+  bearer?: PostmanAuthValue[]
 }
 
 interface PostmanResponse {
@@ -64,6 +72,8 @@ interface PostmanItem {
   item?: PostmanItem[]
   request?: PostmanRequest
   response?: PostmanResponse[]
+  /** Folder-level (itemGroup) auth — inherited by every descendant request that doesn't set its own. */
+  auth?: PostmanAuth | null
 }
 
 interface PostmanCollectionVar {
@@ -76,6 +86,8 @@ interface PostmanCollection {
   info: { name: string; schema: string }
   item: PostmanItem[]
   variable?: PostmanCollectionVar[]
+  /** Collection-root auth — the fallback every folder/request inherits when it sets none of its own. */
+  auth?: PostmanAuth | null
 }
 
 interface PostmanEnvValue {
@@ -118,10 +130,19 @@ export interface ImportPlanEndpoint {
   method: HttpMethod
   path: string
   authType: 'bearer' | 'none'
+  /** Set when `authType === 'bearer'` and the Postman auth block carried a real token
+   *  value — without this, imported bearer endpoints had `auth_type: 'bearer'` but no
+   *  `auth_config`, so `authInjector.ts` fell through to its no-config fallback and sent
+   *  no `Authorization` header at all (audit F-A8 reachability note, F-O3). */
+  authConfig: AuthConfig | null
   folderId: string | null
   dtoFields: ImportPlanField[]
   resourceFields: ImportPlanField[]
   examples: ImportPlanExample[]
+  /** Item-level headers, mapped onto the endpoint's own persisted `headers` (F-H3) —
+   *  previously only captured on examples, so a header required on every request
+   *  (e.g. `X-Tenant-Id`) never made it onto the endpoint itself (audit F-O3). */
+  headers: EndpointHeaderRow[] | null
 }
 
 export interface ImportPlanVariable {
@@ -407,6 +428,23 @@ function extractHeaderMap(headers: PostmanHeader[] | undefined): Record<string, 
   return Object.fromEntries(enabled.map((h) => [h.key, h.value ?? '']))
 }
 
+// Same source data as extractHeaderMap, shaped for the endpoint's own persisted
+// `headers` field (EndpointHeaderRow[]) instead of the flat map examples use.
+function extractHeaderRows(headers: PostmanHeader[] | undefined): EndpointHeaderRow[] | null {
+  const enabled = (headers ?? []).filter((h) => !h.disabled && h.key)
+  if (enabled.length === 0) return null
+  return enabled.map((h) => ({ key: h.key, value: h.value ?? '', enabled: true }))
+}
+
+// Postman's bearer auth block carries its token as `bearer: [{ key: 'token', value }]`
+// rather than a plain string. Returns null when the shape doesn't hold a value (e.g. an
+// auth block imported from a UI-only "Bearer Token" selection with nothing typed in).
+function extractBearerToken(auth: PostmanAuth | null | undefined): string | null {
+  if (!auth || auth.type !== 'bearer') return null
+  const entry = (auth.bearer ?? []).find((v) => v.key === 'token')
+  return entry?.value ? entry.value : null
+}
+
 // Each response's own `originalRequest` (the exact request that produced it) takes
 // precedence; falls back to the item-level request when a response doesn't carry one.
 function extractExamples(
@@ -454,6 +492,13 @@ function extractResourceFields(examples: ImportPlanExample[]): ImportPlanField[]
 
 // Folders nest to their real Postman depth — the backend places no limit on folder
 // nesting (self-referencing parent_id, cycle-guarded, no depth cap).
+//
+// `inheritedAuth` carries the nearest ancestor's auth block (collection root, or the
+// closest enclosing folder that set its own) down to requests that don't set their own
+// — matching Postman's own inheritance model, where auth is very commonly configured
+// once at the collection or folder root rather than repeated on every request (audit
+// F-O3: previously every item lacking its *own* `request.auth` silently imported as
+// 'none', with zero warning, even when the whole collection shared one auth scheme).
 function traverseItems(
   items: PostmanItem[],
   parentFolderId: string | null,
@@ -462,6 +507,7 @@ function traverseItems(
   endpoints: ImportPlanEndpoint[],
   authWarnings: ImportPlanAuthWarning[],
   nextId: () => string,
+  inheritedAuth: PostmanAuth | null,
 ): void {
   for (const item of items) {
     if (Array.isArray(item.item)) {
@@ -469,24 +515,32 @@ function traverseItems(
       if (!item.name || item.item.length === 0) continue
       const folderId = nextId()
       folders.push({ _id: folderId, name: item.name, parentId: parentFolderId, depth })
-      traverseItems(item.item, folderId, depth + 1, folders, endpoints, authWarnings, nextId)
+      const folderAuth = item.auth ?? inheritedAuth
+      traverseItems(item.item, folderId, depth + 1, folders, endpoints, authWarnings, nextId, folderAuth)
     } else if (item.request) {
       const req = item.request
       const name = item.name ?? 'Untitled'
       const examples = extractExamples(item.response, req)
+      // Only an item lacking auth entirely inherits — an explicit `{"type":"noauth"}`
+      // is a deliberate per-request override and must not be replaced by the ancestor's.
+      const effectiveAuth = req.auth ?? inheritedAuth
+      const authType = effectiveAuth?.type === 'bearer' ? 'bearer' : 'none'
+      const bearerToken = extractBearerToken(effectiveAuth)
       endpoints.push({
         name,
         method: normalizeMethod(req.method),
         path: extractPath(req.url),
-        authType: req.auth?.type === 'bearer' ? 'bearer' : 'none',
+        authType,
+        authConfig: bearerToken ? { type: 'bearer', token: bearerToken } : null,
         folderId: parentFolderId,
         dtoFields: extractDTOFields(req.body),
         resourceFields: extractResourceFields(examples),
         examples,
+        headers: extractHeaderRows(req.header),
       })
       // A non-bearer, non-empty auth type is silently downgraded to 'none' above —
       // surface it instead of dropping it with no signal (P1-7).
-      const rawAuthType = req.auth?.type
+      const rawAuthType = effectiveAuth?.type
       if (rawAuthType && rawAuthType !== 'bearer' && rawAuthType !== 'noauth') {
         authWarnings.push({ endpointName: name, originalAuthType: rawAuthType })
       }
@@ -513,7 +567,7 @@ export function buildImportPlan(
   const folders: ImportPlanFolder[] = []
   const endpoints: ImportPlanEndpoint[] = []
   const authWarnings: ImportPlanAuthWarning[] = []
-  traverseItems(col.item ?? [], null, 0, folders, endpoints, authWarnings, nextId)
+  traverseItems(col.item ?? [], null, 0, folders, endpoints, authWarnings, nextId, col.auth ?? null)
 
   // Detect base URL from collection variables (e.g., {{baseUrl}})
   const collectionVariables: ImportPlanVariable[] = (col.variable ?? [])
@@ -660,7 +714,9 @@ export async function executeImport(
       path: safePath,
       name: ep.name,
       auth_type: ep.authType,
+      auth_config: ep.authConfig,
       folder_id: folderApiId,
+      headers: ep.headers,
     })
     result.endpointCount++
     step(`Created endpoint "${ep.name}"`)

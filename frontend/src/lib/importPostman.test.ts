@@ -193,6 +193,128 @@ describe('buildImportPlan', () => {
     expect(authWarnings).toHaveLength(0)
   })
 
+  it('extracts the real bearer token value into authConfig (F-O3)', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Secure',
+        request: {
+          method: 'GET',
+          url: { raw: '/secure' },
+          auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{accessToken}}' }] },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].authConfig).toEqual({ type: 'bearer', token: '{{accessToken}}' })
+  })
+
+  it('leaves authConfig null when a bearer auth block carries no token value', () => {
+    const col = makeCollection({
+      item: [{ name: 'Secure', request: { method: 'GET', url: { raw: '/secure' }, auth: { type: 'bearer' } } }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].authConfig).toBeNull()
+  })
+
+  it('inherits collection-root auth for a request that sets none of its own', () => {
+    const col = makeCollection({
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
+      item: [{ name: 'List', request: { method: 'GET', url: { raw: '/items' } } }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].authType).toBe('bearer')
+    expect(endpoints[0].authConfig).toEqual({ type: 'bearer', token: '{{token}}' })
+  })
+
+  it('inherits folder-level auth over collection-root auth for its descendants', () => {
+    const col = makeCollection({
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{rootToken}}' }] },
+      item: [{
+        name: 'Admin',
+        auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{adminToken}}' }] },
+        item: [{ name: 'List Users', request: { method: 'GET', url: { raw: '/admin/users' } } }],
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].authConfig).toEqual({ type: 'bearer', token: '{{adminToken}}' })
+  })
+
+  it("a request's own auth overrides both folder- and collection-level inherited auth", () => {
+    const col = makeCollection({
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{rootToken}}' }] },
+      item: [{
+        name: 'Admin',
+        auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{adminToken}}' }] },
+        item: [{
+          name: 'One-off',
+          request: {
+            method: 'GET',
+            url: { raw: '/admin/special' },
+            auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{specialToken}}' }] },
+          },
+        }],
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].authConfig).toEqual({ type: 'bearer', token: '{{specialToken}}' })
+  })
+
+  it("an explicit request-level noauth opts out of inherited collection auth, without a warning", () => {
+    const col = makeCollection({
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
+      item: [{ name: 'Public Health Check', request: { method: 'GET', url: { raw: '/health' }, auth: { type: 'noauth' } } }],
+    })
+    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    expect(endpoints[0].authType).toBe('none')
+    expect(endpoints[0].authConfig).toBeNull()
+    expect(authWarnings).toHaveLength(0)
+  })
+
+  it('warns once for an inherited non-bearer collection auth type, not once per request', () => {
+    const col = makeCollection({
+      auth: { type: 'basic' },
+      item: [
+        { name: 'A', request: { method: 'GET', url: { raw: '/a' } } },
+        { name: 'B', request: { method: 'GET', url: { raw: '/b' } } },
+      ],
+    })
+    const { authWarnings } = buildImportPlan(col, null)
+    expect(authWarnings).toEqual([
+      { endpointName: 'A', originalAuthType: 'basic' },
+      { endpointName: 'B', originalAuthType: 'basic' },
+    ])
+  })
+
+  it("maps a request's own headers onto the endpoint (not only its examples) (F-O3)", () => {
+    const col = makeCollection({
+      item: [{
+        name: 'List',
+        request: {
+          method: 'GET',
+          url: { raw: '/items' },
+          header: [
+            { key: 'X-Tenant-Id', value: 'acme' },
+            { key: 'Accept', value: 'application/vnd.myapi.v2+json' },
+            { key: 'X-Disabled', value: 'skip', disabled: true },
+          ],
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].headers).toEqual([
+      { key: 'X-Tenant-Id', value: 'acme', enabled: true },
+      { key: 'Accept', value: 'application/vnd.myapi.v2+json', enabled: true },
+    ])
+  })
+
+  it('leaves endpoint headers null when the request has none', () => {
+    const col = makeCollection({
+      item: [{ name: 'List', request: { method: 'GET', url: { raw: '/items' } } }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].headers).toBeNull()
+  })
+
   it('creates a folder and assigns depth=0', () => {
     const col = makeCollection({
       item: [{ name: 'Auth', item: [{ name: 'Login', request: { method: 'POST', url: { raw: '/login' } } }] }],
@@ -804,6 +926,27 @@ describe('executeImport', () => {
       method: 'GET',
       path: '/items',
       name: 'List',
+    }))
+  })
+
+  it('passes the extracted bearer auth_config and endpoint-level headers through to createEndpoint (F-O3)', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'List',
+        request: {
+          method: 'GET',
+          url: { raw: '/items' },
+          auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
+          header: [{ key: 'X-Tenant-Id', value: 'acme' }],
+        },
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createEndpoint).toHaveBeenCalledWith(PROJ_ID, expect.objectContaining({
+      auth_type: 'bearer',
+      auth_config: { type: 'bearer', token: '{{token}}' },
+      headers: [{ key: 'X-Tenant-Id', value: 'acme', enabled: true }],
     }))
   })
 
