@@ -55,7 +55,10 @@ export function evaluatePerThreadAssertions(
         let pass: boolean
         if (assertion.operator === 'exists') pass = exists
         else if (assertion.operator === 'eq') pass = exists && actual === assertion.expected
-        else pass = !exists || actual !== assertion.expected
+        // `neq` requires the field to exist too (2026-08-17 audit "suspected" finding) — a
+        // missing field is not meaningfully "not equal to X", and reporting it as a pass let
+        // a typo'd `path` silently green a `neq` assertion that never inspected any value.
+        else pass = exists && actual !== assertion.expected
         const suffix = assertion.operator === 'exists' ? '' : ` ${JSON.stringify(assertion.expected)}`
         return { pass, label: `${assertion.path} ${assertion.operator}${suffix}` }
       }

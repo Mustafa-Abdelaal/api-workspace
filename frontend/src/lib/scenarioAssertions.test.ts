@@ -72,10 +72,24 @@ describe('evaluatePerThreadAssertions', () => {
     expect(evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })[0].pass).toBe(true)
   })
 
-  it('field neq passes when the key is absent entirely', () => {
+  it('field neq fails when the key is absent entirely', () => {
+    // 2026-08-17 audit "suspected" finding: a missing field used to pass `neq` unconditionally,
+    // so a typo'd `path` silently greened an assertion that never inspected any real value.
     const assertions: PerThreadAssertion[] = [{ type: 'field', path: 'error', operator: 'neq', expected: 'boom' }]
     const body = JSON.stringify({ status: 'ok' })
+    expect(evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })[0].pass).toBe(false)
+  })
+
+  it('field neq passes when the key exists with a different value', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'field', path: 'error', operator: 'neq', expected: 'boom' }]
+    const body = JSON.stringify({ error: 'fizzle' })
     expect(evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })[0].pass).toBe(true)
+  })
+
+  it('field neq fails when the key exists with the forbidden value', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'field', path: 'error', operator: 'neq', expected: 'boom' }]
+    const body = JSON.stringify({ error: 'boom' })
+    expect(evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })[0].pass).toBe(false)
   })
 
   it('field assertion fails closed when the response body is not valid JSON', () => {

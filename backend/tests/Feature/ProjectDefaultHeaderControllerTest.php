@@ -166,6 +166,36 @@ class ProjectDefaultHeaderControllerTest extends TestCase
             ->assertJsonValidationErrors(['key']);
     }
 
+    public function test_store_trims_key_and_rejects_a_whitespace_variant_of_an_existing_header(): void
+    {
+        // Audit F-H6 — the unique check's case-insensitive collation is PAD SPACE, not
+        // whitespace-insensitive, so an untrimmed leading-space key used to pass this check
+        // and create a second row the frontend's own key-normalizer silently collapsed back
+        // into one, dropping it from what's actually sent.
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        ProjectDefaultHeader::factory()->create(['project_id' => $project->id, 'key' => 'Content-Type']);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/default-headers", ['key' => '  Content-Type ', 'value' => 'text/plain'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['key']);
+    }
+
+    public function test_store_trims_leading_and_trailing_whitespace_from_key(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/default-headers", [
+            'key' => '  X-Tenant-Id  ',
+            'value' => 'acme',
+        ]);
+
+        $response->assertStatus(201)->assertJsonPath('data.key', 'X-Tenant-Id');
+        $this->assertDatabaseHas('project_default_headers', ['project_id' => $project->id, 'key' => 'X-Tenant-Id']);
+    }
+
     public function test_store_allows_a_key_that_duplicates_a_header_on_a_different_project(): void
     {
         $user = User::factory()->create();
@@ -198,6 +228,20 @@ class ProjectDefaultHeaderControllerTest extends TestCase
             ->assertJsonPath('data.value', 'updated');
 
         $this->assertDatabaseHas('project_default_headers', ['id' => $header->id, 'key' => 'New']);
+    }
+
+    public function test_update_trims_leading_and_trailing_whitespace_from_key(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $header = ProjectDefaultHeader::factory()->create(['project_id' => $project->id, 'key' => 'Old']);
+
+        $response = $this->actingAs($user)->putJson("/api/default-headers/{$header->id}", [
+            'key' => '  X-Tenant-Id  ',
+        ]);
+
+        $response->assertStatus(200)->assertJsonPath('data.key', 'X-Tenant-Id');
+        $this->assertDatabaseHas('project_default_headers', ['id' => $header->id, 'key' => 'X-Tenant-Id']);
     }
 
     public function test_update_allows_backend_role(): void
