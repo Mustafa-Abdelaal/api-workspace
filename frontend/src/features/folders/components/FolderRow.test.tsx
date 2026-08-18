@@ -44,6 +44,8 @@ function renderRow(overrides?: Partial<Parameters<typeof FolderRow>[0]>) {
       childrenOf={makeChildrenOf([rootFolder, subFolder])}
       endpointsInFolder={makeEndpointsInFolder({})}
       invalidDropIds={new Set()}
+      dragOverFolderId={null}
+      dragOverPosition={null}
       activeTabId={null}
       projectId={PROJECT_ID}
       canEdit
@@ -609,6 +611,8 @@ describe('FolderRow', () => {
         childrenOf={makeChildrenOf([rootFolder, subFolder])}
         endpointsInFolder={makeEndpointsInFolder({ [rootFolder.id]: [ep] })}
         invalidDropIds={new Set()}
+        dragOverFolderId={null}
+        dragOverPosition={null}
         activeTabId={outsideId}
         projectId={PROJECT_ID}
         canEdit

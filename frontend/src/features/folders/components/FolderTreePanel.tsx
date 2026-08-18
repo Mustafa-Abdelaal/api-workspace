@@ -27,7 +27,13 @@ import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useMoveEndpoint } from '@/features/endpoints/queries/useMoveEndpoint'
 import { useUIStore } from '@/lib/store'
-import { subtreeHasEndpoint, descendantIds } from '@/lib/folderTree'
+import {
+  subtreeHasEndpoint,
+  descendantIds,
+  resolveDropPosition,
+  computeFolderMoveTarget,
+  type FolderDropPosition,
+} from '@/lib/folderTree'
 import { FolderRow } from './FolderRow'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
@@ -131,6 +137,11 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
 
   const [draggedFolderId, setDraggedFolderId] = useState<string | null>(null)
   const [overInvalid, setOverInvalid] = useState(false)
+  // Which third of the currently-hovered folder row the dragged item's center sits over
+  // (audit §5 P1 — a folder drag used to only ever re-parent). `null` whenever nothing
+  // folder-shaped is being hovered (an endpoint row, the root zone, or no drag at all).
+  const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null)
+  const [dragOverPosition, setDragOverPosition] = useState<FolderDropPosition | null>(null)
   const invalidDropIds = useMemo(
     () => (draggedFolderId ? descendantIds(draggedFolderId, folders ?? []) : new Set<string>()),
     [draggedFolderId, folders],
@@ -235,7 +246,11 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     const name = newFolderName.trim()
     if (!name) { setIsCreatingRootFolder(false); return }
     createFolder.mutate(
-      { name, parent_id: null, order: rootFolders.length },
+      // Matches the order scheme every other folder-placing write path uses (drag/drop,
+      // `handleMoveTo`, `commitNewSubFolder`) — `rootFolders.length` disagreed with
+      // `max(order) + 1` once a re-parent or sibling-insert left a gap or a duplicate,
+      // letting a new root folder land mid-list instead of at the true end.
+      { name, parent_id: null, order: rootFolders.length > 0 ? Math.max(...rootFolders.map((f) => f.order)) + 1 : 0 },
       {
         onSuccess: () => {
           setNewFolderName('')
@@ -246,8 +261,27 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     )
   }
 
+  // Shared by handleDragOver (visual indicator) and handleDragEnd (the actual write) so
+  // the two can never disagree about which band the pointer is in. Returns `null` when
+  // `over` isn't a folder row at all (an endpoint row, or nothing).
+  function resolveHoveredFolder(
+    event: DragOverEvent | DragEndEvent,
+  ): { folder: Folder; position: FolderDropPosition } | null {
+    const overId = event.over?.id as string | undefined
+    const overFolder = overId ? (folders ?? []).find((f) => f.id === overId) : undefined
+    if (!overFolder || !event.over) return null
+
+    const activeRect = event.active.rect.current.translated
+    if (!activeRect) return { folder: overFolder, position: 'inside' }
+
+    const relativeY = (activeRect.top + activeRect.height / 2 - event.over.rect.top) / event.over.rect.height
+    return { folder: overFolder, position: resolveDropPosition(relativeY) }
+  }
+
   function handleDragStart(event: DragStartEvent) {
     setOverInvalid(false)
+    setDragOverFolderId(null)
+    setDragOverPosition(null)
     const draggedId = event.active.id as string
     const draggedFolder = (folders ?? []).find((f) => f.id === draggedId)
     if (draggedFolder) {
@@ -263,7 +297,21 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   function handleDragOver(event: DragOverEvent) {
     if (!draggedFolderId) { setOverInvalid(false); return }
     const overId = event.over?.id as string | undefined
-    setOverInvalid(!!overId && invalidDropIds.has(overId))
+    const hovered = resolveHoveredFolder(event)
+    if (!hovered) {
+      setOverInvalid(!!overId && invalidDropIds.has(overId))
+      setDragOverFolderId(null)
+      setDragOverPosition(null)
+      return
+    }
+    // Per computeFolderMoveTarget's contract, the resulting parent is either the hovered
+    // folder itself ('inside') or that folder's own parent ('before'/'after') — and since
+    // `invalidDropIds` (self + every descendant at any depth) is closed under "descendant
+    // of a descendant", the hovered folder's id alone is a sufficient invalidity check for
+    // all three positions: a folder can only be a descendant if its parent is too.
+    setOverInvalid(invalidDropIds.has(hovered.folder.id))
+    setDragOverFolderId(hovered.folder.id)
+    setDragOverPosition(hovered.position)
   }
 
   function handleDragEnd(event: DragEndEvent) {
@@ -271,6 +319,8 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     setActiveEndpoint(null)
     setDraggedFolderId(null)
     setOverInvalid(false)
+    setDragOverFolderId(null)
+    setDragOverPosition(null)
     const { active, over } = event
     if (!over || active.id === over.id) return
 
@@ -282,46 +332,53 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
       if (!draggedFolder) return
 
       let newParentId: string | null
+      let newOrder: number
       if (overId === ROOT_DROP_ID) {
+        // The root zone is a single 4px strip, not a row with bands of its own — a drop
+        // here always means "append to the end of the root list", same as before. Sibling
+        // insertion at the root happens by dropping onto another root folder's own row.
         newParentId = null
-      } else if ((folders ?? []).some((f) => f.id === overId)) {
-        newParentId = overId
+        const rootSiblings = (folders ?? []).filter((f) => f.parent_id === null && f.id !== draggedId)
+        newOrder = rootSiblings.length > 0 ? Math.max(...rootSiblings.map((f) => f.order)) + 1 : 0
       } else {
-        // Dropped over something that isn't a valid folder target (e.g. an endpoint row).
-        return
+        const hovered = resolveHoveredFolder(event)
+        if (!hovered) return // Dropped over something that isn't a valid folder target (e.g. an endpoint row).
+        const target = computeFolderMoveTarget(draggedId, hovered.folder, hovered.position, folders ?? [])
+        newParentId = target.parent_id
+        newOrder = target.order
       }
 
       // Defense in depth — the target row's `useDroppable` is already disabled for
       // self/descendant, so this should be unreachable, but guard it anyway.
       if (newParentId !== null && descendantIds(draggedId, folders ?? []).has(newParentId)) return
-      if (newParentId === draggedFolder.parent_id) return
 
-      const targetSiblings = (folders ?? []).filter((f) => f.parent_id === newParentId && f.id !== draggedId)
-      const newOrder = targetSiblings.length > 0 ? Math.max(...targetSiblings.map((f) => f.order)) + 1 : 0
-
-      // Every folder drag re-parents with no confirmation step (unlike delete, which has
-      // one) — a mis-drag silently restructured the tree with nothing to undo it (audit
-      // Pattern #8 / "Alex" persona flag). Capture the pre-move position before the write
-      // so Undo can restore it exactly, rather than re-deriving a "best guess" position.
+      // Only an actual re-parent (whether via the middle band or a before/after drop into
+      // a different parent's sibling list) is a "silent restructuring" worth an Undo — a
+      // same-parent sibling reorder is the routine, already-legible reorder every
+      // drag-sortable list in the app supports (mirrors the identical distinction the
+      // endpoint move path below already draws).
+      const movedParent = newParentId !== draggedFolder.parent_id
       const previousParentId = draggedFolder.parent_id
       const previousOrder = draggedFolder.order
 
       updateFolder.mutate(
         { id: draggedId, payload: { parent_id: newParentId, order: newOrder } },
-        {
-          onSuccess: () => {
-            toast.success(`Moved "${draggedFolder.name}"`, {
-              action: {
-                label: 'Undo',
-                onClick: () =>
-                  updateFolder.mutate({
-                    id: draggedId,
-                    payload: { parent_id: previousParentId, order: previousOrder },
-                  }),
+        movedParent
+          ? {
+              onSuccess: () => {
+                toast.success(`Moved "${draggedFolder.name}"`, {
+                  action: {
+                    label: 'Undo',
+                    onClick: () =>
+                      updateFolder.mutate({
+                        id: draggedId,
+                        payload: { parent_id: previousParentId, order: previousOrder },
+                      }),
+                  },
+                })
               },
-            })
-          },
-        },
+            }
+          : undefined,
       )
       return
     }
@@ -534,6 +591,8 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                         childrenOf={childrenOf}
                         endpointsInFolder={endpointsInFolder}
                         invalidDropIds={invalidDropIds}
+                        dragOverFolderId={dragOverFolderId}
+                        dragOverPosition={dragOverPosition}
                         activeTabId={activeTabId}
                         projectId={projectId}
                         canEdit={canEdit}

@@ -5,7 +5,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { cn } from '@/lib/utils'
-import { subtreeHasEndpoint, collectDescendantFolders } from '@/lib/folderTree'
+import { subtreeHasEndpoint, collectDescendantFolders, type FolderDropPosition } from '@/lib/folderTree'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { useUpdateFolder, useDeleteFolder, useCreateFolder } from '@/features/folders/queries/useFolderMutations'
@@ -47,6 +47,11 @@ interface FolderRowProps {
   childrenOf: (parentId: string) => Folder[]
   endpointsInFolder: (folderId: string) => Endpoint[]
   invalidDropIds: Set<string>
+  /** Id of the folder row currently under the drag pointer, or `null` — threaded down
+   *  the same way as `invalidDropIds` so any row can tell whether it's the current
+   *  target without each row needing its own `over`-tracking state. */
+  dragOverFolderId: string | null
+  dragOverPosition: FolderDropPosition | null
   activeTabId: string | null
   projectId: string
   canEdit: boolean
@@ -63,6 +68,8 @@ export function FolderRow({
   childrenOf,
   endpointsInFolder,
   invalidDropIds,
+  dragOverFolderId,
+  dragOverPosition,
   activeTabId,
   projectId,
   canEdit,
@@ -120,6 +127,12 @@ export function FolderRow({
   // prevents the reparent — this only controls visual feedback.
   const isInvalidTarget = invalidDropIds.has(folder.id)
   const { setNodeRef: setDropRef, isOver } = useDroppable({ id: folder.id })
+  // `isOver` (above) and `dragOverFolderId === folder.id` (below) are two independent
+  // readings of "is this row the current drop target" — dnd-kit's own per-row hook, and
+  // the position FolderTreePanel resolved from the same underlying collision. They should
+  // always agree; `isOver` still gates rendering so a stale `dragOverPosition` from the
+  // previous target can never flash on the wrong row for one frame.
+  const dropPosition = isOver && dragOverFolderId === folder.id ? dragOverPosition : null
 
   useEffect(() => {
     if (!activeTabId) return
@@ -228,9 +241,9 @@ export function FolderRow({
             }}
             style={{ transform: CSS.Translate.toString(transform) }}
             className={cn(
-              'h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer group',
+              'relative h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer group',
               'hover:bg-accent hover:text-accent-foreground',
-              isOver && !isInvalidTarget && 'ring-2 ring-inset ring-blue-500',
+              isOver && !isInvalidTarget && dropPosition === 'inside' && 'ring-2 ring-inset ring-blue-500',
               isOver && isInvalidTarget && 'ring-2 ring-inset ring-red-500 cursor-not-allowed',
               isDragging && 'opacity-50',
             )}
@@ -249,6 +262,16 @@ export function FolderRow({
             onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename() }}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
           >
+            {/* Sibling-insertion indicator (audit §5 P1 — a folder drag used to only ever
+                re-parent). An absolutely-positioned line rather than a real border so it
+                never nudges the row's own layout while a drag is hovering it. Distinct
+                from the `ring-2` above, which still means "drop inside as a child." */}
+            {isOver && !isInvalidTarget && dropPosition === 'before' && (
+              <span className="absolute -top-px inset-x-0 h-0.5 rounded-full bg-blue-500 pointer-events-none" />
+            )}
+            {isOver && !isInvalidTarget && dropPosition === 'after' && (
+              <span className="absolute -bottom-px inset-x-0 h-0.5 rounded-full bg-blue-500 pointer-events-none" />
+            )}
             {canEdit && (
               <span
                 className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 cursor-grab active:cursor-grabbing"
@@ -308,6 +331,8 @@ export function FolderRow({
               childrenOf={childrenOf}
               endpointsInFolder={endpointsInFolder}
               invalidDropIds={invalidDropIds}
+              dragOverFolderId={dragOverFolderId}
+              dragOverPosition={dragOverPosition}
               activeTabId={activeTabId}
               projectId={projectId}
               canEdit={canEdit}

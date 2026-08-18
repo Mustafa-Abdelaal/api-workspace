@@ -50,3 +50,47 @@ export function descendantIds(folderId: string, allFolders: Folder[]): Set<strin
   }
   return ids
 }
+
+export type FolderDropPosition = 'before' | 'after' | 'inside'
+
+// A folder drag used to only ever re-parent (audit §5 P1 — dragging a folder onto
+// another's row always nested it, with no way to place it *beside* the target). Splits
+// each drop target's own row into thirds: the outer thirds mean "insert as a sibling
+// here", matching the file-explorer convention the handbook describes; the middle third
+// keeps the pre-existing re-parent-as-child behavior. `relativeY` is the dragged item's
+// vertical center as a 0..1 fraction of the target row's own height (0 = target's top
+// edge, 1 = target's bottom edge) — values outside that range (fast pointer movement)
+// still resolve sensibly since the comparisons aren't clamped to it.
+export function resolveDropPosition(relativeY: number): FolderDropPosition {
+  if (relativeY < 1 / 3) return 'before'
+  if (relativeY > 2 / 3) return 'after'
+  return 'inside'
+}
+
+// Computes the { parent_id, order } a folder drag-and-drop should write for a given
+// target row and resolved position. 'inside' re-parents the dragged folder as the
+// target's child, appended after its existing children (unchanged append-at-end
+// convention — mirrors "New Subfolder" and the pre-existing drag behavior). 'before'/
+// 'after' insert the dragged folder as a sibling of the target, in the target's own
+// parent — which may differ from the dragged folder's current parent — using the same
+// dense-index convention `FolderTreePanel.tsx`'s endpoint same-folder reorder already
+// uses (a single-row order write, not a batch renumber of every sibling).
+export function computeFolderMoveTarget(
+  draggedId: string,
+  target: Folder,
+  position: FolderDropPosition,
+  allFolders: Folder[],
+): { parent_id: string | null; order: number } {
+  if (position === 'inside') {
+    const children = allFolders.filter((f) => f.parent_id === target.id && f.id !== draggedId)
+    const order = children.length > 0 ? Math.max(...children.map((f) => f.order)) + 1 : 0
+    return { parent_id: target.id, order }
+  }
+
+  const siblings = allFolders
+    .filter((f) => f.parent_id === target.parent_id && f.id !== draggedId)
+    .sort((a, b) => a.order - b.order)
+  const targetIndex = siblings.findIndex((f) => f.id === target.id)
+  const order = position === 'before' ? targetIndex : targetIndex + 1
+  return { parent_id: target.parent_id, order }
+}

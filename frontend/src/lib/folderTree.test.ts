@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { collectDescendantFolders, descendantIds, subtreeHasEndpoint } from './folderTree'
+import {
+  collectDescendantFolders,
+  computeFolderMoveTarget,
+  descendantIds,
+  resolveDropPosition,
+  subtreeHasEndpoint,
+} from './folderTree'
 import { mockEndpoints } from '@/test/handlers'
 import type { Folder } from '@/types/folder'
 
@@ -84,5 +90,60 @@ describe('subtreeHasEndpoint', () => {
 
   it('returns false when no folder in the subtree holds a matching endpoint', () => {
     expect(subtreeHasEndpoint('D', (ep) => ep.id === endpoint.id, childrenOf(tree), endpointsInFolder)).toBe(false)
+  })
+})
+
+describe('resolveDropPosition', () => {
+  it('resolves the top third to before', () => {
+    expect(resolveDropPosition(0)).toBe('before')
+    expect(resolveDropPosition(0.32)).toBe('before')
+  })
+
+  it('resolves the middle third to inside', () => {
+    expect(resolveDropPosition(0.34)).toBe('inside')
+    expect(resolveDropPosition(0.5)).toBe('inside')
+    expect(resolveDropPosition(0.66)).toBe('inside')
+  })
+
+  it('resolves the bottom third to after', () => {
+    expect(resolveDropPosition(0.68)).toBe('after')
+    expect(resolveDropPosition(1)).toBe('after')
+  })
+})
+
+describe('computeFolderMoveTarget', () => {
+  // Root siblings P (order 0), Q (order 1), R (order 2).
+  const p = makeFolder('P', null)
+  const q = { ...makeFolder('Q', null), order: 1 }
+  const r = { ...makeFolder('R', null), order: 2 }
+  const siblings = [p, q, r]
+
+  it("'inside' re-parents as a child, appended after existing children", () => {
+    const child = { ...makeFolder('CHILD', 'Q'), order: 0 }
+    const result = computeFolderMoveTarget('R', q, 'inside', [...siblings, child])
+    expect(result).toEqual({ parent_id: 'Q', order: 1 })
+  })
+
+  it("'inside' on a childless target starts at order 0", () => {
+    const result = computeFolderMoveTarget('R', q, 'inside', siblings)
+    expect(result).toEqual({ parent_id: 'Q', order: 0 })
+  })
+
+  it("'before' inserts as a sibling immediately ahead of the target", () => {
+    // Drag R to before Q — R lands at Q's own index once R is excluded from the list.
+    const result = computeFolderMoveTarget('R', q, 'before', siblings)
+    expect(result).toEqual({ parent_id: null, order: 1 })
+  })
+
+  it("'after' inserts as a sibling immediately behind the target", () => {
+    // Drag R to after P.
+    const result = computeFolderMoveTarget('R', p, 'after', siblings)
+    expect(result).toEqual({ parent_id: null, order: 1 })
+  })
+
+  it('before/after can move the dragged folder into a different parent than it currently has', () => {
+    // Drag a folder currently under some other parent to before Q at the root.
+    const result = computeFolderMoveTarget('OTHER', q, 'before', siblings)
+    expect(result).toEqual({ parent_id: null, order: 1 })
   })
 })
