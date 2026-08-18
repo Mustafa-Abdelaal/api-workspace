@@ -225,6 +225,13 @@ describe('TopBar', () => {
       http.get(`${API}/projects/proj-1/environments`, () =>
         HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
       ),
+      // F-V4: selecting a real environment now also fires the server-side activate
+      // mutation (mirrors GlobalVariablesPanel's own handleActivate) — without this
+      // handler MSW rejects the request and the mutation's onError reverts the
+      // optimistic store update back to null.
+      http.post(`${API}/environments/env-1/activate`, () =>
+        HttpResponse.json({ data: makeEnv('env-1', 'Staging') }),
+      ),
     )
     useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
     renderTopBar()

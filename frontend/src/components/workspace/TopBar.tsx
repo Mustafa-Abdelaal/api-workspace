@@ -16,7 +16,7 @@ import {
 import { useAuthStore } from '@/lib/authStore'
 import { useLogout } from '@/features/auth/queries/useAuthMutations'
 import { useUIStore } from '@/lib/store'
-import { useEnvironmentList } from '@/features/variables/queries/useEnvironments'
+import { useEnvironmentList, useActivateEnvironment } from '@/features/variables/queries/useEnvironments'
 import { ImportPreviewDialog } from '@/components/workspace/ImportPreviewDialog'
 import { ImportEntrypointDialog } from '@/features/request/components/ImportEntrypointDialog'
 import { CurlImportDialog } from '@/features/request/components/CurlImportDialog'
@@ -41,6 +41,7 @@ export function TopBar() {
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
 
   const { data: environments = [], isSuccess: environmentsLoaded, refetch: refetchEnvironments } = useEnvironmentList(selectedProjectId)
+  const activateEnvironment = useActivateEnvironment(selectedProjectId ?? '')
 
   const { status: healthStatus, refetch: retryHealth, backendOnline, dbOnline } = useServerHealth()
 
@@ -146,7 +147,17 @@ export function TopBar() {
       setGlobalVariablesPanelTab('project')
       return
     }
-    setActiveEnvironment(value == null || value === NO_ENV_VALUE ? null : value)
+    if (value == null || value === NO_ENV_VALUE) {
+      setActiveEnvironment(null)
+      return
+    }
+    // Mirrors GlobalVariablesPanel.handleActivate — write the server's project-wide
+    // `is_active` flag too, not just this client's localStorage copy, so a teammate
+    // (or this same browser after clearing site data) sees the same active environment
+    // instead of "No Environment" while the server still remembers one (F-V4).
+    const previous = activeEnvironmentId
+    setActiveEnvironment(value)
+    activateEnvironment.mutate(value, { onError: () => setActiveEnvironment(previous) })
   }
 
   function handleEntrypointFileSelected(files: File[]) {

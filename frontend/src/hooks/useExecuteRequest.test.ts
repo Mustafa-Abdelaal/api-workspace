@@ -7,7 +7,7 @@ import { useUIStore, resetUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
-import { environmentVariableQueryKey } from '@/features/variables/queries/useEnvironments'
+import { environmentVariableQueryKey, environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import type { ProjectVariable, EnvironmentVariable } from '@/types/variable'
 import { useExecuteRequest } from './useExecuteRequest'
 
@@ -34,6 +34,19 @@ function makeProjectVar(key: string, value: string): ProjectVariable {
 
 function makeEnvVar(key: string, value: string): EnvironmentVariable {
   return { id: `ev-${key}`, environment_id: 'env-1', key, value, created_at: '', updated_at: '' }
+}
+
+/** Registers `envId` as a member of `projectId`'s environment list and sets both
+ * store fields — `useGoverningEnvironment` (F-V3) only treats `activeEnvironmentId`
+ * as governing when it's actually a member of the resolved project's own environment
+ * list, mirroring the fixture already established in useRunScenarioSuite.test.ts. */
+function activateEnvironment(envId: string, projectId = 'proj-1') {
+  server.use(
+    http.get(`${API}/projects/${projectId}/environments`, () =>
+      HttpResponse.json({ data: [{ id: envId, project_id: projectId, name: 'Env', is_active: true, created_at: '', updated_at: '' }] }),
+    ),
+  )
+  useUIStore.setState({ selectedProjectId: projectId, activeEnvironmentId: envId })
 }
 
 describe('useExecuteRequest', () => {
@@ -191,6 +204,55 @@ describe('useExecuteRequest', () => {
 
     await waitFor(() => expect(postedEndpointId).toBe('01JRTESTENDPOINTID000001'))
     expect(useJournalStore.getState().entries).toHaveLength(0)
+  })
+
+  it('redacts the Authorization header before persisting to shared history, but still dispatches the real value (F-A10)', async () => {
+    let capturedAuthOnWire: string | null = null
+    let capturedHistoryHeaders: Record<string, string> | null = null
+    server.use(
+      http.get(TEST_URL, ({ request }) => {
+        capturedAuthOnWire = request.headers.get('Authorization')
+        return HttpResponse.json({})
+      }),
+      http.post(`${API}/endpoints/:endpointId/history`, async ({ request }) => {
+        const body = (await request.json()) as { request_headers: Record<string, string> }
+        capturedHistoryHeaders = body.request_headers
+        return HttpResponse.json({
+          data: {
+            id: 'hist-1',
+            endpoint_id: '01JRTESTENDPOINTID000001',
+            method: 'GET',
+            url: TEST_URL,
+            request_headers: body.request_headers,
+            request_body: null,
+            response_status_code: 200,
+            response_headers: {},
+            response_body: '{}',
+            duration_ms: 1,
+            created_at: '2026-01-01T00:00:00.000000Z',
+          },
+        }, { status: 201 })
+      }),
+    )
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'GET',
+          url: TEST_URL,
+          headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer secret-token', enabled: true }],
+          body: '',
+        },
+      },
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { endpointId: '01JRTESTENDPOINTID000001' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    await waitFor(() => expect(capturedHistoryHeaders).not.toBeNull())
+    expect(capturedAuthOnWire).toBe('Bearer secret-token')
+    expect(capturedHistoryHeaders!.Authorization).toBe('[redacted]')
   })
 
   it('stores null endpointId when option is not provided', async () => {
@@ -513,7 +575,7 @@ describe('useExecuteRequest', () => {
       }),
     )
     seedDraft({ url: '/isupply-development/api/v1/dashboard' })
-    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    activateEnvironment('env-1')
 
     const { queryClient, result } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://{{env}}.isupply.tech/isupply-development/api/' }),
@@ -560,7 +622,7 @@ describe('useExecuteRequest', () => {
       }),
     )
     seedDraft({ method: 'POST', url: '/api/v1/auth/login' })
-    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    activateEnvironment('env-1')
 
     const { queryClient, result } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://{{baseUrl}}/isupply-staging/' }),
@@ -587,7 +649,7 @@ describe('useExecuteRequest', () => {
       }),
     )
     seedDraft({ url: '/items' })
-    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    activateEnvironment('env-1')
 
     const { queryClient, result } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { projectBaseUrl: '' }),
@@ -624,8 +686,8 @@ describe('useExecuteRequest', () => {
         [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
       },
       globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
-      activeEnvironmentId: 'env-1',
     })
+    activateEnvironment('env-1')
 
     const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
     await waitFor(() => {
@@ -720,10 +782,9 @@ describe('useExecuteRequest', () => {
           body: '',
         },
       },
-      selectedProjectId: 'proj-1',
       globalVariables: [{ id: 'gv1', key: 'region', value: 'global-us' }],
-      activeEnvironmentId: 'env-1',
     })
+    activateEnvironment('env-1')
 
     const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
     await waitFor(() => {
@@ -810,13 +871,14 @@ describe('useExecuteRequest', () => {
 
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      activeEnvironmentId: 'env-1',
       chainRules: {
         [TAB_ID]: [{ id: 'r1', jsonPath: 'access_token', variableKey: 'token', scope: 'env' }],
       },
     })
+    activateEnvironment('env-1')
 
-    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
     await act(async () => { await result.current.execute() })
 
     await waitFor(() => expect(capturedPayload).not.toBeNull())

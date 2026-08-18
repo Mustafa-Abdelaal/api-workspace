@@ -77,6 +77,23 @@ function mockAuthConfig(config: EnvironmentAuthConfig) {
   server.use(http.get(`${API}/environments/env-1/auth-config`, () => HttpResponse.json({ data: config })))
 }
 
+// `useGoverningEnvironment` (F-V3) only treats `activeEnvironmentId` as governing when
+// it's actually a member of `project.id`'s own environment list — every test in this
+// file sets `activeEnvironmentId` directly, so both env-1 and env-2 (the environment
+// the "changes" test switches to) need to be registered as proj-1's members.
+function mockEnvironments() {
+  server.use(
+    http.get(`${API}/projects/proj-1/environments`, () =>
+      HttpResponse.json({
+        data: [
+          { id: 'env-1', project_id: 'proj-1', name: 'Env 1', is_active: true, created_at: '', updated_at: '' },
+          { id: 'env-2', project_id: 'proj-1', name: 'Env 2', is_active: false, created_at: '', updated_at: '' },
+        ],
+      }),
+    ),
+  )
+}
+
 function renderSection(project: Project, canEdit = true) {
   return renderWithProviders(<LoginTokenAutomationSection project={project} canEdit={canEdit} />)
 }
@@ -87,6 +104,7 @@ describe('LoginTokenAutomationSection', () => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     mockEndpoints()
     mockResources()
+    mockEnvironments()
     mockAuthConfig(makeConfig())
   })
 

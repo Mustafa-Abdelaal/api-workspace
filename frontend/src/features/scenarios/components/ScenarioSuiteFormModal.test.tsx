@@ -7,6 +7,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
+import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import {
   mockUser,
   mockScenarioSuites,
@@ -806,10 +807,20 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
           { status: 201 },
         )
       }),
+      // Must belong to this suite's own `projectId` — `useGoverningEnvironment` only
+      // treats `activeEnvironmentId` as governing when it's a member of the project's
+      // own environment list (F-V3, mirrors useRunScenarioSuite.test.ts's Phase 6.2 P0-6 fixture).
+      http.get(`${API}/projects/${projectId}/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-1', project_id: projectId, name: 'Env 1', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
     )
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
 
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    const { queryClient } = renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    // Let the project-scoped environment membership check resolve before firing the dry
+    // run — mirrors a real modal mount, which has time to settle this query before a
+    // user can physically click Send.
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey(projectId))).toBeDefined())
     addCustomStep('Redeem', 'https://api.example.com/coupons/redeem')
     fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
@@ -1087,13 +1098,23 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
         capturedBody = (await request.json()) as Record<string, unknown>
         return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'Env Base URL' } }, { status: 201 })
       }),
+      // Must belong to this suite's own `projectId` — `useGoverningEnvironment` only
+      // treats `activeEnvironmentId` as governing when it's a member of the project's
+      // own environment list (F-V3, mirrors useRunScenarioSuite.test.ts's Phase 6.2 P0-6 fixture).
+      http.get(`${API}/projects/${projectId}/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-1', project_id: projectId, name: 'Env 1', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
     )
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
 
     const endpoint = mockEndpoints[0]
-    renderWithProviders(
+    const { queryClient } = renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
+    // Let the project-scoped environment membership check resolve before interacting —
+    // mirrors a real modal mount, which has time to settle this query before a user
+    // can physically pick an endpoint.
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey(projectId))).toBeDefined())
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Env Base URL' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 

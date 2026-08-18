@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Play, FileCode2, BookOpen, Clock, ShieldCheck, Plus, PanelLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useWindowWidth } from '@/hooks/useWindowWidth'
+import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { computeShellCollapse } from '@/lib/workspaceShellLayout'
 import { Button } from '@/components/ui/button'
 import { TopBar } from '@/components/workspace/TopBar'
@@ -272,7 +273,12 @@ export function WorkspacePage() {
   const activeProject = projects?.find((p) => p.id === activeTab?.projectId)
   const resolvedBaseUrl = activeProject?.base_url ?? ''
   const { data: displayBaseUrlProjectVars = [] } = useProjectVariableList(activeTab?.projectId ?? null)
-  const { data: displayBaseUrlEnvVars = [] } = useEnvironmentVariableList(activeEnvironmentId)
+  // Resolved against the active tab's own project, not the raw global
+  // `activeEnvironmentId` (used below for the top-bar cycling shortcut, which is
+  // legitimately about the raw global value) — otherwise the chip could resolve a
+  // foreign project's environment variable while Send resolves the tab's own (F-V3).
+  const { environmentId: displayGoverningEnvironmentId } = useGoverningEnvironment(activeTab?.projectId ?? null)
+  const { data: displayBaseUrlEnvVars = [] } = useEnvironmentVariableList(displayGoverningEnvironmentId)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const baseUrlScopes = useMemo(() => {

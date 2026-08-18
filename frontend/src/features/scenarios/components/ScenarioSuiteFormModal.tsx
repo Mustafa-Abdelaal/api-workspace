@@ -26,6 +26,7 @@ import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/
 import type { AuthConfig } from '@/lib/authInjector'
 import { dedupeProjectDefaultHeaders } from '@/lib/headerDedupe'
 import { useUIStore } from '@/lib/store'
+import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { extractVariables } from '@/lib/scenarioVariables'
@@ -97,7 +98,12 @@ export function ScenarioSuiteFormModal({
   const project = projects?.find((p) => p.id === projectId)
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(projectId)
 
-  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  // Resolved against this suite's own fixed `projectId`, not the raw global
+  // `activeEnvironmentId` — the same fix already applied to the real run in
+  // useRunScenarioSuite.ts (F-V3); the dry-run preview was the one path still on the
+  // raw store value, so it could resolve variables against whatever project happened
+  // to be focused in the sidebar rather than the suite's own project.
+  const { environmentId: activeEnvironmentId } = useGoverningEnvironment(projectId)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
   const defaultStepBodyMode = useUIStore((s) => s.defaultStepBodyMode)

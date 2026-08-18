@@ -6,7 +6,7 @@ import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
 import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
-import { dedupeProjectDefaultHeaders } from '@/lib/headerDedupe'
+import { dedupeProjectDefaultHeaders, redactAuthorizationHeader } from '@/lib/headerDedupe'
 import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -15,6 +15,7 @@ import { useCreateRequestHistoryEntry } from '@/features/history/queries/useRequ
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
+import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import type { ExecutionRequest } from '@/types/execution'
 import type { ChainRule } from '@/types/chain'
 import type { FormBodyRow } from '@/types/request'
@@ -61,7 +62,10 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
   const globalSelectedProjectId = useUIStore((s) => s.selectedProjectId)
   const selectedProjectId = projectId ?? globalSelectedProjectId
-  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  // Resolved against this tab's own project, not the raw global `activeEnvironmentId` —
+  // otherwise a tab left open across a project switch could dispatch against another
+  // project's environment (F-V3, mirrors the fix already applied in useRunScenarioSuite.ts).
+  const { environmentId: activeEnvironmentId } = useGoverningEnvironment(selectedProjectId)
   const disabledProjectHeaders = useUIStore((s) => s.disabledProjectHeaders[tabId] ?? EMPTY_DISABLED_HEADERS)
 
   // Server state — TanStack Query is the source of truth for project and env vars
@@ -205,7 +209,10 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       createHistoryEntry.mutate({
         method: draft.method,
         url: resolvedUrl,
-        request_headers: headers,
+        // Shared, per-endpoint history is readable by any project member — mask the
+        // resolved Authorization value before it's persisted (F-A10). The dispatched
+        // `request` above (and the client-only journal entry below) keep the real value.
+        request_headers: redactAuthorizationHeader(headers),
         request_body: resolvedBody,
         response_status_code: result.response.status,
         response_headers: result.response.headers,

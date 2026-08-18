@@ -42,3 +42,16 @@ export function getVisibleProjectDefaultHeaders(
     (header) => !ownKeys.has(normalizeHeaderKey(header.key)),
   )
 }
+
+/** Masks the resolved `Authorization` header value (case/whitespace-insensitive key
+ * match, same scope `HeadersEditor.tsx`'s reveal toggle already uses) before a request
+ * is written to shared, per-endpoint request history — that history is readable by any
+ * project member, and was otherwise persisting live Bearer/Basic credentials verbatim
+ * (audit F-A10). Never used on the request actually dispatched over the wire. */
+export function redactAuthorizationHeader(headers: Record<string, string>): Record<string, string> {
+  const redacted: Record<string, string> = {}
+  for (const [key, value] of Object.entries(headers)) {
+    redacted[key] = normalizeHeaderKey(key) === 'authorization' ? '[redacted]' : value
+  }
+  return redacted
+}

@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -49,10 +50,19 @@ class FolderService extends BaseService
     public function update(Folder $folder, User $user, FolderDTO $dto): Folder
     {
         $this->projectMemberService->assertRole($folder->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
-        $this->validateBeforeUpdate($folder, $dto);
-        $folder->update($dto->toArray());
 
-        return $folder;
+        return DB::transaction(function () use ($folder, $dto) {
+            // Lock the row being moved before re-validating so a concurrent PATCH on the
+            // same folder (e.g. two requests re-parenting A->B and B->A at once) serializes
+            // instead of both reading pre-write state and both passing assertNoCycle.
+            /** @var Folder $locked */
+            $locked = $this->getQuery()->whereKey($folder->id)->lockForUpdate()->firstOrFail();
+
+            $this->validateBeforeUpdate($locked, $dto);
+            $locked->update($dto->toArray());
+
+            return $locked;
+        });
     }
 
     public function delete(Folder $folder, User $user): void
@@ -91,8 +101,14 @@ class FolderService extends BaseService
         // this ancestor walk loop forever, holding a PHP worker until max_execution_time
         // and stalling every other request behind it. Track visited ids so a corrupt
         // chain fails closed with a 422 instead of spinning.
+        //
+        // Each visited row is locked (FOR UPDATE, within update()'s transaction) as it's
+        // read, not just found — otherwise a second concurrent re-parent walking the same
+        // chain in the opposite direction (A->B while this one does B->A) would read the
+        // same pre-write snapshot and both would pass. Locking forces the second walk to
+        // wait until the first commits, so it sees the real, just-written parent_id.
         $visited = [];
-        $current = $this->getQuery()->find($newParentId);
+        $current = $this->getQuery()->whereKey($newParentId)->lockForUpdate()->first();
         while ($current !== null) {
             if ($current->id === $folder->id || isset($visited[$current->id])) {
                 throw ValidationException::withMessages([
@@ -100,7 +116,9 @@ class FolderService extends BaseService
                 ]);
             }
             $visited[$current->id] = true;
-            $current = $current->parent_id !== null ? $this->getQuery()->find($current->parent_id) : null;
+            $current = $current->parent_id !== null
+                ? $this->getQuery()->whereKey($current->parent_id)->lockForUpdate()->first()
+                : null;
         }
     }
 }

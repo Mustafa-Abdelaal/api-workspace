@@ -8,8 +8,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { useUIStore } from '@/lib/store'
 import { unwrapVariableKey } from '@/lib/interpolation'
+import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useEnvironmentAuthConfig, useUpdateEnvironmentAuthConfig } from '@/features/variables/queries/useEnvironments'
 import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
@@ -50,7 +50,11 @@ function formFromConfig(config: {
 }
 
 export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAutomationSectionProps) {
-  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  // Resolved against this section's own `project`, not the raw global
+  // `activeEnvironmentId` — otherwise opening Project Settings for Project B while
+  // Project A's environment is globally active would read/write Project A's auth
+  // config under Project B's UI (F-V3).
+  const { environmentId: activeEnvironmentId } = useGoverningEnvironment(project.id)
   const suggestions = useAllVariableSuggestions()
 
   const { data: config, isLoading: isConfigLoading } = useEnvironmentAuthConfig(activeEnvironmentId)

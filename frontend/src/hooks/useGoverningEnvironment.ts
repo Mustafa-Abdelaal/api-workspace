@@ -16,8 +16,11 @@ interface GoverningEnvironment {
  * a Scenario Suite belonging to a different project than whatever's currently focused could
  * silently resolve variables against a foreign project's environment, or see "no environment"
  * even when its own project has one active (Phase 6.2 P0-5/P0-6).
+ *
+ * `projectId` may be `null` (e.g. a scratchpad tab with no fixed project) — `useEnvironmentList`
+ * already disables its query in that case, so this simply resolves to no governing environment.
  */
-export function useGoverningEnvironment(projectId: string): GoverningEnvironment {
+export function useGoverningEnvironment(projectId: string | null): GoverningEnvironment {
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const { data: environments = [] } = useEnvironmentList(projectId)
   const environment =

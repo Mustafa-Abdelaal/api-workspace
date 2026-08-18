@@ -186,6 +186,72 @@ describe('FolderTreePicker', () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(subSubFolder.id))
   })
 
+  // ── Keyboard-only navigation (P0 a11y fix) ────────────────────────────────
+  // The picker previously had no keyboard path at all — every row was a bare
+  // `role="option"` div with no tabIndex and no key handler. These repro the fix
+  // end-to-end without a single pointer event past the initial trigger click.
+
+  it('is a real listbox — ArrowDown moves aria-activedescendant without any row click', async () => {
+    const user = userEvent.setup()
+    renderPicker({ value: null })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+
+    const listbox = screen.getByRole('listbox', { name: /select folder/i })
+    expect(listbox).toHaveFocus()
+
+    await user.keyboard('{ArrowDown}')
+    const usersOption = screen.getByRole('option', { name: 'Users' })
+    expect(listbox).toHaveAttribute('aria-activedescendant', usersOption.id)
+  })
+
+  it('selects the highlighted root folder with Enter, no click', async () => {
+    const user = userEvent.setup()
+    const { onChange } = renderPicker({ value: null })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(onChange).toHaveBeenCalledWith(rootFolder.id)
+  })
+
+  it('ArrowRight expands a highlighted folder, then ArrowDown+Enter selects its child — no click anywhere', async () => {
+    const user = userEvent.setup()
+    const { onChange } = renderPicker({ value: null })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+
+    expect(screen.queryByRole('option', { name: 'Admin' })).not.toBeInTheDocument()
+    await user.keyboard('{ArrowDown}{ArrowRight}')
+    expect(await screen.findByRole('option', { name: 'Admin' })).toBeInTheDocument()
+
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(onChange).toHaveBeenCalledWith(subFolder.id)
+  })
+
+  it('ArrowLeft collapses an expanded folder while it is highlighted', async () => {
+    const user = userEvent.setup()
+    renderPicker({ value: null })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+
+    await user.keyboard('{ArrowDown}{ArrowRight}')
+    expect(await screen.findByRole('option', { name: 'Admin' })).toBeInTheDocument()
+
+    await user.keyboard('{ArrowLeft}')
+    expect(screen.queryByRole('option', { name: 'Admin' })).not.toBeInTheDocument()
+  })
+
+  it('ArrowLeft on a collapsed child moves highlight to its parent, not off the list', async () => {
+    const user = userEvent.setup()
+    const { onChange } = renderPicker({ value: null })
+    await user.click(screen.getByRole('button', { name: /select folder/i }))
+
+    // Users -> expand -> Admin (child, no children of its own, collapsed by definition)
+    await user.keyboard('{ArrowDown}{ArrowRight}{ArrowDown}')
+    expect(await screen.findByRole('option', { name: 'Admin' })).toBeInTheDocument()
+
+    await user.keyboard('{ArrowLeft}{Enter}')
+    // Highlight moved back up to the parent ("Users"), not the child, before selecting.
+    expect(onChange).toHaveBeenCalledWith(rootFolder.id)
+  })
+
   // ── Disabled state ─────────────────────────────────────────────────────────
 
   it('trigger is disabled when disabled prop is true', () => {

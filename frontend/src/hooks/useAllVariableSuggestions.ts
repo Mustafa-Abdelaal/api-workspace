@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useUIStore } from '@/lib/store'
+import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 
@@ -26,9 +27,14 @@ export function useAllVariableSuggestions(projectId?: string): VariableSuggestio
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
-  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
+  const resolvedProjectId = projectId ?? selectedProjectId
+  // Resolved against `resolvedProjectId`, not the raw global `activeEnvironmentId` —
+  // same F-V2 reasoning already applied to `projectVars` above, extended to `envVars`
+  // (F-V3): otherwise a chip could render resolved/green from a foreign project's
+  // active environment.
+  const { environmentId: activeEnvironmentId } = useGoverningEnvironment(resolvedProjectId)
 
-  const { data: projectVars = [] } = useProjectVariableList(projectId ?? selectedProjectId)
+  const { data: projectVars = [] } = useProjectVariableList(resolvedProjectId)
   const { data: envVars = [] } = useEnvironmentVariableList(activeEnvironmentId)
 
   return useMemo(() => {

@@ -6,7 +6,7 @@ Companion to the [History user guide](../user-guide/history.md).
 
 ## What gets stored, and where
 
-A history entry is created server-side, per Endpoint, immediately after a request against that endpoint finishes: method, URL, request headers, request body, response status code, response headers, response body, and duration in milliseconds. It's a full, literal record of exactly what went out and what came back — not a summary.
+A history entry is created server-side, per Endpoint, immediately after a request against that endpoint finishes: method, URL, request headers, request body, response status code, response headers, response body, and duration in milliseconds. It's a full, literal record of exactly what went out and what came back — not a summary — with one exception: an `Authorization` request header is written as `[redacted]` rather than its real value, since history is visible to every project member (see below) and the actual dispatched request is unaffected.
 
 Storage is capped at 50 entries per endpoint. Rather than a scheduled cleanup job, the cap is enforced inline, at write time: every time a new entry is created, anything beyond the 50 most recent for that endpoint is deleted in the same operation. There's never a moment where more than 50 entries exist for a given endpoint.
 
