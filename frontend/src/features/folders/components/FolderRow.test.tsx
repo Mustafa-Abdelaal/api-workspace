@@ -118,6 +118,20 @@ describe('FolderRow', () => {
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
+  it('shows an empty-folder hint when expanded with no sub-folders or endpoints', async () => {
+    const user = userEvent.setup()
+    renderRow({ childrenOf: makeChildrenOf([rootFolder]) })
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.getByText('Empty folder')).toBeInTheDocument()
+  })
+
+  it('does not show the empty-folder hint once it has a sub-folder', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.queryByText('Empty folder')).not.toBeInTheDocument()
+  })
+
   // ── Arbitrary depth (unlimited nesting) ────────────────────────────────────
 
   it('renders a third level of nesting when expanded all the way down', async () => {
@@ -310,6 +324,33 @@ describe('FolderRow', () => {
     expect(dialog).not.toHaveTextContent('will be permanently deleted')
   })
 
+  it('discloses how many endpoints, including sub-folders, will move to root on delete', async () => {
+    const user = userEvent.setup()
+    renderRow({
+      childrenOf: makeChildrenOf([rootFolder, subFolder]),
+      endpointsInFolder: makeEndpointsInFolder({
+        [rootFolder.id]: [{ ...mockEndpoints[0], id: 'ep-1', folder_id: rootFolder.id }],
+        [subFolder.id]: [
+          { ...mockEndpoints[0], id: 'ep-2', folder_id: subFolder.id },
+          { ...mockEndpoints[0], id: 'ep-3', folder_id: subFolder.id },
+        ],
+      }),
+    })
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('3 endpoints (including sub-folders) will be moved to the root level')
+  })
+
+  it('says no endpoints will be affected when deleting an empty folder', async () => {
+    const user = userEvent.setup()
+    renderRow({ folder: subFolder, childrenOf: makeChildrenOf([rootFolder, subFolder]) })
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('No endpoints will be affected.')
+  })
+
   it('cancels delete on Cancel click', async () => {
     const user = userEvent.setup()
     renderRow()
@@ -365,6 +406,30 @@ describe('FolderRow', () => {
     await user.type(screen.getByRole('textbox', { name: /new subfolder name/i }), 'Auth')
     await user.keyboard('{Enter}')
     await waitFor(() => expect(capturedBody).toMatchObject({ name: 'Auth', parent_id: rootFolder.id }))
+  })
+
+  it('orders a new subfolder after the highest existing sibling order, not by sibling count', async () => {
+    // A prior re-parent can leave a gap (e.g. one sibling moved away), so `children.length`
+    // and `max(order) + 1` diverge — this fixture has 2 siblings but a gap up to order 5,
+    // matching the scheme `handleMoveTo` already uses so new subfolders never land mid-list.
+    const gappedSibling: Folder = { ...subFolder, id: 'gapped-1', order: 5 }
+    const user = userEvent.setup()
+    let capturedBody: unknown = null
+    server.use(
+      http.post(`${API}/projects/${PROJECT_ID}/folders`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json(
+          { data: { id: 'new-id', project_id: PROJECT_ID, parent_id: rootFolder.id, name: 'Auth', order: 6, created_at: '', updated_at: '' } },
+          { status: 201 },
+        )
+      }),
+    )
+    renderRow({ childrenOf: makeChildrenOf([rootFolder, subFolder, gappedSibling]) })
+    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
+    await user.type(screen.getByRole('textbox', { name: /new subfolder name/i }), 'Auth')
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(capturedBody).toMatchObject({ name: 'Auth', order: 6 }))
   })
 
   it('does not fire mutation when subfolder name is empty', async () => {

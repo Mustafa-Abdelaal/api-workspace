@@ -419,7 +419,7 @@ export function EndpointFormModal({
 
           {/* Error message */}
           {errorMessage && (
-            <p className="text-xs text-red-400 leading-tight" role="alert">
+            <p className="text-xs text-destructive leading-tight" role="alert">
               {errorMessage}
             </p>
           )}

@@ -120,7 +120,7 @@ export function ProfilePage() {
                 )}
               </div>
               {updateProfile.isSuccess && (
-                <p className="text-xs text-green-400">Profile updated.</p>
+                <p className="text-xs text-green-700 dark:text-green-400">Profile updated.</p>
               )}
               {updateProfile.isError && !(updateProfile.error instanceof ApiError && updateProfile.error.status === 422) && (
                 <p className="text-xs text-destructive">
@@ -192,7 +192,7 @@ export function ProfilePage() {
                 )}
               </div>
               {passwordSuccess && (
-                <p className="text-xs text-green-400">Password changed successfully.</p>
+                <p className="text-xs text-green-700 dark:text-green-400">Password changed successfully.</p>
               )}
               {changePassword.isError &&
                 !(changePassword.error instanceof ApiError && changePassword.error.status === 422) && (
@@ -275,7 +275,7 @@ export function ProfilePage() {
                 </Button>
               </div>
               {regenerateToken.isSuccess && (
-                <p className="text-xs text-green-400">
+                <p className="text-xs text-green-700 dark:text-green-400">
                   Token regenerated. Any sessions using the old token are now invalid.
                 </p>
               )}

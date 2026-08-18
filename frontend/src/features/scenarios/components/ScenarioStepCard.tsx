@@ -202,7 +202,7 @@ export function ScenarioStepCard({
               {step.label || '(untitled step)'}
             </span>
             {step.url && (
-              <span className="text-[10px] font-mono text-muted-foreground/50 truncate max-w-[220px]">
+              <span className="text-[10px] font-mono text-muted-foreground truncate max-w-[220px]">
                 {step.url}
               </span>
             )}
@@ -294,7 +294,7 @@ export function ScenarioStepCard({
               {step.mode === 'endpoint' ? 'Use custom URL instead' : 'Pick an existing endpoint instead'}
             </button>
             {step.mode === 'endpoint' && step.url && (
-              <span className="text-[10px] font-mono text-muted-foreground/50 truncate">
+              <span className="text-[10px] font-mono text-muted-foreground truncate">
                 {step.method} {step.url}
               </span>
             )}
@@ -354,7 +354,7 @@ export function ScenarioStepCard({
                   disabled={isPending}
                 />
               </div>
-              <p className="text-[10px] text-muted-foreground/50 leading-tight">
+              <p className="text-[10px] text-muted-foreground leading-tight">
                 Overrides the workflow-wide thread count/delay for just this step — use to run setup steps once
                 and race only this one.
               </p>
@@ -642,7 +642,7 @@ export function ScenarioStepCard({
                   actually came from the intended host, versus a routing bug silently hitting the
                   app's own dev server or a stale base URL. */}
               {dryRun.requestUrl && (
-                <span className="text-muted-foreground/60 truncate" title={dryRun.requestUrl}>
+                <span className="text-muted-foreground truncate" title={dryRun.requestUrl}>
                   → {dryRun.requestUrl}
                 </span>
               )}

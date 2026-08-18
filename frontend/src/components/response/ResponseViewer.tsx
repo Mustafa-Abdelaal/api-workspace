@@ -25,8 +25,8 @@ function statusColorClass(status: number): string {
 }
 
 function latencyColorClass(ms: number): string {
-  if (ms < 200) return 'text-green-400'
-  if (ms < 800) return 'text-yellow-400'
+  if (ms < 200) return 'text-green-700 dark:text-green-400'
+  if (ms < 800) return 'text-yellow-700 dark:text-yellow-400'
   return 'text-red-700 dark:text-red-400'
 }
 
@@ -140,7 +140,7 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
           aria-label="Copy response body"
           title="Copy response body"
         >
-          {copied ? <Check size={13} className="text-green-400" /> : <Copy size={13} />}
+          {copied ? <Check size={13} className="text-green-700 dark:text-green-400" /> : <Copy size={13} />}
         </button>
       </div>
 
@@ -188,11 +188,11 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
               {requestFailed ? (
                 <ShieldOff size={11} className="text-muted-foreground" aria-label="Contract not evaluated — request failed" />
               ) : violations.length > 0 ? (
-                <span className="px-1 rounded text-[10px] bg-yellow-500/20 text-yellow-400" aria-label={`${violations.length} drift violations`}>
+                <span className="px-1 rounded text-[10px] bg-yellow-500/20 text-yellow-700 dark:text-yellow-400" aria-label={`${violations.length} drift violations`}>
                   {violations.length}
                 </span>
               ) : (
-                <ShieldCheck size={11} className="text-green-400" />
+                <ShieldCheck size={11} className="text-green-700 dark:text-green-400" />
               )}
             </button>
           )}
@@ -242,7 +242,7 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
           ) : violations.length > 0 ? (
             <DriftReport violations={violations} />
           ) : (
-            <div className="flex items-center gap-2 px-2 py-1 text-xs text-green-400">
+            <div className="flex items-center gap-2 px-2 py-1 text-xs text-green-700 dark:text-green-400">
               <ShieldCheck size={14} />
               <span>No contract violations — response matches the linked resource schema.</span>
             </div>

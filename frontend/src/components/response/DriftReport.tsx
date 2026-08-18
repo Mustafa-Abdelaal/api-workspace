@@ -14,9 +14,9 @@ const TYPE_LABEL: Record<DriftViolationType, string> = {
 
 const TYPE_COLOR: Record<DriftViolationType, string> = {
   missing_required: 'text-red-700 dark:text-red-400 bg-red-500/10',
-  type_mismatch: 'text-orange-400 bg-orange-500/10',
-  nullable_violation: 'text-yellow-400 bg-yellow-500/10',
-  enum_breach: 'text-purple-400 bg-purple-500/10',
+  type_mismatch: 'text-orange-700 dark:text-orange-400 bg-orange-500/10',
+  nullable_violation: 'text-yellow-700 dark:text-yellow-400 bg-yellow-500/10',
+  enum_breach: 'text-purple-700 dark:text-purple-400 bg-purple-500/10',
   not_an_object: 'text-red-700 dark:text-red-400 bg-red-500/10',
 }
 

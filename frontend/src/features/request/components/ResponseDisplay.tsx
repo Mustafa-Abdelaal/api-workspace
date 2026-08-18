@@ -105,7 +105,7 @@ export function ResponseDisplay({ tabId }: ResponseDisplayProps) {
         </div>
       ) : (
         <div className="flex flex-col gap-1">
-          <span className="text-xs text-yellow-400">Could not parse response as JSON</span>
+          <span className="text-xs text-yellow-700 dark:text-yellow-400">Could not parse response as JSON</span>
           <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto max-h-72 whitespace-pre-wrap break-all">
             {result.body}
           </pre>

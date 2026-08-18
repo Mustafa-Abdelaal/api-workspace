@@ -105,7 +105,7 @@ export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
                 aria-label="JSON path"
                 className={cn(
                   'h-7 min-w-0 flex-1 rounded border border-border bg-muted/40 px-2',
-                  'font-mono text-xs text-foreground placeholder:text-muted-foreground/50',
+                  'font-mono text-xs text-foreground placeholder:text-muted-foreground',
                   'focus:outline-none focus:ring-1 focus:ring-ring',
                 )}
               />
@@ -122,7 +122,7 @@ export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
                 aria-label="Variable key"
                 className={cn(
                   'h-7 min-w-0 flex-1 rounded border border-border bg-muted/40 px-2',
-                  'font-mono text-xs text-foreground placeholder:text-muted-foreground/50',
+                  'font-mono text-xs text-foreground placeholder:text-muted-foreground',
                   'focus:outline-none focus:ring-1 focus:ring-ring',
                 )}
               />

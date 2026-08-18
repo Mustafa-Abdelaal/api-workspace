@@ -187,7 +187,7 @@ export function GenerateDTODialog({
                     <span className="text-xs font-mono flex-1 truncate text-muted-foreground">
                       {sk.key}
                     </span>
-                    <span className="text-[10px] font-mono text-purple-400 shrink-0">
+                    <span className="text-[10px] font-mono text-purple-700 dark:text-purple-400 shrink-0">
                       {sk.kind === 'array' ? `[…${sk.arrayLength ?? ''}]` : '{…}'}
                     </span>
                   </div>

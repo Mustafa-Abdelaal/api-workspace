@@ -72,7 +72,7 @@ export function ColdStartPanel({ backendOnline, dbOnline, onClose }: Props) {
               ? <CheckCircle2 size={12} className="text-green-700 dark:text-green-400 shrink-0" />
               : <Loader2 size={12} className="text-amber-700 dark:text-amber-400 shrink-0 animate-spin" />}
             <span className="text-foreground">Backend</span>
-            <span className="text-muted-foreground/50">Render</span>
+            <span className="text-muted-foreground">Render</span>
           </div>
           <span className="text-muted-foreground">~60 s</span>
         </div>
@@ -83,9 +83,9 @@ export function ColdStartPanel({ backendOnline, dbOnline, onClose }: Props) {
               ? <CheckCircle2 size={12} className="text-green-700 dark:text-green-400 shrink-0" />
               : backendOnline
                 ? <Loader2 size={12} className="text-amber-700 dark:text-amber-400 shrink-0 animate-spin" />
-                : <Loader2 size={12} className="text-muted-foreground/30 shrink-0" />}
+                : <Loader2 size={12} className="text-muted-foreground shrink-0" />}
             <span className="text-foreground">Database</span>
-            <span className="text-muted-foreground/50">Aiven MySQL</span>
+            <span className="text-muted-foreground">Aiven MySQL</span>
           </div>
           <span className="text-muted-foreground">~5 min</span>
         </div>

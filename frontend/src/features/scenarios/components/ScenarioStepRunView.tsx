@@ -13,7 +13,7 @@ function fireSpreadMs(threads: ScenarioThreadResult[]): number | null {
 }
 
 function threadStatusClass(thread: ScenarioThreadResult): string {
-  if (thread.status === 'pending') return 'bg-muted-foreground/30'
+  if (thread.status === 'pending') return 'bg-muted-foreground'
   if (thread.status === 'running') return 'bg-muted-foreground animate-pulse'
   if (thread.status === 'success') return 'bg-green-500'
   return 'bg-red-500'

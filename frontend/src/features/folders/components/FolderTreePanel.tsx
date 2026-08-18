@@ -26,7 +26,7 @@ import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useMoveEndpoint } from '@/features/endpoints/queries/useMoveEndpoint'
 import { useUIStore } from '@/lib/store'
-import { subtreeHasEndpoint } from '@/lib/folderTree'
+import { subtreeHasEndpoint, descendantIds } from '@/lib/folderTree'
 import { FolderRow } from './FolderRow'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
@@ -62,23 +62,6 @@ function describeDragItem(id: string, folders: Folder[], endpoints: Endpoint[]):
   const endpoint = endpoints.find((e) => e.id === id)
   if (endpoint) return `Endpoint ${endpoint.name ?? endpoint.path}`
   return 'Item'
-}
-
-// The dragged folder's own id + every descendant at any depth — none of these may
-// become its new parent without creating a cycle (mirrors FolderService::assertNoCycle).
-function descendantIds(folderId: string, allFolders: Folder[]): Set<string> {
-  const ids = new Set<string>([folderId])
-  let changed = true
-  while (changed) {
-    changed = false
-    for (const f of allFolders) {
-      if (f.parent_id && ids.has(f.parent_id) && !ids.has(f.id)) {
-        ids.add(f.id)
-        changed = true
-      }
-    }
-  }
-  return ids
 }
 
 interface FolderTreePanelProps {

@@ -130,7 +130,7 @@ function FieldRow({ field, depth, allResources, visitedIds }: FieldRowProps) {
         <span className="w-6 shrink-0 flex items-center justify-center">
           {field.nullable && (
             <span
-              className="w-1.5 h-1.5 rounded-full border border-muted-foreground/50"
+              className="w-1.5 h-1.5 rounded-full border border-muted-foreground"
               title="Nullable"
               aria-label="Nullable field"
             />

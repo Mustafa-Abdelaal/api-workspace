@@ -91,6 +91,12 @@ export function FolderRow({
   const children = childrenOf(folder.id)
   const endpoints = endpointsInFolder(folder.id)
   const descendantFolders = showDeleteDialog ? collectDescendantFolders(folder.id, childrenOf) : []
+  // Every endpoint that will be re-homed to root on delete — this folder's own, plus every
+  // descendant folder's (a 2-level-cap-era count would have missed endpoints held several
+  // levels down, flattened by the `nullOnDelete` FK).
+  const descendantEndpointCount = showDeleteDialog
+    ? endpoints.length + descendantFolders.reduce((sum, f) => sum + endpointsInFolder(f.id).length, 0)
+    : 0
   // Excludes this folder and its own subtree from the "Move to…" picker — the same
   // self/descendant rule the drag-and-drop path enforces, just via a keyboard-reachable UI.
   const moveTargetFolders = isMoveDialogOpen
@@ -149,8 +155,12 @@ export function FolderRow({
   function commitNewSubFolder() {
     const name = newSubFolderName.trim()
     if (!name) { setIsCreatingSubFolder(false); return }
+    // Matches the order scheme every other folder-placing write path uses (drag-reparent's
+    // `handleDragEnd`, this row's own `handleMoveTo` below) — `children.length` disagreed
+    // with `max(order) + 1` once a re-parent left a gap, letting new subfolders land mid-list.
+    const newOrder = children.length > 0 ? Math.max(...children.map((f) => f.order)) + 1 : 0
     createFolder.mutate(
-      { name, parent_id: folder.id, order: children.length },
+      { name, parent_id: folder.id, order: newOrder },
       {
         onSuccess: () => {
           setNewSubFolderName('')
@@ -290,6 +300,10 @@ export function FolderRow({
             />
           ))}
 
+          {!forceExpand && !isCreatingSubFolder && sortedChildren.length === 0 && sortedEndpoints.length === 0 && (
+            <p className="h-7 px-2 flex items-center text-[10px] text-muted-foreground italic">Empty folder</p>
+          )}
+
           {canEdit && isCreatingSubFolder && (
             <input
               autoFocus
@@ -327,7 +341,15 @@ export function FolderRow({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete folder</AlertDialogTitle>
             <AlertDialogDescription>
-              Delete folder &ldquo;{folder.name}&rdquo;? Endpoints inside will be moved to the root level.
+              Delete folder &ldquo;{folder.name}&rdquo;?
+              {descendantEndpointCount > 0 ? (
+                <>
+                  {' '}{descendantEndpointCount} endpoint{descendantEndpointCount === 1 ? '' : 's'}
+                  {descendantFolders.length > 0 ? ' (including sub-folders)' : ''} will be moved to the root level.
+                </>
+              ) : (
+                ' No endpoints will be affected.'
+              )}
               {descendantFolders.length > 0 && (
                 <>
                   {' '}

@@ -356,7 +356,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, resolvedBaseUrl = 
       {!url && (
         <button
           type="button"
-          className="shrink-0 h-7 px-2 flex items-center justify-center font-mono text-[10px] text-muted-foreground/50 hover:text-muted-foreground border border-dashed border-border/50 hover:border-border rounded transition-colors"
+          className="shrink-0 h-7 px-2 flex items-center justify-center font-mono text-[10px] text-muted-foreground hover:text-muted-foreground border border-dashed border-border/50 hover:border-border rounded transition-colors"
           onClick={() => setCurlImportDialogOpen(true)}
           aria-label="Import from cURL"
           title="Paste a cURL command"

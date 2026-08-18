@@ -73,7 +73,7 @@ export function ConcurrencyTimeline({ threads }: ConcurrencyTimelineProps) {
           </div>
         )
       })}
-      <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground/50">
+      <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground">
         <span>0ms</span>
         <span>{totalMs.toFixed(1)}ms</span>
       </div>

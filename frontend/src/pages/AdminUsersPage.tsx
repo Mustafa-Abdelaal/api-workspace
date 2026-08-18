@@ -158,14 +158,14 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
                     <td className="px-4 py-2 font-mono text-muted-foreground">{u.email}</td>
                     <td className="px-4 py-2">
                       {u.is_admin && (
-                        <span className="text-[10px] font-mono text-yellow-400 border border-yellow-400/30 rounded px-1">
+                        <span className="text-[10px] font-mono text-yellow-700 dark:text-yellow-400 border border-yellow-400/30 rounded px-1">
                           admin
                         </span>
                       )}
                     </td>
                     <td className="px-4 py-2 text-muted-foreground">
                       {(u.projects ?? []).length === 0 ? (
-                        <span className="text-muted-foreground/50">No projects</span>
+                        <span className="text-muted-foreground">No projects</span>
                       ) : (
                         <span
                           title={u.projects.map((p) => `${p.name} (${ROLE_LABELS[p.role as ProjectRole] ?? p.role})`).join(', ')}
@@ -316,7 +316,7 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
               </div>
             </div>
             {createSuccess && (
-              <p className="text-xs text-green-400">User created successfully.</p>
+              <p className="text-xs text-green-700 dark:text-green-400">User created successfully.</p>
             )}
             {createUser.isError &&
               !(createUser.error instanceof ApiError && createUser.error.status === 422) && (

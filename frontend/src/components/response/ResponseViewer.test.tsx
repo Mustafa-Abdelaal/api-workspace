@@ -104,13 +104,13 @@ describe('ResponseViewer', () => {
   it('applies green latency class for < 200 ms', () => {
     seedResponse(ok({ durationMs: 100 }))
     render()
-    expect(screen.getByLabelText('Response time')).toHaveClass('text-green-400')
+    expect(screen.getByLabelText('Response time')).toHaveClass('text-green-700', 'dark:text-green-400')
   })
 
   it('applies yellow latency class for 200–800 ms', () => {
     seedResponse(ok({ durationMs: 500 }))
     render()
-    expect(screen.getByLabelText('Response time')).toHaveClass('text-yellow-400')
+    expect(screen.getByLabelText('Response time')).toHaveClass('text-yellow-700', 'dark:text-yellow-400')
   })
 
   it('applies red latency class for > 800 ms', () => {

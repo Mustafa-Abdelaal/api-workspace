@@ -300,7 +300,7 @@ export function TopBar() {
           {user?.is_admin && (
             <Link
               to="/admin/users"
-              className="text-muted-foreground hover:text-yellow-400 transition-colors"
+              className="text-muted-foreground hover:text-yellow-700 dark:hover:text-yellow-400 transition-colors"
               aria-label="Site Admin"
               title="Site Admin — manages all user accounts, separate from project roles"
             >

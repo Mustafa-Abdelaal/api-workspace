@@ -23,9 +23,9 @@ interface ExampleManagerProps {
 
 function statusCodeColor(code: number): string {
   if (code >= 500) return 'text-red-500'
-  if (code >= 400) return 'text-yellow-400'
-  if (code >= 300) return 'text-blue-400'
-  return 'text-green-400'
+  if (code >= 400) return 'text-yellow-700 dark:text-yellow-400'
+  if (code >= 300) return 'text-blue-700 dark:text-blue-400'
+  return 'text-green-700 dark:text-green-400'
 }
 
 export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
@@ -192,7 +192,7 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
               {/* Actions — visible on hover */}
               <div className="shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                 <button
-                  className="h-6 px-2 text-[10px] font-medium text-blue-400 hover:text-blue-300 border border-blue-400/30 hover:border-blue-400/60 rounded transition-colors"
+                  className="h-6 px-2 text-[10px] font-medium text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 border border-blue-400/30 hover:border-blue-400/60 rounded transition-colors"
                   onClick={(e) => { e.stopPropagation(); handleLoad(example) }}
                   aria-label={`Load ${example.name}`}
                   title="Load into request panel"

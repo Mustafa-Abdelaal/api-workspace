@@ -97,7 +97,7 @@ function GlobalTab() {
           matches the care already given this phase's other idle/informational states
           (Phase 6.2 impeccable critique, "Global scope durability" finding). */}
       <div className="flex items-start gap-1.5 px-3 pt-2 pb-1 shrink-0">
-        <Info className="h-3 w-3 text-muted-foreground/50 shrink-0 mt-0.5" />
+        <Info className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
         <p className="text-[10px] text-muted-foreground leading-snug">
           Stored in this browser only — not shared with teammates or synced across devices.
           Use Project variables for anything the team should share.
@@ -495,7 +495,7 @@ function ProjectTab() {
           <Globe className="h-3 w-3 text-muted-foreground shrink-0" />
           <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide flex-1">Base URL</span>
           <span title="If the project's Base URL field (Project Settings) contains {{baseUrl}}, this value fills that placeholder. Otherwise, this value replaces the project's Base URL entirely for this environment. Leave empty to use the project's Base URL as-is.">
-            <Info className="h-3 w-3 text-muted-foreground/50 cursor-default shrink-0" />
+            <Info className="h-3 w-3 text-muted-foreground cursor-default shrink-0" />
           </span>
         </div>
         {!activeEnvironmentId ? (
