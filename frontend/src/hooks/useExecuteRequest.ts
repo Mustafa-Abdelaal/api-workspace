@@ -6,7 +6,7 @@ import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
 import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
-import { dedupeProjectDefaultHeaders, redactAuthorizationHeader } from '@/lib/headerDedupe'
+import { dedupeProjectDefaultHeaders, redactAuthorizationHeader, setHeader, normalizeHeaderKey } from '@/lib/headerDedupe'
 import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -89,10 +89,14 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const isLoading = tabExecution?.status === 'loading'
   const status = tabExecution?.status ?? 'idle'
 
-  const execute = useCallback(async () => {
-    if (!draft || isLoading) return
-
-    setLoading(tabId)
+  // Builds the exact `ExecutionRequest` `execute()` would dispatch, without dispatching
+  // it — extracted so "Copy/Preview/Edit as cURL" (`RequestPanel.tsx`'s pre-Send fallback)
+  // can reuse the real scope-resolution/auth/header/base-URL logic instead of a separate,
+  // divergent reimplementation (audit F-B4: the old inline fallback did naive string
+  // concatenation for the base URL, never interpolated `{{baseUrl}}`, and carried no
+  // project defaults or auth). Returns `null` before the draft initializes.
+  const buildRequest = useCallback((): ExecutionRequest | null => {
+    if (!draft) return null
 
     // Scope resolution order: Session → Active Environment → Project → Global
     const sessionScope = sessionOverrides
@@ -135,26 +139,29 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     })()
 
     if (effectiveBody) {
-      headers['Content-Type'] = 'application/json'
+      setHeader(headers, 'Content-Type', 'application/json')
     }
 
     // Endpoint-specific header keys (any state) suppress matching project defaults.
     // Dedup first so a duplicate project-default row (Phase 6.2 P0-2) can't put the
     // same header key on the wire twice.
     const draftHeaderKeys = new Set(
-      draft.headers.filter((h) => h.key.trim()).map((h) => h.key.trim().toLowerCase()),
+      draft.headers.filter((h) => h.key.trim()).map((h) => normalizeHeaderKey(h.key)),
     )
     for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
       if (disabledProjectHeaders.includes(ph.id)) continue
       const key = ph.key.trim()
-      if (key && !draftHeaderKeys.has(key.toLowerCase())) {
-        headers[key] = interpolate(ph.value, scopes)
+      if (key && !draftHeaderKeys.has(normalizeHeaderKey(key))) {
+        setHeader(headers, key, interpolate(ph.value, scopes))
       }
     }
 
+    // A differently-cased key here (e.g. a project default already wrote `Content-Type`,
+    // the user typed `content-type`) must override, not add a second key that later
+    // merges into one comma-joined value on the wire (audit F-H1).
     for (const h of draft.headers) {
       if (h.enabled && h.key.trim()) {
-        headers[h.key.trim()] = interpolate(h.value, scopes)
+        setHeader(headers, h.key.trim(), interpolate(h.value, scopes))
       }
     }
 
@@ -185,12 +192,36 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     )
     const resolvedBody = effectiveBody ? interpolate(effectiveBody, scopes) : null
 
-    const request: ExecutionRequest = {
+    return {
       method: draft.method,
       url: resolvedUrl,
       headers,
       body: resolvedBody,
     }
+  }, [
+    draft,
+    bodyMode,
+    formRows,
+    sessionOverrides,
+    envVarRows,
+    projectVarRows,
+    globalVariables,
+    disabledProjectHeaders,
+    projectDefaultHeaders,
+    authType,
+    authConfig,
+    projectDefaultAuthType,
+    projectDefaultAuthConfig,
+    projectBaseUrl,
+    queryParams,
+  ])
+
+  const execute = useCallback(async () => {
+    if (isLoading) return
+    const request = buildRequest()
+    if (!request) return
+
+    setLoading(tabId)
 
     setLastExecutedRequest(tabId, request)
     const result = await dispatch(request)
@@ -207,13 +238,13 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // keep using the client-only journal.
     if (endpointId) {
       createHistoryEntry.mutate({
-        method: draft.method,
-        url: resolvedUrl,
+        method: request.method,
+        url: request.url,
         // Shared, per-endpoint history is readable by any project member — mask the
         // resolved Authorization value before it's persisted (F-A10). The dispatched
         // `request` above (and the client-only journal entry below) keep the real value.
-        request_headers: redactAuthorizationHeader(headers),
-        request_body: resolvedBody,
+        request_headers: redactAuthorizationHeader(request.headers),
+        request_body: request.body,
         response_status_code: result.response.status,
         response_headers: result.response.headers,
         response_body: result.response.body,
@@ -224,8 +255,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         id: crypto.randomUUID(),
         endpointName: endpointName ?? null,
         endpointId: null,
-        method: draft.method,
-        url: resolvedUrl,
+        method: request.method,
+        url: request.url,
         status: result.response.status,
         durationMs: result.response.durationMs,
         timestamp: new Date().toISOString(),
@@ -269,27 +300,13 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       }
     }
   }, [
-    draft,
-    bodyMode,
-    formRows,
+    buildRequest,
     isLoading,
     tabId,
-    globalVariables,
-    sessionOverrides,
     selectedProjectId,
-    projectVarRows,
     activeEnvironmentId,
-    envVarRows,
-    projectDefaultHeaders,
-    disabledProjectHeaders,
-    authType,
-    authConfig,
-    projectDefaultAuthType,
-    projectDefaultAuthConfig,
     endpointName,
     endpointId,
-    projectBaseUrl,
-    queryParams,
     chainRules,
     setLoading,
     setSuccess,
@@ -302,5 +319,5 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     upsertEnvVariable,
   ])
 
-  return { execute, isLoading, status }
+  return { execute, isLoading, status, buildRequestPreview: buildRequest }
 }

@@ -143,6 +143,29 @@ describe('FolderRow', () => {
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
+  // ── Tree semantics — depth conveyed to assistive tech (audit "no tree semantics") ──
+
+  it("names its own nesting depth in the row's accessible name", () => {
+    renderRow({ depth: 2 })
+    expect(screen.getByRole('button', { name: /toggle folder users, level 3/i })).toBeInTheDocument()
+  })
+
+  it('reports a distinct level for each depth once expanded three levels deep', async () => {
+    const user = userEvent.setup()
+    renderRow({ childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]) })
+    await user.click(screen.getByRole('button', { name: /toggle folder users, level 1/i }))
+    expect(screen.getByRole('button', { name: /toggle folder admin, level 2/i })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /toggle folder admin, level 2/i }))
+    expect(screen.getByRole('button', { name: /toggle folder permissions, level 3/i })).toBeInTheDocument()
+  })
+
+  it("exposes an expanded folder's contents as a named ARIA group", async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    expect(screen.getByRole('group', { name: 'Users contents' })).toBeInTheDocument()
+  })
+
   // ── Inline rename ─────────────────────────────────────────────────────────
 
   it('shows rename input on double-click', async () => {

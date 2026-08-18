@@ -59,6 +59,23 @@ describe('FolderTreePanel', () => {
     await waitFor(() => expect(screen.getAllByText('/users').length).toBeGreaterThan(0))
   })
 
+  // Root folders are their own named ARIA group, distinct from the ungrouped endpoints
+  // and inline-create input that sit alongside them at the root level (audit "no tree
+  // semantics anywhere in the sidebar").
+  it('exposes the root folder list as a named ARIA group', async () => {
+    renderPanel()
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Folders' })).toBeInTheDocument())
+  })
+
+  it('does not render a root folder group when the project has no folders', async () => {
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () => HttpResponse.json({ data: [] })),
+    )
+    renderPanel()
+    await waitFor(() => expect(screen.getAllByText('/users').length).toBeGreaterThan(0))
+    expect(screen.queryByRole('group', { name: 'Folders' })).not.toBeInTheDocument()
+  })
+
   it('expands a folder and shows its sub-folder', async () => {
     const user = userEvent.setup()
     renderPanel()

@@ -207,7 +207,14 @@ export function FolderRow({
             )}
             role="button"
             tabIndex={0}
-            aria-label={`Toggle folder ${folder.name}`}
+            // Depth is otherwise conveyed only by indentation — inaudible to a screen
+            // reader, and the sole cue at depth ≥6 once truncation eats the indent's visual
+            // room too (audit "No tree semantics anywhere in the sidebar"). A full ARIA tree
+            // (role="tree"/"treeitem" + roving tabindex) is a separate, larger keyboard-model
+            // project — converting this row's role from "button" would also break every
+            // existing `getByRole('button', ...)` query across this component's test suite —
+            // so depth rides in the accessible name instead, which is additive and safe.
+            aria-label={`Toggle folder ${folder.name}, level ${depth + 1}`}
             aria-expanded={expanded}
             onClick={() => setIsExpanded((v) => !v)}
             onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename() }}
@@ -256,7 +263,7 @@ export function FolderRow({
       </ContextMenu>
 
       {expanded && (
-        <div className="ml-3 border-l border-border/50 pl-1">
+        <div className="ml-3 border-l border-border/50 pl-1" role="group" aria-label={`${folder.name} contents`}>
           {(forceExpand
             ? sortedChildren.filter((child) => subtreeHasEndpoint(child.id, () => true, childrenOf, endpointsInFolder))
             : sortedChildren

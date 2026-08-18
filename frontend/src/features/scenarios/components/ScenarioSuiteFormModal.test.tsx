@@ -733,6 +733,36 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
     expect(capturedHeaders!.get('accept')).toBe('application/json')
   })
 
+  // F-H1 — a step's own header must override a project default of the same name even
+  // when the two differ only by case, not survive alongside it as a second wire header
+  // that `fetch`'s Headers constructor then comma-joins into one garbled value.
+  it("overrides a project default header with the step's own header when they differ only by case", async () => {
+    let capturedHeaders: Headers | null = null
+    server.use(
+      http.get(`${API}/projects/${projectId}/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: projectId, key: 'ACCEPT', value: 'application/json', order: 0 },
+        ] }),
+      ),
+      http.get('https://api.example.com/x', ({ request }) => {
+        capturedHeaders = request.headers
+        return HttpResponse.json({})
+      }),
+    )
+    const { queryClient } = renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    addCustomStep('Step', 'https://api.example.com/x')
+    fireEvent.click(screen.getByRole('button', { name: /add header/i }))
+    fireEvent.change(screen.getByLabelText('Header name'), { target: { value: 'accept' } })
+    fireEvent.change(screen.getByLabelText('Header value'), { target: { value: 'text/plain' } })
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', projectId, 'default-headers'])).toBeDefined(),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(capturedHeaders).not.toBeNull())
+    expect(capturedHeaders!.get('accept')).toBe('text/plain')
+  })
+
   // F-A3 — a query-param API key is injected into the URL, not a header.
   it('appends a query-param API key auth to the dry run URL instead of a header', async () => {
     let capturedUrl = ''

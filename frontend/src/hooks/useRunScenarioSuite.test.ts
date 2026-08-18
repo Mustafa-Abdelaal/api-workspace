@@ -208,6 +208,72 @@ describe('useRunScenarioSuite', () => {
     expect(stepOneHeaders!.get('content-type')).toBe('application/json')
   })
 
+  // Audit F-H1/F-H2: a differently-cased header key must override an earlier write, not
+  // survive as a second key that the Fetch `Headers` constructor then merges into one
+  // comma-joined wire value — and the auto-set Content-Type must be one of the writes
+  // this applies to, not exempt from it.
+
+  it("overrides the auto-set Content-Type with the step's own lowercase content-type header, instead of merging both onto the wire", async () => {
+    let stepOneHeaders: Headers | null = null
+    server.use(
+      http.get(`${API}/projects/proj-1/default-headers`, () => HttpResponse.json({ data: [] })),
+      http.post(STEP_ONE_URL, ({ request }) => {
+        stepOneHeaders = request.headers
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+    const suiteWithBody: ScenarioSuite = {
+      ...suite,
+      thread_count: 1,
+      steps: [{
+        ...suite.steps[0],
+        method: 'POST',
+        headers: { 'content-type': 'application/xml' },
+        body: { a: 1 },
+      }],
+    }
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(suiteWithBody))
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+    )
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(stepOneHeaders!.get('content-type')).toBe('application/xml')
+  })
+
+  it("overrides a project default header with the step's own header when they differ only by case", async () => {
+    let stepOneHeaders: Headers | null = null
+    server.use(
+      http.get(`${API}/projects/proj-1/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: 'proj-1', key: 'ACCEPT', value: 'application/json', order: 0 },
+        ] }),
+      ),
+      http.get(STEP_ONE_URL, ({ request }) => {
+        stepOneHeaders = request.headers
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+    const suiteWithLowercaseAccept: ScenarioSuite = {
+      ...suite,
+      thread_count: 1,
+      steps: [{ ...suite.steps[0], headers: { accept: 'text/plain' } }],
+    }
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(suiteWithLowercaseAccept))
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+    )
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(stepOneHeaders!.get('accept')).toBe('text/plain')
+  })
+
   it('stamps every thread with a firedAtMs timestamp captured before dispatch resolves', async () => {
     server.use(
       http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),

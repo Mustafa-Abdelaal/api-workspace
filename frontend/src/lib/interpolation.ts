@@ -30,56 +30,68 @@ function lookupVariable(key: string, scopes: Array<Record<string, string>>): str
   return null
 }
 
-/** Which field is actually driving the resolved base URL, for UI display. */
-export type BaseUrlSource = 'project' | 'environment-override' | 'none'
+/** Which field is actually driving the resolved base URL, for UI display. A variable win
+ * names the scope it actually came from (audit F-B2) instead of collapsing every
+ * variable-scope win into one `'environment-override'` label — the prior 3-value type
+ * couldn't distinguish a session override, a project variable, or a global variable from
+ * an actual environment variable, so the chip's tooltip/CTA blamed "this environment"
+ * even when no environment was active at all. */
+export type BaseUrlSource = 'project' | 'session' | 'environment' | 'project-variable' | 'global' | 'none'
 
 /**
- * Resolves the base URL a request should be sent to, and which field is
- * authoritative for it — the two are computed together so the UI can never
- * show a resolved value whose "edit this to change it" pointer is wrong.
- *
- * Two independent ways an environment's `baseUrl` variable can drive the base URL,
- * disambiguated by whether `projectBaseUrl` itself references `{{baseUrl}}`:
- *  - Templated ('project'): `projectBaseUrl` is e.g. `https://{{baseUrl}}/isupply-staging/`
- *    — the variable fills in just its placeholder, same as any other `{{var}}` in the
- *    template, leaving the surrounding scheme/path intact. Project Settings is where
- *    to edit the shape of the URL.
- *  - Full override ('environment-override'): `projectBaseUrl` is a plain URL with no
- *    `{{baseUrl}}` placeholder (or unset) — an environment's `baseUrl` variable
- *    replaces it wholesale, so switching environments can swap a project's base URL
- *    without editing it. The environment variable is where to edit it.
+ * Resolves the base URL a request should be sent to. Two independent ways a `baseUrl`
+ * variable can drive it, disambiguated by whether `projectBaseUrl` itself references
+ * `{{baseUrl}}`:
+ *  - Templated: `projectBaseUrl` is e.g. `https://{{baseUrl}}/isupply-staging/` — the
+ *    variable fills in just its placeholder, same as any other `{{var}}` in the template,
+ *    leaving the surrounding scheme/path intact. Project Settings is where to edit the
+ *    shape of the URL.
+ *  - Full override: `projectBaseUrl` is a plain URL with no `{{baseUrl}}` placeholder (or
+ *    unset) — a `baseUrl` variable replaces it wholesale, so switching scopes can swap a
+ *    project's base URL without editing it.
  */
-function resolveBaseUrl(
-  projectBaseUrl: string,
-  scopes: Array<Record<string, string>>,
-): { value: string; source: BaseUrlSource } {
-  const envBaseUrl = lookupVariable('baseUrl', scopes)
-  const referencesBaseUrlVar = /\{\{\s*baseUrl\s*}}/.test(projectBaseUrl)
-  if (envBaseUrl && !referencesBaseUrlVar) {
-    return { value: interpolate(envBaseUrl, scopes), source: 'environment-override' }
-  }
-  if (projectBaseUrl) {
-    return { value: interpolate(projectBaseUrl, scopes), source: 'project' }
-  }
-  if (envBaseUrl) {
-    return { value: interpolate(envBaseUrl, scopes), source: 'environment-override' }
-  }
-  return { value: '', source: 'none' }
-}
-
 export function resolveEffectiveBaseUrl(
   projectBaseUrl: string,
   scopes: Array<Record<string, string>>,
 ): string {
-  return resolveBaseUrl(projectBaseUrl, scopes).value
+  const envBaseUrl = lookupVariable('baseUrl', scopes)
+  const referencesBaseUrlVar = /\{\{\s*baseUrl\s*}}/.test(projectBaseUrl)
+  if (envBaseUrl && !referencesBaseUrlVar) return interpolate(envBaseUrl, scopes)
+  if (projectBaseUrl) return interpolate(projectBaseUrl, scopes)
+  if (envBaseUrl) return interpolate(envBaseUrl, scopes)
+  return ''
 }
 
-/** Which field is authoritative for the resolved base URL — see `resolveBaseUrl`. */
+/** The canonical session → environment → project → global priority chain
+ * (`docs/rules/frontend.md` Variable Resolver Priority), named so
+ * `resolveBaseUrlSource` can report which scope actually won instead of a single
+ * catch-all label. */
+export interface NamedVariableScopes {
+  session: Record<string, string>
+  environment: Record<string, string>
+  project: Record<string, string>
+  global: Record<string, string>
+}
+
+const SCOPE_PRIORITY = ['session', 'environment', 'project', 'global'] as const
+
+/** Which field is authoritative for the resolved base URL, for UI display — computed
+ * against named scopes (unlike `resolveEffectiveBaseUrl`'s bare priority-ordered array)
+ * so a variable win can be attributed to the scope it actually came from. */
 export function resolveBaseUrlSource(
   projectBaseUrl: string,
-  scopes: Array<Record<string, string>>,
+  scopes: NamedVariableScopes,
 ): BaseUrlSource {
-  return resolveBaseUrl(projectBaseUrl, scopes).source
+  const referencesBaseUrlVar = /\{\{\s*baseUrl\s*}}/.test(projectBaseUrl)
+  const winningScope = SCOPE_PRIORITY.find((name) =>
+    Object.prototype.hasOwnProperty.call(scopes[name], 'baseUrl'),
+  )
+  const winningSource: BaseUrlSource | undefined =
+    winningScope === 'project' ? 'project-variable' : winningScope
+  if (winningSource && !referencesBaseUrlVar) return winningSource
+  if (projectBaseUrl) return 'project'
+  if (winningSource) return winningSource
+  return 'none'
 }
 
 /**

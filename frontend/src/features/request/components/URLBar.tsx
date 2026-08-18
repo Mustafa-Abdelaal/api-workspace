@@ -55,8 +55,20 @@ const SOURCE_COPY: Record<BaseUrlSource, { tooltip: string; cta: string }> = {
     tooltip: "From this project's Base URL field.",
     cta: 'Click to edit in Project Settings',
   },
-  'environment-override': {
+  session: {
+    tooltip: "Set by a session override on the `baseUrl` variable — overriding the project's Base URL field. Cleared on reload.",
+    cta: '',
+  },
+  environment: {
     tooltip: "Set by this environment's `baseUrl` variable — overriding the project's Base URL field.",
+    cta: 'Click to edit in the Variables panel',
+  },
+  'project-variable': {
+    tooltip: "Set by a project-wide `baseUrl` variable — overriding the project's Base URL field.",
+    cta: 'Click to edit in the Variables panel',
+  },
+  global: {
+    tooltip: "Set by a global `baseUrl` variable — overriding the project's Base URL field.",
     cta: 'Click to edit in the Variables panel',
   },
   none: {
@@ -102,9 +114,15 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
   const label = isUnset ? 'No base URL set' : getBaseChipLabel(resolvedBaseUrl)
   const copy = SOURCE_COPY[effectiveSource]
   // The chip's own click target routes to wherever the resolved value actually comes
-  // from — Project Settings for the 'project'/'none' cases, the Variables panel when
-  // an environment variable is the one currently winning.
-  const handleClick = effectiveSource === 'environment-override' ? onOpenVariable : onOpenSettings
+  // from — Project Settings for the 'project'/'none' cases, the Variables panel for any
+  // variable-scope win except a session override, which has no dedicated settings screen
+  // (it's ephemeral and edited only via a `{{var}}` chip's own inline hover input).
+  const handleClick =
+    effectiveSource === 'environment' || effectiveSource === 'project-variable' || effectiveSource === 'global'
+      ? onOpenVariable
+      : effectiveSource === 'session'
+        ? undefined
+        : onOpenSettings
 
   const tooltip =
     open && rect

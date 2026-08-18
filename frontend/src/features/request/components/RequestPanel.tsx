@@ -30,7 +30,6 @@ import { CurlEditMode } from './CurlEditMode'
 import type { ParsedCurl } from '@/lib/parseCurl'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
-import type { RequestHeader } from '@/types/request'
 import type { ExecutionRequest } from '@/types/execution'
 import type { ExampleContractSnapshot } from '@/types/example'
 import type { BaseUrlSource } from '@/lib/interpolation'
@@ -49,7 +48,6 @@ interface RequestPanelProps {
   onOpenBaseUrlVariable?: () => void
 }
 
-const EMPTY_HEADERS: RequestHeader[] = []
 const MIN_REQUEST_HEIGHT = 100
 const MIN_RESPONSE_HEIGHT = 200
 
@@ -71,8 +69,6 @@ export function RequestPanel({
   const replaceDraft = useUIStore((s) => s.replaceDraft)
   const draftMethod = useUIStore((s) => s.requestDrafts[tab.id]?.method)
   const draftUrl = useUIStore((s) => s.requestDrafts[tab.id]?.url)
-  const draftHeaders = useUIStore((s) => s.requestDrafts[tab.id]?.headers ?? EMPTY_HEADERS)
-  const draftBody = useUIStore((s) => s.requestDrafts[tab.id]?.body ?? '')
   const requestResponseSplit = useUIStore((s) => s.requestResponseSplit)
   const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
   const contractNudgeDismissed = useUIStore((s) => s.dismissedContractNudges[tab.id] ?? false)
@@ -100,7 +96,7 @@ export function RequestPanel({
   const isDirty = !!endpoint && !!draftMethod && !!draftUrl &&
     (getParamsBasePath(draftUrl) !== endpoint.path || draftMethod !== endpoint.method)
 
-  const { execute, isLoading } = useExecuteRequest(tab.id, {
+  const { execute, isLoading, buildRequestPreview } = useExecuteRequest(tab.id, {
     authType: endpoint?.auth_type,
     authConfig: endpoint?.auth_config,
     projectDefaultAuthType,
@@ -161,15 +157,18 @@ export function RequestPanel({
   }
 
   // Falls back to the live draft (not an empty request) when nothing has been sent yet,
-  // so Copy/Preview/Edit as cURL reflect the headers and body the user actually typed
-  // instead of silently dropping them.
-  const draftAsCurlRequest: ExecutionRequest = {
+  // so Copy/Preview/Edit as cURL reflect exactly what Send would actually fire —
+  // `buildRequestPreview` is the same scope-resolution/auth/header/base-URL builder
+  // `execute()` dispatches with, just not dispatched (audit F-B4: the old inline fallback
+  // string-concatenated the raw, un-interpolated base URL, carried draft headers only —
+  // no project defaults or auth — and so silently diverged from what one Send later would
+  // produce). Only reachable before `draftMethod` is set (i.e. before `initDraft` runs),
+  // which the render guard below never lets through to any UI that uses this value.
+  const draftAsCurlRequest: ExecutionRequest = buildRequestPreview() ?? {
     method: draftMethod ?? endpoint?.method ?? 'GET',
     url: (resolvedBaseUrl || '') + (draftUrl ?? endpoint?.path ?? ''),
-    headers: Object.fromEntries(
-      draftHeaders.filter((h) => h.enabled && h.key.trim()).map((h) => [h.key, h.value]),
-    ),
-    body: draftBody.trim() ? draftBody : null,
+    headers: {},
+    body: null,
   }
 
   function handleCopyCurl() {

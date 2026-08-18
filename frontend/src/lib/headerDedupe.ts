@@ -43,6 +43,23 @@ export function getVisibleProjectDefaultHeaders(
   )
 }
 
+/** Writes `key`/`value` into `headers`, first deleting any existing entry whose key
+ * matches case/whitespace-insensitively. Plain `headers[key] = value` lets two builder
+ * writes that differ only in case (e.g. an auto-set `Content-Type` and a project default
+ * `content-type`) survive as two distinct object keys — `fetch`'s `Headers` (and Guzzle's
+ * PSR-7 `setHeaders` on the proxy path) then merge same-name-different-case headers into
+ * one comma-joined wire value instead of the later write overriding the earlier one
+ * (audit F-H1). Every header write in a request builder should go through this instead of
+ * direct assignment so only one key ever survives per normalized name, with whichever
+ * write happened last (i.e. highest precedence) winning outright. */
+export function setHeader(headers: Record<string, string>, key: string, value: string): void {
+  const normalized = normalizeHeaderKey(key)
+  for (const existing of Object.keys(headers)) {
+    if (normalizeHeaderKey(existing) === normalized) delete headers[existing]
+  }
+  headers[key] = value
+}
+
 /** Masks the resolved `Authorization` header value (case/whitespace-insensitive key
  * match, same scope `HeadersEditor.tsx`'s reveal toggle already uses) before a request
  * is written to shared, per-endpoint request history — that history is readable by any

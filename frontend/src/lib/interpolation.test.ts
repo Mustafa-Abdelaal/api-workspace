@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { interpolate, buildVariableMap, unwrapVariableKey } from './interpolation'
+import { interpolate, buildVariableMap, unwrapVariableKey, resolveBaseUrlSource, resolveEffectiveBaseUrl } from './interpolation'
+import type { NamedVariableScopes } from './interpolation'
 
 // ── Core substitution ─────────────────────────────────────────────────────────
 
@@ -98,6 +99,60 @@ describe('interpolate', () => {
   it('falls through to the third scope correctly', () => {
     const result = interpolate('{{token}}', [{}, {}, { token: 'deep-token' }])
     expect(result).toBe('deep-token')
+  })
+})
+
+// ── resolveBaseUrlSource / resolveEffectiveBaseUrl (audit F-B2) ────────────────
+// The prior 3-value BaseUrlSource ('project' | 'environment-override' | 'none')
+// collapsed every variable-scope win into one label, so the chip blamed "this
+// environment" even when a session override, project variable, or global variable
+// was the one actually winning. These cases assert each scope is named correctly.
+
+function emptyScopes(): NamedVariableScopes {
+  return { session: {}, environment: {}, project: {}, global: {} }
+}
+
+describe('resolveBaseUrlSource', () => {
+  it('reports "project" when only the project.base_url field is set', () => {
+    const source = resolveBaseUrlSource('https://api.example.com', emptyScopes())
+    expect(source).toBe('project')
+  })
+
+  it('reports "session" when a session override provides baseUrl', () => {
+    const scopes = { ...emptyScopes(), session: { baseUrl: 'localhost:9000' } }
+    expect(resolveBaseUrlSource('https://api.example.com', scopes)).toBe('session')
+  })
+
+  it('reports "environment" when an environment variable provides baseUrl', () => {
+    const scopes = { ...emptyScopes(), environment: { baseUrl: 'rx-stg.isupply.tech' } }
+    expect(resolveBaseUrlSource('https://api.example.com', scopes)).toBe('environment')
+  })
+
+  it('reports "project-variable" (not "environment") when a project-scope variable provides baseUrl', () => {
+    const scopes = { ...emptyScopes(), project: { baseUrl: 'rx-proj.isupply.tech' } }
+    expect(resolveBaseUrlSource('https://api.example.com', scopes)).toBe('project-variable')
+  })
+
+  it('reports "global" when a global variable provides baseUrl', () => {
+    const scopes = { ...emptyScopes(), global: { baseUrl: 'rx-global.isupply.tech' } }
+    expect(resolveBaseUrlSource('https://api.example.com', scopes)).toBe('global')
+  })
+
+  it('reports "none" when nothing is set', () => {
+    expect(resolveBaseUrlSource('', emptyScopes())).toBe('none')
+  })
+
+  it('prefers the higher-priority scope when more than one has baseUrl', () => {
+    const scopes = { ...emptyScopes(), project: { baseUrl: 'project-wins-over-global' }, global: { baseUrl: 'loses' } }
+    expect(resolveBaseUrlSource('https://api.example.com', scopes)).toBe('project-variable')
+  })
+
+  it('reports "project" (templated) instead of a variable scope when project.base_url references {{baseUrl}}', () => {
+    const scopes = { ...emptyScopes(), environment: { baseUrl: 'rx-stg.isupply.tech' } }
+    expect(resolveBaseUrlSource('https://{{baseUrl}}/api', scopes)).toBe('project')
+    expect(resolveEffectiveBaseUrl('https://{{baseUrl}}/api', [scopes.session, scopes.environment, scopes.project, scopes.global])).toBe(
+      'https://rx-stg.isupply.tech/api',
+    )
   })
 })
 

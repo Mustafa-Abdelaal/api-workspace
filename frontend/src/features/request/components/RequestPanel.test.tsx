@@ -475,6 +475,10 @@ describe('RequestPanel', () => {
       useUIStore.getState().addHeader(ep2.id)
       const headerId = useUIStore.getState().requestDrafts[ep2.id].headers[0].id
       useUIStore.getState().updateHeader(ep2.id, headerId, { key: 'X-Test', value: 'draft-value' })
+      // Raw mode forced explicitly — the raw draft.body string is only ever the effective
+      // body when the user is actually in Raw mode (Form mode builds it from formRows
+      // instead, matching what Send would send — same builder the cURL preview now reuses).
+      useUIStore.setState({ bodyModes: { [ep2.id]: 'raw' } })
       useUIStore.getState().setDraftBody(ep2.id, '{"name":"Alice"}')
 
       await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))

@@ -283,7 +283,7 @@ describe('URLBar', () => {
         onSend={vi.fn()}
         isLoading={false}
         resolvedBaseUrl="https://rx-stg.isupply.tech"
-        baseUrlSource="environment-override"
+        baseUrlSource="environment"
         onOpenBaseUrlSettings={onOpenBaseUrlSettings}
         onOpenBaseUrlVariable={onOpenBaseUrlVariable}
       />,
@@ -302,11 +302,80 @@ describe('URLBar', () => {
         onSend={vi.fn()}
         isLoading={false}
         resolvedBaseUrl="https://rx-stg.isupply.tech"
-        baseUrlSource="environment-override"
+        baseUrlSource="environment"
       />,
     )
     await user.hover(screen.getByRole('button', { name: /Base URL:/ }))
     expect(await screen.findByText(/overriding the project's Base URL field/)).toBeInTheDocument()
+  })
+
+  // ── Scope-accurate CTA (F-B2: a session/project-variable/global win used to be
+  // mislabeled "environment" and always routed to the same place) ─────────────────
+
+  it('routes the chip click to the variable panel, and names "project-wide", when a project variable is the source', async () => {
+    const user = userEvent.setup()
+    const onOpenBaseUrlSettings = vi.fn()
+    const onOpenBaseUrlVariable = vi.fn()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        resolvedBaseUrl="https://rx-proj.isupply.tech"
+        baseUrlSource="project-variable"
+        onOpenBaseUrlSettings={onOpenBaseUrlSettings}
+        onOpenBaseUrlVariable={onOpenBaseUrlVariable}
+      />,
+    )
+    await user.hover(screen.getByRole('button', { name: /Base URL:/ }))
+    expect(await screen.findByText(/project-wide `baseUrl` variable/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Base URL:/ }))
+    expect(onOpenBaseUrlVariable).toHaveBeenCalledOnce()
+    expect(onOpenBaseUrlSettings).not.toHaveBeenCalled()
+  })
+
+  it('routes the chip click to the variable panel, and names "global", when a global variable is the source', async () => {
+    const user = userEvent.setup()
+    const onOpenBaseUrlVariable = vi.fn()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        resolvedBaseUrl="https://rx-global.isupply.tech"
+        baseUrlSource="global"
+        onOpenBaseUrlVariable={onOpenBaseUrlVariable}
+      />,
+    )
+    await user.hover(screen.getByRole('button', { name: /Base URL:/ }))
+    expect(await screen.findByText(/global `baseUrl` variable/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Base URL:/ }))
+    expect(onOpenBaseUrlVariable).toHaveBeenCalledOnce()
+  })
+
+  it('does not route the chip click anywhere, and names it a session override, when a session override is the source', async () => {
+    const user = userEvent.setup()
+    const onOpenBaseUrlSettings = vi.fn()
+    const onOpenBaseUrlVariable = vi.fn()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        resolvedBaseUrl="https://rx-local.isupply.tech"
+        baseUrlSource="session"
+        onOpenBaseUrlSettings={onOpenBaseUrlSettings}
+        onOpenBaseUrlVariable={onOpenBaseUrlVariable}
+      />,
+    )
+    await user.hover(screen.getByRole('button', { name: /Base URL:/ }))
+    expect(await screen.findByText(/session override/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Base URL:/ }))
+    expect(onOpenBaseUrlVariable).not.toHaveBeenCalled()
+    expect(onOpenBaseUrlSettings).not.toHaveBeenCalled()
   })
 
   // ── Base/path overlap de-duplication (display only) ──────────────────────────

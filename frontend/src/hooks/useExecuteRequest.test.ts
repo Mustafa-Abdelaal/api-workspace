@@ -1183,4 +1183,146 @@ describe('useExecuteRequest', () => {
 
     expect(capturedContentType).toBe('application/json')
   })
+
+  // ── Case-mismatched header override, not merge (audit F-H1) ────────────────
+  // The Fetch `Headers` constructor (and Guzzle's PSR-7 equivalent on the proxy path)
+  // merges two same-normalized-but-different-case keys from a plain object into one
+  // comma-joined wire value instead of the later write overriding the earlier one — so
+  // this must be prevented before the headers object ever reaches `Headers`/`fetch`.
+
+  it('overrides the auto-set Content-Type instead of merging when the user types a lowercase content-type header', async () => {
+    let capturedContentType: string | null = null
+    let headerCount = 0
+    server.use(
+      http.post(TEST_URL, ({ request }) => {
+        capturedContentType = request.headers.get('content-type')
+        headerCount = [...request.headers.keys()].filter((k) => k === 'content-type').length
+        return HttpResponse.json({})
+      }),
+    )
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'POST',
+          url: TEST_URL,
+          headers: [{ id: 'h1', key: 'content-type', value: 'application/xml', enabled: true }],
+          body: '<root/>',
+        },
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedContentType).toBe('application/xml')
+    expect(headerCount).toBe(1)
+  })
+
+  it('overrides the auto-set Content-Type with a project default of the same name in a different case, instead of merging both onto the wire', async () => {
+    let capturedContentType: string | null = null
+    server.use(
+      http.get(`${API}/projects/proj-1/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: 'proj-1', key: 'content-type', value: 'application/vnd.custom+json', order: 0 },
+        ] }),
+      ),
+      http.post(TEST_URL, ({ request }) => {
+        capturedContentType = request.headers.get('content-type')
+        return HttpResponse.json({})
+      }),
+    )
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '{"a":1}' } },
+      selectedProjectId: 'proj-1',
+    })
+
+    const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedContentType).toBe('application/vnd.custom+json')
+  })
+
+  // ── buildRequestPreview (audit F-B4) ───────────────────────────────────────
+  // "Copy/Preview/Edit as cURL" before the first Send builds its fallback request from
+  // this — it must match what execute() would actually dispatch (same auth, headers,
+  // and base-URL resolution), not a separate, divergent reimplementation.
+
+  describe('buildRequestPreview', () => {
+    it('returns null before the draft has initialized', () => {
+      const { result } = renderHookWithProviders(() => useExecuteRequest('tab-never-seeded'))
+      expect(result.current.buildRequestPreview()).toBeNull()
+    })
+
+    it('interpolates the project base URL and combines it with the draft path, without dispatching', async () => {
+      let dispatched = false
+      server.use(
+        http.get('https://rx-stg.isupply.tech/isupply-staging/items', () => {
+          dispatched = true
+          return HttpResponse.json({})
+        }),
+      )
+      seedDraft({ url: '/items' })
+
+      const { result } = renderHookWithProviders(() =>
+        useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://rx-stg.isupply.tech/isupply-staging/' }),
+      )
+
+      const preview = result.current.buildRequestPreview()
+      expect(preview?.url).toBe('https://rx-stg.isupply.tech/isupply-staging/items')
+      expect(dispatched).toBe(false)
+    })
+
+    it('includes the resolved Authorization header, same as execute() would send', () => {
+      useUIStore.setState({
+        requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+        globalVariables: [{ id: 'v1', key: 'token', value: 'preview-token' }],
+      })
+
+      const { result } = renderHookWithProviders(() =>
+        useExecuteRequest(TAB_ID, { authType: 'bearer' }),
+      )
+
+      const preview = result.current.buildRequestPreview()
+      expect(preview?.headers.Authorization).toBe('Bearer preview-token')
+    })
+
+    it('merges in project default headers, same as execute() would send', async () => {
+      server.use(
+        http.get(`${API}/projects/proj-1/default-headers`, () =>
+          HttpResponse.json({ data: [
+            { id: 'dh1', project_id: 'proj-1', key: 'X-Team', value: 'platform', order: 0 },
+          ] }),
+        ),
+      )
+      useUIStore.setState({
+        requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+        selectedProjectId: 'proj-1',
+      })
+
+      const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+      await waitFor(() =>
+        expect(queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+      )
+
+      const preview = result.current.buildRequestPreview()
+      expect(preview?.headers['X-Team']).toBe('platform')
+    })
+
+    it('returns the live form body, matching what execute() would send', () => {
+      useUIStore.setState({
+        requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+        bodyModes: { [TAB_ID]: 'form' },
+        formRows: { [TAB_ID]: [{ id: 'r1', key: 'name', value: 'coupon', enabled: true }] },
+      })
+
+      const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+
+      const preview = result.current.buildRequestPreview()
+      expect(preview?.body).toBe(JSON.stringify({ name: 'coupon' }))
+      expect(preview?.headers['Content-Type']).toBe('application/json')
+    })
+  })
 })

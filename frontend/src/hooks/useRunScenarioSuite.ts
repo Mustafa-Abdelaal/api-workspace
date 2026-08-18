@@ -9,7 +9,7 @@ import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
 import { evaluateBatchAssertions, evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
 import { computeRunOutcome, outcomeToLegacyPassed } from '@/lib/scenarioRunOutcome'
 import { mergeThreadVariables } from '@/lib/scenarioVariables'
-import { dedupeProjectDefaultHeaders } from '@/lib/headerDedupe'
+import { dedupeProjectDefaultHeaders, setHeader, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
@@ -61,29 +61,9 @@ function buildStepRequest(
   const rawHeaders: Record<string, string> = { ...(step.headers ?? {}) }
   const headers: Record<string, string> = {}
 
-  // Project default headers (e.g. the Content-Type/Accept seeded on project creation)
-  // apply to every step the same way they apply to a single request in the request
-  // builder (useExecuteRequest.ts) — a step's own explicit header of the same key
-  // (case-insensitively) always wins.
-  const stepHeaderKeys = new Set(Object.keys(rawHeaders).map((k) => k.trim().toLowerCase()))
-  for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
-    const key = ph.key.trim()
-    if (key && !stepHeaderKeys.has(key.toLowerCase())) {
-      const value = interpolate(ph.value, scopes)
-      collectUnresolvedKeys(value, unresolved)
-      headers[key] = value
-    }
-  }
-
-  for (const [key, value] of Object.entries(rawHeaders)) {
-    const interpolated = interpolate(value, scopes)
-    collectUnresolvedKeys(interpolated, unresolved)
-    headers[key] = interpolated
-  }
-
   // Finding 11 — inject the step's own (or endpoint-snapshotted) auth, same as the
   // single-request builder's `useExecuteRequest.ts`, unless a header already sets it.
-  const hasExplicitAuthHeader = Object.keys(rawHeaders).some((key) => key.trim().toLowerCase() === 'authorization')
+  const hasExplicitAuthHeader = Object.keys(rawHeaders).some((key) => normalizeHeaderKey(key) === 'authorization')
   // Reverse of `scopes`' own priority order (index 0 = highest) so the last spread wins —
   // matches `interpolate()`'s first-match-wins semantics via plain-object override order.
   const flatVariableMap = Object.assign({}, ...[...scopes].reverse()) as Record<string, string>
@@ -95,16 +75,45 @@ function buildStepRequest(
     hasExplicitAuthHeader,
     flatVariableMap,
   )
-  for (const value of Object.values(authHeaders)) {
+  for (const [key, value] of Object.entries(authHeaders)) {
     collectUnresolvedKeys(value, unresolved)
+    setHeader(headers, key, value)
   }
-  Object.assign(headers, authHeaders)
 
+  // Content-Type default is set before the step's own headers/project defaults are
+  // applied — same relative order as `useExecuteRequest.ts` — so an explicit step header
+  // of the same name (any case) always overrides it below instead of getting silently
+  // overwritten by this default (audit F-H2).
   const rawBody = BODY_METHODS.has(step.method) && step.body ? JSON.stringify(step.body) : null
   const body = rawBody ? interpolate(rawBody, scopes) : null
   if (body) {
     collectUnresolvedKeys(body, unresolved)
-    headers['Content-Type'] = 'application/json'
+    setHeader(headers, 'Content-Type', 'application/json')
+  }
+
+  // Project default headers (e.g. the Content-Type/Accept seeded on project creation)
+  // apply to every step the same way they apply to a single request in the request
+  // builder (useExecuteRequest.ts) — a step's own explicit header of the same key
+  // (case-insensitively) always wins, so this runs before the step's own headers below.
+  const stepHeaderKeys = new Set(Object.keys(rawHeaders).map((k) => normalizeHeaderKey(k)))
+  for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
+    const key = ph.key.trim()
+    if (key && !stepHeaderKeys.has(normalizeHeaderKey(key))) {
+      const value = interpolate(ph.value, scopes)
+      collectUnresolvedKeys(value, unresolved)
+      setHeader(headers, key, value)
+    }
+  }
+
+  // The step's own explicit headers apply last, so they win over both the Content-Type
+  // default and any project default of the same name — matching `useExecuteRequest.ts`'s
+  // precedence, and using a case-safe overwrite so a header differing only by case from
+  // an earlier write replaces it rather than surviving as a second key that later merges
+  // into one comma-joined value on the wire (audit F-H1).
+  for (const [key, value] of Object.entries(rawHeaders)) {
+    const interpolated = interpolate(value, scopes)
+    collectUnresolvedKeys(interpolated, unresolved)
+    setHeader(headers, key, interpolated)
   }
   // A custom-mode step's url is a bare path with no project base URL applied yet
   // (unlike an endpoint-mode step, whose url is already fully combined at selection

@@ -482,30 +482,36 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
 
           {!isLoading && !isError && (
             <>
-              {/* Root folders */}
-              {rootFolders
-                .filter((folder) => {
-                  if (!isFiltering) return true
-                  return subtreeHasEndpoint(folder.id, () => true, childrenOf, endpointsInFolder)
-                })
-                .map((folder) => (
-                  <FolderRow
-                    key={folder.id}
-                    folder={folder}
-                    depth={0}
-                    childrenOf={childrenOf}
-                    endpointsInFolder={endpointsInFolder}
-                    invalidDropIds={invalidDropIds}
-                    activeTabId={activeTabId}
-                    projectId={projectId}
-                    canEdit={canEdit}
-                    onOpenEndpoint={handleOpenEndpoint}
-                    onEditEndpoint={handleEditEndpoint}
-                    onEndpointDeleted={handleEndpointDeleted}
-                    onAddEndpoint={handleAddEndpoint}
-                    forceExpand={isFiltering}
-                  />
-                ))}
+              {/* Root folders — a distinct group from the ungrouped endpoints/inline-create
+                  input below, so screen readers can tell the folder hierarchy apart from
+                  the flat items that sit alongside it at the root level. */}
+              {rootFolders.length > 0 && (
+                <div role="group" aria-label="Folders">
+                  {rootFolders
+                    .filter((folder) => {
+                      if (!isFiltering) return true
+                      return subtreeHasEndpoint(folder.id, () => true, childrenOf, endpointsInFolder)
+                    })
+                    .map((folder) => (
+                      <FolderRow
+                        key={folder.id}
+                        folder={folder}
+                        depth={0}
+                        childrenOf={childrenOf}
+                        endpointsInFolder={endpointsInFolder}
+                        invalidDropIds={invalidDropIds}
+                        activeTabId={activeTabId}
+                        projectId={projectId}
+                        canEdit={canEdit}
+                        onOpenEndpoint={handleOpenEndpoint}
+                        onEditEndpoint={handleEditEndpoint}
+                        onEndpointDeleted={handleEndpointDeleted}
+                        onAddEndpoint={handleAddEndpoint}
+                        forceExpand={isFiltering}
+                      />
+                    ))}
+                </div>
+              )}
 
               {/* Inline new root folder */}
               {canEdit && isCreatingRootFolder && (

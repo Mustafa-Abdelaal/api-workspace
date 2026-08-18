@@ -3,6 +3,7 @@ import {
   dedupeProjectDefaultHeaders,
   getVisibleProjectDefaultHeaders,
   normalizeHeaderKey,
+  setHeader,
 } from './headerDedupe'
 import type { ProjectDefaultHeader } from '@/types/project'
 
@@ -67,5 +68,39 @@ describe('getVisibleProjectDefaultHeaders', () => {
   it('is unaffected by own headers with no matching key', () => {
     const headers = [makeHeader({ key: 'Content-Type' })]
     expect(getVisibleProjectDefaultHeaders(headers, [{ key: 'Authorization' }])).toEqual(headers)
+  })
+})
+
+describe('setHeader', () => {
+  it('adds a new key when none matches', () => {
+    const headers: Record<string, string> = {}
+    setHeader(headers, 'Content-Type', 'application/json')
+    expect(headers).toEqual({ 'Content-Type': 'application/json' })
+  })
+
+  it('overwrites an exact-case existing key instead of adding a duplicate', () => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    setHeader(headers, 'Content-Type', 'application/xml')
+    expect(headers).toEqual({ 'Content-Type': 'application/xml' })
+  })
+
+  it('replaces a differently-cased existing key rather than leaving both on the wire (F-H1)', () => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    setHeader(headers, 'content-type', 'application/xml')
+    expect(headers).toEqual({ 'content-type': 'application/xml' })
+    expect(Object.keys(headers)).toHaveLength(1)
+  })
+
+  it('replaces a key differing only by surrounding whitespace', () => {
+    const headers: Record<string, string> = { ' Accept ': 'text/plain' }
+    setHeader(headers, 'Accept', 'application/json')
+    expect(headers).toEqual({ Accept: 'application/json' })
+    expect(Object.keys(headers)).toHaveLength(1)
+  })
+
+  it('leaves unrelated keys untouched', () => {
+    const headers: Record<string, string> = { Authorization: 'Bearer x' }
+    setHeader(headers, 'Content-Type', 'application/json')
+    expect(headers).toEqual({ Authorization: 'Bearer x', 'Content-Type': 'application/json' })
   })
 })

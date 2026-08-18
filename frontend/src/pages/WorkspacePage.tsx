@@ -288,11 +288,15 @@ export function WorkspacePage() {
     const envScope = buildVariableMap(displayBaseUrlEnvVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(displayBaseUrlProjectVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const globalScope = buildVariableMap(globalVariables)
-    return [sessionOverrides, envScope, projectScope, globalScope]
+    return { session: sessionOverrides, environment: envScope, project: projectScope, global: globalScope }
   }, [sessionOverrides, displayBaseUrlEnvVars, displayBaseUrlProjectVars, globalVariables])
+  const baseUrlScopeList = useMemo(
+    () => [baseUrlScopes.session, baseUrlScopes.environment, baseUrlScopes.project, baseUrlScopes.global],
+    [baseUrlScopes],
+  )
   const displayBaseUrl = useMemo(
-    () => resolveEffectiveBaseUrl(resolvedBaseUrl, baseUrlScopes),
-    [resolvedBaseUrl, baseUrlScopes],
+    () => resolveEffectiveBaseUrl(resolvedBaseUrl, baseUrlScopeList),
+    [resolvedBaseUrl, baseUrlScopeList],
   )
   const displayBaseUrlSource = useMemo(
     () => resolveBaseUrlSource(resolvedBaseUrl, baseUrlScopes),
@@ -327,13 +331,17 @@ export function WorkspacePage() {
     openTab({ type: 'project', id: activeTab.projectId, endpointId: '', projectId: activeTab.projectId, label: activeProject?.name })
   }, [activeTab, activeProject?.name, openTab])
 
-  // Base URL chip CTA when an environment variable is the authoritative source
-  // (P0-1) — Project Settings would have zero effect on the resolved value in
-  // that state, so route to where it's actually set instead.
+  // Base URL chip CTA when a variable is the authoritative source (P0-1) — Project
+  // Settings would have zero effect on the resolved value in that state, so route to
+  // where it's actually set instead. The Variables panel's "Project" tab already merges
+  // flat project variables with every environment's own (`GlobalVariablesPanel.tsx`'s
+  // `ProjectTab`), so a session/environment/project-variable win all belong there; only a
+  // `global`-scope win needs the separate "Global" tab (audit F-B2 — the CTA used to
+  // always open "Project" regardless of which scope actually won).
   const handleOpenBaseUrlVariable = useCallback(() => {
     if (!globalVariablesPanelOpen) toggleGlobalVariablesPanel()
-    setGlobalVariablesPanelTab('project')
-  }, [globalVariablesPanelOpen, toggleGlobalVariablesPanel, setGlobalVariablesPanelTab])
+    setGlobalVariablesPanelTab(displayBaseUrlSource === 'global' ? 'global' : 'project')
+  }, [globalVariablesPanelOpen, toggleGlobalVariablesPanel, setGlobalVariablesPanelTab, displayBaseUrlSource])
 
   const { data: projectDefaultHeaders } = useProjectDefaultHeaders(activeTab?.projectId ?? '')
   const projectHeaderKeys = useMemo(
