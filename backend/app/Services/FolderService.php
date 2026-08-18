@@ -87,13 +87,19 @@ class FolderService extends BaseService
             ]);
         }
 
+        // A pre-existing cycle in the data (two folders parenting each other) would make
+        // this ancestor walk loop forever, holding a PHP worker until max_execution_time
+        // and stalling every other request behind it. Track visited ids so a corrupt
+        // chain fails closed with a 422 instead of spinning.
+        $visited = [];
         $current = $this->getQuery()->find($newParentId);
         while ($current !== null) {
-            if ($current->id === $folder->id) {
+            if ($current->id === $folder->id || isset($visited[$current->id])) {
                 throw ValidationException::withMessages([
                     'parent_id' => ['A folder cannot be moved into one of its own sub-folders.'],
                 ]);
             }
+            $visited[$current->id] = true;
             $current = $current->parent_id !== null ? $this->getQuery()->find($current->parent_id) : null;
         }
     }

@@ -9,6 +9,7 @@ const TYPE_LABEL: Record<DriftViolationType, string> = {
   type_mismatch: 'Type Mismatch',
   nullable_violation: 'Nullable Violation',
   enum_breach: 'Enum Breach',
+  not_an_object: 'Not a JSON Object',
 }
 
 const TYPE_COLOR: Record<DriftViolationType, string> = {
@@ -16,6 +17,7 @@ const TYPE_COLOR: Record<DriftViolationType, string> = {
   type_mismatch: 'text-orange-400 bg-orange-500/10',
   nullable_violation: 'text-yellow-400 bg-yellow-500/10',
   enum_breach: 'text-purple-400 bg-purple-500/10',
+  not_an_object: 'text-red-700 dark:text-red-400 bg-red-500/10',
 }
 
 export function DriftReport({ violations }: DriftReportProps) {

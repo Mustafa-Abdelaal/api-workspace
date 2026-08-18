@@ -44,8 +44,18 @@ export function validateDrift(
   fieldsByResourceId?: FieldsByResourceId,
   path = '',
 ): DriftViolation[] {
+  // Returning [] here (the old behaviour) is indistinguishable from "fully valid", so a
+  // root array, an unparseable body, or an HTML error page silently reported zero
+  // violations — a schema assertion that passes without inspecting a single field.
+  // Report it explicitly instead. Note this is only reachable at the root: the nested
+  // recursion below is already guarded by `typeMatches`/an explicit item check.
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-    return []
+    return [{
+      key: path || '(root)',
+      type: 'not_an_object',
+      expected: 'object',
+      actual: body === undefined ? 'no JSON body' : jsTypeOf(body),
+    }]
   }
 
   const record = body as Record<string, unknown>

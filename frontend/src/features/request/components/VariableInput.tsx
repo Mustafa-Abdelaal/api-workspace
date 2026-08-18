@@ -282,7 +282,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
           aria-expanded={dropdownOpen}
           spellCheck={false}
           className={cn(
-            'flex h-7 w-full min-w-0 rounded-lg border border-input bg-input/30 px-3 py-1 font-mono text-xs text-foreground shadow-xs placeholder:text-muted-foreground/50 outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50',
+            'flex h-7 w-full min-w-0 rounded-lg border border-input bg-input/30 px-3 py-1 font-mono text-xs text-foreground shadow-xs placeholder:text-muted-foreground/50 outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring',
             chipModeActive ? 'text-transparent caret-foreground' : undefined,
             className,
           )}

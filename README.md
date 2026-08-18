@@ -272,7 +272,7 @@ The desktop/web workspace (branded **Postboy**) is organized as: **Projects → 
 
 ### Projects, Folders & Endpoints
 - **Create a project** — left sidebar → **+ New project** (inline create, or `Cmd/Ctrl+Shift+N`).
-- **Organize endpoints into folders** — left sidebar, drag-and-drop endpoints/folders to reorder or nest them (dnd-kit powered, folders nest one level deep), or right-click a folder for rename/delete.
+- **Organize endpoints into folders** — left sidebar, drag endpoints to reorder or re-file them and drag a folder onto another folder to nest it (dnd-kit powered, folders nest to any depth), or right-click a folder for rename / new sub-folder / move / delete.
 - **Create an endpoint** — inside a project, click **+** next to a folder (or the project root) to open the endpoint form modal (method, path, auth flag, description).
 - **Duplicate an endpoint** — from the endpoint row's context menu.
 - **Search endpoints within a project** — `Cmd/Ctrl+K` or the search icon in the sidebar, filters that project's own tree by name/path.

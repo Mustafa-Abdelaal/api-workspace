@@ -228,6 +228,59 @@ describe('EndpointFormModal — edit mode', () => {
     )
   })
 
+  // Regression: this modal only knows the legacy single-credential-variable subset of
+  // auth_config. The Auth tab (AuthPanel) owns the full shape. Writing our subset
+  // unconditionally wiped an Auth-tab-configured token whenever someone opened this
+  // dialog just to rename or re-file an endpoint.
+  it('does not send auth_config when only the name changed, preserving the Auth tab config', async () => {
+    const user = userEvent.setup()
+    const bearerEndpoint = {
+      ...mockEndpoints[0],
+      auth_type: 'bearer',
+      auth_config: { type: 'bearer', token: '{{access_token}}' },
+    }
+    let payload: Record<string, unknown> | undefined
+    server.use(
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        payload = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: bearerEndpoint })
+      }),
+    )
+
+    renderEditModal(bearerEndpoint)
+    await user.type(screen.getByRole('textbox', { name: 'Endpoint name' }), ' renamed')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(payload).toBeDefined())
+    expect(payload).not.toHaveProperty('auth_config')
+    expect(payload!.auth_type).toBe('bearer')
+  })
+
+  it('does send auth_config when the auth type is actually changed', async () => {
+    const user = userEvent.setup()
+    const bearerEndpoint = {
+      ...mockEndpoints[0],
+      auth_type: 'bearer',
+      auth_config: { type: 'bearer', token: '{{access_token}}' },
+    }
+    let payload: Record<string, unknown> | undefined
+    server.use(
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        payload = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: bearerEndpoint })
+      }),
+    )
+
+    renderEditModal(bearerEndpoint)
+    await user.click(screen.getByRole('combobox', { name: 'Authentication type' }))
+    await user.click(await screen.findByRole('option', { name: 'No Auth' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(payload).toBeDefined())
+    expect(payload).toHaveProperty('auth_config', null)
+    expect(payload!.auth_type).toBe('none')
+  })
+
   it('renders the "Edit Endpoint" title', () => {
     renderEditModal()
     expect(screen.getByText('Edit Endpoint')).toBeInTheDocument()

@@ -287,6 +287,27 @@ class FolderControllerTest extends TestCase
         $this->assertDatabaseHas('folders', ['id' => $root->id, 'parent_id' => null]);
     }
 
+    public function test_update_terminates_when_the_existing_folder_chain_already_contains_a_cycle(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $a = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
+        $b = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => $a->id]);
+        $target = Folder::factory()->create(['project_id' => $project->id, 'parent_id' => null]);
+
+        // Corrupt the stored chain into a cycle (a -> b -> a) without going through the
+        // service, mimicking data written by a concurrent re-parent. The ancestor walk
+        // must fail closed rather than loop forever and hold the request worker.
+        Folder::withoutEvents(fn () => $a->forceFill(['parent_id' => $b->id])->saveQuietly());
+
+        $this->actingAs($user)
+            ->putJson("/api/folders/{$target->id}", ['parent_id' => $a->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['parent_id']);
+
+        $this->assertDatabaseHas('folders', ['id' => $target->id, 'parent_id' => null]);
+    }
+
     public function test_update_returns_404_for_another_users_folder(): void
     {
         $user = User::factory()->create();

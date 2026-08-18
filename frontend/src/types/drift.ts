@@ -3,6 +3,7 @@ export type DriftViolationType =
   | 'type_mismatch'
   | 'nullable_violation'
   | 'enum_breach'
+  | 'not_an_object'
 
 export interface DriftViolation {
   key: string

@@ -124,7 +124,7 @@ function buildStepRequest(
 
 /** Pre-flight dry pass: walks every step in order, simulating (not firing) each step's
  * interpolation the same way the real run will, and accumulates every `{{key}}` that can't
- * be resolved from `envScope`/`projectScope`/`globalScope` or any *earlier* step's `extract`
+ * be resolved from `sessionScope`/`envScope`/`projectScope`/`globalScope` or any *earlier* step's `extract`
  * rule — matching the real run's actual resolution order, where a later step's extraction
  * can never retroactively satisfy an earlier step's reference. A step referencing a variable
  * only an earlier step's `extract` rule declares is correctly NOT flagged, even though that
@@ -134,6 +134,7 @@ function buildStepRequest(
  * whole suite, not just the first, so the blocking banner can name them all at once. */
 function simulateUnresolvedVariables(
   suite: ScenarioSuite,
+  sessionScope: Record<string, string>,
   envScope: Record<string, string>,
   projectScope: Record<string, string>,
   globalScope: Record<string, string>,
@@ -144,7 +145,7 @@ function simulateUnresolvedVariables(
   const allUnresolved = new Set<string>()
 
   for (const step of suite.steps) {
-    const scopes = [declaredScope, envScope, projectScope, globalScope]
+    const scopes = [declaredScope, sessionScope, envScope, projectScope, globalScope]
     const { unresolvedKeys } = buildStepRequest(step, scopes, project, projectDefaultHeaders)
     for (const key of unresolvedKeys) allUnresolved.add(key)
 
@@ -180,6 +181,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const project = projects?.find((p) => p.id === suite.project_id)
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(suite.project_id)
   const globalVariables = useUIStore((s) => s.globalVariables)
+  const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
   // Scoped to this suite's own project, not the app's global top-bar selection — a suite
   // belonging to a different project than whatever's currently focused must never silently
@@ -219,8 +221,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const globalScope = useMemo(() => buildVariableMap(globalVariables), [globalVariables])
 
   const unresolvedVariables = useMemo(
-    () => simulateUnresolvedVariables(suite, envScope, projectScope, globalScope, project, projectDefaultHeaders),
-    [suite, envScope, projectScope, globalScope, project, projectDefaultHeaders],
+    () => simulateUnresolvedVariables(suite, sessionOverrides, envScope, projectScope, globalScope, project, projectDefaultHeaders),
+    [suite, sessionOverrides, envScope, projectScope, globalScope, project, projectDefaultHeaders],
   )
 
   /** Pre-fetches (via the shared TanStack cache) the field list for every distinct
@@ -308,7 +310,9 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       // Shared Thread Variables pool is read fresh each step — earlier steps in
       // this same run may have just written into it via `extract`.
       const threadScope = useScenarioRunStore.getState().runs[suite.id]?.threadVariables ?? {}
-      const scopes = [threadScope, envScope, projectScope, globalScope]
+      // Session overrides sit directly under the run-local thread pool, matching the
+      // session -> environment -> project -> global chain useExecuteRequest.ts dispatches on.
+      const scopes = [threadScope, sessionOverrides, envScope, projectScope, globalScope]
 
       const { request } = buildStepRequest(step, scopes, project, projectDefaultHeaders)
 

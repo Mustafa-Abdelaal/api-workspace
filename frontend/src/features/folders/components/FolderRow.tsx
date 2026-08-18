@@ -208,6 +208,7 @@ export function FolderRow({
             role="button"
             tabIndex={0}
             aria-label={`Toggle folder ${folder.name}`}
+            aria-expanded={expanded}
             onClick={() => setIsExpanded((v) => !v)}
             onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename() }}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setIsExpanded((v) => !v)}
@@ -230,7 +231,10 @@ export function FolderRow({
             {expanded
               ? <FolderOpen size={12} className="shrink-0 text-muted-foreground" />
               : <FolderIcon size={12} className="shrink-0 text-muted-foreground" />}
-            <span className={cn('flex-1 min-w-10 truncate text-xs', depth === 0 ? 'font-medium' : 'text-muted-foreground')}>
+            <span
+              className={cn('flex-1 min-w-10 truncate text-xs', depth === 0 ? 'font-medium' : 'text-muted-foreground')}
+              title={folder.name}
+            >
               {folder.name}
             </span>
           </div>

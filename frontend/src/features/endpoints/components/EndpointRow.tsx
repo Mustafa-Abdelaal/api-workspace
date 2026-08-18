@@ -74,6 +74,7 @@ export function EndpointRow({ endpoint, isActive, canEdit, onOpen, onEdit, onDel
           {...attributes}
           {...listeners}
           onClick={(e) => e.stopPropagation()}
+          aria-label={`Drag ${endpoint.name ?? endpoint.path}`}
         >
           <GripVertical size={11} />
         </span>

@@ -3,6 +3,7 @@ import { Boxes, Globe, FolderPlus, Folder as FolderIcon, Plus, Search, X } from 
 import {
   DndContext,
   DragOverlay,
+  KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
@@ -12,7 +13,12 @@ import {
   type DragOverEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
-import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { useCreateFolder, useUpdateFolder } from '@/features/folders/queries/useFolderMutations'
@@ -120,8 +126,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const updateFolder = useUpdateFolder(projectId)
   const moveEndpoint = useMoveEndpoint()
 
+  // KeyboardSensor is required, not optional polish: dnd-kit unconditionally announces
+  // "to pick up a draggable item, press the space bar" to screen readers via the drag
+  // handle's aria-describedby, and registering it is what makes that promise true. It
+  // also activates the `announcements` written below, which are otherwise unreachable.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
   const isLoading = foldersLoading || endpointsLoading

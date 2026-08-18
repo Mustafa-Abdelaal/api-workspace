@@ -274,12 +274,16 @@ export function WorkspacePage() {
   const { data: displayBaseUrlProjectVars = [] } = useProjectVariableList(activeTab?.projectId ?? null)
   const { data: displayBaseUrlEnvVars = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const globalVariables = useUIStore((s) => s.globalVariables)
+  const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const baseUrlScopes = useMemo(() => {
+    // Session overrides are tier 1 for dispatch (useExecuteRequest.ts), and the chip's
+    // own hover card is where they get typed — omitting them here made the chip show a
+    // stale host while Send used the override.
     const envScope = buildVariableMap(displayBaseUrlEnvVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(displayBaseUrlProjectVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const globalScope = buildVariableMap(globalVariables)
-    return [envScope, projectScope, globalScope]
-  }, [displayBaseUrlEnvVars, displayBaseUrlProjectVars, globalVariables])
+    return [sessionOverrides, envScope, projectScope, globalScope]
+  }, [sessionOverrides, displayBaseUrlEnvVars, displayBaseUrlProjectVars, globalVariables])
   const displayBaseUrl = useMemo(
     () => resolveEffectiveBaseUrl(resolvedBaseUrl, baseUrlScopes),
     [resolvedBaseUrl, baseUrlScopes],

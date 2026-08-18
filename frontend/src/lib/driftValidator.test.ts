@@ -22,16 +22,32 @@ function field(overrides: Partial<Field> & { name: string; type: Field['type'] }
 describe('validateDrift', () => {
   // ── Non-object bodies ────────────────────────────────────────────────────────
 
-  it('returns empty array for null body', () => {
-    expect(validateDrift([field({ name: 'id', type: 'string' })], null)).toEqual([])
+  // A body that isn't a JSON object can't be checked against a field list at all.
+  // Reporting [] made that indistinguishable from "fully valid", so a schema assertion
+  // passed on a root array or an HTML error page without inspecting a single field.
+
+  it('reports not_an_object for a null body', () => {
+    expect(validateDrift([field({ name: 'id', type: 'string' })], null)).toEqual([
+      { key: '(root)', type: 'not_an_object', expected: 'object', actual: 'null' },
+    ])
   })
 
-  it('returns empty array for array body', () => {
-    expect(validateDrift([field({ name: 'id', type: 'string' })], [{ id: '1' }])).toEqual([])
+  it('reports not_an_object for an array body', () => {
+    expect(validateDrift([field({ name: 'id', type: 'string' })], [{ id: '1' }])).toEqual([
+      { key: '(root)', type: 'not_an_object', expected: 'object', actual: 'array' },
+    ])
   })
 
-  it('returns empty array for primitive body', () => {
-    expect(validateDrift([field({ name: 'id', type: 'string' })], 'raw string')).toEqual([])
+  it('reports not_an_object for a primitive body', () => {
+    expect(validateDrift([field({ name: 'id', type: 'string' })], 'raw string')).toEqual([
+      { key: '(root)', type: 'not_an_object', expected: 'object', actual: 'string' },
+    ])
+  })
+
+  it('reports not_an_object when the response had no parseable JSON body', () => {
+    expect(validateDrift([field({ name: 'id', type: 'string' })], undefined)).toEqual([
+      { key: '(root)', type: 'not_an_object', expected: 'object', actual: 'no JSON body' },
+    ])
   })
 
   // ── Clean pass ───────────────────────────────────────────────────────────────

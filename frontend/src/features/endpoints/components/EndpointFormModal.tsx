@@ -169,7 +169,15 @@ export function EndpointFormModal({
     const trimmedPath = form.path.trim()
     if (!trimmedPath) return
 
-    const authConfig = buildAuthConfig(form.auth_type, form.credential_variable.trim())
+    // The Auth tab (AuthPanel) is the owner of the full auth_config shape; this modal
+    // only knows the legacy single-credential-variable subset. Writing our subset
+    // unconditionally would wipe an Auth-tab-configured token whenever someone opens
+    // this dialog just to rename or re-file an endpoint. So only touch auth_config
+    // when this form actually has something to say about it: the auth type changed,
+    // or the credential field was filled in.
+    const authTypeChanged = !isEditMode || form.auth_type !== endpoint?.auth_type
+    const credentialVariable = form.credential_variable.trim()
+    const ownsAuthConfig = authTypeChanged || credentialVariable !== ''
 
     const payload = {
       method: form.method,
@@ -177,7 +185,9 @@ export function EndpointFormModal({
       name: form.name.trim() || null,
       description: form.description.trim() || null,
       auth_type: form.auth_type,
-      auth_config: authConfig,
+      ...(ownsAuthConfig
+        ? { auth_config: buildAuthConfig(form.auth_type, credentialVariable) }
+        : {}),
       resource_id: form.resource_id.trim() || null,
       request_schema_id: form.request_schema_id.trim() || null,
       folder_id: form.folder_id || null,
