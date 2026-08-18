@@ -34,7 +34,7 @@ export function FormBodyEditor({
   const addFormRow    = useUIStore((s) => s.addFormRow)
   const updateFormRow = useUIStore((s) => s.updateFormRow)
   const removeFormRow = useUIStore((s) => s.removeFormRow)
-  const variableSuggestions = useAllVariableSuggestions()
+  const variableSuggestions = useAllVariableSuggestions(projectId)
 
   const [dialogOpen, setDialogOpen] = useState(false)
 

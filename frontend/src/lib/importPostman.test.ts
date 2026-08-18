@@ -487,6 +487,7 @@ describe('buildImportPlan', () => {
     })
     const plan = buildImportPlan(col, null)
     expect(plan.baseUrl).toBe('https://api.example.com/v1')
+    expect(plan.baseUrlVariableKey).toBe('baseUrl')
     expect(plan.endpoints[0].path).toBe('/users')
     expect(plan.endpoints[1].path).toBe('/posts')
   })
@@ -500,6 +501,9 @@ describe('buildImportPlan', () => {
     })
     const plan = buildImportPlan(col, null)
     expect(plan.baseUrl).toBe('https://api.example.com/api')
+    // Only the exact 'baseUrl' key feeds resolveBaseUrl (interpolation.ts) — 'base_url' is
+    // a near-miss that stays inert, so it doesn't need the project.base_url template treatment.
+    expect(plan.baseUrlVariableKey).toBe('base_url')
     expect(plan.endpoints[0].path).toBe('/users')
   })
 
@@ -512,6 +516,7 @@ describe('buildImportPlan', () => {
     })
     const plan = buildImportPlan(col, null)
     expect(plan.baseUrl).toBe('https://rx-dev.isupply.tech/isupply-development/api/')
+    expect(plan.baseUrlVariableKey).toBeNull()
     expect(plan.endpoints[0].path).toBe('/v1/users')
     expect(plan.endpoints[1].path).toBe('/v1/posts')
   })
@@ -710,6 +715,27 @@ describe('executeImport', () => {
     const plan = buildImportPlan(makeCollection(), null)
     await executeImport(plan, { mode: 'new', name: 'Renamed' }, () => {})
     expect(createProject).toHaveBeenCalledWith({ name: 'Renamed', base_url: null })
+  })
+
+  it('templates {{baseUrl}} into project.base_url instead of duplicating the literal, when detected from a baseUrl collection variable (F-B1)', async () => {
+    const col = makeCollection({
+      variable: [{ key: 'baseUrl', value: 'https://api.example.com/v1' }],
+      item: [{ name: 'Get Users', request: { method: 'GET', url: { raw: 'https://api.example.com/v1/users' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Renamed' }, () => {})
+    expect(createProject).toHaveBeenCalledWith({ name: 'Renamed', base_url: '{{baseUrl}}' })
+    expect(createProjectVariable).toHaveBeenCalledWith(PROJ_ID, { key: 'baseUrl', value: 'https://api.example.com/v1' })
+  })
+
+  it('does not template base_url (snake_case) — it never feeds resolveBaseUrl, so the literal is fine', async () => {
+    const col = makeCollection({
+      variable: [{ key: 'base_url', value: 'https://api.example.com/api' }],
+      item: [{ name: 'Get Users', request: { method: 'GET', url: { raw: 'https://api.example.com/api/users' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Renamed' }, () => {})
+    expect(createProject).toHaveBeenCalledWith({ name: 'Renamed', base_url: 'https://api.example.com/api' })
   })
 
   it('skips createProject in existing mode and uses provided projectId', async () => {

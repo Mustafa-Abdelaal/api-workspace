@@ -87,6 +87,31 @@ describe('useAllVariableSuggestions', () => {
     })
   })
 
+  // ── Explicit projectId override (F-V2) ────────────────────────────────────
+
+  it('resolves project variables against an explicit projectId arg, not the sidebar-selected project', async () => {
+    const OTHER_PROJECT_ID = 'proj-other-999'
+    seedProject(OTHER_PROJECT_ID) // sidebar is focused on a different project than the open tab
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/variables`, () =>
+        HttpResponse.json({ data: [
+          { id: 'pv1', project_id: PROJECT_ID, key: 'tenantId', value: 'tab-project-value', created_at: '', updated_at: '' },
+        ]}),
+      ),
+      http.get(`${API}/projects/${OTHER_PROJECT_ID}/variables`, () =>
+        HttpResponse.json({ data: [
+          { id: 'pv2', project_id: OTHER_PROJECT_ID, key: 'tenantId', value: 'sidebar-project-value', created_at: '', updated_at: '' },
+        ]}),
+      ),
+    )
+    const { result } = renderHookWithProviders(() => useAllVariableSuggestions(PROJECT_ID))
+
+    await waitFor(() => {
+      const suggestion = result.current.find((s) => s.key === 'tenantId')
+      expect(suggestion?.value).toBe('tab-project-value')
+    })
+  })
+
   // ── Deduplication ─────────────────────────────────────────────────────────
 
   it('deduplicates keys — env wins over global for same key', () => {

@@ -171,6 +171,7 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
 
 interface URLBarProps {
   tabId: string
+  projectId?: string
   onSend: () => void
   isLoading: boolean
   resolvedBaseUrl?: string
@@ -185,12 +186,12 @@ interface URLBarProps {
   baseUrlSource?: BaseUrlSource
 }
 
-export function URLBar({ tabId, onSend, isLoading, resolvedBaseUrl = '', baseUrlSource = 'none', inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, onOpenBaseUrlVariable }: URLBarProps) {
+export function URLBar({ tabId, projectId, onSend, isLoading, resolvedBaseUrl = '', baseUrlSource = 'none', inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, onOpenBaseUrlVariable }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
   const urlBarFocusTrigger = useUIStore((s) => s.urlBarFocusTrigger)
-  const suggestions = useAllVariableSuggestions()
+  const suggestions = useAllVariableSuggestions(projectId)
   const varInputRef = useRef<HTMLInputElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [focused, setFocused] = useState(false)

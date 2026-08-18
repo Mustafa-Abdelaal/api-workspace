@@ -14,6 +14,7 @@ import type { AuthConfig } from '@/lib/authInjector'
 
 interface HeadersEditorProps {
   tabId: string
+  projectId?: string
   projectDefaultHeaders?: ProjectDefaultHeader[]
   authType?: EndpointAuthType
   authConfig?: AuthConfig | null
@@ -74,6 +75,7 @@ const EMPTY_DISABLED: string[] = []
 
 export function HeadersEditor({
   tabId,
+  projectId,
   projectDefaultHeaders,
   authType,
   authConfig,
@@ -88,7 +90,7 @@ export function HeadersEditor({
   const toggleDisabledProjectHeader = useUIStore((s) => s.toggleDisabledProjectHeader)
 
   // Fetched once at this level and passed down — avoids redundant hook calls per row.
-  const suggestions = useAllVariableSuggestions()
+  const suggestions = useAllVariableSuggestions(projectId)
 
   // Shared with `ScenarioStepCard.tsx` — dedupes duplicate project-default rows
   // and suppresses any whose key an endpoint-specific header already overrides

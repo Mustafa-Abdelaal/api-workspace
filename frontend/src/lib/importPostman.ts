@@ -142,6 +142,10 @@ export interface ImportPlan {
   environmentName: string | null
   environmentVariables: ImportPlanVariable[]
   baseUrl: string | null
+  /** The collection-variable key `baseUrl` was detected from, e.g. `'baseUrl'` or `'base_url'` — `null` when
+   *  derived from endpoint paths instead. Only an exact `'baseUrl'` key also feeds `resolveBaseUrl` at runtime
+   *  (see `interpolation.ts`), so only that case needs the project's `base_url` templated instead of duplicated. */
+  baseUrlVariableKey: string | null
   authWarnings: ImportPlanAuthWarning[]
 }
 
@@ -256,7 +260,7 @@ function findCommonBaseUrl(paths: string[]): string | null {
   return commonPrefix
 }
 
-function detectBaseUrlFromVariables(variables: ImportPlanVariable[]): string | null {
+function detectBaseUrlFromVariables(variables: ImportPlanVariable[]): { key: string; value: string } | null {
   // Look for common base URL variable names
   const baseUrlKeys = ['baseUrl', 'base_url', 'baseurl', 'host', 'apiUrl', 'api_url', 'apiurl']
   for (const v of variables) {
@@ -264,7 +268,7 @@ function detectBaseUrlFromVariables(variables: ImportPlanVariable[]): string | n
       // Validate it looks like a URL
       try {
         new URL(v.value)
-        return v.value
+        return { key: v.key, value: v.value }
       } catch {
         // Not a valid URL, continue
       }
@@ -516,7 +520,9 @@ export function buildImportPlan(
     .filter((v) => !v.disabled && v.key)
     .map((v) => ({ key: v.key, value: v.value ?? null }))
 
-  let baseUrl = detectBaseUrlFromVariables(collectionVariables)
+  const detectedBaseUrl = detectBaseUrlFromVariables(collectionVariables)
+  let baseUrl = detectedBaseUrl?.value ?? null
+  const baseUrlVariableKey = detectedBaseUrl?.key ?? null
 
   // If no base URL from variables, try to extract from endpoint paths
   if (!baseUrl) {
@@ -549,6 +555,7 @@ export function buildImportPlan(
     environmentName,
     environmentVariables,
     baseUrl,
+    baseUrlVariableKey,
     authWarnings,
   }
 }
@@ -613,7 +620,14 @@ export async function executeImport(
   // ── Step 1: Project ──────────────────────────────────────────────────────
   let projectId: string
   if (destination.mode === 'new') {
-    const project = await createProject({ name: destination.name, base_url: plan.baseUrl })
+    // When the detected base URL came from a collection variable literally named `baseUrl`, that
+    // same variable is also promoted to a project variable in Step 4 below — writing the raw URL
+    // here too would make it a duplicate, and since project.base_url wouldn't reference {{baseUrl}},
+    // the variable would always win (resolveBaseUrl in interpolation.ts), making Project Settings'
+    // Base URL field permanently inert after import. Templating it lets the variable fill the
+    // placeholder instead of silently overriding a field that appears editable.
+    const projectBaseUrl = plan.baseUrlVariableKey === 'baseUrl' ? '{{baseUrl}}' : plan.baseUrl
+    const project = await createProject({ name: destination.name, base_url: projectBaseUrl })
     projectId = project.id
     step('Created project')
   } else {

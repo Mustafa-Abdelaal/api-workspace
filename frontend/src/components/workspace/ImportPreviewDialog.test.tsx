@@ -48,6 +48,7 @@ const MOCK_PLAN: ImportPlan = {
   environmentName: null,
   environmentVariables: [],
   baseUrl: null,
+  baseUrlVariableKey: null,
   authWarnings: [],
 }
 

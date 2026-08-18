@@ -131,6 +131,20 @@ export function RequestPanel({
     const headers = Object.entries(parsed.headers).map(
       ([key, value]) => ({ id: crypto.randomUUID(), key, value, enabled: true }),
     )
+    // parseCurl derives `-u user:pass` into authType/authConfig only — unlike an explicit
+    // `-H "Authorization: ..."` header, it never lands in `parsed.headers` (F-A9). This is a
+    // request-preview surface, not the Auth tab, so reproduce the literal header curl would
+    // send rather than mutating the endpoint's persisted auth config.
+    if (parsed.authType === 'basic' && parsed.authConfig &&
+        !Object.keys(parsed.headers).some((key) => key.toLowerCase() === 'authorization')) {
+      const { username = '', password = '' } = parsed.authConfig
+      headers.push({
+        id: crypto.randomUUID(),
+        key: 'Authorization',
+        value: `Basic ${btoa(`${username}:${password}`)}`,
+        enabled: true,
+      })
+    }
     replaceDraft(tab.id, {
       method: parsed.method as import('@/types/endpoint').HttpMethod,
       url: parsed.url,
@@ -272,7 +286,7 @@ export function RequestPanel({
             <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
               <MethodSelector tabId={tab.id} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} onSend={execute} isLoading={isLoading} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} />
+              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={execute} isLoading={isLoading} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} />
             </div>
           </div>
         )}
@@ -381,7 +395,7 @@ export function RequestPanel({
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
         {!curlEditMode && subTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} onCountChange={setDraftParamCount} />}
-        {!curlEditMode && subTab === 'headers' && <HeadersEditor tabId={tab.id} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
+        {!curlEditMode && subTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
         {!curlEditMode && subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
         {!curlEditMode && subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} />}
         {!curlEditMode && subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}

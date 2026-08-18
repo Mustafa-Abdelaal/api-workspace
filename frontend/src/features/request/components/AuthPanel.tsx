@@ -28,7 +28,7 @@ export function AuthPanel({ endpoint, projectId }: AuthPanelProps) {
     migrateAuthConfig(endpoint.auth_config, endpoint.auth_type as AuthConfig['type']),
   )
   const updateEndpoint = useUpdateEndpoint(projectId)
-  const suggestions = useAllVariableSuggestions()
+  const suggestions = useAllVariableSuggestions(projectId)
 
   const isDirty =
     authType !== endpoint.auth_type ||

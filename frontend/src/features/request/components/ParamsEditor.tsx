@@ -49,7 +49,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
   const draftUrl = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const updateEndpoint = useUpdateEndpoint(projectId)
-  const suggestions = useAllVariableSuggestions()
+  const suggestions = useAllVariableSuggestions(projectId)
 
   const [rows, setRows] = useState<ParamsEditorRow[]>(() =>
     (endpoint?.query_params ?? []).map((p) => ({ ...p, id: crypto.randomUUID() })),

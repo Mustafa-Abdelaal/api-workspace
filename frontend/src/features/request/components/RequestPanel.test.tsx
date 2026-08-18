@@ -484,5 +484,32 @@ describe('RequestPanel', () => {
       expect(textarea.value).toContain('X-Test: draft-value')
       expect(textarea.value).toContain('Alice')
     })
+
+    // F-A9: parseCurl derives `-u user:pass` into authType/authConfig only — it never lands
+    // in parsed.headers the way an explicit `-H "Authorization: ..."` does — so applying the
+    // edited cURL used to silently drop Basic auth entirely.
+    it('carries -u user:pass through as a literal Authorization header on Apply', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+      await waitForEndpointLoaded()
+
+      await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+      await user.click(await screen.findByText('Edit as cURL'))
+
+      const textarea = screen.getByRole('textbox', { name: 'Edit as cURL' })
+      await user.clear(textarea)
+      await user.type(textarea, "curl -u alice:secret 'https://api.example.com/users'")
+      // The mount-time parse of the *original* draft-derived cURL is already "Valid" the
+      // instant this component renders, so a bare /Valid —/ match resolves against that
+      // stale state before the 300ms debounce on our own typing ever fires. Wait for the
+      // indicator to reflect the URL we just typed instead.
+      await screen.findByText(/Valid — GET https:\/\/api\.example\.com\/users/)
+
+      await user.click(screen.getByRole('button', { name: 'Apply & Exit' }))
+
+      const headers = useUIStore.getState().requestDrafts[ep2.id].headers
+      const authHeader = headers.find((h) => h.key.toLowerCase() === 'authorization')
+      expect(authHeader?.value).toBe(`Basic ${btoa('alice:secret')}`)
+    })
   })
 })

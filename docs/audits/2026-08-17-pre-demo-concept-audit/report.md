@@ -26,14 +26,17 @@ state; where the two disagree, this table wins.
 | Landed | Findings closed | Commit |
 |---|---|---|
 | 2026-08-18 | §10 quick wins #3–#10: F-A1 (P0 `auth_config` wipe), folders P0 cycle hang, folders P0 keyboard re-parenting, folder/drag-handle a11y attributes, F-V1 + F-B3 session tier, the last two `ring-ring/50`, F-O1 `not_an_object`, and the six stale doc lines | `a361008` |
-| 2026-08-18 | **F-V5** `resolveJsonPath` returns `null` for a non-primitive leaf · **F-O2** string `expected` round-trips its type (incl. `eq ""`) · **F-A2** `api_key` accepts the `{{var}}` form its own autocomplete inserts, preview no longer double-wraps · **F-A7** `'inherit'` previews the project's resolved auth header, and the preview is suppressed when an explicit `Authorization` header makes it a lie · **F-A5** the Login-Token-Automation default variable is now `token`, matching the bearer fallback and the importer, and a `{{token}}`-form key is unwrapped before the write | this commit |
+| 2026-08-18 | **F-V5** `resolveJsonPath` returns `null` for a non-primitive leaf · **F-O2** string `expected` round-trips its type (incl. `eq ""`) · **F-A2** `api_key` accepts the `{{var}}` form its own autocomplete inserts, preview no longer double-wraps · **F-A7** `'inherit'` previews the project's resolved auth header, and the preview is suppressed when an explicit `Authorization` header makes it a lie · **F-A5** the Login-Token-Automation default variable is now `token`, matching the bearer fallback and the importer, and a `{{token}}`-form key is unwrapped before the write | `7dede36` |
+| 2026-08-18 | **F-B1** the Postman importer templates a detected `baseUrl` collection variable into `project.base_url` as `{{baseUrl}}` instead of duplicating it as a plain literal, so editing Project Settings → Base URL after import is no longer permanently inert · **F-A9** "Edit as cURL" now carries a `-u user:pass` flag through as a literal `Authorization: Basic …` header on Apply, matching what curl would actually send, instead of silently dropping it · **F-V2** `URLBar`/`HeadersEditor`/`ParamsEditor`/`AuthPanel`/`FormBodyEditor` now resolve variable chips against the open tab's own `projectId`, not the sidebar's `selectedProjectId`, so a chip can no longer render resolved/green against a different project than Send actually dispatches to | this commit |
 
 **Still open, deliberately:** §10 quick wins **#1 and #2** — both are live-DB *data* edits (rename the 10 `base_url`
 environment keys to `baseUrl`; change both demo projects' base URL from `https://localhost:8010` to `http://`;
 delete the four scratch projects listed in §12). No code change closes them. They remain the highest-risk
 items in this report.
 
-Everything in §11 not named above is still open.
+Everything in §11 not named above is still open — including F-B2 (`BaseUrlSource` still collapses session/project/global
+into one `'environment-override'` bucket, so the chip's CTA can route to the wrong settings tab), which needs the
+same real-scope-identity plumbing before it can be closed correctly.
 
 ---
 

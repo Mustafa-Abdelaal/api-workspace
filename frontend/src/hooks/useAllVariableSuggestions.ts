@@ -13,14 +13,22 @@ export interface VariableSuggestion {
  * Returns all defined variables across every scope, deduplicated by key.
  * Resolution order (highest priority first): session → env → project → global.
  * Each key appears only once — the entry from the winning scope.
+ *
+ * `projectId` should be passed explicitly by any surface tied to a specific open request tab
+ * (e.g. `RequestPanel`'s children) rather than relying on the default — tabs persist across
+ * project switches (`store.ts`), so the sidebar's `selectedProjectId` can diverge from the tab's
+ * own project for as long as it stays open, making a chip render resolved/green against a
+ * different project than dispatch actually resolves against (audit F-V2). Omit only for
+ * surfaces that are themselves scoped to the currently-selected project (Project Settings tabs,
+ * the Variables panel).
  */
-export function useAllVariableSuggestions(): VariableSuggestion[] {
+export function useAllVariableSuggestions(projectId?: string): VariableSuggestion[] {
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
 
-  const { data: projectVars = [] } = useProjectVariableList(selectedProjectId)
+  const { data: projectVars = [] } = useProjectVariableList(projectId ?? selectedProjectId)
   const { data: envVars = [] } = useEnvironmentVariableList(activeEnvironmentId)
 
   return useMemo(() => {
