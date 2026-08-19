@@ -48,7 +48,7 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
         </span>
         {canEdit && (
           <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
             onClick={handleOpenCreate}
             aria-label="New resource"
             title="New resource"
@@ -141,25 +141,28 @@ function ResourceRow({ resource, allResources, canEdit, onOpen, onDelete }: Reso
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      className="h-7 px-2 flex items-center gap-1 rounded-sm text-xs cursor-pointer group hover:bg-accent hover:text-accent-foreground"
-      onClick={onOpen}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpen()}
-      aria-label={`Open resource ${resource.name}`}
-      title={canEdit ? 'View or edit this resource’s contract' : 'View this resource’s contract'}
+      data-testid="resource-row"
+      className="h-7 px-2 flex items-center gap-1 rounded-sm text-xs group hover:bg-accent hover:text-accent-foreground"
     >
-      <span className="flex-1 truncate font-mono text-foreground/90">{resource.name}</span>
-      {parent && (
-        <span className="text-[10px] text-muted-foreground truncate max-w-20">
-          ↳ {parent.name}
-        </span>
-      )}
+      <button
+        type="button"
+        className="flex-1 min-w-0 flex items-center gap-1 text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={onOpen}
+        aria-label={`Open resource ${resource.name}`}
+        title={canEdit ? 'View or edit this resource’s contract' : 'View this resource’s contract'}
+      >
+        <span className="flex-1 truncate font-mono text-foreground/90">{resource.name}</span>
+        {parent && (
+          <span className="text-[10px] text-muted-foreground truncate max-w-20">
+            ↳ {parent.name}
+          </span>
+        )}
+      </button>
       {canEdit && (
         <span className="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0">
           <button
-            className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 p-0.5 rounded-sm"
-            onClick={(e) => { e.stopPropagation(); onDelete() }}
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
+            onClick={onDelete}
             aria-label={`Delete resource ${resource.name}`}
           >
             <Trash2 size={11} />

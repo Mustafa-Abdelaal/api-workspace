@@ -113,7 +113,7 @@ function FieldRow({ field, depth, allResources, visitedIds }: FieldRowProps) {
             onClick={(e) => { e.stopPropagation(); openResourceFieldManager(nestedResource.id) }}
             aria-label={`Edit ${nestedResource.name}`}
             title={`Edit ${nestedResource.name}`}
-            className="hidden group-hover:flex group-focus-within:flex items-center text-muted-foreground hover:text-foreground shrink-0"
+            className="hidden group-hover:flex group-focus-within:flex items-center justify-center w-6 h-6 text-muted-foreground hover:text-foreground shrink-0"
           >
             <Pencil size={11} />
           </button>

@@ -127,6 +127,16 @@ describe('TabBar', () => {
     expect(useUIStore.getState().openTabs[0].id).toBe(ep2.id)
   })
 
+  it('gives the tab close button a 24×24 hit area even though its icon stays 10px (WCAG 2.2 target size)', () => {
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+    expect(screen.getByRole('button', { name: 'Close /users' })).toHaveClass('w-6', 'h-6')
+  })
+
+  it('gives the tab a focus-visible ring (WCAG 2.4.7 — no app-defined focus style otherwise)', () => {
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+    expect(screen.getAllByRole('tab')[0]).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-ring')
+  })
+
   it('activates the adjacent tab when the active tab is closed', async () => {
     const user = userEvent.setup()
     renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)

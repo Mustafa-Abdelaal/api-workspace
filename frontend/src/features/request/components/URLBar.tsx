@@ -140,7 +140,7 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
                 </span>
                 <button
                   type="button"
-                  className="shrink-0 text-muted-foreground hover:text-foreground"
+                  className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground"
                   onClick={handleCopy}
                   aria-label="Copy base URL"
                   title="Copy base URL"

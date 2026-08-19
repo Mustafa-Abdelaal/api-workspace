@@ -80,6 +80,7 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       className={cn(
         'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
         'rounded-t-md text-xs select-none group transition-colors',
+        'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         isActive
           ? cn(
               'bg-background text-foreground border border-b-2 -mb-px z-10',
@@ -117,9 +118,10 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       )}
       <button
         className={cn(
-          'ml-1 shrink-0 rounded-sm w-4 h-4 flex items-center justify-center',
+          'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
           'text-muted-foreground hover:text-foreground hover:bg-muted',
           'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring',
           isActive && 'opacity-100',
         )}
         onClick={(e) => {
@@ -143,6 +145,7 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       className={cn(
         'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
         'rounded-t-md text-xs select-none group transition-colors',
+        'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         isActive
           ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
           : 'text-muted-foreground hover:bg-muted/40 hover:text-muted-foreground',
@@ -154,9 +157,10 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       <span className="max-w-32 truncate">{tab.label ?? 'Project Settings'}</span>
       <button
         className={cn(
-          'ml-1 shrink-0 rounded-sm w-4 h-4 flex items-center justify-center',
+          'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
           'text-muted-foreground hover:text-foreground hover:bg-muted',
           'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring',
           isActive && 'opacity-100',
         )}
         onClick={(e) => {
@@ -180,6 +184,7 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
       className={cn(
         'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
         'rounded-t-md text-xs select-none group transition-colors',
+        'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         isActive
           ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
           : 'text-muted-foreground hover:bg-muted/40 hover:text-muted-foreground',
@@ -191,9 +196,10 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
       <span className="italic max-w-32 truncate">Scratchpad</span>
       <button
         className={cn(
-          'ml-1 shrink-0 rounded-sm w-4 h-4 flex items-center justify-center',
+          'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
           'text-muted-foreground hover:text-foreground hover:bg-muted',
           'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring',
           isActive && 'opacity-100',
         )}
         onClick={(e) => { e.stopPropagation(); onClose(tab.id) }}

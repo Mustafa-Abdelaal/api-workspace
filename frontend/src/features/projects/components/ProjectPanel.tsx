@@ -32,7 +32,7 @@ export function ProjectPanel() {
           Projects
         </span>
         <button
-          className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
           onClick={() => setIsCreating(true)}
           disabled={isCreating}
           aria-label="New project"

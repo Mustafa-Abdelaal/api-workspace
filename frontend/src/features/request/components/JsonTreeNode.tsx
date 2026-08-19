@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 // Static lookup keeps Tailwind's class scanner happy — inline styles are forbidden.
@@ -90,10 +91,10 @@ export function JsonTreeNode({ value, keyName, depth = 0, expandToken, expandTar
           onClick={() => setExpanded((e) => !e)}
           aria-label={expanded ? 'Collapse' : 'Expand'}
           className={cn(
-            'text-muted-foreground font-mono text-xs w-3 shrink-0 hover:text-foreground transition-colors',
+            'text-muted-foreground w-6 h-6 flex items-center justify-center shrink-0 hover:text-foreground transition-colors',
           )}
         >
-          {expanded ? '▼' : '▶'}
+          {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
         </button>
         {keyName !== undefined && (
           <span className="text-foreground font-mono text-xs">{keyName}:</span>

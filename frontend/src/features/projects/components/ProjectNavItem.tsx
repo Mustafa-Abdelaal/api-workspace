@@ -114,66 +114,59 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
     <div>
       {/* Project row */}
       <div
-        role="button"
-        tabIndex={0}
-        aria-label={`Select project ${project.name}`}
+        data-testid="project-row"
         className={cn(
-          'h-7 px-2 flex items-center gap-1.5 rounded-sm text-sm cursor-pointer group',
+          'h-7 px-2 flex items-center gap-1.5 rounded-sm text-sm group',
           'hover:bg-accent hover:text-accent-foreground',
           isSelected && 'bg-accent text-accent-foreground',
         )}
-        onClick={handleSelect}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && handleSelect()}
       >
         {/* Expand/collapse chevron — always rendered so any expanded project
             can be collapsed independently of which project is selected */}
         <button
           className={cn(
-            'shrink-0 text-muted-foreground hover:text-foreground w-3 flex items-center justify-center transition-opacity',
+            'shrink-0 w-6 h-6 text-muted-foreground hover:text-foreground flex items-center justify-center transition-opacity',
             isExpanded ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
           )}
-          onClick={(e) => {
-            e.stopPropagation()
-            setIsExpanded((v) => !v)
-          }}
+          onClick={() => setIsExpanded((v) => !v)}
           aria-label={isExpanded ? 'Collapse endpoints' : 'Expand endpoints'}
-          tabIndex={-1}
         >
           {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
         </button>
-        <span
-          className={cn(
-            'shrink-0 w-4 h-4 rounded-sm flex items-center justify-center text-[9px] font-bold text-white select-none',
-            projectAvatarColor(project.name),
-          )}
-          aria-hidden
+        <button
+          type="button"
+          className="flex-1 min-w-0 flex items-center gap-1.5 text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={handleSelect}
+          aria-label={`Select project ${project.name}`}
         >
-          {project.name.charAt(0).toUpperCase()}
-        </span>
-        <span
-          className="flex-1 truncate"
-          title={project.name}
-          onDoubleClick={(e) => { e.stopPropagation(); setIsEditing(true) }}
-        >
-          {project.name}
-        </span>
+          <span
+            className={cn(
+              'shrink-0 w-4 h-4 rounded-sm flex items-center justify-center text-[9px] font-bold text-white select-none',
+              projectAvatarColor(project.name),
+            )}
+            aria-hidden
+          >
+            {project.name.charAt(0).toUpperCase()}
+          </span>
+          <span
+            className="flex-1 truncate"
+            title={project.name}
+            onDoubleClick={(e) => { e.stopPropagation(); setIsEditing(true) }}
+          >
+            {project.name}
+          </span>
+        </button>
         <span className="shrink-0 hidden group-hover:flex group-focus-within:flex gap-1">
           <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-            onClick={(e) => {
-              e.stopPropagation()
-              openTab({ type: 'project', id: project.id, endpointId: '', projectId: project.id, label: project.name })
-            }}
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+            onClick={() => openTab({ type: 'project', id: project.id, endpointId: '', projectId: project.id, label: project.name })}
             aria-label={`Open settings for ${project.name}`}
           >
             <Settings size={11} />
           </button>
           <button
-            className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 p-0.5 rounded-sm"
-            onClick={(e) => {
-              e.stopPropagation()
-              setIsPendingDelete(true)
-            }}
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
+            onClick={() => setIsPendingDelete(true)}
             aria-label={`Delete ${project.name}`}
           >
             <Trash2 size={11} />

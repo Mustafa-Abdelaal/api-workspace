@@ -80,7 +80,7 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
         </span>
         {canEdit && (
           <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
             onClick={handleOpenCreate}
             aria-label="New workflow"
             title="New workflow"
@@ -170,30 +170,33 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      className="h-7 px-2 flex items-center gap-1 rounded-sm text-xs cursor-pointer group hover:bg-accent hover:text-accent-foreground"
-      onClick={onOpen}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpen()}
-      aria-label={`Open workflow ${suite.name}`}
-      title="Run or view this workflow"
+      data-testid="scenario-suite-row"
+      className="h-7 px-2 flex items-center gap-1 rounded-sm text-xs group hover:bg-accent hover:text-accent-foreground"
     >
-      <span className="flex-1 truncate font-mono text-foreground/90">{suite.name}</span>
+      <button
+        type="button"
+        className="flex-1 min-w-0 flex items-center text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={onOpen}
+        aria-label={`Open workflow ${suite.name}`}
+        title="Run or view this workflow"
+      >
+        <span className="flex-1 truncate font-mono text-foreground/90">{suite.name}</span>
+      </button>
       <span className="text-[10px] text-muted-foreground shrink-0">
         {suite.thread_count}× · {suite.steps.length} step{suite.steps.length === 1 ? '' : 's'}
       </span>
       {canEdit && (
         <span className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-center gap-0.5 shrink-0">
           <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-            onClick={(e) => { e.stopPropagation(); onEdit() }}
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+            onClick={onEdit}
             aria-label={`Edit workflow ${suite.name}`}
           >
             <Pencil size={11} />
           </button>
           <button
-            className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-            onClick={(e) => { e.stopPropagation(); duplicateSuite.mutate(suite.id) }}
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+            onClick={() => duplicateSuite.mutate(suite.id)}
             aria-label={`Duplicate workflow ${suite.name}`}
             title="Duplicate"
             disabled={duplicateSuite.isPending}
@@ -201,8 +204,8 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
             <Copy size={11} />
           </button>
           <button
-            className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 p-0.5 rounded-sm"
-            onClick={(e) => { e.stopPropagation(); onDelete() }}
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
+            onClick={onDelete}
             aria-label={`Delete workflow ${suite.name}`}
           >
             <Trash2 size={11} />

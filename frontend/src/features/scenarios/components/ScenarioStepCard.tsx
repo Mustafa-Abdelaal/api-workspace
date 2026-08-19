@@ -188,7 +188,7 @@ export function ScenarioStepCard({
         </span>
         <button
           type="button"
-          className="shrink-0 text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+          className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
           onClick={onToggleCollapse}
           aria-label={isCollapsed ? `Expand step ${index + 1}` : `Collapse step ${index + 1}`}
         >
@@ -263,7 +263,7 @@ export function ScenarioStepCard({
         )}
         <button
           type="button"
-          className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm shrink-0 disabled:opacity-40"
+          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm shrink-0 disabled:opacity-40"
           onClick={onDryRun}
           aria-label={`Send step ${index + 1}`}
           disabled={isPending || dryRun?.status === 'sending' || !step.url.trim()}
@@ -272,7 +272,7 @@ export function ScenarioStepCard({
         </button>
         <button
           type="button"
-          className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 p-0.5 rounded-sm shrink-0"
+          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm shrink-0"
           onClick={onRemove}
           aria-label={`Remove step ${index + 1}`}
           disabled={isPending}
@@ -415,7 +415,7 @@ export function ScenarioStepCard({
                         <CopyValueButton value={ph.value} />
                       </span>
                       <span
-                        className="text-[9px] text-muted-foreground shrink-0 w-6 text-right select-none"
+                        className="text-[10px] text-muted-foreground shrink-0 w-6 text-right select-none"
                         title="Inherited from project"
                       >
                         proj

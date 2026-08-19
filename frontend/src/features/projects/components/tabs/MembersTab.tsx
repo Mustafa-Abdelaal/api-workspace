@@ -73,7 +73,7 @@ function MemberRow({ member, projectId, isOwner, canEdit }: MemberRowProps) {
         )}
         {canEdit && !isOwner && (
           <button
-            className="text-muted-foreground hover:text-destructive p-0.5 rounded-sm"
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-destructive rounded-sm"
             onClick={() => setRemovingId(member.id)}
             aria-label={`Remove ${member.user.name}`}
           >
@@ -136,14 +136,14 @@ function PendingMemberRow({ member, projectId }: PendingMemberRowProps) {
               {showPassword ? chunkPassword(member.temp_password) : '•'.repeat(10)}
             </code>
             <button
-              className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
               onClick={() => setShowPassword((v) => !v)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? <EyeOff size={12} /> : <Eye size={12} />}
             </button>
             <button
-              className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
               onClick={() => {
                 void navigator.clipboard.writeText(member.temp_password ?? '')
                 setCopied(true)
@@ -157,7 +157,7 @@ function PendingMemberRow({ member, projectId }: PendingMemberRowProps) {
         )}
         <span className={`text-xs font-medium ${ROLE_COLORS[member.role]}`}>{ROLE_LABELS[member.role]}</span>
         <button
-          className="text-muted-foreground hover:text-destructive p-0.5 rounded-sm"
+          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-destructive rounded-sm"
           onClick={() => setRemoving(true)}
           aria-label={`Cancel invite for ${member.user.name}`}
         >

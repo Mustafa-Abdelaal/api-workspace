@@ -368,13 +368,13 @@ export function ExtractResourceDialog({
                       <button
                         type="button"
                         onClick={() => toggleCollapsed(childPath)}
-                        className="text-muted-foreground hover:text-foreground shrink-0"
+                        className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
                         aria-label={collapsed ? `Expand ${branch.key}` : `Collapse ${branch.key}`}
                       >
                         {collapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                       </button>
                     ) : (
-                      <div className="w-3 shrink-0" />
+                      <div className="w-6 shrink-0" />
                     )}
                     <span className="text-xs font-mono flex-1 truncate min-w-16">{branch.key}</span>
                     <span className="text-[10px] font-mono text-purple-600 dark:text-purple-400 shrink-0">

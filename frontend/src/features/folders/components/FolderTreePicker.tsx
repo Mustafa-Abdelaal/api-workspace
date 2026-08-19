@@ -217,7 +217,7 @@ export function FolderTreePicker({ folders, value, onChange, disabled }: FolderT
                   <button
                     type="button"
                     tabIndex={-1}
-                    className="shrink-0 text-muted-foreground hover:text-foreground"
+                    className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={(e) => {
                       e.stopPropagation()

@@ -335,7 +335,7 @@ export function RequestPanel({
           >
             Params
             {draftParamCount > 0 && (
-              <span className="px-1 rounded bg-primary/20 text-primary text-[9px] font-mono">
+              <span className="px-1 rounded bg-primary/20 text-primary text-[10px] font-mono">
                 {draftParamCount}
               </span>
             )}

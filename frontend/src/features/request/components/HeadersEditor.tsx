@@ -272,7 +272,7 @@ export function HeadersEditor({
                   <ForbiddenHeaderWarning headerKey={ph.key} />
                 )}
                 <span
-                  className="text-[9px] text-muted-foreground shrink-0 text-right select-none"
+                  className="text-[10px] text-muted-foreground shrink-0 text-right select-none"
                   title={
                     isOverridden
                       ? `Not sent — overridden by this endpoint's ${authHeaderRow?.key} auth header`

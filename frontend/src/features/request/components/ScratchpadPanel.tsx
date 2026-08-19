@@ -151,7 +151,7 @@ export function ScratchpadPanel() {
               {t === 'params' && draftParamCount > 0 ? (
                 <span className="flex items-center gap-1">
                   Params
-                  <span className="px-1 rounded bg-primary/20 text-primary text-[9px] font-mono">{draftParamCount}</span>
+                  <span className="px-1 rounded bg-primary/20 text-primary text-[10px] font-mono">{draftParamCount}</span>
                 </span>
               ) : (
                 t.charAt(0).toUpperCase() + t.slice(1)

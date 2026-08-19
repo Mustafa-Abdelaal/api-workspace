@@ -573,7 +573,7 @@ function ProjectTab() {
                   <span className="flex-1 h-7 flex items-center font-mono text-xs px-1 truncate" title={env.name}>{env.name}</span>
                 )}
                 <button
-                  className="shrink-0 text-muted-foreground p-0 hover:text-foreground"
+                  className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground"
                   onClick={(e) => { e.stopPropagation(); setExpandedEnvId(isExpanded ? null : env.id) }}
                   aria-label={isExpanded ? 'Collapse' : 'Expand'}
                   tabIndex={-1}

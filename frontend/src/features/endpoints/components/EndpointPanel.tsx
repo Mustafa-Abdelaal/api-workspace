@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Plus } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useUIStore } from '@/lib/store'
@@ -56,12 +57,12 @@ export function EndpointPanel({ projectId, canEdit }: EndpointPanelProps) {
         </span>
         {canEdit && (
           <button
-            className="text-muted-foreground hover:text-foreground text-xs leading-none"
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground"
             onClick={handleAddNew}
             aria-label="New endpoint"
             title="New endpoint"
           >
-            +
+            <Plus size={13} />
           </button>
         )}
       </div>

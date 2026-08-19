@@ -61,9 +61,7 @@ describe('ProjectNavItem', () => {
   it('calls onSelect when Enter is pressed on the focused row', async () => {
     const user = userEvent.setup()
     const { onSelect } = renderItem()
-    // Traverse from the name span up to the role="button" div
-    const row = screen.getByText(mockProject.name).closest('[role="button"]') as HTMLElement
-    row.focus()
+    screen.getByRole('button', { name: `Select project ${mockProject.name}` }).focus()
     await user.keyboard('{Enter}')
     expect(onSelect).toHaveBeenCalledWith(mockProject.id)
   })
@@ -71,10 +69,19 @@ describe('ProjectNavItem', () => {
   it('calls onSelect when Space is pressed on the focused row', async () => {
     const user = userEvent.setup()
     const { onSelect } = renderItem()
-    const row = screen.getByText(mockProject.name).closest('[role="button"]') as HTMLElement
-    row.focus()
+    screen.getByRole('button', { name: `Select project ${mockProject.name}` }).focus()
     await user.keyboard('{ }')
     expect(onSelect).toHaveBeenCalledWith(mockProject.id)
+  })
+
+  it('does not nest the expand/settings/delete buttons inside the select button (WCAG 4.1.2 — no interactive-in-interactive)', () => {
+    renderItem()
+    const row = screen.getByTestId('project-row')
+    expect(row).not.toHaveAttribute('role', 'button')
+    const selectButton = screen.getByRole('button', { name: `Select project ${mockProject.name}` })
+    expect(selectButton.contains(screen.getByRole('button', { name: 'Expand endpoints' }))).toBe(false)
+    expect(selectButton.contains(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` }))).toBe(false)
+    expect(selectButton.contains(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))).toBe(false)
   })
 
   // ── Settings button ──────────────────────────────────────────────────────
@@ -354,7 +361,7 @@ describe('ProjectNavItem', () => {
   it('keeps the project row highlighted (selected) after the chevron collapses the list', async () => {
     const user = userEvent.setup()
     renderItem({ isSelected: true })
-    const row = screen.getByRole('button', { name: `Select project ${mockProject.name}` })
+    const row = screen.getByTestId('project-row')
 
     await user.click(screen.getByRole('button', { name: 'Collapse endpoints' }))
 

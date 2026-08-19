@@ -114,7 +114,7 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
         {viewTab === 'body' && bodyMode === 'pretty' && (
           <>
             <button
-              className="ml-auto text-muted-foreground hover:text-foreground transition-colors p-0.5 rounded-sm"
+              className="ml-auto w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
               onClick={handleExpandAll}
               aria-label="Expand all"
               title="Expand all"
@@ -122,7 +122,7 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
               <UnfoldVertical size={13} />
             </button>
             <button
-              className="text-muted-foreground hover:text-foreground transition-colors p-0.5 rounded-sm"
+              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
               onClick={handleCollapseAll}
               aria-label="Collapse all"
               title="Collapse all"
@@ -133,7 +133,7 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
         )}
         <button
           className={cn(
-            'text-muted-foreground hover:text-foreground transition-colors p-0.5 rounded-sm',
+            'w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm',
             !(viewTab === 'body' && bodyMode === 'pretty') && 'ml-auto',
           )}
           onClick={() => handleCopy(response.body)}

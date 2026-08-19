@@ -60,7 +60,7 @@ export function ColdStartPanel({ backendOnline, dbOnline, onClose }: Props) {
     <div className="absolute right-0 top-full mt-1.5 z-50 w-72 rounded-md border border-border bg-popover shadow-lg text-xs font-mono">
       <div className="flex items-center justify-between px-3 py-2 border-b border-border">
         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">System Status</span>
-        <Button variant="ghost" size="sm" className="h-5 w-5 p-0" onClick={onClose} aria-label="Close status panel">
+        <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={onClose} aria-label="Close status panel">
           <X size={10} />
         </Button>
       </div>

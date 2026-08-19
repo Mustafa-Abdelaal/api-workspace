@@ -505,7 +505,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
           <span className="flex gap-0.5">
             <button
               className={cn(
-                'p-0.5 rounded-sm',
+                'w-6 h-6 flex items-center justify-center rounded-sm',
                 showSearch ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
               )}
               onClick={toggleSearch}
@@ -516,7 +516,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             </button>
             {canEdit && (
               <button
-                className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
                 onClick={() => { setIsCreatingRootFolder(true) }}
                 aria-label="New folder"
                 title="New folder"
@@ -527,7 +527,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             )}
             {canEdit && (
               <button
-                className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
                 onClick={() => handleAddEndpoint(null)}
                 aria-label="New endpoint"
                 title="New endpoint"
@@ -554,7 +554,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             />
             {filterQuery && (
               <button
-                className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm shrink-0"
+                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm shrink-0"
                 onClick={() => setFilterQuery('')}
                 aria-label="Clear filter"
                 title="Clear filter"
@@ -564,7 +564,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             )}
             <button
               className={cn(
-                'p-0.5 rounded-sm shrink-0',
+                'w-6 h-6 flex items-center justify-center rounded-sm shrink-0',
                 searchScope === 'global' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
               )}
               onClick={() => setSearchScope((s) => (s === 'global' ? 'project' : 'global'))}

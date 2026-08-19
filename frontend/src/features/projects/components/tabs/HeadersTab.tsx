@@ -63,7 +63,7 @@ function HeaderRow({ header, projectId, canEdit, suggestions }: HeaderRowProps) 
         aria-label="Header value"
       />
       <button
-        className="text-muted-foreground hover:text-destructive p-0.5 rounded-sm"
+        className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-destructive rounded-sm"
         onClick={() => deleteHeader.mutate(header.id)}
         disabled={deleteHeader.isPending}
         aria-label={`Delete header ${header.key}`}
@@ -114,7 +114,7 @@ function AddHeaderRow({ projectId, nextOrder, suggestions }: AddHeaderRowProps) 
         aria-label="New header value"
       />
       <button
-        className="text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
+        className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
         onClick={handleAdd}
         disabled={createHeader.isPending || !key.trim()}
         aria-label="Add header"

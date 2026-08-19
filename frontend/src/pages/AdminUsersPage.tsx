@@ -180,7 +180,7 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
                     <td className="px-2 py-2">
                       {u.id !== currentUserId && (
                         <button
-                          className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 p-1 rounded-sm transition-colors"
+                          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm transition-colors"
                           onClick={() => setDeleteTarget(u)}
                           aria-label={`Delete ${u.name}`}
                         >
