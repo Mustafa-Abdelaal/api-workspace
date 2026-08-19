@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { Boxes, Globe, FolderPlus, Folder as FolderIcon, Plus, Search, X } from 'lucide-react'
 import {
@@ -208,6 +208,92 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     .sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
 
   const ungroupedIds = ungroupedEndpoints.map((e) => e.id)
+
+  // Roving tabindex for the sidebar's `role="tree"` (audit 2026-08-17 §5 P1 "no tree
+  // semantics anywhere in the sidebar") — exactly one `role="treeitem"` in the whole tree
+  // is a Tab stop at a time; every other one is `tabIndex={-1}` and reached via the
+  // delegated keydown handler below instead. `FolderRow`/`EndpointRow` read this id and
+  // report focus back into it via `onFocusTreeitem` so a click/Tab-in stays in sync with
+  // later arrow-key navigation. Deliberately scoped to the toggle/open buttons only — the
+  // drag handle and row action buttons keep their existing, already-audited focusability.
+  const [activeTreeitemId, setActiveTreeitemId] = useState<string | null>(null)
+  const treeRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const stillExists =
+      activeTreeitemId !== null &&
+      ((folders ?? []).some((f) => f.id === activeTreeitemId) || (endpoints ?? []).some((e) => e.id === activeTreeitemId))
+    if (stillExists) return
+    const fallback = rootFolders[0]?.id ?? ungroupedEndpoints[0]?.id ?? null
+    setActiveTreeitemId(fallback) // eslint-disable-line react-hooks/set-state-in-effect -- repairs the roving id when its target folder/endpoint is gone or on first load; no cycle risk, guarded by stillExists
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rootFolders/ungroupedEndpoints are derived from folders/endpoints each render; those are the real deps
+  }, [folders, endpoints, activeTreeitemId])
+
+  const handleFocusTreeitem = useCallback((id: string) => setActiveTreeitemId(id), [])
+
+  // Centralizes ArrowUp/Down/Left/Right/Home/End for every `role="treeitem"` in the tree
+  // in one delegated handler instead of one per row — collapsed folders' children simply
+  // aren't in the DOM (see FolderRow's `{expanded && (...)}`), so a plain DOM-order query
+  // for `[role="treeitem"]` already is exactly "the visible items in tree order," with no
+  // separate expansion-state bookkeeping needed here.
+  function handleTreeKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (!treeRef.current) return
+    const item = (e.target as HTMLElement).closest('[role="treeitem"]') as HTMLElement | null
+    if (!item) return
+    const items = Array.from(treeRef.current.querySelectorAll<HTMLElement>('[role="treeitem"]'))
+    const idx = items.indexOf(item)
+    if (idx === -1) return
+    const level = Number(item.getAttribute('aria-level') ?? '1')
+
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault()
+        items[idx + 1]?.focus()
+        break
+      case 'ArrowUp':
+        e.preventDefault()
+        items[idx - 1]?.focus()
+        break
+      case 'Home':
+        e.preventDefault()
+        items[0]?.focus()
+        break
+      case 'End':
+        e.preventDefault()
+        items[items.length - 1]?.focus()
+        break
+      case 'ArrowRight': {
+        const expandedAttr = item.getAttribute('aria-expanded')
+        if (expandedAttr === 'false') {
+          e.preventDefault()
+          item.click()
+        } else if (expandedAttr === 'true') {
+          const next = items[idx + 1]
+          if (next && Number(next.getAttribute('aria-level') ?? '1') > level) {
+            e.preventDefault()
+            next.focus()
+          }
+        }
+        break
+      }
+      case 'ArrowLeft': {
+        const expandedAttr = item.getAttribute('aria-expanded')
+        if (expandedAttr === 'true') {
+          e.preventDefault()
+          item.click()
+        } else {
+          for (let i = idx - 1; i >= 0; i--) {
+            if (Number(items[i].getAttribute('aria-level') ?? '1') < level) {
+              e.preventDefault()
+              items[i].focus()
+              break
+            }
+          }
+        }
+        break
+      }
+    }
+  }
 
   function handleOpenEndpoint(endpoint: Endpoint) {
     openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
@@ -583,7 +669,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
         {isGlobalSearch ? (
           <GlobalEndpointSearchResults query={filterQuery} onSelect={handleGlobalResultSelect} />
         ) : (
-        <div className="px-1 space-y-0.5 overflow-x-auto">
+        <div
+          ref={treeRef}
+          role="tree"
+          aria-label="Endpoints and folders"
+          onKeyDown={handleTreeKeyDown}
+          className="px-1 space-y-0.5 overflow-x-auto"
+        >
           {isLoading && (
             <>
               <Skeleton className="h-7 w-full" />
@@ -627,6 +719,8 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                         onEndpointDeleted={handleEndpointDeleted}
                         onAddEndpoint={handleAddEndpoint}
                         forceExpand={isFiltering}
+                        activeTreeitemId={activeTreeitemId}
+                        onFocusTreeitem={handleFocusTreeitem}
                       />
                     ))}
                 </div>
@@ -660,6 +754,9 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                     onOpen={handleOpenEndpoint}
                     onEdit={handleEditEndpoint}
                     onDeleted={handleEndpointDeleted}
+                    treeLevel={1}
+                    activeTreeitemId={activeTreeitemId}
+                    onFocusTreeitem={handleFocusTreeitem}
                   />
                 ))}
               </SortableContext>

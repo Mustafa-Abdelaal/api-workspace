@@ -54,6 +54,8 @@ function renderRow(overrides?: Partial<Parameters<typeof FolderRow>[0]>) {
       onEditEndpoint={vi.fn()}
       onEndpointDeleted={vi.fn()}
       onAddEndpoint={vi.fn()}
+      activeTreeitemId={rootFolder.id}
+      onFocusTreeitem={vi.fn()}
       {...overrides}
     />,
   )
@@ -81,15 +83,15 @@ describe('FolderRow', () => {
   it('expands to show sub-folders on click', async () => {
     const user = userEvent.setup()
     renderRow()
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     expect(screen.getByText('Admin')).toBeInTheDocument()
   })
 
   it('collapses on second click', async () => {
     const user = userEvent.setup()
     renderRow()
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     expect(screen.queryByText('Admin')).not.toBeInTheDocument()
   })
 
@@ -97,7 +99,7 @@ describe('FolderRow', () => {
 
   it('always renders a chevron and a folder icon, even while collapsed', () => {
     renderRow()
-    const row = screen.getByRole('button', { name: /toggle folder users/i })
+    const row = screen.getByRole('treeitem', { name: /^users$/i })
     expect(row.querySelector('.lucide-chevron-right')).not.toBeNull()
     expect(row.querySelector('.lucide-folder, .lucide-folder-open')).not.toBeNull()
     // The old pattern hid the chevron entirely via `invisible` — must not regress.
@@ -116,7 +118,7 @@ describe('FolderRow', () => {
     const row = screen.getByTestId('folder-row')
     expect(row).not.toHaveAttribute('role', 'button')
     expect(row).not.toHaveAttribute('tabindex')
-    const toggleButton = screen.getByRole('button', { name: /toggle folder users/i })
+    const toggleButton = screen.getByRole('treeitem', { name: /^users$/i })
     const handle = screen.getByLabelText(`Drag folder ${rootFolder.name}`)
     // Both are real, independently-focusable siblings inside the row — not nested in each other.
     expect(toggleButton.contains(handle)).toBe(false)
@@ -127,7 +129,7 @@ describe('FolderRow', () => {
   it('rotates the chevron and swaps to the open-folder icon when expanded', async () => {
     const user = userEvent.setup()
     renderRow()
-    const row = screen.getByRole('button', { name: /toggle folder users/i })
+    const row = screen.getByRole('treeitem', { name: /^users$/i })
     await user.click(row)
     expect(row.querySelector('.lucide-chevron-right')).toHaveClass('rotate-90')
     expect(row.querySelector('.lucide-folder-open')).not.toBeNull()
@@ -138,21 +140,21 @@ describe('FolderRow', () => {
     const user = userEvent.setup()
     const ep = { ...mockEndpoints[0], folder_id: rootFolder.id }
     renderRow({ endpointsInFolder: makeEndpointsInFolder({ [rootFolder.id]: [ep] }) })
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
   it('shows an empty-folder hint when expanded with no sub-folders or endpoints', async () => {
     const user = userEvent.setup()
     renderRow({ childrenOf: makeChildrenOf([rootFolder]) })
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     expect(screen.getByText('Empty folder')).toBeInTheDocument()
   })
 
   it('does not show the empty-folder hint once it has a sub-folder', async () => {
     const user = userEvent.setup()
     renderRow()
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     expect(screen.queryByText('Empty folder')).not.toBeInTheDocument()
   })
 
@@ -161,10 +163,10 @@ describe('FolderRow', () => {
   it('renders a third level of nesting when expanded all the way down', async () => {
     const user = userEvent.setup()
     renderRow({ childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]) })
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     expect(screen.getByText('Admin')).toBeInTheDocument()
     expect(screen.queryByText('Permissions')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /toggle folder admin/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^admin$/i }))
     expect(screen.getByText('Permissions')).toBeInTheDocument()
   })
 
@@ -175,32 +177,33 @@ describe('FolderRow', () => {
       childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]),
       endpointsInFolder: makeEndpointsInFolder({ [subSubFolder.id]: [ep] }),
     })
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
-    await user.click(screen.getByRole('button', { name: /toggle folder admin/i }))
-    await user.click(screen.getByRole('button', { name: /toggle folder permissions/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^admin$/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^permissions$/i }))
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
   // ── Tree semantics — depth conveyed to assistive tech (audit "no tree semantics") ──
 
-  it("names its own nesting depth in the row's accessible name", () => {
+  it('is a real role="treeitem" reporting its own nesting depth via aria-level', () => {
     renderRow({ depth: 2 })
-    expect(screen.getByRole('button', { name: /toggle folder users, level 3/i })).toBeInTheDocument()
+    expect(screen.getByRole('treeitem', { name: /^users$/i })).toHaveAttribute('aria-level', '3')
   })
 
-  it('reports a distinct level for each depth once expanded three levels deep', async () => {
+  it('reports a distinct aria-level for each depth once expanded three levels deep', async () => {
     const user = userEvent.setup()
     renderRow({ childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]) })
-    await user.click(screen.getByRole('button', { name: /toggle folder users, level 1/i }))
-    expect(screen.getByRole('button', { name: /toggle folder admin, level 2/i })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /toggle folder admin, level 2/i }))
-    expect(screen.getByRole('button', { name: /toggle folder permissions, level 3/i })).toBeInTheDocument()
+    expect(screen.getByRole('treeitem', { name: /^users$/i })).toHaveAttribute('aria-level', '1')
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
+    expect(screen.getByRole('treeitem', { name: /^admin$/i })).toHaveAttribute('aria-level', '2')
+    await user.click(screen.getByRole('treeitem', { name: /^admin$/i }))
+    expect(screen.getByRole('treeitem', { name: /^permissions$/i })).toHaveAttribute('aria-level', '3')
   })
 
   it("exposes an expanded folder's contents as a named ARIA group", async () => {
     const user = userEvent.setup()
     renderRow()
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     expect(screen.getByRole('group', { name: 'Users contents' })).toBeInTheDocument()
   })
 
@@ -315,7 +318,7 @@ describe('FolderRow', () => {
   it('shows delete dialog on right-click → Delete', async () => {
     const user = userEvent.setup()
     renderRow()
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
@@ -323,7 +326,7 @@ describe('FolderRow', () => {
   it('discloses how many sub-folders will be permanently deleted, by name', async () => {
     const user = userEvent.setup()
     renderRow()
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
     const dialog = await screen.findByRole('dialog')
     // rootFolder (Users) has one descendant folder (Admin) via the default childrenOf
@@ -333,7 +336,7 @@ describe('FolderRow', () => {
   it('discloses every level of a multi-level sub-tree, not just direct children', async () => {
     const user = userEvent.setup()
     renderRow({ childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]) })
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('2 sub-folders (Admin, Permissions) will be permanently deleted')
@@ -342,7 +345,7 @@ describe('FolderRow', () => {
   it('does not mention sub-folder deletion for a folder with no descendants', async () => {
     const user = userEvent.setup()
     renderRow({ folder: subFolder, childrenOf: makeChildrenOf([rootFolder, subFolder]) })
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^admin$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
     const dialog = await screen.findByRole('dialog')
     expect(dialog).not.toHaveTextContent('will be permanently deleted')
@@ -360,7 +363,7 @@ describe('FolderRow', () => {
         ],
       }),
     })
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('3 endpoints (including sub-folders) will be moved to the root level')
@@ -369,7 +372,7 @@ describe('FolderRow', () => {
   it('says no endpoints will be affected when deleting an empty folder', async () => {
     const user = userEvent.setup()
     renderRow({ folder: subFolder, childrenOf: makeChildrenOf([rootFolder, subFolder]) })
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^admin$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('No endpoints will be affected.')
@@ -378,7 +381,7 @@ describe('FolderRow', () => {
   it('cancels delete on Cancel click', async () => {
     const user = userEvent.setup()
     renderRow()
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: /cancel/i }))
@@ -395,7 +398,7 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: /^delete$/i }))
@@ -407,7 +410,7 @@ describe('FolderRow', () => {
   it('shows subfolder input on right-click → New Subfolder', async () => {
     const user = userEvent.setup()
     renderRow()
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
     expect(screen.getByRole('textbox', { name: /new subfolder name/i })).toBeInTheDocument()
   })
@@ -425,7 +428,7 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
     await user.type(screen.getByRole('textbox', { name: /new subfolder name/i }), 'Auth')
     await user.keyboard('{Enter}')
@@ -449,7 +452,7 @@ describe('FolderRow', () => {
       }),
     )
     renderRow({ childrenOf: makeChildrenOf([rootFolder, subFolder, gappedSibling]) })
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
     await user.type(screen.getByRole('textbox', { name: /new subfolder name/i }), 'Auth')
     await user.keyboard('{Enter}')
@@ -466,7 +469,7 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
     // Submit without typing anything
     await user.keyboard('{Enter}')
@@ -483,7 +486,7 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
     await user.type(screen.getByRole('textbox', { name: /new subfolder name/i }), '   ')
     await user.keyboard('{Enter}')
@@ -498,7 +501,7 @@ describe('FolderRow', () => {
       ),
     )
     renderRow()
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
     await user.type(screen.getByRole('textbox', { name: /new subfolder name/i }), 'Auth')
     await user.keyboard('{Enter}')
@@ -520,7 +523,7 @@ describe('FolderRow', () => {
     )
     renderRow()
     // Expand root to reveal subfolder
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.dblClick(screen.getByText('Admin'))
     const input = screen.getByRole('textbox', { name: /rename folder/i })
     await user.clear(input)
@@ -539,7 +542,7 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.dblClick(screen.getByText('Admin'))
     // Submit without changing 'Admin'
     await user.keyboard('{Enter}')
@@ -556,8 +559,8 @@ describe('FolderRow', () => {
       }),
     )
     renderRow()
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^admin$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: /^delete$/i }))
@@ -567,8 +570,8 @@ describe('FolderRow', () => {
   it('cancels subfolder delete on Cancel click', async () => {
     const user = userEvent.setup()
     renderRow()
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^admin$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /^delete$/i }))
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: /cancel/i }))
@@ -635,6 +638,8 @@ describe('FolderRow', () => {
         onEditEndpoint={vi.fn()}
         onEndpointDeleted={vi.fn()}
         onAddEndpoint={vi.fn()}
+        activeTreeitemId={rootFolder.id}
+        onFocusTreeitem={vi.fn()}
       />,
     )
     // Still expanded — user-controlled collapse only
@@ -662,7 +667,7 @@ describe('FolderRow', () => {
   it('hides Rename/New Subfolder/Delete context menu items when canEdit is false', async () => {
     const user = userEvent.setup()
     renderRow({ canEdit: false })
-    fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     expect(screen.queryByRole('menuitem', { name: /^delete$/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: /new subfolder/i })).not.toBeInTheDocument()
     // Double-click does not open the rename input
@@ -673,7 +678,7 @@ describe('FolderRow', () => {
   it('still allows expand/collapse when canEdit is false', async () => {
     const user = userEvent.setup()
     renderRow({ canEdit: false })
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     expect(screen.getByText('Admin')).toBeInTheDocument()
   })
 
@@ -701,7 +706,7 @@ describe('FolderRow', () => {
     it('opens a folder-picker dialog from the context menu', async () => {
       const user = userEvent.setup()
       renderRow({ allFolders: threeLevelFolders })
-      fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+      fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
       expect(await screen.findByRole('dialog')).toHaveTextContent('Move “Users” to…')
     })
@@ -720,7 +725,7 @@ describe('FolderRow', () => {
         childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]),
         allFolders: threeLevelFolders,
       })
-      fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+      fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^admin$/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
       const dialog = await screen.findByRole('dialog')
       await user.click(within(dialog).getByRole('button', { name: /select folder/i }))
@@ -743,7 +748,7 @@ describe('FolderRow', () => {
         childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]),
         allFolders: threeLevelFolders,
       })
-      fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+      fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^admin$/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
       const dialog = await screen.findByRole('dialog')
       await user.click(within(dialog).getByRole('button', { name: /select folder/i }))
@@ -770,7 +775,7 @@ describe('FolderRow', () => {
         childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]),
         allFolders: threeLevelFolders,
       })
-      fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
+      fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^admin$/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
       const dialog = await screen.findByRole('dialog')
       await user.click(within(dialog).getByRole('button', { name: /select folder/i }))
@@ -783,7 +788,7 @@ describe('FolderRow', () => {
 
     it('does not show Move to… when canEdit is false', () => {
       renderRow({ canEdit: false })
-      fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
+      fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
       expect(screen.queryByRole('menuitem', { name: /move to/i })).not.toBeInTheDocument()
     })
   })

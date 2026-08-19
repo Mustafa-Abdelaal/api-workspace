@@ -64,6 +64,13 @@ interface FolderRowProps {
   onEndpointDeleted: (id: string) => void
   onAddEndpoint: (folderId: string) => void
   forceExpand?: boolean
+  /** Roving-tabindex state for the `role="tree"` this row belongs to (see
+   *  `FolderTreePanel`'s tree-semantics implementation notes) — the row's own
+   *  `role="treeitem"` toggle button is the tree's only tab stop when its id matches;
+   *  every other row's equivalent control is `tabIndex={-1}` and reached via the
+   *  tree-root's delegated arrow-key handler instead of sequential Tab. */
+  activeTreeitemId: string | null
+  onFocusTreeitem: (id: string) => void
 }
 
 export function FolderRow({
@@ -83,6 +90,8 @@ export function FolderRow({
   onEndpointDeleted,
   onAddEndpoint,
   forceExpand,
+  activeTreeitemId,
+  onFocusTreeitem,
 }: FolderRowProps) {
   const [isExpanded, setIsExpanded] = useState(false)
   const expanded = isExpanded || !!forceExpand
@@ -275,16 +284,23 @@ export function FolderRow({
                 control's own interactive descendants (the drag handle above) inside another
                 interactive element — an invalid ARIA/HTML content model (WCAG 4.1.2) that
                 left the drag handle unreliably reachable for assistive tech (2026-08-17
-                audit). Depth is otherwise conveyed only by indentation — inaudible to a
-                screen reader, and the sole cue at depth ≥6 once truncation eats the indent's
-                visual room too — so depth rides in the accessible name instead. A full ARIA
-                tree (role="tree"/"treeitem" + roving tabindex) remains a separate, larger
-                keyboard-model project. */}
+                audit). It doubles as this row's `role="treeitem"` — `aria-level`/
+                `aria-expanded` convey depth/state directly instead of baking them into the
+                name, and `tabIndex` is roved by `FolderTreePanel` so only one treeitem in
+                the whole sidebar is a Tab stop; ArrowUp/Down/Left/Right/Home/End are handled
+                by that same ancestor's delegated `role="tree"` keydown handler, not here.
+                The drag handle and row action buttons are deliberately left out of the
+                roving set (unchanged, always tabbable) to avoid touching the already-verified
+                DnD keyboard model in the same pass. */}
             <button
               type="button"
+              role="treeitem"
+              aria-level={depth + 1}
               className="flex-1 min-w-0 flex items-center gap-1.5 text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={`Toggle folder ${folder.name}, level ${depth + 1}`}
+              aria-label={folder.name}
               aria-expanded={expanded}
+              tabIndex={activeTreeitemId === folder.id ? 0 : -1}
+              onFocus={() => onFocusTreeitem(folder.id)}
               onClick={() => setIsExpanded((v) => !v)}
               onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename() }}
             >
@@ -348,6 +364,8 @@ export function FolderRow({
               onEndpointDeleted={onEndpointDeleted}
               onAddEndpoint={onAddEndpoint}
               forceExpand={forceExpand}
+              activeTreeitemId={activeTreeitemId}
+              onFocusTreeitem={onFocusTreeitem}
             />
           ))}
 
@@ -381,6 +399,9 @@ export function FolderRow({
                 onOpen={onOpenEndpoint}
                 onEdit={onEditEndpoint}
                 onDeleted={onEndpointDeleted}
+                treeLevel={depth + 2}
+                activeTreeitemId={activeTreeitemId}
+                onFocusTreeitem={onFocusTreeitem}
               />
             ))}
           </SortableContext>

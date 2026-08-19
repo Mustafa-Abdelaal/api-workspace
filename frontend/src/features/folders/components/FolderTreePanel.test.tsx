@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -76,11 +76,119 @@ describe('FolderTreePanel', () => {
     expect(screen.queryByRole('group', { name: 'Folders' })).not.toBeInTheDocument()
   })
 
+  // ── Tree semantics & keyboard navigation (audit "no tree semantics anywhere in the
+  //    sidebar") — role="tree"/"treeitem"/aria-level plus roving tabindex and
+  //    ArrowUp/Down/Left/Right/Home/End, delegated from one keydown handler on the tree
+  //    root rather than per-row.
+
+  it('exposes the sidebar as a role="tree" whose folder/endpoint rows are role="treeitem" with aria-level', async () => {
+    renderPanel()
+    await waitFor(() => expect(screen.getByText('Users')).toBeInTheDocument())
+    expect(screen.getByRole('treeitem', { name: /^users$/i })).toHaveAttribute('aria-level', '1')
+    expect(screen.getByRole('treeitem', { name: /open get \/users/i })).toHaveAttribute('aria-level', '1')
+    expect(screen.getByRole('treeitem', { name: /open post \/users/i })).toHaveAttribute('aria-level', '1')
+  })
+
+  it('makes exactly one treeitem a Tab stop at a time (roving tabindex)', async () => {
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    const items = screen.getAllByRole('treeitem')
+    const tabbable = items.filter((el) => el.getAttribute('tabindex') === '0')
+    expect(tabbable).toHaveLength(1)
+    expect(tabbable[0]).toHaveAttribute('aria-label', 'Users')
+  })
+
+  // Focuses without clicking — a real `<button>` click would also fire its own onClick
+  // (toggle-expand for a folder, open-tab for an endpoint), which would confound these
+  // arrow-key assertions about the *pre*-keypress state.
+  function focusItem(el: HTMLElement) {
+    act(() => el.focus())
+  }
+
+  it('ArrowDown moves roving focus to the next visible treeitem', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    focusItem(screen.getByRole('treeitem', { name: /^users$/i }))
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('treeitem', { name: /open get \/users/i })).toHaveFocus()
+  })
+
+  it('ArrowUp moves roving focus to the previous visible treeitem', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    focusItem(screen.getByRole('treeitem', { name: /open get \/users/i }))
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('treeitem', { name: /^users$/i })).toHaveFocus()
+  })
+
+  it('ArrowRight expands a collapsed folder without moving focus off it', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    const usersFolder = screen.getByRole('treeitem', { name: /^users$/i })
+    focusItem(usersFolder)
+    await user.keyboard('{ArrowRight}')
+    expect(usersFolder).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Admin')).toBeInTheDocument()
+    expect(usersFolder).toHaveFocus()
+  })
+
+  it('ArrowRight on an already-expanded folder moves focus into its first child', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    focusItem(screen.getByRole('treeitem', { name: /^users$/i }))
+    await user.keyboard('{ArrowRight}') // expand
+    await user.keyboard('{ArrowRight}') // move into first child
+    expect(screen.getByRole('treeitem', { name: /^admin$/i })).toHaveFocus()
+  })
+
+  it('ArrowLeft collapses an expanded folder without moving focus off it', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    const usersFolder = screen.getByRole('treeitem', { name: /^users$/i })
+    focusItem(usersFolder)
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByText('Admin')).toBeInTheDocument()
+    await user.keyboard('{ArrowLeft}')
+    expect(usersFolder).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Admin')).not.toBeInTheDocument()
+    expect(usersFolder).toHaveFocus()
+  })
+
+  it('ArrowLeft on a leaf/collapsed item moves focus to its parent folder', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    const usersFolder = screen.getByRole('treeitem', { name: /^users$/i })
+    focusItem(usersFolder)
+    await user.keyboard('{ArrowRight}{ArrowRight}') // expand, move to Admin
+    const adminFolder = screen.getByRole('treeitem', { name: /^admin$/i })
+    expect(adminFolder).toHaveFocus()
+    await user.keyboard('{ArrowLeft}')
+    expect(usersFolder).toHaveFocus()
+  })
+
+  it('Home/End jump to the first and last visible treeitem', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    const usersFolder = screen.getByRole('treeitem', { name: /^users$/i })
+    focusItem(usersFolder)
+    await user.keyboard('{End}')
+    expect(screen.getByRole('treeitem', { name: /open post \/users/i })).toHaveFocus()
+    await user.keyboard('{Home}')
+    expect(usersFolder).toHaveFocus()
+  })
+
   it('expands a folder and shows its sub-folder', async () => {
     const user = userEvent.setup()
     renderPanel()
     await waitFor(() => screen.getByText('Users'))
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     expect(screen.getByText('Admin')).toBeInTheDocument()
   })
 
@@ -95,7 +203,7 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getByText('Users'))
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
@@ -119,10 +227,10 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getByText('Users'))
-    await user.click(screen.getByRole('button', { name: /toggle folder users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
     expect(screen.getByText('Admin')).toBeInTheDocument()
     expect(screen.queryByText('Permissions')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /toggle folder admin/i }))
+    await user.click(screen.getByRole('treeitem', { name: /^admin$/i }))
     expect(screen.getByText('Permissions')).toBeInTheDocument()
   })
 
@@ -228,7 +336,7 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getAllByText('/users'))
-    await user.click(screen.getByRole('button', { name: /open get \/users/i }))
+    await user.click(screen.getByRole('treeitem', { name: /open get \/users/i }))
     expect(useUIStore.getState().activeTabId).toBe(mockEndpoints[0].id)
   })
 

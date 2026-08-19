@@ -15,9 +15,26 @@ interface EndpointRowProps {
   onOpen: (endpoint: Endpoint) => void
   onEdit: (endpoint: Endpoint) => void
   onDeleted: (id: string) => void
+  /** Set only when rendered inside `FolderTreePanel`'s `role="tree"` — makes the "Open"
+   *  button double as this leaf's `role="treeitem"` (aria-level + roved tabIndex, see
+   *  `FolderRow`'s matching comment). Left `undefined` for the standalone, non-tree
+   *  `EndpointPanel` usage, which keeps this row a plain button with no behavior change. */
+  treeLevel?: number
+  activeTreeitemId?: string | null
+  onFocusTreeitem?: (id: string) => void
 }
 
-export function EndpointRow({ endpoint, isActive, canEdit, onOpen, onEdit, onDeleted }: EndpointRowProps) {
+export function EndpointRow({
+  endpoint,
+  isActive,
+  canEdit,
+  onOpen,
+  onEdit,
+  onDeleted,
+  treeLevel,
+  activeTreeitemId,
+  onFocusTreeitem,
+}: EndpointRowProps) {
   const [isPendingDelete, setIsPendingDelete] = useState(false)
   const deleteEndpoint = useDeleteEndpoint(endpoint.project_id)
   const duplicateEndpoint = useDuplicateEndpoint(endpoint.project_id)
@@ -82,6 +99,14 @@ export function EndpointRow({ endpoint, isActive, canEdit, onOpen, onEdit, onDel
           unreliably reachable for assistive tech (2026-08-17 audit). */}
       <button
         type="button"
+        {...(treeLevel !== undefined
+          ? {
+              role: 'treeitem' as const,
+              'aria-level': treeLevel,
+              tabIndex: activeTreeitemId === endpoint.id ? 0 : -1,
+              onFocus: () => onFocusTreeitem?.(endpoint.id),
+            }
+          : {})}
         className="flex-1 min-w-10 flex items-center text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => onOpen(endpoint)}
         aria-label={`Open ${endpoint.method} ${endpoint.path}`}
