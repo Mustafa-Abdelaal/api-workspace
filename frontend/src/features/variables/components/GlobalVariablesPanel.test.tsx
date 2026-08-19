@@ -509,17 +509,16 @@ describe('GlobalVariablesPanel', () => {
     await user.click(screen.getByRole('tab', { name: 'Project' }))
     await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
 
-    const row = screen.getByRole('button', { name: 'Toggle Local variables' })
-    expect(row).toHaveAttribute('tabindex', '0')
-    row.focus()
-    expect(row).toHaveFocus()
+    const toggle = screen.getByRole('button', { name: 'Expand' })
+    toggle.focus()
+    expect(toggle).toHaveFocus()
     await user.keyboard('{Enter}')
 
     await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
-    expect(row).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
 
     await user.keyboard(' ')
-    expect(row).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('flags a variable whose key is a near-miss of baseUrl (e.g. base_url) as inert (P0-2)', async () => {

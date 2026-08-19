@@ -529,25 +529,18 @@ function ProjectTab() {
           return (
             <div key={env.id} className="border-b border-border/50 last:border-b-0">
               <div
+                // Not role="button": this row hosts several real interactive
+                // descendants (activate dot, rename Input, expand toggle, delete)
+                // — putting a button role here would nest them inside another
+                // interactive element, an invalid ARIA/HTML content model (WCAG
+                // 4.1.2). The onClick below is a mouse-only convenience for
+                // clicking the row's empty space; the expand/collapse button
+                // just below is the real, keyboard-operable control.
                 className={`flex items-center gap-1 px-2 h-8 cursor-pointer ${isExpanded ? 'bg-muted/30' : 'hover:bg-muted/20'}`}
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest('input, button')) return
                   setExpandedEnvId(isExpanded ? null : env.id)
                 }}
-                onKeyDown={(e) => {
-                  // Only the row itself, not a nested input/button that happens to
-                  // bubble a keydown up (e.g. Space while renaming) — those already
-                  // have their own key handling.
-                  if (e.target !== e.currentTarget) return
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    setExpandedEnvId(isExpanded ? null : env.id)
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-                aria-expanded={isExpanded}
-                aria-label={`Toggle ${env.name} variables`}
               >
                 <button
                   className={`w-3 h-3 rounded-full shrink-0 border transition-colors ${activeEnvironmentId === env.id ? 'bg-green-500 border-green-500' : 'border-muted-foreground hover:border-green-500'}`}
@@ -576,7 +569,7 @@ function ProjectTab() {
                   className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground"
                   onClick={(e) => { e.stopPropagation(); setExpandedEnvId(isExpanded ? null : env.id) }}
                   aria-label={isExpanded ? 'Collapse' : 'Expand'}
-                  tabIndex={-1}
+                  aria-expanded={isExpanded}
                 >
                   {isExpanded
                     ? <ChevronDown size={12} />
