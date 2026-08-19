@@ -31,6 +31,8 @@ One deliberate edge case: a URL that still contains an unresolved `{{variable}}`
 
 The dispatch step is designed to never throw an error outright — a genuine failure to get any real response at all (a network failure, a CORS block, a DNS failure, the proxy itself rejecting the request) is represented as its own distinct outcome, clearly different from a legitimate HTTP response your target server actually chose to send (even an error one, like a 404 or 500). This distinction matters a lot for Workflows, where "did this even get a real response" and "did this get a response that failed my assertions" need to be told apart cleanly.
 
+Both direct branches (1 and 2 above) hand your headers straight to the browser's own `fetch()` call, and a handful of header names — `Cookie`, `Host`, `Origin`, `Referer`, `Connection`, and a few others the browser considers its own to manage — are ones no script is allowed to set that way; the browser drops them with no error at all, on either side. The Headers tab flags any row using one of these names so this doesn't fail silently (audit F-H5, `lib/forbiddenHeaders.ts`), but the dispatch step itself makes no attempt to route around it — there's no proxy path available for a private-host target that would let it through instead.
+
 ---
 
 ## Base URL + variable interpolation, mechanically

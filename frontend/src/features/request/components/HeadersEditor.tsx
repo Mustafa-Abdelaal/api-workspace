@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { X, Plus, Lock, Eye, EyeOff } from 'lucide-react'
+import { X, Plus, Lock, Eye, EyeOff, TriangleAlert } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { VariableInput } from './VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { getVisibleProjectDefaultHeaders, normalizeHeaderKey } from '@/lib/headerDedupe'
+import { isForbiddenHeaderName } from '@/lib/forbiddenHeaders'
 import type { RequestHeader } from '@/types/request'
 import type { ProjectDefaultHeader } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
@@ -84,6 +85,21 @@ function getAuthHeaderRow(
 
 const EMPTY_HEADERS: RequestHeader[] = []
 const EMPTY_DISABLED: string[] = []
+
+/** Browsers silently drop this header when sent directly from a `fetch()` call — no
+ * error, no warning, the row just never reaches the wire (audit F-H5). Rendered next
+ * to the offending row instead of leaving that failure mode silent. */
+function ForbiddenHeaderWarning({ headerKey }: { headerKey: string }) {
+  return (
+    <span
+      className="shrink-0 text-amber-700 dark:text-amber-400"
+      title={`Browsers block scripts from setting "${headerKey.trim()}" directly — it will be silently dropped when this request is sent without going through the backend proxy.`}
+      aria-label={`Warning: "${headerKey.trim()}" cannot be set by the browser and may be dropped`}
+    >
+      <TriangleAlert size={11} />
+    </span>
+  )
+}
 
 export function HeadersEditor({
   tabId,
@@ -252,6 +268,9 @@ export function HeadersEditor({
                   <span className="truncate">{ph.value}</span>
                   <CopyValueButton value={ph.value} />
                 </span>
+                {!isDisabled && !isOverridden && isForbiddenHeaderName(ph.key) && (
+                  <ForbiddenHeaderWarning headerKey={ph.key} />
+                )}
                 <span
                   className="text-[9px] text-muted-foreground shrink-0 text-right select-none"
                   title={
@@ -301,6 +320,9 @@ export function HeadersEditor({
             />
             <CopyValueButton value={header.value} />
           </div>
+          {header.enabled && isForbiddenHeaderName(header.key) && (
+            <ForbiddenHeaderWarning headerKey={header.key} />
+          )}
           <Button
             variant="ghost"
             size="sm"

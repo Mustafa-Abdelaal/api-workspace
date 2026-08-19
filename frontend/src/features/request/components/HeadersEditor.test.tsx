@@ -490,4 +490,67 @@ describe('HeadersEditor', () => {
     expect(row.className).not.toContain('line-through')
     expect(screen.getByText('project')).toBeInTheDocument()
   })
+
+  // ── Browser-forbidden header warning (audit F-H5) ───────────────────────────
+  // Browsers silently drop these when sent via fetch() from `dispatchDirect` — no
+  // error surfaces anywhere on the wire, so the Headers tab has to say so instead.
+
+  it('warns on a manually-typed header key the browser will not let script set', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor()
+
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
+    await user.type(screen.getByRole('textbox', { name: 'Header name' }), 'Cookie')
+
+    expect(screen.getByLabelText('Warning: "Cookie" cannot be set by the browser and may be dropped')).toBeInTheDocument()
+  })
+
+  it('matches the forbidden header name case-insensitively', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor()
+
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
+    await user.type(screen.getByRole('textbox', { name: 'Header name' }), 'host')
+
+    expect(screen.getByLabelText('Warning: "host" cannot be set by the browser and may be dropped')).toBeInTheDocument()
+  })
+
+  it('does not warn on an ordinary header key', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor()
+
+    await user.click(screen.getByRole('button', { name: 'Add Header' }))
+    await user.type(screen.getByRole('textbox', { name: 'Header name' }), 'Content-Type')
+
+    expect(screen.queryByLabelText(/cannot be set by the browser/)).not.toBeInTheDocument()
+  })
+
+  it('does not warn on a disabled row carrying a forbidden header key', async () => {
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'GET',
+          url: '/test',
+          headers: [{ id: 'h1', key: 'Cookie', value: 'session=1', enabled: false }],
+          body: '',
+        },
+      },
+    })
+    renderEditor()
+
+    expect(screen.queryByLabelText(/cannot be set by the browser/)).not.toBeInTheDocument()
+  })
+
+  it('warns on a project default header whose key the browser forbids', () => {
+    seedDraft()
+    const defaults: ProjectDefaultHeader[] = [
+      { id: 'dh-1', project_id: 'proj-1', key: 'Origin', value: 'https://example.com', order: 0, created_at: '', updated_at: '' },
+    ]
+    renderEditor({ projectDefaultHeaders: defaults })
+
+    expect(screen.getByLabelText('Warning: "Origin" cannot be set by the browser and may be dropped')).toBeInTheDocument()
+  })
 })
