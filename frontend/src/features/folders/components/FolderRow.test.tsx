@@ -791,5 +791,18 @@ describe('FolderRow', () => {
       fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
       expect(screen.queryByRole('menuitem', { name: /move to/i })).not.toBeInTheDocument()
     })
+
+    it('explains the dead end instead of showing a picker when no other folder exists to move into (audit §5 "Move dialog can be a dead end")', async () => {
+      const user = userEvent.setup()
+      // Default renderRow: a single root folder (parent_id: null) with no sibling/other
+      // tree to move into — moveTargetFolders resolves empty and the folder is already
+      // at root, so the picker's only row would be the already-selected "None (root)".
+      renderRow()
+      fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
+      await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByText(/no other folders exist to move this into/i)).toBeInTheDocument()
+      expect(within(dialog).queryByRole('button', { name: /select folder/i })).not.toBeInTheDocument()
+    })
   })
 })

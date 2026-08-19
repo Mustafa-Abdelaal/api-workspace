@@ -9,7 +9,7 @@ import { subtreeHasEndpoint, collectDescendantFolders, type FolderDropPosition }
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { useUpdateFolder, useDeleteFolder, useCreateFolder } from '@/features/folders/queries/useFolderMutations'
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -122,6 +122,10 @@ export function FolderRow({
         (f) => f.id !== folder.id && !collectDescendantFolders(folder.id, childrenOf).some((d) => d.id === f.id),
       )
     : []
+  // No other folder exists to move into, and this folder is already at root — the
+  // picker's only row ("None (root)") is already the current selection, a dead end
+  // with nothing to pick (2026-08-17 audit, §5 "Move dialog can be a dead end").
+  const isMoveDeadEnd = isMoveDialogOpen && moveTargetFolders.length === 0 && folder.parent_id === null
   const sortedEndpoints = [...endpoints].sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
   const endpointIds = sortedEndpoints.map((e) => e.id)
   const sortedChildren = [...children].sort((a, b) => a.order - b.order)
@@ -453,11 +457,17 @@ export function FolderRow({
               Move &ldquo;{folder.name}&rdquo; to…
             </DialogTitle>
           </DialogHeader>
-          <FolderTreePicker
-            folders={moveTargetFolders}
-            value={folder.parent_id}
-            onChange={handleMoveTo}
-          />
+          {isMoveDeadEnd ? (
+            <DialogDescription className="text-xs text-muted-foreground italic">
+              No other folders exist to move this into — it&apos;s already at the root.
+            </DialogDescription>
+          ) : (
+            <FolderTreePicker
+              folders={moveTargetFolders}
+              value={folder.parent_id}
+              onChange={handleMoveTo}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </>

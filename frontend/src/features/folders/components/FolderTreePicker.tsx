@@ -214,9 +214,16 @@ export function FolderTreePicker({ folders, value, onChange, disabled }: FolderT
                 onClick={() => handleSelect(row.id)}
               >
                 {row.hasChildren ? (
-                  <button
-                    type="button"
-                    tabIndex={-1}
+                  // Not a real <button>: this option is itself the keyboard-operable control
+                  // (ArrowRight/ArrowLeft already expand/collapse the highlighted row — see
+                  // handleKeyDown), so a focusable descendant here would be a nested-interactive-
+                  // elements violation (WCAG 4.1.2) for a mouse-only convenience with no keyboard
+                  // affordance to back it (2026-08-17 audit, "FolderTreePicker's own
+                  // nested-interactive-elements case"). aria-hidden since screen reader/keyboard
+                  // users never need to reach this directly.
+                  <span
+                    aria-hidden="true"
+                    data-testid="folder-tree-picker-expand-toggle"
                     className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={(e) => {
@@ -228,10 +235,9 @@ export function FolderTreePicker({ folders, value, onChange, disabled }: FolderT
                         return next
                       })
                     }}
-                    aria-label={row.expanded ? 'Collapse' : 'Expand'}
                   >
                     {row.expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                  </button>
+                  </span>
                 ) : (
                   <span className="w-[11px] shrink-0" />
                 )}
