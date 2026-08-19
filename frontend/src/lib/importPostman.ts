@@ -707,19 +707,32 @@ export async function executeImport(
   }
   result.projectId = projectId
 
-  // ── Step 2: Folders (sorted by depth — parents always before children) ───
+  // ── Step 2: Folders (grouped by depth — every depth-N folder's parent is a
+  // depth-(N-1) folder, so a depth level's siblings have no create-order dependency
+  // on each other and can be created concurrently; depth levels themselves stay
+  // sequential to preserve the parent-before-child ordering guarantee) ────────
   const folderIdMap = new Map<string, string>()
-  const sortedFolders = [...plan.folders].sort((a, b) => a.depth - b.depth)
+  const foldersByDepth = new Map<number, ImportPlanFolder[]>()
+  for (const folder of plan.folders) {
+    const group = foldersByDepth.get(folder.depth)
+    if (group) group.push(folder)
+    else foldersByDepth.set(folder.depth, [folder])
+  }
+  const depths = [...foldersByDepth.keys()].sort((a, b) => a - b)
 
-  for (const folder of sortedFolders) {
-    const parentApiId = folder.parentId ? (folderIdMap.get(folder.parentId) ?? null) : null
-    const created = await createFolder(projectId, {
-      name: folder.name,
-      parent_id: parentApiId,
-    })
-    folderIdMap.set(folder._id, created.id)
-    result.folderCount++
-    step(`Created folder "${folder.name}"`)
+  for (const depth of depths) {
+    await Promise.all(
+      foldersByDepth.get(depth)!.map(async (folder) => {
+        const parentApiId = folder.parentId ? (folderIdMap.get(folder.parentId) ?? null) : null
+        const created = await createFolder(projectId, {
+          name: folder.name,
+          parent_id: parentApiId,
+        })
+        folderIdMap.set(folder._id, created.id)
+        result.folderCount++
+        step(`Created folder "${folder.name}"`)
+      }),
+    )
   }
 
   // ── Step 3: Endpoints, DTOs, Examples ───────────────────────────────────

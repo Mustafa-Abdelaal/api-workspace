@@ -950,6 +950,76 @@ describe('executeImport', () => {
     expect(childParentId).toBe('api-parent-id')
   })
 
+  it('creates same-depth sibling folders concurrently, not one sequential await at a time', async () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Sib A', item: [{ name: 'Ep A', request: { method: 'GET', url: { raw: '/a' } } }] },
+        { name: 'Sib B', item: [{ name: 'Ep B', request: { method: 'GET', url: { raw: '/b' } } }] },
+        { name: 'Sib C', item: [{ name: 'Ep C', request: { method: 'GET', url: { raw: '/c' } } }] },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+
+    let inFlight = 0
+    let maxConcurrent = 0
+    let created = 0
+    vi.mocked(createFolder).mockImplementation(async (projectId, payload) => {
+      inFlight++
+      maxConcurrent = Math.max(maxConcurrent, inFlight)
+      await Promise.resolve()
+      inFlight--
+      created++
+      return {
+        id: `fold-${created}`,
+        project_id: projectId,
+        parent_id: (payload as { parent_id: string | null }).parent_id,
+        name: (payload as { name: string }).name,
+        order: 0,
+        created_at: '',
+        updated_at: '',
+      }
+    })
+
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+
+    expect(maxConcurrent).toBe(3)
+    expect(createFolder).toHaveBeenCalledTimes(3)
+  })
+
+  it('resolves each sibling folder to its own parent when siblings at the same depth have different parents', async () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Parent 1', item: [{ name: 'Child 1', item: [{ name: 'Ep1', request: { method: 'GET', url: { raw: '/1' } } }] }] },
+        { name: 'Parent 2', item: [{ name: 'Child 2', item: [{ name: 'Ep2', request: { method: 'GET', url: { raw: '/2' } } }] }] },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+
+    vi.mocked(createFolder).mockImplementation(async (projectId, payload) => {
+      const name = (payload as { name: string }).name
+      return {
+        id: `api-${name.replace(/\s+/g, '-')}`,
+        project_id: projectId,
+        parent_id: (payload as { parent_id: string | null }).parent_id,
+        name,
+        order: 0,
+        created_at: '',
+        updated_at: '',
+      }
+    })
+
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+
+    const childCalls = vi.mocked(createFolder).mock.calls.filter(
+      ([, payload]) => (payload as { name: string }).name.startsWith('Child'),
+    )
+    expect(childCalls).toHaveLength(2)
+    const child1 = childCalls.find(([, p]) => (p as { name: string }).name === 'Child 1')
+    const child2 = childCalls.find(([, p]) => (p as { name: string }).name === 'Child 2')
+    expect((child1![1] as { parent_id: string | null }).parent_id).toBe('api-Parent-1')
+    expect((child2![1] as { parent_id: string | null }).parent_id).toBe('api-Parent-2')
+  })
+
   it('creates endpoint with correct method and path', async () => {
     const col = makeCollection({
       item: [{ name: 'List', request: { method: 'GET', url: { raw: '/items' } } }],
