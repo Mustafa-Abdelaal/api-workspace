@@ -156,6 +156,21 @@ describe('LoginPage', () => {
     )
   })
 
+  it('renders the global error banner text at a light-theme-passing contrast (audit P0-5, text-destructive on bg-destructive/10 measured 3.88:1)', async () => {
+    server.use(
+      http.post(`${API}/auth/login`, () =>
+        HttpResponse.json({ message: 'Service unavailable' }, { status: 503 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.type(screen.getByLabelText('Email'), 'test@example.com')
+    await user.type(screen.getByLabelText('Password'), 'anything')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    const banner = await screen.findByText('Service unavailable')
+    expect(banner).toHaveClass('text-red-700', 'dark:text-destructive')
+  })
+
   // ── Pending state ─────────────────────────────────────────────────────────
 
   it('shows "Signing in…" and disables the button while the request is in flight', async () => {
@@ -255,9 +270,8 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Token' }))
     await user.type(screen.getByLabelText('Access Token'), 'invalid-token')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    await waitFor(() =>
-      expect(screen.getByText('The provided token is invalid.')).toBeInTheDocument(),
-    )
+    const banner = await screen.findByText('The provided token is invalid.')
+    expect(banner).toHaveClass('text-red-700', 'dark:text-destructive')
   })
 
   it('shows a validation error when the token textarea is empty', async () => {

@@ -31,11 +31,18 @@ function renderRow(overrides?: {
   )
 }
 
-/** Get the outer row div (not the nested edit/delete buttons). */
+/** Get the outer row container (not the nested open/edit/delete buttons). */
 function getRowEl() {
-  const el = screen.getByText('/users').closest('[role="button"]')
+  const el = screen.getByText('/users').closest('[data-testid="endpoint-row"]')
   if (!el) throw new Error('Could not find row element')
   return el as HTMLElement
+}
+
+/** Get the row's primary "open" control — now a standalone `<button>`, not the row div
+ *  itself (2026-08-17/19 audit fix — nesting Edit/Duplicate/Delete/drag-handle inside a
+ *  `role="button"` row was an invalid, WCAG 4.1.2 content model). */
+function getOpenButton() {
+  return screen.getByRole('button', { name: `Open GET /users` })
 }
 
 describe('EndpointRow', () => {
@@ -68,6 +75,26 @@ describe('EndpointRow', () => {
     expect(handle.querySelector('.lucide-grip-vertical')).not.toBeNull()
   })
 
+  it('gives the Edit/Duplicate/Delete buttons a 24×24 hit area even though their icons stay 11px (WCAG 2.2 target size)', () => {
+    renderRow()
+    expect(screen.getByRole('button', { name: `Edit ${endpoint.path}` })).toHaveClass('w-6', 'h-6')
+    expect(screen.getByRole('button', { name: `Duplicate ${endpoint.path}` })).toHaveClass('w-6', 'h-6')
+    expect(screen.getByRole('button', { name: `Delete ${endpoint.path}` })).toHaveClass('w-6', 'h-6')
+  })
+
+  it('does not nest the drag handle or Edit/Duplicate/Delete buttons inside the row (WCAG 4.1.2 — no interactive-in-interactive)', () => {
+    renderRow()
+    const row = getRowEl()
+    expect(row).not.toHaveAttribute('role', 'button')
+    expect(row).not.toHaveAttribute('tabindex')
+    // The open control, drag handle, and Edit/Duplicate/Delete buttons are all real,
+    // independently-focusable elements — siblings inside the row, not nested in each other.
+    expect(getOpenButton().contains(screen.getByLabelText(`Drag ${endpoint.path}`))).toBe(false)
+    expect(getOpenButton().contains(screen.getByRole('button', { name: `Edit ${endpoint.path}` }))).toBe(false)
+    expect(getOpenButton().contains(screen.getByRole('button', { name: `Duplicate ${endpoint.path}` }))).toBe(false)
+    expect(getOpenButton().contains(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))).toBe(false)
+  })
+
   // ── Interaction ────────────────────────────────────────────────────────────
 
   it('calls onOpen when clicked', async () => {
@@ -82,7 +109,7 @@ describe('EndpointRow', () => {
     const user = userEvent.setup()
     const onOpen = vi.fn()
     renderRow({ onOpen })
-    getRowEl().focus()
+    getOpenButton().focus()
     await user.keyboard('{Enter}')
     expect(onOpen).toHaveBeenCalledWith(endpoint)
   })
@@ -91,7 +118,7 @@ describe('EndpointRow', () => {
     const user = userEvent.setup()
     const onOpen = vi.fn()
     renderRow({ onOpen })
-    getRowEl().focus()
+    getOpenButton().focus()
     await user.keyboard('{ }')
     expect(onOpen).toHaveBeenCalledWith(endpoint)
   })

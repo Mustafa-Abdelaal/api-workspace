@@ -241,34 +241,14 @@ export function FolderRow({
               setDropRef(node)
             }}
             style={{ transform: CSS.Translate.toString(transform) }}
+            data-testid="folder-row"
             className={cn(
-              'relative h-7 px-2 flex items-center gap-1.5 rounded-sm cursor-pointer group',
+              'relative h-7 px-2 flex items-center gap-1.5 rounded-sm group',
               'hover:bg-accent hover:text-accent-foreground',
               isOver && !isInvalidTarget && dropPosition === 'inside' && 'ring-2 ring-inset ring-blue-500',
               isOver && isInvalidTarget && 'ring-2 ring-inset ring-red-500 cursor-not-allowed',
               isDragging && 'opacity-50',
             )}
-            role="button"
-            tabIndex={0}
-            // Depth is otherwise conveyed only by indentation — inaudible to a screen
-            // reader, and the sole cue at depth ≥6 once truncation eats the indent's visual
-            // room too (audit "No tree semantics anywhere in the sidebar"). A full ARIA tree
-            // (role="tree"/"treeitem" + roving tabindex) is a separate, larger keyboard-model
-            // project — converting this row's role from "button" would also break every
-            // existing `getByRole('button', ...)` query across this component's test suite —
-            // so depth rides in the accessible name instead, which is additive and safe.
-            aria-label={`Toggle folder ${folder.name}, level ${depth + 1}`}
-            aria-expanded={expanded}
-            onClick={() => setIsExpanded((v) => !v)}
-            onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename() }}
-            onKeyDown={(e) => {
-              // `Space` also scrolls the sidebar by default on a non-native `role="button"` div
-              // unless prevented (2026-08-17 audit "Space on a row does not preventDefault").
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                setIsExpanded((v) => !v)
-              }
-            }}
           >
             {/* Sibling-insertion indicator (audit §5 P1 — a folder drag used to only ever
                 re-parent). An absolutely-positioned line rather than a real border so it
@@ -285,25 +265,43 @@ export function FolderRow({
                 className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 cursor-grab active:cursor-grabbing"
                 {...attributes}
                 {...listeners}
-                onClick={(e) => e.stopPropagation()}
                 aria-label={`Drag folder ${folder.name}`}
               >
                 <GripVertical size={11} />
               </span>
             )}
-            <ChevronRight
-              size={11}
-              className={cn('shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')}
-            />
-            {expanded
-              ? <FolderOpen size={12} className="shrink-0 text-muted-foreground" />
-              : <FolderIcon size={12} className="shrink-0 text-muted-foreground" />}
-            <span
-              className={cn('flex-1 min-w-10 truncate text-xs', depth === 0 ? 'font-medium' : 'text-muted-foreground')}
-              title={folder.name}
+            {/* The row's own toggle affordance is kept as a real, standalone `<button>`
+                rather than putting `role="button"` on the row div, which would nest this
+                control's own interactive descendants (the drag handle above) inside another
+                interactive element — an invalid ARIA/HTML content model (WCAG 4.1.2) that
+                left the drag handle unreliably reachable for assistive tech (2026-08-17
+                audit). Depth is otherwise conveyed only by indentation — inaudible to a
+                screen reader, and the sole cue at depth ≥6 once truncation eats the indent's
+                visual room too — so depth rides in the accessible name instead. A full ARIA
+                tree (role="tree"/"treeitem" + roving tabindex) remains a separate, larger
+                keyboard-model project. */}
+            <button
+              type="button"
+              className="flex-1 min-w-0 flex items-center gap-1.5 text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={`Toggle folder ${folder.name}, level ${depth + 1}`}
+              aria-expanded={expanded}
+              onClick={() => setIsExpanded((v) => !v)}
+              onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename() }}
             >
-              {folder.name}
-            </span>
+              <ChevronRight
+                size={11}
+                className={cn('shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')}
+              />
+              {expanded
+                ? <FolderOpen size={12} className="shrink-0 text-muted-foreground" />
+                : <FolderIcon size={12} className="shrink-0 text-muted-foreground" />}
+              <span
+                className={cn('flex-1 min-w-10 truncate text-xs', depth === 0 ? 'font-medium' : 'text-muted-foreground')}
+                title={folder.name}
+              >
+                {folder.name}
+              </span>
+            </button>
           </div>
         </ContextMenuTrigger>
         {canEdit && (

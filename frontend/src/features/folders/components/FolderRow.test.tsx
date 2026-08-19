@@ -111,6 +111,19 @@ describe('FolderRow', () => {
     expect(handle.querySelector('.lucide-grip-vertical')).not.toBeNull()
   })
 
+  it('does not nest the drag handle inside the toggle button (WCAG 4.1.2 — no interactive-in-interactive)', () => {
+    renderRow()
+    const row = screen.getByTestId('folder-row')
+    expect(row).not.toHaveAttribute('role', 'button')
+    expect(row).not.toHaveAttribute('tabindex')
+    const toggleButton = screen.getByRole('button', { name: /toggle folder users/i })
+    const handle = screen.getByLabelText(`Drag folder ${rootFolder.name}`)
+    // Both are real, independently-focusable siblings inside the row — not nested in each other.
+    expect(toggleButton.contains(handle)).toBe(false)
+    expect(row.contains(toggleButton)).toBe(true)
+    expect(row.contains(handle)).toBe(true)
+  })
+
   it('rotates the chevron and swaps to the open-folder icon when expanded', async () => {
     const user = userEvent.setup()
     renderRow()

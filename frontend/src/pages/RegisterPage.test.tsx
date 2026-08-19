@@ -322,9 +322,8 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.type(screen.getByLabelText('Confirm password'), 'password123')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
-    await waitFor(() =>
-      expect(screen.getByText('Registration temporarily unavailable')).toBeInTheDocument(),
-    )
+    const banner = await screen.findByText('Registration temporarily unavailable')
+    expect(banner).toHaveClass('text-red-700', 'dark:text-destructive')
   })
 
   // ── Pending state ─────────────────────────────────────────────────────────
