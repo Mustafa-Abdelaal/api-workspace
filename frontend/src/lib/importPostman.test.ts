@@ -402,6 +402,40 @@ describe('buildImportPlan', () => {
     expect(deepA.parentId).toBe(deepB.parentId)
   })
 
+  it('reports flattenedFolderCount=0 when nesting stays within the depth cap', () => {
+    const col = makeCollection({
+      item: [{ name: 'Root', item: [{ name: 'Child', item: [{ name: 'Ep', request: { method: 'GET', url: { raw: '/x' } } }] }] }],
+    })
+    const { flattenedFolderCount } = buildImportPlan(col, null)
+    expect(flattenedFolderCount).toBe(0)
+  })
+
+  it('flattens folders nested at or beyond the backend depth cap (20) instead of 422ing mid-import', () => {
+    // 25 nested folders — 5 beyond FolderService::MAX_DEPTH (20) — wrapping one leaf endpoint.
+    let node: { name: string; item: unknown[] } | { name: string; request: unknown } = {
+      name: 'Ep',
+      request: { method: 'GET', url: { raw: '/x' } },
+    }
+    for (let i = 24; i >= 0; i--) {
+      node = { name: `Level${i}`, item: [node] }
+    }
+    const col = makeCollection({ item: [node] })
+
+    const { folders, endpoints, flattenedFolderCount } = buildImportPlan(col, null)
+
+    // Only the first 20 levels (depth 0-19) become real folders; the rest are flattened.
+    expect(folders).toHaveLength(20)
+    expect(flattenedFolderCount).toBe(5)
+    expect(Math.max(...folders.map((f) => f.depth))).toBe(19)
+    expect(folders.some((f) => f.name === 'Level20')).toBe(false)
+    expect(folders.some((f) => f.name === 'Level24')).toBe(false)
+
+    // The endpoint (5 levels past the cap) is hoisted onto the deepest real folder, not dropped.
+    const deepest = folders.find((f) => f.depth === 19)!
+    expect(endpoints).toHaveLength(1)
+    expect(endpoints[0].folderId).toBe(deepest._id)
+  })
+
   it('assigns unique _ids across folders within a single plan', () => {
     const col = makeCollection({
       item: [

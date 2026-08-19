@@ -183,7 +183,10 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
               {plan!.folders.length > 0 && (
                 <p className="text-[10px] text-muted-foreground">
-                  Nested up to {maxFolderDepth(plan!)} level{maxFolderDepth(plan!) === 1 ? '' : 's'} deep — the full folder structure is preserved, nothing is flattened.
+                  Nested up to {maxFolderDepth(plan!)} level{maxFolderDepth(plan!) === 1 ? '' : 's'} deep
+                  {plan!.flattenedFolderCount === 0
+                    ? ' — the full folder structure is preserved, nothing is flattened.'
+                    : '.'}
                 </p>
               )}
             </div>
@@ -194,6 +197,17 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 <p className="text-xs text-amber-700 dark:text-amber-400 leading-snug">
                   {plan.authWarnings.length} request{plan.authWarnings.length === 1 ? '' : 's'} used{' '}
                   {dedupeAuthTypes(plan.authWarnings)} auth, imported as no auth — reconfigure manually.
+                </p>
+              </div>
+            )}
+
+            {plan.flattenedFolderCount > 0 && (
+              <div className="flex gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3">
+                <AlertTriangle size={14} className="text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-700 dark:text-amber-400 leading-snug">
+                  {plan.flattenedFolderCount} folder{plan.flattenedFolderCount === 1 ? '' : 's'} nested beyond the
+                  20-level limit {plan.flattenedFolderCount === 1 ? 'was' : 'were'} flattened into its deepest allowed
+                  parent — its requests import fine, just one level shallower than the original collection.
                 </p>
               </div>
             )}

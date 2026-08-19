@@ -168,6 +168,12 @@ export interface ImportPlan {
    *  (see `interpolation.ts`), so only that case needs the project's `base_url` templated instead of duplicated. */
   baseUrlVariableKey: string | null
   authWarnings: ImportPlanAuthWarning[]
+  /** Number of Postman folders nested at or beyond `FolderService::MAX_DEPTH` (20) that were
+   *  flattened into their deepest allowed ancestor instead of being created as their own folder —
+   *  without this, the sequential folder-creation loop in `executeImport` would 422 partway
+   *  through on the backend's own depth cap, aborting the import with folders/endpoints already
+   *  half-created (audit §5 P3, "Postman import recurses unboundedly over untrusted JSON"). */
+  flattenedFolderCount: number
 }
 
 export interface ImportResult {
@@ -490,9 +496,13 @@ function extractResourceFields(examples: ImportPlanExample[]): ImportPlanField[]
   }))
 }
 
-// Folders nest to their real Postman depth — the backend places no limit on folder
-// nesting (self-referencing parent_id, cycle-guarded, no depth cap).
-//
+// Folders nest to their real Postman depth, capped at the same limit the backend enforces
+// (`FolderService::MAX_DEPTH`) — a folder nested at or beyond that depth is flattened into
+// its deepest allowed ancestor instead of being created as its own folder, since a plan that
+// exceeded the cap would otherwise 422 partway through the sequential folder-creation loop in
+// `executeImport`, aborting with folders/endpoints already half-created.
+const MAX_FOLDER_DEPTH = 20
+
 // `inheritedAuth` carries the nearest ancestor's auth block (collection root, or the
 // closest enclosing folder that set its own) down to requests that don't set their own
 // — matching Postman's own inheritance model, where auth is very commonly configured
@@ -508,15 +518,21 @@ function traverseItems(
   authWarnings: ImportPlanAuthWarning[],
   nextId: () => string,
   inheritedAuth: PostmanAuth | null,
+  flattenedFolderCounter: { count: number },
 ): void {
   for (const item of items) {
     if (Array.isArray(item.item)) {
       // Folder — skip if name missing or no child requests at any depth
       if (!item.name || item.item.length === 0) continue
+      const folderAuth = item.auth ?? inheritedAuth
+      if (depth >= MAX_FOLDER_DEPTH) {
+        flattenedFolderCounter.count++
+        traverseItems(item.item, parentFolderId, depth, folders, endpoints, authWarnings, nextId, folderAuth, flattenedFolderCounter)
+        continue
+      }
       const folderId = nextId()
       folders.push({ _id: folderId, name: item.name, parentId: parentFolderId, depth })
-      const folderAuth = item.auth ?? inheritedAuth
-      traverseItems(item.item, folderId, depth + 1, folders, endpoints, authWarnings, nextId, folderAuth)
+      traverseItems(item.item, folderId, depth + 1, folders, endpoints, authWarnings, nextId, folderAuth, flattenedFolderCounter)
     } else if (item.request) {
       const req = item.request
       const name = item.name ?? 'Untitled'
@@ -567,7 +583,8 @@ export function buildImportPlan(
   const folders: ImportPlanFolder[] = []
   const endpoints: ImportPlanEndpoint[] = []
   const authWarnings: ImportPlanAuthWarning[] = []
-  traverseItems(col.item ?? [], null, 0, folders, endpoints, authWarnings, nextId, col.auth ?? null)
+  const flattenedFolderCounter = { count: 0 }
+  traverseItems(col.item ?? [], null, 0, folders, endpoints, authWarnings, nextId, col.auth ?? null, flattenedFolderCounter)
 
   // Detect base URL from collection variables (e.g., {{baseUrl}})
   const collectionVariables: ImportPlanVariable[] = (col.variable ?? [])
@@ -611,6 +628,7 @@ export function buildImportPlan(
     baseUrl,
     baseUrlVariableKey,
     authWarnings,
+    flattenedFolderCount: flattenedFolderCounter.count,
   }
 }
 

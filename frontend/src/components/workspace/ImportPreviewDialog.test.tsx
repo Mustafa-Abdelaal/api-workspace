@@ -50,6 +50,7 @@ const MOCK_PLAN: ImportPlan = {
   baseUrl: null,
   baseUrlVariableKey: null,
   authWarnings: [],
+  flattenedFolderCount: 0,
 }
 
 const MOCK_RESULT: ImportResult = {
@@ -148,6 +149,41 @@ describe('preview state', () => {
     renderDialog()
     await waitFor(() => screen.getByText('Import Postman Collection'))
     expect(screen.queryByText(/nested up to/i)).not.toBeInTheDocument()
+  })
+
+  it('drops the "nothing is flattened" claim when folders were flattened by the depth cap', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({
+      ...MOCK_PLAN,
+      folders: [{ _id: 'f1', name: 'Payments', parentId: null, depth: 0 }],
+      flattenedFolderCount: 5,
+    })
+
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByText(/nested up to 1 level deep\./i)).toBeInTheDocument()
+    })
+    expect(screen.queryByText(/nothing is flattened/i)).not.toBeInTheDocument()
+  })
+
+  it('shows a depth-cap warning banner when folders were flattened', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({
+      ...MOCK_PLAN,
+      folders: [{ _id: 'f1', name: 'Payments', parentId: null, depth: 0 }],
+      flattenedFolderCount: 5,
+    })
+
+    renderDialog()
+
+    await waitFor(() => {
+      expect(screen.getByText(/5 folders nested beyond the 20-level limit were flattened/i)).toBeInTheDocument()
+    })
+  })
+
+  it('shows no depth-cap warning banner when no folders were flattened', async () => {
+    renderDialog()
+    await waitFor(() => screen.getByText('Import Postman Collection'))
+    expect(screen.queryByText(/flattened into its deepest allowed parent/i)).not.toBeInTheDocument()
   })
 
   it('shows an auth-downgrade warning banner when the plan has authWarnings', async () => {
