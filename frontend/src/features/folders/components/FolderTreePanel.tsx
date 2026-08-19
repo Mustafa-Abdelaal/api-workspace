@@ -459,8 +459,10 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
         newOrder = target.order
       }
 
-      // Defense in depth — the target row's `useDroppable` is already disabled for
-      // self/descendant, so this should be unreachable, but guard it anyway.
+      // The actual guard against a self/descendant reparent — FolderRow's `useDroppable`
+      // is deliberately left enabled (see its own comment) so an invalid target still gets
+      // visual feedback via `isInvalidTarget`, so this check, not a disabled droppable, is
+      // what prevents the drop from completing.
       if (newParentId !== null && descendantIds(draggedId, folders ?? []).has(newParentId)) return
 
       // Only an actual re-parent (whether via the middle band or a before/after drop into
