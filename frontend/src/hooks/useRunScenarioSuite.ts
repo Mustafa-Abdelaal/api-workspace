@@ -4,14 +4,11 @@ import { BODY_METHODS, FIELD_STALE_TIME_MS } from '@/lib/constants'
 import { dispatch } from '@/lib/requestDispatcher'
 import { listFieldsForResource } from '@/features/fields/api'
 import { fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
-import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
-import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
+import { buildVariableMap } from '@/lib/interpolation'
+import { buildExecutionRequest, type BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { evaluateBatchAssertions, evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
 import { computeRunOutcome, outcomeToLegacyPassed } from '@/lib/scenarioRunOutcome'
 import { mergeThreadVariables } from '@/lib/scenarioVariables'
-import { dedupeProjectDefaultHeaders, setHeader, normalizeHeaderKey } from '@/lib/headerDedupe'
-import { extractUrlTokens } from '@/lib/urlTokens'
-import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
@@ -22,7 +19,6 @@ import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
 import type { FieldsByResourceId } from '@/lib/driftValidator'
-import type { ExecutionRequest } from '@/types/execution'
 import type { Project, ProjectDefaultHeader } from '@/types/project'
 import type { ScenarioStep, ScenarioStepRun, ScenarioSuite } from '@/types/scenario'
 
@@ -30,135 +26,36 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-const UNRESOLVED_VAR_RE = /\{\{([^}]+)}}/g
-
-/** Reuses `interpolate()`'s own unresolved-marker regex to collect every `{{key}}` still
- * present in an already-interpolated value into `unresolved`, keys trimmed to match
- * `interpolate()`'s own key-trim behavior. */
-function collectUnresolvedKeys(value: string, unresolved: Set<string>): void {
-  for (const match of value.matchAll(UNRESOLVED_VAR_RE)) {
-    unresolved.add(match[1].trim())
-  }
-}
-
-interface BuiltStepRequest {
-  request: ExecutionRequest
-  /** `{{key}}` names still present in the built request after interpolation. */
-  unresolvedKeys: string[]
-}
-
 /** Interpolates one step's headers (incl. project defaults + auth) and body/url against
  * `scopes` (index 0 = highest priority, matching `interpolate()`'s own convention), and
- * builds the exact `ExecutionRequest` `dispatch()` receives — shared by the real dispatch
- * loop and the pre-flight simulation below so both can never diverge on what "resolved"
- * means (Phase 6.2 P0-5). */
+ * builds the exact `ExecutionRequest` `dispatch()` receives via the shared
+ * `buildExecutionRequest()` — shared by the real dispatch loop and the pre-flight
+ * simulation below so both can never diverge on what "resolved" means (Phase 6.2 P0-5). */
 function buildStepRequest(
   step: ScenarioStep,
   scopes: Array<Record<string, string>>,
   project: Project | undefined,
   projectDefaultHeaders: ProjectDefaultHeader[],
-): BuiltStepRequest {
-  const unresolved = new Set<string>()
-  const rawHeaders: Record<string, string> = { ...(step.headers ?? {}) }
-  const headers: Record<string, string> = {}
-
-  // Finding 11 — inject the step's own (or endpoint-snapshotted) auth, same as the
-  // single-request builder's `useExecuteRequest.ts`, unless a header already sets it.
-  const hasExplicitAuthHeader = Object.keys(rawHeaders).some((key) => normalizeHeaderKey(key) === 'authorization')
-  // Reverse of `scopes`' own priority order (index 0 = highest) so the last spread wins —
-  // matches `interpolate()`'s first-match-wins semantics via plain-object override order.
-  const flatVariableMap = Object.assign({}, ...[...scopes].reverse()) as Record<string, string>
-  const authHeaders = resolveRequestAuthHeaders(
-    step.auth_type,
-    step.auth_config,
-    project?.default_auth_type,
-    project?.default_auth_config as AuthConfig | null,
-    hasExplicitAuthHeader,
-    flatVariableMap,
-  )
-  for (const [key, value] of Object.entries(authHeaders)) {
-    collectUnresolvedKeys(value, unresolved)
-    setHeader(headers, key, value)
-  }
-  // Keys the injected auth header(s) already claimed — a project default of the same key
-  // (e.g. a literal `Authorization` default, easy to add by accident from a copied fetch
-  // request) must not silently overwrite them below; auth wins, the least-surprising
-  // precedence (2026-08-17 audit F-A4).
-  const authHeaderKeys = new Set(Object.keys(authHeaders).map((k) => normalizeHeaderKey(k)))
-
-  // Content-Type default is set before the step's own headers/project defaults are
-  // applied — same relative order as `useExecuteRequest.ts` — so an explicit step header
-  // of the same name (any case) always overrides it below instead of getting silently
-  // overwritten by this default (audit F-H2).
+): BuiltExecutionRequest {
   const rawBody = BODY_METHODS.has(step.method) && step.body ? JSON.stringify(step.body) : null
-  const body = rawBody ? interpolate(rawBody, scopes) : null
-  if (body) {
-    collectUnresolvedKeys(body, unresolved)
-    setHeader(headers, 'Content-Type', 'application/json')
-  }
+  const explicitHeaders = Object.entries(step.headers ?? {}).map(([key, value]) => ({ key, value }))
 
-  // Project default headers (e.g. the Content-Type/Accept seeded on project creation)
-  // apply to every step the same way they apply to a single request in the request
-  // builder (useExecuteRequest.ts) — a step's own explicit header of the same key
-  // (case-insensitively) always wins, so this runs before the step's own headers below.
-  const stepHeaderKeys = new Set(Object.keys(rawHeaders).map((k) => normalizeHeaderKey(k)))
-  for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
-    const key = ph.key.trim()
-    const normalizedKey = normalizeHeaderKey(key)
-    if (key && !stepHeaderKeys.has(normalizedKey) && !authHeaderKeys.has(normalizedKey)) {
-      const value = interpolate(ph.value, scopes)
-      collectUnresolvedKeys(value, unresolved)
-      setHeader(headers, key, value)
-    }
-  }
-
-  // The step's own explicit headers apply last, so they win over both the Content-Type
-  // default and any project default of the same name — matching `useExecuteRequest.ts`'s
-  // precedence, and using a case-safe overwrite so a header differing only by case from
-  // an earlier write replaces it rather than surviving as a second key that later merges
-  // into one comma-joined value on the wire (audit F-H1).
-  for (const [key, value] of Object.entries(rawHeaders)) {
-    const interpolated = interpolate(value, scopes)
-    collectUnresolvedKeys(interpolated, unresolved)
-    setHeader(headers, key, interpolated)
-  }
-  // A custom-mode step's url is a bare path with no project base URL applied yet
-  // (unlike an endpoint-mode step, whose url is already fully combined at selection
-  // time) — combine it the same way the single-request builder does
-  // (useExecuteRequest.ts) so a scheme-less path doesn't reach dispatch() and get
-  // silently resolved against the app's own origin by fetch().
-  const rawUrl = interpolate(step.url, scopes)
-  collectUnresolvedKeys(rawUrl, unresolved)
-  // A bare `{pathParam}` (single-brace, Postman/Swagger-style) is never touched by
-  // `interpolate()` (which only recognizes `{{var}}`) — so a step url authored with the
-  // wrong syntax previously reached dispatch untouched, firing `thread_count` real requests
-  // at the literal, percent-encoded token instead of being caught pre-flight (2026-08-17
-  // audit §2.5, finding 3). Reuses `{token}`-bracketed form (not the bare name) so it reads
-  // distinctly from a `{{var}}`-style entry in the same blocked-run list.
-  for (const token of extractUrlTokens(rawUrl).pathParams) {
-    unresolved.add(`{${token}}`)
-  }
-  const effectiveBase = resolveEffectiveBaseUrl(project?.base_url ?? '', scopes)
-  let url = effectiveBase && !rawUrl.match(/^https?:\/\//) ? combineBaseAndPath(effectiveBase, rawUrl) : rawUrl
-
-  // Query-param API key auth (e.g. `?api_key=...`) — the one auth shape a header can't
-  // express (2026-08-17 audit F-A3).
-  const authQueryParams = resolveRequestAuthQueryParams(
-    step.auth_type,
-    step.auth_config,
-    project?.default_auth_type,
-    project?.default_auth_config as AuthConfig | null,
-    flatVariableMap,
-  )
-  for (const value of Object.values(authQueryParams)) {
-    collectUnresolvedKeys(value, unresolved)
-  }
-  url = appendQueryParams(url, authQueryParams)
-
-  return {
-    request: { method: step.method, url, headers, body },
-    unresolvedKeys: Array.from(unresolved),
-  }
+  // Shared by every request builder (Send, Workflow real run, Workflow dry run) so
+  // auth-vs-header precedence, Content-Type precedence, and header de-duplication can
+  // never diverge between them again (2026-08-17 audit §2.0/§9 Q1).
+  return buildExecutionRequest({
+    method: step.method,
+    url: step.url,
+    rawBody,
+    explicitHeaders,
+    scopes,
+    authType: step.auth_type,
+    authConfig: step.auth_config,
+    projectDefaultAuthType: project?.default_auth_type,
+    projectDefaultAuthConfig: project?.default_auth_config as AuthConfig | null,
+    projectDefaultHeaders,
+    baseUrl: project?.base_url ?? '',
+  })
 }
 
 /** Pre-flight dry pass: walks every step in order, simulating (not firing) each step's

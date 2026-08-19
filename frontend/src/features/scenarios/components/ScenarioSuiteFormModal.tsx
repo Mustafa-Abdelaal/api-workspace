@@ -10,7 +10,7 @@ import {
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
-import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
+import { combineBaseAndPath } from '@/lib/urlUtils'
 import { ScenarioStepCard } from '@/features/scenarios/components/ScenarioStepCard'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
@@ -21,10 +21,9 @@ import { dtoQueryKey } from '@/features/dtos/queries/useDTOQuery'
 import { listFieldsForDTO } from '@/features/fields/api'
 import { fieldListForDTOQueryKey } from '@/features/fields/queries/useFieldList'
 import { dispatch } from '@/lib/requestDispatcher'
-import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
-import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
+import { buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
+import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
 import type { AuthConfig } from '@/lib/authInjector'
-import { dedupeProjectDefaultHeaders, setHeader, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
@@ -344,81 +343,26 @@ export function ScenarioSuiteFormModal({
     const globalScope = buildVariableMap(globalVariables)
     const scopes = [envScope, projectScope, globalScope]
 
-    const headersOut: Record<string, string> = {}
-
-    // Finding 11 — a dry run must reflect the same auth the real run would send, not just
-    // the step's manually-typed headers (Headers alone silently 401 for an auth-required
-    // endpoint's step whose auth was only ever stored in `authType`/`authConfig`). Injected
-    // first, same relative order as `useExecuteRequest.ts`/`useRunScenarioSuite.ts`, so the
-    // step's own headers below can still override it.
-    const hasExplicitAuthHeader = step.headers.some((h) => normalizeHeaderKey(h.key) === 'authorization')
-    const flatVariableMap = { ...globalScope, ...projectScope, ...envScope }
-    const authHeaders = resolveRequestAuthHeaders(
-      step.authType,
-      step.authConfig,
-      project?.default_auth_type,
-      project?.default_auth_config as AuthConfig | null,
-      hasExplicitAuthHeader,
-      flatVariableMap,
-    )
-    for (const [key, value] of Object.entries(authHeaders)) {
-      setHeader(headersOut, key, value)
-    }
-    // Keys the injected auth header(s) already claimed — a project default of the same key
-    // must not silently overwrite them below; auth wins, matching the real-run builder
-    // (2026-08-17 audit F-A4).
-    const authHeaderKeys = new Set(Object.keys(authHeaders).map((k) => normalizeHeaderKey(k)))
-
-    // Content-Type default is set before the step's own headers/project defaults are
-    // applied — same relative order as the other two builders — so an explicit step
-    // header of the same name (any case) always overrides it below instead of getting
-    // silently overwritten by this default (audit F-H2).
     const rawBody = BODY_METHODS.has(step.method) && body ? JSON.stringify(body) : null
-    const bodyOut = rawBody ? interpolate(rawBody, scopes) : null
-    if (bodyOut) {
-      setHeader(headersOut, 'Content-Type', 'application/json')
-    }
+    const explicitHeaders = Object.entries(headers).map(([key, value]) => ({ key, value }))
 
-    // Same project-defaults merge useRunScenarioSuite.ts applies to a real run — a dry
-    // run should preview exactly what will actually be sent, including inherited headers.
-    const stepHeaderKeys = new Set(Object.keys(headers).map((k) => normalizeHeaderKey(k)))
-    for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
-      const key = ph.key.trim()
-      const normalizedKey = normalizeHeaderKey(key)
-      if (key && !stepHeaderKeys.has(normalizedKey) && !authHeaderKeys.has(normalizedKey)) {
-        setHeader(headersOut, key, interpolate(ph.value, scopes))
-      }
-    }
-
-    // The step's own explicit headers apply last (highest precedence), case-safe so a
-    // header differing only by case from an earlier write replaces it rather than
-    // surviving as a second key that later merges into one comma-joined wire value
-    // (audit F-H1).
-    for (const [key, value] of Object.entries(headers)) {
-      setHeader(headersOut, key, interpolate(value, scopes))
-    }
-
-    // A custom-mode step's url is a bare path with no project base URL applied yet
-    // (unlike an endpoint-mode step, whose url is already fully combined at selection
-    // time via combineBaseAndPath above) — combine it the same way the single-request
-    // builder does (useExecuteRequest.ts) and useRunScenarioSuite.ts's buildStepRequest
-    // does for the real run, so a dry run of a scheme-less path doesn't reach dispatch()
-    // and get silently resolved against the app's own origin by fetch().
-    const rawUrl = interpolate(step.url.trim(), scopes)
-    let url = effectiveBase && !rawUrl.match(/^https?:\/\//) ? combineBaseAndPath(effectiveBase, rawUrl) : rawUrl
-
-    // Query-param API key auth (e.g. `?api_key=...`) — the one auth shape a header
-    // can't express (2026-08-17 audit F-A3).
-    url = appendQueryParams(
-      url,
-      resolveRequestAuthQueryParams(
-        step.authType,
-        step.authConfig,
-        project?.default_auth_type,
-        project?.default_auth_config as AuthConfig | null,
-        flatVariableMap,
-      ),
-    )
+    // Shared by every request builder (Send, Workflow real run, Workflow dry run) so
+    // auth-vs-header precedence, Content-Type precedence, and header de-duplication can
+    // never diverge between them again (2026-08-17 audit §2.0/§9 Q1).
+    const { request } = buildExecutionRequest({
+      method: step.method,
+      url: step.url.trim(),
+      rawBody,
+      explicitHeaders,
+      scopes,
+      authType: step.authType,
+      authConfig: step.authConfig,
+      projectDefaultAuthType: project?.default_auth_type,
+      projectDefaultAuthConfig: project?.default_auth_config as AuthConfig | null,
+      projectDefaultHeaders,
+      baseUrl: project?.base_url ?? '',
+    })
+    const { url, headers: headersOut, body: bodyOut } = request
 
     const result = await dispatch({ method: step.method, url, headers: headersOut, body: bodyOut })
 

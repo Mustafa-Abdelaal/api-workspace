@@ -1,0 +1,188 @@
+import { interpolate, resolveEffectiveBaseUrl } from '@/lib/interpolation'
+import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
+import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
+import type { AuthConfig } from '@/lib/authInjector'
+import { dedupeProjectDefaultHeaders, setHeader, normalizeHeaderKey } from '@/lib/headerDedupe'
+import { extractUrlTokens } from '@/lib/urlTokens'
+import type { EndpointAuthType } from '@/types/endpoint'
+import type { ExecutionRequest } from '@/types/execution'
+import type { ProjectDefaultHeader } from '@/types/project'
+
+const UNRESOLVED_VAR_RE = /\{\{([^}]+)}}/g
+
+function collectUnresolvedKeys(value: string, unresolved: Set<string>): void {
+  for (const match of value.matchAll(UNRESOLVED_VAR_RE)) {
+    unresolved.add(match[1].trim())
+  }
+}
+
+export interface BuildExecutionRequestInput {
+  method: string
+  /** Raw, un-interpolated URL — a full URL or a base-relative path. */
+  url: string
+  /** Raw, un-interpolated request body, already stringified by the caller (e.g. a
+   * scenario step's JSON `body` field, or the request builder's form-row-to-JSON
+   * conversion) — `null` when the method carries no body or the body is empty. */
+  rawBody: string | null
+  /** Explicit header rows in authoring order, already filtered to enabled + non-blank
+   * keys by the caller. An array rather than a `Record` so two entries differing only
+   * in case (e.g. an endpoint's own `Content-Type` and a project default's
+   * `content-type`) don't collide before the case-safe `setHeader` merge below runs. */
+  explicitHeaders: Array<{ key: string; value: string }>
+  /** Scope chain, highest priority first — passed straight through to `interpolate()`
+   * and flattened (last-wins) for the auth resolvers below. */
+  scopes: Array<Record<string, string>>
+  authType?: EndpointAuthType | null
+  authConfig?: AuthConfig | null
+  /** Project's default auth type/config, used to resolve `authType: 'inherit'`. */
+  projectDefaultAuthType?: EndpointAuthType | null
+  projectDefaultAuthConfig?: AuthConfig | null
+  projectDefaultHeaders: ProjectDefaultHeader[]
+  /** Project-default header ids explicitly disabled for this one draft/tab. Only the
+   * single-request builder has this concept — Workflow steps apply every non-colliding
+   * default. */
+  disabledProjectHeaderIds?: string[]
+  /** Base URL a scheme-less `url` combines against. */
+  baseUrl: string
+  /** Endpoint-defined extra query params, already interpolated by the caller — only the
+   * single-request builder has this concept (a Workflow step's URL already carries any
+   * query string it needs). */
+  extraQueryParams?: Record<string, string>
+}
+
+export interface BuiltExecutionRequest {
+  request: ExecutionRequest
+  /** Every `{{key}}` (and, for the URL, bare `{pathParam}`) still present after
+   * interpolation. Callers that pre-flight-block a run on this (the Workflow real run
+   * and its dry-pass simulation) use it; callers that don't (Send blocks on the final
+   * URL only, via `describeUnresolvedUrl`; a step's own dry run doesn't block at all)
+   * simply ignore the field. */
+  unresolvedKeys: string[]
+}
+
+/**
+ * Builds the exact outbound request (method/url/headers/body) any of Postboy's request
+ * builders would dispatch, given a scope chain and an endpoint/step's own auth + header
+ * + body inputs — the single implementation of auth-vs-header precedence, Content-Type
+ * defaulting, header case-safe de-duplication, base-URL resolution, and unresolved-token
+ * collection shared by the single-request builder (`useExecuteRequest.ts`), the Workflow
+ * real-run and pre-flight-simulation builder (`useRunScenarioSuite.ts`), and the Workflow
+ * step dry-run builder (`ScenarioSuiteFormModal.tsx`) — previously four independent
+ * reimplementations that disagreed on auth-vs-project-default-header precedence,
+ * Content-Type precedence, and header de-duplication (2026-08-17 audit §2.0/§9 Q1,
+ * F-A4/F-A8/F-B4/F-H1/F-H2/F-H4). Pure — no network I/O, no React.
+ */
+export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltExecutionRequest {
+  const {
+    method,
+    url,
+    rawBody,
+    explicitHeaders,
+    scopes,
+    authType,
+    authConfig,
+    projectDefaultAuthType,
+    projectDefaultAuthConfig,
+    projectDefaultHeaders,
+    disabledProjectHeaderIds = [],
+    baseUrl,
+    extraQueryParams,
+  } = input
+
+  // Flattened once here (rather than accepted as a separate parameter) so it can never
+  // drift out of sync with `scopes` — index 0 wins, matching `interpolate()`'s own
+  // first-match-wins convention, achieved by spreading in reverse order.
+  const flatVariableMap = Object.assign({}, ...[...scopes].reverse()) as Record<string, string>
+
+  const unresolved = new Set<string>()
+  const headers: Record<string, string> = {}
+
+  const hasExplicitAuthHeader = explicitHeaders.some((h) => normalizeHeaderKey(h.key) === 'authorization')
+  const authHeaders = resolveRequestAuthHeaders(
+    authType,
+    authConfig,
+    projectDefaultAuthType,
+    projectDefaultAuthConfig,
+    hasExplicitAuthHeader,
+    flatVariableMap,
+  )
+  for (const [key, value] of Object.entries(authHeaders)) {
+    collectUnresolvedKeys(value, unresolved)
+    setHeader(headers, key, value)
+  }
+  // Keys the injected auth header(s) already claimed — a project default of the same key
+  // (e.g. a literal `Authorization` default, easy to add by accident from a copied fetch
+  // request) must not silently overwrite them below; auth wins, the least-surprising
+  // precedence (2026-08-17 audit F-A4).
+  const authHeaderKeys = new Set(Object.keys(authHeaders).map((k) => normalizeHeaderKey(k)))
+
+  const body = rawBody ? interpolate(rawBody, scopes) : null
+  if (body) {
+    collectUnresolvedKeys(body, unresolved)
+    setHeader(headers, 'Content-Type', 'application/json')
+  }
+
+  // Explicit header keys (any state) suppress matching project defaults. Dedup first so
+  // a duplicate project-default row (Phase 6.2 P0-2) can't put the same header key on
+  // the wire twice.
+  const explicitHeaderKeys = new Set(explicitHeaders.map((h) => normalizeHeaderKey(h.key)))
+  for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
+    if (disabledProjectHeaderIds.includes(ph.id)) continue
+    const key = ph.key.trim()
+    const normalizedKey = normalizeHeaderKey(key)
+    if (key && !explicitHeaderKeys.has(normalizedKey) && !authHeaderKeys.has(normalizedKey)) {
+      const value = interpolate(ph.value, scopes)
+      collectUnresolvedKeys(value, unresolved)
+      setHeader(headers, key, value)
+    }
+  }
+
+  // The caller's own explicit headers apply last, so they win over both the
+  // Content-Type default and any project default of the same name — case-safe so a
+  // header differing only by case from an earlier write replaces it rather than
+  // surviving as a second key that later merges into one comma-joined wire value
+  // (audit F-H1).
+  for (const h of explicitHeaders) {
+    const interpolated = interpolate(h.value, scopes)
+    collectUnresolvedKeys(interpolated, unresolved)
+    setHeader(headers, h.key.trim(), interpolated)
+  }
+
+  const rawUrl = interpolate(url, scopes)
+  collectUnresolvedKeys(rawUrl, unresolved)
+  // A bare `{pathParam}` (single-brace, Postman/Swagger-style) is never touched by
+  // `interpolate()` (which only recognizes `{{var}}`) — collected separately so it
+  // doesn't reach dispatch untouched (2026-08-17 audit §2.5, finding 3). Uses the
+  // `{token}`-bracketed form (not the bare name) so it reads distinctly from a
+  // `{{var}}`-style entry in the same unresolved-keys list.
+  for (const token of extractUrlTokens(rawUrl).pathParams) {
+    unresolved.add(`{${token}}`)
+  }
+  const effectiveBase = resolveEffectiveBaseUrl(baseUrl, scopes)
+  let resolvedUrl = effectiveBase && !rawUrl.match(/^https?:\/\//)
+    ? combineBaseAndPath(effectiveBase, rawUrl)
+    : rawUrl
+
+  if (extraQueryParams) {
+    resolvedUrl = appendQueryParams(resolvedUrl, extraQueryParams)
+  }
+
+  // Query-param API key auth (e.g. `?api_key=...`) — the one auth shape a header can't
+  // express (2026-08-17 audit F-A3).
+  const authQueryParams = resolveRequestAuthQueryParams(
+    authType,
+    authConfig,
+    projectDefaultAuthType,
+    projectDefaultAuthConfig,
+    flatVariableMap,
+  )
+  for (const value of Object.values(authQueryParams)) {
+    collectUnresolvedKeys(value, unresolved)
+  }
+  resolvedUrl = appendQueryParams(resolvedUrl, authQueryParams)
+
+  return {
+    request: { method, url: resolvedUrl, headers, body },
+    unresolvedKeys: Array.from(unresolved),
+  }
+}

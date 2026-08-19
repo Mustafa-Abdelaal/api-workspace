@@ -1,12 +1,11 @@
 import { useCallback } from 'react'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
-import { interpolate, buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
-import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
-import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
+import { interpolate, buildVariableMap } from '@/lib/interpolation'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
-import { dedupeProjectDefaultHeaders, redactAuthorizationHeader, setHeader, normalizeHeaderKey } from '@/lib/headerDedupe'
+import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
+import { redactAuthorizationHeader } from '@/lib/headerDedupe'
 import { describeUnresolvedUrl } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
@@ -106,33 +105,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     const globalScope = buildVariableMap(globalVariables)
     const scopes = [sessionScope, envScope, projectScope, globalScope]
 
-    const flatVariableMap = { ...globalScope, ...projectScope, ...envScope, ...sessionScope }
-
-    const headers: Record<string, string> = {}
-
-    const hasAuthHeader = draft.headers.some(
-      (h) => h.enabled && h.key.trim().toLowerCase() === 'authorization',
-    )
-    // Shared with the Workflow real-run/dry-run paths so 'inherit' resolution and a
-    // type-less auth_config (e.g. Postman-imported endpoints) resolve identically
-    // everywhere instead of Send silently sending no auth (2026-08-17 audit F-A8).
-    const authHeaders = resolveRequestAuthHeaders(
-      authType,
-      authConfig,
-      projectDefaultAuthType,
-      projectDefaultAuthConfig,
-      hasAuthHeader,
-      flatVariableMap,
-    )
-    Object.assign(headers, authHeaders)
-    // Keys the injected auth header(s) already claimed — a project default of the same key
-    // (e.g. a literal `Authorization` default, easy to add by accident from a copied fetch
-    // request) must not silently overwrite them below; auth wins, the least-surprising
-    // precedence (2026-08-17 audit F-A4).
-    const authHeaderKeys = new Set(Object.keys(authHeaders).map((k) => normalizeHeaderKey(k)))
-
     // Determine effective body string: form rows take precedence over raw draft body
-    const effectiveBody: string | null = (() => {
+    const rawBody: string | null = (() => {
       if (!BODY_METHODS.has(draft.method)) return null
       if (bodyMode === 'form') {
         const enabled = formRows.filter((r) => r.enabled && r.key.trim())
@@ -142,67 +116,36 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       return draft.body.trim() ? draft.body : null
     })()
 
-    if (effectiveBody) {
-      setHeader(headers, 'Content-Type', 'application/json')
-    }
+    const explicitHeaders = draft.headers
+      .filter((h) => h.enabled && h.key.trim())
+      .map((h) => ({ key: h.key.trim(), value: h.value }))
 
-    // Endpoint-specific header keys (any state) suppress matching project defaults.
-    // Dedup first so a duplicate project-default row (Phase 6.2 P0-2) can't put the
-    // same header key on the wire twice.
-    const draftHeaderKeys = new Set(
-      draft.headers.filter((h) => h.key.trim()).map((h) => normalizeHeaderKey(h.key)),
-    )
-    for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
-      if (disabledProjectHeaders.includes(ph.id)) continue
-      const key = ph.key.trim()
-      const normalizedKey = normalizeHeaderKey(key)
-      if (key && !draftHeaderKeys.has(normalizedKey) && !authHeaderKeys.has(normalizedKey)) {
-        setHeader(headers, key, interpolate(ph.value, scopes))
-      }
-    }
-
-    // A differently-cased key here (e.g. a project default already wrote `Content-Type`,
-    // the user typed `content-type`) must override, not add a second key that later
-    // merges into one comma-joined value on the wire (audit F-H1).
-    for (const h of draft.headers) {
-      if (h.enabled && h.key.trim()) {
-        setHeader(headers, h.key.trim(), interpolate(h.value, scopes))
-      }
-    }
-
-    const rawUrl = interpolate(draft.url, scopes)
-    const effectiveBase = resolveEffectiveBaseUrl(projectBaseUrl, scopes)
-    let resolvedUrl = effectiveBase && !rawUrl.match(/^https?:\/\//)
-      ? combineBaseAndPath(effectiveBase, rawUrl)
-      : rawUrl
-
-    // Append enabled query params from endpoint definition
+    // Append enabled query params from the endpoint definition
     const enabledParams = (queryParams ?? []).filter((p) => p.enabled && p.key.trim())
-    resolvedUrl = appendQueryParams(
-      resolvedUrl,
-      Object.fromEntries(enabledParams.map((p) => [p.key, interpolate(p.value, scopes)])),
+    const extraQueryParams = Object.fromEntries(
+      enabledParams.map((p) => [p.key, interpolate(p.value, scopes)]),
     )
 
-    // Query-param API key auth (e.g. `?api_key=...`) — the one auth shape a header
-    // can't express (2026-08-17 audit F-A3).
-    resolvedUrl = appendQueryParams(
-      resolvedUrl,
-      resolveRequestAuthQueryParams(
-        authType,
-        authConfig,
-        projectDefaultAuthType,
-        projectDefaultAuthConfig,
-        flatVariableMap,
-      ),
-    )
-    const resolvedBody = effectiveBody ? interpolate(effectiveBody, scopes) : null
-
-    return {
+    // Shared by every request builder (Send, Workflow real run, Workflow dry run) so
+    // auth-vs-header precedence, Content-Type precedence, and header de-duplication
+    // can never diverge between them again (2026-08-17 audit §2.0/§9 Q1).
+    const { request } = buildExecutionRequest({
       method: draft.method,
-      url: resolvedUrl,
-      headers,
-      body: resolvedBody,
-    }
+      url: draft.url,
+      rawBody,
+      explicitHeaders,
+      scopes,
+      authType,
+      authConfig,
+      projectDefaultAuthType,
+      projectDefaultAuthConfig,
+      projectDefaultHeaders,
+      disabledProjectHeaderIds: disabledProjectHeaders,
+      baseUrl: projectBaseUrl,
+      extraQueryParams,
+    })
+
+    return request
   }, [
     draft,
     bodyMode,

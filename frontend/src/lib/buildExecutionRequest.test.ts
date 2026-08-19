@@ -1,0 +1,254 @@
+import { describe, expect, it } from 'vitest'
+import { buildExecutionRequest } from './buildExecutionRequest'
+import type { ProjectDefaultHeader } from '@/types/project'
+
+function defaultHeader(overrides: Partial<ProjectDefaultHeader> = {}): ProjectDefaultHeader {
+  return {
+    id: 'ph-1',
+    project_id: 'proj-1',
+    key: 'X-Default',
+    value: 'default-value',
+    order: 0,
+    created_at: '',
+    updated_at: '',
+    ...overrides,
+  }
+}
+
+describe('buildExecutionRequest — headers/body/url basics', () => {
+  it('interpolates the url, explicit headers, and body against scopes', () => {
+    const { request } = buildExecutionRequest({
+      method: 'POST',
+      url: '/users/{{userId}}',
+      rawBody: '{"name":"{{name}}"}',
+      explicitHeaders: [{ key: 'X-Custom', value: '{{name}}' }],
+      scopes: [{ userId: '42', name: 'Ada' }],
+      projectDefaultHeaders: [],
+      baseUrl: 'https://api.example.com',
+    })
+
+    expect(request.url).toBe('https://api.example.com/users/42')
+    expect(request.headers['X-Custom']).toBe('Ada')
+    expect(request.body).toBe('{"name":"Ada"}')
+  })
+
+  it('sets Content-Type: application/json only when a body is present', () => {
+    const withBody = buildExecutionRequest({
+      method: 'POST',
+      url: '/x',
+      rawBody: '{"a":1}',
+      explicitHeaders: [],
+      scopes: [],
+      projectDefaultHeaders: [],
+      baseUrl: '',
+    })
+    expect(withBody.request.headers['Content-Type']).toBe('application/json')
+
+    const withoutBody = buildExecutionRequest({
+      method: 'GET',
+      url: '/x',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [],
+      projectDefaultHeaders: [],
+      baseUrl: '',
+    })
+    expect(withoutBody.request.headers['Content-Type']).toBeUndefined()
+  })
+
+  it('does not combine with the base URL when the url already has a scheme', () => {
+    const { request } = buildExecutionRequest({
+      method: 'GET',
+      url: 'http://localhost:9999/ping',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [],
+      projectDefaultHeaders: [],
+      baseUrl: 'https://api.example.com',
+    })
+    expect(request.url).toBe('http://localhost:9999/ping')
+  })
+})
+
+describe('buildExecutionRequest — auth vs. explicit/project-default headers (F-A4)', () => {
+  it('injects auth when no explicit Authorization header is present', () => {
+    const { request } = buildExecutionRequest({
+      method: 'GET',
+      url: '/x',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [],
+      authType: 'bearer',
+      authConfig: { type: 'bearer', token: 'abc' },
+      projectDefaultHeaders: [],
+      baseUrl: '',
+    })
+    expect(request.headers.Authorization).toBe('Bearer abc')
+  })
+
+  it('an explicit Authorization header suppresses auth injection entirely', () => {
+    const { request } = buildExecutionRequest({
+      method: 'GET',
+      url: '/x',
+      rawBody: null,
+      explicitHeaders: [{ key: 'Authorization', value: 'Bearer explicit' }],
+      scopes: [],
+      authType: 'bearer',
+      authConfig: { type: 'bearer', token: 'abc' },
+      projectDefaultHeaders: [],
+      baseUrl: '',
+    })
+    expect(request.headers.Authorization).toBe('Bearer explicit')
+  })
+
+  it('a project default header sharing the auth-derived key never overwrites auth, case-insensitively', () => {
+    const { request } = buildExecutionRequest({
+      method: 'GET',
+      url: '/x',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [],
+      authType: 'bearer',
+      authConfig: { type: 'bearer', token: 'endpoint-token' },
+      projectDefaultHeaders: [defaultHeader({ key: 'authorization', value: 'Basic project-default' })],
+      baseUrl: '',
+    })
+    expect(request.headers.Authorization).toBe('Bearer endpoint-token')
+    // Only one key ever survives — no second, differently-cased `authorization` entry
+    // that a `Headers` merge would later comma-join with the winner on the wire (F-H1).
+    expect(Object.keys(request.headers).filter((k) => k.toLowerCase() === 'authorization')).toHaveLength(1)
+  })
+})
+
+describe('buildExecutionRequest — header precedence and case-safe de-duplication (F-H1)', () => {
+  it('a differently-cased explicit header overrides the Content-Type default instead of merging', () => {
+    const { request } = buildExecutionRequest({
+      method: 'POST',
+      url: '/x',
+      rawBody: '{"a":1}',
+      explicitHeaders: [{ key: 'content-type', value: 'application/xml' }],
+      scopes: [],
+      projectDefaultHeaders: [],
+      baseUrl: '',
+    })
+    expect(request.headers['content-type']).toBe('application/xml')
+    expect(Object.keys(request.headers).filter((k) => k.toLowerCase() === 'content-type')).toHaveLength(1)
+  })
+
+  it('an explicit header wins over a project default sharing its key, case-insensitively', () => {
+    const { request } = buildExecutionRequest({
+      method: 'GET',
+      url: '/x',
+      rawBody: null,
+      explicitHeaders: [{ key: 'X-Tenant-Id', value: 'explicit-value' }],
+      scopes: [],
+      projectDefaultHeaders: [defaultHeader({ key: 'x-tenant-id', value: 'default-value' })],
+      baseUrl: '',
+    })
+    expect(request.headers['X-Tenant-Id']).toBe('explicit-value')
+    expect(Object.keys(request.headers).filter((k) => k.toLowerCase() === 'x-tenant-id')).toHaveLength(1)
+  })
+
+  it('applies a non-colliding project default header, interpolated against scopes', () => {
+    const { request } = buildExecutionRequest({
+      method: 'GET',
+      url: '/x',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [{ tenant: 'acme' }],
+      projectDefaultHeaders: [defaultHeader({ key: 'X-Tenant-Id', value: '{{tenant}}' })],
+      baseUrl: '',
+    })
+    expect(request.headers['X-Tenant-Id']).toBe('acme')
+  })
+
+  it('skips a project default header whose id is in disabledProjectHeaderIds', () => {
+    const { request } = buildExecutionRequest({
+      method: 'GET',
+      url: '/x',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [],
+      projectDefaultHeaders: [defaultHeader({ id: 'ph-disabled' })],
+      disabledProjectHeaderIds: ['ph-disabled'],
+      baseUrl: '',
+    })
+    expect(request.headers['X-Default']).toBeUndefined()
+  })
+
+  it('dedupes project default headers sharing a normalized key, keeping the first', () => {
+    const { request } = buildExecutionRequest({
+      method: 'GET',
+      url: '/x',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [],
+      projectDefaultHeaders: [
+        defaultHeader({ id: 'first', key: 'X-Dup', value: 'first-value' }),
+        defaultHeader({ id: 'second', key: 'x-dup', value: 'second-value' }),
+      ],
+      baseUrl: '',
+    })
+    expect(request.headers['X-Dup']).toBe('first-value')
+  })
+})
+
+describe('buildExecutionRequest — unresolved key collection', () => {
+  it('collects unresolved {{key}} markers from headers, body, and url', () => {
+    const { unresolvedKeys } = buildExecutionRequest({
+      method: 'POST',
+      url: '/users/{{userId}}',
+      rawBody: '{"token":"{{authToken}}"}',
+      explicitHeaders: [{ key: 'X-Trace', value: '{{traceId}}' }],
+      scopes: [],
+      projectDefaultHeaders: [],
+      baseUrl: '',
+    })
+    expect(unresolvedKeys.sort()).toEqual(['authToken', 'traceId', 'userId'])
+  })
+
+  it('collects a bare single-brace path param distinctly from a {{var}} entry', () => {
+    const { unresolvedKeys } = buildExecutionRequest({
+      method: 'GET',
+      url: '/users/{id}',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [],
+      projectDefaultHeaders: [],
+      baseUrl: '',
+    })
+    expect(unresolvedKeys).toEqual(['{id}'])
+  })
+
+  it('returns no unresolved keys once every scope entry is satisfied', () => {
+    const { unresolvedKeys } = buildExecutionRequest({
+      method: 'GET',
+      url: '/users/{{userId}}',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [{ userId: '42' }],
+      projectDefaultHeaders: [],
+      baseUrl: '',
+    })
+    expect(unresolvedKeys).toEqual([])
+  })
+})
+
+describe('buildExecutionRequest — query params', () => {
+  it('appends extraQueryParams and a query-location api_key after them', () => {
+    const { request } = buildExecutionRequest({
+      method: 'GET',
+      url: '/search',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [{ apiKey: 'key-abc' }],
+      authType: 'api_key',
+      authConfig: { type: 'api_key', keyLocation: 'query', keyVariable: 'apiKey', keyParamName: 'api_key' },
+      projectDefaultHeaders: [],
+      baseUrl: 'https://api.example.com',
+      extraQueryParams: { q: 'widgets' },
+    })
+    expect(request.url).toBe('https://api.example.com/search?q=widgets&api_key=key-abc')
+    expect(request.headers['X-API-Key']).toBeUndefined()
+  })
+})
