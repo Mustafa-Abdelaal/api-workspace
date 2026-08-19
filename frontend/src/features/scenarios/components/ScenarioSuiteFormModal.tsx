@@ -364,6 +364,10 @@ export function ScenarioSuiteFormModal({
     for (const [key, value] of Object.entries(authHeaders)) {
       setHeader(headersOut, key, value)
     }
+    // Keys the injected auth header(s) already claimed — a project default of the same key
+    // must not silently overwrite them below; auth wins, matching the real-run builder
+    // (2026-08-17 audit F-A4).
+    const authHeaderKeys = new Set(Object.keys(authHeaders).map((k) => normalizeHeaderKey(k)))
 
     // Content-Type default is set before the step's own headers/project defaults are
     // applied — same relative order as the other two builders — so an explicit step
@@ -380,7 +384,8 @@ export function ScenarioSuiteFormModal({
     const stepHeaderKeys = new Set(Object.keys(headers).map((k) => normalizeHeaderKey(k)))
     for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
       const key = ph.key.trim()
-      if (key && !stepHeaderKeys.has(normalizeHeaderKey(key))) {
+      const normalizedKey = normalizeHeaderKey(key)
+      if (key && !stepHeaderKeys.has(normalizedKey) && !authHeaderKeys.has(normalizedKey)) {
         setHeader(headersOut, key, interpolate(ph.value, scopes))
       }
     }

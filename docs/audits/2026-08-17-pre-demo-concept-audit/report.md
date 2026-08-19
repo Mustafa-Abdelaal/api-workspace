@@ -36,7 +36,8 @@ state; where the two disagree, this table wins.
 | 2026-08-18 | Folders backlog "Toast + Undo on every folder mutation" — a folder re-parent (drag or the "Move to…" picker) and an endpoint move that changes its folder now capture the item's pre-move `parent_id`/`order` and offer an Undo action on success · **F-A6** (partial) `useRefreshAuthToken` now attaches project default headers to the Login Token Automation request, matching every other dispatch path (non-JSON bodies and header/`Set-Cookie` token sources remain open) | `1406a5e` |
 | 2026-08-18 | §5 P1 "a folder drag can only re-parent" — a folder row is now split into three drop bands while dragging (`lib/folderTree.ts`'s `resolveDropPosition`/`computeFolderMoveTarget`, unit-tested): the outer thirds insert the dragged folder as a sibling before/after the target (shown as an insertion line), the middle third keeps the existing re-parent-as-child behavior (shown as the existing ring highlight) — closing the false `README.md` reordering promise this same finding named. Also fixed the one remaining `order: length`-vs-`max(order)+1` scheme straggler (`FolderTreePanel.tsx`'s root-folder creation) | `8dea9a3` |
 | 2026-08-18 | **F-O4** a Workflow step body can now be a JSON array, not just a flat object — `types/scenario.ts`'s new `ScenarioStepBody` union, `stepDraft.ts`'s `parseJsonField` accepting arrays, `defaultForm` forcing `bodyMode: 'raw'` when a loaded step's body is an array (the Form row-editor is flat-object-only and would otherwise silently drop it on save); no backend change needed — `HasScenarioStepRules`'s existing `array` validation rule already accepted a JSON array, confirmed by a new regression test — closing the "no concurrency test can be written against a bulk endpoint" gap. Also closed the small "Space on a row does not preventDefault" P3 (`FolderRow.tsx`, `EndpointRow.tsx`) — Space no longer also scrolls the sidebar when toggling a folder or opening an endpoint via keyboard | `a539de6` |
-| 2026-08-18 | §2.7 suspected finding — a `field neq` assertion (`scenarioAssertions.ts`) now requires the field to exist, instead of passing unconditionally whenever it's absent; a typo'd `path` used to silently green a `neq` assertion that never inspected any real value. **F-H6** — `project_default_headers.key` is now trimmed in both `Store`/`UpdateProjectDefaultHeaderRequest::prepareForValidation()` before the uniqueness check runs; previously a leading/trailing-space variant of an existing key passed the DB's case-insensitive-but-PAD-SPACE unique check and created a second row the frontend's own `normalizeHeaderKey()` silently collapsed back into one, dropping it from what was actually sent. A broad re-verification pass against this session found the remaining §10/§11 backlog items (bare `-400` sweep, `muted-foreground` ladder, `ring-ring/50`, `TYPE_COLORS` divergence, folder empty-state void, cycle-safe descendant helpers, folder delete-dialog endpoint count) already closed by prior commits beyond what this table tracked; `buildExecutionRequest()` consolidation, full ARIA tree semantics, and F-A6's remaining OAuth2-shaped gaps (non-JSON login bodies, header/`Set-Cookie` token sources) remain open and out of scope for a single session (OAuth2 is deferred to backlog per `CLAUDE.md`) | uncommitted (this session) |
+| 2026-08-18 | §2.7 suspected finding — a `field neq` assertion (`scenarioAssertions.ts`) now requires the field to exist, instead of passing unconditionally whenever it's absent; a typo'd `path` used to silently green a `neq` assertion that never inspected any real value. **F-H6** — `project_default_headers.key` is now trimmed in both `Store`/`UpdateProjectDefaultHeaderRequest::prepareForValidation()` before the uniqueness check runs; previously a leading/trailing-space variant of an existing key passed the DB's case-insensitive-but-PAD-SPACE unique check and created a second row the frontend's own `normalizeHeaderKey()` silently collapsed back into one, dropping it from what was actually sent. A broad re-verification pass against this session found the remaining §10/§11 backlog items (bare `-400` sweep, `muted-foreground` ladder, `ring-ring/50`, `TYPE_COLORS` divergence, folder empty-state void, cycle-safe descendant helpers, folder delete-dialog endpoint count) already closed by prior commits beyond what this table tracked; `buildExecutionRequest()` consolidation, full ARIA tree semantics, and F-A6's remaining OAuth2-shaped gaps (non-JSON login bodies, header/`Set-Cookie` token sources) remain open and out of scope for a single session (OAuth2 is deferred to backlog per `CLAUDE.md`) | `6a6031f` |
+| 2026-08-18 | §5 P2 "the tree is O(n²) by construction" — `FolderTreePanel.tsx`'s `childrenOf`/`endpointsInFolder` no longer re-filter the full `folders`/`endpoints` arrays on every call; both are now `useMemo`-built `Map<parentId, Folder[]>`/`Map<folderId, Endpoint[]>` lookups, built once per data change instead of per row per render. Also closed the "one query subscription per row" half of the same finding — `FolderRow.tsx` no longer calls `useFolderList(projectId)` itself; it receives the project's full folder list as an `allFolders` prop threaded down from `FolderTreePanel`'s single read, used only by the "Move to…" picker. A re-check of the report's other §5 P2 item ("three parallel cycle/descendant implementations") found `lib/folderTree.ts`'s `collectDescendantFolders` already cycle-safe (visited-set guarded) and `FolderTreePicker.tsx`'s `subtreeContains` no longer present — both already consolidated by prior commits beyond what this table tracked. Frontend-only, no contract/behavior change. | uncommitted (this session) |
 
 **2026-08-18 (data, no commit):** §10 quick wins **#1 and #2** closed. **#1** — re-inspected live: both demo
 projects' `base_url` was already `http://localhost:8010...` (not `https://`), and every one of their own
@@ -55,6 +56,65 @@ Everything in §11 not named above is still open. F-A4 (auth-vs-project-default 
 already be resolved as a side effect of F-H1/F-H2: both `useExecuteRequest.ts` and `useRunScenarioSuite.ts` now
 apply the identical order (auth → project defaults → explicit headers) — verified by inspection, not just by the
 commit message.
+
+---
+
+## 0.1 Independent re-verification of §0 (2026-08-18, this session)
+
+**Method:** 5 parallel read-only agents, each re-auditing a cluster of §0's claims against current HEAD plus the
+working tree (the O(n²) folder fix was still uncommitted at review time — inspected as a diff), independent of
+the prose in §0 itself. Every read-site table the original report drew (§2.1–§2.4) was re-checked in full, not
+just the file named in the fix's commit message — this report's own §8 Pattern #3 ("sweeps stop at the named
+files") is exactly the failure mode this pass was designed to catch. Targeted backend/frontend test suites were
+actually executed, not assumed green, including one this session ran directly rather than trusting a sub-agent's
+report of it.
+
+**Result: of the ~40 claims in §0, all but five are CONFIRMED FIXED as described**, including every Folders,
+Headers, and color/contrast claim, and 7 of 9 Base-URL/variable claims. The five exceptions:
+
+| Finding | Verdict | What's actually wrong |
+|---|---|---|
+| **F-A4** | **OVERSTATED** | §0 claims this "already resolved as a side effect of F-H1/F-H2." Ordering *consistency* between Send and Workflow run is genuinely fixed — but the actual collision is not: a project default header literally named `Authorization` still silently overwrites the endpoint/step's Bearer/Basic credential on the wire in **both** dispatch paths now (previously just one), because the suppression set that decides whether a project default gets applied is built only from the endpoint's *own* header rows, never from the auth-derived header. `HeadersEditor.tsx` still renders both rows stacked with no conflict indicator. No regression test exists for the collision itself in either `useExecuteRequest.test.ts` or `useRunScenarioSuite.test.ts`. |
+| **F-A3 (new issue)** | **Fix introduces a new instance of the exact bug class F-A7 just closed** | The new `keyLocation: 'header' \| 'query'` toggle is correctly wired into all three request builders, but `HeadersEditor.tsx`'s `getAuthHeaderRow` never checks it — when `keyLocation === 'query'`, the credential goes out in the URL, not a header, yet the Headers tab still renders a phantom `X-API-Key`-style row as if it were being sent. Same "preview lies about the wire" failure mode as F-A2/F-A7, reintroduced by the finding fixed one commit later in the same table. |
+| **F-V3** | **Shipped a real, reproducible regression** | The architecture change (routing all 7 sites through `useGoverningEnvironment`) is correct and complete — genuinely closes the finding as described. But `RequestPanel.test.tsx`'s pre-existing test *"sends using the raw templated project.base_url... not the pre-resolved display value"* now fails: it sets `activeEnvironmentId` directly without registering that environment in the project's env list, which the new membership check correctly rejects, so the test times out waiting for a request that (correctly) never fires. Re-run directly this session: **1 failed, 25 passed** (`npx vitest run src/features/request/components/RequestPanel.test.tsx`). This has been failing since `6389daa` landed and was not caught before being marked closed in §0. |
+| **F-O1** | **OVERSTATED — trades one false-positive for another** | The `not_an_object` violation is real and tested. But the fix's own stated scope — "for `type: 'array'`-rooted contracts validate each element" — was not built. A root array is *unconditionally* flagged `not_an_object` regardless of whether its elements actually match the schema, so `GET /users` returning a genuinely correct `[{...},{...}]` will now always report a schema violation. The original failure mode (green on a broken response) is closed by trading it for a new one (red on a correct response) — for the exact "single most common list-endpoint shape" the finding named. |
+| **doc sync (`phase-6.2.md`)** | **Partially overstated** | §0 lists this alongside four other files as "fixed." It was actually annotated ("Superseded 2026-08-17" note added below the stale "2 levels" DOD line) rather than corrected in place — a defensible choice for a historical DOD record, but not the same action taken on the other four files, and §0's phrasing doesn't distinguish it. |
+
+**One finding in the original report turns out to be a false positive, not a gap:** `.claude/skills/api-contract-design/SKILL.md:46`'s "nesting ≤ 2 levels" line is about JSON Resource self-referential inheritance depth (a real, separate, still-correctly-enforced constraint — see `docs/rules/architecture.md`'s "single-level only" rule), not folder tree depth. The 2026-08-17 report conflated two unrelated "2 levels" constants; this line was never a doc-sync bug and needs no change.
+
+**Everything else** — F-A1, F-A2, F-A5, F-A6, F-A7, F-A8, F-A9, F-A10, F-B1–F-B5, F-V1, F-V2, F-V4, F-V5, F-H1–F-H4, F-H6, F-O2, F-O3, F-O4, the §2.7 `neq` fix, the cycle-hang guard+transaction, keyboard re-parenting, depth cap, toast+undo, drop-position bands, the (at-review-time uncommitted) O(n²) memoization, `MethodBadge`'s `-800` fix, `ROLE_COLORS`, and `TYPE_COLORS` — held up under adversarial re-inspection exactly as §0 describes, several with passing test runs executed live during this pass (`ProjectDefaultHeader`: 28/28; `FolderControllerTest`: 34/34; `ScenarioSuiteControllerTest`'s new array-body test: pass; `FolderRow`+`FolderTreePanel`: 85/85; `importPostman.test.ts`: 80/80).
+
+**Reading this as a pattern, not five isolated misses:** three of the five (F-A4, F-A3, F-V3) are the same shape this report already named in §8 — a fix that is correct exactly where it was aimed and wrong on an adjacent surface the aim didn't cover (the collision's *suppression logic*, the *preview* for a config shape added in the same commit, and the *test suite* for an architectural change). None of these are new classes of failure; they're the existing "consolidation started and stopped" and "validated against the wrong surface" patterns recurring one level down, inside fixes instead of inside the original features.
+
+## 0.2 Fixes for §0.1's four substantive gaps (2026-08-18, this session)
+
+The four code-level gaps found in §0.1 (F-A4, F-A3/new, F-V3, F-O1) are now closed. The doc-sync nuance and the
+`api-contract-design/SKILL.md` false positive needed no code change and are left as-is.
+
+- **F-A4** — `useExecuteRequest.ts`, `useRunScenarioSuite.ts`'s `buildStepRequest`, and `ScenarioSuiteFormModal.tsx`'s
+  dry-run builder now all collect the normalized keys the injected auth header(s) claimed and exclude them from the
+  project-defaults merge, so a project default sharing the auth-derived header's key (e.g. a literal `Authorization`
+  default) can no longer silently overwrite endpoint/step auth on the wire, in any of the three builders. `HeadersEditor.tsx`
+  now renders a colliding project-default row struck-through with a tooltip naming what actually overrides it
+  ("overridden by auth"), instead of stacking two live-looking rows with no indication either wins. New regression
+  tests added to `useExecuteRequest.test.ts`, `useRunScenarioSuite.test.ts`, and `HeadersEditor.test.tsx`.
+- **F-A3 (new issue)** — `HeadersEditor.tsx`'s `getAuthHeaderRow` now returns `null` for an `api_key` config with
+  `keyLocation: 'query'` instead of rendering a phantom header row for a credential that actually goes out as a URL
+  query param. New regression tests added.
+- **F-V3** — `RequestPanel.test.tsx`'s previously-failing test now registers `env-1` in the project's environment
+  list via `GET /projects/:projectId/environments`, matching the membership check `useGoverningEnvironment` performs
+  — re-run confirmed **26/26 passing** (was 1 failed / 25 passed).
+- **F-O1** — `driftValidator.ts`'s `validateDrift` now validates a JSON array root element-wise against the same
+  field list (new shared `validateArrayItems` helper, also used by the pre-existing nested array-of-resource-field
+  case), instead of unconditionally flagging every array root as `not_an_object`. A genuinely correct list response
+  (`GET /users` → `[{...},{...}]`) now passes; a list containing a malformed element, or a non-object element, still
+  reports a bracket-indexed violation; a non-JSON/non-array body still reports `not_an_object`. Test suite updated:
+  the now-incorrect "reports not_an_object for an array body" case was replaced with four tests covering the
+  matching, mismatching, non-object-element, and empty-array cases.
+
+Verified: `npx tsc -b --force` clean; the six touched test files (`useExecuteRequest.test.ts`,
+`useRunScenarioSuite.test.ts`, `ScenarioSuiteFormModal.test.tsx`, `HeadersEditor.test.tsx`, `RequestPanel.test.tsx`,
+`driftValidator.test.ts`) pass in full — **260/260**.
 
 ---
 

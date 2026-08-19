@@ -32,12 +32,6 @@ describe('validateDrift', () => {
     ])
   })
 
-  it('reports not_an_object for an array body', () => {
-    expect(validateDrift([field({ name: 'id', type: 'string' })], [{ id: '1' }])).toEqual([
-      { key: '(root)', type: 'not_an_object', expected: 'object', actual: 'array' },
-    ])
-  })
-
   it('reports not_an_object for a primitive body', () => {
     expect(validateDrift([field({ name: 'id', type: 'string' })], 'raw string')).toEqual([
       { key: '(root)', type: 'not_an_object', expected: 'object', actual: 'string' },
@@ -47,6 +41,35 @@ describe('validateDrift', () => {
   it('reports not_an_object when the response had no parseable JSON body', () => {
     expect(validateDrift([field({ name: 'id', type: 'string' })], undefined)).toEqual([
       { key: '(root)', type: 'not_an_object', expected: 'object', actual: 'no JSON body' },
+    ])
+  })
+
+  // ── Array-rooted contracts (audit F-O1) ──────────────────────────────────────
+  // `GET /users` returning `[{...},{...}]` is the single most common list-endpoint
+  // shape — it must be validated element-wise, not flagged just for being an array.
+
+  it('returns no violations for a root array whose every element matches the schema', () => {
+    const fields = [field({ name: 'id', type: 'string' })]
+    expect(validateDrift(fields, [{ id: '1' }, { id: '2' }])).toEqual([])
+  })
+
+  it('returns no violations for an empty root array', () => {
+    expect(validateDrift([field({ name: 'id', type: 'string' })], [])).toEqual([])
+  })
+
+  it('reports a bracket-indexed violation for a root array element that mismatches the schema', () => {
+    const fields = [field({ name: 'id', type: 'string' })]
+    const violations = validateDrift(fields, [{ id: '1' }, { id: 42 }])
+    expect(violations).toEqual([
+      { key: '(root)[1].id', type: 'type_mismatch', expected: 'string', actual: 'number' },
+    ])
+  })
+
+  it('reports type_mismatch for a non-object element inside a root array', () => {
+    const fields = [field({ name: 'id', type: 'string' })]
+    const violations = validateDrift(fields, ['not-an-object'])
+    expect(violations).toEqual([
+      { key: '(root)[0]', type: 'type_mismatch', expected: 'object', actual: 'string' },
     ])
   })
 

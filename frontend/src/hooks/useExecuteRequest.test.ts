@@ -1265,6 +1265,42 @@ describe('useExecuteRequest', () => {
     expect(capturedContentType).toBe('application/vnd.custom+json')
   })
 
+  // ── Auth wins over a colliding project default header (audit F-A4) ────────
+  // A project default header sharing the auth-derived header's key (most commonly a
+  // literal `Authorization` default pasted from a copied fetch request) must not
+  // silently overwrite the endpoint's own auth on the wire.
+
+  it('does not let a project default Authorization header override the endpoint auth on the wire', async () => {
+    let capturedAuth: string | null = null
+    server.use(
+      http.get(`${API}/projects/proj-1/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: 'proj-1', key: 'authorization', value: 'Basic PROJECTDEFAULT', order: 0 },
+        ] }),
+      ),
+      http.get(TEST_URL, ({ request }) => {
+        capturedAuth = request.headers.get('Authorization')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+      selectedProjectId: 'proj-1',
+      globalVariables: [{ id: 'v1', key: 'token', value: 'ENDPOINTBEARER' }],
+    })
+
+    const { queryClient, result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { authType: 'bearer' }),
+    )
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedAuth).toBe('Bearer ENDPOINTBEARER')
+  })
+
   // ── buildRequestPreview (audit F-B4) ───────────────────────────────────────
   // "Copy/Preview/Edit as cURL" before the first Send builds its fallback request from
   // this — it must match what execute() would actually dispatch (same auth, headers,

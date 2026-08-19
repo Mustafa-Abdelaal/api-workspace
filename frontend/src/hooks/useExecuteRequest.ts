@@ -116,17 +116,20 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // Shared with the Workflow real-run/dry-run paths so 'inherit' resolution and a
     // type-less auth_config (e.g. Postman-imported endpoints) resolve identically
     // everywhere instead of Send silently sending no auth (2026-08-17 audit F-A8).
-    Object.assign(
-      headers,
-      resolveRequestAuthHeaders(
-        authType,
-        authConfig,
-        projectDefaultAuthType,
-        projectDefaultAuthConfig,
-        hasAuthHeader,
-        flatVariableMap,
-      ),
+    const authHeaders = resolveRequestAuthHeaders(
+      authType,
+      authConfig,
+      projectDefaultAuthType,
+      projectDefaultAuthConfig,
+      hasAuthHeader,
+      flatVariableMap,
     )
+    Object.assign(headers, authHeaders)
+    // Keys the injected auth header(s) already claimed — a project default of the same key
+    // (e.g. a literal `Authorization` default, easy to add by accident from a copied fetch
+    // request) must not silently overwrite them below; auth wins, the least-surprising
+    // precedence (2026-08-17 audit F-A4).
+    const authHeaderKeys = new Set(Object.keys(authHeaders).map((k) => normalizeHeaderKey(k)))
 
     // Determine effective body string: form rows take precedence over raw draft body
     const effectiveBody: string | null = (() => {
@@ -152,7 +155,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
       if (disabledProjectHeaders.includes(ph.id)) continue
       const key = ph.key.trim()
-      if (key && !draftHeaderKeys.has(normalizeHeaderKey(key))) {
+      const normalizedKey = normalizeHeaderKey(key)
+      if (key && !draftHeaderKeys.has(normalizedKey) && !authHeaderKeys.has(normalizedKey)) {
         setHeader(headers, key, interpolate(ph.value, scopes))
       }
     }

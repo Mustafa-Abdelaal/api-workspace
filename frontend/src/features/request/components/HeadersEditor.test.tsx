@@ -428,4 +428,66 @@ describe('HeadersEditor', () => {
 
     expect(screen.getAllByTitle('Content-Type')).toHaveLength(1)
   })
+
+  // ── Query-param API key never previews as a header (audit F-A3/new) ────────
+  // `keyLocation: 'query'` sends the credential in the URL, not a header — the earlier
+  // fix for a bare-name-vs-{{var}} api_key preview (F-A2) didn't account for this, and
+  // reintroduced the "preview lies about what's sent" failure mode F-A7 closed.
+
+  it('renders no header row for an api_key config with keyLocation: query', () => {
+    seedDraft()
+    renderEditor({
+      authType: 'api_key',
+      authConfig: { type: 'api_key', keyVariable: 'tenant_key', keyLocation: 'query' },
+    })
+
+    expect(screen.queryByText('X-API-Key')).not.toBeInTheDocument()
+    expect(screen.queryByText('{{tenant_key}}')).not.toBeInTheDocument()
+  })
+
+  it('still renders a header row for an api_key config with keyLocation: header (default)', () => {
+    seedDraft()
+    renderEditor({
+      authType: 'api_key',
+      authConfig: { type: 'api_key', keyVariable: 'tenant_key' },
+    })
+
+    expect(screen.getByText('X-API-Key')).toBeInTheDocument()
+  })
+
+  // ── Auth wins over a colliding project default (audit F-A4) ─────────────────
+  // Dispatch now makes the injected auth header win a key collision with a project
+  // default outright — the preview must say so instead of showing two live-looking rows.
+
+  it('marks a project default header struck-through when it collides with the auth-derived header', () => {
+    seedDraft()
+    const defaults: ProjectDefaultHeader[] = [
+      { id: 'dh-1', project_id: 'proj-1', key: 'authorization', value: 'Basic PROJECTDEFAULT', order: 0, created_at: '', updated_at: '' },
+    ]
+    renderEditor({
+      authType: 'bearer',
+      authConfig: { type: 'bearer', token: 'endpoint-token' },
+      projectDefaultHeaders: defaults,
+    })
+
+    const row = screen.getByTitle('Basic PROJECTDEFAULT')
+    expect(row.className).toContain('line-through')
+    expect(screen.getByText('overridden by auth')).toBeInTheDocument()
+  })
+
+  it('does not mark a non-colliding project default header as overridden', () => {
+    seedDraft()
+    const defaults: ProjectDefaultHeader[] = [
+      { id: 'dh-1', project_id: 'proj-1', key: 'Accept', value: 'application/json', order: 0, created_at: '', updated_at: '' },
+    ]
+    renderEditor({
+      authType: 'bearer',
+      authConfig: { type: 'bearer', token: 'endpoint-token' },
+      projectDefaultHeaders: defaults,
+    })
+
+    const row = screen.getByTitle('application/json')
+    expect(row.className).not.toContain('line-through')
+    expect(screen.getByText('project')).toBeInTheDocument()
+  })
 })

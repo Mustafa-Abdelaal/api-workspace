@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, Plus, Lock, Eye, EyeOff } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { VariableInput } from './VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
-import { getVisibleProjectDefaultHeaders } from '@/lib/headerDedupe'
+import { getVisibleProjectDefaultHeaders, normalizeHeaderKey } from '@/lib/headerDedupe'
 import type { RequestHeader } from '@/types/request'
 import type { ProjectDefaultHeader } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
@@ -66,6 +67,11 @@ function getAuthHeaderRow(
         inherited,
       }
     case 'api_key':
+      // A query-param API key is injected into the URL, not a header (see
+      // `buildAuthQueryParams`) — previewing a header row here would claim a header that
+      // never reaches the wire, the exact "preview lies about what's sent" failure mode
+      // this function exists to close for `'inherit'` (2026-08-17 audit F-A3/new).
+      if (effectiveConfig?.keyLocation === 'query') return null
       return {
         key: effectiveConfig?.keyHeader ?? 'X-API-Key',
         value: asTemplate(effectiveConfig?.keyVariable ?? 'api_key'),
@@ -151,6 +157,12 @@ export function HeadersEditor({
   const authHeaderRow = hasExplicitAuthHeader && derivedAuthRow?.key.toLowerCase() === 'authorization'
     ? null
     : derivedAuthRow
+
+  // A project default sharing the auth-derived header's key never reaches the wire — the
+  // dispatch builders now make auth win that collision outright (2026-08-17 audit F-A4) —
+  // so render it struck-through with an explanation instead of silently stacking two rows
+  // with no indication either overrides the other.
+  const overriddenDefaultKey = authHeaderRow?.key.toLowerCase()
   const [authHeaderRevealed, setAuthHeaderRevealed] = useState(false)
 
   // Mask the auth header value when not revealed
@@ -213,6 +225,7 @@ export function HeadersEditor({
         <>
           {visibleProjectDefaults.map((ph) => {
             const isDisabled = disabledProjectHeaders.includes(ph.id)
+            const isOverridden = !isDisabled && overriddenDefaultKey === normalizeHeaderKey(ph.key)
             return (
               <div key={ph.id} className="group flex items-center gap-2 min-w-0">
                 <Checkbox
@@ -221,13 +234,19 @@ export function HeadersEditor({
                   aria-label={`Enable project header ${ph.key}`}
                 />
                 <span
-                  className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground flex items-center px-2 rounded border border-dashed border-border/40 truncate select-none"
+                  className={cn(
+                    'flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground flex items-center px-2 rounded border border-dashed border-border/40 truncate select-none',
+                    isOverridden && 'line-through decoration-destructive/70',
+                  )}
                   title={ph.key}
                 >
                   {ph.key}
                 </span>
                 <span
-                  className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground flex items-center gap-1 px-2 rounded border border-dashed border-border/40 select-none"
+                  className={cn(
+                    'flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground flex items-center gap-1 px-2 rounded border border-dashed border-border/40 select-none',
+                    isOverridden && 'line-through decoration-destructive/70',
+                  )}
                   title={ph.value}
                 >
                   <span className="truncate">{ph.value}</span>
@@ -235,9 +254,13 @@ export function HeadersEditor({
                 </span>
                 <span
                   className="text-[9px] text-muted-foreground shrink-0 text-right select-none"
-                  title="Inherited from project"
+                  title={
+                    isOverridden
+                      ? `Not sent — overridden by this endpoint's ${authHeaderRow?.key} auth header`
+                      : 'Inherited from project'
+                  }
                 >
-                  project
+                  {isOverridden ? 'overridden by auth' : 'project'}
                 </span>
               </div>
             )

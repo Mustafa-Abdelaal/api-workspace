@@ -43,6 +43,7 @@ function renderRow(overrides?: Partial<Parameters<typeof FolderRow>[0]>) {
       depth={0}
       childrenOf={makeChildrenOf([rootFolder, subFolder])}
       endpointsInFolder={makeEndpointsInFolder({})}
+      allFolders={[rootFolder, subFolder]}
       invalidDropIds={new Set()}
       dragOverFolderId={null}
       dragOverPosition={null}
@@ -610,6 +611,7 @@ describe('FolderRow', () => {
         depth={0}
         childrenOf={makeChildrenOf([rootFolder, subFolder])}
         endpointsInFolder={makeEndpointsInFolder({ [rootFolder.id]: [ep] })}
+        allFolders={[rootFolder, subFolder]}
         invalidDropIds={new Set()}
         dragOverFolderId={null}
         dragOverPosition={null}
@@ -677,19 +679,15 @@ describe('FolderRow', () => {
   // ── Move to… (keyboard-reachable re-parenting) ──────────────────────────────
 
   describe('Move to…', () => {
-    beforeEach(() => {
-      // FolderRow fetches the full folder list itself (useFolderList) to populate the
-      // move-target picker — override it per-test with whatever tree shape is needed.
-      server.use(
-        http.get(`${API}/projects/${PROJECT_ID}/folders`, () =>
-          HttpResponse.json({ data: [rootFolder, subFolder, subSubFolder] }),
-        ),
-      )
-    })
+    // Audit 2026-08-17 §5 P2 — FolderRow no longer fetches the folder list itself; the
+    // "Move to…" picker's candidate folders come from the `allFolders` prop instead
+    // (threaded down from `FolderTreePanel`'s own `useFolderList` read), so tests pass
+    // whatever tree shape they need directly rather than through an MSW GET override.
+    const threeLevelFolders = [rootFolder, subFolder, subSubFolder]
 
     it('opens a folder-picker dialog from the context menu', async () => {
       const user = userEvent.setup()
-      renderRow()
+      renderRow({ allFolders: threeLevelFolders })
       fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder users/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
       expect(await screen.findByRole('dialog')).toHaveTextContent('Move “Users” to…')
@@ -704,7 +702,11 @@ describe('FolderRow', () => {
           return HttpResponse.json({ data: { ...subFolder, parent_id: null } })
         }),
       )
-      renderRow({ folder: subFolder, childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]) })
+      renderRow({
+        folder: subFolder,
+        childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]),
+        allFolders: threeLevelFolders,
+      })
       fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
       const dialog = await screen.findByRole('dialog')
@@ -723,7 +725,11 @@ describe('FolderRow', () => {
           return HttpResponse.json({ data: { ...subFolder, parent_id: null } })
         }),
       )
-      renderRow({ folder: subFolder, childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]) })
+      renderRow({
+        folder: subFolder,
+        childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]),
+        allFolders: threeLevelFolders,
+      })
       fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
       const dialog = await screen.findByRole('dialog')
@@ -746,7 +752,11 @@ describe('FolderRow', () => {
 
     it('excludes the folder itself and its own descendants from the move-target picker', async () => {
       const user = userEvent.setup()
-      renderRow({ folder: subFolder, childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]) })
+      renderRow({
+        folder: subFolder,
+        childrenOf: makeChildrenOf([rootFolder, subFolder, subSubFolder]),
+        allFolders: threeLevelFolders,
+      })
       fireEvent.contextMenu(screen.getByRole('button', { name: /toggle folder admin/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
       const dialog = await screen.findByRole('dialog')

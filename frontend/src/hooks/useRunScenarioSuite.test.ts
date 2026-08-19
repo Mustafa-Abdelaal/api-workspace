@@ -1075,6 +1075,45 @@ describe('useRunScenarioSuite', () => {
     expect(capturedAuthHeader).toBeNull()
   })
 
+  // F-A4 — a project default header sharing the auth-derived header's key must not
+  // silently overwrite the step's own auth on the wire.
+  it('does not let a project default Authorization header override the step auth on the wire', async () => {
+    let capturedAuthHeader: string | null = null
+    const authSuite: ScenarioSuite = {
+      ...suite,
+      steps: [
+        {
+          ...suite.steps[0],
+          auth_type: 'bearer',
+          auth_config: { type: 'bearer', token: 'ENDPOINTBEARER' },
+        },
+        suite.steps[1],
+      ],
+    }
+    server.use(
+      http.get(`${API}/projects/proj-1/default-headers`, () =>
+        HttpResponse.json({ data: [
+          { id: 'dh1', project_id: 'proj-1', key: 'authorization', value: 'Basic PROJECTDEFAULT', order: 0 },
+        ] }),
+      ),
+      http.get(STEP_ONE_URL, ({ request }) => {
+        capturedAuthHeader = request.headers.get('Authorization')
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(authSuite))
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
+    )
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(capturedAuthHeader).toBe('Bearer ENDPOINTBEARER')
+  })
+
   // F-A3 — a query-param API key is injected into the URL, not a header.
   it('appends a query-param API key auth to the step URL instead of a header', async () => {
     let capturedUrl = ''

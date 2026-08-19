@@ -38,18 +38,43 @@ function nestedKey(path: string, name: string): string {
   return path ? `${path}.${name}` : name
 }
 
+/** Validates each element of a JSON array root/field against the same field list —
+ * shared by the root-array case below and the nested array-of-resource field case,
+ * so a genuinely correct list response (`GET /users` → `[{...},{...}]`, the single most
+ * common list-endpoint shape) doesn't get flagged just for being an array (audit F-O1). */
+function validateArrayItems(
+  fields: Field[],
+  items: unknown[],
+  fieldsByResourceId: FieldsByResourceId | undefined,
+  keyPrefix: string,
+): DriftViolation[] {
+  return items.flatMap((item, index): DriftViolation[] => {
+    const itemKey = `${keyPrefix}[${index}]`
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+      return [{ key: itemKey, type: 'type_mismatch', expected: 'object', actual: jsTypeOf(item) }]
+    }
+    return validateDrift(fields, item, fieldsByResourceId, itemKey)
+  })
+}
+
 export function validateDrift(
   fields: Field[],
   body: unknown,
   fieldsByResourceId?: FieldsByResourceId,
   path = '',
 ): DriftViolation[] {
-  // Returning [] here (the old behaviour) is indistinguishable from "fully valid", so a
-  // root array, an unparseable body, or an HTML error page silently reported zero
-  // violations — a schema assertion that passes without inspecting a single field.
-  // Report it explicitly instead. Note this is only reachable at the root: the nested
-  // recursion below is already guarded by `typeMatches`/an explicit item check.
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+  // A JSON array root is validated element-wise against the same field list, not flagged
+  // outright — the earlier `not_an_object`-for-every-array fix (2026-08-17 audit F-O1)
+  // closed the original false-green (schema passes on a broken list) by trading it for a
+  // false-red on every correct one. An empty list has nothing to violate.
+  if (Array.isArray(body)) {
+    return validateArrayItems(fields, body, fieldsByResourceId, path || '(root)')
+  }
+
+  // Returning [] here (the old behaviour) is indistinguishable from "fully valid", so an
+  // unparseable body or an HTML error page silently reported zero violations — a schema
+  // assertion that passes without inspecting a single field. Report it explicitly instead.
+  if (typeof body !== 'object' || body === null) {
     return [{
       key: path || '(root)',
       type: 'not_an_object',
@@ -112,14 +137,7 @@ export function validateDrift(
     if (field.type === 'object') {
       violations.push(...validateDrift(nestedFields, value, fieldsByResourceId, key))
     } else if (field.type === 'array') {
-      ;(value as unknown[]).forEach((item, index) => {
-        const itemKey = `${key}[${index}]`
-        if (typeof item !== 'object' || item === null || Array.isArray(item)) {
-          violations.push({ key: itemKey, type: 'type_mismatch', expected: 'object', actual: jsTypeOf(item) })
-          return
-        }
-        violations.push(...validateDrift(nestedFields, item, fieldsByResourceId, itemKey))
-      })
+      violations.push(...validateArrayItems(nestedFields, value as unknown[], fieldsByResourceId, key))
     }
   }
 

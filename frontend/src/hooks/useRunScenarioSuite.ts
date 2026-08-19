@@ -80,6 +80,11 @@ function buildStepRequest(
     collectUnresolvedKeys(value, unresolved)
     setHeader(headers, key, value)
   }
+  // Keys the injected auth header(s) already claimed — a project default of the same key
+  // (e.g. a literal `Authorization` default, easy to add by accident from a copied fetch
+  // request) must not silently overwrite them below; auth wins, the least-surprising
+  // precedence (2026-08-17 audit F-A4).
+  const authHeaderKeys = new Set(Object.keys(authHeaders).map((k) => normalizeHeaderKey(k)))
 
   // Content-Type default is set before the step's own headers/project defaults are
   // applied — same relative order as `useExecuteRequest.ts` — so an explicit step header
@@ -99,7 +104,8 @@ function buildStepRequest(
   const stepHeaderKeys = new Set(Object.keys(rawHeaders).map((k) => normalizeHeaderKey(k)))
   for (const ph of dedupeProjectDefaultHeaders(projectDefaultHeaders)) {
     const key = ph.key.trim()
-    if (key && !stepHeaderKeys.has(normalizeHeaderKey(key))) {
+    const normalizedKey = normalizeHeaderKey(key)
+    if (key && !stepHeaderKeys.has(normalizedKey) && !authHeaderKeys.has(normalizedKey)) {
       const value = interpolate(ph.value, scopes)
       collectUnresolvedKeys(value, unresolved)
       setHeader(headers, key, value)

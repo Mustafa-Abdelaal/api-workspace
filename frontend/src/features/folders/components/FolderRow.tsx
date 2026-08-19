@@ -7,7 +7,6 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { cn } from '@/lib/utils'
 import { subtreeHasEndpoint, collectDescendantFolders, type FolderDropPosition } from '@/lib/folderTree'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
-import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { useUpdateFolder, useDeleteFolder, useCreateFolder } from '@/features/folders/queries/useFolderMutations'
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -46,6 +45,11 @@ interface FolderRowProps {
   depth: number
   childrenOf: (parentId: string) => Folder[]
   endpointsInFolder: (folderId: string) => Endpoint[]
+  /** The project's full, flat folder list — threaded down from `FolderTreePanel`'s own
+   *  `useFolderList` read instead of each row subscribing to the query itself (audit
+   *  2026-08-17 §5 P2 — one query subscription per row). Used only by the "Move to…"
+   *  picker (needs every folder as a candidate target) and its sibling-order calc. */
+  allFolders: Folder[]
   invalidDropIds: Set<string>
   /** Id of the folder row currently under the drag pointer, or `null` — threaded down
    *  the same way as `invalidDropIds` so any row can tell whether it's the current
@@ -67,6 +71,7 @@ export function FolderRow({
   depth,
   childrenOf,
   endpointsInFolder,
+  allFolders,
   invalidDropIds,
   dragOverFolderId,
   dragOverPosition,
@@ -91,10 +96,6 @@ export function FolderRow({
   const updateFolder = useUpdateFolder(projectId)
   const deleteFolder = useDeleteFolder(projectId)
   const createFolder = useCreateFolder(projectId)
-  // Keyboard-reachable alternative to drag-and-drop re-parenting (Move to… context menu
-  // item below) — same query key FolderTreePanel already uses, so this is a cache read,
-  // not an extra request.
-  const { data: allFolders } = useFolderList(projectId)
 
   const children = childrenOf(folder.id)
   const endpoints = endpointsInFolder(folder.id)
@@ -108,7 +109,7 @@ export function FolderRow({
   // Excludes this folder and its own subtree from the "Move to…" picker — the same
   // self/descendant rule the drag-and-drop path enforces, just via a keyboard-reachable UI.
   const moveTargetFolders = isMoveDialogOpen
-    ? (allFolders ?? []).filter(
+    ? allFolders.filter(
         (f) => f.id !== folder.id && !collectDescendantFolders(folder.id, childrenOf).some((d) => d.id === f.id),
       )
     : []
@@ -187,7 +188,7 @@ export function FolderRow({
 
   function handleMoveTo(newParentId: string | null) {
     if (newParentId === folder.parent_id) { setIsMoveDialogOpen(false); return }
-    const siblings = (allFolders ?? []).filter((f) => f.parent_id === newParentId && f.id !== folder.id)
+    const siblings = allFolders.filter((f) => f.parent_id === newParentId && f.id !== folder.id)
     const newOrder = siblings.length > 0 ? Math.max(...siblings.map((f) => f.order)) + 1 : 0
     // Same fire-and-forget gap as the drag-reparent path in FolderTreePanel — this is the
     // keyboard-reachable equivalent of that same mutation, so it gets the same Undo.
@@ -337,6 +338,7 @@ export function FolderRow({
               depth={depth + 1}
               childrenOf={childrenOf}
               endpointsInFolder={endpointsInFolder}
+              allFolders={allFolders}
               invalidDropIds={invalidDropIds}
               dragOverFolderId={dragOverFolderId}
               dragOverPosition={dragOverPosition}

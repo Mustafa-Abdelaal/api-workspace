@@ -127,10 +127,24 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
 
   const isLoading = foldersLoading || endpointsLoading
 
+  // Audit 2026-08-17 §5 P2 "O(n²) by construction" — `childrenOf`/`endpointsInFolder`
+  // used to re-filter the entire folders/endpoints array on every call, and `FolderRow`
+  // calls each 2-3x per row. Built once per `folders`/`endpoints` change instead, so a
+  // lookup is O(1) regardless of tree depth/width.
+  const childrenByParent = useMemo(() => {
+    const map = new Map<string | null, Folder[]>()
+    for (const f of folders ?? []) {
+      const siblings = map.get(f.parent_id)
+      if (siblings) siblings.push(f)
+      else map.set(f.parent_id, [f])
+    }
+    for (const siblings of map.values()) siblings.sort((a, b) => a.order - b.order)
+    return map
+  }, [folders])
+
   const childrenOf = useCallback(
-    (parentId: string | null) =>
-      [...(folders ?? [])].filter((f) => f.parent_id === parentId).sort((a, b) => a.order - b.order),
-    [folders],
+    (parentId: string | null) => childrenByParent.get(parentId) ?? [],
+    [childrenByParent],
   )
 
   const rootFolders = childrenOf(null)
@@ -168,13 +182,24 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const isFiltering = filterQuery.trim().length > 0
   const isGlobalSearch = showSearch && searchScope === 'global' && isFiltering
 
+  const endpointsByFolder = useMemo(() => {
+    const map = new Map<string, Endpoint[]>()
+    for (const e of endpoints ?? []) {
+      if (e.folder_id === null) continue
+      const siblings = map.get(e.folder_id)
+      if (siblings) siblings.push(e)
+      else map.set(e.folder_id, [e])
+    }
+    return map
+  }, [endpoints])
+
   const endpointsInFolder = useCallback(
     (folderId: string) => {
-      const all = (endpoints ?? []).filter((e) => e.folder_id === folderId)
+      const all = endpointsByFolder.get(folderId) ?? []
       if (!isFiltering) return all
       return all.filter((e) => matchesEndpointQuery(e, filterQuery))
     },
-    [endpoints, isFiltering, filterQuery],
+    [endpointsByFolder, isFiltering, filterQuery],
   )
 
   const ungroupedEndpoints = [...(endpoints ?? [])]
@@ -590,6 +615,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                         depth={0}
                         childrenOf={childrenOf}
                         endpointsInFolder={endpointsInFolder}
+                        allFolders={folders ?? []}
                         invalidDropIds={invalidDropIds}
                         dragOverFolderId={dragOverFolderId}
                         dragOverPosition={dragOverPosition}

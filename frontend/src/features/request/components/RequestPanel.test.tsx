@@ -383,6 +383,12 @@ describe('RequestPanel', () => {
     const user = userEvent.setup()
 
     server.use(
+      // `useGoverningEnvironment` only treats `activeEnvironmentId` as governing when it's
+      // a member of the tab's own project's environment list (audit F-V3) — register it
+      // here, matching how a real "Staging" environment would actually exist server-side.
+      http.get(`${API}/projects/:projectId/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-1', project_id: projectId, name: 'Staging', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
       http.get(`${API}/environments/env-1/variables`, () =>
         HttpResponse.json({ data: [{ id: 'ev-1', environment_id: 'env-1', key: 'baseUrl', value: 'rx-stg.isupply.tech', created_at: '', updated_at: '' }] }),
       ),
