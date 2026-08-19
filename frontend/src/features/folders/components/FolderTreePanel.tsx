@@ -54,7 +54,7 @@ function RootDropZone() {
       ref={setNodeRef}
       className={cn(
         'min-h-[4px] rounded-sm transition-colors',
-        isOver && 'bg-blue-500/20 ring-2 ring-inset ring-blue-500',
+        isOver && 'bg-blue-500/20 dark:bg-blue-400/20 ring-2 ring-inset ring-blue-500 dark:ring-blue-400',
       )}
     />
   )

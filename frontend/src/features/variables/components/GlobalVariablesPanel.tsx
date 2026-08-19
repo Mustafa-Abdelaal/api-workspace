@@ -543,10 +543,15 @@ function ProjectTab() {
                 }}
               >
                 <button
-                  className={`w-3 h-3 rounded-full shrink-0 border transition-colors ${activeEnvironmentId === env.id ? 'bg-green-500 border-green-500' : 'border-muted-foreground hover:border-green-500'}`}
+                  className="group w-6 h-6 shrink-0 flex items-center justify-center rounded-full"
                   onClick={(e) => { e.stopPropagation(); handleActivate(env.id) }}
                   aria-label={activeEnvironmentId === env.id ? `Deactivate ${env.name}` : `Activate ${env.name}`}
-                />
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`w-3 h-3 rounded-full border transition-colors ${activeEnvironmentId === env.id ? 'bg-green-500 border-green-500' : 'border-muted-foreground group-hover:border-green-500'}`}
+                  />
+                </button>
                 {canEdit ? (
                   <Input
                     className="flex-1 h-7 font-mono text-xs border-0 bg-transparent shadow-none focus-visible:ring-0 px-1 cursor-text"

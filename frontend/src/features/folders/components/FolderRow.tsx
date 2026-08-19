@@ -258,8 +258,8 @@ export function FolderRow({
             className={cn(
               'relative h-7 px-2 flex items-center gap-1.5 rounded-sm group',
               'hover:bg-accent hover:text-accent-foreground',
-              isOver && !isInvalidTarget && dropPosition === 'inside' && 'ring-2 ring-inset ring-blue-500',
-              isOver && isInvalidTarget && 'ring-2 ring-inset ring-red-500 cursor-not-allowed',
+              isOver && !isInvalidTarget && dropPosition === 'inside' && 'ring-2 ring-inset ring-blue-500 dark:ring-blue-400',
+              isOver && isInvalidTarget && 'ring-2 ring-inset ring-destructive cursor-not-allowed',
               isDragging && 'opacity-50',
             )}
           >
@@ -268,10 +268,10 @@ export function FolderRow({
                 never nudges the row's own layout while a drag is hovering it. Distinct
                 from the `ring-2` above, which still means "drop inside as a child." */}
             {isOver && !isInvalidTarget && dropPosition === 'before' && (
-              <span className="absolute -top-px inset-x-0 h-0.5 rounded-full bg-blue-500 pointer-events-none" />
+              <span className="absolute -top-px inset-x-0 h-0.5 rounded-full bg-blue-500 dark:bg-blue-400 pointer-events-none" />
             )}
             {isOver && !isInvalidTarget && dropPosition === 'after' && (
-              <span className="absolute -bottom-px inset-x-0 h-0.5 rounded-full bg-blue-500 pointer-events-none" />
+              <span className="absolute -bottom-px inset-x-0 h-0.5 rounded-full bg-blue-500 dark:bg-blue-400 pointer-events-none" />
             )}
             {canEdit && (
               <span
@@ -440,7 +440,7 @@ export function FolderRow({
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
-              className="bg-red-600 hover:bg-red-700 text-white"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={confirmDelete}
               disabled={deleteFolder.isPending}
             >

@@ -102,14 +102,19 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
           )}
           {isDirty && (
             <button
-              className="w-1.5 h-1.5 rounded-full border border-amber-700 dark:border-amber-400 shrink-0 hover:bg-amber-400/30 transition-colors"
+              className="group/unsaved w-6 h-6 shrink-0 flex items-center justify-center rounded-full"
               title="Unsaved endpoint changes — click to save (⌘S / Ctrl+S)"
               onClick={(e) => {
                 e.stopPropagation()
                 updateEndpoint.mutate({ id: tab.endpointId!, payload: { method: draft.method, path: draft.url } })
               }}
               aria-label="Save unsaved endpoint changes"
-            />
+            >
+              <span
+                aria-hidden="true"
+                className="w-1.5 h-1.5 rounded-full border border-amber-700 dark:border-amber-400 group-hover/unsaved:bg-amber-400/30 transition-colors"
+              />
+            </button>
           )}
           <StatusDot tabId={tab.id} />
         </>

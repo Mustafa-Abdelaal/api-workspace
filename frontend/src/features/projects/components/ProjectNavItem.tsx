@@ -141,7 +141,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
         >
           <span
             className={cn(
-              'shrink-0 w-4 h-4 rounded-sm flex items-center justify-center text-[9px] font-bold text-white select-none',
+              'shrink-0 w-4 h-4 rounded-sm flex items-center justify-center text-[10px] font-bold text-white select-none',
               projectAvatarColor(project.name),
             )}
             aria-hidden
