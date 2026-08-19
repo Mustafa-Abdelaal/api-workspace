@@ -55,12 +55,14 @@ function getAuthHeaderRow(
 
   if (!effectiveType || effectiveType === 'none' || effectiveType === 'inherit') return null
   switch (effectiveType) {
-    case 'bearer':
+    case 'bearer': {
+      const scheme = effectiveConfig?.scheme?.trim() || 'Bearer'
       return {
         key: 'Authorization',
-        value: `Bearer ${effectiveConfig?.token ?? (effectiveConfig?.tokenVariable ? `{{${effectiveConfig.tokenVariable}}}` : '<token>')}`,
+        value: `${scheme} ${effectiveConfig?.token ?? (effectiveConfig?.tokenVariable ? `{{${effectiveConfig.tokenVariable}}}` : '<token>')}`,
         inherited,
       }
+    }
     case 'basic':
       return {
         key: 'Authorization',
@@ -181,12 +183,12 @@ export function HeadersEditor({
   const overriddenDefaultKey = authHeaderRow?.key.toLowerCase()
   const [authHeaderRevealed, setAuthHeaderRevealed] = useState(false)
 
-  // Mask the auth header value when not revealed
+  // Mask the auth header value when not revealed. Matches on the first whitespace-
+  // separated token (the scheme — `Bearer`, `Basic`, or a custom override like `Token`/
+  // `ApiKey` per F-A3's `scheme` field) rather than a hardcoded `Bearer|Basic` literal, so a
+  // custom-scheme credential is masked instead of rendering unmasked by default.
   const maskedAuthValue = authHeaderRow
-    ? authHeaderRow.value.replace(/^(Bearer|Basic)\s+.*$/i, (match) => {
-        const prefix = match.startsWith('Bearer') ? 'Bearer' : 'Basic'
-        return `${prefix} ${'•'.repeat(24)}`
-      })
+    ? authHeaderRow.value.replace(/^(\S+)\s+.*$/, (_match, prefix: string) => `${prefix} ${'•'.repeat(24)}`)
     : ''
 
   return (

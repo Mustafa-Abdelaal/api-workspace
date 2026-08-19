@@ -455,6 +455,36 @@ describe('HeadersEditor', () => {
     expect(screen.getByText('X-API-Key')).toBeInTheDocument()
   })
 
+  // ── Bearer preview reflects a custom scheme override, not a hardcoded "Bearer" ──
+  // F-A3 added an optional `scheme` override (e.g. `Token`, `ApiKey`) to bearer auth,
+  // wired into the wire-level resolver (authInjector.ts) — but this preview kept
+  // hardcoding the literal word "Bearer", so a custom-scheme endpoint's Headers tab
+  // showed a preview that lied about what was actually sent.
+
+  it('previews a bearer auth header using its configured scheme override', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor({
+      authType: 'bearer',
+      authConfig: { type: 'bearer', token: 'own-token', scheme: 'Token' },
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Show authorization value' }))
+    expect(screen.getByText('Token own-token')).toBeInTheDocument()
+    expect(screen.queryByText('Bearer own-token')).not.toBeInTheDocument()
+  })
+
+  it('masks a custom-scheme bearer value before it is revealed', () => {
+    seedDraft()
+    renderEditor({
+      authType: 'bearer',
+      authConfig: { type: 'bearer', token: 'own-token', scheme: 'Token' },
+    })
+
+    expect(screen.queryByText('Token own-token')).not.toBeInTheDocument()
+    expect(screen.getByText(/^Token •+$/)).toBeInTheDocument()
+  })
+
   // ── Auth wins over a colliding project default (audit F-A4) ─────────────────
   // Dispatch now makes the injected auth header win a key collision with a project
   // default outright — the preview must say so instead of showing two live-looking rows.
