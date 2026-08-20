@@ -118,7 +118,7 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSign
 
           {(!run || (run.status === 'blocked' && unresolvedVariables.length === 0)) && (
             <p className="text-xs text-muted-foreground">
-              No runs yet. Click Run to fire this workflow's steps in order.
+              Click Run to fire this workflow's steps in order.
             </p>
           )}
 

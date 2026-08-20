@@ -15,7 +15,10 @@ document.documentElement.classList.toggle('dark', _storedTheme === 'dark')
 
 const _storedVariablesPanelWidth = Number(localStorage.getItem('variablesPanelWidth') || '340')
 const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256')
-const _storedRequestResponseSplit = Number(localStorage.getItem('postboy:request-response-split') || '300')
+// 400, not 300: at the old default, the Auth sub-tab's Basic Auth fields (Username + Password
+// + caption) needed 229px in a 138px scrollable area — the Password field was scrolled out of
+// view with no visible affordance that it existed (found live during an /impeccable polish pass).
+const _storedRequestResponseSplit = Number(localStorage.getItem('postboy:request-response-split') || '400')
 
 // ── Active environment (runs at module load, before first render) ─────────────
 
@@ -1074,7 +1077,7 @@ export function resetUIStore() {
     sessionOverrides: {},
     variablesPanelWidth: 340,
     sidebarWidth: 256,
-    requestResponseSplit: 300,
+    requestResponseSplit: 400,
     defaultStepBodyMode: 'form',
     defaultStepAssertionsMode: 'form',
   })

@@ -46,11 +46,12 @@ describe('ScenarioRunResultsPanel', () => {
     expect(screen.getByText('1. Redeem Coupon: 50 threads · 0ms delay')).toBeInTheDocument()
   })
 
-  it('shows "No runs yet" before the suite has been run', () => {
+  it('prompts to run before the suite has been run in this session, without a false "no runs yet" claim the History section below could contradict', () => {
     renderWithProviders(
       <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
     )
-    expect(screen.getByText(/no runs yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/click run to fire this workflow's steps in order/i)).toBeInTheDocument()
+    expect(screen.queryByText(/no runs yet/i)).not.toBeInTheDocument()
   })
 
   it('Run button is disabled for a suite with no steps', () => {
@@ -224,7 +225,7 @@ describe('ScenarioRunResultsPanel', () => {
     await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
 
     fireEvent.click(screen.getByRole('button', { name: /clear/i }))
-    expect(screen.getByText(/no runs yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/click run to fire this workflow's steps in order/i)).toBeInTheDocument()
   })
 
   it('can be maximized to fill the viewport', () => {
@@ -252,7 +253,7 @@ describe('ScenarioRunResultsPanel', () => {
       <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
     )
 
-    expect(screen.getByText(/no runs yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/click run to fire this workflow's steps in order/i)).toBeInTheDocument()
   })
 
   it('a repeated autoRunSignal value does not re-fire, a new value does (Finding 14)', async () => {
@@ -472,6 +473,6 @@ describe('ScenarioRunResultsPanel', () => {
     await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: /clear/i }))
-    expect(screen.getByText(/no runs yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/click run to fire this workflow's steps in order/i)).toBeInTheDocument()
   })
 })
