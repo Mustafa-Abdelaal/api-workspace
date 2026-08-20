@@ -1,0 +1,902 @@
+<title>Postboy Product Feel Audit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap">
+
+<style>
+  /* ── Tokens: light is the base set ───────────────────────────────── */
+  :root {
+    --ground:      #F5F6F8;
+    --surface:     #FFFFFF;
+    --surface-alt: #EDEFF3;
+    --rule:        #D8DCE3;
+    --rule-soft:   #E6E9EE;
+
+    --ink:         #141A21;
+    --ink-soft:    #454F5B;
+    --ink-faint:   #6E7884;
+
+    --accent:      #9A6209;
+    --accent-ink:  #7A4D06;
+    --accent-wash: #FBF1DF;
+
+    --crit:        #A93226;
+    --crit-wash:   #FBEAE7;
+    --high:        #8A5B08;
+    --high-wash:   #FAF0DC;
+    --med:         #2F6081;
+    --med-wash:    #E8F0F6;
+    --low:         #5A6672;
+    --low-wash:    #ECEFF2;
+    --good:        #2E6B45;
+    --good-wash:   #E7F1EB;
+
+    --shadow: 0 1px 2px rgba(20, 26, 33, .05), 0 8px 24px -12px rgba(20, 26, 33, .12);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:      #0B1016;
+      --surface:     #121A23;
+      --surface-alt: #18222D;
+      --rule:        #26323F;
+      --rule-soft:   #1C2530;
+
+      --ink:         #E4E9EF;
+      --ink-soft:    #A5B0BD;
+      --ink-faint:   #78848F;
+
+      --accent:      #E2A742;
+      --accent-ink:  #F0C177;
+      --accent-wash: #241B0C;
+
+      --crit:        #E97A6C;
+      --crit-wash:   #2A1614;
+      --high:        #E2A742;
+      --high-wash:   #241B0C;
+      --med:         #77AED4;
+      --med-wash:    #131F29;
+      --low:         #8E9AA6;
+      --low-wash:    #171F27;
+      --good:        #74C795;
+      --good-wash:   #102117;
+
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px -14px rgba(0, 0, 0, .6);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --ground:      #0B1016;
+    --surface:     #121A23;
+    --surface-alt: #18222D;
+    --rule:        #26323F;
+    --rule-soft:   #1C2530;
+
+    --ink:         #E4E9EF;
+    --ink-soft:    #A5B0BD;
+    --ink-faint:   #78848F;
+
+    --accent:      #E2A742;
+    --accent-ink:  #F0C177;
+    --accent-wash: #241B0C;
+
+    --crit:        #E97A6C;
+    --crit-wash:   #2A1614;
+    --high:        #E2A742;
+    --high-wash:   #241B0C;
+    --med:         #77AED4;
+    --med-wash:    #131F29;
+    --low:         #8E9AA6;
+    --low-wash:    #171F27;
+    --good:        #74C795;
+    --good-wash:   #102117;
+
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px -14px rgba(0, 0, 0, .6);
+  }
+
+  /* ── Base ────────────────────────────────────────────────────────── */
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: "Newsreader", Georgia, "Times New Roman", serif;
+    font-size: 17.5px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 60rem;
+    margin: 0 auto;
+    padding: 0 1.5rem 6rem;
+  }
+
+  .measure { max-width: 41rem; }
+
+  h1, h2, h3, h4, .sans {
+    font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  }
+
+  code, kbd, .mono, table, .num {
+    font-family: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+
+  h1 {
+    font-size: clamp(2.1rem, 5vw, 3.1rem);
+    line-height: 1.06;
+    letter-spacing: -.022em;
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  h2 {
+    font-size: 1.45rem;
+    line-height: 1.2;
+    letter-spacing: -.014em;
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  h3 {
+    font-size: 1.06rem;
+    line-height: 1.3;
+    letter-spacing: -.008em;
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  h4 {
+    font-size: .92rem;
+    font-weight: 600;
+    margin: 0;
+    letter-spacing: -.004em;
+  }
+
+  p { margin: 0; }
+  strong { font-weight: 500; color: var(--ink); }
+  em { font-style: italic; }
+
+  a { color: var(--accent-ink); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+
+  code {
+    font-size: .845em;
+    background: var(--surface-alt);
+    border: 1px solid var(--rule-soft);
+    border-radius: 3px;
+    padding: .07em .32em;
+    color: var(--ink-soft);
+    white-space: nowrap;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  /* ── Eyebrow / label ────────────────────────────────────────────── */
+  .eyebrow {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: .66rem;
+    font-weight: 500;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+
+  /* ── Masthead ───────────────────────────────────────────────────── */
+  .masthead {
+    border-bottom: 1px solid var(--rule);
+    padding: 3.5rem 0 2.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+  }
+
+  .masthead .lede {
+    font-size: 1.22rem;
+    line-height: 1.5;
+    color: var(--ink-soft);
+    max-width: 38rem;
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem 1.5rem;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: .715rem;
+    color: var(--ink-faint);
+    letter-spacing: .01em;
+  }
+
+  .meta b { color: var(--ink-soft); font-weight: 500; }
+
+  /* ── Instrument panel ───────────────────────────────────────────── */
+  .panel {
+    display: grid;
+    grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 1.6rem;
+    margin: 2.5rem 0 0;
+    box-shadow: var(--shadow);
+  }
+
+  @media (max-width: 46rem) {
+    .panel { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  }
+
+  .verdict-num {
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 4.4rem;
+    line-height: .88;
+    font-weight: 600;
+    letter-spacing: -.045em;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .verdict-num span {
+    font-size: 1.4rem;
+    color: var(--ink-faint);
+    letter-spacing: -.01em;
+  }
+
+  .verdict-side { display: flex; flex-direction: column; gap: .75rem; }
+
+  .tally { display: flex; flex-direction: column; gap: 0; }
+
+  .tally-row {
+    display: grid;
+    grid-template-columns: 2.6rem 1fr auto;
+    gap: .75rem;
+    align-items: baseline;
+    padding: .38rem 0;
+    border-bottom: 1px solid var(--rule-soft);
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: .82rem;
+  }
+
+  .tally-row:last-child { border-bottom: 0; }
+  .tally-row .n { font-family: "IBM Plex Mono", monospace; font-size: 1.05rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .tally-row .what { color: var(--ink-soft); }
+  .tally-row .ex { font-family: "IBM Plex Mono", monospace; font-size: .68rem; color: var(--ink-faint); text-align: right; }
+
+  /* ── Score table ────────────────────────────────────────────────── */
+  .scores { display: flex; flex-direction: column; gap: 0; margin-top: 1rem; }
+
+  .score {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 3.2rem 8.5rem;
+    gap: 1rem;
+    align-items: center;
+    padding: .46rem 0;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+
+  .score:last-child { border-bottom: 0; }
+
+  .score-name { font-family: "IBM Plex Sans", sans-serif; font-size: .87rem; color: var(--ink-soft); }
+  .score-val {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: .87rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: var(--ink);
+  }
+  .score-bar { height: 5px; background: var(--surface-alt); border-radius: 99px; overflow: hidden; }
+  .score-bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
+  .score-bar.is-low i  { background: var(--crit); }
+  .score-bar.is-mid i  { background: var(--high); }
+  .score-bar.is-high i { background: var(--good); }
+
+  @media (max-width: 34rem) {
+    .score { grid-template-columns: minmax(0, 1fr) 3rem; }
+    .score-bar { display: none; }
+  }
+
+  /* ── Sections ───────────────────────────────────────────────────── */
+  section { padding-top: 3.4rem; }
+
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    gap: .9rem;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: .55rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .sec-head .eyebrow { flex: none; }
+
+  .stack { display: flex; flex-direction: column; gap: 1.1rem; }
+  .stack-tight { display: flex; flex-direction: column; gap: .6rem; }
+
+  /* ── Findings ───────────────────────────────────────────────────── */
+  .finding {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--sev, var(--low));
+    border-radius: 3px;
+    padding: 1.15rem 1.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: .7rem;
+    box-shadow: var(--shadow);
+  }
+
+  .finding.p0 { --sev: var(--crit); }
+  .finding.p1 { --sev: var(--high); }
+  .finding.p2 { --sev: var(--med); }
+  .finding.p3 { --sev: var(--low); }
+
+  .finding-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .55rem .7rem; }
+
+  .chip {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: .64rem;
+    font-weight: 600;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    padding: .18rem .42rem;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+
+  .chip.p0 { color: var(--crit); background: var(--crit-wash); }
+  .chip.p1 { color: var(--high); background: var(--high-wash); }
+  .chip.p2 { color: var(--med);  background: var(--med-wash); }
+  .chip.p3 { color: var(--low);  background: var(--low-wash); }
+  .chip.f1, .chip.ok { color: var(--good); background: var(--good-wash); }
+  .chip.plain { color: var(--ink-faint); background: var(--surface-alt); }
+
+  .finding h3 { flex: 1 1 18rem; }
+
+  .kv { display: flex; flex-direction: column; gap: .45rem; }
+
+  .kv-row {
+    display: grid;
+    grid-template-columns: 7.2rem minmax(0, 1fr);
+    gap: .85rem;
+    font-size: .93rem;
+    line-height: 1.55;
+  }
+
+  .kv-row dt {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: .66rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    padding-top: .34em;
+  }
+
+  .kv-row dd { margin: 0; color: var(--ink-soft); }
+  .kv-row dd strong { color: var(--ink); }
+
+  @media (max-width: 40rem) {
+    .kv-row { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+  }
+
+  ol.chain { margin: .1rem 0 0; padding-left: 1.4rem; display: flex; flex-direction: column; gap: .28rem; font-size: .93rem; color: var(--ink-soft); }
+  ol.chain li::marker { font-family: "IBM Plex Mono", monospace; font-size: .78rem; color: var(--ink-faint); }
+
+  /* ── Compact finding list (P2/P3) ───────────────────────────────── */
+  .brief {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: .55rem .8rem;
+    align-items: start;
+  }
+
+  .brief > .chip { margin-top: .28em; }
+  .brief > p { font-size: .95rem; color: var(--ink-soft); }
+  .brief > p b { color: var(--ink); font-weight: 500; font-family: "IBM Plex Sans", sans-serif; font-size: .93rem; }
+
+  /* ── Callout ────────────────────────────────────────────────────── */
+  .callout {
+    background: var(--accent-wash);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent);
+    border-radius: 3px;
+    padding: 1rem 1.2rem;
+    font-size: 1rem;
+    color: var(--ink-soft);
+  }
+
+  .callout strong { color: var(--ink); }
+
+  /* ── Tables ─────────────────────────────────────────────────────── */
+  .table-scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); }
+
+  table { border-collapse: collapse; width: 100%; font-size: .84rem; min-width: 34rem; }
+
+  th, td { text-align: left; padding: .55rem .8rem; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
+
+  thead th {
+    font-size: .64rem;
+    letter-spacing: .11em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    font-weight: 600;
+    background: var(--surface-alt);
+    white-space: nowrap;
+  }
+
+  tbody tr:last-child td { border-bottom: 0; }
+  td { color: var(--ink-soft); }
+  td b { color: var(--ink); font-weight: 500; }
+  td.v { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .verdict-tag { font-weight: 600; }
+  .verdict-tag.better { color: var(--good); }
+  .verdict-tag.worse  { color: var(--crit); }
+  .verdict-tag.same   { color: var(--ink-faint); }
+  .verdict-tag.design { color: var(--med); }
+
+  /* ── Persona / two-col grids ────────────────────────────────────── */
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 1.05rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+  }
+
+  .card p { font-size: .93rem; color: var(--ink-soft); }
+
+  /* ── Ranked list ────────────────────────────────────────────────── */
+  ol.ranked { margin: 0; padding: 0; list-style: none; counter-reset: r; display: flex; flex-direction: column; gap: 0; }
+
+  ol.ranked li {
+    counter-increment: r;
+    display: grid;
+    grid-template-columns: 1.9rem minmax(0, 1fr);
+    gap: .85rem;
+    padding: .62rem 0;
+    border-bottom: 1px solid var(--rule-soft);
+    font-size: .97rem;
+    color: var(--ink-soft);
+  }
+
+  ol.ranked li:last-child { border-bottom: 0; }
+
+  ol.ranked li::before {
+    content: counter(r, decimal-leading-zero);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: .72rem;
+    font-weight: 500;
+    color: var(--ink-faint);
+    padding-top: .28em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  ol.ranked li b { color: var(--ink); font-weight: 500; }
+
+  ul.plain { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: .42rem; font-size: .97rem; color: var(--ink-soft); }
+  ul.plain b { color: var(--ink); font-weight: 500; }
+
+  /* ── Signature blocks ───────────────────────────────────────────── */
+  .sig { display: flex; flex-direction: column; gap: .55rem; padding: 1.1rem 0; border-top: 1px solid var(--rule-soft); }
+  .sig:first-of-type { border-top: 0; padding-top: .2rem; }
+  .sig p { font-size: .96rem; color: var(--ink-soft); }
+  .sig .lbl { font-family: "IBM Plex Mono", monospace; font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-faint); }
+
+  footer {
+    margin-top: 4rem;
+    padding-top: 1.4rem;
+    border-top: 1px solid var(--rule);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: .7rem;
+    color: var(--ink-faint);
+    line-height: 1.8;
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <p class="eyebrow">Live product audit &nbsp;·&nbsp; 2026-08-20 &nbsp;·&nbsp; HEAD df478de</p>
+    <h1>Postboy: does this feel like a real product?</h1>
+    <p class="lede">A UX and product-feel audit of a contract-first API workspace — conducted against the running stack, in the browser, doing the work a developer would actually do.</p>
+    <div class="meta">
+      <span><b>Method</b> Playwright, live dev stack (Laravel :8010 / Vite :5173)</span>
+      <span><b>Account</b> seeded test@example.com</span>
+      <span><b>Evidence</b> DOM measurement · wire capture · console · source</span>
+    </div>
+  </header>
+
+  <div class="panel">
+    <div class="verdict-side">
+      <p class="eyebrow">Overall product feel</p>
+      <p class="verdict-num">6.0<span>&thinsp;/&thinsp;10</span></p>
+      <p style="font-size:.93rem;color:var(--ink-soft)">A real product with a real differentiator, two trust-breaking defects, and an unusually short path to 8.</p>
+    </div>
+    <div class="tally">
+      <div class="tally-row"><span class="n" style="color:var(--crit)">1</span><span class="what">P0 — credibility breaker</span><span class="ex">app-destroying crash</span></div>
+      <div class="tally-row"><span class="n" style="color:var(--high)">6</span><span class="what">P1 — high-impact daily UX</span><span class="ex">state loss · 40px labels</span></div>
+      <div class="tally-row"><span class="n" style="color:var(--med)">12</span><span class="what">P2 — maturity &amp; efficiency</span><span class="ex">inconsistent conventions</span></div>
+      <div class="tally-row"><span class="n" style="color:var(--low)">7</span><span class="what">P3 — refinement</span><span class="ex">icon &amp; naming residue</span></div>
+      <div class="tally-row"><span class="n" style="color:var(--good)">10</span><span class="what">Feature opportunities</span><span class="ex">4 rated exceptional</span></div>
+    </div>
+  </div>
+
+  <!-- ── Executive summary ─────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">01</span><h2>Executive summary</h2></div>
+    <div class="stack measure">
+      <p>Postboy is closer to a real product than its own team probably believes, and it is held back by a much shorter list of things than the volume of prior audit work suggests. The contract-first core is not a veneer: I created an endpoint, sent it, turned the live response into a Resource in two clicks, watched the endpoint auto-link and go green, broke the contract deliberately, and got back a precise per-field drift report plus a stale-example flag naming <code>resource.uptime (removed)</code>. That loop works, it is fast, and no generic API client can do it.</p>
+      <p>What undermines it is not aesthetic. Three things dominate:</p>
+      <ol class="ranked">
+        <li><b>A one-click, unrecoverable crash on the most ordinary action in the product.</b> Clicking <b>Add Parameter</b> on any endpoint blank-screens the entire application — and because the malformed row persists server-side, the endpoint stays unopenable across reloads. Two error-boundary components exist, are unit-tested, and are never mounted anywhere.</li>
+        <li><b>The product forgets your work.</b> Logging out wipes every open tab, the selected project, and device preferences. Logging back in drops an established user with five projects onto a “Create your first project” hero.</li>
+        <li><b>The primary navigation label is unreadable.</b> At the default sidebar width every foldered endpoint gets a 40px name box while needing 47–67px — because 76px of each row is reserved by buttons that are invisible until hover.</li>
+      </ol>
+      <div class="callout">None of these are architectural. The P0 is a null-guard plus mounting a component that already exists. The label fix is CSS on one row. The state fix is keying two <code>localStorage</code> entries by user id. <strong>The gap between “impressive prototype” and “product I’d trust daily” is roughly eight specific fixes, not a redesign.</strong></div>
+      <p>The honest summary: <strong>the differentiator is real and working; the surrounding product does not yet behave like something that expects to be used for six hours a day.</strong></p>
+    </div>
+  </section>
+
+  <!-- ── Scores ─────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">02</span><h2>Scored dimensions</h2></div>
+    <div class="scores">
+      <div class="score"><span class="score-name">Contract-first differentiation</span><span class="score-val">8.5</span><span class="score-bar is-high"><i style="width:85%"></i></span></div>
+      <div class="score"><span class="score-name">Visual polish</span><span class="score-val">7.5</span><span class="score-bar is-high"><i style="width:75%"></i></span></div>
+      <div class="score"><span class="score-name">Information architecture</span><span class="score-val">7.0</span><span class="score-bar is-high"><i style="width:70%"></i></span></div>
+      <div class="score"><span class="score-name">Developer ergonomics</span><span class="score-val">7.0</span><span class="score-bar is-high"><i style="width:70%"></i></span></div>
+      <div class="score"><span class="score-name">Product coherence</span><span class="score-val">6.5</span><span class="score-bar is-mid"><i style="width:65%"></i></span></div>
+      <div class="score"><span class="score-name">Beginner friendliness</span><span class="score-val">6.0</span><span class="score-bar is-mid"><i style="width:60%"></i></span></div>
+      <div class="score"><span class="score-name">Power-user efficiency</span><span class="score-val">6.0</span><span class="score-bar is-mid"><i style="width:60%"></i></span></div>
+      <div class="score"><span class="score-name">Discoverability</span><span class="score-val">5.5</span><span class="score-bar is-mid"><i style="width:55%"></i></span></div>
+      <div class="score"><span class="score-name">Perceived maturity</span><span class="score-val">5.5</span><span class="score-bar is-mid"><i style="width:55%"></i></span></div>
+      <div class="score"><span class="score-name">“Big tech / professional” feel</span><span class="score-val">5.5</span><span class="score-bar is-mid"><i style="width:55%"></i></span></div>
+      <div class="score"><span class="score-name">Interaction quality</span><span class="score-val">5.0</span><span class="score-bar is-low"><i style="width:50%"></i></span></div>
+      <div class="score"><span class="score-name">Daily productivity</span><span class="score-val">5.0</span><span class="score-bar is-low"><i style="width:50%"></i></span></div>
+    </div>
+    <div class="stack measure" style="margin-top:1.5rem">
+      <p><strong>Why 6.0 and not higher.</strong> A 6 is “a real product with real differentiation that I would not yet rely on.” The score is not held down by polish debt — it is held down by two trust events a daily user hits in their first week: an unrecoverable blank screen from clicking a button labelled <em>Add Parameter</em>, and losing an entire working set by logging out.</p>
+      <p><strong>Why 6.0 and not lower.</strong> The contract loop works end to end, the concurrency run-results view is better than what most commercial tools ship, the pre-flight unresolved-variable block is exemplary product thinking, and the density is correct rather than merely cramped. Realistic ceiling with the quick wins alone: <b>~7.5</b>. With the signature features: <b>8.5</b>.</p>
+    </div>
+  </section>
+
+  <!-- ── What already feels excellent ───────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">03</span><h2>What already feels excellent</h2></div>
+    <p class="measure" style="margin-bottom:1.3rem;color:var(--ink-soft)">These should be protected from “improvement.”</p>
+    <div class="grid2">
+      <div class="card">
+        <h4>The response → contract loop <em>is</em> the product</h4>
+        <p>On a live 200, the response header offers <b>Extract as Resource</b> inline. It opens pre-named from the endpoint, lists every discovered field with its inferred type, and on confirm creates the Resource, links it, and flips the summary card to <b>“Response matches contract”</b> in green. Four clicks from raw JSON to a validated contract. Postman structurally cannot do this.</p>
+      </div>
+      <div class="card">
+        <h4>Drift reporting is specific, not decorative</h4>
+        <p>After adding a required <code>uptime</code> field: <b>“Drift detected: 1 field”</b>, a <code>1</code> badge on the Validation sub-tab, <code>Missing Required uptime</code>, and an expected-fields checklist marking three fields <b>Present</b> and one <b>Missing</b>. Actionable without interpretation.</p>
+      </div>
+      <div class="card">
+        <h4>The Workflow pre-flight check</h4>
+        <p><em>“Run blocked — 3 unresolved variables: base_url, project_id, {id}. Select an environment that defines them, or run a setup step first. No requests were sent.”</em> — each variable a clickable button. It names the problem, names the fix, and reassures about side effects. The best single piece of copy in the product.</p>
+      </div>
+      <div class="card">
+        <h4>Concurrency results beat commercial equivalents</h4>
+        <p>Per-thread status chips, a millisecond timeline with per-thread offsets, and an automatic <b>serialization warning</b> when the dev server is single-worker. A tool that warns you its own measurement may be misleading was built by someone who has actually debugged a race.</p>
+      </div>
+      <div class="card">
+        <h4>Stale-example detection</h4>
+        <p>Deleting a field flagged the saved example with the exact cause: <code>Contract has changed since this was captured: resource.uptime (removed)</code>. Very few tools in this category track contract-vs-example freshness at all.</p>
+      </div>
+      <div class="card">
+        <h4>Form-first authoring is real, not aspirational</h4>
+        <p>The Body editor opened pre-seeded from the linked DTO with inline type chips (<code>string</code>, <code>boolean</code>, <code>integer</code>) and <code>req</code> markers. Assertions default to structured type/operator/value rows. Nobody hand-types JSON to get started.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Why it still feels like a project ──────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">04</span><h2>Why it still feels like a project</h2></div>
+    <p class="measure" style="margin-bottom:1.3rem;color:var(--ink-soft)">The ten signals an experienced engineer would register, in the order they’d hit them.</p>
+    <ol class="ranked">
+      <li><b>A labelled, ordinary button destroys the application.</b> “Add Parameter” → blank screen.</li>
+      <li><b>Two error boundaries are implemented, tested, and never mounted.</b> <code>grep</code> finds zero import sites outside their own test files. Protection was built, verified, and never wired in.</li>
+      <li><b>Logging out throws away your working set and your preferences.</b> Ten tabs, the selected project, the theme, and both panel widths.</li>
+      <li><b>The empty state calls a five-project user a first-timer.</b> “Create your first project,” above a sidebar listing five projects.</li>
+      <li><b>Every foldered endpoint name is clipped.</b> 40px of label; 76px reserved for buttons you can’t see until hover.</li>
+      <li><b>Destructive actions have three different treatments</b> — and contract-field deletion, the most consequential, has no confirmation and no undo at all.</li>
+      <li><b>One tree, two interaction models.</b> Right-click a folder → menu. Right-click an endpoint → nothing. The README calls the endpoint actions a “context menu.”</li>
+      <li><b>Three save models with no unifying signal</b> — autosave, an explicit Save Auth button, and <code>Cmd+S</code> — and closing a dirty tab discards the edit silently.</li>
+      <li><b>The seeded demo cannot succeed.</b> Every demo endpoint is CORS-blocked from the browser build; the canonical first-run path ends in a network error.</li>
+      <li><b><code>⌘E</code> displayed on Linux.</b> Tiny — and precisely the detail that signals nobody used the product on this platform.</li>
+    </ol>
+    <p class="measure" style="margin-top:1.2rem;color:var(--ink-soft)"><em>Runner-up:</em> a <b>“Refresh all data”</b> button in the top bar. A manual cache-refresh control is a tell that the app doesn’t fully trust its own invalidation.</p>
+  </section>
+
+  <!-- ── P0 ─────────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">05</span><h2>P0 — product credibility breaker</h2></div>
+    <div class="finding p0">
+      <div class="finding-head">
+        <span class="chip p0">P0-1</span>
+        <h3>“Add Parameter” blank-screens the whole app and permanently bricks the endpoint</h3>
+      </div>
+      <dl class="kv">
+        <div class="kv-row"><dt>Surface</dt><dd>Run view → Params tab → <strong>Add Parameter</strong>. Any endpoint, any project.</dd></div>
+        <div class="kv-row"><dt>Experience</dt><dd>The entire application is replaced by an empty black viewport. No message, no reload affordance, no toast. A manual refresh reproduces the blank screen, because the last-active tab is restored from <code>localStorage</code> and the offending row is persisted server-side. <strong>The endpoint is unopenable and the app unusable until someone clears <code>postboy:open-tabs</code> from devtools.</strong></dd></div>
+        <div class="kv-row"><dt>Live evidence</dt><dd>Console: <code>TypeError: Cannot read properties of null (reading 'trim')</code> at <code>RequestPanel.tsx:154</code> inside <code>Array.filter</code>, thrown from <code>commitHookEffectListMount</code> — with React’s own <em>“Consider adding an error boundary”</em> warning. DOM after the click: <code>#root.innerHTML.length === 0</code>, <code>document.body.innerText === ''</code>.</dd></div>
+        <div class="kv-row"><dt>Wire proof</dt><dd><code>PATCH /api/endpoints/{id}</code> with <code>{"key":"","value":"","enabled":true}</code> returns <strong>HTTP 200</strong> and a body of <code>{"key":null,"value":null,…}</code> — empty strings coerced to <code>null</code> in transit, and <code>UpdateEndpointRequest.php:26</code> validates only <code>['sometimes','nullable','array']</code> with no per-item shape.</dd></div>
+        <div class="kv-row"><dt>Universal</dt><dd>Reproduced on the seeded <code>List tasks</code> endpoint in the demo project, not only on a scratch endpoint. That endpoint was restored byte-for-byte afterwards.</dd></div>
+        <div class="kv-row"><dt>Chain</dt><dd>
+          <ol class="chain">
+            <li><code>ParamsEditor.tsx:106</code> appends <code>{ key: '', value: '', enabled: true }</code>.</li>
+            <li><code>ParamsEditor.tsx:98</code> debounce-persists it verbatim.</li>
+            <li>Backend coerces <code>''</code> → <code>null</code>; validation permits it.</li>
+            <li><code>RequestPanel.tsx:190</code> runs <code>p.key.trim()</code> and throws.</li>
+            <li>The throw lands in a passive effect commit, React unmounts the tree — and <strong>no error boundary is mounted above it</strong>, so the unmount reaches the root.</li>
+          </ol>
+        </dd></div>
+        <div class="kv-row"><dt>Fix</dt><dd>Three independent guards, each individually sufficient: <strong>(a)</strong> make lines 190–191 null-safe; <strong>(b)</strong> mount the already-written <code>TabErrorBoundary</code> and <code>WorkspaceErrorBoundary</code> so any future render throw degrades to a recoverable panel; <strong>(c)</strong> validate the item shape server-side. Do (a) and (b) together — (a) fixes this bug, (b) fixes the class.</dd></div>
+        <div class="kv-row"><dt>Effort</dt><dd>Hours. <strong>Highest leverage in this report.</strong></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- ── P1 ─────────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">06</span><h2>P1 — high-impact daily UX</h2></div>
+    <div class="stack">
+
+      <div class="finding p1">
+        <div class="finding-head"><span class="chip p1">P1-1</span><h3>Signing back in destroys the working set and the device preferences</h3></div>
+        <dl class="kv">
+          <div class="kv-row"><dt>Evidence</dt><dd>With 10 tabs open, <b>Log out → Sign in</b> reduced <code>localStorage</code> to <code>['auth-storage','request-journal']</code> and rendered the three-feature-card hero with <strong>“Create your first project”</strong> while five projects sat in the sidebar.</dd></div>
+          <div class="kv-row"><dt>Cause</dt><dd><code>useAuthMutations.ts:60</code> calls <code>resetUIStore()</code>, which removes the tab keys <em>and</em> <code>theme</code>, <code>sidebarWidth</code>, <code>variablesPanelWidth</code>, <code>request-response-split</code>.</dd></div>
+          <div class="kv-row"><dt>Assessment</dt><dd>The intent is right and documented — don’t leak one account’s tabs to the next person on a shared machine. The mechanism is over-broad in one direction and under-powered in the other: it deletes preferences that belong to the <em>machine</em>, while still giving the returning owner no continuity.</dd></div>
+          <div class="kv-row"><dt>Fix</dt><dd>Key session state by user id (<code>postboy:open-tabs:&lt;userId&gt;</code>). Hygiene is preserved — another account simply finds no entry — and your workspace comes back. Leave theme and panel widths global. Separately, split the no-project-selected state: “no projects exist” keeps the hero; “projects exist, none selected” shows <strong>recently opened endpoints</strong>.</dd></div>
+        </dl>
+      </div>
+
+      <div class="finding p1">
+        <div class="finding-head"><span class="chip p1">P1-2</span><h3>Closing a tab silently discards unsaved endpoint edits</h3></div>
+        <dl class="kv">
+          <div class="kv-row"><dt>Evidence</dt><dd>Edited a URL from <code>/tasks/{id}</code> to <code>/tasks/1</code>. The tab correctly grew a <b>“Save unsaved endpoint changes”</b> button. Clicking <b>×</b> closed it with no prompt; reopening returned the old value.</dd></div>
+          <div class="kv-row"><dt>Why it matters</dt><dd>The product already knows the tab is dirty and already renders an affordance saying so. Discarding while holding that knowledge is worse than not tracking it. <code>Cmd+W</code> behaves the same.</dd></div>
+          <div class="kv-row"><dt>Fix</dt><dd>Keep the draft keyed by endpoint so reopening restores it — the model users expect from editors — or offer Save / Discard / Cancel. Draft-restore is kinder and less interruptive.</dd></div>
+        </dl>
+      </div>
+
+      <div class="finding p1">
+        <div class="finding-head"><span class="chip p1">P1-3</span><h3>Tab overflow has no control surface</h3></div>
+        <dl class="kv">
+          <div class="kv-row"><dt>Evidence</dt><dd>At 10 tabs on a 1440px viewport the strip measured <code>scrollWidth: 1601</code> vs <code>clientWidth: 1024</code> — ~575px off-screen. The only affordance is two 6px gradient fades (<code>TabBar.tsx:284–292</code>). No dropdown, no “N more”, no tab search, no reordering. <code>Ctrl+1–9</code> reaches only the first nine.</dd></div>
+          <div class="kv-row"><dt>Fix</dt><dd>A chevron at the strip’s right edge opening a searchable list of all open tabs (method, name, project, status dot) — also the natural home for “Close others.”</dd></div>
+        </dl>
+      </div>
+
+      <div class="finding p1">
+        <div class="finding-head"><span class="chip p1">P1-4</span><h3>Every foldered endpoint name is clipped to 40px because invisible buttons reserve the space</h3></div>
+        <dl class="kv">
+          <div class="kv-row"><dt>Measured</dt><dd>At the default 256px sidebar, all five depth-2 rows report <code>clientWidth: 40</code> against <code>scrollWidth: 53 / 64 / 47 / 67 / 63</code> — <strong>100% clipped</strong>. Only the root-level endpoint fits (42/42).</dd></div>
+          <div class="kv-row"><dt>Root cause</dt><dd>In a 201px row: drag handle <b>24px</b>, method badge <b>56px</b> (<code>w-14</code>, for a glyph needing ~26px), name <b>40px</b> (<code>flex-1 min-w-10</code>, crushed to its floor), action cluster <b>76px</b> — <code>opacity-0 group-hover:opacity-100</code>, so <strong>invisible at rest but still occupying 76px of layout at all times</strong>. 156 of 201px go to a handle, an oversized badge, and buttons you cannot see.</dd></div>
+          <div class="kv-row"><dt>Result</dt><dd>The primary navigation displays <code>List t…</code>, <code>Creat…</code>, <code>Get t…</code>, <code>Updat…</code>, <code>Delet…</code>. Native tooltips make it recoverable — by hovering each row, exactly the recall cost a tree exists to remove.</dd></div>
+          <div class="kv-row"><dt>Fix</dt><dd>Take the hover-only cluster out of flow (<code>absolute right-0</code> or conditional render) and size the badge to its content. Either change roughly doubles the name width; both roughly triple it. <strong>Very small effort, disproportionate gain on the most-looked-at surface in the app.</strong></dd></div>
+        </dl>
+      </div>
+
+      <div class="finding p1">
+        <div class="finding-head"><span class="chip p1">P1-5</span><h3>Destructive actions have three inconsistent treatments — and the most dangerous has none</h3></div>
+        <dl class="kv">
+          <div class="kv-row"><dt>Endpoint</dt><dd>An inline strip whose label measured <code>scrollWidth: 158</code> vs <code>clientWidth: 153</code> with <strong>no title attribute</strong> — clipped mid-word (<code>Delete "Health check…</code>). Buttons: <b>Yes</b> 20×16px, <b>No</b> 16×16px.</dd></div>
+          <div class="kv-row"><dt>Folder</dt><dd>A proper <code>AlertDialog</code> with a destructive-token confirm and an affected-endpoint count.</dd></div>
+          <div class="kv-row"><dt>Contract field</dt><dd>Deleted <strong>instantly, no confirmation, no undo</strong> — on a Resource that may be shared across endpoints and Workflows, with no “used by N” context anywhere in the dialog.</dd></div>
+          <div class="kv-row"><dt>Undo</dt><dd>Present only for folder/endpoint moves and Extract Resource. Endpoint, resource, field, example, and workflow deletion have none — despite 39 available toast call sites.</dd></div>
+          <div class="kv-row"><dt>Fix</dt><dd>One pattern product-wide — the folder dialog is already right. Name the target in full, name the consequence, and label buttons with the verb (<b>Delete</b> / <b>Cancel</b>), never Yes/No. At minimum, confirm contract-field deletion.</dd></div>
+        </dl>
+      </div>
+
+      <div class="finding p1">
+        <div class="finding-head"><span class="chip p1">P1-6</span><h3>The response viewer is read-only; you cannot act on a value</h3></div>
+        <dl class="kv">
+          <div class="kv-row"><dt>Evidence</dt><dd>Tree nodes are inert spans — each row is <code>&lt;div&gt;&lt;span&gt;status:&lt;/span&gt;&lt;span&gt;"ok"&lt;/span&gt;&lt;/div&gt;</code>, no per-node control. Available actions are whole-body only: Expand all, Collapse all, Copy response body. No search within a response, no copy-value, no copy-JSON-path, no “use as variable.”</dd></div>
+          <div class="kv-row"><dt>Persona cost</dt><dd>The frontend persona’s core job is “what does this field look like”; the QA persona’s is “take this token into the next call.” The second is only possible today by formally authoring a Workflow — the single-request path has no interactive chaining at all.</dd></div>
+          <div class="kv-row"><dt>Fix</dt><dd>In value order: per-node copy value and copy JSON path; <strong>Use as variable</strong> on a leaf writing into the store the Workflow extractor already uses; filter within the body; and “jump to this field’s contract definition.”</dd></div>
+        </dl>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── P2 ─────────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">07</span><h2>P2 — maturity &amp; efficiency</h2></div>
+    <div class="stack-tight">
+      <div class="brief"><span class="chip p2">P2-1</span><p><b>One tree, two row-interaction models.</b> Folders get a context menu; endpoints get hover-only icons. Folders lack Duplicate; endpoints have it. <code>README.md:276</code> calls the endpoint actions a “context menu.”</p></div>
+      <div class="brief"><span class="chip p2">P2-2</span><p><b>Three save models, no unified state.</b> Params/Headers debounce-autosave silently; Auth needs an explicit button; method/path need <code>Cmd+S</code>. A user cannot answer “is my work saved?” from one signal.</p></div>
+      <div class="brief"><span class="chip p2">P2-3</span><p><b>Platform-incorrect modifiers.</b> The cURL menu renders <code>⌘E</code> on Linux — while the shortcuts dialog correctly splits Mac and Windows/Linux columns, so the detection exists and simply isn’t used here.</p></div>
+      <div class="brief"><span class="chip p2">P2-4</span><p><b>A no-match filter says “No endpoints yet.”</b> The empty-collection message stands in for the no-results message, making a false statement about the user’s data.</p></div>
+      <div class="brief"><span class="chip p2">P2-5</span><p><b>Field shadowing is undetected.</b> Seeded <code>WorkspaceProject</code> declares its own <code>id</code>/<code>name</code> while also inheriting both; neither table flags the collision. The two tables also use different column sets in the same dialog.</p></div>
+      <div class="brief"><span class="chip p2">P2-6</span><p><b>A signature feature ships as a native tooltip.</b> The stale-example reason exists only as a <code>title</code> on a 12px icon — no visible text, no accessible name, and not surfaced in the expanded detail.</p></div>
+      <div class="brief"><span class="chip p2">P2-7</span><p><b>Workflows are a modal, not a workspace surface.</b> The product’s second pillar opens in a dialog, authored in a second dialog. You cannot view a workflow beside the endpoint it exercises.</p></div>
+      <div class="brief"><span class="chip p2">P2-8</span><p><b>Assertion results are printed as internal jargon.</b> A failed batch rule rendered as <code>201 × gte 1 (got 0)</code>, while authoring is careful and human.</p></div>
+      <div class="brief"><span class="chip p2">P2-9</span><p><b>The seeded demo cannot succeed in the browser build.</b> Demo endpoints resolve without <code>/api</code> and are CORS-blocked. The error copy is good; the failing canonical demo path is the problem.</p></div>
+      <div class="brief"><span class="chip p2">P2-10</span><p><b>No response virtualization or size guard.</b> No windowing anywhere in the frontend and no node cap — a large list response renders every node synchronously. <em>Code-verified only.</em></p></div>
+      <div class="brief"><span class="chip p2">P2-11</span><p><b>The Variables panel lacks the three things a variable panel is for:</b> secret masking (<code>auth_token</code> displays in plain text, unlike the properly masked Headers tab), environment comparison, and an unresolved-variable overview — which the pre-flight check already computes.</p></div>
+      <div class="brief"><span class="chip p2">P2-12</span><p><b>Two settings models.</b> Project Settings is a workspace tab; Profile and Admin are separate routes with entirely different chrome and no access to the theme toggle or shortcuts.</p></div>
+    </div>
+  </section>
+
+  <!-- ── P3 ─────────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">08</span><h2>P3 — refinement</h2></div>
+    <ul class="plain">
+      <li><b>Icon-system residue.</b> “+ Add Rule” uses a literal <code>+</code> glyph while every sibling action uses lucide <code>Plus</code> — a direct “Icons, not symbols” violation the prior sweeps missed.</li>
+      <li><b>Terminology drift.</b> The tab says <b>Extractions</b>; the README says <b>Scripts</b>; the backlog says “chain rules.”</li>
+      <li><b>Context-menu items have no icons</b> while every other action surface is icon-led.</li>
+      <li><b>Two JSON shapes in one column.</b> Seeded <code>query_params</code> rows carry <code>description</code>; UI-written rows carry <code>enabled</code>. Neither surfaces the other’s field.</li>
+      <li><b>Light theme is functional but visibly less designed</b> than dark — weaker panel separation, flat white top bar.</li>
+      <li><b>The login card sits slightly above optical centre.</b></li>
+      <li><b>“Refresh all data”</b> is a cache-distrust affordance; if invalidation is correct it should be removable.</li>
+    </ul>
+  </section>
+
+  <!-- ── Personas ───────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">09</span><h2>Persona analysis</h2></div>
+    <div class="grid2">
+      <div class="card"><h4>Casual user</h4><p>More approachable than expected — four of six New Endpoint fields marked “(optional)”, plain-language contract copy, empty states that teach. Blocked by front-loaded terminology and a demo that fails. Most likely to click “Add Parameter” and lose the app with no idea what they did.</p></div>
+      <div class="card"><h4>Daily developer</h4><p>Well served mid-workflow, poorly at the edges. Every 30 seconds: clipped names. Every few minutes: hunting an off-screen tab. Every session: losing tabs on logout. After 100 requests: no favourites, no recents, no per-node response copy. The 18-shortcut set is genuinely good — it just stops at the navigation layer.</p></div>
+      <div class="card"><h4>Postman veteran</h4><p>Transfers cleanly: tab-per-request, method colours, <code>Cmd+Enter</code>, cURL round-trip, per-endpoint history. Breaks <em>without gain</em>: no right-click on a request row, no tab overflow list, no response search, <code>Ctrl+K</code> spent on a sidebar filter, no chaining outside a Workflow.</p></div>
+      <div class="card"><h4>Backend engineer</h4><p>The best-served persona. DTO → Resource → per-field drift → inheritance tables all work. Missing: any project-level view of contract coverage, and shadowed-field detection. Both are natural extensions of data already held.</p></div>
+      <div class="card"><h4>Frontend / mobile</h4><p>Partially served. Type, required and nullable read clearly. But “is this ever null in practice, and what changed since last week” has no answer — no contract history, no field-level drift history, and no copy-JSON-path, the single most common thing this persona does with a response.</p></div>
+      <div class="card"><h4>QA engineer</h4><p>Strongest outside the contract loop — endpoint-backed steps, per-step threads, batch assertions, real extraction, pre-flight, timeline, run history form a coherent testing tool. Gaps: no re-run-failed-only, no run comparison, no flaky-assertion surfacing, results in rule syntax.</p></div>
+    </div>
+  </section>
+
+  <!-- ── Benchmark ──────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">10</span><h2>Benchmark against mature API-client expectations</h2></div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Area</th><th>Postboy</th><th>Established expectation</th><th>Verdict</th></tr></thead>
+        <tbody>
+          <tr><td><b>Contract-derived response actions</b></td><td>Extract as Resource inline, auto-linked</td><td>No equivalent concept</td><td class="verdict-tag better">Better — the differentiator</td></tr>
+          <tr><td><b>Drift validation</b></td><td>Automatic per-field check + checklist</td><td>Not a Postman concept</td><td class="verdict-tag better">Better</td></tr>
+          <tr><td><b>Example freshness</b></td><td>Flagged with a named delta</td><td>Not a Postman concept</td><td class="verdict-tag better">Better</td></tr>
+          <tr><td><b>Concurrency testing</b></td><td>Per-step threads, batch assertions, ms timeline</td><td>Not comparable</td><td class="verdict-tag better">Better</td></tr>
+          <tr><td><b>Assertion authoring</b></td><td>Structured rows, no scripting</td><td>JS sandbox</td><td class="verdict-tag design">Different by design</td></tr>
+          <tr><td><b>Request tabs</b></td><td>Tab per endpoint, dirty + status dots</td><td>Plus overflow list, reorder, pinning</td><td class="verdict-tag worse">Worse</td></tr>
+          <tr><td><b>Command surface</b></td><td>None; <code>Ctrl+K</code> is a filter</td><td>Universal search / palette</td><td class="verdict-tag worse">Worse</td></tr>
+          <tr><td><b>Response inspection</b></td><td>Tree, expand/collapse, copy body</td><td>Per-node copy, path, in-body search</td><td class="verdict-tag worse">Worse</td></tr>
+          <tr><td><b>Row context actions</b></td><td>Folders yes, endpoints no</td><td>Right-click everything</td><td class="verdict-tag worse">Worse</td></tr>
+          <tr><td><b>Interactive chaining</b></td><td>Workflow-only</td><td>Ad-hoc variable capture</td><td class="verdict-tag worse">Worse</td></tr>
+          <tr><td><b>Session restoration</b></td><td>Cleared on logout</td><td>Workspace returns</td><td class="verdict-tag worse">Worse</td></tr>
+          <tr><td><b>History</b></td><td>Per-endpoint, server-side, shared</td><td>Client-side, per-user</td><td class="verdict-tag same">Comparable, arguably better</td></tr>
+          <tr><td><b>Environments / variables</b></td><td>Working precedence, inline chips</td><td>Comparable, richer inspection</td><td class="verdict-tag same">Comparable</td></tr>
+          <tr><td><b>Import</b></td><td>Preview / plan / confirm / report</td><td>Comparable</td><td class="verdict-tag same">Comparable</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="measure" style="margin-top:1.2rem;color:var(--ink-soft)">The pattern is clear and encouraging: <strong>Postboy wins everywhere the contract model is load-bearing and loses on generic client table stakes.</strong> None of the losses require compromising the contract-first identity.</p>
+  </section>
+
+  <!-- ── Signature ──────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">11</span><h2>Signature Postboy experiences</h2></div>
+    <div>
+      <div class="sig">
+        <p class="lbl">01 — Response → Resource → green, in four clicks</p>
+        <p><b>Now:</b> send, Extract as Resource, review inferred fields, Create — the endpoint auto-links and the card flips to “Response matches contract.” Documentation becomes a byproduct of work you already did.</p>
+        <p><b>Friction:</b> the entry point is a small text button competing with “Save as Example”; nothing teaches that it exists.</p>
+        <p><b>Exceptional:</b> on a 2xx with no linked Resource, give the existing nudge real presence for the first few times, preview the Resource as a diff, and confirm with a toast naming what was linked — plus Undo.</p>
+      </div>
+      <div class="sig">
+        <p class="lbl">02 — Catching drift you weren’t looking for</p>
+        <p><b>Now:</b> an ordinary send quietly turns the health line amber with “Drift detected: 1 field.” The product’s thesis firing without being asked.</p>
+        <p><b>Friction:</b> per-tab, per-send, in-the-moment. No memory, no aggregate.</p>
+        <p><b>Exceptional:</b> persist drift history per endpoint (“<code>uptime</code> went missing 3 runs ago”) and roll it up to a project view. The data already flows through <code>useDriftValidation</code>; only persistence and a view are missing.</p>
+      </div>
+      <div class="sig">
+        <p class="lbl">03 — The setup-then-race workflow</p>
+        <p><b>Now:</b> chain endpoint-backed steps at one thread, extract a token, fire one step at fifty with a <code>1×201 / 49×409</code> batch assertion, read the outcome off a millisecond timeline — and get warned when your own dev server would fake the result.</p>
+        <p><b>Friction:</b> lives in a modal, authoring is long-form, results speak in rule syntax, no template to start from.</p>
+        <p><b>Exceptional:</b> promote to a tab, ship two starter templates, phrase results in the authoring vocabulary, add “re-run failed steps only.”</p>
+      </div>
+      <div class="sig">
+        <p class="lbl">04 — The pre-flight refusal</p>
+        <p><b>Now:</b> a run that would send a literal <code>{{token}}</code> is blocked before anything fires, naming every unresolved variable and stating that nothing was sent. Most tools would send the garbage and let the 401 explain it.</p>
+        <p><b>Friction:</b> it only exists inside Workflows.</p>
+        <p><b>Exceptional:</b> apply the same check to single-request Send, and make unresolved variables a persistent, visible state.</p>
+      </div>
+      <div class="sig">
+        <p class="lbl">05 — Import that understands your work</p>
+        <p><b>Now:</b> plan → preview → confirm → report, with real auth inheritance and <code>{{baseUrl}}</code> templating rather than literal duplication. Verified end to end.</p>
+        <p><b>Friction:</b> the finish line is anticlimactic — you land on a selected project with nothing opened.</p>
+        <p><b>Exceptional:</b> end on “here’s what we found” — the endpoint list, which got contracts inferred, which need a Base URL — and open the first one with Send ready.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Opportunity matrix ─────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">12</span><h2>Feature opportunity matrix</h2></div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Opportunity</th><th>User</th><th>Problem</th><th>Proposed experience</th><th class="v">Value</th><th class="v">Effort</th><th>Differentiation</th></tr></thead>
+        <tbody>
+          <tr><td><b>Project Contract Health view</b></td><td>Backend, QA, lead</td><td>Contract quality visible one endpoint at a time</td><td>One screen: per-endpoint Resource / DTO / example-freshness / last-drift, sortable</td><td class="v"><span class="chip f1">F1</span></td><td class="v">M</td><td><b>Very high</b> — nothing in the category does this</td></tr>
+          <tr><td><b>Use-as-variable on a response node</b></td><td>QA, frontend</td><td>Chaining requires authoring a Workflow</td><td>Hover a leaf → pick scope and name → writes to the real variable store</td><td class="v"><span class="chip f1">F1</span></td><td class="v">S–M</td><td>High — chaining without a scripting engine</td></tr>
+          <tr><td><b>Command palette</b></td><td>Daily dev, veteran</td><td>Only retrieval path is a 40px tree or a text filter</td><td>Fuzzy search over endpoints, resources, workflows, environments, actions</td><td class="v"><span class="chip f1">F1</span></td><td class="v">M</td><td>Table stakes, transformative here</td></tr>
+          <tr><td><b>Response search + copy path/value</b></td><td>All</td><td>The response is inspectable but not actionable</td><td>Per-node hover affordances; a filter over the body</td><td class="v"><span class="chip f1">F1</span></td><td class="v">S–M</td><td>Table stakes</td></tr>
+          <tr><td><b>Recents + favourites</b></td><td>Daily dev, returner</td><td>No memory of what you were working on</td><td>Recents where the first-run hero sits; star to pin</td><td class="v"><span class="chip ok">F2</span></td><td class="v">S</td><td>Medium</td></tr>
+          <tr><td><b>Contract change history</b></td><td>Frontend, mobile</td><td>“What changed since last week” is unanswerable</td><td>Per-Resource timeline of field add / remove / retype</td><td class="v"><span class="chip ok">F2</span></td><td class="v">M</td><td><b>High</b> — on-thesis</td></tr>
+          <tr><td><b>Re-run failed only + run comparison</b></td><td>QA</td><td>A 4-step suite must re-run whole to retest one failure</td><td>Buttons on a completed run; a run-vs-run diff</td><td class="v"><span class="chip ok">F2</span></td><td class="v">M</td><td>High for QA</td></tr>
+          <tr><td><b>Workflow as a tab + templates</b></td><td>QA, casual</td><td>Authoring and results trapped in dialogs; blank-page start</td><td>Promote to tab type; two seeded templates</td><td class="v"><span class="chip ok">F2</span></td><td class="v">M</td><td>Medium</td></tr>
+          <tr><td><b>Deep-linkable endpoint URLs</b></td><td>All</td><td>Nothing is shareable or bookmarkable</td><td><code>/workspace/p/:project/e/:endpoint</code>, restorable and copyable</td><td class="v"><span class="chip ok">F2</span></td><td class="v">S–M</td><td>Enables sharing without collaboration features</td></tr>
+          <tr><td><b>Unresolved-variable indicator</b></td><td>QA, daily dev</td><td>Pre-flight knowledge exists only at run time</td><td>Persistent count in the top bar; click to fill</td><td class="v"><span class="chip plain">F3</span></td><td class="v">S</td><td>Medium</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ── Roadmap ────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">13</span><h2>Priority roadmap</h2></div>
+
+    <h3 style="margin-bottom:.8rem">Immediate polish — hours to a day each</h3>
+    <p class="measure" style="margin-bottom:1rem;color:var(--ink-soft)">Ordered by perceived-quality gain per unit of effort. Together these move the product further than any single large feature.</p>
+    <ol class="ranked">
+      <li><b>Null-guard <code>RequestPanel.tsx:190–191</code> and mount the two existing error boundaries.</b> Kills the P0 and the entire class.</li>
+      <li><b>Take hover-only row actions out of flow; right-size the method badge.</b> Roughly triples endpoint-name width in the primary navigation.</li>
+      <li><b>Key the tab store by user id; stop deleting theme and panel widths on logout.</b></li>
+      <li><b>Split the no-project-selected empty state</b> so an established user never sees “Create your first project.”</li>
+      <li><b>Preserve the draft when a dirty tab closes.</b></li>
+      <li><b>Adopt the folder dialog for endpoint deletion; confirm contract-field deletion; relabel Yes/No to Delete/Cancel.</b></li>
+      <li><b>Give endpoint rows the context menu folders have</b> — and fix the README’s claim.</li>
+      <li><b>Fix the no-match filter message.</b></li>
+      <li><b>Route the inline cURL shortcut hint through the platform helper</b> the shortcuts dialog already uses.</li>
+      <li><b>Point the seeded demo at <code>/api</code></b> so a new user’s first Send succeeds in the browser.</li>
+      <li><b>Surface the stale-example reason as visible text.</b></li>
+      <li><b>Replace the literal <code>+</code>; settle Extractions vs. Scripts.</b></li>
+    </ol>
+
+    <h3 style="margin:2.2rem 0 .8rem">Next-level UX — medium work</h3>
+    <p class="measure" style="color:var(--ink-soft)">A real command palette; per-node response affordances; a tab-overflow list with search; recents and favourites; one unified save model with one per-tab indicator; deep-linkable endpoint URLs; Workflow as a tab; assertion results in the authoring vocabulary; an unresolved-variable indicator and secret masking; a response-size guard.</p>
+
+    <h3 style="margin:2.2rem 0 .8rem">Signature product features — larger bets</h3>
+    <p class="measure" style="color:var(--ink-soft)">The <b>project Contract Health view</b> (highest differentiation available, built entirely from data already produced); <b>contract change history and field-level drift history</b>; <b>response-node → contract-definition navigation</b>, closing the Run↔Contract loop both ways; and the <b>QA run-comparison suite</b> that turns Workflows from a test runner into a regression tool.</p>
+
+    <h3 style="margin:2.2rem 0 .8rem">Do not build</h3>
+    <p class="measure" style="color:var(--ink-soft)">AI or copilot anything; realtime collaboration; plugins; a free-text assertion DSL or scripting sandbox (the structured row model is a genuine strength and the guardrail is right); analytics dashboards; a notification centre; enterprise RBAC; backend-side orchestration; load testing at volume; a documentation portal; decorative motion. Also resist “simplifying” the density — it is information-rich rather than cramped, which is hard to get right and easy to lose.</p>
+  </section>
+
+  <!-- ── Verdict ────────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head"><span class="eyebrow">14</span><h2>Final verdict</h2></div>
+    <div class="stack measure">
+      <p>Postboy has something most tools in this category do not: a real, working, differentiated idea, executed far enough that you can feel it in ninety seconds of use. The extract-a-Resource-from-a-live-response loop, the per-field drift report, the stale-example delta, the pre-flight refusal, and the concurrency timeline with its own self-doubt warning are not prototype gestures — they are the work of someone who has actually had the problems this product solves.</p>
+      <p>What separates it from a product a professional would live in for six hours a day is not more features. It is that the surrounding application does not yet behave as though it expects to be trusted. A button labelled <em>Add Parameter</em> can destroy the session unrecoverably, because two error boundaries were written, tested, and never mounted. Logging out deletes your working set and your theme. The primary navigation clips every label to make room for buttons you cannot see. The most dangerous delete in the product has a 16-pixel <em>No</em>.</p>
+      <p>The encouraging part is how short and how cheap that list is. Twelve quick wins — most of them a few lines each — plus one differentiating feature would take this from “a technically impressive API workspace” to something I would describe without hedging as a serious developer tool. <strong>The identity is already right. The foundation is already right. What is missing is the last layer of behaviour that says: your work is safe here.</strong></p>
+    </div>
+  </section>
+
+  <footer>
+    <p>Postboy — UX &amp; Product Feel Audit · 2026-08-20 · HEAD <code>df478de</code><br>
+    Live Playwright session against the running dev stack. Two throwaway projects created and deleted; one seeded endpoint temporarily mutated to confirm P0-1 and restored byte-for-byte (verified: 3 original projects, 0 residual bad rows).<br>
+    Not verified this pass, and stated rather than assumed: the Electron desktop shell, drag-and-drop reorder gestures, multi-user flows, and live rendering of a multi-megabyte response payload.<br>
+    Repo copy: <code>docs/audits/2026-08-20-product-feel-ux-audit/report.md</code></p>
+  </footer>
+
+</div>
