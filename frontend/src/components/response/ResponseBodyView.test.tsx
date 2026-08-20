@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { ResponseBodyView } from './ResponseBodyView'
+
+const LARGE_BODY = `{"data":"${'x'.repeat(300_001)}"}`
 
 describe('ResponseBodyView', () => {
   // ── Empty state ──────────────────────────────────────────────────────────
@@ -49,5 +52,24 @@ describe('ResponseBodyView', () => {
     )
     expect(screen.getByText('<html>not json</html>')).toBeInTheDocument()
     expect(container.querySelector('.text-green-400')).not.toBeInTheDocument()
+  })
+
+  // ── Large-body size guard (P2-10) ─────────────────────────────────────────
+
+  it('gates rendering behind an opt-in for a response over the size threshold', () => {
+    renderWithProviders(<ResponseBodyView body={LARGE_BODY} bodyMode="pretty" />)
+    expect(screen.getByText(/rendering it fully may be slow/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Response tree')).not.toBeInTheDocument()
+  })
+
+  it('renders the full body once the user opts in via "Show full response anyway"', async () => {
+    renderWithProviders(<ResponseBodyView body={LARGE_BODY} bodyMode="pretty" />)
+    await userEvent.click(screen.getByText('Show full response anyway'))
+    expect(screen.getByLabelText('Response tree')).toBeInTheDocument()
+  })
+
+  it('does not gate a body under the size threshold', () => {
+    renderWithProviders(<ResponseBodyView body='{"name":"Alice"}' bodyMode="pretty" />)
+    expect(screen.queryByText(/rendering it fully may be slow/)).not.toBeInTheDocument()
   })
 })

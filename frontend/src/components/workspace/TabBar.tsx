@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Settings, Terminal, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ChevronDown, Settings, Terminal, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { MethodBadge } from '@/components/MethodBadge'
-import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useEndpointList, endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useQueryClient } from '@tanstack/react-query'
 import type { WorkspaceTab } from '@/lib/store'
 import type { HttpMethod } from '@/types/endpoint'
+import type { Endpoint } from '@/types/endpoint'
 
 const METHOD_BOTTOM_BORDER: Record<HttpMethod, string> = {
   GET: 'border-b-blue-700 dark:border-b-blue-400',
@@ -226,6 +230,188 @@ function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   return <EndpointTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
 }
 
+// ── Tab overflow menu ─────────────────────────────────────────────────────────
+// Surfaced only when tabs are actually overflowing (2026-08-20 UX audit P1-3) —
+// horizontal scroll-fade was the only affordance for reaching an off-screen tab,
+// with no dropdown, search, or "close others"/"close all" anywhere.
+
+interface OverflowRowProps {
+  tab: WorkspaceTab
+  isActive: boolean
+  projectName: string | undefined
+  onActivate: (id: string) => void
+  onClose: (id: string) => void
+}
+
+function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: OverflowRowProps) {
+  const { data: endpoints } = useEndpointList(tab.type === 'endpoint' ? tab.projectId : '')
+  const endpoint = tab.type === 'endpoint' ? endpoints?.find((e) => e.id === tab.endpointId) : undefined
+
+  let icon: ReactNode = null
+  let label = 'Loading…'
+  if (tab.type === 'project') {
+    icon = <Settings size={11} className="shrink-0 text-muted-foreground" />
+    label = tab.label ?? 'Project Settings'
+  } else if (tab.type === 'scratchpad') {
+    icon = <Terminal size={11} className="shrink-0 text-muted-foreground" />
+    label = 'Scratchpad'
+  } else if (endpoint) {
+    icon = <MethodBadge method={endpoint.method} className="w-auto" />
+    label = endpoint.name || endpoint.path
+  }
+
+  return (
+    <div
+      role="option"
+      aria-selected={isActive}
+      tabIndex={0}
+      className={cn(
+        'flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs cursor-pointer',
+        'hover:bg-accent hover:text-accent-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring',
+        isActive && 'bg-accent/50',
+      )}
+      onClick={() => onActivate(tab.id)}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+    >
+      <span className="flex items-center gap-2 min-w-0">
+        {icon}
+        <span className="truncate max-w-48">{label}</span>
+        {projectName && tab.type === 'endpoint' && (
+          <span className="text-muted-foreground truncate max-w-24">{projectName}</span>
+        )}
+      </span>
+      <button
+        className="shrink-0 rounded-sm w-5 h-5 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted"
+        onClick={(e) => {
+          e.stopPropagation()
+          onClose(tab.id)
+        }}
+        aria-label={`Close ${label}`}
+      >
+        <X size={10} />
+      </button>
+    </div>
+  )
+}
+
+interface TabOverflowMenuProps {
+  openTabs: WorkspaceTab[]
+  activeTabId: string | null
+  onActivate: (id: string) => void
+  onClose: (id: string) => void
+  onCloseOthers: (keepId: string) => void
+  onCloseAll: () => void
+}
+
+function TabOverflowMenu({
+  openTabs,
+  activeTabId,
+  onActivate,
+  onClose,
+  onCloseOthers,
+  onCloseAll,
+}: TabOverflowMenuProps) {
+  const [open, setOpen] = useState(false)
+  const [filter, setFilter] = useState('')
+  const { data: projects } = useProjectList()
+  const queryClient = useQueryClient()
+  const filterInputRef = useRef<HTMLInputElement>(null)
+
+  const projectNameById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const p of projects ?? []) map.set(p.id, p.name)
+    return map
+  }, [projects])
+
+  const filteredTabs = useMemo(() => {
+    const q = filter.trim().toLowerCase()
+    if (!q) return openTabs
+    return openTabs.filter((tab) => {
+      if (tab.type === 'scratchpad') return 'scratchpad'.includes(q)
+      if (tab.type === 'project') return (tab.label ?? 'project settings').toLowerCase().includes(q)
+      const cached = queryClient.getQueryData<Endpoint[]>(endpointListQueryKey(tab.projectId))
+      const endpoint = cached?.find((e) => e.id === tab.endpointId)
+      const projectName = projectNameById.get(tab.projectId) ?? ''
+      const haystack = `${endpoint?.name ?? ''} ${endpoint?.path ?? ''} ${projectName}`.toLowerCase()
+      return haystack.includes(q)
+    })
+  }, [filter, openTabs, queryClient, projectNameById])
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setFilter('')
+      }}
+    >
+      <PopoverTrigger
+        className={cn(
+          'shrink-0 h-7 px-1.5 flex items-center gap-0.5 rounded-md self-center mr-1',
+          'text-muted-foreground hover:text-foreground hover:bg-muted',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        )}
+        aria-label={`${openTabs.length} open tabs — show all`}
+        title="Show all open tabs"
+      >
+        <ChevronDown size={12} />
+        <span className="text-[10px] tabular-nums">{openTabs.length}</span>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-64 p-0" initialFocus={filterInputRef}>
+        <div className="p-1">
+          <input
+            ref={filterInputRef}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter open tabs…"
+            className="w-full h-7 px-2 rounded-md border border-border bg-transparent text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          />
+        </div>
+        <div className="flex items-center gap-2 px-2 py-1">
+          <button
+            className="text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-40"
+            disabled={!activeTabId || openTabs.length <= 1}
+            onClick={() => {
+              if (activeTabId) onCloseOthers(activeTabId)
+              setOpen(false)
+            }}
+          >
+            Close others
+          </button>
+          <button
+            className="text-[11px] text-muted-foreground hover:text-foreground"
+            onClick={() => {
+              onCloseAll()
+              setOpen(false)
+            }}
+          >
+            Close all
+          </button>
+        </div>
+        <div className="-mx-1 my-1 h-px bg-border" />
+        <div className="max-h-72 overflow-y-auto p-1" role="listbox" aria-label="Open tabs">
+          {filteredTabs.length === 0 && (
+            <div className="px-2 py-3 text-xs text-muted-foreground text-center">No matching tabs</div>
+          )}
+          {filteredTabs.map((tab) => (
+            <OverflowTabRow
+              key={tab.id}
+              tab={tab}
+              isActive={tab.id === activeTabId}
+              projectName={projectNameById.get(tab.projectId)}
+              onActivate={(id) => {
+                onActivate(id)
+                setOpen(false)
+              }}
+              onClose={onClose}
+            />
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 // ── TabBar ────────────────────────────────────────────────────────────────────
 
 export function TabBar() {
@@ -260,36 +446,57 @@ export function TabBar() {
 
   if (openTabs.length === 0) return null
 
+  const isOverflowing = showLeftFade || showRightFade
+
+  const closeOtherTabs = (keepId: string) => {
+    for (const tab of openTabs) if (tab.id !== keepId) closeTab(tab.id)
+  }
+  const closeAllTabs = () => {
+    for (const tab of openTabs) closeTab(tab.id)
+  }
+
   return (
-    <div className="relative h-9 shrink-0 border-b border-border bg-muted/20">
-      <div
-        ref={scrollRef}
-        className="h-full flex items-end gap-0.5 px-1.5 overflow-x-auto"
-        role="tablist"
-        aria-label="Open endpoints"
-      >
-        {openTabs.map((tab) => (
-          <TabItem
-            key={tab.id}
-            tab={tab}
-            isActive={activeTabId === tab.id}
-            onActivate={setActiveTab}
-            onClose={closeTab}
+    <div className="h-9 shrink-0 border-b border-border bg-muted/20 flex items-stretch">
+      <div className="relative h-full min-w-0 flex-1">
+        <div
+          ref={scrollRef}
+          className="h-full flex items-end gap-0.5 px-1.5 overflow-x-auto"
+          role="tablist"
+          aria-label="Open endpoints"
+        >
+          {openTabs.map((tab) => (
+            <TabItem
+              key={tab.id}
+              tab={tab}
+              isActive={activeTabId === tab.id}
+              onActivate={setActiveTab}
+              onClose={closeTab}
+            />
+          ))}
+        </div>
+        {showLeftFade && (
+          <div
+            aria-hidden
+            data-testid="tab-bar-fade-left"
+            className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-muted/80 to-transparent dark:from-background/90"
           />
-        ))}
+        )}
+        {showRightFade && (
+          <div
+            aria-hidden
+            data-testid="tab-bar-fade-right"
+            className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-muted/80 to-transparent dark:from-background/90"
+          />
+        )}
       </div>
-      {showLeftFade && (
-        <div
-          aria-hidden
-          data-testid="tab-bar-fade-left"
-          className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-muted/80 to-transparent dark:from-background/90"
-        />
-      )}
-      {showRightFade && (
-        <div
-          aria-hidden
-          data-testid="tab-bar-fade-right"
-          className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-muted/80 to-transparent dark:from-background/90"
+      {isOverflowing && (
+        <TabOverflowMenu
+          openTabs={openTabs}
+          activeTabId={activeTabId}
+          onActivate={setActiveTab}
+          onClose={closeTab}
+          onCloseOthers={closeOtherTabs}
+          onCloseAll={closeAllTabs}
         />
       )}
     </div>

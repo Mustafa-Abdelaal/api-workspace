@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -285,5 +285,100 @@ describe('TabBar', () => {
 
     expect(screen.getByTestId('tab-bar-fade-left')).toBeInTheDocument()
     expect(screen.queryByTestId('tab-bar-fade-right')).not.toBeInTheDocument()
+  })
+
+  // ── Tab overflow menu (2026-08-20 UX audit P1-3) ───────────────────────────
+
+  it('shows no overflow menu when tabs fit within the visible width', () => {
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 400 })
+    fireEvent.scroll(tablist)
+
+    expect(screen.queryByLabelText(/open tabs — show all/i)).not.toBeInTheDocument()
+  })
+
+  it('shows an overflow menu button with the open-tab count once tabs overflow', () => {
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    expect(screen.getByLabelText('2 open tabs — show all')).toBeInTheDocument()
+  })
+
+  it('lists every open tab in the overflow menu and activates one on click', async () => {
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    await user.click(screen.getByLabelText('2 open tabs — show all'))
+    const menu = await screen.findByRole('dialog')
+    expect(within(menu).getAllByText(mockProjects[0].name)).toHaveLength(2)
+    expect(within(menu).getAllByText('/users')).toHaveLength(2)
+
+    await user.click(within(menu).getByText('POST'))
+    expect(useUIStore.getState().activeTabId).toBe(ep2.id)
+  })
+
+  it('filters the overflow menu list as the user types', async () => {
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    await user.click(screen.getByLabelText('2 open tabs — show all'))
+    const menu = await screen.findByRole('dialog')
+    await user.type(within(menu).getByPlaceholderText('Filter open tabs…'), 'nonexistent-xyz')
+    expect(within(menu).getByText('No matching tabs')).toBeInTheDocument()
+  })
+
+  it('closes every other tab when "Close others" is clicked in the overflow menu', async () => {
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    await user.click(screen.getByLabelText('2 open tabs — show all'))
+    const menu = await screen.findByRole('dialog')
+    await user.click(within(menu).getByText('Close others'))
+    expect(useUIStore.getState().openTabs).toHaveLength(1)
+    expect(useUIStore.getState().openTabs[0].id).toBe(ep1.id)
+  })
+
+  it('closes every tab when "Close all" is clicked in the overflow menu', async () => {
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    await user.click(screen.getByLabelText('2 open tabs — show all'))
+    const menu = await screen.findByRole('dialog')
+    await user.click(within(menu).getByText('Close all'))
+    expect(useUIStore.getState().openTabs).toHaveLength(0)
+  })
+
+  // ── Draft preservation on tab close (2026-08-20 UX audit P1-2) ─────────────
+
+  it('preserves the request draft in the store when a tab is closed', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      requestDrafts: {
+        [ep1.id]: { method: ep1.method, url: '/changed', headers: [], body: '' },
+      },
+    })
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+    await user.click(screen.getByRole('button', { name: 'Close /users' }))
+    expect(useUIStore.getState().requestDrafts[ep1.id]).toEqual({
+      method: ep1.method,
+      url: '/changed',
+      headers: [],
+      body: '',
+    })
   })
 })

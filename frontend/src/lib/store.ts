@@ -493,7 +493,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   closeTab: (id) => {
-    const { openTabs, activeTabId, requestDrafts } = get()
+    const { openTabs, activeTabId } = get()
     const idx = openTabs.findIndex((t) => t.id === id)
     if (idx === -1) return
 
@@ -506,18 +506,13 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       nextActiveId = successor?.id ?? null
     }
 
-    // Clean up per-tab request state atomically with the tab removal
-    const nextDrafts = { ...requestDrafts }
-    delete nextDrafts[id]
-    const nextChainRules = { ...get().chainRules }
-    delete nextChainRules[id]
-    const nextBodyModes = { ...get().bodyModes }
-    delete nextBodyModes[id]
-    const nextFormRows = { ...get().formRows }
-    delete nextFormRows[id]
-    const nextDisabledProjectHeaders = { ...get().disabledProjectHeaders }
-    delete nextDisabledProjectHeaders[id]
-
+    // Deliberately does NOT clear requestDrafts/chainRules/bodyModes/formRows/
+    // disabledProjectHeaders for this tab id (2026-08-20 UX audit P1-2) — an endpoint
+    // tab's id is the endpoint's own id (stable across opens), so keeping this
+    // in-memory editing state around lets a dirty method/URL/body/header edit survive
+    // closing the tab and come back exactly as left when the same endpoint is reopened
+    // in the same session, instead of being silently discarded. Only execution/response
+    // state (not an edit the user made) is cleared, matching prior behavior.
     useExecutionStore.getState().clearTab(id)
     _persistTabs(next, nextActiveId)
 
@@ -525,11 +520,6 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       openTabs: next,
       activeTabId: nextActiveId,
       selectedProjectId: _projectIdForTab(next, nextActiveId) || get().selectedProjectId,
-      requestDrafts: nextDrafts,
-      chainRules: nextChainRules,
-      bodyModes: nextBodyModes,
-      formRows: nextFormRows,
-      disabledProjectHeaders: nextDisabledProjectHeaders,
     })
   },
 

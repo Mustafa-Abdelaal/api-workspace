@@ -289,7 +289,7 @@ Open an endpoint tab, then use the sub-tabs in the request panel:
 - **Scripts** — pre-request/test scripts, including variable-extraction rules that pull a value out of the response and persist it into an environment/project/global variable.
 - **Edit as cURL** (`Cmd/Ctrl+E`) — toggle the whole request into a raw cURL command for quick edits; **Copy as cURL** (`Cmd/Ctrl+Shift+C`) copies the equivalent command.
 - A URL containing a bare `{param}` (as opposed to `{{variable}}`) is flagged inline as an unresolved path parameter, with a hint that the workspace's variable syntax is double-braced.
-- Click **Send** (or `Cmd/Ctrl+Enter`) to execute the request directly against the live API and view the response in the **Response** panel (headers, pretty/raw body). A failed dispatch (network error, CORS, unreachable host, unresolved URL) surfaces a specific reason instead of a generic error where one can be determined.
+- Click **Send** (or `Cmd/Ctrl+Enter`) to execute the request directly against the live API and view the response in the **Response** panel (headers, pretty/raw body). A failed dispatch (network error, CORS, unreachable host, unresolved URL) surfaces a specific reason instead of a generic error where one can be determined. A response body over ~300KB is not rendered by default (pretty tree and syntax-highlighted raw view are both expensive on very large bodies) — a size notice offers **Show full response anyway** to render it in full.
 - **Save endpoint** with `Cmd/Ctrl+S`.
 
 ### Contracts (DTOs & Resources)
@@ -384,6 +384,7 @@ docker compose run -d --rm -p 8001:8001 \
 - **Backend/DB health indicator** — colored dot in the top bar (green = healthy, amber = DB warming up, red = backend offline); click to see details or retry.
 - **Responsive collapse** — below about 900–1024px (with the Variables panel open) the sidebar automatically collapses into a slide-out drawer (reopen via the slim edge tab, or `Escape`/backdrop-click to dismiss) so the request bar and Send button always stay reachable.
 - **Close the active tab** — `Cmd/Ctrl+W`.
+- **Tab overflow menu** — once open tabs no longer fit the tab strip, a chevron button showing the open-tab count appears at its right edge. It opens a filterable list of every open tab (method, name, project) that you can click to jump to, plus **Close others** and **Close all**.
 
 ### Keyboard Shortcuts
 

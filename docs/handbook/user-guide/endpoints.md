@@ -38,7 +38,7 @@ A couple of details worth knowing:
 - If you type a URL with a bare `{param}` (single braces — a common style from other tools), Postboy flags it inline as unresolved and reminds you the variable syntax here is double braces: `{{param}}`.
 - `Cmd/Ctrl+E` toggles the whole request into raw cURL for a quick manual edit; `Cmd/Ctrl+Shift+C` copies it as cURL without leaving the form.
 
-Hit **Send** (or `Cmd/Ctrl+Enter`). The response shows up in the Response panel — headers, and a pretty or raw view of the body. If the request never actually reached the server (a network problem, a CORS block, an unreachable host, a `{{variable}}` that never resolved), you'll get a specific reason instead of a blank failure wherever Postboy can figure one out.
+Hit **Send** (or `Cmd/Ctrl+Enter`). The response shows up in the Response panel — headers, and a pretty or raw view of the body. If the request never actually reached the server (a network problem, a CORS block, an unreachable host, a `{{variable}}` that never resolved), you'll get a specific reason instead of a blank failure wherever Postboy can figure one out. A very large body (over ~300KB) isn't rendered automatically — you'll see its size with a **Show full response anyway** option instead, so an unexpectedly huge payload doesn't stall the tab.
 
 Save your changes with `Cmd/Ctrl+S`.
 
