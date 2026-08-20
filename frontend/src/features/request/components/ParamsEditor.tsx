@@ -40,8 +40,8 @@ function parseQueryString(url: string): Omit<ParamsEditorRow, 'id'>[] {
 // No encoding so {{variable}} tokens survive the round-trip.
 function serializeRows(rows: ParamsEditorRow[]): string {
   return rows
-    .filter((r) => r.enabled && r.key.trim())
-    .map((r) => `${r.key.trim()}=${r.value}`)
+    .filter((r) => r.enabled && (r.key ?? '').trim())
+    .map((r) => `${(r.key ?? '').trim()}=${r.value ?? ''}`)
     .join('&')
 }
 
@@ -114,7 +114,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
     applyRows(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)))
   }
 
-  const activeCount = rows.filter((r) => r.enabled && r.key.trim()).length
+  const activeCount = rows.filter((r) => r.enabled && (r.key ?? '').trim()).length
 
   useEffect(() => {
     onCountChange?.(activeCount)
@@ -147,7 +147,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
                 !row.enabled && 'opacity-50',
               )}
               placeholder="key"
-              value={row.key}
+              value={row.key ?? ''}
               onChange={(e) => updateRow(row.id, { key: e.target.value })}
               aria-label="Parameter key"
             />
@@ -157,7 +157,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
                 !row.enabled && 'opacity-50',
               )}
               placeholder="value"
-              value={row.value}
+              value={row.value ?? ''}
               onChange={(v) => updateRow(row.id, { value: v })}
               suggestions={suggestions}
               aria-label="Parameter value"

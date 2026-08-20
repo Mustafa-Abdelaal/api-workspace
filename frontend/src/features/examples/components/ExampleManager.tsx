@@ -59,6 +59,9 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
 
   // Derive from live cache so edits to an example immediately reflect in the preview.
   const selectedExample = sorted.find((e) => e.id === selectedExampleId) ?? null
+  const selectedExampleDrift = selectedExample
+    ? computeExampleContractDrift(selectedExample.contract_snapshot, currentDtoFields, currentResourceFields)
+    : null
 
   function handleLoad(example: EndpointExample) {
     const headers = Object.entries(example.request_headers ?? {}).map(([key, value]) => ({
@@ -179,13 +182,16 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
                 </span>
               )}
 
-              {/* Contract-drift-since-capture indicator — Phase 6.2 P2-7 */}
+              {/* Contract-drift-since-capture indicator — Phase 6.2 P2-7. Rendered as visible
+                  text, not only a `title` tooltip (2026-08-20 UX audit P2-6) — the message
+                  is otherwise inaccessible to keyboard/touch users and has no ARIA name. */}
               {drift.stale && (
                 <span
-                  className="shrink-0 text-yellow-700 dark:text-yellow-400"
+                  className="shrink-0 flex items-center gap-1 text-[10px] font-medium text-yellow-700 dark:text-yellow-400"
                   title={`Contract has changed since this was captured: ${drift.changedFields.join(', ')}`}
                 >
                   <AlertTriangle size={11} />
+                  Contract changed
                 </span>
               )}
 
@@ -243,6 +249,16 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
       {/* Request + Response preview */}
       {selectedExample && (
         <div className="mx-2 mb-2 flex flex-col gap-1.5">
+          {/* Stale-example banner — the row indicator above is easy to miss; naming the
+              delta here too closes the gap the audit found (P2-6). */}
+          {selectedExampleDrift?.stale && (
+            <div className="flex items-start gap-1.5 border border-yellow-400/30 bg-yellow-500/10 rounded p-2 text-[11px] text-yellow-800 dark:text-yellow-300">
+              <AlertTriangle size={12} className="shrink-0 mt-0.5" />
+              <span>
+                Contract has changed since this was captured: {selectedExampleDrift.changedFields.join(', ')}
+              </span>
+            </div>
+          )}
           {/* REQUEST section */}
           <div className="border border-border rounded p-2 flex flex-col gap-1.5">
             <button

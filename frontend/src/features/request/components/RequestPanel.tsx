@@ -187,8 +187,8 @@ export function RequestPanel({
     if (!endpoint) return
     // Serialize persisted query params into the initial URL so ParamsEditor and the
     // URL bar start in sync. initDraft is idempotent — existing drafts are preserved.
-    const enabledParams = (endpoint.query_params ?? []).filter((p) => p.enabled && p.key.trim())
-    const qs = enabledParams.map((p) => `${p.key.trim()}=${p.value}`).join('&')
+    const enabledParams = (endpoint.query_params ?? []).filter((p) => p.enabled && (p.key ?? '').trim())
+    const qs = enabledParams.map((p) => `${(p.key ?? '').trim()}=${p.value ?? ''}`).join('&')
     const url = qs ? `${endpoint.path}?${qs}` : endpoint.path
     // Seed persisted headers the same way (audit F-H3) — previously headers lived only
     // in this ephemeral draft and vanished on refresh/reopen since nothing here read

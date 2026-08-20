@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { FieldTable } from './FieldTable'
 import type { Field } from '@/types/field'
 
@@ -136,7 +136,7 @@ describe('FieldTable', () => {
     expect(screen.queryByTestId('new-field-row')).not.toBeInTheDocument()
   })
 
-  it('onUpdate and onDelete are forwarded to FieldRow', () => {
+  it('onUpdate and onDelete are forwarded to FieldRow', async () => {
     const onUpdate = vi.fn()
     const onDelete = vi.fn()
     render(
@@ -149,8 +149,11 @@ describe('FieldTable', () => {
         onDelete={onDelete}
       />,
     )
-    // Delete field 'email'
+    // Delete field 'email' — confirmed via the AlertDialog FieldRow now requires
+    // (2026-08-20 audit P1-5)
     fireEvent.click(screen.getByRole('button', { name: /delete field email/i }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /^delete$/i }))
     expect(onDelete).toHaveBeenCalledWith('f1')
   })
 

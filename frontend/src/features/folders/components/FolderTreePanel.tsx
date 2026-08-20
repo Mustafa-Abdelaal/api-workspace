@@ -207,6 +207,14 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     .filter((e) => !isFiltering || matchesEndpointQuery(e, filterQuery))
     .sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
 
+  // Folders actually rendered — same predicate the render loop below applies, shared here
+  // so the empty-state check reflects what's on screen instead of the unfiltered folder
+  // count (2026-08-20 UX audit P2-4: a no-match filter used to fall back to the true-empty
+  // "No endpoints yet." message instead of naming the query).
+  const visibleRootFolders = isFiltering
+    ? rootFolders.filter((folder) => subtreeHasEndpoint(folder.id, () => true, childrenOf, endpointsInFolder))
+    : rootFolders
+
   const ungroupedIds = ungroupedEndpoints.map((e) => e.id)
 
   // Roving tabindex for the sidebar's `role="tree"` (audit 2026-08-17 §5 P1 "no tree
@@ -697,11 +705,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                   the flat items that sit alongside it at the root level. */}
               {rootFolders.length > 0 && (
                 <div role="group" aria-label="Folders">
-                  {rootFolders
-                    .filter((folder) => {
-                      if (!isFiltering) return true
-                      return subtreeHasEndpoint(folder.id, () => true, childrenOf, endpointsInFolder)
-                    })
+                  {visibleRootFolders
                     .map((folder) => (
                       <FolderRow
                         key={folder.id}
@@ -766,8 +770,20 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
               {/* Root drop zone — visible drop target when dragging */}
               {(activeEndpoint || draggedFolderId) && <RootDropZone />}
 
-              {rootFolders.length === 0 && ungroupedEndpoints.length === 0 && !isCreatingRootFolder && (
-                <p className="px-2 py-1 text-xs text-muted-foreground">No endpoints yet.</p>
+              {visibleRootFolders.length === 0 && ungroupedEndpoints.length === 0 && !isCreatingRootFolder && (
+                isFiltering ? (
+                  <p className="px-2 py-1 text-xs text-muted-foreground">
+                    No endpoints match &ldquo;{filterQuery}&rdquo;.{' '}
+                    <button
+                      className="text-foreground underline underline-offset-2 hover:no-underline"
+                      onClick={() => setFilterQuery('')}
+                    >
+                      Clear filter
+                    </button>
+                  </p>
+                ) : (
+                  <p className="px-2 py-1 text-xs text-muted-foreground">No endpoints yet.</p>
+                )
               )}
             </>
           )}

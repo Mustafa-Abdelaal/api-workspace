@@ -1,4 +1,4 @@
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDown, Plus, X } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import {
@@ -73,12 +73,13 @@ export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
           <button
             onClick={() => addChainRule(tabId)}
             className={cn(
-              'h-7 px-3 text-xs font-medium rounded border border-border',
+              'h-7 px-3 flex items-center gap-1 text-xs font-medium rounded border border-border',
               'text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors',
             )}
             aria-label="Add extraction rule"
           >
-            + Add Rule
+            <Plus size={11} />
+            Add Rule
           </button>
         </div>
       </div>

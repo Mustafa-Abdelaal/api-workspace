@@ -5,7 +5,16 @@ import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useDeleteEndpoint, useDuplicateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
-import { EndpointRowDeleteConfirm } from './EndpointRowDeleteConfirm'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from '@/components/ui/alert-dialog'
 import type { Endpoint } from '@/types/endpoint'
 
 interface EndpointRowProps {
@@ -35,7 +44,7 @@ export function EndpointRow({
   activeTreeitemId,
   onFocusTreeitem,
 }: EndpointRowProps) {
-  const [isPendingDelete, setIsPendingDelete] = useState(false)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const deleteEndpoint = useDeleteEndpoint(endpoint.project_id)
   const duplicateEndpoint = useDuplicateEndpoint(endpoint.project_id)
   const rowRef = useRef<HTMLDivElement>(null)
@@ -51,22 +60,12 @@ export function EndpointRow({
   function handleDeleteConfirm() {
     deleteEndpoint.mutate(endpoint.id, {
       onSuccess: () => onDeleted(endpoint.id),
-      onSettled: () => setIsPendingDelete(false),
+      onSettled: () => setShowDeleteDialog(false),
     })
   }
 
-  if (isPendingDelete) {
-    return (
-      <EndpointRowDeleteConfirm
-        endpointName={endpoint.name ?? endpoint.path}
-        isPending={deleteEndpoint.isPending}
-        onConfirm={handleDeleteConfirm}
-        onCancel={() => setIsPendingDelete(false)}
-      />
-    )
-  }
-
   return (
+    <>
     <div
       ref={(node) => {
         setNodeRef(node)
@@ -75,7 +74,7 @@ export function EndpointRow({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       data-testid="endpoint-row"
       className={cn(
-        'h-7 px-1 flex items-center gap-1 rounded-sm group',
+        'relative h-7 px-1 flex items-center gap-1 rounded-sm group',
         'hover:bg-accent hover:text-accent-foreground',
         isActive && 'bg-accent text-accent-foreground',
         isDragging && 'opacity-50',
@@ -91,7 +90,10 @@ export function EndpointRow({
           <GripVertical size={11} />
         </span>
       )}
-      <MethodBadge method={endpoint.method} />
+      {/* Sized to its content rather than a fixed w-14 — DELETE/PATCH badges no longer
+          reserve 56px for every method, freeing width for the name button below
+          (2026-08-20 UX audit P1-4; matches TabBar's existing `w-auto` override). */}
+      <MethodBadge method={endpoint.method} className="w-auto" />
       {/* The row's only "primary action" control — kept as a real, standalone `<button>`
           rather than nesting it (or the drag handle / edit-duplicate-delete buttons above
           and below) inside a `role="button"` row div, which is an invalid ARIA/HTML content
@@ -117,8 +119,13 @@ export function EndpointRow({
           <span className="flex-1 min-w-10 truncate font-mono text-xs text-muted-foreground" title={endpoint.path}>{endpoint.path}</span>
         )}
       </button>
+      {/* Absolutely positioned instead of a flex sibling — the previous layout reserved
+          76px of every row for these three buttons even while invisible at rest, which
+          is what crushed the name button down to ~40px (2026-08-20 UX audit P1-4). An
+          opaque background matches the row's own hover/active fill so the buttons don't
+          float over the truncated name text without a backdrop. */}
       {canEdit && (
-        <span className="shrink-0 flex gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+        <span className="absolute right-1 top-1/2 -translate-y-1/2 flex gap-0.5 pl-1 rounded-sm bg-accent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
           <button
             className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
             onClick={() => onEdit(endpoint)}
@@ -138,7 +145,7 @@ export function EndpointRow({
           </button>
           <button
             className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
-            onClick={() => setIsPendingDelete(true)}
+            onClick={() => setShowDeleteDialog(true)}
             aria-label={`Delete ${endpoint.name ?? endpoint.path}`}
             title="Delete"
           >
@@ -147,5 +154,29 @@ export function EndpointRow({
         </span>
       )}
     </div>
+
+    <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete endpoint</AlertDialogTitle>
+          <AlertDialogDescription>
+            Delete &ldquo;{endpoint.name ?? endpoint.path}&rdquo;? This cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => setShowDeleteDialog(false)}>
+            Cancel
+          </AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={handleDeleteConfirm}
+            disabled={deleteEndpoint.isPending}
+          >
+            {deleteEndpoint.isPending ? 'Deleting…' : 'Delete'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   )
 }

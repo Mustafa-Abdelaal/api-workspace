@@ -5,6 +5,8 @@ import { useWindowWidth } from '@/hooks/useWindowWidth'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { computeShellCollapse } from '@/lib/workspaceShellLayout'
 import { Button } from '@/components/ui/button'
+import { WorkspaceErrorBoundary } from '@/components/WorkspaceErrorBoundary'
+import { TabErrorBoundary } from '@/components/TabErrorBoundary'
 import { TopBar } from '@/components/workspace/TopBar'
 import { TabBar } from '@/components/workspace/TabBar'
 import { EndpointSummaryCard } from '@/components/workspace/EndpointSummaryCard'
@@ -550,6 +552,7 @@ export function WorkspacePage() {
   )
 
   return (
+    <WorkspaceErrorBoundary>
     <div className="h-screen flex flex-col overflow-hidden bg-background text-foreground">
       <TopBar />
 
@@ -601,7 +604,8 @@ export function WorkspacePage() {
             <TabBar />
 
             {activeTab ? (
-              activeTab.type === 'scratchpad' ? (
+              <TabErrorBoundary key={activeTab.id}>
+              {activeTab.type === 'scratchpad' ? (
                 <div className="flex-1 overflow-hidden">
                   <ScratchpadPanel />
                 </div>
@@ -687,7 +691,8 @@ export function WorkspacePage() {
                   )}
                 </div>
               </>
-              )
+              )}
+              </TabErrorBoundary>
             ) : (
               <EmptyState
                 hasProject={!!selectedProject}
@@ -725,5 +730,6 @@ export function WorkspacePage() {
         />
       )}
     </div>
+    </WorkspaceErrorBoundary>
   )
 }

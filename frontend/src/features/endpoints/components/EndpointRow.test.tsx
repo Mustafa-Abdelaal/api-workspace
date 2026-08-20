@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -141,20 +141,25 @@ describe('EndpointRow', () => {
   })
 
   // ── Delete flow ────────────────────────────────────────────────────────────
+  // Uses the shared AlertDialog primitive (2026-08-20 UX audit P1-5 — unifies this with
+  // FolderRow's delete confirmation instead of an inline Yes/No strip).
 
-  it('shows a delete confirmation when the delete button is clicked', async () => {
+  it('shows a delete confirmation dialog when the delete button is clicked', async () => {
     const user = userEvent.setup()
     renderRow()
     await user.click(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))
-    expect(screen.getByRole('button', { name: 'Confirm delete' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Cancel delete' })).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: /^delete$/i })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: /^cancel$/i })).toBeInTheDocument()
   })
 
-  it('reverts to normal row when cancel is clicked in delete confirm', async () => {
+  it('closes the dialog without deleting when Cancel is clicked', async () => {
     const user = userEvent.setup()
     renderRow()
     await user.click(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))
-    await user.click(screen.getByRole('button', { name: 'Cancel delete' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /^cancel$/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: `Delete ${endpoint.path}` })).toBeInTheDocument()
   })
 
@@ -163,22 +168,22 @@ describe('EndpointRow', () => {
     const onDeleted = vi.fn()
     renderRow({ onDeleted })
     await user.click(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))
-    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /^delete$/i }))
     await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(endpoint.id))
   })
 
-  it('resets the delete confirmation state after a successful delete', async () => {
+  it('closes the dialog after a successful delete', async () => {
     const user = userEvent.setup()
     renderRow()
     await user.click(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))
-    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
-    // onSettled resets isPendingDelete — confirmation is dismissed
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument(),
-    )
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /^delete$/i }))
+    // onSettled closes the dialog
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('dismisses the confirmation prompt when the delete API call fails (onSettled fires regardless)', async () => {
+  it('closes the dialog when the delete API call fails (onSettled fires regardless)', async () => {
     server.use(
       http.delete(`${API}/endpoints/${endpoint.id}`, () =>
         HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
@@ -187,11 +192,10 @@ describe('EndpointRow', () => {
     const user = userEvent.setup()
     renderRow()
     await user.click(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))
-    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
-    // onSettled fires on both success and error — confirmation should be gone
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument(),
-    )
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /^delete$/i }))
+    // onSettled fires on both success and error — dialog should be gone
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   // ── Duplicate flow ─────────────────────────────────────────────────────────

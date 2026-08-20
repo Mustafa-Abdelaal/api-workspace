@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FieldRow } from './FieldRow'
 import { NewFieldRow } from './NewFieldRow'
@@ -103,11 +103,24 @@ describe('FieldRow — edit mode', () => {
     expect(onUpdate).toHaveBeenCalledWith('field-1', expect.objectContaining({ name: 'email_address' }))
   })
 
-  it('Delete calls onDelete with the field id', () => {
+  it('shows a confirmation dialog and only calls onDelete after confirming (2026-08-20 audit P1-5 — field delete had no confirmation)', async () => {
     const onDelete = vi.fn()
     render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={onDelete} />)
     fireEvent.click(screen.getByRole('button', { name: /delete field email/i }))
+    const dialog = await screen.findByRole('dialog')
+    expect(onDelete).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: /^delete$/i }))
     expect(onDelete).toHaveBeenCalledWith('field-1')
+  })
+
+  it('Cancel in the delete dialog does not call onDelete', async () => {
+    const onDelete = vi.fn()
+    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={onDelete} />)
+    fireEvent.click(screen.getByRole('button', { name: /delete field email/i }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /^cancel$/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(onDelete).not.toHaveBeenCalled()
   })
 
   it('enum textarea only shown when type is enum', () => {

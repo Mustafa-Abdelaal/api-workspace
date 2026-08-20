@@ -12,6 +12,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from '@/components/ui/alert-dialog'
 import { FIELD_TYPES, NESTED_FIELD_TYPES } from '@/lib/constants'
 import type { Field, FieldType, UpdateFieldPayload } from '@/types/field'
 import { TYPE_COLORS, defaultForm, type FieldForm } from './fieldFormUtils'
@@ -28,7 +38,13 @@ interface FieldRowProps {
 
 export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending }: FieldRowProps) {
   const [isEditing, setIsEditing] = useState(false)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [form, setForm] = useState<FieldForm>(() => defaultForm(field))
+
+  function handleDeleteConfirm() {
+    onDelete(field.id)
+    setShowDeleteDialog(false)
+  }
 
   function handleSave() {
     const payload: UpdateFieldPayload = {
@@ -53,6 +69,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending }: Fiel
 
   if (!isEditing) {
     return (
+      <>
       <div
         className="flex items-center gap-2 px-2 py-1 rounded-sm hover:bg-muted/30 group text-xs"
         data-testid={`field-row-${field.id}`}
@@ -93,7 +110,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending }: Fiel
               variant="ghost"
               size="sm"
               className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400"
-              onClick={() => onDelete(field.id)}
+              onClick={() => setShowDeleteDialog(true)}
               disabled={isPending}
               aria-label={`Delete field ${field.name}`}
             >
@@ -102,6 +119,33 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending }: Fiel
           </span>
         )}
       </div>
+
+      {/* Resources are shared across endpoints/workflows with no undo on deletion, so this
+          previously fired instantly with zero confirmation (2026-08-20 UX audit P1-5). */}
+      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete field</AlertDialogTitle>
+            <AlertDialogDescription>
+              Delete &ldquo;{field.name}&rdquo;? This field may be used by endpoints or workflows
+              referencing this contract. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setShowDeleteDialog(false)}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={handleDeleteConfirm}
+              disabled={isPending}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      </>
     )
   }
 

@@ -10,6 +10,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { getBasePathname, stripBaseOverlap, combineBaseAndPath } from '@/lib/urlUtils'
+import { isMacPlatform } from '@/lib/platform'
 import { SendButton } from '@/components/request/SendButton'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { VariableInput } from './VariableInput'
@@ -390,7 +391,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, resolvedBaseUrl = 
               <DropdownMenuItem onClick={onEditCurl} className="text-xs gap-2">
                 <Pencil size={11} />
                 Edit as cURL
-                <span className="ml-auto text-muted-foreground font-mono text-[10px]">⌘E</span>
+                <span className="ml-auto text-muted-foreground font-mono text-[10px]">{isMacPlatform() ? '⌘E' : 'Ctrl+E'}</span>
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

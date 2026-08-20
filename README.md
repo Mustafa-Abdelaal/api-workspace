@@ -300,7 +300,7 @@ Open an endpoint tab, then use the sub-tabs in the request panel:
 
 ### Examples
 - Endpoint tab → **Examples** view tab → **Save as Example** after a successful send to store a documented request/response pair; browse and replay saved examples from the same tab.
-- An Example saved this way also captures a lightweight snapshot of the endpoint's DTO/Resource field names+types at the moment it was saved. If the contract later changes (a field added, removed, or retyped), the Example is flagged as stale in the list, with a tooltip naming what changed — a heads-up that the saved example may no longer represent the current contract, not a blocker.
+- An Example saved this way also captures a lightweight snapshot of the endpoint's DTO/Resource field names+types at the moment it was saved. If the contract later changes (a field added, removed, or retyped), the Example is flagged as stale in the list with a visible "Contract changed" label naming what changed (and the same detail repeated in a banner when the example is expanded) — a heads-up that the saved example may no longer represent the current contract, not a blocker.
 
 ### History
 - Endpoint tab → **History** view tab (the Request Journal) — every sent request against that endpoint is logged server-side (so it's visible to every teammate on the project, not just your browser), capped at the most recent 50 entries **per endpoint**. Click a row to reload that exact request into the runner. A scratchpad tab with no saved endpoint still logs locally only, since there's no endpoint to scope it to server-side.
