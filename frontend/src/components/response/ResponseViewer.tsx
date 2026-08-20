@@ -3,6 +3,7 @@ import { Check, Copy, FoldVertical, SendHorizonal, ShieldCheck, ShieldOff, Unfol
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
+import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { DriftReport } from './DriftReport'
 import { ContractChecklist } from './ContractChecklist'
 import { ResponseBodyView } from './ResponseBodyView'
@@ -14,6 +15,9 @@ type ViewTab = 'body' | 'headers' | 'validation'
 interface ResponseViewerProps {
   tabId: string
   resourceId?: string | null
+  /** Owning project, forwarded (with its governing environment) to the response tree's
+   * "Use as variable" action — `null`/omitted for a scratchpad tab with no fixed project. */
+  projectId?: string | null
 }
 
 function statusColorClass(status: number): string {
@@ -36,9 +40,10 @@ function formatBodySize(body: string): string {
   return `${(bytes / 1024).toFixed(1)} KB`
 }
 
-export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
+export function ResponseViewer({ tabId, resourceId, projectId = null }: ResponseViewerProps) {
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
   const { violations, checklist, requestFailed } = useDriftValidation(tabId, resourceId)
+  const { environmentId } = useGoverningEnvironment(projectId)
   const [viewTab, setViewTab] = useState<ViewTab>('body')
   const [bodyMode, setBodyMode] = useState<BodyMode>('pretty')
   const [copied, setCopied] = useState(false)
@@ -226,6 +231,8 @@ export function ResponseViewer({ tabId, resourceId }: ResponseViewerProps) {
           bodyMode={bodyMode}
           expandToken={expandToken}
           expandTarget={expandTarget}
+          projectId={projectId}
+          environmentId={environmentId}
         />
       )}
       {viewTab === 'headers' && <ResponseHeadersView headers={response.headers} />}

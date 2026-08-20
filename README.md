@@ -289,7 +289,7 @@ Open an endpoint tab, then use the sub-tabs in the request panel:
 - **Extractions** — variable-extraction rules that pull a value out of the response and persist it into an environment/project/global variable.
 - **Edit as cURL** (`Cmd/Ctrl+E`) — toggle the whole request into a raw cURL command for quick edits; **Copy as cURL** (`Cmd/Ctrl+Shift+C`) copies the equivalent command.
 - A URL containing a bare `{param}` (as opposed to `{{variable}}`) is flagged inline as an unresolved path parameter, with a hint that the workspace's variable syntax is double-braced.
-- Click **Send** (or `Cmd/Ctrl+Enter`) to execute the request directly against the live API and view the response in the **Response** panel (headers, pretty/raw body). A failed dispatch (network error, CORS, unreachable host, unresolved URL) surfaces a specific reason instead of a generic error where one can be determined. A response body over ~300KB is not rendered by default (pretty tree and syntax-highlighted raw view are both expensive on very large bodies) — a size notice offers **Show full response anyway** to render it in full. Hovering a node in the pretty tree reveals **Copy value** and **Copy JSON path** (e.g. `data.items[0].id`) actions.
+- Click **Send** (or `Cmd/Ctrl+Enter`) to execute the request directly against the live API and view the response in the **Response** panel (headers, pretty/raw body). A failed dispatch (network error, CORS, unreachable host, unresolved URL) surfaces a specific reason instead of a generic error where one can be determined. A response body over ~300KB is not rendered by default (pretty tree and syntax-highlighted raw view are both expensive on very large bodies) — a size notice offers **Show full response anyway** to render it in full. Hovering a node in the pretty tree reveals **Copy value**, **Copy JSON path** (e.g. `data.items[0].id`), and **Use as variable** (pick a scope — Environment/Project/Global — and a key, defaulting to the field's own name) actions.
 - **Save endpoint** with `Cmd/Ctrl+S`.
 
 ### Contracts (DTOs & Resources)
@@ -307,7 +307,7 @@ Open an endpoint tab, then use the sub-tabs in the request panel:
 
 ### Environments & Variables
 - **Switch active environment** — dropdown in the top bar (also shows **+ New environment…**).
-- **Manage environments and their variables** — top bar → braces icon (or `Cmd/Ctrl+Shift+V`) opens the **Variables panel**, with tabs for project-level variables and per-environment variables. `Cmd/Ctrl+Shift+E` cycles the active environment without opening the panel. A variable whose name looks secret-like (`token`/`secret`/`password`/`key`/`auth`/`credential`) is masked by default with a click-to-reveal toggle, matching the Headers tab's `Authorization` treatment.
+- **Manage environments and their variables** — top bar → braces icon (or `Cmd/Ctrl+Shift+V`) opens the **Variables panel**, with tabs for project-level variables and per-environment variables. `Cmd/Ctrl+Shift+E` cycles the active environment without opening the panel. A variable whose name looks secret-like (`token`/`secret`/`password`/`key`/`auth`/`credential`) is masked by default with a click-to-reveal toggle, matching the Headers tab's `Authorization` treatment. The braces icon itself badges with a count whenever the active request tab's URL, body, or headers still contain an unresolved `{{variable}}`.
 - **Use a variable in a URL/header/body** — reference it with `{{variableName}}` in any field; unresolved vs. resolved values are shown inline as you type (chips render red when unresolved, muted when resolved).
 
 ---
@@ -385,6 +385,7 @@ docker compose run -d --rm -p 8001:8001 \
 - **Responsive collapse** — below about 900–1024px (with the Variables panel open) the sidebar automatically collapses into a slide-out drawer (reopen via the slim edge tab, or `Escape`/backdrop-click to dismiss) so the request bar and Send button always stay reachable.
 - **Close the active tab** — `Cmd/Ctrl+W`.
 - **Tab overflow menu** — once open tabs no longer fit the tab strip, a chevron button showing the open-tab count appears at its right edge. It opens a filterable list of every open tab (method, name, project) that you can click to jump to, plus **Close others** and **Close all**.
+- **Recently opened endpoints** — when you have projects but haven't selected one this session, the center pane lists up to 8 recently-opened endpoints (method badge, name, owning project) instead of a blank hero; click one to jump straight to it.
 
 ### Keyboard Shortcuts
 

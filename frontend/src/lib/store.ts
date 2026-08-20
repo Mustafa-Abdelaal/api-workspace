@@ -83,6 +83,45 @@ function _persistTabs(openTabs: WorkspaceTab[], activeTabId: string | null): voi
 
 const _restoredTabs = _readPersistedTabs(_activeUserId)
 
+// ── Recently opened endpoints ─────────────────────────────────────────────────
+// Namespaced by user id, same rationale and pattern as tab persistence above
+// (2026-08-20 UX audit §21 "Recents + favourites") — fills the "no project
+// selected" empty state for a returning user with somewhere to go, instead of a
+// dead first-run hero. Denormalized (name/method/path captured at open time,
+// not re-fetched) to avoid a per-recent network lookup across projects; may go
+// stale if the endpoint is later renamed, an accepted tradeoff for a
+// low-stakes navigation shortcut.
+
+const RECENTS_KEY = 'postboy:recent-endpoints'
+const RECENTS_CAP = 8
+
+export interface RecentEndpoint {
+  endpointId: string
+  projectId: string
+  method: HttpMethod
+  name: string
+  path: string
+}
+
+function _recentsStorageKey(userId: string | null): string {
+  return `${RECENTS_KEY}:${userId ?? '__anonymous__'}`
+}
+
+function _readPersistedRecents(userId: string | null): RecentEndpoint[] {
+  try {
+    const raw = localStorage.getItem(_recentsStorageKey(userId))
+    return raw ? (JSON.parse(raw) as RecentEndpoint[]) : []
+  } catch {
+    return []
+  }
+}
+
+function _persistRecents(recents: RecentEndpoint[]): void {
+  localStorage.setItem(_recentsStorageKey(_activeUserId), JSON.stringify(recents))
+}
+
+const _restoredRecents = _readPersistedRecents(_activeUserId)
+
 // ── Global variable persistence ────────────────────────────────────────────────
 // Session-scoped in the UI (no backend), but must survive a page reload —
 // otherwise every global variable a user adds "disappears" the moment they
@@ -231,6 +270,13 @@ interface TabState {
 
   /** Open (or reactivate) the single Scratchpad tab. Initialises an empty draft. */
   openScratchpad: () => void
+
+  /** Most-recently-opened endpoints, newest first, capped at `RECENTS_CAP`. */
+  recentEndpoints: RecentEndpoint[]
+
+  /** Records (or moves-to-front) an endpoint in the recents list. Call alongside
+   *  `openTab` wherever an endpoint is opened by the user's own action. */
+  recordRecentEndpoint: (entry: RecentEndpoint) => void
 }
 
 // ── Request State ─────────────────────────────────────────────────────────────
@@ -478,6 +524,14 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   // ── Tabs ─────────────────────────────────────────────────────────────────────
   openTabs: _restoredTabs.openTabs,
   activeTabId: _restoredTabs.activeTabId,
+  recentEndpoints: _restoredRecents,
+
+  recordRecentEndpoint: (entry) => {
+    const deduped = get().recentEndpoints.filter((r) => r.endpointId !== entry.endpointId)
+    const next = [entry, ...deduped].slice(0, RECENTS_CAP)
+    _persistRecents(next)
+    set({ recentEndpoints: next })
+  },
 
   openTab: (tab) => {
     const { openTabs, selectedProjectId } = get()
@@ -1070,6 +1124,7 @@ export function loadUIStoreForUser(userId: string): void {
     openTabs,
     activeTabId,
     selectedProjectId: _projectIdForTab(openTabs, activeTabId),
+    recentEndpoints: _readPersistedRecents(userId),
   })
 }
 
@@ -1088,6 +1143,7 @@ export function clearSessionOnLogout(): void {
     selectedProjectId: null,
     activeEnvironmentId: null,
     globalVariables: [],
+    recentEndpoints: [],
   })
 }
 
@@ -1104,6 +1160,7 @@ export function resetUIStore() {
   localStorage.removeItem(_keys.tabs)
   localStorage.removeItem(_keys.activeTab)
   localStorage.removeItem(GLOBAL_VARS_KEY)
+  localStorage.removeItem(_recentsStorageKey(_activeUserId))
   _activeUserId = null
   document.documentElement.classList.add('dark')
   useUIStore.setState({
@@ -1138,5 +1195,6 @@ export function resetUIStore() {
     requestResponseSplit: 400,
     defaultStepBodyMode: 'form',
     defaultStepAssertionsMode: 'form',
+    recentEndpoints: [],
   })
 }

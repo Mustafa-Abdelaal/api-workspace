@@ -16,6 +16,7 @@ import {
 import { useAuthStore } from '@/lib/authStore'
 import { useLogout } from '@/features/auth/queries/useAuthMutations'
 import { useUIStore } from '@/lib/store'
+import { useUnresolvedVariablesForActiveRequest } from '@/hooks/useUnresolvedVariablesForActiveRequest'
 import { useEnvironmentList, useActivateEnvironment } from '@/features/variables/queries/useEnvironments'
 import { ImportPreviewDialog } from '@/components/workspace/ImportPreviewDialog'
 import { ImportEntrypointDialog } from '@/features/request/components/ImportEntrypointDialog'
@@ -35,6 +36,7 @@ export function TopBar() {
 
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen)
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
+  const unresolvedVariables = useUnresolvedVariablesForActiveRequest()
 
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
@@ -248,11 +250,28 @@ export function TopBar() {
           </Button>
 
           <Button variant="ghost" size="sm"
-            className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
+            className="relative h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
             onClick={toggleGlobalVariablesPanel}
-            aria-label="Toggle variables panel"
-            aria-pressed={globalVariablesPanelOpen}>
+            aria-label={
+              unresolvedVariables.length > 0
+                ? `Toggle variables panel — ${unresolvedVariables.length} unresolved variable${unresolvedVariables.length === 1 ? '' : 's'}`
+                : 'Toggle variables panel'
+            }
+            aria-pressed={globalVariablesPanelOpen}
+            title={
+              unresolvedVariables.length > 0
+                ? `Unresolved: ${unresolvedVariables.join(', ')}`
+                : undefined
+            }>
             <Braces size={14} />
+            {unresolvedVariables.length > 0 && (
+              <span
+                className="absolute -top-1 -right-1 flex items-center justify-center min-w-3.5 h-3.5 px-0.5 rounded-full bg-amber-500 text-white text-[9px] font-medium leading-none"
+                aria-hidden
+              >
+                {unresolvedVariables.length}
+              </span>
+            )}
           </Button>
 
           <Button variant="ghost" size="sm"

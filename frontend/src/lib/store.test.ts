@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUIStore, resetUIStore } from './store'
 import type { JournalEntry } from '@/types/execution'
+import type { RecentEndpoint } from './store'
 
 function makeEntry(overrides: Partial<JournalEntry> = {}): JournalEntry {
   return {
@@ -354,5 +355,66 @@ describe('global variable persistence', () => {
     expect(reloadedStore.getState().globalVariables).toEqual([
       { id: 'v1', key: 'apiKey', value: 'secret' },
     ])
+  })
+})
+
+// Recently opened endpoints fill the "no project selected" empty state for a
+// returning user (2026-08-20 UX audit §21) — must survive a page reload, dedupe
+// by endpointId (moving the reopened entry to the front), and cap at 8 entries.
+describe('recentEndpoints', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  function makeRecent(overrides: Partial<RecentEndpoint> = {}): RecentEndpoint {
+    return {
+      endpointId: crypto.randomUUID(),
+      projectId: 'proj-1',
+      method: 'GET',
+      name: 'List tasks',
+      path: '/tasks',
+      ...overrides,
+    }
+  }
+
+  it('records a new entry at the front and persists it', () => {
+    const entry = makeRecent()
+    useUIStore.getState().recordRecentEndpoint(entry)
+
+    expect(useUIStore.getState().recentEndpoints).toEqual([entry])
+    expect(
+      JSON.parse(localStorage.getItem('postboy:recent-endpoints:__anonymous__') ?? '[]'),
+    ).toEqual([entry])
+  })
+
+  it('moves a re-opened endpoint to the front instead of duplicating it', () => {
+    const a = makeRecent({ endpointId: 'e1', name: 'A' })
+    const b = makeRecent({ endpointId: 'e2', name: 'B' })
+    useUIStore.getState().recordRecentEndpoint(a)
+    useUIStore.getState().recordRecentEndpoint(b)
+    useUIStore.getState().recordRecentEndpoint(a)
+
+    expect(useUIStore.getState().recentEndpoints).toEqual([a, b])
+  })
+
+  it('caps the list at 8 entries, dropping the oldest', () => {
+    for (let i = 0; i < 9; i++) {
+      useUIStore.getState().recordRecentEndpoint(makeRecent({ endpointId: `e${i}`, name: `Endpoint ${i}` }))
+    }
+
+    const recents = useUIStore.getState().recentEndpoints
+    expect(recents).toHaveLength(8)
+    expect(recents[0].endpointId).toBe('e8')
+    expect(recents.find((r) => r.endpointId === 'e0')).toBeUndefined()
+  })
+
+  it('restores previously-persisted recents when the store module is (re-)loaded', async () => {
+    const entry = makeRecent({ endpointId: 'e1' })
+    localStorage.setItem('postboy:recent-endpoints:__anonymous__', JSON.stringify([entry]))
+
+    vi.resetModules()
+    const { useUIStore: reloadedStore } = await import('./store')
+
+    expect(reloadedStore.getState().recentEndpoints).toEqual([entry])
   })
 })

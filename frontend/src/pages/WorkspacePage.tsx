@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { Play, FileCode2, BookOpen, Clock, ShieldCheck, Plus, PanelLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { MethodBadge } from '@/components/MethodBadge'
 import { useWindowWidth } from '@/hooks/useWindowWidth'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { computeShellCollapse } from '@/lib/workspaceShellLayout'
@@ -22,7 +23,7 @@ import { ExampleManager } from '@/features/examples/components/ExampleManager'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import { GlobalVariablesPanel } from '@/features/variables/components/GlobalVariablesPanel'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
-import { useUIStore, useActiveTab } from '@/lib/store'
+import { useUIStore, useActiveTab, type RecentEndpoint } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
@@ -30,7 +31,7 @@ import { useEnvironmentList, useActivateEnvironment, useEnvironmentVariableList 
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { resolveEffectiveBaseUrl, resolveBaseUrlSource, buildVariableMap } from '@/lib/interpolation'
 import type { AuthConfig } from '@/lib/authInjector'
-import type { ProjectRole } from '@/types/project'
+import type { ProjectRole, Project } from '@/types/project'
 import type { Endpoint } from '@/types/endpoint'
 
 const CAN_EDIT: ProjectRole[] = ['owner', 'backend']
@@ -51,6 +52,9 @@ function EmptyState({
   hasAnyProjects,
   onNewProject,
   onNewEndpoint,
+  recentEndpoints,
+  projects,
+  onOpenRecent,
 }: {
   hasProject: boolean
   /** Whether this account has any projects at all — distinguishes a true first-run
@@ -61,10 +65,15 @@ function EmptyState({
   hasAnyProjects: boolean
   onNewProject: () => void
   onNewEndpoint: () => void
+  /** Recently opened endpoints (any project) — fills the returning-user empty state
+   *  with somewhere to go instead of a dead hero (2026-08-20 UX audit §21). */
+  recentEndpoints: RecentEndpoint[]
+  projects: Project[] | undefined
+  onOpenRecent: (recent: RecentEndpoint) => void
 }) {
   if (!hasProject && hasAnyProjects) {
     return (
-      <div className="relative flex flex-col items-center justify-center gap-2 h-full px-8 overflow-hidden">
+      <div className="relative flex flex-col items-center justify-center gap-3 h-full px-8 overflow-hidden">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_8%),transparent_55%)] dark:bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_12%),transparent_55%)]"
@@ -73,6 +82,30 @@ function EmptyState({
           <p className="text-sm font-medium text-foreground mb-1">Select a project</p>
           <p className="text-xs text-muted-foreground">Pick one from the sidebar to pick up where you left off</p>
         </div>
+        {recentEndpoints.length > 0 && (
+          <div className="relative flex flex-col gap-1 w-full max-w-sm" role="list" aria-label="Recently opened endpoints">
+            <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground px-1">
+              Recent
+            </span>
+            {recentEndpoints.map((recent) => {
+              const projectName = projects?.find((p) => p.id === recent.projectId)?.name
+              return (
+                <button
+                  key={recent.endpointId}
+                  role="listitem"
+                  onClick={() => onOpenRecent(recent)}
+                  className="flex items-center gap-2 rounded-sm border border-border/50 bg-background/60 px-2 py-1.5 text-left hover:bg-muted/40 hover:border-border transition-colors"
+                >
+                  <MethodBadge method={recent.method} className="w-auto" />
+                  <span className="flex-1 min-w-0 truncate text-xs text-foreground">{recent.name}</span>
+                  {projectName && (
+                    <span className="shrink-0 text-[10px] text-muted-foreground truncate max-w-24">{projectName}</span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
     )
   }
@@ -195,6 +228,8 @@ export function WorkspacePage() {
   const activeTab = useActiveTab()
   const closeTab = useUIStore((s) => s.closeTab)
   const openTab = useUIStore((s) => s.openTab)
+  const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
+  const recentEndpoints = useUIStore((s) => s.recentEndpoints)
   const reconcileTabsWithProjects = useUIStore((s) => s.reconcileTabsWithProjects)
   const openTabs = useUIStore((s) => s.openTabs)
   const activeTabId = useUIStore((s) => s.activeTabId)
@@ -380,6 +415,19 @@ export function WorkspacePage() {
   function handleEndpointCreated(endpoint: Endpoint) {
     setIsEndpointModalOpen(false)
     openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId: endpoint.project_id })
+    recordRecentEndpoint({
+      endpointId: endpoint.id,
+      projectId: endpoint.project_id,
+      method: endpoint.method,
+      name: endpoint.name ?? endpoint.path,
+      path: endpoint.path,
+    })
+  }
+
+  function handleOpenRecent(recent: RecentEndpoint) {
+    setSelectedProject(recent.projectId)
+    openTab({ type: 'endpoint', id: recent.endpointId, endpointId: recent.endpointId, projectId: recent.projectId })
+    recordRecentEndpoint(recent)
   }
 
   // Reset view to Run whenever the active tab changes
@@ -721,6 +769,9 @@ export function WorkspacePage() {
                 hasAnyProjects={!!projects && projects.length > 0}
                 onNewProject={() => setIsProjectModalOpen(true)}
                 onNewEndpoint={() => setIsEndpointModalOpen(true)}
+                recentEndpoints={recentEndpoints}
+                projects={projects}
+                onOpenRecent={handleOpenRecent}
               />
             )}
           </div>

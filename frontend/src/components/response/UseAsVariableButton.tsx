@@ -1,0 +1,138 @@
+import { useState } from 'react'
+import { Braces } from 'lucide-react'
+import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
+import { useUIStore } from '@/lib/store'
+import { useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
+import { useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import type { ChainRuleScope } from '@/types/chain'
+
+interface UseAsVariableButtonProps {
+  value: string
+  suggestedKey: string
+  projectId?: string | null
+  environmentId?: string | null
+  className?: string
+}
+
+const SCOPE_LABELS: Record<ChainRuleScope, string> = {
+  env: 'Environment',
+  project: 'Project',
+  global: 'Global',
+}
+
+function sanitizeKey(raw: string): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_]/g, '_').replace(/^_+/, '')
+  return cleaned || 'value'
+}
+
+/** Writes a response leaf value straight into the variable store the Workflow extractor
+ * already uses — interactive chaining from the single-request Run view without a
+ * scripting engine (2026-08-20 UX audit P1-6). */
+export function UseAsVariableButton({
+  value,
+  suggestedKey,
+  projectId,
+  environmentId,
+  className,
+}: UseAsVariableButtonProps) {
+  const availableScopes: ChainRuleScope[] = [
+    ...(environmentId ? (['env'] as const) : []),
+    ...(projectId ? (['project'] as const) : []),
+    'global',
+  ]
+
+  const [open, setOpen] = useState(false)
+  const [key, setKey] = useState(() => sanitizeKey(suggestedKey))
+  const [scope, setScope] = useState<ChainRuleScope>(availableScopes[0] ?? 'global')
+
+  const upsertProjectVariable = useUpsertProjectVariable(projectId ?? null)
+  const upsertEnvVariable = useUpsertEnvironmentVariable(environmentId ?? null)
+  const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
+
+  function handleOpenChange(next: boolean) {
+    setOpen(next)
+    if (next) {
+      setKey(sanitizeKey(suggestedKey))
+      setScope(availableScopes[0] ?? 'global')
+    }
+  }
+
+  function handleSave() {
+    const trimmedKey = key.trim()
+    if (!trimmedKey) return
+
+    if (scope === 'global') {
+      upsertGlobalVariable(trimmedKey, value)
+    } else if (scope === 'project') {
+      if (!projectId) return
+      upsertProjectVariable.mutate({ key: trimmedKey, value })
+    } else {
+      if (!environmentId) return
+      upsertEnvVariable.mutate({ key: trimmedKey, value })
+    }
+
+    toast.success(`Saved {{${trimmedKey}}}`)
+    setOpen(false)
+  }
+
+  return (
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <PopoverTrigger
+        className={cn(
+          'shrink-0 w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground transition-colors rounded-sm',
+          className,
+        )}
+        aria-label="Use as variable"
+        title="Use as variable"
+      >
+        <Braces size={10} />
+      </PopoverTrigger>
+      <PopoverContent className="w-64 p-3" align="start">
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-medium text-foreground">Use as variable</span>
+          <p className="truncate font-mono text-[10px] text-muted-foreground" title={value}>
+            = {value}
+          </p>
+          <input
+            type="text"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            placeholder="Variable key"
+            aria-label="Variable key"
+            className={cn(
+              'h-7 rounded border border-border bg-muted/40 px-2',
+              'font-mono text-xs text-foreground placeholder:text-muted-foreground',
+              'focus:outline-none focus:ring-1 focus:ring-ring',
+            )}
+          />
+          <Select value={scope} onValueChange={(v) => setScope(v as ChainRuleScope)}>
+            <SelectTrigger className="h-7 text-xs" aria-label="Variable scope">
+              <SelectValue>{SCOPE_LABELS[scope]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {availableScopes.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {SCOPE_LABELS[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={!key.trim()}
+            className={cn(
+              'h-7 rounded bg-foreground text-xs font-medium text-background transition-colors',
+              'disabled:cursor-not-allowed disabled:opacity-50',
+            )}
+          >
+            Save
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}

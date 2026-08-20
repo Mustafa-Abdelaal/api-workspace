@@ -125,7 +125,7 @@ If you cancel a pending invite before they've ever logged in, the whole placehol
 
 ## 6. Environments & Variables
 
-Open the **Variables panel** (braces icon in the top bar, or `Cmd/Ctrl+Shift+V`) to manage this. Switch which environment is active from the dropdown in the top bar, or cycle through them with `Cmd/Ctrl+Shift+E`.
+Open the **Variables panel** (braces icon in the top bar, or `Cmd/Ctrl+Shift+V`) to manage this. Switch which environment is active from the dropdown in the top bar, or cycle through them with `Cmd/Ctrl+Shift+E`. The braces icon itself badges with a count whenever the endpoint tab you're currently on still has an unresolved `{{variable}}` in its URL, body, or headers — a quick signal to check before you hit Send.
 
 There are four layers a `{{variable}}` can come from, and when the same name exists in more than one, the most specific one wins:
 

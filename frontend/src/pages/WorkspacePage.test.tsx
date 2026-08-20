@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor, act, fireEvent } from '@testing-library/react'
+import { screen, waitFor, act, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -20,6 +20,7 @@ describe('WorkspacePage', () => {
       activeTabId: null,
       requestDrafts: {},
       isCreatingProject: false,
+      recentEndpoints: [],
     })
     localStorage.setItem(
       'auth-storage',
@@ -54,6 +55,36 @@ describe('WorkspacePage', () => {
     // none selected" state, distinct from the true zero-project hero (2026-08-20
     // UX audit P1-1) — see the "zero-project empty-state CTA" describe below.
     await waitFor(() => expect(screen.getByText('Select a project')).toBeInTheDocument())
+  })
+
+  // Recents fill the returning-user empty state instead of a dead hero (2026-08-20 UX audit §21).
+  it('lists recently opened endpoints in the no-project-selected state and opens one on click', async () => {
+    const recent = {
+      endpointId: mockEndpoints[0].id,
+      projectId: mockProjects[0].id,
+      method: mockEndpoints[0].method,
+      name: 'List users',
+      path: mockEndpoints[0].path,
+    }
+    useUIStore.setState({ recentEndpoints: [recent] })
+
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Select a project')).toBeInTheDocument())
+
+    const recentsList = screen.getByRole('list', { name: 'Recently opened endpoints' })
+    expect(within(recentsList).getByText('List users')).toBeInTheDocument()
+    expect(within(recentsList).getByText('Alpha API')).toBeInTheDocument()
+
+    await userEvent.setup().click(within(recentsList).getByText('List users'))
+
+    expect(useUIStore.getState().selectedProjectId).toBe(mockProjects[0].id)
+    expect(useUIStore.getState().activeTabId).toBe(mockEndpoints[0].id)
+  })
+
+  it('does not show a Recent section when there are no recently opened endpoints', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Select a project')).toBeInTheDocument())
+    expect(screen.queryByRole('list', { name: 'Recently opened endpoints' })).not.toBeInTheDocument()
   })
 
   it('clears auth and navigates on logout', async () => {
@@ -220,6 +251,7 @@ describe('WorkspacePage — single-project auto-select', () => {
       activeTabId: null,
       requestDrafts: {},
       isCreatingProject: false,
+      recentEndpoints: [],
     })
     localStorage.setItem(
       'auth-storage',
@@ -360,6 +392,7 @@ describe('WorkspacePage — zero-project empty-state CTA', () => {
       activeTabId: null,
       requestDrafts: {},
       isCreatingProject: false,
+      recentEndpoints: [],
     })
     localStorage.setItem(
       'auth-storage',

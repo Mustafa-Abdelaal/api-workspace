@@ -100,6 +100,7 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
   const activeTabId = useUIStore((s) => s.activeTabId)
   const openTabs = useUIStore((s) => s.openTabs)
   const openTab = useUIStore((s) => s.openTab)
+  const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const openScratchpad = useUIStore((s) => s.openScratchpad)
   const replaceDraft = useUIStore((s) => s.replaceDraft)
   const initDraft = useUIStore((s) => s.initDraft)
@@ -253,6 +254,13 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
             id: endpoint.id,
             endpointId: endpoint.id,
             projectId: selectedProjectId,
+          })
+          recordRecentEndpoint({
+            endpointId: endpoint.id,
+            projectId: selectedProjectId,
+            method: endpoint.method,
+            name: endpoint.name ?? endpoint.path,
+            path: endpoint.path,
           })
 
           // Pre-populate draft headers, excluding Authorization when it was captured as

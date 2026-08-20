@@ -122,4 +122,22 @@ describe('InheritanceMatrix', () => {
     await waitFor(() => expect(screen.getByText('id')).toBeInTheDocument())
     expect(screen.queryByLabelText(/is overridden by this resource's own field/)).not.toBeInTheDocument()
   })
+
+  // Column parity with FieldTable's own-fields table (2026-08-20 UX audit P2-5 remainder).
+  it('renders a Default column header and an inherited field\'s default value', async () => {
+    const { server } = await import('@/test/server')
+    const { http, HttpResponse } = await import('msw')
+    server.use(
+      http.get('http://localhost:8000/api/resources/:resourceId/fields', () =>
+        HttpResponse.json({
+          data: [{ ...mockResourceFields[0], default_value: 'unknown' }],
+        }),
+      ),
+    )
+    renderWithProviders(
+      <InheritanceMatrix resource={mockResources[1]} allResources={mockResources} />,
+    )
+    await waitFor(() => expect(screen.getByText('unknown')).toBeInTheDocument())
+    expect(screen.getByText('Default')).toBeInTheDocument()
+  })
 })

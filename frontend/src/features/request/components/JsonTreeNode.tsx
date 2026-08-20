@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CopyValueButton } from '@/components/CopyValueButton'
+import { UseAsVariableButton } from '@/components/response/UseAsVariableButton'
 
 // Static lookup keeps Tailwind's class scanner happy — inline styles are forbidden.
 const DEPTH_CLASSES = ['pl-0', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20', 'pl-24', 'pl-28'] as const
@@ -22,6 +23,17 @@ interface JsonTreeNodeProps {
    * indices — independent of `keyName`, which uses a synthetic `item-N` label for display. Empty at
    * the root, where there is nothing meaningful to copy a path to. */
   path?: string
+  /** Owning project/environment, forwarded to each leaf's "Use as variable" action. `null`/`undefined`
+   * disables the corresponding scope option (e.g. a scratchpad tab with no project). */
+  projectId?: string | null
+  environmentId?: string | null
+}
+
+/** Last path segment, stripped of any trailing array index — `data.items[0].id` → `id`,
+ * `tags[0]` → `tags`. Used to pre-fill the "Use as variable" key field. */
+function suggestedVariableKey(path: string): string {
+  const lastSegment = path.split('.').pop() ?? path
+  return lastSegment.replace(/\[\d+\]$/, '') || 'value'
 }
 
 function LeafValue({ value }: { value: unknown }) {
@@ -58,7 +70,16 @@ function CollapsedSummary({ value }: { value: Record<string, unknown> | unknown[
   )
 }
 
-export function JsonTreeNode({ value, keyName, depth = 0, expandToken, expandTarget, path = '' }: JsonTreeNodeProps) {
+export function JsonTreeNode({
+  value,
+  keyName,
+  depth = 0,
+  expandToken,
+  expandTarget,
+  path = '',
+  projectId,
+  environmentId,
+}: JsonTreeNodeProps) {
   // Nodes created while an expand-all/collapse-all is already active (e.g. newly mounted
   // descendants of a node that just expanded) start at that target instead of the depth default.
   const [expanded, setExpanded] = useState(() => (expandToken !== undefined ? !!expandTarget : depth < 2))
@@ -85,6 +106,13 @@ export function JsonTreeNode({ value, keyName, depth = 0, expandToken, expandTar
           <>
             <CopyValueButton value={value === null ? 'null' : String(value)} label="value" className="w-4 h-4" />
             <CopyValueButton value={path} label="JSON path" className="w-4 h-4" />
+            <UseAsVariableButton
+              value={value === null ? 'null' : String(value)}
+              suggestedKey={suggestedVariableKey(path)}
+              projectId={projectId}
+              environmentId={environmentId}
+              className="w-4 h-4"
+            />
           </>
         )}
       </div>
@@ -129,6 +157,8 @@ export function JsonTreeNode({ value, keyName, depth = 0, expandToken, expandTar
               expandToken={expandToken}
               expandTarget={expandTarget}
               path={entry.path}
+              projectId={projectId}
+              environmentId={environmentId}
             />
           ))}
         </div>

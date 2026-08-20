@@ -466,7 +466,7 @@ export function RequestPanel({
           </div>
         )}
         <div className="flex-1 overflow-auto">
-          <ResponseViewer tabId={tab.id} resourceId={endpoint.resource_id} />
+          <ResponseViewer tabId={tab.id} resourceId={endpoint.resource_id} projectId={tab.projectId} />
         </div>
       </div>
 

@@ -53,6 +53,53 @@ describe('TopBar', () => {
     expect(screen.getByRole('button', { name: 'Toggle theme' })).toBeInTheDocument()
   })
 
+  // ── Persistent unresolved-variable indicator (2026-08-20 UX audit P2-11 remainder) ──
+
+  it('shows no unresolved-variable badge when there is no active tab', () => {
+    renderTopBar()
+    expect(screen.getByRole('button', { name: 'Toggle variables panel' })).toBeInTheDocument()
+  })
+
+  it('badges the variables toggle with the count of unresolved {{variables}} in the active draft', async () => {
+    useUIStore.setState({
+      openTabs: [{ type: 'endpoint', id: 'tab-1', endpointId: 'ep-1', projectId: 'proj-1' }],
+      activeTabId: 'tab-1',
+      requestDrafts: {
+        'tab-1': {
+          method: 'GET',
+          url: 'https://api.example.com/{{base_path}}/users/{{userId}}',
+          headers: [],
+          body: '',
+        },
+      },
+    })
+
+    renderTopBar()
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Toggle variables panel — 2 unresolved variables' }),
+      ).toBeInTheDocument(),
+    )
+  })
+
+  it('shows no badge once every variable in the active draft resolves', async () => {
+    useUIStore.setState({
+      openTabs: [{ type: 'endpoint', id: 'tab-1', endpointId: 'ep-1', projectId: 'proj-1' }],
+      activeTabId: 'tab-1',
+      requestDrafts: {
+        'tab-1': { method: 'GET', url: 'https://api.example.com/users', headers: [], body: '' },
+      },
+    })
+
+    renderTopBar()
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Toggle variables panel' })).toBeInTheDocument(),
+    )
+    expect(screen.queryByText(/unresolved/i)).not.toBeInTheDocument()
+  })
+
   // ── Theme toggle ───────────────────────────────────────────────────────────
 
   it('switches from dark to light when toggled in dark mode', async () => {

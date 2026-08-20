@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { JsonTreeNode } from './JsonTreeNode'
 
 const DEEP_VALUE = { a: { b: { c: { deep: 'value' } } } }
@@ -113,5 +114,37 @@ describe('JsonTreeNode', () => {
     // "data" (object) and "items" (array) each get exactly one path button, plus one for the leaf value "1".
     expect(screen.getAllByRole('button', { name: 'Copy JSON path' })).toHaveLength(3)
     expect(screen.getAllByRole('button', { name: 'Copy value' })).toHaveLength(1)
+  })
+
+  // ── Use as variable (2026-08-20 UX audit P1-6 remainder) ────────────────────
+
+  describe('use as variable', () => {
+    beforeEach(() => {
+      resetUIStore()
+    })
+
+    it('saves a leaf value as a global variable, defaulting the key from the path', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(
+        <JsonTreeNode value={{ data: { token: 'abc123' } }} expandToken={0} expandTarget={true} />,
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+      expect(screen.getByLabelText('Variable key')).toHaveValue('token')
+
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+
+      expect(useUIStore.getState().globalVariables).toEqual([
+        expect.objectContaining({ key: 'token', value: 'abc123' }),
+      ])
+    })
+
+    it('offers only the Global scope when no project/environment is given', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<JsonTreeNode value={{ id: 42 }} expandToken={0} expandTarget={true} />)
+
+      await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+      expect(screen.getByLabelText('Variable scope')).toHaveTextContent('Global')
+    })
   })
 })

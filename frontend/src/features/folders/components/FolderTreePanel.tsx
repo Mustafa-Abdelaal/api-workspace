@@ -83,6 +83,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
 
   const activeTabId = useUIStore((s) => s.activeTabId)
   const openTab = useUIStore((s) => s.openTab)
+  const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const closeTab = useUIStore((s) => s.closeTab)
   const initDraft = useUIStore((s) => s.initDraft)
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
@@ -305,6 +306,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
 
   function handleOpenEndpoint(endpoint: Endpoint) {
     openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
+    recordRecentEndpoint({
+      endpointId: endpoint.id,
+      projectId,
+      method: endpoint.method,
+      name: endpoint.name ?? endpoint.path,
+      path: endpoint.path,
+    })
   }
 
   function handleEditEndpoint(endpoint: Endpoint) {
@@ -325,6 +333,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
 
   function handleModalSaved(endpoint: Endpoint) {
     openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
+    recordRecentEndpoint({
+      endpointId: endpoint.id,
+      projectId,
+      method: endpoint.method,
+      name: endpoint.name ?? endpoint.path,
+      path: endpoint.path,
+    })
     if (!editingEndpoint && defaultHeaders && defaultHeaders.length > 0) {
       initDraft(endpoint.id, {
         method: endpoint.method,
@@ -348,6 +363,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   function handleGlobalResultSelect(endpoint: Endpoint, project: Project) {
     setSelectedProject(project.id)
     openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId: project.id })
+    recordRecentEndpoint({
+      endpointId: endpoint.id,
+      projectId: project.id,
+      method: endpoint.method,
+      name: endpoint.name ?? endpoint.path,
+      path: endpoint.path,
+    })
     closeSearch()
   }
 

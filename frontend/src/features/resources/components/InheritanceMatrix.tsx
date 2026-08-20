@@ -60,6 +60,7 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
             <span className="w-16 shrink-0">Type</span>
             <span className="w-8 text-center shrink-0">Req</span>
             <span className="w-8 text-center shrink-0">Null</span>
+            <span className="flex-1">Default</span>
           </div>
           {inheritedFields.map((field) => {
             const isShadowed = ownFieldNames?.has(field.name) ?? false
@@ -90,6 +91,9 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
                 <span className="w-8 text-center shrink-0">
                   {field.nullable ? 'null' : '—'}
                 </span>
+                {field.default_value && (
+                  <span className="flex-1 truncate font-mono text-[10px]">{field.default_value}</span>
+                )}
               </div>
             )
           })}

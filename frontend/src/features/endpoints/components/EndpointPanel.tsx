@@ -16,6 +16,7 @@ export function EndpointPanel({ projectId, canEdit }: EndpointPanelProps) {
   const { data: endpoints, isLoading, isError } = useEndpointList(projectId)
   const activeTabId = useUIStore((s) => s.activeTabId)
   const openTab = useUIStore((s) => s.openTab)
+  const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const closeTab = useUIStore((s) => s.closeTab)
 
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -23,6 +24,13 @@ export function EndpointPanel({ projectId, canEdit }: EndpointPanelProps) {
 
   function handleOpen(endpoint: Endpoint) {
     openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
+    recordRecentEndpoint({
+      endpointId: endpoint.id,
+      projectId,
+      method: endpoint.method,
+      name: endpoint.name ?? endpoint.path,
+      path: endpoint.path,
+    })
   }
 
   function handleEdit(endpoint: Endpoint) {
@@ -41,6 +49,13 @@ export function EndpointPanel({ projectId, canEdit }: EndpointPanelProps) {
     // For edits: openTab deduplicates (the tab is already open), so it just
     // activates it; the display refreshes automatically via cache invalidation.
     openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
+    recordRecentEndpoint({
+      endpointId: endpoint.id,
+      projectId,
+      method: endpoint.method,
+      name: endpoint.name ?? endpoint.path,
+      path: endpoint.path,
+    })
   }
 
   function handleDeleted(id: string) {

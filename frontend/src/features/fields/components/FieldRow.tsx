@@ -98,6 +98,9 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
           )}
         </span>
         <span className={cn('font-mono w-16 shrink-0', TYPE_COLORS[field.type])}>{field.type}</span>
+        <span className={cn('w-8 text-center shrink-0', field.required ? 'text-foreground' : 'text-muted-foreground')}>
+          {field.required ? 'req' : '—'}
+        </span>
         <span className={cn('w-8 text-center shrink-0', field.nullable ? 'text-foreground' : 'text-muted-foreground')}>
           {field.nullable ? 'null' : '—'}
         </span>

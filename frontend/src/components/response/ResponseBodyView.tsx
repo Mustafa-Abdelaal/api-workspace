@@ -10,6 +10,8 @@ interface ResponseBodyViewProps {
   /** Forwarded to the root JsonTreeNode — see JsonTreeNodeProps for semantics. */
   expandToken?: number
   expandTarget?: boolean
+  projectId?: string | null
+  environmentId?: string | null
 }
 
 function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
@@ -32,7 +34,14 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024).toFixed(0)} KB`
 }
 
-export function ResponseBodyView({ body, bodyMode, expandToken, expandTarget }: ResponseBodyViewProps) {
+export function ResponseBodyView({
+  body,
+  bodyMode,
+  expandToken,
+  expandTarget,
+  projectId,
+  environmentId,
+}: ResponseBodyViewProps) {
   const [forceRenderLarge, setForceRenderLarge] = useState(false)
   // Re-guard on every new response — opting into one large body shouldn't silently
   // skip the guard for whatever the next request happens to return. Adjusting state
@@ -73,7 +82,13 @@ export function ResponseBodyView({ body, bodyMode, expandToken, expandTarget }: 
         </pre>
       ) : parsed && parsed.ok ? (
         <div className="bg-muted/30 rounded p-2 overflow-auto max-h-72" aria-label="Response tree">
-          <JsonTreeNode value={parsed.value} expandToken={expandToken} expandTarget={expandTarget} />
+          <JsonTreeNode
+            value={parsed.value}
+            expandToken={expandToken}
+            expandTarget={expandTarget}
+            projectId={projectId}
+            environmentId={environmentId}
+          />
         </div>
       ) : (
         <div className="flex flex-col gap-1">

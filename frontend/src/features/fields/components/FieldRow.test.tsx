@@ -47,6 +47,19 @@ describe('FieldRow — view mode', () => {
     expect(screen.getByTitle('Required')).toBeInTheDocument()
   })
 
+  // Column parity with InheritanceMatrix's inherited-field table (2026-08-20 UX audit P2-5 remainder).
+  it('renders an explicit Req column matching the required-field state', () => {
+    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.getByText('req')).toBeInTheDocument()
+  })
+
+  it('renders a dash in the Req column for an optional field', () => {
+    const optionalField: Field = { ...mockField, required: false, nullable: true }
+    render(<FieldRow field={optionalField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.getByText('—')).toBeInTheDocument()
+    expect(screen.getByText('null')).toBeInTheDocument()
+  })
+
   it('does not render the required-field dot for an optional field', () => {
     const optionalField: Field = { ...mockField, required: false }
     render(

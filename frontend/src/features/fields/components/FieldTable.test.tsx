@@ -38,6 +38,23 @@ describe('FieldTable', () => {
     expect(screen.getByText('Name')).toBeInTheDocument()
   })
 
+  // Column parity with InheritanceMatrix's inherited-field table (2026-08-20 UX audit P2-5 remainder).
+  it('renders a Req column header alongside Name/Type/Null/Default', () => {
+    render(
+      <FieldTable
+        fields={undefined}
+        isLoading
+        canEdit
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Req')).toBeInTheDocument()
+    expect(screen.getByText('Null')).toBeInTheDocument()
+    expect(screen.getByText('Default')).toBeInTheDocument()
+  })
+
   it('renders empty state message when no fields', () => {
     render(
       <FieldTable
