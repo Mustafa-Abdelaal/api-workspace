@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { CopyValueButton } from '@/components/CopyValueButton'
 
 // Static lookup keeps Tailwind's class scanner happy — inline styles are forbidden.
 const DEPTH_CLASSES = ['pl-0', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20', 'pl-24', 'pl-28'] as const
@@ -17,6 +18,10 @@ interface JsonTreeNodeProps {
   expandToken?: number
   /** The expanded state to force when `expandToken` changes. */
   expandTarget?: boolean
+  /** This node's JSON path from the response root (e.g. `data.items[0].id`), built from real array
+   * indices — independent of `keyName`, which uses a synthetic `item-N` label for display. Empty at
+   * the root, where there is nothing meaningful to copy a path to. */
+  path?: string
 }
 
 function LeafValue({ value }: { value: unknown }) {
@@ -53,7 +58,7 @@ function CollapsedSummary({ value }: { value: Record<string, unknown> | unknown[
   )
 }
 
-export function JsonTreeNode({ value, keyName, depth = 0, expandToken, expandTarget }: JsonTreeNodeProps) {
+export function JsonTreeNode({ value, keyName, depth = 0, expandToken, expandTarget, path = '' }: JsonTreeNodeProps) {
   // Nodes created while an expand-all/collapse-all is already active (e.g. newly mounted
   // descendants of a node that just expanded) start at that target instead of the depth default.
   const [expanded, setExpanded] = useState(() => (expandToken !== undefined ? !!expandTarget : depth < 2))
@@ -71,22 +76,32 @@ export function JsonTreeNode({ value, keyName, depth = 0, expandToken, expandTar
 
   if (value === null || typeof value !== 'object') {
     return (
-      <div className={cn('flex items-baseline gap-1', depthClass(depth))}>
+      <div className={cn('group flex items-baseline gap-1', depthClass(depth))}>
         {keyName !== undefined && (
           <span className="text-foreground font-mono text-xs shrink-0">{keyName}:</span>
         )}
         <LeafValue value={value} />
+        {path && (
+          <>
+            <CopyValueButton value={value === null ? 'null' : String(value)} label="value" className="w-4 h-4" />
+            <CopyValueButton value={path} label="JSON path" className="w-4 h-4" />
+          </>
+        )}
       </div>
     )
   }
 
   const entries = Array.isArray(value)
-    ? (value as unknown[]).map((v, i) => [`item-${i}`, v] as [string, unknown])
-    : Object.entries(value as Record<string, unknown>)
+    ? (value as unknown[]).map((v, i) => ({ displayKey: `item-${i}`, path: `${path}[${i}]`, value: v }))
+    : Object.entries(value as Record<string, unknown>).map(([k, v]) => ({
+        displayKey: k,
+        path: path ? `${path}.${k}` : k,
+        value: v,
+      }))
 
   return (
     <div className={depthClass(depth)}>
-      <div className="flex items-center gap-1">
+      <div className="group flex items-center gap-1">
         <button
           onClick={() => setExpanded((e) => !e)}
           aria-label={expanded ? 'Collapse' : 'Expand'}
@@ -100,18 +115,20 @@ export function JsonTreeNode({ value, keyName, depth = 0, expandToken, expandTar
           <span className="text-foreground font-mono text-xs">{keyName}:</span>
         )}
         {!expanded && <CollapsedSummary value={value as Record<string, unknown> | unknown[]} />}
+        {path && <CopyValueButton value={path} label="JSON path" className="w-4 h-4" />}
       </div>
 
       {expanded && (
         <div>
-          {entries.map(([k, v]) => (
+          {entries.map((entry) => (
             <JsonTreeNode
-              key={k}
-              value={v}
-              keyName={k}
+              key={entry.displayKey}
+              value={entry.value}
+              keyName={entry.displayKey}
               depth={depth + 1}
               expandToken={expandToken}
               expandTarget={expandTarget}
+              path={entry.path}
             />
           ))}
         </div>

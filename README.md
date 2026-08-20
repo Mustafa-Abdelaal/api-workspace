@@ -286,10 +286,10 @@ Open an endpoint tab, then use the sub-tabs in the request panel:
 - **Headers** — request headers, including any project default headers (de-duplicated automatically if two rows resolve to the same header name).
 - **Body** — JSON, form, or raw body editor; auto-seeds from the endpoint's linked Request DTO the first time you open the tab if there's no saved Example to seed from instead. Can also generate a Request DTO directly from an example body ("Create DTO from Body").
 - **Auth** — per-endpoint auth configuration (e.g. bearer token, inherited or overridden).
-- **Scripts** — pre-request/test scripts, including variable-extraction rules that pull a value out of the response and persist it into an environment/project/global variable.
+- **Extractions** — variable-extraction rules that pull a value out of the response and persist it into an environment/project/global variable.
 - **Edit as cURL** (`Cmd/Ctrl+E`) — toggle the whole request into a raw cURL command for quick edits; **Copy as cURL** (`Cmd/Ctrl+Shift+C`) copies the equivalent command.
 - A URL containing a bare `{param}` (as opposed to `{{variable}}`) is flagged inline as an unresolved path parameter, with a hint that the workspace's variable syntax is double-braced.
-- Click **Send** (or `Cmd/Ctrl+Enter`) to execute the request directly against the live API and view the response in the **Response** panel (headers, pretty/raw body). A failed dispatch (network error, CORS, unreachable host, unresolved URL) surfaces a specific reason instead of a generic error where one can be determined. A response body over ~300KB is not rendered by default (pretty tree and syntax-highlighted raw view are both expensive on very large bodies) — a size notice offers **Show full response anyway** to render it in full.
+- Click **Send** (or `Cmd/Ctrl+Enter`) to execute the request directly against the live API and view the response in the **Response** panel (headers, pretty/raw body). A failed dispatch (network error, CORS, unreachable host, unresolved URL) surfaces a specific reason instead of a generic error where one can be determined. A response body over ~300KB is not rendered by default (pretty tree and syntax-highlighted raw view are both expensive on very large bodies) — a size notice offers **Show full response anyway** to render it in full. Hovering a node in the pretty tree reveals **Copy value** and **Copy JSON path** (e.g. `data.items[0].id`) actions.
 - **Save endpoint** with `Cmd/Ctrl+S`.
 
 ### Contracts (DTOs & Resources)

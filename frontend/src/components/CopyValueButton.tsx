@@ -5,10 +5,12 @@ import { cn } from '@/lib/utils'
 interface CopyValueButtonProps {
   value: string
   className?: string
+  /** What the button copies, used in its accessible name/tooltip — "Copy {label}". Defaults to the original "header value" wording so existing call sites are unaffected. */
+  label?: string
 }
 
 /** Hover-reveal copy affordance for a truncated value — mirrors the "copy response body" icon pattern. */
-export function CopyValueButton({ value, className }: CopyValueButtonProps) {
+export function CopyValueButton({ value, className, label = 'header value' }: CopyValueButtonProps) {
   const [copied, setCopied] = useState(false)
 
   function handleCopy() {
@@ -25,8 +27,8 @@ export function CopyValueButton({ value, className }: CopyValueButtonProps) {
         className,
       )}
       onClick={handleCopy}
-      aria-label="Copy header value"
-      title="Copy value"
+      aria-label={`Copy ${label}`}
+      title={`Copy ${label}`}
     >
       {copied ? <Check size={10} className="text-emerald-500" /> : <Copy size={10} />}
     </button>

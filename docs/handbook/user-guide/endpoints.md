@@ -30,7 +30,7 @@ Open an endpoint's tab and you'll find a row of sub-tabs:
 | **Headers** | Request headers — your project's default headers show up here too, already merged in, along with a locked, read-only preview of whichever auth header this request will actually send (including one inherited from the project). If you add your own `Authorization` header, that preview disappears, because yours is what gets sent. If a project default header happens to share that same name, it's shown struck-through and labeled "overridden by auth" — your auth wins, the default is never sent. An API Key auth configured to go out as a query-string parameter instead of a header shows no header preview row at all, since it's not one. A header name browsers refuse to let apps set directly — `Cookie`, `Host`, `Origin`, `Referer`, and a few others — gets a small warning icon next to it, since it will otherwise be silently dropped with no error when the request is sent straight from the browser. |
 | **Body** | JSON/form/raw body editor |
 | **Auth** | This request's own auth — pick a type directly, or leave it as "Inherit from Project". Bearer Token has an optional **Scheme** field (defaults to `Bearer`, for APIs expecting `Token`/`ApiKey`/etc.); API Key has a **Send Via** toggle to send it as a header (default) or a query-string parameter instead. |
-| **Scripts** | Rules that pull a value out of the response and save it as a variable |
+| **Extractions** | Rules that pull a value out of the response and save it as a variable |
 
 A couple of details worth knowing:
 
@@ -38,7 +38,7 @@ A couple of details worth knowing:
 - If you type a URL with a bare `{param}` (single braces — a common style from other tools), Postboy flags it inline as unresolved and reminds you the variable syntax here is double braces: `{{param}}`.
 - `Cmd/Ctrl+E` toggles the whole request into raw cURL for a quick manual edit; `Cmd/Ctrl+Shift+C` copies it as cURL without leaving the form.
 
-Hit **Send** (or `Cmd/Ctrl+Enter`). The response shows up in the Response panel — headers, and a pretty or raw view of the body. If the request never actually reached the server (a network problem, a CORS block, an unreachable host, a `{{variable}}` that never resolved), you'll get a specific reason instead of a blank failure wherever Postboy can figure one out. A very large body (over ~300KB) isn't rendered automatically — you'll see its size with a **Show full response anyway** option instead, so an unexpectedly huge payload doesn't stall the tab.
+Hit **Send** (or `Cmd/Ctrl+Enter`). The response shows up in the Response panel — headers, and a pretty or raw view of the body. If the request never actually reached the server (a network problem, a CORS block, an unreachable host, a `{{variable}}` that never resolved), you'll get a specific reason instead of a blank failure wherever Postboy can figure one out. A very large body (over ~300KB) isn't rendered automatically — you'll see its size with a **Show full response anyway** option instead, so an unexpectedly huge payload doesn't stall the tab. Hover any node in the pretty tree view to reveal **Copy value** and **Copy JSON path** buttons — handy for grabbing a token or field path to paste into your next request or a Workflow's extraction rule.
 
 Save your changes with `Cmd/Ctrl+S`.
 

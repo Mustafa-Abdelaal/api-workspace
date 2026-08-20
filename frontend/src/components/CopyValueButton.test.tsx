@@ -51,4 +51,14 @@ describe('CopyValueButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy header value' }))
     expect(writeTextMock).toHaveBeenCalledWith('')
   })
+
+  // ── Custom label ─────────────────────────────────────────────────────────
+
+  it('uses a custom label in its accessible name and tooltip when given one', () => {
+    render(<CopyValueButton value="data.items[0].id" label="JSON path" />)
+    const button = screen.getByRole('button', { name: 'Copy JSON path' })
+    expect(button).toHaveAttribute('title', 'Copy JSON path')
+    fireEvent.click(button)
+    expect(writeTextMock).toHaveBeenCalledWith('data.items[0].id')
+  })
 })

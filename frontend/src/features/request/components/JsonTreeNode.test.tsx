@@ -1,12 +1,22 @@
-import { describe, expect, it } from 'vitest'
-import { screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { JsonTreeNode } from './JsonTreeNode'
 
 const DEEP_VALUE = { a: { b: { c: { deep: 'value' } } } }
 
+const writeTextMock = vi.fn().mockResolvedValue(undefined)
+
 describe('JsonTreeNode', () => {
+  beforeEach(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    })
+    writeTextMock.mockClear()
+  })
+
   // ── Default (depth-based) expansion ────────────────────────────────────────
 
   it('auto-expands the first two depths and leaves deeper nodes collapsed', () => {
@@ -66,5 +76,42 @@ describe('JsonTreeNode', () => {
     // Re-rendering with the same (unchanged) token/target must not stomp the manual toggle
     rerender(<JsonTreeNode value={DEEP_VALUE} expandToken={1} expandTarget={false} />)
     expect(screen.getByText('a:')).toBeInTheDocument()
+  })
+
+  // ── Per-node copy actions (2026-08-20 UX audit P1-6) ────────────────────────
+
+  it('renders no copy actions on an empty root, where there is no meaningful path', () => {
+    renderWithProviders(<JsonTreeNode value={{}} expandToken={0} expandTarget={true} />)
+    expect(screen.queryByRole('button', { name: 'Copy JSON path' })).not.toBeInTheDocument()
+  })
+
+  it('copies a leaf value and its JSON path built from the response root', () => {
+    renderWithProviders(
+      <JsonTreeNode value={{ data: { items: [{ id: 42 }] } }} expandToken={0} expandTarget={true} />,
+    )
+
+    const copyValueButtons = screen.getAllByRole('button', { name: 'Copy value' })
+    const copyPathButtons = screen.getAllByRole('button', { name: 'Copy JSON path' })
+
+    fireEvent.click(copyValueButtons[copyValueButtons.length - 1]!)
+    expect(writeTextMock).toHaveBeenLastCalledWith('42')
+
+    fireEvent.click(copyPathButtons[copyPathButtons.length - 1]!)
+    expect(writeTextMock).toHaveBeenLastCalledWith('data.items[0].id')
+  })
+
+  it('copies "null" for a null leaf value rather than an empty string', () => {
+    renderWithProviders(<JsonTreeNode value={{ nickname: null }} expandToken={0} expandTarget={true} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy value' }))
+    expect(writeTextMock).toHaveBeenCalledWith('null')
+  })
+
+  it('lets a nested object/array node copy its own path without copying a value', () => {
+    renderWithProviders(<JsonTreeNode value={{ data: { items: [1] } }} expandToken={0} expandTarget={true} />)
+
+    // "data" (object) and "items" (array) each get exactly one path button, plus one for the leaf value "1".
+    expect(screen.getAllByRole('button', { name: 'Copy JSON path' })).toHaveLength(3)
+    expect(screen.getAllByRole('button', { name: 'Copy value' })).toHaveLength(1)
   })
 })
