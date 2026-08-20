@@ -5,6 +5,7 @@ import type { Field } from '@/types/field'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import type { JournalEntry } from '@/types/execution'
 import { useExecutionStore } from '@/stores/executionStore'
+import { AUTH_STORAGE_KEY } from '@/lib/authStore'
 
 // ── Theme initialization (runs at module load, before first render) ───────────
 
@@ -26,15 +27,44 @@ const ACTIVE_ENV_KEY = 'postboy:active-environment-id'
 const _storedActiveEnvironmentId = localStorage.getItem(ACTIVE_ENV_KEY)
 
 // ── Tab persistence helpers ───────────────────────────────────────────────────
+// Keyed per-user (2026-08-20 UX audit P1-1) — a logout used to wipe every open tab
+// and the active tab id outright (`resetUIStore()`, below), so a returning user with
+// five projects and ten open tabs landed back on a first-run empty state. Namespacing
+// by user id means a different account simply finds its own (empty) namespace —
+// multi-user hygiene is preserved — while the same user's own tabs survive a
+// logout/login cycle on the same machine.
 
 const TABS_KEY = 'postboy:open-tabs'
 const ACTIVE_TAB_KEY = 'postboy:active-tab-id'
 
-function _readPersistedTabs(): { openTabs: WorkspaceTab[]; activeTabId: string | null } {
+/** Reads the current user's id synchronously out of `authStore`'s own persisted
+ *  localStorage entry — safe to call at module load, before `authStore` itself has
+ *  been imported/rendered anywhere, since zustand's `persist` middleware writes
+ *  this key synchronously (mirrors the `_storedTheme`-style reads above). */
+function _readAuthUserId(): string | null {
   try {
-    const raw = localStorage.getItem(TABS_KEY)
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { state?: { user?: { id?: string } } }
+    return parsed.state?.user?.id ?? null
+  } catch {
+    return null
+  }
+}
+
+let _activeUserId: string | null = _readAuthUserId()
+
+function _tabsStorageKeys(userId: string | null): { tabs: string; activeTab: string } {
+  const suffix = userId ?? '__anonymous__'
+  return { tabs: `${TABS_KEY}:${suffix}`, activeTab: `${ACTIVE_TAB_KEY}:${suffix}` }
+}
+
+function _readPersistedTabs(userId: string | null): { openTabs: WorkspaceTab[]; activeTabId: string | null } {
+  try {
+    const keys = _tabsStorageKeys(userId)
+    const raw = localStorage.getItem(keys.tabs)
     const openTabs: WorkspaceTab[] = raw ? (JSON.parse(raw) as WorkspaceTab[]) : []
-    const activeTabId = localStorage.getItem(ACTIVE_TAB_KEY) ?? null
+    const activeTabId = localStorage.getItem(keys.activeTab) ?? null
     return { openTabs, activeTabId }
   } catch {
     return { openTabs: [], activeTabId: null }
@@ -42,15 +72,16 @@ function _readPersistedTabs(): { openTabs: WorkspaceTab[]; activeTabId: string |
 }
 
 function _persistTabs(openTabs: WorkspaceTab[], activeTabId: string | null): void {
-  localStorage.setItem(TABS_KEY, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad')))
+  const keys = _tabsStorageKeys(_activeUserId)
+  localStorage.setItem(keys.tabs, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad')))
   if (activeTabId != null) {
-    localStorage.setItem(ACTIVE_TAB_KEY, activeTabId)
+    localStorage.setItem(keys.activeTab, activeTabId)
   } else {
-    localStorage.removeItem(ACTIVE_TAB_KEY)
+    localStorage.removeItem(keys.activeTab)
   }
 }
 
-const _restoredTabs = _readPersistedTabs()
+const _restoredTabs = _readPersistedTabs(_activeUserId)
 
 // ── Global variable persistence ────────────────────────────────────────────────
 // Session-scoped in the UI (no backend), but must survive a page reload —
@@ -1035,18 +1066,55 @@ export function useActiveTab(): WorkspaceTab | null {
   return useUIStore((s) => s.openTabs.find((t) => t.id === s.activeTabId) ?? null)
 }
 
+// ── Session helpers (2026-08-20 UX audit P1-1) ────────────────────────────────
+// Called from useAuthMutations.ts, not resetUIStore() — logging in/out must not
+// touch device preferences (theme, panel widths), only the per-user working set.
+
+/** Call on successful login/register so this user's own tabs (if any were left
+ *  from a previous session on this machine) load instead of staying on whatever
+ *  the previously-authenticated user (or nobody) had open. */
+export function loadUIStoreForUser(userId: string): void {
+  _activeUserId = userId
+  const { openTabs, activeTabId } = _readPersistedTabs(userId)
+  useUIStore.setState({
+    openTabs,
+    activeTabId,
+    selectedProjectId: _projectIdForTab(openTabs, activeTabId),
+  })
+}
+
+/** Call on logout. Clears this browser's in-memory working set (so the next
+ *  person on a shared machine doesn't see it) and the account-scoped data that
+ *  has no per-user namespace (active environment, global variables) — but
+ *  leaves the just-logged-out user's own `postboy:open-tabs:<id>` entry alone,
+ *  so it's there again next time they log in, and never touches device prefs. */
+export function clearSessionOnLogout(): void {
+  localStorage.removeItem(ACTIVE_ENV_KEY)
+  localStorage.removeItem(GLOBAL_VARS_KEY)
+  _activeUserId = null
+  useUIStore.setState({
+    openTabs: [],
+    activeTabId: null,
+    selectedProjectId: null,
+    activeEnvironmentId: null,
+    globalVariables: [],
+  })
+}
+
 // ── Test helpers ──────────────────────────────────────────────────────────────
 
 /** Reset all mutable per-session UI state. Call in beforeEach to prevent cross-test pollution. */
 export function resetUIStore() {
+  const _keys = _tabsStorageKeys(_activeUserId)
   localStorage.removeItem(ACTIVE_ENV_KEY)
   localStorage.removeItem('theme')
   localStorage.removeItem('variablesPanelWidth')
   localStorage.removeItem('sidebarWidth')
   localStorage.removeItem('postboy:request-response-split')
-  localStorage.removeItem(TABS_KEY)
-  localStorage.removeItem(ACTIVE_TAB_KEY)
+  localStorage.removeItem(_keys.tabs)
+  localStorage.removeItem(_keys.activeTab)
   localStorage.removeItem(GLOBAL_VARS_KEY)
+  _activeUserId = null
   document.documentElement.classList.add('dark')
   useUIStore.setState({
     openTabs: [],

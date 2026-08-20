@@ -15,6 +15,13 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog'
+import {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from '@/components/ui/context-menu'
 import type { Endpoint } from '@/types/endpoint'
 
 interface EndpointRowProps {
@@ -66,6 +73,8 @@ export function EndpointRow({
 
   return (
     <>
+    <ContextMenu>
+    <ContextMenuTrigger>
     <div
       ref={(node) => {
         setNodeRef(node)
@@ -154,6 +163,23 @@ export function EndpointRow({
         </span>
       )}
     </div>
+    </ContextMenuTrigger>
+    {canEdit && (
+      <ContextMenuContent>
+        <ContextMenuItem onClick={() => onEdit(endpoint)}>Edit</ContextMenuItem>
+        <ContextMenuItem onClick={() => duplicateEndpoint.mutate(endpoint.id)}>
+          Duplicate
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
+          onClick={() => setShowDeleteDialog(true)}
+        >
+          Delete
+        </ContextMenuItem>
+      </ContextMenuContent>
+    )}
+    </ContextMenu>
 
     <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
       <AlertDialogContent>

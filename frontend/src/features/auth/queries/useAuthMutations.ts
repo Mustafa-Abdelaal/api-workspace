@@ -6,7 +6,7 @@ import { login, logout, me, register } from '../api'
 import { ApiError } from '@/lib/api'
 import { useAuthStore } from '@/lib/authStore'
 import { useHasHydrated } from '@/hooks/useHasHydrated'
-import { resetUIStore } from '@/lib/store'
+import { loadUIStoreForUser, clearSessionOnLogout } from '@/lib/store'
 import { useJournalStore } from '@/stores/journalStore'
 
 // ─── Mutations ───────────────────────────────────────────────────────────────
@@ -19,6 +19,10 @@ export function useLogin() {
     mutationFn: login,
     onSuccess: (data) => {
       setAuth(data.token, data.user)
+      // Restore this user's own tabs/active-tab (2026-08-20 UX audit P1-1) — if this
+      // machine still has a leftover session from a *different* account, this replaces
+      // it in memory rather than leaving it visible under the newly-logged-in user.
+      loadUIStoreForUser(data.user.id)
       navigate('/workspace')
     },
   })
@@ -32,6 +36,7 @@ export function useRegister() {
     mutationFn: register,
     onSuccess: (data) => {
       setAuth(data.token, data.user)
+      loadUIStoreForUser(data.user.id)
       toast.success(`Welcome, ${data.user.name} — let's create your first project`)
       navigate('/workspace')
     },
@@ -53,11 +58,14 @@ export function useLogout() {
     onSettled: () => {
       // Clear auth and all cached server state regardless of logout success/failure.
       // A failed logout (e.g., already-expired token) should still sign the user out locally.
-      // Also reset per-session UI state (open tabs, active env) and the request journal —
-      // otherwise the next person to log in on this machine inherits the previous
-      // account's tabs and request history.
+      // clearSessionOnLogout() clears this browser's in-memory working set and
+      // account-scoped data (active environment, global variables) for multi-user
+      // hygiene, but — unlike the old resetUIStore() call — leaves this user's own
+      // tabs and device preferences (theme, panel widths) alone, so logging back in
+      // restores them instead of dropping a returning user onto a first-run empty
+      // state (2026-08-20 UX audit P1-1).
       clearAuth()
-      resetUIStore()
+      clearSessionOnLogout()
       clearJournal()
       qc.clear()
       navigate('/login')

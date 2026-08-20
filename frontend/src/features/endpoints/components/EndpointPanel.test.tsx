@@ -149,7 +149,9 @@ describe('EndpointPanel', () => {
     // Both endpoints share path '/users' — use getAllBy and target the first
     const deleteButtons = screen.getAllByRole('button', { name: `Delete ${mockEndpoints[0].path}` })
     await user.click(deleteButtons[0])
-    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    // Renamed from "Confirm delete" to "Delete" when EndpointRow's delete flow moved to
+    // the shared AlertDialog pattern (2026-08-20 UX audit P1-5) — stale until now.
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
 
     await waitFor(() =>
       expect(

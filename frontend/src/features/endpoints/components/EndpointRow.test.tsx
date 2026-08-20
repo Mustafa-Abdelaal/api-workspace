@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -253,5 +253,43 @@ describe('EndpointRow', () => {
     renderRow({ canEdit: false, onOpen })
     await user.click(screen.getByText('/users'))
     expect(onOpen).toHaveBeenCalledWith(endpoint)
+  })
+
+  // ── Context menu (2026-08-20 UX audit P2-1) — endpoint rows previously had no
+  // right-click menu at all, unlike folder rows, despite the README describing one. ─
+
+  describe('context menu', () => {
+    it('right-clicking the row shows Edit/Duplicate/Delete menu items', async () => {
+      renderRow()
+      fireEvent.contextMenu(getRowEl())
+      expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument()
+    })
+
+    it('clicking Edit in the context menu calls onEdit', async () => {
+      const user = userEvent.setup()
+      const onEdit = vi.fn()
+      renderRow({ onEdit })
+      fireEvent.contextMenu(getRowEl())
+      await user.click(await screen.findByRole('menuitem', { name: 'Edit' }))
+      expect(onEdit).toHaveBeenCalledWith(endpoint)
+    })
+
+    it('clicking Delete in the context menu opens the delete confirmation dialog', async () => {
+      const user = userEvent.setup()
+      renderRow()
+      fireEvent.contextMenu(getRowEl())
+      await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+      expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    })
+
+    it('shows no context menu items when canEdit is false', async () => {
+      renderRow({ canEdit: false })
+      fireEvent.contextMenu(getRowEl())
+      await waitFor(() => {
+        expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument()
+      })
+    })
   })
 })

@@ -48,9 +48,12 @@ describe('WorkspacePage', () => {
     expect(screen.getByText('Beta Service')).toBeInTheDocument()
   })
 
-  it('shows the placeholder when no project is selected', () => {
+  it('shows the placeholder when no project is selected', async () => {
     renderWithProviders(<WorkspacePage />)
-    expect(screen.getByText('Select a project to get started')).toBeInTheDocument()
+    // Projects exist here (default mock) but none is selected — the "N projects,
+    // none selected" state, distinct from the true zero-project hero (2026-08-20
+    // UX audit P1-1) — see the "zero-project empty-state CTA" describe below.
+    await waitFor(() => expect(screen.getByText('Select a project')).toBeInTheDocument())
   })
 
   it('clears auth and navigates on logout', async () => {
@@ -174,13 +177,13 @@ describe('WorkspacePage', () => {
     expect(screen.getByRole('button', { name: 'New resource' })).toBeInTheDocument()
   })
 
-  it('shows "Select a project to get started" when no project is selected', () => {
+  it('shows "Select a project" when no project is selected', async () => {
     useUIStore.setState({ selectedProjectId: null })
     renderWithProviders(<WorkspacePage />)
-    expect(screen.getByText('Select a project to get started')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Select a project')).toBeInTheDocument())
   })
 
-  it('shows "Select a project to get started" when selectedProjectId refers to a project no longer in the list (stale/closed tabs regression)', async () => {
+  it('shows "Select a project" when selectedProjectId refers to a project no longer in the list (stale/closed tabs regression)', async () => {
     useUIStore.setState({
       selectedProjectId: 'stale-project-id-not-in-list',
       openTabs: [],
@@ -188,7 +191,7 @@ describe('WorkspacePage', () => {
     })
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByText('Alpha API')).toBeInTheDocument())
-    expect(screen.getByText('Select a project to get started')).toBeInTheDocument()
+    expect(screen.getByText('Select a project')).toBeInTheDocument()
     expect(screen.queryByText('Select an endpoint')).not.toBeInTheDocument()
   })
 
@@ -249,7 +252,7 @@ describe('WorkspacePage — single-project auto-select', () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByText('Beta Service')).toBeInTheDocument())
     expect(useUIStore.getState().selectedProjectId).toBeNull()
-    expect(screen.getByText('Select a project to get started')).toBeInTheDocument()
+    expect(screen.getByText('Select a project')).toBeInTheDocument()
   })
 })
 
@@ -362,17 +365,24 @@ describe('WorkspacePage — zero-project empty-state CTA', () => {
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
     )
+    // This describe block is about the true zero-project state — previously it
+    // relied on the default (non-empty) mock project list, so it was accidentally
+    // asserting the exact bug the 2026-08-20 UX audit (P1-1) flagged: the "Create
+    // your first project" hero rendering even when projects already exist.
+    server.use(
+      http.get(`${API}/projects`, () => HttpResponse.json({ data: [] })),
+    )
   })
 
-  it('shows a primary "Create your first project" button in the zero-project empty state', () => {
+  it('shows a primary "Create your first project" button in the zero-project empty state', async () => {
     renderWithProviders(<WorkspacePage />)
-    expect(screen.getByRole('button', { name: 'Create your first project' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create your first project' })).toBeInTheDocument())
   })
 
   it('clicking the empty-state "Create your first project" button opens a create-project modal (Phase 5.12 Track 1)', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
-    await waitFor(() => screen.getByText('Alpha API'))
+    await waitFor(() => screen.getByRole('button', { name: 'Create your first project' }))
 
     await user.click(screen.getByRole('button', { name: 'Create your first project' }))
 
@@ -385,7 +395,7 @@ describe('WorkspacePage — zero-project empty-state CTA', () => {
   it('creating a project via the empty-state modal selects it and closes the modal', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
-    await waitFor(() => screen.getByText('Alpha API'))
+    await waitFor(() => screen.getByRole('button', { name: 'Create your first project' }))
 
     await user.click(screen.getByRole('button', { name: 'Create your first project' }))
     await user.type(screen.getByLabelText('Project name'), 'Storefront API')

@@ -95,4 +95,31 @@ describe('InheritanceMatrix', () => {
     // The empty-state message must also be absent (that only appears after fetch completes)
     expect(screen.queryByText(/parent has no fields defined/i)).not.toBeInTheDocument()
   })
+
+  // 2026-08-20 UX audit P2-5 — a field name defined both on this resource and its
+  // parent was previously undetectable from either table.
+  it('flags an inherited field that is shadowed by one of this resource\'s own field names', async () => {
+    renderWithProviders(
+      <InheritanceMatrix
+        resource={mockResources[1]}
+        allResources={mockResources}
+        ownFieldNames={new Set(['id'])}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('id')).toBeInTheDocument())
+    expect(screen.getByLabelText('id is overridden by this resource\'s own field')).toBeInTheDocument()
+    expect(screen.queryByLabelText('name is overridden by this resource\'s own field')).not.toBeInTheDocument()
+  })
+
+  it('flags no inherited field as shadowed when ownFieldNames is empty', async () => {
+    renderWithProviders(
+      <InheritanceMatrix
+        resource={mockResources[1]}
+        allResources={mockResources}
+        ownFieldNames={new Set()}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('id')).toBeInTheDocument())
+    expect(screen.queryByLabelText(/is overridden by this resource's own field/)).not.toBeInTheDocument()
+  })
 })

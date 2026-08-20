@@ -82,6 +82,15 @@ export function ResourceFieldManager({
   const updateField = useUpdateField(invalidateKey)
   const deleteField = useDeleteField(invalidateKey)
 
+  // Field-shadowing detection (2026-08-20 UX audit P2-5) — a field name defined both
+  // here and on the parent is a silent ambiguity in a product whose whole premise is
+  // contract clarity, so both tables flag it. Shares `InheritanceMatrix`'s own query
+  // (same query key — TanStack dedupes, no extra request) rather than lifting its
+  // fetch up and threading the result down as a prop-only concern.
+  const { data: inheritedFields } = useFieldListForResource(resource.parent_id)
+  const ownFieldNames = new Set((fields ?? []).map((f) => f.name))
+  const inheritedFieldNames = new Set((inheritedFields ?? []).map((f) => f.name))
+
   const metaIsDirty =
     meta.name !== resource.name ||
     meta.description !== (resource.description ?? '') ||
@@ -223,11 +232,12 @@ export function ResourceFieldManager({
               onDelete={(id) => deleteField.mutate(id)}
               isCreating={createField.isPending}
               isPending={updateField.isPending || deleteField.isPending}
+              shadowedNames={inheritedFieldNames}
             />
           </div>
 
           {/* ── Inherited fields ──────────────────────────────────────────── */}
-          <InheritanceMatrix resource={resource} allResources={allResources} />
+          <InheritanceMatrix resource={resource} allResources={allResources} ownFieldNames={ownFieldNames} />
 
           {/* ── Nested resource shapes ───────────────────────────────────────
               Only shown once a field actually links to another resource — otherwise

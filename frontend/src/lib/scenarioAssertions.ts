@@ -28,6 +28,22 @@ function compareCount(actual: number, operator: 'eq' | 'lte' | 'gte', expected: 
   return actual >= expected
 }
 
+// ── Human-readable result vocabulary (2026-08-20 UX audit P2-8) ──────────────
+// Results used to be printed as the stored rule's own internal shorthand (e.g.
+// `201 × gte 1 (got 0)`) even though the authoring UI describes the same rule in
+// plain English via Select rows — the fix is phrasing results in that same
+// vocabulary, not the wire format.
+
+function countWord(operator: 'eq' | 'lte' | 'gte'): string {
+  if (operator === 'eq') return 'exactly'
+  if (operator === 'lte') return 'at most'
+  return 'at least'
+}
+
+function plural(count: number): string {
+  return count === 1 ? '' : 's'
+}
+
 /**
  * Evaluates one thread's response against a step's `perThread` assertion rules
  * (Structural & Value Assertions). Pure and synchronous — `fieldsByResourceId` must
@@ -47,7 +63,8 @@ export function evaluatePerThreadAssertions(
       case 'status': {
         const actual = thread.responseStatus
         const pass = assertion.operator === 'eq' ? actual === assertion.expected : actual !== assertion.expected
-        return { pass, label: `status ${assertion.operator} ${assertion.expected} (got ${actual ?? '—'})` }
+        const verb = assertion.operator === 'eq' ? 'to be' : 'not to be'
+        return { pass, label: `Expected status ${verb} ${assertion.expected} — got ${actual ?? 'nothing'}` }
       }
       case 'field': {
         const actual = getPath(body, assertion.path)
@@ -59,22 +76,30 @@ export function evaluatePerThreadAssertions(
         // missing field is not meaningfully "not equal to X", and reporting it as a pass let
         // a typo'd `path` silently green a `neq` assertion that never inspected any value.
         else pass = exists && actual !== assertion.expected
-        const suffix = assertion.operator === 'exists' ? '' : ` ${JSON.stringify(assertion.expected)}`
-        return { pass, label: `${assertion.path} ${assertion.operator}${suffix}` }
+        if (assertion.operator === 'exists') {
+          return { pass, label: `Expected ${assertion.path} to exist${pass ? '' : ' — but it was missing'}` }
+        }
+        const expectedText = JSON.stringify(assertion.expected)
+        if (assertion.operator === 'eq') {
+          const gotText = exists ? JSON.stringify(actual) : 'nothing'
+          return { pass, label: `Expected ${assertion.path} to equal ${expectedText}${pass ? '' : ` — got ${gotText}`}` }
+        }
+        return { pass, label: `Expected ${assertion.path} not to equal ${expectedText}${pass ? '' : ' — but it did'}` }
       }
       case 'arrayLength': {
         const actual = getPath(body, assertion.path)
         const length = Array.isArray(actual) ? actual.length : null
         const pass = length !== null && compareCount(length, assertion.operator, assertion.expected)
+        const wanted = `${countWord(assertion.operator)} ${assertion.expected} item${plural(assertion.expected)}`
         return {
           pass,
-          label: `${assertion.path}.length ${assertion.operator} ${assertion.expected} (got ${length ?? '—'})`,
+          label: `Expected ${assertion.path} to have ${wanted} — got ${length ?? 'none'}`,
         }
       }
       case 'schema': {
         const fields = fieldsByResourceId?.get(assertion.resourceId)
         const pass = !!fields && validateDrift(fields, body).length === 0
-        return { pass, label: `matches schema (${assertion.resourceId})` }
+        return { pass, label: `Expected response to match its linked contract schema${pass ? '' : ' — drift detected'}` }
       }
     }
   })
@@ -96,7 +121,8 @@ export function evaluateBatchAssertions(
     return assertion.rules.map((rule): AssertionResult => {
       const actual = threads.filter((t) => t.responseStatus === rule.status).length
       const pass = compareCount(actual, rule.count.operator, rule.count.expected)
-      return { pass, label: `${rule.status} × ${rule.count.operator} ${rule.count.expected} (got ${actual})` }
+      const wanted = `${countWord(rule.count.operator)} ${rule.count.expected} response${plural(rule.count.expected)}`
+      return { pass, label: `Expected ${wanted} with status ${rule.status} — got ${actual}` }
     })
   })
 }

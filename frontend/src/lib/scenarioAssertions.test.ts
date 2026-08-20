@@ -145,6 +145,28 @@ describe('evaluatePerThreadAssertions', () => {
     expect(result[0].pass).toBe(false)
   })
 
+  // ── result vocabulary (2026-08-20 UX audit P2-8) ────────────────────────────
+
+  it('phrases a status assertion result in authoring vocabulary, not rule syntax', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'status', operator: 'eq', expected: 201 }]
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: null })
+    expect(result[0].label).toBe('Expected status to be 201 — got 200')
+  })
+
+  it('phrases a field eq assertion result in authoring vocabulary', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'field', path: 'status', operator: 'eq', expected: 'ok' }]
+    const body = JSON.stringify({ status: 'fail' })
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })
+    expect(result[0].label).toBe('Expected status to equal "ok" — got "fail"')
+  })
+
+  it('phrases an arrayLength assertion result in authoring vocabulary', () => {
+    const assertions: PerThreadAssertion[] = [{ type: 'arrayLength', path: 'data.items', operator: 'gte', expected: 10 }]
+    const body = JSON.stringify({ data: { items: [1, 2, 3] } })
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })
+    expect(result[0].label).toBe('Expected data.items to have at least 10 items — got 3')
+  })
+
   it('evaluates multiple assertions independently in order', () => {
     const assertions: PerThreadAssertion[] = [
       { type: 'status', operator: 'eq', expected: 200 },
@@ -211,6 +233,17 @@ describe('evaluateBatchAssertions', () => {
     const tooMany = Array.from({ length: 6 }, () => ({ responseStatus: 429 }))
     expect(evaluateBatchAssertions(assertions, okThreads)[0].pass).toBe(true)
     expect(evaluateBatchAssertions(assertions, tooMany)[0].pass).toBe(false)
+  })
+
+  it('phrases a statusDistribution result in authoring vocabulary, not rule syntax (2026-08-20 UX audit P2-8)', () => {
+    const assertions: BatchAssertion[] = [
+      {
+        type: 'statusDistribution',
+        rules: [{ status: 201, count: { operator: 'gte', expected: 1 } }],
+      },
+    ]
+    const result = evaluateBatchAssertions(assertions, [{ responseStatus: 422 }])
+    expect(result[0].label).toBe('Expected at least 1 response with status 201 — got 0')
   })
 
   it('evaluates independent rules within the same statusDistribution assertion separately', () => {

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { useUIStore, resetUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore, loadUIStoreForUser } from '@/lib/store'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { useAuthStore } from '@/lib/authStore'
 import { mockUser, mockToken } from '@/test/handlers'
@@ -67,5 +67,47 @@ describe('useLogout', () => {
     expect(useUIStore.getState().activeEnvironmentId).toBeNull()
     expect(useJournalStore.getState().entries).toEqual([])
     expect(useAuthStore.getState().token).toBeNull()
+  })
+
+  // 2026-08-20 UX audit P1-1 — logout used to wipe device preferences (theme, panel
+  // widths) alongside the session data, even though those belong to the machine,
+  // not the account.
+  it('does not clear theme or panel widths on logout', async () => {
+    localStorage.setItem('theme', 'light')
+    localStorage.setItem('sidebarWidth', '320')
+    seedSession()
+
+    const { result } = renderUseLogout()
+    await act(async () => {
+      result.current.mutate()
+    })
+    await waitFor(() => expect(result.current.isSuccess || result.current.isError).toBe(true))
+
+    expect(localStorage.getItem('theme')).toBe('light')
+    expect(localStorage.getItem('sidebarWidth')).toBe('320')
+  })
+
+  // 2026-08-20 UX audit P1-1 — a returning user's own tabs used to be deleted outright
+  // on logout; they must survive so logging back in restores the working set instead
+  // of dropping the user onto a first-run empty state.
+  it("preserves this user's own tabs across a logout/login cycle", async () => {
+    useAuthStore.getState().setAuth(mockToken, mockUser)
+    loadUIStoreForUser(mockUser.id)
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
+    expect(useUIStore.getState().openTabs).toHaveLength(1)
+
+    const { result } = renderUseLogout()
+    await act(async () => {
+      result.current.mutate()
+    })
+    await waitFor(() => expect(result.current.isSuccess || result.current.isError).toBe(true))
+
+    // Cleared in memory immediately — the next person on this machine shouldn't see it.
+    expect(useUIStore.getState().openTabs).toEqual([])
+
+    // But recoverable for the same user on their next login.
+    loadUIStoreForUser(mockUser.id)
+    expect(useUIStore.getState().openTabs).toHaveLength(1)
+    expect(useUIStore.getState().openTabs[0].id).toBe('ep-1')
   })
 })

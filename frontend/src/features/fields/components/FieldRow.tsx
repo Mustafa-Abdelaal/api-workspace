@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import { Trash2, Layers } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -34,9 +34,13 @@ interface FieldRowProps {
   onUpdate: (id: string, payload: UpdateFieldPayload) => void
   onDelete: (id: string) => void
   isPending?: boolean
+  /** This field's name also exists on the parent resource (2026-08-20 UX audit
+   *  P2-5) — this resource's own value wins, but the collision was previously
+   *  undetectable from either table. */
+  isShadowing?: boolean
 }
 
-export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending }: FieldRowProps) {
+export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShadowing }: FieldRowProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [form, setForm] = useState<FieldForm>(() => defaultForm(field))
@@ -82,6 +86,15 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending }: Fiel
               title="Required"
               aria-label="Required field"
             />
+          )}
+          {isShadowing && (
+            <span
+              className="text-amber-600 dark:text-amber-400 shrink-0"
+              title={`"${field.name}" is also defined on the parent resource — this resource's own value wins.`}
+              aria-label={`${field.name} shadows an inherited field`}
+            >
+              <Layers size={10} />
+            </span>
           )}
         </span>
         <span className={cn('font-mono w-16 shrink-0', TYPE_COLORS[field.type])}>{field.type}</span>

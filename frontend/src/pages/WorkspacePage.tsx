@@ -48,13 +48,35 @@ const VIEW_TABS: { id: ViewMode; label: string; Icon: React.ElementType }[] = [
 
 function EmptyState({
   hasProject,
+  hasAnyProjects,
   onNewProject,
   onNewEndpoint,
 }: {
   hasProject: boolean
+  /** Whether this account has any projects at all — distinguishes a true first-run
+   *  user from a returning one who simply hasn't picked a project this session
+   *  (e.g. right after logging back in). Both used to render the same "Create your
+   *  first project" hero, which falsely called an established, five-project user a
+   *  first-timer (2026-08-20 UX audit P1-1). */
+  hasAnyProjects: boolean
   onNewProject: () => void
   onNewEndpoint: () => void
 }) {
+  if (!hasProject && hasAnyProjects) {
+    return (
+      <div className="relative flex flex-col items-center justify-center gap-2 h-full px-8 overflow-hidden">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_8%),transparent_55%)] dark:bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_12%),transparent_55%)]"
+        />
+        <div className="relative text-center">
+          <p className="text-sm font-medium text-foreground mb-1">Select a project</p>
+          <p className="text-xs text-muted-foreground">Pick one from the sidebar to pick up where you left off</p>
+        </div>
+      </div>
+    )
+  }
+
   if (hasProject) {
     return (
       <div className="relative flex flex-col items-center justify-center gap-6 h-full px-8 overflow-hidden">
@@ -696,6 +718,7 @@ export function WorkspacePage() {
             ) : (
               <EmptyState
                 hasProject={!!selectedProject}
+                hasAnyProjects={!!projects && projects.length > 0}
                 onNewProject={() => setIsProjectModalOpen(true)}
                 onNewEndpoint={() => setIsEndpointModalOpen(true)}
               />

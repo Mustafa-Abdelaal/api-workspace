@@ -114,6 +114,17 @@ function GlobalTab() {
 
 interface PendingVar { id: string; key: string; value: string }
 
+// Heuristic for "this variable probably holds a secret" (2026-08-20 UX audit
+// P2-11) — an `auth_token` row showed in plain text with no reveal toggle at all,
+// unlike the Headers tab's Authorization row. There's no explicit "is secret"
+// flag on a variable, so this mirrors the same judgment call a developer makes
+// when naming one.
+const SECRET_LIKE_KEY = /token|secret|password|passwd|auth|key|credential/i
+
+function looksSecretLike(key: string): boolean {
+  return SECRET_LIKE_KEY.test(key)
+}
+
 // ── Reveal-gated value display for restricted (read-only) roles ─────────────
 // Mirrors the Authorization-header mask/reveal pattern in HeadersEditor.tsx.
 
@@ -246,23 +257,61 @@ function EditableVariableValue({
   initialValue,
   onCommit,
   suggestions,
+  secretLike,
 }: {
   initialValue: string
   onCommit: (value: string) => void
   suggestions: VariableSuggestion[]
+  /** Mask this row behind a reveal toggle by default (2026-08-20 UX audit P2-11) —
+   *  matches the Headers tab's Authorization mask/reveal pattern. Still editable
+   *  once revealed; this only gates the at-rest display. */
+  secretLike?: boolean
 }) {
   const [value, setValue] = useState(initialValue)
+  const [revealed, setRevealed] = useState(false)
+
+  if (secretLike && !revealed) {
+    const masked = value ? '•'.repeat(Math.min(value.length, 24)) : ''
+    return (
+      <span className="flex-1 h-7 min-w-0 flex items-center gap-1 font-mono text-xs text-muted-foreground">
+        <span className="truncate" title="Click to reveal">{masked || '(empty)'}</span>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground"
+          onClick={() => setRevealed(true)}
+          aria-label="Show variable value"
+        >
+          <Eye size={12} />
+        </Button>
+      </span>
+    )
+  }
+
   return (
-    <VariableInput
-      value={value}
-      onChange={setValue}
-      onBlur={() => { if (value !== initialValue) onCommit(value) }}
-      suggestions={suggestions}
-      placeholder="value"
-      aria-label="Variable value"
-      className="flex-1 h-7 font-mono text-xs truncate"
-      chips
-    />
+    <span className="flex-1 min-w-0 flex items-center gap-1">
+      <VariableInput
+        value={value}
+        onChange={setValue}
+        onBlur={() => { if (value !== initialValue) onCommit(value) }}
+        suggestions={suggestions}
+        placeholder="value"
+        aria-label="Variable value"
+        className="flex-1 h-7 font-mono text-xs truncate"
+        chips
+      />
+      {secretLike && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground"
+          onClick={() => setRevealed(false)}
+          aria-label="Hide variable value"
+        >
+          <EyeOff size={12} />
+        </Button>
+      )}
+    </span>
   )
 }
 
@@ -335,6 +384,7 @@ function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: 
             initialValue={v.value ?? ''}
             onCommit={(value) => update.mutate({ id: v.id, payload: { value: value || null } })}
             suggestions={variableSuggestions}
+            secretLike={looksSecretLike(v.key)}
           />
           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
             onClick={() => remove.mutate(v.id)} aria-label="Remove variable">

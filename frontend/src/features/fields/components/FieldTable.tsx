@@ -15,6 +15,9 @@ interface FieldTableProps {
   onDelete: (id: string) => void
   isCreating?: boolean
   isPending?: boolean
+  /** Names also defined on the parent resource — flagged as shadowing an inherited
+   *  field (2026-08-20 UX audit P2-5). Omitted/empty when the resource has no parent. */
+  shadowedNames?: Set<string>
 }
 
 export function FieldTable({
@@ -26,6 +29,7 @@ export function FieldTable({
   onDelete,
   isCreating,
   isPending,
+  shadowedNames,
 }: FieldTableProps) {
   const [isAddingNew, setIsAddingNew] = useState(false)
 
@@ -68,6 +72,7 @@ export function FieldTable({
             onUpdate={onUpdate}
             onDelete={onDelete}
             isPending={isPending}
+            isShadowing={shadowedNames?.has(field.name) ?? false}
           />
         ))}
 

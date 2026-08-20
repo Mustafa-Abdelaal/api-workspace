@@ -178,7 +178,7 @@ describe('ScenarioRunResultsPanel', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
 
-    await waitFor(() => expect(screen.getByText(/201 × eq 2/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Expected exactly 2 responses with status 201/)).toBeInTheDocument())
   })
 
   it('shows the Shared Thread Variables pool once a step extracts a value', async () => {

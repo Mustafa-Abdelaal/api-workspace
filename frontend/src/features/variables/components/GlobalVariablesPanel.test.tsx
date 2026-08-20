@@ -826,6 +826,58 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.queryByDisplayValue('global_key')).not.toBeInTheDocument()
   })
 
+  // ── Secret masking for editable rows (2026-08-20 UX audit P2-11) ─────────────
+  // An `auth_token`-style row used to show its value in plain text with no reveal
+  // toggle at all for an editor, unlike the role-gated read-only path above (which
+  // was already masked) and unlike the Headers tab's Authorization row.
+
+  it('masks a secret-like environment variable value by default and reveals it on click', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('ev1', 'auth_token', 'super-secret-value')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+    await waitFor(() => expect(screen.getByDisplayValue('auth_token')).toBeInTheDocument())
+    expect(screen.queryByDisplayValue('super-secret-value')).not.toBeInTheDocument()
+    expect(screen.queryByText('super-secret-value')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Show variable value' }))
+    expect(screen.getByDisplayValue('super-secret-value')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Hide variable value' }))
+    expect(screen.queryByDisplayValue('super-secret-value')).not.toBeInTheDocument()
+  })
+
+  it('does not mask a non-secret-like environment variable value', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('ev1', 'base_url', 'https://api.example.com')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+    await waitFor(() => expect(screen.getByDisplayValue('https://api.example.com')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Show variable value' })).not.toBeInTheDocument()
+  })
+
   // ── Role gating (qa/frontend cannot edit project variables or environments) ──
 
   describe('role gating', () => {

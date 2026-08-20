@@ -197,4 +197,22 @@ describe('FieldTable', () => {
     expect(screen.queryByRole('button', { name: /add field/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete field email/i })).not.toBeInTheDocument()
   })
+
+  // 2026-08-20 UX audit P2-5 — a field name also defined on the parent resource was
+  // previously undetectable from this (Own Fields) table.
+  it('flags a field name that also exists on the parent resource', () => {
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        canEdit
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+        shadowedNames={new Set(['email'])}
+      />,
+    )
+    expect(screen.getByLabelText('email shadows an inherited field')).toBeInTheDocument()
+    expect(screen.queryByLabelText('role shadows an inherited field')).not.toBeInTheDocument()
+  })
 })
