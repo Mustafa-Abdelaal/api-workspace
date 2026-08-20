@@ -149,4 +149,6 @@ flowchart LR
 
 Practical example: set a global default like `timeout = 30`, then override it to `timeout = 5` in just your Local environment for faster iteration — no need to touch or delete the global one.
 
+A variable whose name looks like it holds a secret (`token`, `secret`, `password`, `key`, `auth`, `credential`) displays masked by default in the Variables panel, with a click-to-reveal toggle — the same pattern the Headers tab already uses for `Authorization`.
+
 Environments themselves are just named containers — "Local," "Staging," "Production" is a convention, not a fixed list. Create as many as you want, and only one is "active" at a time.

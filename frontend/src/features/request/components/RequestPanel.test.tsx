@@ -255,7 +255,7 @@ describe('RequestPanel', () => {
 
   // ── Store cleanup on tab close ────────────────────────────────────────────
 
-  it('removes the draft and execution state from the store when the tab is closed', async () => {
+  it('preserves the draft but clears execution state when the tab is closed', async () => {
     // Add the tab to openTabs — closeTab returns early when the id is not in the list
     useUIStore.setState({
       openTabs: [tab(ep1)],
@@ -273,7 +273,9 @@ describe('RequestPanel', () => {
 
     useUIStore.getState().closeTab(ep1.id)
 
-    expect(useUIStore.getState().requestDrafts[ep1.id]).toBeUndefined()
+    // 2026-08-20 UX audit P1-2 — the draft survives closing the tab so it can be
+    // restored if the same endpoint is reopened; only execution/response state clears.
+    expect(useUIStore.getState().requestDrafts[ep1.id]).toBeDefined()
     expect(useExecutionStore.getState().tabs[ep1.id]).toBeUndefined()
   })
 
