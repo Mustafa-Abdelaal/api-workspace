@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { UseAsVariableButton } from '@/components/response/UseAsVariableButton'
+import { jsonValueMatchesQuery } from '@/lib/jsonTreeSearch'
 
 // Static lookup keeps Tailwind's class scanner happy — inline styles are forbidden.
 const DEPTH_CLASSES = ['pl-0', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20', 'pl-24', 'pl-28'] as const
@@ -27,6 +28,26 @@ interface JsonTreeNodeProps {
    * disables the corresponding scope option (e.g. a scratchpad tab with no project). */
   projectId?: string | null
   environmentId?: string | null
+  /** Already-lowercased, trimmed search query from `ResponseBodyView`'s filter box
+   * (2026-08-20 UX audit §21/§23). Empty/undefined renders normally. When set, branches
+   * with no matching key/value anywhere below them are hidden, and any branch whose own
+   * key matched is shown in full (unfiltered, unhighlighted) below that point. */
+  filterQuery?: string
+}
+
+/** Wraps the first case-insensitive occurrence of `query` in `text` with a `<mark>`. No-op
+ *  (returns `text` verbatim) when `query` is empty or absent from `text`. */
+function renderHighlighted(text: string, query: string): ReactNode {
+  if (!query) return text
+  const idx = text.toLowerCase().indexOf(query)
+  if (idx === -1) return text
+  return (
+    <>
+      {text.slice(0, idx)}
+      <mark className="bg-yellow-500/40 text-inherit rounded-[1px]">{text.slice(idx, idx + query.length)}</mark>
+      {text.slice(idx + query.length)}
+    </>
+  )
 }
 
 /** Last path segment, stripped of any trailing array index — `data.items[0].id` → `id`,
@@ -36,20 +57,28 @@ function suggestedVariableKey(path: string): string {
   return lastSegment.replace(/\[\d+\]$/, '') || 'value'
 }
 
-function LeafValue({ value }: { value: unknown }) {
+function LeafValue({ value, filterQuery = '' }: { value: unknown; filterQuery?: string }) {
   if (value === null) {
-    return <span className="text-muted-foreground font-mono text-xs">null</span>
+    return <span className="text-muted-foreground font-mono text-xs">{renderHighlighted('null', filterQuery)}</span>
   }
   if (typeof value === 'string') {
-    return <span className="text-green-700 dark:text-green-400 font-mono text-xs">&quot;{value}&quot;</span>
+    return (
+      <span className="text-green-700 dark:text-green-400 font-mono text-xs">
+        &quot;{renderHighlighted(value, filterQuery)}&quot;
+      </span>
+    )
   }
   if (typeof value === 'number') {
-    return <span className="text-blue-700 dark:text-blue-400 font-mono text-xs">{value}</span>
+    return <span className="text-blue-700 dark:text-blue-400 font-mono text-xs">{renderHighlighted(String(value), filterQuery)}</span>
   }
   if (typeof value === 'boolean') {
-    return <span className="text-yellow-700 dark:text-yellow-400 font-mono text-xs">{value ? 'true' : 'false'}</span>
+    return (
+      <span className="text-yellow-700 dark:text-yellow-400 font-mono text-xs">
+        {renderHighlighted(value ? 'true' : 'false', filterQuery)}
+      </span>
+    )
   }
-  return <span className="text-muted-foreground font-mono text-xs">{String(value)}</span>
+  return <span className="text-muted-foreground font-mono text-xs">{renderHighlighted(String(value), filterQuery)}</span>
 }
 
 function CollapsedSummary({ value }: { value: Record<string, unknown> | unknown[] }) {
@@ -79,7 +108,10 @@ export function JsonTreeNode({
   path = '',
   projectId,
   environmentId,
+  filterQuery,
 }: JsonTreeNodeProps) {
+  const trimmedFilter = (filterQuery ?? '').trim().toLowerCase()
+
   // Nodes created while an expand-all/collapse-all is already active (e.g. newly mounted
   // descendants of a node that just expanded) start at that target instead of the depth default.
   const [expanded, setExpanded] = useState(() => (expandToken !== undefined ? !!expandTarget : depth < 2))
@@ -96,12 +128,17 @@ export function JsonTreeNode({
   }, [expandToken])
 
   if (value === null || typeof value !== 'object') {
+    if (trimmedFilter && !jsonValueMatchesQuery(value, keyName, trimmedFilter)) {
+      return null
+    }
     return (
       <div className={cn('group flex items-baseline gap-1', depthClass(depth))}>
         {keyName !== undefined && (
-          <span className="text-foreground font-mono text-xs shrink-0">{keyName}:</span>
+          <span className="text-foreground font-mono text-xs shrink-0">
+            {renderHighlighted(keyName, trimmedFilter)}:
+          </span>
         )}
-        <LeafValue value={value} />
+        <LeafValue value={value} filterQuery={trimmedFilter} />
         {path && (
           <>
             <CopyValueButton value={value === null ? 'null' : String(value)} label="value" className="w-4 h-4" />
@@ -127,28 +164,48 @@ export function JsonTreeNode({
         value: v,
       }))
 
+  // If this container's own key already matched the query, show its whole subtree as-is
+  // (unfiltered, unhighlighted) rather than filtering again inside a branch the user
+  // already found by name — e.g. searching "items" shouldn't then hide every field of
+  // the "items" object that doesn't itself contain the text "items".
+  const selfKeyMatches = trimmedFilter !== '' && keyName !== undefined && keyName.toLowerCase().includes(trimmedFilter)
+  const childFilter = selfKeyMatches ? '' : trimmedFilter
+  const visibleEntries = childFilter
+    ? entries.filter((entry) => jsonValueMatchesQuery(entry.value, entry.displayKey, childFilter))
+    : entries
+
+  if (trimmedFilter && !selfKeyMatches && visibleEntries.length === 0) {
+    return null
+  }
+
+  // Force-expand while a filter is active so a match below is actually visible — matching
+  // is worthless if the branch that contains it stays collapsed to its summary line.
+  const isExpanded = trimmedFilter ? true : expanded
+
   return (
     <div className={depthClass(depth)}>
       <div className="group flex items-center gap-1">
         <button
           onClick={() => setExpanded((e) => !e)}
-          aria-label={expanded ? 'Collapse' : 'Expand'}
+          aria-label={isExpanded ? 'Collapse' : 'Expand'}
+          disabled={!!trimmedFilter}
           className={cn(
             'text-muted-foreground w-6 h-6 flex items-center justify-center shrink-0 hover:text-foreground transition-colors',
+            trimmedFilter && 'opacity-50',
           )}
         >
-          {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+          {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
         </button>
         {keyName !== undefined && (
-          <span className="text-foreground font-mono text-xs">{keyName}:</span>
+          <span className="text-foreground font-mono text-xs">{renderHighlighted(keyName, trimmedFilter)}:</span>
         )}
-        {!expanded && <CollapsedSummary value={value as Record<string, unknown> | unknown[]} />}
+        {!isExpanded && <CollapsedSummary value={value as Record<string, unknown> | unknown[]} />}
         {path && <CopyValueButton value={path} label="JSON path" className="w-4 h-4" />}
       </div>
 
-      {expanded && (
+      {isExpanded && (
         <div>
-          {entries.map((entry) => (
+          {visibleEntries.map((entry) => (
             <JsonTreeNode
               key={entry.displayKey}
               value={entry.value}
@@ -159,6 +216,7 @@ export function JsonTreeNode({
               path={entry.path}
               projectId={projectId}
               environmentId={environmentId}
+              filterQuery={childFilter || undefined}
             />
           ))}
         </div>

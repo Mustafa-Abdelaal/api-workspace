@@ -147,4 +147,68 @@ describe('JsonTreeNode', () => {
       expect(screen.getByLabelText('Variable scope')).toHaveTextContent('Global')
     })
   })
+
+  // ── Search / filterQuery (2026-08-20 UX audit §21/§23 "Response search") ───────
+
+  describe('filterQuery', () => {
+    const TREE = { user: { name: 'Alice', email: 'alice@example.com' }, count: 3, active: true }
+
+    it('renders normally when filterQuery is empty', () => {
+      renderWithProviders(<JsonTreeNode value={TREE} filterQuery="" />)
+      expect(screen.getByText('user:')).toBeInTheDocument()
+      expect(screen.getByText('count:')).toBeInTheDocument()
+    })
+
+    it('hides branches with no matching key or value anywhere below them', () => {
+      renderWithProviders(<JsonTreeNode value={TREE} filterQuery="alice" />)
+      expect(screen.getByText('name:')).toBeInTheDocument()
+      expect(screen.queryByText('count:')).not.toBeInTheDocument()
+      expect(screen.queryByText('active:')).not.toBeInTheDocument()
+    })
+
+    it('force-expands a collapsed container that contains a match', () => {
+      const deep = { a: { b: { c: { needle: 'found' } } } }
+      renderWithProviders(<JsonTreeNode value={deep} filterQuery="needle" />)
+      // "c" is past the default auto-expand depth (2) — without forced expansion it would
+      // stay collapsed to its "{1 key}" summary and the match would be invisible.
+      // The full-match key text is split across a <mark> and a plain ":" text node
+      // (highlighting), so match on the element's real textContent rather than getByText's
+      // default direct-text-child-only comparison — RTL's own recommended pattern for text
+      // split across elements.
+      expect(screen.getByText((_, el) => el?.textContent === 'needle:')).toBeInTheDocument()
+      expect(screen.getByText('"found"')).toBeInTheDocument()
+    })
+
+    it('matches on key name, not just value', () => {
+      renderWithProviders(<JsonTreeNode value={{ token: 'xyz', other: 'abc' }} filterQuery="token" />)
+      expect(screen.getByText((_, el) => el?.textContent === 'token:')).toBeInTheDocument()
+      expect(screen.queryByText('other:')).not.toBeInTheDocument()
+    })
+
+    it('shows every field of a container whose own key matched, even ones that do not themselves match', () => {
+      renderWithProviders(<JsonTreeNode value={TREE} filterQuery="user" />)
+      // Searching "user" matches the "user" container's own key — its unrelated children
+      // (name, email) should still all render, not just ones that also contain "user".
+      expect(screen.getByText('name:')).toBeInTheDocument()
+      expect(screen.getByText('email:')).toBeInTheDocument()
+      expect(screen.queryByText('count:')).not.toBeInTheDocument()
+    })
+
+    it('highlights the matched substring in a leaf value', () => {
+      renderWithProviders(<JsonTreeNode value={{ name: 'Alice' }} filterQuery="lic" />)
+      const mark = screen.getByText('lic', { selector: 'mark' })
+      expect(mark.tagName).toBe('MARK')
+    })
+
+    it('disables manual collapse while a filter is active', () => {
+      renderWithProviders(<JsonTreeNode value={TREE} filterQuery="alice" />)
+      const toggle = screen.getByText('user:').closest('div')!.querySelector('button')!
+      expect(toggle).toBeDisabled()
+    })
+
+    it('renders nothing when the root value has no match at all', () => {
+      const { container } = renderWithProviders(<JsonTreeNode value={TREE} filterQuery="nonexistent" />)
+      expect(container).toBeEmptyDOMElement()
+    })
+  })
 })

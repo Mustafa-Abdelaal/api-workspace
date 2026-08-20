@@ -52,7 +52,7 @@ describe('EndpointRow', () => {
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
     )
-    useUIStore.setState({ openTabs: [], activeTabId: null })
+    useUIStore.setState({ openTabs: [], activeTabId: null, favoriteEndpoints: [] })
   })
 
   // ── Display ────────────────────────────────────────────────────────────────
@@ -284,12 +284,63 @@ describe('EndpointRow', () => {
       expect(await screen.findByRole('dialog')).toBeInTheDocument()
     })
 
-    it('shows no context menu items when canEdit is false', async () => {
+    it('shows only the favorite item (no Edit/Duplicate/Delete) when canEdit is false', async () => {
       renderRow({ canEdit: false })
       fireEvent.contextMenu(getRowEl())
-      await waitFor(() => {
-        expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument()
+      expect(await screen.findByRole('menuitem', { name: 'Add to favorites' })).toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument()
+    })
+  })
+
+  // ── Favorites (2026-08-20 UX audit §21 "Recents + favourites") ────────────────
+
+  describe('favorites', () => {
+    it('shows an "Add to favorites" star that is not filled when unfavorited', () => {
+      renderRow()
+      const star = screen.getByRole('button', { name: `Add ${endpoint.path} to favorites` })
+      expect(star).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('toggling the star adds the endpoint to favoriteEndpoints', async () => {
+      const user = userEvent.setup()
+      renderRow()
+      await user.click(screen.getByRole('button', { name: `Add ${endpoint.path} to favorites` }))
+      expect(useUIStore.getState().favoriteEndpoints.some((f) => f.endpointId === endpoint.id)).toBe(true)
+    })
+
+    it('does not call onOpen when the favorite star is clicked', async () => {
+      const user = userEvent.setup()
+      const onOpen = vi.fn()
+      renderRow({ onOpen })
+      await user.click(screen.getByRole('button', { name: `Add ${endpoint.path} to favorites` }))
+      expect(onOpen).not.toHaveBeenCalled()
+    })
+
+    it('toggling twice removes it again', async () => {
+      const user = userEvent.setup()
+      renderRow()
+      await user.click(screen.getByRole('button', { name: `Add ${endpoint.path} to favorites` }))
+      await user.click(screen.getByRole('button', { name: `Remove ${endpoint.path} from favorites` }))
+      expect(useUIStore.getState().favoriteEndpoints.some((f) => f.endpointId === endpoint.id)).toBe(false)
+    })
+
+    it('renders a persistent filled star indicator when already favorited, with no indicator when not', () => {
+      useUIStore.getState().toggleFavoriteEndpoint({
+        endpointId: endpoint.id,
+        projectId: endpoint.project_id,
+        method: endpoint.method,
+        name: endpoint.name ?? endpoint.path,
+        path: endpoint.path,
       })
+      renderRow()
+      expect(getRowEl().querySelector('.lucide-star[aria-hidden="true"]')).not.toBeNull()
+    })
+
+    it('shows the favorite star even when canEdit is false', () => {
+      renderRow({ canEdit: false })
+      expect(screen.getByRole('button', { name: `Add ${endpoint.path} to favorites` })).toBeInTheDocument()
     })
   })
 })

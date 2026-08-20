@@ -110,4 +110,31 @@ describe('useLogout', () => {
     expect(useUIStore.getState().openTabs).toHaveLength(1)
     expect(useUIStore.getState().openTabs[0].id).toBe('ep-1')
   })
+
+  // Same rationale/pattern as recentEndpoints/openTabs above — a favorite is a
+  // per-user, per-machine-namespaced pin, not session data to discard outright.
+  it("preserves this user's own favorite endpoints across a logout/login cycle", async () => {
+    useAuthStore.getState().setAuth(mockToken, mockUser)
+    loadUIStoreForUser(mockUser.id)
+    useUIStore.getState().toggleFavoriteEndpoint({
+      endpointId: 'ep-1',
+      projectId: 'proj-1',
+      method: 'GET',
+      name: 'List tasks',
+      path: '/tasks',
+    })
+    expect(useUIStore.getState().favoriteEndpoints).toHaveLength(1)
+
+    const { result } = renderUseLogout()
+    await act(async () => {
+      result.current.mutate()
+    })
+    await waitFor(() => expect(result.current.isSuccess || result.current.isError).toBe(true))
+
+    expect(useUIStore.getState().favoriteEndpoints).toEqual([])
+
+    loadUIStoreForUser(mockUser.id)
+    expect(useUIStore.getState().favoriteEndpoints).toHaveLength(1)
+    expect(useUIStore.getState().favoriteEndpoints[0].endpointId).toBe('ep-1')
+  })
 })

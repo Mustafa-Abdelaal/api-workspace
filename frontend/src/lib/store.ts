@@ -122,6 +122,36 @@ function _persistRecents(recents: RecentEndpoint[]): void {
 
 const _restoredRecents = _readPersistedRecents(_activeUserId)
 
+// ── Favorite (pinned) endpoints ────────────────────────────────────────────────
+// Namespaced by user id, same rationale and pattern as Recents above (2026-08-20
+// UX audit §21 "Recents + favourites") — unlike Recents, never auto-evicted: a
+// favorite is an explicit user choice, not a byproduct of navigation, so there's
+// no reason to cap or age it out. Same denormalized shape as RecentEndpoint for
+// the same reason (cheap display in the empty state without a per-favorite fetch).
+
+const FAVORITES_KEY = 'postboy:favorite-endpoints'
+
+export type FavoriteEndpoint = RecentEndpoint
+
+function _favoritesStorageKey(userId: string | null): string {
+  return `${FAVORITES_KEY}:${userId ?? '__anonymous__'}`
+}
+
+function _readPersistedFavorites(userId: string | null): FavoriteEndpoint[] {
+  try {
+    const raw = localStorage.getItem(_favoritesStorageKey(userId))
+    return raw ? (JSON.parse(raw) as FavoriteEndpoint[]) : []
+  } catch {
+    return []
+  }
+}
+
+function _persistFavorites(favorites: FavoriteEndpoint[]): void {
+  localStorage.setItem(_favoritesStorageKey(_activeUserId), JSON.stringify(favorites))
+}
+
+const _restoredFavorites = _readPersistedFavorites(_activeUserId)
+
 // ── Global variable persistence ────────────────────────────────────────────────
 // Session-scoped in the UI (no backend), but must survive a page reload —
 // otherwise every global variable a user adds "disappears" the moment they
@@ -277,6 +307,13 @@ interface TabState {
   /** Records (or moves-to-front) an endpoint in the recents list. Call alongside
    *  `openTab` wherever an endpoint is opened by the user's own action. */
   recordRecentEndpoint: (entry: RecentEndpoint) => void
+
+  /** Endpoints the user has explicitly starred, in pin order. Unlike `recentEndpoints`,
+   *  never auto-evicted — there's no cap on how many an endpoint a user can pin. */
+  favoriteEndpoints: FavoriteEndpoint[]
+
+  /** Toggles an endpoint's favorite state — adds it if absent, removes it if present. */
+  toggleFavoriteEndpoint: (entry: FavoriteEndpoint) => void
 }
 
 // ── Request State ─────────────────────────────────────────────────────────────
@@ -531,6 +568,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const next = [entry, ...deduped].slice(0, RECENTS_CAP)
     _persistRecents(next)
     set({ recentEndpoints: next })
+  },
+
+  favoriteEndpoints: _restoredFavorites,
+
+  toggleFavoriteEndpoint: (entry) => {
+    const current = get().favoriteEndpoints
+    const isFavorited = current.some((f) => f.endpointId === entry.endpointId)
+    const next = isFavorited
+      ? current.filter((f) => f.endpointId !== entry.endpointId)
+      : [...current, entry]
+    _persistFavorites(next)
+    set({ favoriteEndpoints: next })
   },
 
   openTab: (tab) => {
@@ -1125,6 +1174,7 @@ export function loadUIStoreForUser(userId: string): void {
     activeTabId,
     selectedProjectId: _projectIdForTab(openTabs, activeTabId),
     recentEndpoints: _readPersistedRecents(userId),
+    favoriteEndpoints: _readPersistedFavorites(userId),
   })
 }
 
@@ -1144,6 +1194,7 @@ export function clearSessionOnLogout(): void {
     activeEnvironmentId: null,
     globalVariables: [],
     recentEndpoints: [],
+    favoriteEndpoints: [],
   })
 }
 
@@ -1161,6 +1212,7 @@ export function resetUIStore() {
   localStorage.removeItem(_keys.activeTab)
   localStorage.removeItem(GLOBAL_VARS_KEY)
   localStorage.removeItem(_recentsStorageKey(_activeUserId))
+  localStorage.removeItem(_favoritesStorageKey(_activeUserId))
   _activeUserId = null
   document.documentElement.classList.add('dark')
   useUIStore.setState({
@@ -1196,5 +1248,6 @@ export function resetUIStore() {
     defaultStepBodyMode: 'form',
     defaultStepAssertionsMode: 'form',
     recentEndpoints: [],
+    favoriteEndpoints: [],
   })
 }

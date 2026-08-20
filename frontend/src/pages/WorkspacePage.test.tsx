@@ -21,6 +21,7 @@ describe('WorkspacePage', () => {
       requestDrafts: {},
       isCreatingProject: false,
       recentEndpoints: [],
+      favoriteEndpoints: [],
     })
     localStorage.setItem(
       'auth-storage',
@@ -85,6 +86,36 @@ describe('WorkspacePage', () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByText('Select a project')).toBeInTheDocument())
     expect(screen.queryByRole('list', { name: 'Recently opened endpoints' })).not.toBeInTheDocument()
+  })
+
+  // Favorites fill the same empty state, listed above Recent (2026-08-20 UX audit §21).
+  it('lists favorited endpoints in the no-project-selected state and opens one on click', async () => {
+    const favorite = {
+      endpointId: mockEndpoints[0].id,
+      projectId: mockProjects[0].id,
+      method: mockEndpoints[0].method,
+      name: 'List users',
+      path: mockEndpoints[0].path,
+    }
+    useUIStore.setState({ favoriteEndpoints: [favorite] })
+
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Select a project')).toBeInTheDocument())
+
+    const favoritesList = screen.getByRole('list', { name: 'Favorite endpoints' })
+    expect(within(favoritesList).getByText('List users')).toBeInTheDocument()
+    expect(within(favoritesList).getByText('Alpha API')).toBeInTheDocument()
+
+    await userEvent.setup().click(within(favoritesList).getByText('List users'))
+
+    expect(useUIStore.getState().selectedProjectId).toBe(mockProjects[0].id)
+    expect(useUIStore.getState().activeTabId).toBe(mockEndpoints[0].id)
+  })
+
+  it('does not show a Favorites section when there are no favorited endpoints', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Select a project')).toBeInTheDocument())
+    expect(screen.queryByRole('list', { name: 'Favorite endpoints' })).not.toBeInTheDocument()
   })
 
   it('clears auth and navigates on logout', async () => {
@@ -252,6 +283,7 @@ describe('WorkspacePage — single-project auto-select', () => {
       requestDrafts: {},
       isCreatingProject: false,
       recentEndpoints: [],
+      favoriteEndpoints: [],
     })
     localStorage.setItem(
       'auth-storage',
@@ -393,6 +425,7 @@ describe('WorkspacePage — zero-project empty-state CTA', () => {
       requestDrafts: {},
       isCreatingProject: false,
       recentEndpoints: [],
+      favoriteEndpoints: [],
     })
     localStorage.setItem(
       'auth-storage',

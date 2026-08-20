@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { X } from 'lucide-react'
 import { JsonTreeNode } from '@/features/request/components/JsonTreeNode'
 import { renderHighlightedJson } from '@/lib/jsonHighlight'
+import { jsonValueMatchesQuery } from '@/lib/jsonTreeSearch'
 
 export type BodyMode = 'raw' | 'pretty'
 
@@ -43,6 +45,10 @@ export function ResponseBodyView({
   environmentId,
 }: ResponseBodyViewProps) {
   const [forceRenderLarge, setForceRenderLarge] = useState(false)
+  // Search-within-body (2026-08-20 UX audit §21/§23) — pretty/tree mode only, scoped to
+  // the currently open response. Local, not persisted: it's a transient lookup aid, not
+  // a saved preference.
+  const [query, setQuery] = useState('')
   // Re-guard on every new response — opting into one large body shouldn't silently
   // skip the guard for whatever the next request happens to return. Adjusting state
   // during render (not an effect) per React's own guidance for resetting state when
@@ -73,6 +79,7 @@ export function ResponseBodyView({
 
   const parsed = bodyMode === 'pretty' ? parseJSON(body) : null
   const rawParsed = bodyMode === 'raw' && body ? parseJSON(body) : null
+  const trimmedQuery = query.trim().toLowerCase()
 
   return (
     <>
@@ -81,14 +88,42 @@ export function ResponseBodyView({
           {!body ? '(empty response)' : rawParsed?.ok ? renderHighlightedJson(body) : body}
         </pre>
       ) : parsed && parsed.ok ? (
-        <div className="bg-muted/30 rounded p-2 overflow-auto max-h-72" aria-label="Response tree">
-          <JsonTreeNode
-            value={parsed.value}
-            expandToken={expandToken}
-            expandTarget={expandTarget}
-            projectId={projectId}
-            environmentId={environmentId}
-          />
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-1">
+            <input
+              className="flex-1 h-6 text-xs bg-background border border-border rounded-sm px-2 outline-none focus:border-muted-foreground"
+              placeholder="Search response…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search response body"
+            />
+            {query && (
+              <button
+                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm shrink-0"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                title="Clear search"
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
+          {trimmedQuery && !jsonValueMatchesQuery(parsed.value, undefined, trimmedQuery) ? (
+            <div className="py-4 text-center text-xs text-muted-foreground">
+              No matches for &ldquo;{query}&rdquo;.
+            </div>
+          ) : (
+            <div className="bg-muted/30 rounded p-2 overflow-auto max-h-72" aria-label="Response tree">
+              <JsonTreeNode
+                value={parsed.value}
+                expandToken={expandToken}
+                expandTarget={expandTarget}
+                projectId={projectId}
+                environmentId={environmentId}
+                filterQuery={trimmedQuery || undefined}
+              />
+            </div>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-1">

@@ -23,7 +23,7 @@ import { ExampleManager } from '@/features/examples/components/ExampleManager'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import { GlobalVariablesPanel } from '@/features/variables/components/GlobalVariablesPanel'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
-import { useUIStore, useActiveTab, type RecentEndpoint } from '@/lib/store'
+import { useUIStore, useActiveTab, type RecentEndpoint, type FavoriteEndpoint } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
@@ -53,6 +53,7 @@ function EmptyState({
   onNewProject,
   onNewEndpoint,
   recentEndpoints,
+  favoriteEndpoints,
   projects,
   onOpenRecent,
 }: {
@@ -68,6 +69,9 @@ function EmptyState({
   /** Recently opened endpoints (any project) — fills the returning-user empty state
    *  with somewhere to go instead of a dead hero (2026-08-20 UX audit §21). */
   recentEndpoints: RecentEndpoint[]
+  /** Endpoints explicitly starred by the user (any project) — listed above Recent
+   *  since it's a deliberate choice rather than a byproduct of navigation. */
+  favoriteEndpoints: FavoriteEndpoint[]
   projects: Project[] | undefined
   onOpenRecent: (recent: RecentEndpoint) => void
 }) {
@@ -82,6 +86,30 @@ function EmptyState({
           <p className="text-sm font-medium text-foreground mb-1">Select a project</p>
           <p className="text-xs text-muted-foreground">Pick one from the sidebar to pick up where you left off</p>
         </div>
+        {favoriteEndpoints.length > 0 && (
+          <div className="relative flex flex-col gap-1 w-full max-w-sm" role="list" aria-label="Favorite endpoints">
+            <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground px-1">
+              Favorites
+            </span>
+            {favoriteEndpoints.map((favorite) => {
+              const projectName = projects?.find((p) => p.id === favorite.projectId)?.name
+              return (
+                <button
+                  key={favorite.endpointId}
+                  role="listitem"
+                  onClick={() => onOpenRecent(favorite)}
+                  className="flex items-center gap-2 rounded-sm border border-border/50 bg-background/60 px-2 py-1.5 text-left hover:bg-muted/40 hover:border-border transition-colors"
+                >
+                  <MethodBadge method={favorite.method} className="w-auto" />
+                  <span className="flex-1 min-w-0 truncate text-xs text-foreground">{favorite.name}</span>
+                  {projectName && (
+                    <span className="shrink-0 text-[10px] text-muted-foreground truncate max-w-24">{projectName}</span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        )}
         {recentEndpoints.length > 0 && (
           <div className="relative flex flex-col gap-1 w-full max-w-sm" role="list" aria-label="Recently opened endpoints">
             <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground px-1">
@@ -230,6 +258,7 @@ export function WorkspacePage() {
   const openTab = useUIStore((s) => s.openTab)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const recentEndpoints = useUIStore((s) => s.recentEndpoints)
+  const favoriteEndpoints = useUIStore((s) => s.favoriteEndpoints)
   const reconcileTabsWithProjects = useUIStore((s) => s.reconcileTabsWithProjects)
   const openTabs = useUIStore((s) => s.openTabs)
   const activeTabId = useUIStore((s) => s.activeTabId)
@@ -770,6 +799,7 @@ export function WorkspacePage() {
                 onNewProject={() => setIsProjectModalOpen(true)}
                 onNewEndpoint={() => setIsEndpointModalOpen(true)}
                 recentEndpoints={recentEndpoints}
+                favoriteEndpoints={favoriteEndpoints}
                 projects={projects}
                 onOpenRecent={handleOpenRecent}
               />

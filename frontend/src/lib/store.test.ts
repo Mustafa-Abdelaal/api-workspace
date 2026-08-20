@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUIStore, resetUIStore } from './store'
 import type { JournalEntry } from '@/types/execution'
-import type { RecentEndpoint } from './store'
+import type { FavoriteEndpoint, RecentEndpoint } from './store'
 
 function makeEntry(overrides: Partial<JournalEntry> = {}): JournalEntry {
   return {
@@ -416,5 +416,62 @@ describe('recentEndpoints', () => {
     const { useUIStore: reloadedStore } = await import('./store')
 
     expect(reloadedStore.getState().recentEndpoints).toEqual([entry])
+  })
+})
+
+// Favorited (pinned) endpoints — an explicit user choice, so unlike recentEndpoints
+// there is no cap and no dedupe-and-move-to-front; the toggle is a straight
+// add/remove keyed by endpointId (2026-08-20 UX audit §21).
+describe('favoriteEndpoints', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  function makeFavorite(overrides: Partial<FavoriteEndpoint> = {}): FavoriteEndpoint {
+    return {
+      endpointId: crypto.randomUUID(),
+      projectId: 'proj-1',
+      method: 'GET',
+      name: 'List tasks',
+      path: '/tasks',
+      ...overrides,
+    }
+  }
+
+  it('adds an entry and persists it', () => {
+    const entry = makeFavorite()
+    useUIStore.getState().toggleFavoriteEndpoint(entry)
+
+    expect(useUIStore.getState().favoriteEndpoints).toEqual([entry])
+    expect(
+      JSON.parse(localStorage.getItem('postboy:favorite-endpoints:__anonymous__') ?? '[]'),
+    ).toEqual([entry])
+  })
+
+  it('removes an already-favorited entry on a second toggle', () => {
+    const entry = makeFavorite({ endpointId: 'e1' })
+    useUIStore.getState().toggleFavoriteEndpoint(entry)
+    useUIStore.getState().toggleFavoriteEndpoint(entry)
+
+    expect(useUIStore.getState().favoriteEndpoints).toEqual([])
+  })
+
+  it('does not cap or reorder — unlike recentEndpoints', () => {
+    const a = makeFavorite({ endpointId: 'e1', name: 'A' })
+    const b = makeFavorite({ endpointId: 'e2', name: 'B' })
+    useUIStore.getState().toggleFavoriteEndpoint(a)
+    useUIStore.getState().toggleFavoriteEndpoint(b)
+
+    expect(useUIStore.getState().favoriteEndpoints).toEqual([a, b])
+  })
+
+  it('restores previously-persisted favorites when the store module is (re-)loaded', async () => {
+    const entry = makeFavorite({ endpointId: 'e1' })
+    localStorage.setItem('postboy:favorite-endpoints:__anonymous__', JSON.stringify([entry]))
+
+    vi.resetModules()
+    const { useUIStore: reloadedStore } = await import('./store')
+
+    expect(reloadedStore.getState().favoriteEndpoints).toEqual([entry])
   })
 })

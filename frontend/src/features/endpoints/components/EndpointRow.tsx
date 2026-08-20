@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, GripVertical, Pencil, Trash2 } from 'lucide-react'
+import { Copy, GripVertical, Pencil, Star, Trash2 } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
+import { useUIStore } from '@/lib/store'
 import { useDeleteEndpoint, useDuplicateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import {
   AlertDialog,
@@ -56,6 +57,20 @@ export function EndpointRow({
   const duplicateEndpoint = useDuplicateEndpoint(endpoint.project_id)
   const rowRef = useRef<HTMLDivElement>(null)
 
+  // Favoriting is a personal nav aid, not a content edit — available regardless of `canEdit`.
+  const isFavorited = useUIStore((s) => s.favoriteEndpoints.some((f) => f.endpointId === endpoint.id))
+  const toggleFavoriteEndpoint = useUIStore((s) => s.toggleFavoriteEndpoint)
+
+  function handleToggleFavorite() {
+    toggleFavoriteEndpoint({
+      endpointId: endpoint.id,
+      projectId: endpoint.project_id,
+      method: endpoint.method,
+      name: endpoint.name ?? endpoint.path,
+      path: endpoint.path,
+    })
+  }
+
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: endpoint.id,
   })
@@ -103,6 +118,12 @@ export function EndpointRow({
           reserve 56px for every method, freeing width for the name button below
           (2026-08-20 UX audit P1-4; matches TabBar's existing `w-auto` override). */}
       <MethodBadge method={endpoint.method} className="w-auto" />
+      {/* Persistent, not hover-gated — reserves no width for a non-favorited row (only
+          renders when true), matching the P1-4 "don't reserve space you don't need"
+          principle. The toggle affordance itself lives in the hover cluster below. */}
+      {isFavorited && (
+        <Star size={10} className="shrink-0 text-yellow-400" fill="currentColor" aria-hidden="true" />
+      )}
       {/* The row's only "primary action" control — kept as a real, standalone `<button>`
           rather than nesting it (or the drag handle / edit-duplicate-delete buttons above
           and below) inside a `role="button"` row div, which is an invalid ARIA/HTML content
@@ -133,52 +154,72 @@ export function EndpointRow({
           is what crushed the name button down to ~40px (2026-08-20 UX audit P1-4). An
           opaque background matches the row's own hover/active fill so the buttons don't
           float over the truncated name text without a backdrop. */}
-      {canEdit && (
-        <span className="absolute right-1 top-1/2 -translate-y-1/2 flex gap-0.5 pl-1 rounded-sm bg-accent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-          <button
-            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
-            onClick={() => onEdit(endpoint)}
-            aria-label={`Edit ${endpoint.name ?? endpoint.path}`}
-            title="Edit"
-          >
-            <Pencil size={11} />
-          </button>
-          <button
-            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
-            onClick={() => duplicateEndpoint.mutate(endpoint.id)}
-            aria-label={`Duplicate ${endpoint.name ?? endpoint.path}`}
-            title="Duplicate"
-            disabled={duplicateEndpoint.isPending}
-          >
-            <Copy size={11} />
-          </button>
-          <button
-            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
-            onClick={() => setShowDeleteDialog(true)}
-            aria-label={`Delete ${endpoint.name ?? endpoint.path}`}
-            title="Delete"
-          >
-            <Trash2 size={11} />
-          </button>
-        </span>
-      )}
+      <span className="absolute right-1 top-1/2 -translate-y-1/2 flex gap-0.5 pl-1 rounded-sm bg-accent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+        <button
+          className={cn(
+            'w-6 h-6 flex items-center justify-center rounded-sm',
+            isFavorited ? 'text-yellow-400' : 'text-muted-foreground hover:text-foreground',
+          )}
+          onClick={handleToggleFavorite}
+          aria-pressed={isFavorited}
+          aria-label={isFavorited ? `Remove ${endpoint.name ?? endpoint.path} from favorites` : `Add ${endpoint.name ?? endpoint.path} to favorites`}
+          title={isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+        >
+          <Star size={11} fill={isFavorited ? 'currentColor' : 'none'} />
+        </button>
+        {canEdit && (
+          <>
+            <button
+              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+              onClick={() => onEdit(endpoint)}
+              aria-label={`Edit ${endpoint.name ?? endpoint.path}`}
+              title="Edit"
+            >
+              <Pencil size={11} />
+            </button>
+            <button
+              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+              onClick={() => duplicateEndpoint.mutate(endpoint.id)}
+              aria-label={`Duplicate ${endpoint.name ?? endpoint.path}`}
+              title="Duplicate"
+              disabled={duplicateEndpoint.isPending}
+            >
+              <Copy size={11} />
+            </button>
+            <button
+              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
+              onClick={() => setShowDeleteDialog(true)}
+              aria-label={`Delete ${endpoint.name ?? endpoint.path}`}
+              title="Delete"
+            >
+              <Trash2 size={11} />
+            </button>
+          </>
+        )}
+      </span>
     </div>
     </ContextMenuTrigger>
-    {canEdit && (
-      <ContextMenuContent>
-        <ContextMenuItem onClick={() => onEdit(endpoint)}>Edit</ContextMenuItem>
-        <ContextMenuItem onClick={() => duplicateEndpoint.mutate(endpoint.id)}>
-          Duplicate
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
-          onClick={() => setShowDeleteDialog(true)}
-        >
-          Delete
-        </ContextMenuItem>
-      </ContextMenuContent>
-    )}
+    <ContextMenuContent>
+      <ContextMenuItem onClick={handleToggleFavorite}>
+        {isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+      </ContextMenuItem>
+      {canEdit && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onClick={() => onEdit(endpoint)}>Edit</ContextMenuItem>
+          <ContextMenuItem onClick={() => duplicateEndpoint.mutate(endpoint.id)}>
+            Duplicate
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
+            onClick={() => setShowDeleteDialog(true)}
+          >
+            Delete
+          </ContextMenuItem>
+        </>
+      )}
+    </ContextMenuContent>
     </ContextMenu>
 
     <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
