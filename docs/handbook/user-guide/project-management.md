@@ -2,7 +2,7 @@
 
 Everything you build in Postboy — endpoints, workflows, saved examples — lives inside a **Project**. Think of a Project as a workspace-within-the-workspace: one team, one API, one set of settings everyone on that team shares.
 
-This guide covers the four Project Settings tabs (**Overview**, **Auth**, **Headers**, **Members**), plus Environments & Variables, which live in their own panel but are really an extension of project settings.
+This guide covers the five Project Settings tabs (**Overview**, **Auth**, **Headers**, **Members**, **Contract Health**), plus Environments & Variables, which live in their own panel but are really an extension of project settings.
 
 ---
 
@@ -152,3 +152,22 @@ Practical example: set a global default like `timeout = 30`, then override it to
 A variable whose name looks like it holds a secret (`token`, `secret`, `password`, `key`, `auth`, `credential`) displays masked by default in the Variables panel, with a click-to-reveal toggle — the same pattern the Headers tab already uses for `Authorization`.
 
 Environments themselves are just named containers — "Local," "Staging," "Production" is a convention, not a fixed list. Create as many as you want, and only one is "active" at a time.
+
+---
+
+## 7. Contract Health tab — one screen, every endpoint's contract coverage
+
+Everywhere else in Postboy, "does this endpoint have a request schema, a linked resource, and up-to-date examples" is a question you answer one endpoint at a time — open its tab, check the summary card. The **Contract Health** tab answers it for every endpoint in the project at once.
+
+Each row shows:
+
+| Column | What it means |
+|---|---|
+| **Endpoint** | Method + path (or name, if the endpoint has one). |
+| **Request Schema** | Whether a Request DTO exists, and how many fields it has. |
+| **Response Resource** | Whether a Resource is linked, its name, and its field count. |
+| **Examples** | How many saved examples exist, and — if any — how many are **stale** (their captured contract snapshot no longer matches the endpoint's current DTO/Resource fields, the same staleness check the Examples tab already flags one endpoint at a time). |
+
+Click any row to open that endpoint. Click a column header to sort by it (click again to reverse the order).
+
+This view does **not** show live drift status (the green/yellow/gray indicator you see after actually sending a request) — that's only ever computed against a real response and isn't saved anywhere, so there's nothing to show for an endpoint you haven't sent yet. Use the endpoint's own **Validation** tab for that.

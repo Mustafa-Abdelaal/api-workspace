@@ -1,0 +1,230 @@
+import { useMemo, useState } from 'react'
+import { AlertTriangle, ArrowUpDown, FileCode2, Layers, Shield, ShieldCheck } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useUIStore } from '@/lib/store'
+import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useContractHealth } from '@/features/projects/queries/useContractHealth'
+import { methodColorClass } from '@/components/journal/journalUtils'
+import type { Project } from '@/types/project'
+import type { ContractHealthRow } from '@/lib/contractHealth'
+
+interface ContractHealthTabProps {
+  project: Project
+}
+
+type SortKey = 'endpoint' | 'dto' | 'resource' | 'examples'
+
+function exampleStatus(row: ContractHealthRow) {
+  if (row.staleExampleCount > 0) {
+    return {
+      label: `${row.staleExampleCount} stale`,
+      className: 'text-yellow-700 dark:text-yellow-400',
+      Icon: AlertTriangle,
+    }
+  }
+  if (row.exampleCount > 0) {
+    return { label: 'Fresh', className: 'text-green-700 dark:text-green-400', Icon: ShieldCheck }
+  }
+  return { label: 'None', className: 'text-muted-foreground/60', Icon: Shield }
+}
+
+function SortHeader({
+  label,
+  active,
+  dir,
+  onClick,
+  className,
+}: {
+  label: string
+  active: boolean
+  dir: 'asc' | 'desc'
+  onClick: () => void
+  className?: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn('flex items-center gap-1 hover:text-foreground transition-colors', className)}
+    >
+      {label}
+      <ArrowUpDown
+        size={9}
+        className={cn(
+          active ? 'text-foreground' : 'text-muted-foreground/50',
+          active && dir === 'desc' && 'rotate-180',
+        )}
+      />
+    </button>
+  )
+}
+
+export function ContractHealthTab({ project }: ContractHealthTabProps) {
+  const { rows, isLoading, isError } = useContractHealth(project.id)
+  const { data: endpoints = [] } = useEndpointList(project.id)
+  const openTab = useUIStore((s) => s.openTab)
+  const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
+  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'endpoint', dir: 'asc' })
+
+  const sorted = useMemo(() => {
+    const copy = [...rows]
+    copy.sort((a, b) => {
+      let cmp = 0
+      switch (sort.key) {
+        case 'endpoint':
+          cmp = a.path.localeCompare(b.path)
+          break
+        case 'dto':
+          cmp = Number(a.dtoLinked) - Number(b.dtoLinked)
+          break
+        case 'resource':
+          cmp = Number(a.resourceLinked) - Number(b.resourceLinked)
+          break
+        case 'examples':
+          cmp = a.staleExampleCount - b.staleExampleCount || a.exampleCount - b.exampleCount
+          break
+      }
+      return sort.dir === 'asc' ? cmp : -cmp
+    })
+    return copy
+  }, [rows, sort])
+
+  function toggleSort(key: SortKey) {
+    setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }))
+  }
+
+  function handleOpen(row: ContractHealthRow) {
+    const endpoint = endpoints.find((e) => e.id === row.endpointId)
+    if (!endpoint) return
+    openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId: project.id })
+    recordRecentEndpoint({
+      endpointId: endpoint.id,
+      projectId: project.id,
+      method: endpoint.method,
+      name: endpoint.name ?? endpoint.path,
+      path: endpoint.path,
+    })
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-6 w-full" />
+        <Skeleton className="h-6 w-4/5" />
+        <Skeleton className="h-6 w-3/5" />
+      </div>
+    )
+  }
+
+  if (isError) {
+    return <p className="text-xs text-muted-foreground">Failed to load contract health.</p>
+  }
+
+  if (rows.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-2 py-8 text-center">
+        <FileCode2 size={20} className="text-muted-foreground" />
+        <p className="text-xs text-muted-foreground">No endpoints yet.</p>
+        <p className="text-[11px] text-muted-foreground max-w-[260px] leading-relaxed">
+          Once this project has endpoints, this view shows which ones have no request schema,
+          no linked resource, or examples that no longer match the current contract.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="text-[11px] text-muted-foreground mb-2 max-w-md">
+        Which endpoints have no request schema, no linked resource, or examples that no longer
+        match the current contract. Click a row to open that endpoint.
+      </p>
+
+      {/* Column header */}
+      <div className="flex items-center gap-2 px-2 py-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide border-b border-border/50">
+        <SortHeader
+          label="Endpoint"
+          active={sort.key === 'endpoint'}
+          dir={sort.dir}
+          onClick={() => toggleSort('endpoint')}
+          className="flex-1 min-w-0"
+        />
+        <SortHeader
+          label="Request Schema"
+          active={sort.key === 'dto'}
+          dir={sort.dir}
+          onClick={() => toggleSort('dto')}
+          className="w-32 shrink-0"
+        />
+        <SortHeader
+          label="Response Resource"
+          active={sort.key === 'resource'}
+          dir={sort.dir}
+          onClick={() => toggleSort('resource')}
+          className="w-40 shrink-0"
+        />
+        <SortHeader
+          label="Examples"
+          active={sort.key === 'examples'}
+          dir={sort.dir}
+          onClick={() => toggleSort('examples')}
+          className="w-28 shrink-0"
+        />
+      </div>
+
+      {sorted.map((row) => {
+        const status = exampleStatus(row)
+        return (
+          <button
+            key={row.endpointId}
+            type="button"
+            className="flex items-center gap-2 px-2 h-8 rounded border border-transparent hover:border-border hover:bg-muted/30 transition-colors text-left"
+            onClick={() => handleOpen(row)}
+            aria-label={`Open ${row.name ?? row.path}`}
+          >
+            <span className="flex-1 min-w-0 flex items-center gap-2">
+              <span className={cn('shrink-0 font-mono text-[10px] font-medium', methodColorClass(row.method))}>
+                {row.method}
+              </span>
+              <span className="truncate text-xs text-foreground font-mono" title={row.path}>
+                {row.name ?? row.path}
+              </span>
+            </span>
+
+            <span className="w-32 shrink-0 flex items-center gap-1 text-xs">
+              {row.dtoLinked ? (
+                <>
+                  <FileCode2 size={11} className="shrink-0 text-muted-foreground" />
+                  <span className="text-foreground">
+                    {row.dtoFieldCount} field{row.dtoFieldCount === 1 ? '' : 's'}
+                  </span>
+                </>
+              ) : (
+                <span className="text-muted-foreground/60">None</span>
+              )}
+            </span>
+
+            <span className="w-40 shrink-0 flex items-center gap-1 min-w-0 text-xs">
+              {row.resourceLinked ? (
+                <>
+                  <Layers size={11} className="shrink-0 text-muted-foreground" />
+                  <span className="truncate text-foreground" title={row.resourceName ?? undefined}>
+                    {row.resourceName} <span className="text-muted-foreground">· {row.resourceFieldCount}</span>
+                  </span>
+                </>
+              ) : (
+                <span className="text-muted-foreground/60">None linked</span>
+              )}
+            </span>
+
+            <span className={cn('w-28 shrink-0 flex items-center gap-1 text-xs', status.className)}>
+              <status.Icon size={11} />
+              {status.label}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}

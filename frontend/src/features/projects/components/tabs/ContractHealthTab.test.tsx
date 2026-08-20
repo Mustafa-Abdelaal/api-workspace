@@ -1,0 +1,142 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { useUIStore, resetUIStore } from '@/lib/store'
+import { mockUser, mockEndpoints, mockResources } from '@/test/handlers'
+import { ContractHealthTab } from './ContractHealthTab'
+import type { Project } from '@/types/project'
+
+const API = 'http://localhost:8000/api'
+const projectId = mockEndpoints[0].project_id
+
+function makeProject(overrides: Partial<Project> = {}): Project {
+  return {
+    id: projectId,
+    name: 'RX',
+    description: null,
+    base_url: null,
+    default_auth_type: 'none',
+    default_auth_config: null,
+    my_role: 'owner',
+    member_count: 1,
+    created_by: '01JRTEST000000USER00000001',
+    created_at: '2026-01-01T00:00:00.000000Z',
+    updated_at: '2026-01-01T00:00:00.000000Z',
+    ...overrides,
+  }
+}
+
+function renderTab() {
+  return renderWithProviders(<ContractHealthTab project={makeProject()} />)
+}
+
+describe('ContractHealthTab', () => {
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  // ── Loading state ────────────────────────────────────────────────────────────
+
+  it('shows skeleton loaders while fetching', () => {
+    renderTab()
+    expect(screen.getAllByRole('status').length).toBeGreaterThan(0)
+  })
+
+  // ── Happy path ───────────────────────────────────────────────────────────────
+
+  it('lists every project endpoint with its method and path', async () => {
+    renderTab()
+    await waitFor(() =>
+      expect(screen.getAllByText('/users')).toHaveLength(
+        mockEndpoints.filter((e) => e.project_id === projectId).length,
+      ),
+    )
+  })
+
+  it('shows the DTO field count for the endpoint with a linked request schema', async () => {
+    renderTab()
+    await waitFor(() => expect(screen.getByText('2 fields')).toBeInTheDocument())
+  })
+
+  it('shows "None" for the request schema column on an endpoint with no DTO', async () => {
+    renderTab()
+    await waitFor(() => expect(screen.getAllByText('None').length).toBeGreaterThan(0))
+  })
+
+  it('shows "None linked" for the response resource column when no resource is set', async () => {
+    renderTab()
+    await waitFor(() => expect(screen.getAllByText('None linked').length).toBeGreaterThan(0))
+  })
+
+  it('shows the linked resource name and field count when an endpoint links a resource', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...mockEndpoints[0], resource_id: mockResources[0].id }] }),
+      ),
+    )
+    renderTab()
+    await waitFor(() => expect(screen.getByText(mockResources[0].name)).toBeInTheDocument())
+  })
+
+  // ── Interaction ──────────────────────────────────────────────────────────────
+
+  it('opens the endpoint tab when a row is clicked', async () => {
+    const user = userEvent.setup()
+    renderTab()
+    await waitFor(() => expect(screen.getAllByText('/users').length).toBeGreaterThan(0))
+
+    const rows = screen.getAllByRole('button', { name: /Open/ })
+    await user.click(rows[0])
+
+    const state = useUIStore.getState()
+    expect(state.openTabs.some((t) => t.type === 'endpoint' && t.projectId === projectId)).toBe(true)
+  })
+
+  // ── Empty state ──────────────────────────────────────────────────────────────
+
+  it('shows "No endpoints yet." when the project has no endpoints', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [] })),
+    )
+    renderTab()
+    await waitFor(() => expect(screen.getByText('No endpoints yet.')).toBeInTheDocument())
+  })
+
+  // ── Error state ──────────────────────────────────────────────────────────────
+
+  it('shows an error message when the endpoint list fails to load', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    )
+    renderTab()
+    await waitFor(() =>
+      expect(screen.getByText('Failed to load contract health.')).toBeInTheDocument(),
+    )
+  })
+
+  // ── Sorting (boundary interaction) ──────────────────────────────────────────
+
+  it('toggles sort direction on the Endpoint column header when clicked twice', async () => {
+    const user = userEvent.setup()
+    renderTab()
+    await waitFor(() => expect(screen.getAllByText('/users').length).toBeGreaterThan(0))
+
+    const header = screen.getByRole('button', { name: /Endpoint/ })
+    await user.click(header)
+    await user.click(header)
+
+    // Sorting twice returns to ascending — the row list should still render without error.
+    expect(screen.getAllByText('/users').length).toBeGreaterThan(0)
+  })
+})

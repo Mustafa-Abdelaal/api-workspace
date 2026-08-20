@@ -1,0 +1,72 @@
+import type { Endpoint } from '@/types/endpoint'
+import type { Resource } from '@/types/resource'
+import type { RequestDTO } from '@/types/dto'
+import type { Field } from '@/types/field'
+import type { EndpointExample } from '@/types/example'
+import { computeExampleContractDrift } from '@/lib/exampleContractDrift'
+
+export interface ContractHealthRow {
+  endpointId: string
+  method: Endpoint['method']
+  path: string
+  name: string | null
+  dtoLinked: boolean
+  dtoFieldCount: number
+  resourceLinked: boolean
+  resourceName: string | null
+  resourceFieldCount: number
+  exampleCount: number
+  staleExampleCount: number
+}
+
+/** Aggregates the same per-endpoint DTO/Resource/Example signals `EndpointSummaryCard`
+ * and `ExampleManager` already compute one endpoint at a time (docs/rules/frontend.md
+ * "EndpointSummaryCard Rules") into one row per endpoint, for the project-level
+ * Contract Health view (2026-08-20 UX audit §21/§24). Pure — no fetching. There is no
+ * "last known drift" column here: drift is only ever computed live against a sent
+ * response (`useDriftValidation`) and nothing persists it, so a project-wide drift
+ * status would need a new persisted history table — out of scope for this
+ * additive-only slice. */
+export function computeContractHealthRows(
+  endpoints: Endpoint[],
+  resources: Resource[],
+  dtoByEndpointId: Record<string, RequestDTO | null | undefined>,
+  dtoFieldsByDtoId: Record<string, Field[] | undefined>,
+  resourceFieldsByResourceId: Record<string, Field[] | undefined>,
+  examplesByEndpointId: Record<string, EndpointExample[] | undefined>,
+): ContractHealthRow[] {
+  return endpoints.map((endpoint) => {
+    const dto = dtoByEndpointId[endpoint.id] ?? null
+    const dtoFields = dto ? dtoFieldsByDtoId[dto.id] ?? [] : []
+    const resource = endpoint.resource_id
+      ? resources.find((r) => r.id === endpoint.resource_id) ?? null
+      : null
+    const resourceFields = resource ? resourceFieldsByResourceId[resource.id] ?? [] : []
+    const examples = examplesByEndpointId[endpoint.id] ?? []
+
+    const currentDtoFields = dto ? dtoFields.map((f) => ({ name: f.name, type: f.type })) : null
+    const currentResourceFields = resource
+      ? resourceFields.map((f) => ({ name: f.name, type: f.type }))
+      : null
+
+    const staleExampleCount = examples.filter(
+      (example) =>
+        computeExampleContractDrift(example.contract_snapshot, currentDtoFields, currentResourceFields)
+          .stale,
+    ).length
+
+    return {
+      endpointId: endpoint.id,
+      method: endpoint.method,
+      path: endpoint.path,
+      name: endpoint.name,
+      dtoLinked: !!dto,
+      dtoFieldCount: dtoFields.length,
+      resourceLinked: !!resource,
+      resourceName: resource?.name ?? null,
+      resourceFieldCount: resourceFields.length,
+      exampleCount: examples.length,
+      staleExampleCount,
+    }
+  })
+}

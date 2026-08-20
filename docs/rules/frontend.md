@@ -93,7 +93,7 @@ Store actions (`openTab`, `closeTab`, `setActiveTab`) are type-agnostic — they
 
 ### `ProjectSettingsView`
 
-A full-height content area with a secondary sub-tab strip: **Overview | Auth | Headers | Members**.
+A full-height content area with a secondary sub-tab strip: **Overview | Auth | Headers | Members | Contract Health**.
 
 Sub-tab state is local (`useState`) — it does not persist across tab close/reopen (each open of the project tab starts on Overview).
 
@@ -101,12 +101,12 @@ Sub-tab state is local (`useState`) — it does not persist across tab close/reo
 
 The `my_role` field from `ProjectResource` controls what is interactive:
 
-| Role | Overview | Auth | Headers | Members |
-|:-----|:---------|:-----|:--------|:--------|
-| `owner` | Editable | Editable | Editable | Full control |
-| `backend` | Read-only | Editable | Editable | Read-only |
-| `frontend` | Read-only | Read-only | Read-only | Read-only |
-| `qa` | Read-only | Read-only | Read-only | Read-only |
+| Role | Overview | Auth | Headers | Members | Contract Health |
+|:-----|:---------|:-----|:--------|:--------|:-----------------|
+| `owner` | Editable | Editable | Editable | Full control | Read-only |
+| `backend` | Read-only | Editable | Editable | Read-only | Read-only |
+| `frontend` | Read-only | Read-only | Read-only | Read-only | Read-only |
+| `qa` | Read-only | Read-only | Read-only | Read-only | Read-only |
 
 Read-only fields render the current value as muted text (not a disabled input). Save/submit buttons are hidden for read-only sub-tabs. The Members sub-tab's invite row and role dropdowns are hidden for non-owner roles.
 

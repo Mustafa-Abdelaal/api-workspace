@@ -6,14 +6,16 @@ import { OverviewTab } from './tabs/OverviewTab'
 import { AuthTab } from './tabs/AuthTab'
 import { HeadersTab } from './tabs/HeadersTab'
 import { MembersTab } from './tabs/MembersTab'
+import { ContractHealthTab } from './tabs/ContractHealthTab'
 
-type SettingsSubTab = 'overview' | 'auth' | 'headers' | 'members'
+type SettingsSubTab = 'overview' | 'auth' | 'headers' | 'members' | 'contract-health'
 
 const SUB_TABS: { id: SettingsSubTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'auth', label: 'Auth' },
   { id: 'headers', label: 'Headers' },
   { id: 'members', label: 'Members' },
+  { id: 'contract-health', label: 'Contract Health' },
 ]
 
 interface ProjectSettingsViewProps {
@@ -81,6 +83,7 @@ export function ProjectSettingsView({ projectId }: ProjectSettingsViewProps) {
         {subTab === 'auth' && <AuthTab project={project} />}
         {subTab === 'headers' && <HeadersTab project={project} />}
         {subTab === 'members' && <MembersTab project={project} />}
+        {subTab === 'contract-health' && <ContractHealthTab project={project} />}
       </div>
     </div>
   )
