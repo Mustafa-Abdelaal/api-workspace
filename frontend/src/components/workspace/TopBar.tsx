@@ -78,6 +78,14 @@ export function TopBar() {
   const setGlobalVariablesPanelTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
 
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  // Global search "Actions" — opens the shortcuts reference from outside TopBar, since its
+  // open state is local here, not in the store.
+  const shortcutsDialogTrigger = useUIStore((s) => s.shortcutsDialogTrigger)
+  useEffect(() => {
+    if (shortcutsDialogTrigger === 0) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to an external cross-panel navigation trigger, not a render-driven derivation
+    setShortcutsOpen(true)
+  }, [shortcutsDialogTrigger])
   const [entrypointOpen, setEntrypointOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importFiles, setImportFiles] = useState<File[] | null>(null)

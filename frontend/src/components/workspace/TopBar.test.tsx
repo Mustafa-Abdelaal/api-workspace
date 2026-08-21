@@ -53,6 +53,15 @@ describe('TopBar', () => {
     expect(screen.getByRole('button', { name: 'Toggle theme' })).toBeInTheDocument()
   })
 
+  // ── Global search "Open shortcuts" Action wiring (2026-08-21 UX audit follow-up) ──
+
+  it('opens the ShortcutsDialog when shortcutsDialogTrigger is bumped externally', async () => {
+    renderTopBar()
+    expect(screen.queryByText('Keyboard Shortcuts')).not.toBeInTheDocument()
+    useUIStore.getState().triggerShortcutsDialog()
+    expect(await screen.findByText('Keyboard Shortcuts')).toBeInTheDocument()
+  })
+
   // ── Persistent unresolved-variable indicator (2026-08-20 UX audit P2-11 remainder) ──
 
   it('shows no unresolved-variable badge when there is no active tab', () => {

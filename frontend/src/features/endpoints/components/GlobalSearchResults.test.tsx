@@ -26,17 +26,20 @@ function renderResults(query: string, overrides: Partial<Parameters<typeof Globa
   const onSelectResource = vi.fn()
   const onSelectWorkflow = vi.fn()
   const onSelectEnvironment = vi.fn()
+  const onSelectAction = vi.fn()
   const rendered = renderWithProviders(
     <GlobalSearchResults
       query={query}
+      theme="dark"
       onSelectEndpoint={onSelectEndpoint}
       onSelectResource={onSelectResource}
       onSelectWorkflow={onSelectWorkflow}
       onSelectEnvironment={onSelectEnvironment}
+      onSelectAction={onSelectAction}
       {...overrides}
     />,
   )
-  return { onSelectEndpoint, onSelectResource, onSelectWorkflow, onSelectEnvironment, ...rendered }
+  return { onSelectEndpoint, onSelectResource, onSelectWorkflow, onSelectEnvironment, onSelectAction, ...rendered }
 }
 
 describe('GlobalSearchResults (2026-08-21 UX audit — broadened Ctrl+K search)', () => {
@@ -137,5 +140,38 @@ describe('GlobalSearchResults (2026-08-21 UX audit — broadened Ctrl+K search)'
     expect(await screen.findByText('UserResource')).toBeInTheDocument()
     expect(screen.getByText('AdminResource')).toBeInTheDocument()
     expect(screen.getByText('Coupon Race')).toBeInTheDocument()
+  })
+
+  it('surfaces context-free Actions results and calls onSelectAction with the action id on click', async () => {
+    const user = userEvent.setup()
+    const { onSelectAction } = renderResults('theme')
+    const row = await screen.findByRole('button', { name: /toggle theme/i })
+    await user.click(row)
+    expect(onSelectAction).toHaveBeenCalledWith('toggle-theme')
+  })
+
+  it('shows the Moon icon for the theme action in light mode and Sun in dark mode', async () => {
+    const { container, rerender } = renderResults('theme', { theme: 'dark' })
+    expect(await screen.findByRole('button', { name: /toggle theme/i })).toBeInTheDocument()
+    expect(container.querySelector('.lucide-sun')).toBeInTheDocument()
+
+    rerender(
+      <GlobalSearchResults
+        query="theme"
+        theme="light"
+        onSelectEndpoint={vi.fn()}
+        onSelectResource={vi.fn()}
+        onSelectWorkflow={vi.fn()}
+        onSelectEnvironment={vi.fn()}
+        onSelectAction={vi.fn()}
+      />,
+    )
+    expect(container.querySelector('.lucide-moon')).toBeInTheDocument()
+  })
+
+  it('does not surface Actions results for a query matching no action label', async () => {
+    renderResults('zzznomatch')
+    expect(await screen.findByText('No matching results in any project.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /toggle theme/i })).not.toBeInTheDocument()
   })
 })

@@ -38,7 +38,7 @@ import {
 import { FolderRow } from './FolderRow'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
-import { GlobalSearchResults } from '@/features/endpoints/components/GlobalSearchResults'
+import { GlobalSearchResults, type GlobalSearchActionId } from '@/features/endpoints/components/GlobalSearchResults'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 import { matchesEndpointQuery } from '@/lib/endpointSearch'
@@ -97,6 +97,10 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const setActiveScenarioSuiteId = useUIStore((s) => s.setActiveScenarioSuiteId)
   const triggerOpenScenarioSuite = useUIStore((s) => s.triggerOpenScenarioSuite)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
+  const theme = useUIStore((s) => s.theme)
+  const toggleTheme = useUIStore((s) => s.toggleTheme)
+  const triggerShortcutsDialog = useUIStore((s) => s.triggerShortcutsDialog)
+  const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
   const queryClient = useQueryClient()
 
   const { data: defaultHeaders } = useProjectDefaultHeaders(projectId)
@@ -414,6 +418,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
       .finally(() => {
         void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(project.id) })
       })
+    closeSearch()
+  }
+
+  function handleGlobalActionSelect(actionId: GlobalSearchActionId) {
+    if (actionId === 'toggle-theme') toggleTheme()
+    else if (actionId === 'open-shortcuts') triggerShortcutsDialog()
+    else setIsCreatingProject(true)
     closeSearch()
   }
 
@@ -745,10 +756,12 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
         {isGlobalSearch ? (
           <GlobalSearchResults
             query={filterQuery}
+            theme={theme}
             onSelectEndpoint={handleGlobalEndpointSelect}
             onSelectResource={handleGlobalResourceSelect}
             onSelectWorkflow={handleGlobalWorkflowSelect}
             onSelectEnvironment={handleGlobalEnvironmentSelect}
+            onSelectAction={handleGlobalActionSelect}
           />
         ) : (
         <div

@@ -27,7 +27,7 @@ function renderPanel(canEdit = true) {
 describe('FolderTreePanel', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    useUIStore.setState({ openTabs: [], activeTabId: null, requestDrafts: {} })
+    useUIStore.setState({ openTabs: [], activeTabId: null, requestDrafts: {}, theme: 'dark', shortcutsDialogTrigger: 0 })
   })
 
   // ── Loading ────────────────────────────────────────────────────────────────
@@ -637,6 +637,40 @@ describe('FolderTreePanel', () => {
     await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'Staging')
     await user.click(await screen.findByRole('button', { name: /Staging/i }))
     await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBeNull())
+  })
+
+  it('toggles the theme and closes search when the global search "Toggle theme" Action is clicked', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'theme')
+    await user.click(await screen.findByRole('button', { name: /toggle theme/i }))
+    expect(useUIStore.getState().theme).toBe('light')
+    expect(screen.queryByRole('textbox', { name: /filter endpoints/i })).not.toBeInTheDocument()
+  })
+
+  it('bumps shortcutsDialogTrigger when the global search "Keyboard shortcuts" Action is clicked', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'shortcuts')
+    await user.click(await screen.findByRole('button', { name: /keyboard shortcuts/i }))
+    expect(useUIStore.getState().shortcutsDialogTrigger).toBeGreaterThan(0)
+  })
+
+  it('opens the create-project form when the global search "New project" Action is clicked', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'new project')
+    await user.click(await screen.findByRole('button', { name: /new project/i }))
+    expect(useUIStore.getState().isCreatingProject).toBe(true)
   })
 
   // ── Cache reactivity ──────────────────────────────────────────────────────

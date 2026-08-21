@@ -254,6 +254,10 @@ interface UIState {
   /** Drives the project-create-inline form. Shared so both the sidebar `+` and the zero-project empty-state CTA trigger the same flow. */
   isCreatingProject: boolean
   setIsCreatingProject: (creating: boolean) => void
+
+  /** Bumped when a global search "Actions" result opens the keyboard-shortcuts reference — TopBar watches this and opens `ShortcutsDialog`, since that dialog's open state is local to TopBar. */
+  shortcutsDialogTrigger: number
+  triggerShortcutsDialog: () => void
 }
 
 // ── Tab State ─────────────────────────────────────────────────────────────────
@@ -579,6 +583,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   isCreatingProject: false,
   setIsCreatingProject: (creating) => set({ isCreatingProject: creating }),
+
+  shortcutsDialogTrigger: 0,
+  triggerShortcutsDialog: () => set((s) => ({ shortcutsDialogTrigger: s.shortcutsDialogTrigger + 1 })),
 
   // ── Tabs ─────────────────────────────────────────────────────────────────────
   openTabs: _restoredTabs.openTabs,
@@ -1266,6 +1273,7 @@ export function resetUIStore() {
     curlImportDialogOpen: false,
     curlImportInitialInput: null,
     isCreatingProject: false,
+    shortcutsDialogTrigger: 0,
     activeEnvironmentId: null,
     chainRules: {},
     bodyModes: {},

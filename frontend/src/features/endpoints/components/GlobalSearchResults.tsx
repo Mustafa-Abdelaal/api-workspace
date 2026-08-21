@@ -1,4 +1,4 @@
-import { Layers, Zap, Braces } from 'lucide-react'
+import { Layers, Zap, Braces, FolderKanban, Keyboard, Moon, Sun } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
@@ -13,12 +13,16 @@ import type { ScenarioSuite } from '@/types/scenario'
 import type { Environment } from '@/types/variable'
 import type { Project } from '@/types/project'
 
+export type GlobalSearchActionId = 'toggle-theme' | 'open-shortcuts' | 'new-project'
+
 interface GlobalSearchResultsProps {
   query: string
+  theme: 'dark' | 'light'
   onSelectEndpoint: (endpoint: Endpoint, project: Project) => void
   onSelectResource: (resource: Resource, project: Project) => void
   onSelectWorkflow: (suite: ScenarioSuite, project: Project) => void
   onSelectEnvironment: (environment: Environment, project: Project) => void
+  onSelectAction: (actionId: GlobalSearchActionId) => void
 }
 
 function matchesNameQuery(name: string, query: string): boolean {
@@ -26,6 +30,16 @@ function matchesNameQuery(name: string, query: string): boolean {
   if (!q) return true
   return name.toLowerCase().includes(q)
 }
+
+/** Context-free workspace actions — reachable regardless of what's selected, unlike
+ * "New Endpoint"/"New Workflow" which need a project already open. Deliberately small:
+ * the 2026-08-20 UX audit's command-palette opportunity is scoped down to this slice
+ * rather than a full fuzzy action palette (new dependency, `Ctrl+K` reassignment). */
+const ACTIONS: { id: GlobalSearchActionId; label: string }[] = [
+  { id: 'new-project', label: 'New project' },
+  { id: 'toggle-theme', label: 'Toggle theme' },
+  { id: 'open-shortcuts', label: 'Keyboard shortcuts' },
+]
 
 /** Phase 6.2 P2-5 — flat, read-only cross-project result list, swapped in for the normal
  * folder/endpoint tree when a `FolderTreePanel`'s search scope is `'global'`. Fetches every
@@ -38,10 +52,12 @@ function matchesNameQuery(name: string, query: string): boolean {
  * spending it on the narrowest slice of what a user might be looking for. */
 export function GlobalSearchResults({
   query,
+  theme,
   onSelectEndpoint,
   onSelectResource,
   onSelectWorkflow,
   onSelectEnvironment,
+  onSelectAction,
 }: GlobalSearchResultsProps) {
   const { data: projects, isLoading: projectsLoading } = useProjectList()
   const projectIds = (projects ?? []).map((p) => p.id)
@@ -79,8 +95,14 @@ export function GlobalSearchResults({
     }
   })
 
+  const actionResults = ACTIONS.filter((action) => matchesNameQuery(action.label, query))
+
   const totalResults =
-    endpointResults.length + resourceResults.length + workflowResults.length + environmentResults.length
+    endpointResults.length +
+    resourceResults.length +
+    workflowResults.length +
+    environmentResults.length +
+    actionResults.length
 
   if (isLoading) {
     return (
@@ -166,6 +188,25 @@ export function GlobalSearchResults({
           <span className="truncate pl-6 text-[10px] text-muted-foreground" title={project.name}>
             {project.name}
           </span>
+        </button>
+      ))}
+
+      {actionResults.map((action) => (
+        <button
+          key={`action-${action.id}`}
+          type="button"
+          className="w-full min-h-7 px-1.5 py-1 flex items-center gap-1.5 rounded-sm text-left hover:bg-accent hover:text-accent-foreground"
+          onClick={() => onSelectAction(action.id)}
+        >
+          {action.id === 'new-project' && <FolderKanban size={12} className="shrink-0 text-muted-foreground" />}
+          {action.id === 'toggle-theme' &&
+            (theme === 'dark' ? (
+              <Sun size={12} className="shrink-0 text-muted-foreground" />
+            ) : (
+              <Moon size={12} className="shrink-0 text-muted-foreground" />
+            ))}
+          {action.id === 'open-shortcuts' && <Keyboard size={12} className="shrink-0 text-muted-foreground" />}
+          <span className="min-w-0 flex-1 truncate text-xs">{action.label}</span>
         </button>
       ))}
     </div>
