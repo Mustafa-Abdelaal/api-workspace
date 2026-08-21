@@ -118,6 +118,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   // every one of the user's projects, not only already-expanded sidebar panels.
   const [searchScope, setSearchScope] = useState<'project' | 'global'>('project')
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const globalSearchResultsRef = useRef<HTMLDivElement>(null)
 
   const sidebarSearchTrigger = useUIStore((s) => s.sidebarSearchTrigger)
   useEffect(() => {
@@ -428,6 +429,12 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     closeSearch()
   }
 
+  function handleGlobalProjectSelect(project: Project) {
+    setSelectedProject(project.id)
+    openTab({ type: 'project', id: project.id, endpointId: '', projectId: project.id, label: project.name })
+    closeSearch()
+  }
+
   function toggleSearch() {
     if (showSearch) {
       closeSearch()
@@ -721,7 +728,11 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') { e.preventDefault(); closeSearch() }
+                if (e.key === 'Escape') { e.preventDefault(); closeSearch(); return }
+                if (isGlobalSearch && e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  globalSearchResultsRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
+                }
               }}
               aria-label="Filter endpoints"
             />
@@ -755,13 +766,17 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             name can never appear twice in the DOM at once. */}
         {isGlobalSearch ? (
           <GlobalSearchResults
+            ref={globalSearchResultsRef}
             query={filterQuery}
             theme={theme}
             onSelectEndpoint={handleGlobalEndpointSelect}
             onSelectResource={handleGlobalResourceSelect}
             onSelectWorkflow={handleGlobalWorkflowSelect}
             onSelectEnvironment={handleGlobalEnvironmentSelect}
+            onSelectProject={handleGlobalProjectSelect}
             onSelectAction={handleGlobalActionSelect}
+            onExitToInput={() => searchInputRef.current?.focus()}
+            onClose={closeSearch}
           />
         ) : (
         <div

@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -20,13 +21,16 @@ const mockEnvironment = {
   updated_at: '2026-01-01T00:00:00.000000Z',
 }
 
-function renderResults(query: string, overrides: Partial<Parameters<typeof GlobalSearchResults>[0]> = {}) {
+function renderResults(query: string, overrides: Partial<ComponentProps<typeof GlobalSearchResults>> = {}) {
   useAuthStore.setState({ token: 'valid-token', user: mockUser })
   const onSelectEndpoint = vi.fn()
   const onSelectResource = vi.fn()
   const onSelectWorkflow = vi.fn()
   const onSelectEnvironment = vi.fn()
+  const onSelectProject = vi.fn()
   const onSelectAction = vi.fn()
+  const onExitToInput = vi.fn()
+  const onClose = vi.fn()
   const rendered = renderWithProviders(
     <GlobalSearchResults
       query={query}
@@ -35,11 +39,24 @@ function renderResults(query: string, overrides: Partial<Parameters<typeof Globa
       onSelectResource={onSelectResource}
       onSelectWorkflow={onSelectWorkflow}
       onSelectEnvironment={onSelectEnvironment}
+      onSelectProject={onSelectProject}
       onSelectAction={onSelectAction}
+      onExitToInput={onExitToInput}
+      onClose={onClose}
       {...overrides}
     />,
   )
-  return { onSelectEndpoint, onSelectResource, onSelectWorkflow, onSelectEnvironment, onSelectAction, ...rendered }
+  return {
+    onSelectEndpoint,
+    onSelectResource,
+    onSelectWorkflow,
+    onSelectEnvironment,
+    onSelectProject,
+    onSelectAction,
+    onExitToInput,
+    onClose,
+    ...rendered,
+  }
 }
 
 describe('GlobalSearchResults (2026-08-21 UX audit — broadened Ctrl+K search)', () => {
@@ -163,7 +180,10 @@ describe('GlobalSearchResults (2026-08-21 UX audit — broadened Ctrl+K search)'
         onSelectResource={vi.fn()}
         onSelectWorkflow={vi.fn()}
         onSelectEnvironment={vi.fn()}
+        onSelectProject={vi.fn()}
         onSelectAction={vi.fn()}
+        onExitToInput={vi.fn()}
+        onClose={vi.fn()}
       />,
     )
     expect(container.querySelector('.lucide-moon')).toBeInTheDocument()
@@ -173,5 +193,69 @@ describe('GlobalSearchResults (2026-08-21 UX audit — broadened Ctrl+K search)'
     renderResults('zzznomatch')
     expect(await screen.findByText('No matching results in any project.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /toggle theme/i })).not.toBeInTheDocument()
+  })
+
+  it('surfaces a matching Project and calls onSelectProject on click', async () => {
+    const user = userEvent.setup()
+    const { onSelectProject } = renderResults('Beta Service')
+    const row = await screen.findByRole('button', { name: /Beta Service/i })
+    await user.click(row)
+    expect(onSelectProject).toHaveBeenCalledWith(expect.objectContaining({ id: projectB.id, name: 'Beta Service' }))
+  })
+
+  // ── Keyboard navigation (2026-08-21 UX audit follow-up) — a keyboard-only user could
+  //    previously type a query here but had no way to select a result without a mouse.
+  //    An empty query plus emptied fan-out queries below leaves only the deterministic
+  //    Alpha API / Beta Service / New project / Toggle theme / Keyboard shortcuts set, in
+  //    that DOM order, so ArrowDown/ArrowUp assertions don't depend on unrelated mock data.
+
+  function emptyFanoutHandlers() {
+    return [
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/:projectId/resources`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/:projectId/environments`, () => HttpResponse.json({ data: [] })),
+    ]
+  }
+
+  it('moves real DOM focus between results with ArrowDown/ArrowUp', async () => {
+    const user = userEvent.setup()
+    server.use(...emptyFanoutHandlers())
+    renderResults('')
+    const alpha = await screen.findByRole('button', { name: /alpha api/i })
+    const beta = screen.getByRole('button', { name: /beta service/i })
+    alpha.focus()
+    await user.keyboard('{ArrowDown}')
+    expect(beta).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(alpha).toHaveFocus()
+  })
+
+  it('calls onExitToInput when ArrowUp is pressed on the first result', async () => {
+    const user = userEvent.setup()
+    server.use(...emptyFanoutHandlers())
+    const { onExitToInput } = renderResults('')
+    const alpha = await screen.findByRole('button', { name: /alpha api/i })
+    alpha.focus()
+    await user.keyboard('{ArrowUp}')
+    expect(onExitToInput).toHaveBeenCalled()
+  })
+
+  it('activates the focused result on Enter via native button semantics', async () => {
+    const user = userEvent.setup()
+    const { onSelectAction } = renderResults('theme')
+    const row = await screen.findByRole('button', { name: /toggle theme/i })
+    row.focus()
+    await user.keyboard('{Enter}')
+    expect(onSelectAction).toHaveBeenCalledWith('toggle-theme')
+  })
+
+  it('calls onClose when Escape is pressed while focus is on a result', async () => {
+    const user = userEvent.setup()
+    const { onClose } = renderResults('theme')
+    const row = await screen.findByRole('button', { name: /toggle theme/i })
+    row.focus()
+    await user.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalled()
   })
 })

@@ -58,7 +58,11 @@
     --foreground: oklch(0.11 0.015 247);         /* near-black, strong contrast */
     --card: oklch(1 0 0);
     --card-foreground: oklch(0.11 0.015 247);
-    --popover: oklch(1 0 0);
+    /* 2026-08-20 UX audit — light theme's elevated surfaces (dialogs, popovers, menus,
+       select dropdowns) sat 0.01 lightness above --background, next to indistinguishable;
+       dark's equivalent delta is 0.06. Nudged below background instead of above it, since
+       background already sits at 0.99 with no headroom left before pure white. */
+    --popover: oklch(0.97 0.003 247);
     --popover-foreground: oklch(0.11 0.015 247);
     --primary: oklch(0.22 0.014 247);
     --primary-foreground: oklch(0.97 0 0);

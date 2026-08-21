@@ -673,6 +673,49 @@ describe('FolderTreePanel', () => {
     expect(useUIStore.getState().isCreatingProject).toBe(true)
   })
 
+  it('selects the project and opens its Settings tab when a cross-project Project result is clicked', async () => {
+    const user = userEvent.setup()
+    const otherProject = mockProjects[1]
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), otherProject.name)
+    await user.click(await screen.findByRole('button', { name: new RegExp(otherProject.name, 'i') }))
+    expect(useUIStore.getState().selectedProjectId).toBe(otherProject.id)
+    expect(useUIStore.getState().activeTabId).toBe(otherProject.id)
+  })
+
+  // ── Global search keyboard navigation (2026-08-21 UX audit follow-up) ────────────
+
+  it('moves focus into the first global search result when ArrowDown is pressed in the filter input', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    const input = screen.getByRole('textbox', { name: /filter endpoints/i })
+    await user.type(input, mockProjects[0].name)
+    const firstResult = await screen.findByRole('button', { name: new RegExp(mockProjects[0].name, 'i') })
+    await user.keyboard('{ArrowDown}')
+    expect(firstResult).toHaveFocus()
+  })
+
+  it('refocuses the filter input when ArrowUp is pressed from the first result', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    const input = screen.getByRole('textbox', { name: /filter endpoints/i })
+    await user.type(input, mockProjects[0].name)
+    const firstResult = await screen.findByRole('button', { name: new RegExp(mockProjects[0].name, 'i') })
+    await user.keyboard('{ArrowDown}')
+    expect(firstResult).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(input).toHaveFocus()
+  })
+
   // ── Cache reactivity ──────────────────────────────────────────────────────
 
   it('reacts to query cache updates — new folder appears without remount', async () => {

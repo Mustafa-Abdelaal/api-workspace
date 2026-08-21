@@ -1,4 +1,5 @@
-import { Layers, Zap, Braces, FolderKanban, Keyboard, Moon, Sun } from 'lucide-react'
+import { forwardRef, type KeyboardEvent } from 'react'
+import { Layers, Zap, Braces, FolderKanban, Keyboard, Moon, Settings, Sun } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
@@ -22,7 +23,14 @@ interface GlobalSearchResultsProps {
   onSelectResource: (resource: Resource, project: Project) => void
   onSelectWorkflow: (suite: ScenarioSuite, project: Project) => void
   onSelectEnvironment: (environment: Environment, project: Project) => void
+  onSelectProject: (project: Project) => void
   onSelectAction: (actionId: GlobalSearchActionId) => void
+  /** ArrowUp while the first result is focused hands focus back to the search input above
+   * it, so keyboard navigation never gets stuck once it has moved off the input. */
+  onExitToInput: () => void
+  /** Escape while focus sits on a result button — the input's own Escape handler only
+   * fires while focus is still on the input itself. */
+  onClose: () => void
 }
 
 function matchesNameQuery(name: string, query: string): boolean {
@@ -48,17 +56,32 @@ const ACTIONS: { id: GlobalSearchActionId; label: string }[] = [
  * jump-to-result list, not a tree node (unlike `EndpointRow`).
  *
  * 2026-08-21 UX audit — broadened from endpoints-only to also surface Resources, Workflows,
- * and Environments, since `Ctrl+K` is the app's only cross-entity search surface and was
- * spending it on the narrowest slice of what a user might be looking for. */
-export function GlobalSearchResults({
-  query,
-  theme,
-  onSelectEndpoint,
-  onSelectResource,
-  onSelectWorkflow,
-  onSelectEnvironment,
-  onSelectAction,
-}: GlobalSearchResultsProps) {
+ * Environments, and context-free Actions, since `Ctrl+K` is the app's only cross-entity
+ * search surface and was spending it on the narrowest slice of what a user might be
+ * looking for.
+ *
+ * 2026-08-21 UX audit follow-up — added a Projects category (jump straight to a project's
+ * Settings tab without opening it in the sidebar first) and real keyboard navigation:
+ * previously a keyboard-only user could type a query here but had no way to select a
+ * result without reaching for the mouse. `ArrowDown` from the search input (wired in
+ * `FolderTreePanel`) focuses the first result button; from there, plain DOM focus moves
+ * between buttons in document order (`handleKeyDown` below), so `Enter`/`Space` activate a
+ * result via native button semantics with no extra state to keep in sync. */
+export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResultsProps>(function GlobalSearchResults(
+  {
+    query,
+    theme,
+    onSelectEndpoint,
+    onSelectResource,
+    onSelectWorkflow,
+    onSelectEnvironment,
+    onSelectProject,
+    onSelectAction,
+    onExitToInput,
+    onClose,
+  },
+  ref,
+) {
   const { data: projects, isLoading: projectsLoading } = useProjectList()
   const projectIds = (projects ?? []).map((p) => p.id)
   const projectsReady = projects !== undefined
@@ -95,6 +118,7 @@ export function GlobalSearchResults({
     }
   })
 
+  const projectResults = (projects ?? []).filter((project) => matchesNameQuery(project.name, query))
   const actionResults = ACTIONS.filter((action) => matchesNameQuery(action.label, query))
 
   const totalResults =
@@ -102,11 +126,33 @@ export function GlobalSearchResults({
     resourceResults.length +
     workflowResults.length +
     environmentResults.length +
+    projectResults.length +
     actionResults.length
+
+  function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      onClose()
+      return
+    }
+    const target = e.target as HTMLElement
+    if (target.tagName !== 'BUTTON') return
+    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'))
+    const idx = buttons.indexOf(target as HTMLButtonElement)
+    if (idx === -1) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      buttons[idx + 1]?.focus()
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (idx === 0) onExitToInput()
+      else buttons[idx - 1]?.focus()
+    }
+  }
 
   if (isLoading) {
     return (
-      <div className="px-2 py-1 flex flex-col gap-1">
+      <div ref={ref} className="px-2 py-1 flex flex-col gap-1">
         <Skeleton className="h-6 w-full" />
         <Skeleton className="h-6 w-4/5" />
       </div>
@@ -114,11 +160,15 @@ export function GlobalSearchResults({
   }
 
   if (totalResults === 0) {
-    return <p className="px-2 py-1 text-xs text-muted-foreground">No matching results in any project.</p>
+    return (
+      <div ref={ref}>
+        <p className="px-2 py-1 text-xs text-muted-foreground">No matching results in any project.</p>
+      </div>
+    )
   }
 
   return (
-    <div className="px-1 flex flex-col gap-0.5">
+    <div ref={ref} className="px-1 flex flex-col gap-0.5" onKeyDown={handleKeyDown}>
       {endpointResults.map(({ endpoint, project }) => (
         <button
           key={`endpoint-${endpoint.id}`}
@@ -191,6 +241,18 @@ export function GlobalSearchResults({
         </button>
       ))}
 
+      {projectResults.map((project) => (
+        <button
+          key={`project-${project.id}`}
+          type="button"
+          className="w-full min-h-7 px-1.5 py-1 flex items-center gap-1.5 rounded-sm text-left hover:bg-accent hover:text-accent-foreground"
+          onClick={() => onSelectProject(project)}
+        >
+          <Settings size={12} className="shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate text-xs">{project.name}</span>
+        </button>
+      ))}
+
       {actionResults.map((action) => (
         <button
           key={`action-${action.id}`}
@@ -211,4 +273,4 @@ export function GlobalSearchResults({
       ))}
     </div>
   )
-}
+})
