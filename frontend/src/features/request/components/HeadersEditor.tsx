@@ -121,6 +121,7 @@ export function HeadersEditor({
   const toggleDisabledProjectHeader = useUIStore((s) => s.toggleDisabledProjectHeader)
 
   const updateEndpoint = useUpdateEndpoint(projectId ?? '')
+  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
@@ -132,11 +133,16 @@ export function HeadersEditor({
   // reseeds and risk overwriting an endpoint's headers with a stale/empty value).
   function persistHeaders(nextHeaders: RequestHeader[]) {
     if (!endpointId) return
+    setSaveStatus(tabId, 'unsaved')
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => {
+      setSaveStatus(tabId, 'saving')
       updateEndpoint.mutate({
         id: endpointId,
         payload: { headers: nextHeaders.map(({ key, value, enabled }) => ({ key, value, enabled })) },
+      }, {
+        onSuccess: () => setSaveStatus(tabId, 'saved'),
+        onError: () => setSaveStatus(tabId, 'unsaved'),
       })
     }, 500)
   }

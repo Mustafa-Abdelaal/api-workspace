@@ -410,6 +410,15 @@ interface RequestState {
   activeSubTab: Record<string, RequestSubTab>
   setActiveSubTab: (tabId: string, subTab: RequestSubTab) => void
 
+  // ── Unified save status (Params/Headers/Auth/Method+Path all report here) ──
+
+  /** Per-tab autosave status, reported by every endpoint-persisting editor
+   *  (ParamsEditor, HeadersEditor, AuthPanel, RequestPanel's method/path save)
+   *  so the tab shows one saved/saving/unsaved signal instead of separate
+   *  per-editor indicators (2026-08-20 UX audit P2-2). */
+  saveStatus: Record<string, SaveStatus>
+  setSaveStatus: (tabId: string, status: SaveStatus) => void
+
   // ── Resource field manager (cross-component "open resource X for editing") ──
 
   /** Resource id currently open in ResourceFieldManager, or null when closed.
@@ -425,6 +434,8 @@ interface RequestState {
 }
 
 export type RequestSubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts'
+
+export type SaveStatus = 'saved' | 'saving' | 'unsaved'
 
 // ── Variable State ────────────────────────────────────────────────────────────
 
@@ -1031,6 +1042,14 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set((s) => ({ activeSubTab: { ...s.activeSubTab, [tabId]: subTab } }))
   },
 
+  // ── Unified save status ───────────────────────────────────────────────────
+
+  saveStatus: {},
+
+  setSaveStatus: (tabId, status) => {
+    set((s) => ({ saveStatus: { ...s.saveStatus, [tabId]: status } }))
+  },
+
   // ── Resource field manager ────────────────────────────────────────────────
 
   fieldManagerResourceId: null,
@@ -1245,6 +1264,7 @@ export function resetUIStore() {
     formRows: {},
     dismissedContractNudges: {},
     activeSubTab: {},
+    saveStatus: {},
     fieldManagerResourceId: null,
     theme: 'dark',
     sessionOverrides: {},

@@ -228,6 +228,40 @@ describe('RequestPanel', () => {
     )
   })
 
+  // ── Shared save status reporting (2026-08-20 UX audit P2-2) ─────────────────
+  //
+  // Method/path used to save only via Cmd+S with a manual dirty dot; it now debounce-
+  // autosaves like Params/Headers/Auth and reports into the same shared saveStatus
+  // store, surfaced via SaveStatusIndicator in the endpoint context row.
+
+  it('reports unsaved to the shared save-status store after changing the method', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    expect(useUIStore.getState().saveStatus[ep1.id]).toBeUndefined()
+
+    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
+    const postOption = await screen.findByRole('option', { name: 'POST' })
+    await user.click(postOption)
+
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved'))
+  })
+
+  it('shows the SaveStatusIndicator once a method edit is made', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    expect(screen.queryByLabelText('Unsaved changes')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
+    const postOption = await screen.findByRole('option', { name: 'POST' })
+    await user.click(postOption)
+
+    expect(await screen.findByLabelText('Unsaved changes')).toBeInTheDocument()
+  })
+
   it('disables the Body tab again after changing the method back to GET', async () => {
     const user = userEvent.setup()
 

@@ -1,8 +1,7 @@
-import { useState } from 'react'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+import { useEffect, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useUIStore } from '@/lib/store'
 import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from './VariableInput'
@@ -21,40 +20,60 @@ const AUTH_TYPES: { value: EndpointAuthType; label: string }[] = [
 interface AuthPanelProps {
   endpoint: Endpoint
   projectId: string
+  tabId: string
 }
 
-export function AuthPanel({ endpoint, projectId }: AuthPanelProps) {
+export function AuthPanel({ endpoint, projectId, tabId }: AuthPanelProps) {
   const [authType, setAuthType] = useState<EndpointAuthType>(endpoint.auth_type)
   const [config, setConfig] = useState<AuthConfig>(() =>
     migrateAuthConfig(endpoint.auth_config, endpoint.auth_type as AuthConfig['type']),
   )
   const updateEndpoint = useUpdateEndpoint(projectId)
+  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const suggestions = useAllVariableSuggestions(projectId)
 
-  const isDirty =
-    authType !== endpoint.auth_type ||
-    JSON.stringify(config) !== JSON.stringify(migrateAuthConfig(endpoint.auth_config, endpoint.auth_type as AuthConfig['type']))
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+  }, [])
 
-  function handleSave() {
-    updateEndpoint.mutate(
-      {
-        id: endpoint.id,
-        payload: {
-          auth_type: authType,
-          auth_config: authType === 'none' || authType === 'inherit'
-            ? null
-            : { ...config, type: authType as AuthConfig['type'] },
+  // Debounced autosave, matching ParamsEditor/HeadersEditor — replaces the previous
+  // explicit "Save Auth" button so all four endpoint-persisting editors agree on one
+  // save model (2026-08-20 UX audit P2-2).
+  function scheduleSave(nextType: EndpointAuthType, nextConfig: AuthConfig) {
+    setSaveStatus(tabId, 'unsaved')
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(() => {
+      setSaveStatus(tabId, 'saving')
+      updateEndpoint.mutate(
+        {
+          id: endpoint.id,
+          payload: {
+            auth_type: nextType,
+            auth_config: nextType === 'none' || nextType === 'inherit'
+              ? null
+              : { ...nextConfig, type: nextType as AuthConfig['type'] },
+          },
         },
-      },
-      {
-        onSuccess: () => toast.success('Auth saved'),
-        onError: () => toast.error('Failed to save auth'),
-      },
-    )
+        {
+          onSuccess: () => setSaveStatus(tabId, 'saved'),
+          onError: () => setSaveStatus(tabId, 'unsaved'),
+        },
+      )
+    }, 500)
+  }
+
+  function handleTypeChange(nextType: EndpointAuthType) {
+    setAuthType(nextType)
+    scheduleSave(nextType, config)
   }
 
   function patch(update: Partial<AuthConfig>) {
-    setConfig((c) => ({ ...c, ...update }))
+    setConfig((c) => {
+      const next = { ...c, ...update }
+      scheduleSave(authType, next)
+      return next
+    })
   }
 
   return (
@@ -67,7 +86,7 @@ export function AuthPanel({ endpoint, projectId }: AuthPanelProps) {
           {AUTH_TYPES.map((t) => (
             <button
               key={t.value}
-              onClick={() => setAuthType(t.value)}
+              onClick={() => handleTypeChange(t.value)}
               aria-pressed={authType === t.value}
               className={`h-7 px-2.5 rounded text-xs font-medium border transition-colors ${
                 authType === t.value
@@ -215,17 +234,6 @@ export function AuthPanel({ endpoint, projectId }: AuthPanelProps) {
           No authentication headers will be sent with this request.
         </p>
       )}
-      </div>
-
-      <div className="shrink-0 p-3 pt-2 border-t border-border/50 bg-background">
-        <Button
-          size="sm"
-          className="h-7 px-3 text-xs self-start"
-          onClick={handleSave}
-          disabled={!isDirty || updateEndpoint.isPending}
-        >
-          {updateEndpoint.isPending ? 'Saving…' : 'Save Auth'}
-        </Button>
       </div>
     </div>
   )

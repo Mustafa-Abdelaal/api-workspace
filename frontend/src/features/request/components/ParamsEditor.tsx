@@ -48,6 +48,7 @@ function serializeRows(rows: ParamsEditorRow[]): string {
 export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: ParamsEditorProps) {
   const draftUrl = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
+  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const updateEndpoint = useUpdateEndpoint(projectId)
   const suggestions = useAllVariableSuggestions(projectId)
 
@@ -90,13 +91,18 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
     const path = getParamsBasePath(draftUrl)
     setDraftUrl(tabId, qs ? `${path}?${qs}` : path)
     if (endpoint) {
+      setSaveStatus(tabId, 'unsaved')
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
       saveTimerRef.current = setTimeout(() => {
+        setSaveStatus(tabId, 'saving')
         updateEndpoint.mutate({
           id: endpoint.id,
           payload: {
             query_params: nextRows.map(({ key, value, enabled }) => ({ key, value, enabled })),
           },
+        }, {
+          onSuccess: () => setSaveStatus(tabId, 'saved'),
+          onError: () => setSaveStatus(tabId, 'unsaved'),
         })
       }, 500)
     }

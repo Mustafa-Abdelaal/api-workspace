@@ -291,7 +291,7 @@ Open an endpoint tab, then use the sub-tabs in the request panel:
 - **Edit as cURL** (`Cmd/Ctrl+E`) — toggle the whole request into a raw cURL command for quick edits; **Copy as cURL** (`Cmd/Ctrl+Shift+C`) copies the equivalent command.
 - A URL containing a bare `{param}` (as opposed to `{{variable}}`) is flagged inline as an unresolved path parameter, with a hint that the workspace's variable syntax is double-braced.
 - Click **Send** (or `Cmd/Ctrl+Enter`) to execute the request directly against the live API and view the response in the **Response** panel (headers, pretty/raw body). A failed dispatch (network error, CORS, unreachable host, unresolved URL) surfaces a specific reason instead of a generic error where one can be determined. A response body over ~300KB is not rendered by default (pretty tree and syntax-highlighted raw view are both expensive on very large bodies) — a size notice offers **Show full response anyway** to render it in full. Hovering a node in the pretty tree reveals **Copy value**, **Copy JSON path** (e.g. `data.items[0].id`), and **Use as variable** (pick a scope — Environment/Project/Global — and a key, defaulting to the field's own name) actions. A leaf whose key matches a field on the endpoint's linked Response Resource also gets a **View in contract** action, which opens the Contract tab and scrolls to/highlights that field. A search box above the pretty tree (Raw mode is unaffected) filters it down to branches whose key or value matches, force-expands any matching branch so the hit is actually visible, and highlights the matched text; an empty result shows a "No matches" message instead of a blank tree.
-- **Save endpoint** with `Cmd/Ctrl+S`.
+- Params, Headers, Auth, and method/path all autosave (debounced) as you edit — a single indicator next to the endpoint description shows **Unsaved** / **Saving…** / **Saved** for the tab, replacing the old explicit Save-Auth button and `Cmd/Ctrl+S`-to-save shortcut.
 
 ### Contracts (DTOs & Resources)
 - **Define the request contract** — endpoint tab → **Contract** view tab → manage the Request DTO's fields (type, required, nullable, default, example, enum values).
@@ -363,7 +363,7 @@ Steps 1–3 run once each, in order, setting up clean state and capturing the va
 - **Serialization warning** — if a step's thread durations correlate suspiciously with thread order (a tell that requests were actually processed one at a time rather than truly in parallel), an amber notice appears under the timeline. This most often means the backend you're pointed at is running Laravel's plain `php artisan serve` (single-worker by default) rather than something that can actually handle concurrent requests — see the "Testing concurrency locally" note below.
 - **Run outcome badge** — one of four states per run: **Passed** (every blocking step's assertions passed), **Assertions failed**, **Run error** (the run was blocked pre-flight by an unresolved variable, or a blocking step failed to dispatch at all), or **No assertions** (nothing was configured to check). History also shows a per-step `N/M steps passed` fraction, so a passing race-step doesn't get lost inside an overall "failed" run caused by an unrelated setup step.
 - **Pre-flight check** — before any thread fires, the Workflow simulates every step's variable interpolation; if anything would resolve to an unfilled `{{variable}}`, the run is blocked up front (zero requests sent) and the unresolved variable names are shown, instead of quietly sending the literal `{{token}}` string as your Authorization header. The run dialog also always names which environment is governing the run.
-- **Run History** — every completed run is saved per Workflow (latest 50), reopenable to the exact same thread-chip/timeline/assertion view as a live run.
+- **Run History** — every completed run is saved per Workflow (latest 50), reopenable to the exact same thread-chip/timeline/assertion view as a live run. Selecting any two past runs surfaces a **Compare selected** button opening a read-only diff view — step-by-step and assertion-by-assertion — that highlights only what changed between the two, gracefully handling runs from a suite that was edited in between (mismatched step counts).
 
 ### Trying it out without writing your own race
 
@@ -398,7 +398,6 @@ The full reference is always available in-app via `?` or the keyboard icon in th
 | Action | Mac | Windows/Linux |
 |---|---|---|
 | Send request | `⌘↵` | `Ctrl+↵` |
-| Save endpoint | `⌘S` | `Ctrl+S` |
 | Close active tab | `⌘W` | `Ctrl+W` |
 | Search endpoints | `⌘K` | `Ctrl+K` |
 | Focus URL bar | `⌘L` | `Ctrl+L` |

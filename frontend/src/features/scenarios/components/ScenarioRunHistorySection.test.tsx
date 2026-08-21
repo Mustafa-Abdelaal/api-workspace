@@ -222,4 +222,53 @@ describe('ScenarioRunHistorySection', () => {
 
     await waitFor(() => expect(screen.getByText('0/1 steps passed')).toBeInTheDocument())
   })
+
+  it('does not show a selection checkbox when there is only one past run', async () => {
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeRun()] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  })
+
+  it('shows a Compare button only once exactly two runs are selected, and opens a comparison dialog', async () => {
+    const runA = makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:01.000000Z' })
+    const runB = makeRun({ id: 'run-2', created_at: '2026-08-05T11:00:01.000000Z' })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [runA, runB] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+
+    const checkboxes = await waitFor(() => screen.getAllByRole('checkbox'))
+    expect(checkboxes).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /compare selected/i })).not.toBeInTheDocument()
+
+    fireEvent.click(checkboxes[0])
+    expect(screen.queryByRole('button', { name: /compare selected/i })).not.toBeInTheDocument()
+
+    fireEvent.click(checkboxes[1])
+    const compareButton = screen.getByRole('button', { name: /compare selected/i })
+
+    fireEvent.click(compareButton)
+    expect(screen.getByText('Compare runs')).toBeInTheDocument()
+    // Each timestamp now appears twice — once in its collapsed history row, once as a
+    // comparison-dialog column header — so assert presence via count rather than getByText.
+    expect(screen.getAllByText(new Date(runA.created_at).toLocaleString())).toHaveLength(2)
+    expect(screen.getAllByText(new Date(runB.created_at).toLocaleString())).toHaveLength(2)
+  })
+
+  it('disables the third checkbox once two runs are already selected', async () => {
+    const runs = [
+      makeRun({ id: 'run-1' }),
+      makeRun({ id: 'run-2' }),
+      makeRun({ id: 'run-3' }),
+    ]
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: runs })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+
+    const checkboxes = await waitFor(() => screen.getAllByRole('checkbox'))
+    fireEvent.click(checkboxes[0])
+    fireEvent.click(checkboxes[1])
+    // Base UI's Checkbox renders a `role="checkbox"` span, not a native `<input>`, so it
+    // signals disabled state via `aria-disabled` rather than the DOM `disabled` property
+    // jest-dom's `toBeDisabled()` checks for.
+    expect(checkboxes[2]).toHaveAttribute('aria-disabled', 'true')
+  })
 })

@@ -18,8 +18,13 @@ describe('ShortcutsDialog', () => {
   it('shows all three wired shortcuts', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
     expect(screen.getByText('Send request')).toBeInTheDocument()
-    expect(screen.getByText('Save endpoint')).toBeInTheDocument()
     expect(screen.getByText('Close active tab')).toBeInTheDocument()
+    expect(screen.getByText('Search endpoints')).toBeInTheDocument()
+  })
+
+  it('does not advertise a Save endpoint shortcut — every endpoint-persisting editor now autosaves (2026-08-20 UX audit P2-2)', () => {
+    renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
+    expect(screen.queryByText('Save endpoint')).not.toBeInTheDocument()
   })
 
   it('shows the Track H tab-switching and new-project shortcuts', () => {

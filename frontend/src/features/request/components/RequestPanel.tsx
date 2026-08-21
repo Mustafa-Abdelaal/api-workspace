@@ -24,6 +24,7 @@ import { ResponseViewer } from '@/components/response/ResponseViewer'
 import { ArrowRight, X } from 'lucide-react'
 import { buildCurl } from '@/lib/buildCurl'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
+import { SaveStatusIndicator } from './SaveStatusIndicator'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
 import { CurlPreviewPanel } from './CurlPreviewPanel'
 import { CurlEditMode } from './CurlEditMode'
@@ -80,6 +81,7 @@ export function RequestPanel({
   const dismissContractNudge = useUIStore((s) => s.dismissContractNudge)
   const subTab = useUIStore((s) => s.activeSubTab[tab.id] ?? 'headers')
   const setSubTab = useUIStore((s) => s.setActiveSubTab)
+  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
 
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
   const updateEndpoint = useUpdateEndpoint(tab.projectId)
@@ -127,6 +129,7 @@ export function RequestPanel({
   const containerRef = useRef<HTMLDivElement>(null)
   const isDraggingRef = useRef(false)
   const curlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const methodPathSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   function handleApplyCurl(parsed: ParsedCurl) {
     const headers = Object.entries(parsed.headers).map(
@@ -202,16 +205,36 @@ export function RequestPanel({
     initDraft(tab.id, { method: endpoint.method, url, headers })
   }, [tab.id, endpoint, initDraft])
 
+  // Debounced autosave for method/path, matching ParamsEditor/HeadersEditor/AuthPanel —
+  // replaces the previous Cmd+S-only save so all four endpoint-persisting editors agree
+  // on one save model (2026-08-20 UX audit P2-2). Guarded by isDirty (false right after
+  // initDraft seeds the draft from the endpoint) so this never fires on tab mount/switch,
+  // only on an actual method/path edit.
+  useEffect(() => {
+    if (!isDirty) return
+    setSaveStatus(tab.id, 'unsaved')
+    if (methodPathSaveTimerRef.current) clearTimeout(methodPathSaveTimerRef.current)
+    methodPathSaveTimerRef.current = setTimeout(() => {
+      setSaveStatus(tab.id, 'saving')
+      updateEndpoint.mutate(
+        { id: tab.endpointId, payload: { method: draftMethod!, path: getParamsBasePath(draftUrl!) } },
+        {
+          onSuccess: () => setSaveStatus(tab.id, 'saved'),
+          onError: () => setSaveStatus(tab.id, 'unsaved'),
+        },
+      )
+    }, 500)
+    return () => {
+      if (methodPathSaveTimerRef.current) clearTimeout(methodPathSaveTimerRef.current)
+    }
+  }, [isDirty, draftMethod, draftUrl, tab.id, tab.endpointId, updateEndpoint, setSaveStatus])
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault()
         if (tryTriggerEasterEgg(draftUrl ?? '')) return
         execute()
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
-        e.preventDefault()
-        if (isDirty) updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod!, path: getParamsBasePath(draftUrl!) } })
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'e') {
         const target = e.target as Element
@@ -224,7 +247,7 @@ export function RequestPanel({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [execute, isDirty, draftMethod, draftUrl, tab.endpointId, updateEndpoint])
+  }, [execute, draftUrl])
 
   function handleDragStart(e: React.MouseEvent) {
     isDraggingRef.current = true
@@ -276,16 +299,7 @@ export function RequestPanel({
             </span>
           )}
           {!endpoint.description && <div className="flex-1" />}
-          {isDirty && (
-            <button
-              className="shrink-0 h-6 px-2 text-[10px] font-medium text-amber-700 dark:text-amber-400 border border-amber-700/40 dark:border-amber-400/40 rounded hover:bg-amber-400/10 transition-colors disabled:opacity-50"
-              onClick={() => updateEndpoint.mutate({ id: tab.endpointId, payload: { method: draftMethod, path: getParamsBasePath(draftUrl!) } })}
-              disabled={updateEndpoint.isPending}
-              aria-label="Save endpoint changes"
-            >
-              {updateEndpoint.isPending ? 'Saving…' : 'Save'}
-            </button>
-          )}
+          <SaveStatusIndicator tabId={tab.id} />
         </div>
 
         {/* ── Execution row ───────────────────────────────────────────────── */}
@@ -405,7 +419,7 @@ export function RequestPanel({
         {!curlEditMode && subTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} onCountChange={setDraftParamCount} />}
         {!curlEditMode && subTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} endpointId={endpoint.id} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
         {!curlEditMode && subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
-        {!curlEditMode && subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} />}
+        {!curlEditMode && subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} />}
         {!curlEditMode && subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}
       </div>
 

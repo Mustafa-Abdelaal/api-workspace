@@ -135,7 +135,7 @@ Steps 1–3 run once each, in order, building the exact state the race needs. St
   History also shows a per-step "N of M steps passed" breakdown, so a passing race step doesn't get lost inside an overall "failed" run caused by an unrelated setup step.
 
 - **Pre-flight check** — before a single thread fires, Postboy simulates every step's variable resolution ahead of time. If anything would resolve to an unfilled `{{variable}}`, the whole run is blocked up front — zero requests sent — and the missing variable names are shown to you directly, instead of quietly sending a literal `{{token}}` string as your Authorization header. The run dialog also always tells you which environment is governing the run.
-- **Run History** — every completed run is saved (the latest 50), reopenable to the exact same timeline/assertion view you'd see live.
+- **Run History** — every completed run is saved (the latest 50), reopenable to the exact same timeline/assertion view you'd see live. Select two past runs (checkboxes next to each row) and click **Compare selected** to open a side-by-side diff — it highlights only what changed between the two: a step whose outcome flipped, or an assertion that used to pass and now fails. Steps are matched by identity, so a suite edited between the two runs (a step added or removed) shows "step not present in this run" instead of misaligning.
 
 ---
 
