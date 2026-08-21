@@ -1165,4 +1165,66 @@ describe('useRunScenarioSuite', () => {
     expect(setTimeoutSpy.mock.calls.some(([, ms]) => ms === 30)).toBe(true)
     setTimeoutSpy.mockRestore()
   })
+
+  // ── Re-run Failed Steps Only (2026-08-21 UX audit) ─────────────────────────
+
+  it('hasExtractRules is false for a suite with no extract rules and true when any step has one', () => {
+    const { result: withoutExtract } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    expect(withoutExtract.current.hasExtractRules).toBe(false)
+
+    const withExtractSuite: ScenarioSuite = {
+      ...suite,
+      steps: [
+        { ...suite.steps[0], extract: [{ jsonPath: 'data.token', variableKey: 'token' }] },
+        suite.steps[1],
+      ],
+    }
+    const { result: withExtract } = renderHookWithProviders(() => useRunScenarioSuite(withExtractSuite))
+    expect(withExtract.current.hasExtractRules).toBe(true)
+  })
+
+  it('executeFailedSteps only dispatches the given step ids, as a fresh standalone run', async () => {
+    let stepOneCalls = 0
+    let stepTwoCalls = 0
+    server.use(
+      http.get(STEP_ONE_URL, () => {
+        stepOneCalls++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => {
+        stepTwoCalls++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    await act(async () => {
+      await result.current.executeFailedSteps(['step-2'])
+    })
+
+    expect(stepOneCalls).toBe(0)
+    expect(stepTwoCalls).toBe(2)
+    expect(result.current.run?.status).toBe('done')
+    expect(result.current.run?.steps.length).toBe(1)
+    expect(result.current.run?.steps[0].stepId).toBe('step-2')
+  })
+
+  it('executeFailedSteps persists the retried subset as its own new run record', async () => {
+    let capturedBody: Record<string, unknown> | undefined
+    server.use(
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.post(`${API}/scenario-suites/:suiteId/runs`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { id: 'run-2' } }, { status: 201 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    await act(async () => {
+      await result.current.executeFailedSteps(['step-2'])
+    })
+
+    await waitFor(() => expect(capturedBody).toBeDefined())
+    expect((capturedBody?.steps as unknown[]).length).toBe(1)
+  })
 })

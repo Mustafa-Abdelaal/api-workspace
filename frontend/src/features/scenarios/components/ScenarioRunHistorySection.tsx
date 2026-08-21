@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, ChevronRight, GitCompare, History } from 'lucide-react'
+import { AlertTriangle, ChevronRight, GitCompare, History, RotateCcw } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,14 @@ import type { ScenarioRun, ScenarioStepRun } from '@/types/scenario'
 
 interface ScenarioRunHistorySectionProps {
   suiteId: string
+  /** `false` when the suite has any `extract` rule anywhere — re-running an arbitrary failed
+   * subset can't safely reproduce the Shared Thread Variables pool a later step's extraction
+   * might depend on, so the affordance stays visible-but-disabled with a reason rather than
+   * silently absent (2026-08-21 UX audit, "re-run failed steps only"). Defaults to `true` so
+   * call sites that don't care about this (most existing tests) don't need to pass it. */
+  canReRunFailedSteps?: boolean
+  isRunning?: boolean
+  onReRunFailedSteps?: (stepIds: string[]) => void
 }
 
 /**
@@ -36,17 +44,40 @@ function stepPassFraction(steps: ScenarioStepRun[]): { passed: number; total: nu
   return { passed: withAssertions.filter(Boolean).length, total: withAssertions.length }
 }
 
+/** A blocking step counts as failed for "re-run failed steps" when it never got a real
+ * response at all (`responseStatus === 0`, `dispatch()`'s own signal for a genuine
+ * network/dispatch failure — see `scenarioRunOutcome.ts`) or its own assertions didn't all
+ * pass. A step with no assertions configured and a real response is never "failed" here. */
+function isStepFailed(step: ScenarioStepRun): boolean {
+  if (step.blocking === false) return false
+  if (step.threads.some((t) => t.responseStatus === 0)) return true
+  return stepPassed(step) === false
+}
+
 interface ScenarioRunHistoryRowProps {
   run: ScenarioRun
   selectable: boolean
   selected: boolean
   selectionDisabled: boolean
   onToggleSelect: () => void
+  canReRunFailedSteps: boolean
+  isRunning: boolean
+  onReRunFailedSteps: (stepIds: string[]) => void
 }
 
-function ScenarioRunHistoryRow({ run, selectable, selected, selectionDisabled, onToggleSelect }: ScenarioRunHistoryRowProps) {
+function ScenarioRunHistoryRow({
+  run,
+  selectable,
+  selected,
+  selectionDisabled,
+  onToggleSelect,
+  canReRunFailedSteps,
+  isRunning,
+  onReRunFailedSteps,
+}: ScenarioRunHistoryRowProps) {
   const [expanded, setExpanded] = useState(false)
   const fraction = stepPassFraction(run.steps)
+  const failedStepIds = run.steps.filter(isStepFailed).map((step) => step.stepId)
   // Recomputed live from the persisted `steps` snapshot rather than trusting the legacy
   // `run.passed` boolean — makes the three-state distinction available for every historical
   // row regardless of when it was persisted (Phase 6.2 P1-10). A persisted run is never
@@ -101,6 +132,26 @@ function ScenarioRunHistoryRow({ run, selectable, selected, selectionDisabled, o
 
       {expanded && (
         <div className="flex flex-col gap-3 pl-4 pb-2">
+          {failedStepIds.length > 0 && (
+            <div className="flex items-center">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-6 px-2 text-[10px]"
+                disabled={!canReRunFailedSteps || isRunning}
+                title={
+                  canReRunFailedSteps
+                    ? `Re-run ${failedStepIds.length} failed step${failedStepIds.length === 1 ? '' : 's'} as a new run`
+                    : 'Unavailable — this suite extracts variables between steps, so a partial re-run could read a stale or missing value'
+                }
+                onClick={() => onReRunFailedSteps(failedStepIds)}
+              >
+                <RotateCcw size={11} className="mr-1" />
+                Re-run failed step{failedStepIds.length === 1 ? '' : 's'}
+              </Button>
+            </div>
+          )}
           {Object.keys(run.thread_variables).length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {Object.entries(run.thread_variables).map(([key, value]) => (
@@ -160,7 +211,12 @@ function FlakyAssertionsBanner({ runs }: { runs: ScenarioRun[] }) {
   )
 }
 
-export function ScenarioRunHistorySection({ suiteId }: ScenarioRunHistorySectionProps) {
+export function ScenarioRunHistorySection({
+  suiteId,
+  canReRunFailedSteps = true,
+  isRunning = false,
+  onReRunFailedSteps = () => {},
+}: ScenarioRunHistorySectionProps) {
   const { data: runs, isLoading, isError } = useScenarioRunList(suiteId)
   const [selectedRunIds, setSelectedRunIds] = useState<string[]>([])
   const [compareOpen, setCompareOpen] = useState(false)
@@ -223,6 +279,9 @@ export function ScenarioRunHistorySection({ suiteId }: ScenarioRunHistorySection
                 selected={selectedRunIds.includes(run.id)}
                 selectionDisabled={!selectedRunIds.includes(run.id) && selectedRunIds.length >= 2}
                 onToggleSelect={() => toggleSelect(run.id)}
+                canReRunFailedSteps={canReRunFailedSteps}
+                isRunning={isRunning}
+                onReRunFailedSteps={onReRunFailedSteps}
               />
             ))}
           </div>

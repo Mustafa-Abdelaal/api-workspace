@@ -8,6 +8,7 @@ import { useAllProjectsResourceList } from '@/features/resources/queries/useAllP
 import { useAllProjectsScenarioSuiteList } from '@/features/scenarios/queries/useAllProjectsScenarioSuiteList'
 import { useAllProjectsEnvironmentList } from '@/features/variables/queries/useAllProjectsEnvironmentList'
 import { matchesEndpointQuery } from '@/lib/endpointSearch'
+import { fuzzyMatch } from '@/lib/fuzzyMatch'
 import type { Endpoint } from '@/types/endpoint'
 import type { Resource } from '@/types/resource'
 import type { ScenarioSuite } from '@/types/scenario'
@@ -31,12 +32,6 @@ interface GlobalSearchResultsProps {
   /** Escape while focus sits on a result button — the input's own Escape handler only
    * fires while focus is still on the input itself. */
   onClose: () => void
-}
-
-function matchesNameQuery(name: string, query: string): boolean {
-  const q = query.trim().toLowerCase()
-  if (!q) return true
-  return name.toLowerCase().includes(q)
 }
 
 /** Context-free workspace actions — reachable regardless of what's selected, unlike
@@ -108,18 +103,18 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
       if (matchesEndpointQuery(endpoint, query)) endpointResults.push({ endpoint, project })
     }
     for (const resource of resourceQueries[i]?.data ?? []) {
-      if (matchesNameQuery(resource.name, query)) resourceResults.push({ resource, project })
+      if (fuzzyMatch(resource.name, query)) resourceResults.push({ resource, project })
     }
     for (const suite of workflowQueries[i]?.data ?? []) {
-      if (matchesNameQuery(suite.name, query)) workflowResults.push({ suite, project })
+      if (fuzzyMatch(suite.name, query)) workflowResults.push({ suite, project })
     }
     for (const environment of environmentQueries[i]?.data ?? []) {
-      if (matchesNameQuery(environment.name, query)) environmentResults.push({ environment, project })
+      if (fuzzyMatch(environment.name, query)) environmentResults.push({ environment, project })
     }
   })
 
-  const projectResults = (projects ?? []).filter((project) => matchesNameQuery(project.name, query))
-  const actionResults = ACTIONS.filter((action) => matchesNameQuery(action.label, query))
+  const projectResults = (projects ?? []).filter((project) => fuzzyMatch(project.name, query))
+  const actionResults = ACTIONS.filter((action) => fuzzyMatch(action.label, query))
 
   const totalResults =
     endpointResults.length +

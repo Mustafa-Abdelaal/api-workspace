@@ -48,4 +48,8 @@ describe('matchesEndpointQuery', () => {
   it('falls back to path when name is null', () => {
     expect(matchesEndpointQuery(endpoint({ name: null, path: '/posts' }), 'post')).toBe(true)
   })
+
+  it('matches a non-contiguous fuzzy subsequence against the path', () => {
+    expect(matchesEndpointQuery(endpoint({ name: null, path: '/tasks' }), 'tks')).toBe(true)
+  })
 })

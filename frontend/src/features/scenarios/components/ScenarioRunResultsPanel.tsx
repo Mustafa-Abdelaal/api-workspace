@@ -29,7 +29,8 @@ interface ScenarioRunResultsPanelProps {
 }
 
 export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSignal }: ScenarioRunResultsPanelProps) {
-  const { execute, reset, run, isRunning, unresolvedVariables } = useRunScenarioSuite(suite)
+  const { execute, executeFailedSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables } =
+    useRunScenarioSuite(suite)
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
 
   // Closes this dialog before opening the Variables panel — the panel is a workspace-level
@@ -175,7 +176,12 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSign
             </div>
           )}
 
-          <ScenarioRunHistorySection suiteId={suite.id} />
+          <ScenarioRunHistorySection
+            suiteId={suite.id}
+            canReRunFailedSteps={!hasExtractRules}
+            isRunning={isRunning}
+            onReRunFailedSteps={(stepIds) => void executeFailedSteps(stepIds)}
+          />
         </div>
       </DialogContent>
     </Dialog>

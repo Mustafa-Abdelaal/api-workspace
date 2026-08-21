@@ -189,6 +189,74 @@ describe('ScenarioRunHistorySection', () => {
     expect(screen.getByText('couponToken=abc123')).toBeInTheDocument()
   })
 
+  // ── Re-run Failed Steps Only (2026-08-21 UX audit) ─────────────────────────
+
+  function makeFailedRun(): ScenarioRun {
+    return makeRun({
+      passed: false,
+      steps: [
+        {
+          stepId: 'step-1',
+          label: 'Redeem Coupon',
+          blocking: true,
+          threads: [
+            { threadIndex: 0, status: 'success', responseStatus: 409, durationMs: 42, responseBody: null, firedAtMs: 100 },
+          ],
+          assertionResults: { perThread: [[{ pass: false, label: 'status eq 201' }]], batch: [] },
+        },
+      ],
+    })
+  }
+
+  it('shows an enabled "Re-run failed step" button for a failed run when re-run is available', async () => {
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeFailedRun()] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} canReRunFailedSteps />)
+    await waitFor(() => expect(screen.getByText('assertions failed')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const rerunButton = screen.getByRole('button', { name: /re-run failed step/i })
+    expect(rerunButton).toBeEnabled()
+  })
+
+  it('calls onReRunFailedSteps with the failed step ids on click', async () => {
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeFailedRun()] })))
+    let received: string[] | undefined
+    renderWithProviders(
+      <ScenarioRunHistorySection
+        suiteId={suiteId}
+        canReRunFailedSteps
+        onReRunFailedSteps={(stepIds) => {
+          received = stepIds
+        }}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('assertions failed')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    fireEvent.click(screen.getByRole('button', { name: /re-run failed step/i }))
+    expect(received).toEqual(['step-1'])
+  })
+
+  it('disables the re-run button with a reason when the suite has extract rules', async () => {
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeFailedRun()] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} canReRunFailedSteps={false} />)
+    await waitFor(() => expect(screen.getByText('assertions failed')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const rerunButton = screen.getByRole('button', { name: /re-run failed step/i })
+    expect(rerunButton).toBeDisabled()
+    expect(rerunButton).toHaveAttribute('title', expect.stringContaining('extracts variables'))
+  })
+
+  it('does not show a re-run button for a run with no failed steps', async () => {
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeRun()] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} canReRunFailedSteps />)
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(screen.queryByRole('button', { name: /re-run failed step/i })).not.toBeInTheDocument()
+  })
+
   it('shows an "N/M steps passed" fraction counting only steps that configured assertions', async () => {
     const run = makeRun({
       passed: false,

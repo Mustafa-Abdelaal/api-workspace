@@ -573,6 +573,46 @@ describe('RequestPanel', () => {
     })
   })
 
+  // ── Extract as Resource emphasis (2026-08-21 UX audit, Signature Experience #1) ────
+
+  describe('Extract as Resource emphasis', () => {
+    function seedSuccessResponse(endpointId: string) {
+      useExecutionStore.setState({
+        tabs: {
+          [endpointId]: {
+            status: 'success',
+            response: { status: 200, statusText: 'OK', headers: {}, body: '{"id":1}', durationMs: 5 },
+            error: null,
+            lastExecutedRequest: null,
+          },
+        },
+      })
+    }
+
+    it('renders the button with emphasis when the endpoint has no linked resource', async () => {
+      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      seedSuccessResponse(ep1.id)
+
+      const button = await screen.findByRole('button', { name: 'Extract as resource' })
+      expect(button.className).toContain('text-primary')
+    })
+
+    it('does not emphasize the button once the endpoint already has a linked resource', async () => {
+      server.use(
+        http.get(`${API}/projects/:id/endpoints`, () =>
+          HttpResponse.json({ data: [{ ...ep1, resource_id: 'res-1' }] }),
+        ),
+      )
+      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      seedSuccessResponse(ep1.id)
+
+      const button = await screen.findByRole('button', { name: 'Extract as resource' })
+      expect(button.className).not.toContain('text-primary')
+    })
+  })
+
   // ── cURL edit mode reflects the live draft ─────────────────────────────────
   // Previously "Edit as cURL" built its text from lastExecutedRequest, falling back to
   // `{ headers: {}, body: null }` when nothing had been sent yet — so headers/body typed

@@ -493,7 +493,16 @@ export function RequestPanel({
               <>
                 {responseResult.status >= 200 && responseResult.status < 300 && (
                   <button
-                    className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    className={cn(
+                      'h-7 px-2 text-xs rounded-sm transition-colors',
+                      // No linked Resource yet — this is the entry point to the product's
+                      // signature response-to-contract loop, so it gets real presence instead
+                      // of competing on equal footing with "Save as Example" (2026-08-21 UX
+                      // audit, Signature Experience #1: "make the offer unmissable").
+                      endpoint.resource_id
+                        ? 'text-muted-foreground hover:text-foreground'
+                        : 'font-medium text-primary bg-primary/10 hover:bg-primary/15',
+                    )}
                     onClick={() => setExtractOpen(true)}
                     aria-label="Extract as resource"
                   >

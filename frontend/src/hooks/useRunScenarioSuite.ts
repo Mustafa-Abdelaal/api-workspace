@@ -190,56 +190,27 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     [queryClient],
   )
 
-  const execute = useCallback(async () => {
-    if (isRunning) return
+  // Whether *any* step in this suite declares `extract` rules — "re-run failed steps only"
+  // is restricted to suites with none, since extraction relies on the Shared Thread Variables
+  // pool being seeded by *every earlier* step in run order; replaying an arbitrary failed
+  // subset could silently read a stale/missing value an out-of-subset step would have
+  // supplied. A suite with zero `extract` rules anywhere has no such inter-step dependency,
+  // so any subset of its steps is safe to replay independently (2026-08-21 UX audit,
+  // "re-run failed steps only" — scoped down from the full opportunity for this reason).
+  const hasExtractRules = useMemo(() => suite.steps.some((step) => (step.extract?.length ?? 0) > 0), [suite.steps])
 
-    // Pre-flight (Phase 6.2 P0-5): block the run entirely — zero dispatch calls, including for
-    // concurrent/many-thread steps — if any step would send an unresolved `{{key}}` token.
-    // Previously this fired every thread anyway with the literal template string, which the
-    // backend rejected identically to a real bug; see the Scenario Workflow Audit §7a/§11.1
-    // for the live repro this closes. Reuses the same memoized `unresolvedVariables`/scopes the
-    // dialog already displays live, so the check here can never diverge from what's on screen.
-    if (unresolvedVariables.length > 0) {
-      blockRun(suite.id, unresolvedVariables)
-      return
-    }
-
-    const startedAt = new Date().toISOString()
-    // Anchor pair for wall-clock display: `runOriginPerfMs` and `startedAt` are captured in the
-    // same tick, so any later `performance.now()` reading can be converted to an absolute epoch
-    // via `Date.parse(startedAt) + (perfNow - runOriginPerfMs)` — valid forever, unlike combining
-    // a frozen `firedAtMs` with `performance.timeOrigin` re-evaluated in whatever session later
-    // renders it (the concurrency timeline's Phase 6.2 P2-12 fabricated-timestamp bug).
-    const runOriginPerfMs = performance.now()
-    const initialSteps: ScenarioStepRun[] = suite.steps.map((step) => {
-      const stepThreadIndexes = Array.from(
-        { length: Math.max(step.thread_count ?? suite.thread_count, 1) },
-        (_, i) => i,
-      )
-      return {
-        stepId: step.id,
-        label: step.label,
-        blocking: step.blocking,
-        threads: stepThreadIndexes.map((threadIndex) => ({
-          threadIndex,
-          status: 'pending',
-          responseStatus: null,
-          durationMs: null,
-          responseBody: null,
-          firedAtMs: null,
-          firedAtEpochMs: null,
-        })),
-      }
-    })
-    startRun(suite.id, initialSteps)
-
-    for (const [index, step] of suite.steps.entries()) {
+  /** One step's dispatch + assertion-evaluation + extraction, run at position `stepIndex`
+   * within whatever batch is currently executing (`execute()`'s full suite, or
+   * `executeFailedSteps()`'s filtered subset) — `stepIndex === 0` never waits out the
+   * pre-step delay, matching the original single-loop behavior this was extracted from. */
+  const runOneStep = useCallback(
+    async (step: ScenarioStep, stepIndex: number, startedAt: string, runOriginPerfMs: number): Promise<void> => {
       const threadIndexes = Array.from(
         { length: Math.max(step.thread_count ?? suite.thread_count, 1) },
         (_, i) => i,
       )
       const stepDelayMs = step.delay_ms ?? suite.delay_ms
-      if (index > 0 && stepDelayMs > 0) {
+      if (stepIndex > 0 && stepDelayMs > 0) {
         await sleep(stepDelayMs)
       }
 
@@ -320,48 +291,126 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
           }
         }
       }
-    }
+    },
+    [
+      suite,
+      project,
+      projectDefaultHeaders,
+      sessionOverrides,
+      envScope,
+      projectScope,
+      globalScope,
+      setThreadStatus,
+      recordThreadFired,
+      recordThreadResult,
+      recordAssertionResults,
+      mergeVariables,
+      upsertGlobalVariable,
+      upsertEnvVariable,
+      upsertProjectVariable,
+      loadSchemaFields,
+    ],
+  )
 
-    finishRun(suite.id)
+  /** Shared by `execute()` (the full suite) and `executeFailedSteps()` (an arbitrary
+   * subset) — starts a fresh run containing exactly `steps`, dispatches each in order via
+   * `runOneStep`, then finishes and persists it as its own new history entry. `steps` is
+   * assumed already pre-flight-checked by the caller (`unresolvedForBatch` is what gets
+   * reported if it isn't empty). */
+  const runSteps = useCallback(
+    async (steps: ScenarioStep[], unresolvedForBatch: string[]) => {
+      if (isRunning) return
 
-    const finishedRun = useScenarioRunStore.getState().runs[suite.id]
-    if (finishedRun) {
-      // `blocked` is always false here — that path already returned above before a single
-      // dispatch call fired, so this run genuinely completed (Phase 6.2 P1-10).
-      const outcome = computeRunOutcome(finishedRun.steps, false)
-      persistRun({
-        steps: finishedRun.steps,
-        thread_variables: finishedRun.threadVariables,
-        passed: outcomeToLegacyPassed(outcome),
-        started_at: startedAt,
-        finished_at: new Date().toISOString(),
+      // Pre-flight (Phase 6.2 P0-5): block the run entirely — zero dispatch calls, including for
+      // concurrent/many-thread steps — if any step would send an unresolved `{{key}}` token.
+      // Previously this fired every thread anyway with the literal template string, which the
+      // backend rejected identically to a real bug; see the Scenario Workflow Audit §7a/§11.1
+      // for the live repro this closes.
+      if (unresolvedForBatch.length > 0) {
+        blockRun(suite.id, unresolvedForBatch)
+        return
+      }
+
+      const startedAt = new Date().toISOString()
+      // Anchor pair for wall-clock display: `runOriginPerfMs` and `startedAt` are captured in the
+      // same tick, so any later `performance.now()` reading can be converted to an absolute epoch
+      // via `Date.parse(startedAt) + (perfNow - runOriginPerfMs)` — valid forever, unlike combining
+      // a frozen `firedAtMs` with `performance.timeOrigin` re-evaluated in whatever session later
+      // renders it (the concurrency timeline's Phase 6.2 P2-12 fabricated-timestamp bug).
+      const runOriginPerfMs = performance.now()
+      const initialSteps: ScenarioStepRun[] = steps.map((step) => {
+        const stepThreadIndexes = Array.from(
+          { length: Math.max(step.thread_count ?? suite.thread_count, 1) },
+          (_, i) => i,
+        )
+        return {
+          stepId: step.id,
+          label: step.label,
+          blocking: step.blocking,
+          threads: stepThreadIndexes.map((threadIndex) => ({
+            threadIndex,
+            status: 'pending',
+            responseStatus: null,
+            durationMs: null,
+            responseBody: null,
+            firedAtMs: null,
+            firedAtEpochMs: null,
+          })),
+        }
       })
-    }
-  }, [
-    suite,
-    project,
-    projectDefaultHeaders,
-    envScope,
-    projectScope,
-    globalScope,
-    unresolvedVariables,
-    upsertGlobalVariable,
-    upsertEnvVariable,
-    upsertProjectVariable,
-    isRunning,
-    startRun,
-    blockRun,
-    setThreadStatus,
-    recordThreadResult,
-    recordThreadFired,
-    recordAssertionResults,
-    mergeVariables,
-    finishRun,
-    loadSchemaFields,
-    persistRun,
-  ])
+      startRun(suite.id, initialSteps)
+
+      for (const [index, step] of steps.entries()) {
+        await runOneStep(step, index, startedAt, runOriginPerfMs)
+      }
+
+      finishRun(suite.id)
+
+      const finishedRun = useScenarioRunStore.getState().runs[suite.id]
+      if (finishedRun) {
+        // `blocked` is always false here — that path already returned above before a single
+        // dispatch call fired, so this run genuinely completed (Phase 6.2 P1-10).
+        const outcome = computeRunOutcome(finishedRun.steps, false)
+        persistRun({
+          steps: finishedRun.steps,
+          thread_variables: finishedRun.threadVariables,
+          passed: outcomeToLegacyPassed(outcome),
+          started_at: startedAt,
+          finished_at: new Date().toISOString(),
+        })
+      }
+    },
+    [suite, isRunning, startRun, blockRun, finishRun, persistRun, runOneStep],
+  )
+
+  const execute = useCallback(
+    () => runSteps(suite.steps, unresolvedVariables),
+    [runSteps, suite.steps, unresolvedVariables],
+  )
+
+  /** Re-runs only the given step ids as a fresh, standalone run — persisted as its own new
+   * history entry rather than mutating the run it re-ran from (no backend PATCH exists for
+   * a `ScenarioRun`, and none is needed: a smaller run that's clearly newer in History already
+   * tells the story). Restricted by the caller to suites with no `extract` rules anywhere
+   * (`hasExtractRules`) — see that field's own comment for why. */
+  const executeFailedSteps = useCallback(
+    (stepIds: string[]) => {
+      const steps = suite.steps.filter((step) => stepIds.includes(step.id))
+      const unresolvedForBatch = simulateUnresolvedVariables(
+        { ...suite, steps },
+        sessionOverrides,
+        envScope,
+        projectScope,
+        globalScope,
+        project,
+        projectDefaultHeaders,
+      )
+      return runSteps(steps, unresolvedForBatch)
+    },
+    [runSteps, suite, sessionOverrides, envScope, projectScope, globalScope, project, projectDefaultHeaders],
+  )
 
   const reset = useCallback(() => clearRun(suite.id), [clearRun, suite.id])
 
-  return { execute, reset, run, isRunning, unresolvedVariables }
+  return { execute, executeFailedSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables }
 }
