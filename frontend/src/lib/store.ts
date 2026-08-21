@@ -416,7 +416,11 @@ interface RequestState {
    *  Lifted out of ResourcePanel's local state so EndpointSummaryCard's
    *  ResourceSummary can open the same dialog instance from the Run/Contract view. */
   fieldManagerResourceId: string | null
-  openResourceFieldManager: (resourceId: string) => void
+  /** Field name to scroll to and highlight once the manager opens — set when navigating
+   *  in from a specific response field (JsonTreeNode's "View in contract" action) rather
+   *  than from the Resources sidebar list. Null when no specific field was targeted. */
+  fieldManagerHighlightFieldName: string | null
+  openResourceFieldManager: (resourceId: string, highlightFieldName?: string) => void
   closeResourceFieldManager: () => void
 }
 
@@ -1030,10 +1034,12 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   // ── Resource field manager ────────────────────────────────────────────────
 
   fieldManagerResourceId: null,
+  fieldManagerHighlightFieldName: null,
 
-  openResourceFieldManager: (resourceId) => set({ fieldManagerResourceId: resourceId }),
+  openResourceFieldManager: (resourceId, highlightFieldName) =>
+    set({ fieldManagerResourceId: resourceId, fieldManagerHighlightFieldName: highlightFieldName ?? null }),
 
-  closeResourceFieldManager: () => set({ fieldManagerResourceId: null }),
+  closeResourceFieldManager: () => set({ fieldManagerResourceId: null, fieldManagerHighlightFieldName: null }),
 
   // ── Variable State ──────────────────────────────────────────────────────────
   globalVariables: _storedGlobalVariables,

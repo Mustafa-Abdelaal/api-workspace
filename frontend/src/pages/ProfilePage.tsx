@@ -1,20 +1,25 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Check, Copy, Eye, EyeOff, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Eye, EyeOff, Keyboard, Moon, RefreshCw, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore } from '@/lib/store'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useUpdateProfile } from '@/hooks/useUpdateProfile'
 import { useChangePassword } from '@/hooks/useChangePassword'
 import { useRegenerateToken } from '@/hooks/useRegenerateToken'
 import { ApiError } from '@/lib/api'
+import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 
 export function ProfilePage() {
   const user = useAuthStore((s) => s.user)
   const token = useAuthStore((s) => s.token)
   const { data: projects = [] } = useProjectList()
+  const theme = useUIStore((s) => s.theme)
+  const toggleTheme = useUIStore((s) => s.toggleTheme)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
 
   const updateProfile = useUpdateProfile()
   const changePassword = useChangePassword()
@@ -82,7 +87,22 @@ export function ProfilePage() {
           <ArrowLeft size={14} />
         </Link>
         <span className="text-xs font-medium">Profile</span>
+        <div className="flex-1" />
+        <Button variant="ghost" size="sm"
+          className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
+          onClick={toggleTheme}
+          aria-label="Toggle theme">
+          {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+        </Button>
+        <Button variant="ghost" size="sm"
+          className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
+          onClick={() => setShortcutsOpen(true)}
+          aria-label="Keyboard shortcuts"
+          title="Keyboard shortcuts (?)">
+          <Keyboard size={14} />
+        </Button>
       </div>
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 
       <div className="max-w-5xl mx-auto py-8 px-4 grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="flex flex-col gap-5">

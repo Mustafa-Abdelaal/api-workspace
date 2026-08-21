@@ -1,9 +1,19 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, Layers } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { UseAsVariableButton } from '@/components/response/UseAsVariableButton'
 import { jsonValueMatchesQuery } from '@/lib/jsonTreeSearch'
+
+/** Below this depth, a leaf's `keyName` is no longer treated as a candidate match against
+ * the linked resource's own field names for the "View in contract" action — depth 1 covers
+ * a flat object response, depth 2 covers the common list-endpoint shape (an array of those
+ * objects). Matching indefinitely deeper risks false positives from unrelated nested fields
+ * that happen to share a name (e.g. a generic "id"), and resolving which nested resource
+ * actually owns a deeper field would need the same wavefront resource-chasing
+ * `useDriftValidation` already does — out of scope for this action (2026-08-20 UX audit
+ * §19/§20 "closes the last open edge of the Run↔Contract loop"). */
+const CONTRACT_FIELD_MAX_DEPTH = 2
 
 // Static lookup keeps Tailwind's class scanner happy — inline styles are forbidden.
 const DEPTH_CLASSES = ['pl-0', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20', 'pl-24', 'pl-28'] as const
@@ -33,6 +43,12 @@ interface JsonTreeNodeProps {
    * with no matching key/value anywhere below them are hidden, and any branch whose own
    * key matched is shown in full (unfiltered, unhighlighted) below that point. */
   filterQuery?: string
+  /** The endpoint's linked Response Resource, and its own field names — enables the
+   * "View in contract" leaf action when a leaf's key matches one of them (see
+   * `CONTRACT_FIELD_MAX_DEPTH`). Omitted/empty disables the action entirely. */
+  resourceId?: string | null
+  resourceFieldNames?: Set<string>
+  onNavigateToContractField?: (resourceId: string, fieldName: string) => void
 }
 
 /** Wraps the first case-insensitive occurrence of `query` in `text` with a `<mark>`. No-op
@@ -109,6 +125,9 @@ export function JsonTreeNode({
   projectId,
   environmentId,
   filterQuery,
+  resourceId,
+  resourceFieldNames,
+  onNavigateToContractField,
 }: JsonTreeNodeProps) {
   const trimmedFilter = (filterQuery ?? '').trim().toLowerCase()
 
@@ -150,6 +169,18 @@ export function JsonTreeNode({
               environmentId={environmentId}
               className="w-4 h-4"
             />
+            {resourceId && onNavigateToContractField && keyName !== undefined &&
+              depth <= CONTRACT_FIELD_MAX_DEPTH && resourceFieldNames?.has(keyName) && (
+              <button
+                type="button"
+                className="shrink-0 w-4 h-4 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+                onClick={() => onNavigateToContractField(resourceId, keyName)}
+                aria-label="View in contract"
+                title={`View "${keyName}" in the Contract tab`}
+              >
+                <Layers size={10} />
+              </button>
+            )}
           </>
         )}
       </div>
@@ -217,6 +248,9 @@ export function JsonTreeNode({
               projectId={projectId}
               environmentId={environmentId}
               filterQuery={childFilter || undefined}
+              resourceId={resourceId}
+              resourceFieldNames={resourceFieldNames}
+              onNavigateToContractField={onNavigateToContractField}
             />
           ))}
         </div>

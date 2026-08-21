@@ -211,6 +211,17 @@ describe('FieldRow — array/object not yet implemented', () => {
     expect(screen.queryByRole('button', { name: /edit field email/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete field email/i })).not.toBeInTheDocument()
   })
+
+  // Arrived here via a response field's "View in contract" action (2026-08-20 UX audit §19/§20).
+  it('applies a highlight ring when isHighlighted is true', () => {
+    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} isHighlighted />)
+    expect(screen.getByTestId('field-row-field-1')).toHaveClass('ring-amber-500/70')
+  })
+
+  it('does not apply a highlight ring by default', () => {
+    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.getByTestId('field-row-field-1')).not.toHaveClass('ring-amber-500/70')
+  })
 })
 
 describe('NewFieldRow', () => {

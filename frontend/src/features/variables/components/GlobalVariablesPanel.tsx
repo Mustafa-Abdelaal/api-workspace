@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { X, Plus, ChevronRight, ChevronDown, Globe, Info, Eye, EyeOff, AlertTriangle } from 'lucide-react'
+import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { isBaseUrlNearMiss } from '@/lib/interpolation'
 import { Button } from '@/components/ui/button'
@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
+import { EnvironmentComparisonDialog } from './EnvironmentComparisonDialog'
 import {
   Dialog,
   DialogContent,
@@ -446,6 +447,7 @@ function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: 
 function ProjectTab() {
   const [expandedEnvId, setExpandedEnvId] = useState<string | null>(null)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
+  const [compareOpen, setCompareOpen] = useState(false)
   // Captures the key from `pendingVariableKeyToFocus` for the one render where it's needed as
   // an `EnvVariables` prop — the store field itself is cleared right after being read, below.
   const [prefillTarget, setPrefillTarget] = useState<{ envId: string; key: string } | null>(null)
@@ -566,8 +568,19 @@ function ProjectTab() {
       </div>
 
       {/* Add Variable — seeds a variable into every environment below at once */}
-      <div className="px-2 pt-2 pb-1 border-b border-border/50 shrink-0">
+      <div className="px-2 pt-2 pb-1 border-b border-border/50 shrink-0 flex items-center justify-between gap-1">
         <AddVariableToAllEnvironments environments={environments} canEdit={canEdit} />
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground gap-1 shrink-0"
+          onClick={() => setCompareOpen(true)}
+          disabled={environments.length < 2}
+          title={environments.length < 2 ? 'Add a second environment to compare' : 'Compare variables across environments'}
+        >
+          <Columns3 size={11} />
+          Compare
+        </Button>
       </div>
 
       <div className="flex-1 overflow-y-auto">
@@ -688,6 +701,12 @@ function ProjectTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <EnvironmentComparisonDialog
+        environments={environments}
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+      />
     </div>
   )
 }

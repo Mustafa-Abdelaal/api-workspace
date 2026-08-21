@@ -333,6 +333,47 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.getByDisplayValue('Staging')).toBeInTheDocument()
   })
 
+  // ── Environment comparison (2026-08-20 UX audit P2-11 remainder) ──────────
+
+  it('disables the Compare button with fewer than 2 environments', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Compare' })).toBeDisabled())
+  })
+
+  it('opens the comparison dialog showing every environment as a column', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local'), makeEnv('env-2', 'Staging')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('v1', 'baseUrl', 'http://localhost')] }),
+      ),
+      http.get(`${API}/environments/env-2/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('v2', 'baseUrl', 'https://staging.example.com')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Compare' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Compare' }))
+
+    expect(screen.getByRole('dialog', { name: 'Compare Environments' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('http://localhost')).toBeInTheDocument())
+    expect(screen.getByText('https://staging.example.com')).toBeInTheDocument()
+  })
+
   it('Add Environment button fires a create mutation', async () => {
     const user = userEvent.setup()
     let capturedBody: unknown = null

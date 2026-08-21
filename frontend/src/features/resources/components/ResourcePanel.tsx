@@ -21,6 +21,7 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
 
   const [isFormOpen, setIsFormOpen] = useState(false)
   const fieldManagerResourceId = useUIStore((s) => s.fieldManagerResourceId)
+  const fieldManagerHighlightFieldName = useUIStore((s) => s.fieldManagerHighlightFieldName)
   const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
   const closeResourceFieldManager = useUIStore((s) => s.closeResourceFieldManager)
   const fieldManagerResource = fieldManagerResourceId
@@ -120,6 +121,7 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
           canEdit={canEdit}
           open={!!fieldManagerResource}
           onOpenChange={(open) => { if (!open) closeResourceFieldManager() }}
+          highlightFieldName={fieldManagerHighlightFieldName}
         />
       )}
     </div>

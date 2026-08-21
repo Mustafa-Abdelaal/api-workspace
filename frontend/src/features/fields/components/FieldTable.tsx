@@ -18,6 +18,9 @@ interface FieldTableProps {
   /** Names also defined on the parent resource — flagged as shadowing an inherited
    *  field (2026-08-20 UX audit P2-5). Omitted/empty when the resource has no parent. */
   shadowedNames?: Set<string>
+  /** Field name to scroll to and highlight, set when arriving from a response field's
+   *  "View in contract" action (2026-08-20 UX audit §19/§20). */
+  highlightFieldName?: string | null
 }
 
 export function FieldTable({
@@ -30,6 +33,7 @@ export function FieldTable({
   isCreating,
   isPending,
   shadowedNames,
+  highlightFieldName,
 }: FieldTableProps) {
   const [isAddingNew, setIsAddingNew] = useState(false)
 
@@ -74,6 +78,7 @@ export function FieldTable({
             onDelete={onDelete}
             isPending={isPending}
             isShadowing={shadowedNames?.has(field.name) ?? false}
+            isHighlighted={!!highlightFieldName && field.name === highlightFieldName}
           />
         ))}
 

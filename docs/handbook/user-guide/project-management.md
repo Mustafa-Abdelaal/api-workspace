@@ -153,6 +153,8 @@ A variable whose name looks like it holds a secret (`token`, `secret`, `password
 
 Environments themselves are just named containers — "Local," "Staging," "Production" is a convention, not a fixed list. Create as many as you want, and only one is "active" at a time.
 
+Once you have two or more, the **Compare** button (next to Add Variable on the Project tab) opens a read-only table with one column per environment and one row per variable key across all of them. A key whose value differs between environments gets a small dot next to its name — a key that's simply missing from one environment (not every environment needs every variable) doesn't count as a difference. Secret-like values stay masked here too, with one "Reveal secret values" toggle for the whole table.
+
 ---
 
 ## 7. Contract Health tab — one screen, every endpoint's contract coverage

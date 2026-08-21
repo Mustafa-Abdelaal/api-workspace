@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Trash2, Layers } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -38,12 +38,20 @@ interface FieldRowProps {
    *  P2-5) — this resource's own value wins, but the collision was previously
    *  undetectable from either table. */
   isShadowing?: boolean
+  /** Arrived here via a response field's "View in contract" action — scroll into view
+   *  and highlight so the target row is findable in a long field list. */
+  isHighlighted?: boolean
 }
 
-export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShadowing }: FieldRowProps) {
+export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShadowing, isHighlighted }: FieldRowProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [form, setForm] = useState<FieldForm>(() => defaultForm(field))
+  const rowRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (isHighlighted) rowRef.current?.scrollIntoView({ block: 'center' })
+  }, [isHighlighted])
 
   function handleDeleteConfirm() {
     onDelete(field.id)
@@ -75,7 +83,11 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
     return (
       <>
       <div
-        className="flex items-center gap-2 px-2 py-1 rounded-sm hover:bg-muted/30 group text-xs"
+        ref={rowRef}
+        className={cn(
+          'flex items-center gap-2 px-2 py-1 rounded-sm hover:bg-muted/30 group text-xs',
+          isHighlighted && 'ring-1 ring-amber-500/70 bg-amber-500/10',
+        )}
         data-testid={`field-row-${field.id}`}
       >
         <span className="font-mono text-foreground w-32 shrink-0 flex items-center gap-1 min-w-0">

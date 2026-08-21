@@ -40,6 +40,9 @@ interface ResourceFieldManagerProps {
   canEdit: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Field name to scroll to and highlight on open — set when arriving from a specific
+   *  response field's "View in contract" action rather than the Resources sidebar. */
+  highlightFieldName?: string | null
 }
 
 interface MetaForm {
@@ -63,6 +66,7 @@ export function ResourceFieldManager({
   canEdit,
   open,
   onOpenChange,
+  highlightFieldName,
 }: ResourceFieldManagerProps) {
   const [meta, setMeta] = useState<MetaForm>(() => defaultMeta(resource))
 
@@ -233,6 +237,7 @@ export function ResourceFieldManager({
               isCreating={createField.isPending}
               isPending={updateField.isPending || deleteField.isPending}
               shadowedNames={inheritedFieldNames}
+              highlightFieldName={highlightFieldName}
             />
           </div>
 

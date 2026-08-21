@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Check, Copy, FoldVertical, SendHorizonal, ShieldCheck, ShieldOff, UnfoldVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
+import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { DriftReport } from './DriftReport'
 import { ContractChecklist } from './ContractChecklist'
@@ -18,6 +19,10 @@ interface ResponseViewerProps {
   /** Owning project, forwarded (with its governing environment) to the response tree's
    * "Use as variable" action — `null`/omitted for a scratchpad tab with no fixed project. */
   projectId?: string | null
+  /** Opens the Contract tab and highlights the given field on the linked resource —
+   * forwarded to the response tree's "View in contract" leaf action (2026-08-20 UX
+   * audit §19/§20). Omitted disables the action. */
+  onNavigateToContractField?: (resourceId: string, fieldName: string) => void
 }
 
 function statusColorClass(status: number): string {
@@ -40,10 +45,18 @@ function formatBodySize(body: string): string {
   return `${(bytes / 1024).toFixed(1)} KB`
 }
 
-export function ResponseViewer({ tabId, resourceId, projectId = null }: ResponseViewerProps) {
+export function ResponseViewer({ tabId, resourceId, projectId = null, onNavigateToContractField }: ResponseViewerProps) {
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
   const { violations, checklist, requestFailed } = useDriftValidation(tabId, resourceId)
   const { environmentId } = useGoverningEnvironment(projectId)
+  // Shares useDriftValidation's own query key/cache for this resource's root fields —
+  // no extra request. Only the root resource's fields are matched (see JsonTreeNode's
+  // CONTRACT_FIELD_MAX_DEPTH), not nested resources it references.
+  const { data: resourceFields } = useFieldListForResource(resourceId ?? null)
+  const resourceFieldNames = useMemo(
+    () => new Set((resourceFields ?? []).map((f) => f.name)),
+    [resourceFields],
+  )
   const [viewTab, setViewTab] = useState<ViewTab>('body')
   const [bodyMode, setBodyMode] = useState<BodyMode>('pretty')
   const [copied, setCopied] = useState(false)
@@ -233,6 +246,9 @@ export function ResponseViewer({ tabId, resourceId, projectId = null }: Response
           expandTarget={expandTarget}
           projectId={projectId}
           environmentId={environmentId}
+          resourceId={resourceId}
+          resourceFieldNames={resourceFieldNames}
+          onNavigateToContractField={onNavigateToContractField}
         />
       )}
       {viewTab === 'headers' && <ResponseHeadersView headers={response.headers} />}

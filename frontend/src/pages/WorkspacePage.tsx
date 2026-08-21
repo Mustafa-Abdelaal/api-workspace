@@ -765,6 +765,10 @@ export function WorkspacePage() {
                       projectDefaultAuthType={activeProject?.default_auth_type}
                       projectDefaultAuthConfig={activeProject?.default_auth_config as AuthConfig | null | undefined}
                       onNavigateToContract={() => setViewMode('contract')}
+                      onNavigateToContractField={(resourceId, fieldName) => {
+                        setViewMode('contract')
+                        openResourceFieldManager(resourceId, fieldName)
+                      }}
                       onOpenBaseUrlSettings={handleOpenBaseUrlSettings}
                       onOpenBaseUrlVariable={handleOpenBaseUrlVariable}
                     />

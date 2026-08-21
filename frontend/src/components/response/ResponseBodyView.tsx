@@ -14,6 +14,11 @@ interface ResponseBodyViewProps {
   expandTarget?: boolean
   projectId?: string | null
   environmentId?: string | null
+  /** Forwarded to the root JsonTreeNode's "View in contract" leaf action — see
+   * JsonTreeNodeProps for semantics. */
+  resourceId?: string | null
+  resourceFieldNames?: Set<string>
+  onNavigateToContractField?: (resourceId: string, fieldName: string) => void
 }
 
 function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
@@ -43,6 +48,9 @@ export function ResponseBodyView({
   expandTarget,
   projectId,
   environmentId,
+  resourceId,
+  resourceFieldNames,
+  onNavigateToContractField,
 }: ResponseBodyViewProps) {
   const [forceRenderLarge, setForceRenderLarge] = useState(false)
   // Search-within-body (2026-08-20 UX audit §21/§23) — pretty/tree mode only, scoped to
@@ -121,6 +129,9 @@ export function ResponseBodyView({
                 projectId={projectId}
                 environmentId={environmentId}
                 filterQuery={trimmedQuery || undefined}
+                resourceId={resourceId}
+                resourceFieldNames={resourceFieldNames}
+                onNavigateToContractField={onNavigateToContractField}
               />
             </div>
           )}

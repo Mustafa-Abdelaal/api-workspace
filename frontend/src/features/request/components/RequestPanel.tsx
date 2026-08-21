@@ -43,6 +43,10 @@ interface RequestPanelProps {
   projectDefaultAuthType?: EndpointAuthType | null
   projectDefaultAuthConfig?: AuthConfig | null
   onNavigateToContract?: () => void
+  /** Opens the Contract tab and highlights the given field on the linked resource —
+   * forwarded to the response tree's "View in contract" leaf action (2026-08-20 UX
+   * audit §19/§20). Omitted disables the action. */
+  onNavigateToContractField?: (resourceId: string, fieldName: string) => void
   onOpenBaseUrlSettings?: () => void
   /** Chip CTA when an environment variable (not Project Settings) is authoritative — see P0-1. */
   onOpenBaseUrlVariable?: () => void
@@ -59,6 +63,7 @@ export function RequestPanel({
   projectDefaultAuthType,
   projectDefaultAuthConfig,
   onNavigateToContract,
+  onNavigateToContractField,
   onOpenBaseUrlSettings,
   onOpenBaseUrlVariable,
 }: RequestPanelProps) {
@@ -466,7 +471,12 @@ export function RequestPanel({
           </div>
         )}
         <div className="flex-1 overflow-auto">
-          <ResponseViewer tabId={tab.id} resourceId={endpoint.resource_id} projectId={tab.projectId} />
+          <ResponseViewer
+            tabId={tab.id}
+            resourceId={endpoint.resource_id}
+            projectId={tab.projectId}
+            onNavigateToContractField={onNavigateToContractField}
+          />
         </div>
       </div>
 

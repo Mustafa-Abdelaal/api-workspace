@@ -232,4 +232,21 @@ describe('FieldTable', () => {
     expect(screen.getByLabelText('email shadows an inherited field')).toBeInTheDocument()
     expect(screen.queryByLabelText('role shadows an inherited field')).not.toBeInTheDocument()
   })
+
+  // Arrived here via a response field's "View in contract" action (2026-08-20 UX audit §19/§20).
+  it('passes isHighlighted only to the field row matching highlightFieldName', () => {
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        canEdit
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+        highlightFieldName="role"
+      />,
+    )
+    expect(screen.getByTestId('field-row-f1')).not.toHaveClass('ring-amber-500/70')
+    expect(screen.getByTestId('field-row-f2')).toHaveClass('ring-amber-500/70')
+  })
 })

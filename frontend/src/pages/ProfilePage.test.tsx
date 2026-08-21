@@ -7,6 +7,7 @@ import { ProfilePage } from './ProfilePage'
 import { server } from '@/test/server'
 import { mockUser, mockToken } from '@/test/handlers'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore } from '@/lib/store'
 import { renderWithProviders } from '@/test/renderWithProviders'
 
 const API = 'http://localhost:8000/api'
@@ -159,5 +160,23 @@ describe('ProfilePage', () => {
     await waitFor(() =>
       expect(screen.getByText('No projects yet.')).toBeInTheDocument(),
     )
+  })
+
+  // ── Header chrome (2026-08-20 UX audit P2-12) ─────────────────────────────
+
+  it('toggles the theme when the header theme button is clicked', async () => {
+    const before = useUIStore.getState().theme
+    const user = userEvent.setup()
+    renderProfilePage()
+    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+    expect(useUIStore.getState().theme).not.toBe(before)
+    useUIStore.setState({ theme: before })
+  })
+
+  it('opens the keyboard shortcuts dialog from the header', async () => {
+    const user = userEvent.setup()
+    renderProfilePage()
+    await user.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
+    expect(screen.getByText('Keyboard Shortcuts')).toBeInTheDocument()
   })
 })

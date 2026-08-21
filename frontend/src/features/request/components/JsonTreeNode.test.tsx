@@ -211,4 +211,82 @@ describe('JsonTreeNode', () => {
       expect(container).toBeEmptyDOMElement()
     })
   })
+
+  // ── View in contract (2026-08-20 UX audit §19/§20 "closes the last open edge of
+  //    the Run↔Contract loop") ─────────────────────────────────────────────────
+
+  describe('View in contract', () => {
+    it('renders the action on a leaf whose key matches a resource field name', () => {
+      const onNavigateToContractField = vi.fn()
+      renderWithProviders(
+        <JsonTreeNode
+          value={{ uptime: 5 }}
+          expandToken={0}
+          expandTarget={true}
+          resourceId="res_1"
+          resourceFieldNames={new Set(['uptime'])}
+          onNavigateToContractField={onNavigateToContractField}
+        />,
+      )
+      expect(screen.getByRole('button', { name: 'View in contract' })).toBeInTheDocument()
+    })
+
+    it('calls onNavigateToContractField with the resource id and the leaf key on click', async () => {
+      const user = userEvent.setup()
+      const onNavigateToContractField = vi.fn()
+      renderWithProviders(
+        <JsonTreeNode
+          value={{ uptime: 5 }}
+          expandToken={0}
+          expandTarget={true}
+          resourceId="res_1"
+          resourceFieldNames={new Set(['uptime'])}
+          onNavigateToContractField={onNavigateToContractField}
+        />,
+      )
+      await user.click(screen.getByRole('button', { name: 'View in contract' }))
+      expect(onNavigateToContractField).toHaveBeenCalledWith('res_1', 'uptime')
+    })
+
+    it('omits the action when the leaf key is not a known resource field', () => {
+      renderWithProviders(
+        <JsonTreeNode
+          value={{ uptime: 5 }}
+          expandToken={0}
+          expandTarget={true}
+          resourceId="res_1"
+          resourceFieldNames={new Set(['other_field'])}
+          onNavigateToContractField={vi.fn()}
+        />,
+      )
+      expect(screen.queryByRole('button', { name: 'View in contract' })).not.toBeInTheDocument()
+    })
+
+    it('omits the action when no resourceId is given', () => {
+      renderWithProviders(
+        <JsonTreeNode
+          value={{ uptime: 5 }}
+          expandToken={0}
+          expandTarget={true}
+          resourceFieldNames={new Set(['uptime'])}
+          onNavigateToContractField={vi.fn()}
+        />,
+      )
+      expect(screen.queryByRole('button', { name: 'View in contract' })).not.toBeInTheDocument()
+    })
+
+    it('matches a field on an array-of-objects list response, up to the depth cap', () => {
+      renderWithProviders(
+        <JsonTreeNode
+          value={[{ uptime: 5 }]}
+          expandToken={0}
+          expandTarget={true}
+          resourceId="res_1"
+          resourceFieldNames={new Set(['uptime'])}
+          onNavigateToContractField={vi.fn()}
+        />,
+      )
+      expect(screen.getByRole('button', { name: 'View in contract' })).toBeInTheDocument()
+    })
+  })
 })
