@@ -30,6 +30,7 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
   const activeScenarioSuiteId = useUIStore((s) => s.activeScenarioSuiteId)
   const scenarioPanelTrigger = useUIStore((s) => s.scenarioPanelTrigger)
   const runActiveScenarioSuiteTrigger = useUIStore((s) => s.runActiveScenarioSuiteTrigger)
+  const openScenarioSuiteTrigger = useUIStore((s) => s.openScenarioSuiteTrigger)
 
   // Ctrl/Cmd+Shift+S — bring this section into view in the (potentially long) sidebar.
   useEffect(() => {
@@ -47,6 +48,17 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
     setAutoRunSignal(runActiveScenarioSuiteTrigger)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- suites intentionally excluded: re-fires only on trigger bump, not on background refetches
   }, [runActiveScenarioSuiteTrigger, activeScenarioSuiteId])
+
+  // Global search "jump to Workflow" — open (but don't auto-run) `activeScenarioSuiteId`'s
+  // run/view dialog, if it belongs to this project.
+  useEffect(() => {
+    if (openScenarioSuiteTrigger === 0) return
+    const suite = suites?.find((s) => s.id === activeScenarioSuiteId)
+    if (!suite) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to an external cross-panel navigation trigger, not a render-driven derivation
+    setRunningSuite(suite)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- suites intentionally excluded: re-fires only on trigger bump, not on background refetches
+  }, [openScenarioSuiteTrigger, activeScenarioSuiteId])
 
   function handleOpenRun(suite: ScenarioSuite) {
     setActiveScenarioSuiteId(suite.id)

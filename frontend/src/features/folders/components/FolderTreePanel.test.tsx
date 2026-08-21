@@ -6,7 +6,15 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
-import { mockFolders, mockEndpoints, mockProjects, mockUser, mockCreatedFolderId } from '@/test/handlers'
+import {
+  mockFolders,
+  mockEndpoints,
+  mockProjects,
+  mockUser,
+  mockCreatedFolderId,
+  mockResources,
+  mockScenarioSuites,
+} from '@/test/handlers'
 import { FolderTreePanel } from './FolderTreePanel'
 
 const API = 'http://localhost:8000/api'
@@ -493,7 +501,7 @@ describe('FolderTreePanel', () => {
     await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'users')
     expect(screen.getByText('/users')).toBeInTheDocument()
-    expect(screen.queryByText('No matching endpoints in any project.')).not.toBeInTheDocument()
+    expect(screen.queryByText('No matching results in any project.')).not.toBeInTheDocument()
   })
 
   it('swaps to the cross-project results list when the toggle is activated and a query is typed', async () => {
@@ -530,6 +538,105 @@ describe('FolderTreePanel', () => {
     await user.click(await screen.findByRole('button', { name: /widgets/i }))
     expect(useUIStore.getState().selectedProjectId).toBe(otherProject.id)
     expect(useUIStore.getState().activeTabId).toBe('ep-in-other-project')
+  })
+
+  it('selects the result project and opens the field manager when a cross-project Resource result is clicked', async () => {
+    const user = userEvent.setup()
+    const otherProject = mockProjects[1]
+    server.use(
+      http.get(`${API}/projects/${otherProject.id}/resources`, () =>
+        HttpResponse.json({
+          data: [{ ...mockResources[0], id: 'res-in-other-project', project_id: otherProject.id, name: 'WidgetResource' }],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'WidgetResource')
+    await user.click(await screen.findByRole('button', { name: /WidgetResource/i }))
+    expect(useUIStore.getState().selectedProjectId).toBe(otherProject.id)
+    expect(useUIStore.getState().fieldManagerResourceId).toBe('res-in-other-project')
+  })
+
+  it('selects the result project and opens the run dialog when a cross-project Workflow result is clicked', async () => {
+    const user = userEvent.setup()
+    const otherProject = mockProjects[1]
+    server.use(
+      http.get(`${API}/projects/${otherProject.id}/scenario-suites`, () =>
+        HttpResponse.json({
+          data: [{ ...mockScenarioSuites[0], id: 'suite-in-other-project', project_id: otherProject.id, name: 'Widget Race' }],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'Widget Race')
+    await user.click(await screen.findByRole('button', { name: /Widget Race/i }))
+    expect(useUIStore.getState().selectedProjectId).toBe(otherProject.id)
+    expect(useUIStore.getState().activeScenarioSuiteId).toBe('suite-in-other-project')
+    expect(useUIStore.getState().openScenarioSuiteTrigger).toBeGreaterThan(0)
+  })
+
+  it('selects the result project and activates the environment when a cross-project Environment result is clicked', async () => {
+    const user = userEvent.setup()
+    const otherProject = mockProjects[1]
+    const mockEnvironment = {
+      id: 'env-in-other-project',
+      project_id: otherProject.id,
+      name: 'Staging',
+      is_active: false,
+      created_at: '2026-01-01T00:00:00.000000Z',
+      updated_at: '2026-01-01T00:00:00.000000Z',
+    }
+    server.use(
+      http.get(`${API}/projects/${otherProject.id}/environments`, () =>
+        HttpResponse.json({ data: [mockEnvironment] }),
+      ),
+      http.post(`${API}/environments/${mockEnvironment.id}/activate`, () =>
+        HttpResponse.json({ data: { ...mockEnvironment, is_active: true } }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'Staging')
+    await user.click(await screen.findByRole('button', { name: /Staging/i }))
+    expect(useUIStore.getState().selectedProjectId).toBe(otherProject.id)
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe(mockEnvironment.id))
+  })
+
+  it('reverts the optimistic activeEnvironmentId when the server-side activate call fails', async () => {
+    const user = userEvent.setup()
+    const otherProject = mockProjects[1]
+    const mockEnvironment = {
+      id: 'env-in-other-project',
+      project_id: otherProject.id,
+      name: 'Staging',
+      is_active: false,
+      created_at: '2026-01-01T00:00:00.000000Z',
+      updated_at: '2026-01-01T00:00:00.000000Z',
+    }
+    server.use(
+      http.get(`${API}/projects/${otherProject.id}/environments`, () =>
+        HttpResponse.json({ data: [mockEnvironment] }),
+      ),
+      http.post(`${API}/environments/${mockEnvironment.id}/activate`, () =>
+        HttpResponse.json({ message: 'Server error.' }, { status: 500 }),
+      ),
+    )
+    useUIStore.setState({ activeEnvironmentId: null })
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'Staging')
+    await user.click(await screen.findByRole('button', { name: /Staging/i }))
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBeNull())
   })
 
   // ── Cache reactivity ──────────────────────────────────────────────────────

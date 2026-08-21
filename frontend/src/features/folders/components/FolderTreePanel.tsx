@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Boxes, Globe, FolderPlus, Folder as FolderIcon, Plus, Search, X } from 'lucide-react'
 import {
@@ -37,13 +38,18 @@ import {
 import { FolderRow } from './FolderRow'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
-import { GlobalEndpointSearchResults } from '@/features/endpoints/components/GlobalEndpointSearchResults'
+import { GlobalSearchResults } from '@/features/endpoints/components/GlobalSearchResults'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 import { matchesEndpointQuery } from '@/lib/endpointSearch'
+import { activateEnvironment } from '@/features/variables/api'
+import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import type { Endpoint } from '@/types/endpoint'
 import type { Folder } from '@/types/folder'
 import type { Project } from '@/types/project'
+import type { Resource } from '@/types/resource'
+import type { ScenarioSuite } from '@/types/scenario'
+import type { Environment } from '@/types/variable'
 
 const ROOT_DROP_ID = '__root__'
 
@@ -87,6 +93,11 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const closeTab = useUIStore((s) => s.closeTab)
   const initDraft = useUIStore((s) => s.initDraft)
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
+  const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
+  const setActiveScenarioSuiteId = useUIStore((s) => s.setActiveScenarioSuiteId)
+  const triggerOpenScenarioSuite = useUIStore((s) => s.triggerOpenScenarioSuite)
+  const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
+  const queryClient = useQueryClient()
 
   const { data: defaultHeaders } = useProjectDefaultHeaders(projectId)
 
@@ -360,7 +371,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     setSearchScope('project')
   }
 
-  function handleGlobalResultSelect(endpoint: Endpoint, project: Project) {
+  function handleGlobalEndpointSelect(endpoint: Endpoint, project: Project) {
     setSelectedProject(project.id)
     openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId: project.id })
     recordRecentEndpoint({
@@ -370,6 +381,39 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
       name: endpoint.name ?? endpoint.path,
       path: endpoint.path,
     })
+    closeSearch()
+  }
+
+  function handleGlobalResourceSelect(resource: Resource, project: Project) {
+    setSelectedProject(project.id)
+    openResourceFieldManager(resource.id)
+    closeSearch()
+  }
+
+  function handleGlobalWorkflowSelect(suite: ScenarioSuite, project: Project) {
+    setSelectedProject(project.id)
+    setActiveScenarioSuiteId(suite.id)
+    triggerOpenScenarioSuite()
+    closeSearch()
+  }
+
+  // Activates the environment directly via the API + a targeted invalidation, rather than
+  // the `useActivateEnvironment(selectedProjectId)` mutation hook — that hook is bound to
+  // the *current* render's selectedProjectId, which is still the old project in this same
+  // synchronous handler (the `setSelectedProject` call above only takes effect next
+  // render), so its invalidation would target the wrong project's query key.
+  function handleGlobalEnvironmentSelect(environment: Environment, project: Project) {
+    setSelectedProject(project.id)
+    const previous = useUIStore.getState().activeEnvironmentId
+    setActiveEnvironment(environment.id)
+    activateEnvironment(environment.id)
+      .catch(() => {
+        setActiveEnvironment(previous)
+        toast.error('Failed to activate environment')
+      })
+      .finally(() => {
+        void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(project.id) })
+      })
     closeSearch()
   }
 
@@ -699,7 +743,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             entirely while active, rather than hiding it via CSS, so a matching endpoint
             name can never appear twice in the DOM at once. */}
         {isGlobalSearch ? (
-          <GlobalEndpointSearchResults query={filterQuery} onSelect={handleGlobalResultSelect} />
+          <GlobalSearchResults
+            query={filterQuery}
+            onSelectEndpoint={handleGlobalEndpointSelect}
+            onSelectResource={handleGlobalResourceSelect}
+            onSelectWorkflow={handleGlobalWorkflowSelect}
+            onSelectEnvironment={handleGlobalEnvironmentSelect}
+          />
         ) : (
         <div
           ref={treeRef}

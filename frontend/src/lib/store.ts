@@ -231,6 +231,10 @@ interface UIState {
   runActiveScenarioSuiteTrigger: number
   triggerRunActiveScenarioSuite: () => void
 
+  /** Bumped when a global search result opens a Workflow from a different sidebar section — ScenarioSuitePanel watches this to open (not auto-run) `activeScenarioSuiteId`'s run/view dialog. No-op if unset or not found in the current project's suite list. */
+  openScenarioSuiteTrigger: number
+  triggerOpenScenarioSuite: () => void
+
   /** Mode a brand-new Scenario Suite step's Body/Assertions editor seeds from — mirrors the
    * last mode the user actually chose on any step this session (Finding F-04). In-memory
    * only, not persisted to localStorage — "session" memory, not cross-restart memory. */
@@ -559,6 +563,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   runActiveScenarioSuiteTrigger: 0,
   triggerRunActiveScenarioSuite: () => set((s) => ({ runActiveScenarioSuiteTrigger: s.runActiveScenarioSuiteTrigger + 1 })),
+
+  openScenarioSuiteTrigger: 0,
+  triggerOpenScenarioSuite: () => set((s) => ({ openScenarioSuiteTrigger: s.openScenarioSuiteTrigger + 1 })),
 
   defaultStepBodyMode: 'form',
   setDefaultStepBodyMode: (mode) => set({ defaultStepBodyMode: mode }),
@@ -1255,6 +1262,7 @@ export function resetUIStore() {
     activeScenarioSuiteId: null,
     scenarioPanelTrigger: 0,
     runActiveScenarioSuiteTrigger: 0,
+    openScenarioSuiteTrigger: 0,
     curlImportDialogOpen: false,
     curlImportInitialInput: null,
     isCreatingProject: false,
