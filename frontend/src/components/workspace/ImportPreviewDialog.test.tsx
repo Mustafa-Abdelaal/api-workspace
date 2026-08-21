@@ -61,6 +61,7 @@ const MOCK_RESULT: ImportResult = {
   resourceCount: 2,
   exampleCount: 4,
   variableCount: 1,
+  firstEndpointId: 'ep-imported-1',
 }
 
 function makeFileList(name = 'collection.json', content = VALID_COLLECTION_CONTENT): File[] {
@@ -440,6 +441,31 @@ describe('done state', () => {
     await runToCompletion()
     // DialogContent renders an X icon button (sr-only "Close") + the footer renders a Close button
     expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(2)
+  })
+
+  it('warns when no Base URL was detected for a newly created project', async () => {
+    // MOCK_PLAN.baseUrl is null and the default destination mode is 'new'
+    await runToCompletion()
+    expect(screen.getByText(/No Base URL was detected/i)).toBeInTheDocument()
+  })
+
+  it('opens a tab for the first imported endpoint and closes the dialog on click', async () => {
+    const user = userEvent.setup()
+    await runToCompletion()
+
+    await user.click(screen.getByRole('button', { name: 'Open first endpoint' }))
+
+    expect(useUIStore.getState().activeTabId).toBe('ep-imported-1')
+    expect(useUIStore.getState().openTabs.some((t) => t.id === 'ep-imported-1')).toBe(true)
+    await waitFor(() => {
+      expect(screen.queryByText('Import complete')).not.toBeInTheDocument()
+    })
+  })
+
+  it('hides the "Open first endpoint" button when the import created no endpoints', async () => {
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, endpointCount: 0, firstEndpointId: null })
+    await runToCompletion()
+    expect(screen.queryByRole('button', { name: 'Open first endpoint' })).not.toBeInTheDocument()
   })
 })
 

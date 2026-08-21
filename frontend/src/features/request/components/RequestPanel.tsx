@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -21,7 +21,7 @@ import { ParamsEditor } from './ParamsEditor'
 import { getParamsBasePath } from '@/lib/urlUtils'
 import { AuthPanel } from './AuthPanel'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
-import { ArrowRight, X } from 'lucide-react'
+import { ArrowRight, X, AlertTriangle } from 'lucide-react'
 import { buildCurl } from '@/lib/buildCurl'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
 import { SaveStatusIndicator } from './SaveStatusIndicator'
@@ -82,6 +82,7 @@ export function RequestPanel({
   const subTab = useUIStore((s) => s.activeSubTab[tab.id] ?? 'headers')
   const setSubTab = useUIStore((s) => s.setActiveSubTab)
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
+  const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
 
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
   const updateEndpoint = useUpdateEndpoint(tab.projectId)
@@ -103,7 +104,7 @@ export function RequestPanel({
   const isDirty = !!endpoint && !!draftMethod && !!draftUrl &&
     (getParamsBasePath(draftUrl) !== endpoint.path || draftMethod !== endpoint.method)
 
-  const { execute, isLoading, buildRequestPreview } = useExecuteRequest(tab.id, {
+  const { execute, isLoading, buildRequestPreview, unresolvedVariables } = useExecuteRequest(tab.id, {
     authType: endpoint?.auth_type,
     authConfig: endpoint?.auth_config,
     projectDefaultAuthType,
@@ -125,6 +126,10 @@ export function RequestPanel({
   const [curlPreviewOpen, setCurlPreviewOpen] = useState(false)
   const [curlEditMode, setCurlEditMode] = useState(false)
   const [draftParamCount, setDraftParamCount] = useState(0)
+  // Set only by a Send attempt that was actually blocked (mirrors the Workflow runner's
+  // `run.status === 'blocked'` — the banner appears in response to a click, not proactively
+  // on every unresolved variable, since a always-on warning already lives in TopBar's badge).
+  const [sendBlocked, setSendBlocked] = useState(false)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const isDraggingRef = useRef(false)
@@ -161,8 +166,25 @@ export function RequestPanel({
   function handleSendFromCurl(parsed: ParsedCurl) {
     handleApplyCurl(parsed)
     // execute is called via the Ctrl+Enter listener after state settles
-    setTimeout(() => execute(), 0)
+    setTimeout(() => handleSend(), 0)
   }
+
+  // Pre-flight refusal for single-request Send (2026-08-20 UX audit §19-4) — mirrors the
+  // Workflow runner's blocking banner instead of firing a request that would just 401/404
+  // on literal `{{var}}` text. `execute()` already no-ops when unresolved, independent of
+  // this wrapper; this only drives whether the banner below is shown. Stable via useCallback
+  // so the Ctrl+Enter effect below doesn't re-subscribe its listener on every render.
+  // No separate "clear the banner" effect is needed — the banner's own render condition
+  // already re-checks `unresolvedVariables.length > 0` on every render, so it disappears
+  // the moment the variable resolves without `sendBlocked` itself needing to be reset.
+  const handleSend = useCallback(() => {
+    if (unresolvedVariables.length > 0) {
+      setSendBlocked(true)
+      return
+    }
+    setSendBlocked(false)
+    execute()
+  }, [unresolvedVariables, execute])
 
   // Falls back to the live draft (not an empty request) when nothing has been sent yet,
   // so Copy/Preview/Edit as cURL reflect exactly what Send would actually fire —
@@ -172,7 +194,7 @@ export function RequestPanel({
   // no project defaults or auth — and so silently diverged from what one Send later would
   // produce). Only reachable before `draftMethod` is set (i.e. before `initDraft` runs),
   // which the render guard below never lets through to any UI that uses this value.
-  const draftAsCurlRequest: ExecutionRequest = buildRequestPreview() ?? {
+  const draftAsCurlRequest: ExecutionRequest = buildRequestPreview()?.request ?? {
     method: draftMethod ?? endpoint?.method ?? 'GET',
     url: (resolvedBaseUrl || '') + (draftUrl ?? endpoint?.path ?? ''),
     headers: {},
@@ -234,7 +256,7 @@ export function RequestPanel({
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault()
         if (tryTriggerEasterEgg(draftUrl ?? '')) return
-        execute()
+        handleSend()
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'e') {
         const target = e.target as Element
@@ -247,7 +269,7 @@ export function RequestPanel({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [execute, draftUrl])
+  }, [handleSend, draftUrl])
 
   function handleDragStart(e: React.MouseEvent) {
     isDraggingRef.current = true
@@ -308,8 +330,35 @@ export function RequestPanel({
             <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
               <MethodSelector tabId={tab.id} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={execute} isLoading={isLoading} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} />
+              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} />
             </div>
+          </div>
+        )}
+
+        {/* ── Pre-flight refusal banner (2026-08-20 UX audit §19-4) ───────── */}
+        {!curlEditMode && sendBlocked && unresolvedVariables.length > 0 && (
+          <div className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2 mx-3 mb-2">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />
+            <p className="text-xs text-red-700 dark:text-red-400">
+              Send blocked — {unresolvedVariables.length} unresolved variable
+              {unresolvedVariables.length === 1 ? '' : 's'}:{' '}
+              {unresolvedVariables.map((key, i) => (
+                <span key={key}>
+                  {i > 0 && ', '}
+                  <button
+                    type="button"
+                    className="font-mono underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                    onClick={() => focusVariablesPanelOnKey(key, tab.projectId)}
+                    title={`Open the Variables panel to define ${key}`}
+                  >
+                    {key}
+                  </button>
+                </span>
+              ))}
+              . Select an environment that defines{' '}
+              {unresolvedVariables.length === 1 ? 'it' : 'them'}, or set it in the Variables
+              panel. No request was sent.
+            </p>
           </div>
         )}
 

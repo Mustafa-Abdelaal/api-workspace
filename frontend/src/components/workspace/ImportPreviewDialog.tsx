@@ -41,6 +41,7 @@ interface ImportPreviewDialogProps {
 export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: ImportPreviewDialogProps) {
   const queryClient = useQueryClient()
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
+  const openTab = useUIStore((s) => s.openTab)
   const { data: projects = [] } = useProjectList()
 
   const [phase, setPhase] = useState<Phase>('preview')
@@ -92,6 +93,20 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
         setParseError(msg)
       })
   }, [open, initialFiles])
+
+  // Ends the import on something opened instead of a selected-but-empty project
+  // (2026-08-20 UX audit §19-5) — reuses the same `openTab` call every other endpoint
+  // entry point already goes through (e.g. FolderTreePanel's global-search select).
+  function handleOpenFirstEndpoint() {
+    if (!result?.firstEndpointId) return
+    openTab({
+      type: 'endpoint',
+      id: result.firstEndpointId,
+      endpointId: result.firstEndpointId,
+      projectId: result.projectId,
+    })
+    handleClose()
+  }
 
   function handleClose() {
     if (phase === 'progress') return
@@ -332,6 +347,15 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
             <p className="text-xs text-muted-foreground">
               The project has been selected in the sidebar.
             </p>
+            {destinationMode === 'new' && plan?.baseUrl == null && (
+              <div className="flex items-start gap-2 rounded-sm border border-amber-500/40 bg-amber-500/10 px-3 py-2">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  No Base URL was detected in this collection — set one in Project Settings
+                  before sending, or requests will need a full URL each time.
+                </p>
+              </div>
+            )}
           </div>
         )}
 
@@ -404,14 +428,27 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
           )}
 
           {phase === 'done' && (
-            <Button
-              type="button"
-              size="sm"
-              className="h-7 text-xs"
-              onClick={handleClose}
-            >
-              Close
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant={result?.firstEndpointId ? 'ghost' : 'default'}
+                size="sm"
+                className="h-7 text-xs"
+                onClick={handleClose}
+              >
+                Close
+              </Button>
+              {result?.firstEndpointId && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={handleOpenFirstEndpoint}
+                >
+                  Open first endpoint
+                </Button>
+              )}
+            </>
           )}
         </DialogFooter>
       </DialogContent>

@@ -314,13 +314,39 @@ describe('ExtractResourceDialog', () => {
     toastErrorSpy.mockRestore()
   })
 
-  it('shows a success toast after creating the root resource', async () => {
+  it('shows a success toast naming the endpoint link, with an Undo action, after creating the root resource', async () => {
     const toastSuccessSpy = vi.spyOn(toast, 'success')
     renderDialog()
 
     fireEvent.click(screen.getByRole('button', { name: /create resource/i }))
 
-    await waitFor(() => expect(toastSuccessSpy).toHaveBeenCalledWith('Created resource "Get User"'))
+    await waitFor(() =>
+      expect(toastSuccessSpy).toHaveBeenCalledWith(
+        'Created "Get User" and linked it to this endpoint',
+        expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+      ),
+    )
+    toastSuccessSpy.mockRestore()
+  })
+
+  it('deletes the created root resource when the success toast\'s Undo action is clicked', async () => {
+    const toastSuccessSpy = vi.spyOn(toast, 'success')
+    let deleteCalledWith: string | null = null
+    server.use(
+      http.delete(`${API}/resources/:id`, ({ params }) => {
+        deleteCalledWith = params.id as string
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderDialog()
+
+    fireEvent.click(screen.getByRole('button', { name: /create resource/i }))
+    await waitFor(() => expect(toastSuccessSpy).toHaveBeenCalled())
+
+    const options = toastSuccessSpy.mock.calls[0][1] as unknown as { action: { onClick: () => void } }
+    options.action.onClick()
+
+    await waitFor(() => expect(deleteCalledWith).toBe(mockCreatedResourceId))
     toastSuccessSpy.mockRestore()
   })
 

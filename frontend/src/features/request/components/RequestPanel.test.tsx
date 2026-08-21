@@ -451,6 +451,78 @@ describe('RequestPanel', () => {
     )
   })
 
+  // ── Pre-flight refusal for single-request Send (2026-08-20 UX audit §19-4) ──
+
+  describe('pre-flight refusal', () => {
+    it('blocks Send and shows a banner naming the unresolved variable, without firing the request', async () => {
+      const user = userEvent.setup()
+      let dispatched = false
+      server.use(
+        http.get('https://example.com/blocked', () => {
+          dispatched = true
+          return HttpResponse.json({})
+        }),
+      )
+
+      useUIStore.setState({
+        requestDrafts: {
+          [ep1.id]: { method: 'GET', url: 'https://example.com/blocked?token={{missingToken}}', headers: [], body: '' },
+        },
+      })
+
+      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      expect(await screen.findByText(/Send blocked/i)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'missingToken' })).toBeInTheDocument()
+      expect(dispatched).toBe(false)
+    })
+
+    it('opens the Variables panel on the tab\'s own project when the banner\'s variable name is clicked', async () => {
+      const user = userEvent.setup()
+      useUIStore.setState({
+        requestDrafts: {
+          [ep1.id]: { method: 'GET', url: 'https://example.com/{{missingToken}}', headers: [], body: '' },
+        },
+      })
+
+      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+      await screen.findByText(/Send blocked/i)
+
+      await user.click(screen.getByRole('button', { name: 'missingToken' }))
+
+      expect(useUIStore.getState().globalVariablesPanelOpen).toBe(true)
+      expect(useUIStore.getState().pendingVariableKeyToFocus).toBe('missingToken')
+      expect(useUIStore.getState().selectedProjectId).toBe(projectId)
+    })
+
+    it('does not block Send when every variable resolves', async () => {
+      const user = userEvent.setup()
+      server.use(
+        http.get('https://example.com/live-test', () => HttpResponse.json({ ok: true })),
+      )
+      useUIStore.setState({
+        requestDrafts: {
+          [ep1.id]: { method: 'GET', url: 'https://example.com/live-test', headers: [], body: '' },
+        },
+      })
+
+      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('Response status code')).toHaveTextContent('200'),
+      )
+      expect(screen.queryByText(/Send blocked/i)).not.toBeInTheDocument()
+    })
+  })
+
   // ── Post-response contract nudge ──────────────────────────────────────────
 
   describe('contract nudge', () => {

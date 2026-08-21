@@ -274,8 +274,18 @@ export function ExtractResourceDialog({
         fields: buildFieldPayloads('', tree),
       },
       {
-        onSuccess: () => {
-          toast.success(`Created resource "${trimmedName}"`)
+        onSuccess: (created) => {
+          // Names the auto-link explicitly (2026-08-20 UX audit §19-1: the prior toast
+          // never said the endpoint got linked) and offers the same undo primitive
+          // `handleUndoExtracted` already uses for a nested branch's resource, matching
+          // the existing `toast.success(..., { action: { label: 'Undo', ... } })`
+          // convention (FolderTreePanel.tsx/FolderRow.tsx's move-undo toasts).
+          toast.success(`Created "${trimmedName}" and linked it to this endpoint`, {
+            action: {
+              label: 'Undo',
+              onClick: () => deleteExtractedResource(created.id),
+            },
+          })
           handleOpenChange(false)
         },
       },

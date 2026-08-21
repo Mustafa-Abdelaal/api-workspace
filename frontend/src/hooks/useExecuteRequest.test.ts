@@ -623,11 +623,66 @@ describe('useExecuteRequest', () => {
     seedDraft({ url: 'https://api.example.com/users/{id}' })
 
     const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    // Caught by the broader `unresolvedVariables` pre-flight guard (2026-08-20 UX audit
+    // §19-4) before ever reaching the narrower `describeUnresolvedUrl`/setError path this
+    // test used to exercise — so it blocks silently (no error status) instead.
+    expect(result.current.unresolvedVariables).toContain('{id}')
     await act(async () => { await result.current.execute() })
 
     expect(dispatched).toBe(false)
-    expect(result.current.status).toBe('error')
-    expect(useExecutionStore.getState().tabs[TAB_ID].error).toContain('{id}')
+    expect(result.current.status).toBe('idle')
+  })
+
+  // ── Pre-flight refusal for single-request Send (2026-08-20 UX audit §19-4) ────
+
+  it('exposes every unresolved {{variable}} across URL, body, and headers via unresolvedVariables', () => {
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'POST',
+          url: '{{host}}/items',
+          headers: [{ id: 'h1', key: 'X-Token', value: '{{authToken}}', enabled: true }],
+          body: '{"id":"{{itemId}}"}',
+        },
+      },
+      bodyModes: { [TAB_ID]: 'raw' },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+
+    expect(result.current.unresolvedVariables.sort()).toEqual(['authToken', 'host', 'itemId'])
+  })
+
+  it('is empty when every variable resolves', () => {
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+
+    expect(result.current.unresolvedVariables).toEqual([])
+  })
+
+  it('blocks send without dispatching when the body has an unresolved {{variable}} the URL does not', async () => {
+    let dispatched = false
+    server.use(
+      http.post(TEST_URL, () => {
+        dispatched = true
+        return HttpResponse.json({})
+      }),
+    )
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '{"token":"{{missingToken}}"}' },
+      },
+      bodyModes: { [TAB_ID]: 'raw' },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(dispatched).toBe(false)
+    expect(result.current.status).toBe('idle')
   })
 
   it('interpolates an env `baseUrl` variable into a `{{baseUrl}}` placeholder inside project.base_url, instead of discarding the surrounding template (RX regression)', async () => {
@@ -1327,7 +1382,7 @@ describe('useExecuteRequest', () => {
       )
 
       const preview = result.current.buildRequestPreview()
-      expect(preview?.url).toBe('https://rx-stg.isupply.tech/isupply-staging/items')
+      expect(preview?.request.url).toBe('https://rx-stg.isupply.tech/isupply-staging/items')
       expect(dispatched).toBe(false)
     })
 
@@ -1342,7 +1397,7 @@ describe('useExecuteRequest', () => {
       )
 
       const preview = result.current.buildRequestPreview()
-      expect(preview?.headers.Authorization).toBe('Bearer preview-token')
+      expect(preview?.request.headers.Authorization).toBe('Bearer preview-token')
     })
 
     it('merges in project default headers, same as execute() would send', async () => {
@@ -1364,7 +1419,7 @@ describe('useExecuteRequest', () => {
       )
 
       const preview = result.current.buildRequestPreview()
-      expect(preview?.headers['X-Team']).toBe('platform')
+      expect(preview?.request.headers['X-Team']).toBe('platform')
     })
 
     it('returns the live form body, matching what execute() would send', () => {
@@ -1377,8 +1432,8 @@ describe('useExecuteRequest', () => {
       const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
 
       const preview = result.current.buildRequestPreview()
-      expect(preview?.body).toBe(JSON.stringify({ name: 'coupon' }))
-      expect(preview?.headers['Content-Type']).toBe('application/json')
+      expect(preview?.request.body).toBe(JSON.stringify({ name: 'coupon' }))
+      expect(preview?.request.headers['Content-Type']).toBe('application/json')
     })
   })
 })

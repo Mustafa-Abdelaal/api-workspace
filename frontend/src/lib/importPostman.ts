@@ -184,6 +184,10 @@ export interface ImportResult {
   resourceCount: number
   exampleCount: number
   variableCount: number
+  /** The first endpoint created, in import order — lets the done view open something
+   *  instead of landing on a selected project with nothing opened (2026-08-20 UX audit
+   *  §19-5). `null` when the collection had no endpoints. */
+  firstEndpointId: string | null
 }
 
 export type ImportProgressCallback = (label: string, done: number, total: number) => void
@@ -663,6 +667,7 @@ export async function executeImport(
     resourceCount: 0,
     exampleCount: 0,
     variableCount: 0,
+    firstEndpointId: null,
   }
 
   const endpointsWithDTO = plan.endpoints.filter((e) => e.dtoFields.length > 0)
@@ -750,6 +755,7 @@ export async function executeImport(
       headers: ep.headers,
     })
     result.endpointCount++
+    if (result.firstEndpointId === null) result.firstEndpointId = created.id
     step(`Created endpoint "${ep.name}"`)
 
     if (ep.dtoFields.length > 0) {

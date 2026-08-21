@@ -1,10 +1,11 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
 import { interpolate, buildVariableMap } from '@/lib/interpolation'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
+import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { redactAuthorizationHeader } from '@/lib/headerDedupe'
 import { describeUnresolvedUrl } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
@@ -16,7 +17,6 @@ import { useProjectVariableList, useUpsertProjectVariable } from '@/features/var
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
-import type { ExecutionRequest } from '@/types/execution'
 import type { ChainRule } from '@/types/chain'
 import type { FormBodyRow } from '@/types/request'
 
@@ -95,7 +95,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // divergent reimplementation (audit F-B4: the old inline fallback did naive string
   // concatenation for the base URL, never interpolated `{{baseUrl}}`, and carried no
   // project defaults or auth). Returns `null` before the draft initializes.
-  const buildRequest = useCallback((): ExecutionRequest | null => {
+  const buildRequest = useCallback((): BuiltExecutionRequest | null => {
     if (!draft) return null
 
     // Scope resolution order: Session → Active Environment → Project → Global
@@ -127,9 +127,10 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     )
 
     // Shared by every request builder (Send, Workflow real run, Workflow dry run) so
-    // auth-vs-header precedence, Content-Type precedence, and header de-duplication
-    // can never diverge between them again (2026-08-17 audit §2.0/§9 Q1).
-    const { request } = buildExecutionRequest({
+    // auth-vs-header precedence, Content-Type precedence, header de-duplication, and
+    // unresolved-`{{variable}}` collection can never diverge between them again
+    // (2026-08-17 audit §2.0/§9 Q1).
+    return buildExecutionRequest({
       method: draft.method,
       url: draft.url,
       rawBody,
@@ -144,8 +145,6 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       baseUrl: projectBaseUrl,
       extraQueryParams,
     })
-
-    return request
   }, [
     draft,
     bodyMode,
@@ -164,18 +163,32 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     queryParams,
   ])
 
+  // Every `{{key}}`/`{pathParam}` still unresolved after interpolation across the whole
+  // request (URL, body, headers) — the same `unresolvedKeys` the Workflow pre-flight check
+  // blocks a run on (`useRunScenarioSuite.ts`), now surfaced for Send too instead of only
+  // the narrower malformed-URL case `describeUnresolvedUrl` already caught (2026-08-20 UX
+  // audit §19-4: "apply the same pre-flight to single-request Send").
+  const unresolvedVariables = useMemo(() => buildRequest()?.unresolvedKeys ?? [], [buildRequest])
+
   const execute = useCallback(async () => {
     if (isLoading) return
-    const request = buildRequest()
-    if (!request) return
+    const built = buildRequest()
+    if (!built) return
+    const { request, unresolvedKeys } = built
 
-    // Block on an unresolved `{{variable}}` or bare `{pathParam}` left in the URL after
-    // interpolation, instead of firing it — on a private/local host (the demo's own
-    // target) `dispatchDirect`'s `fetch()` never throws for a malformed-but-syntactically-
-    // valid URL like `.../users/%7Bid%7D`, so `describeUnresolvedUrl`'s catch-block message
-    // in `requestDispatcher.ts` was unreachable on exactly the path this app is demoed on
-    // (2026-08-17 audit §2.5, findings 1-2). The Workflow runner already hard-blocks the
-    // same way (`useRunScenarioSuite.ts`); this makes Send consistent with it.
+    // Block entirely — zero dispatch — when any `{{variable}}`/`{pathParam}` is still
+    // unresolved, mirroring the Workflow runner's pre-flight block (`useRunScenarioSuite.ts`)
+    // instead of firing a request that would just 401/404 on the literal template text.
+    // `RequestPanel.tsx` renders the "Run blocked" banner off this same `unresolvedVariables`
+    // value, so the two can never disagree about why nothing was sent.
+    if (unresolvedKeys.length > 0) return
+
+    // Still block on a malformed final URL — `buildExecutionRequest` never runs
+    // `collectUnresolvedKeys` against `effectiveBase` itself (only the raw path before it's
+    // combined with the base URL), so an unresolved `{{var}}` living in the *base URL* (e.g.
+    // an undefined `{{baseUrl}}`-referencing project setting) reaches `request.url` without
+    // ever entering `unresolvedKeys` above — this is the one case that check doesn't cover
+    // (2026-08-17 audit §2.5, findings 1-2).
     const unresolvedMessage = describeUnresolvedUrl(request.url)
     if (unresolvedMessage) {
       setError(tabId, unresolvedMessage)
@@ -280,5 +293,5 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     upsertEnvVariable,
   ])
 
-  return { execute, isLoading, status, buildRequestPreview: buildRequest }
+  return { execute, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables }
 }
