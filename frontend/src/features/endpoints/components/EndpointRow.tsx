@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, GripVertical, Pencil, Star, Trash2 } from 'lucide-react'
+import { Copy, GripVertical, Pencil, Star, StarOff, Trash2 } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
@@ -201,13 +201,18 @@ export function EndpointRow({
     </ContextMenuTrigger>
     <ContextMenuContent>
       <ContextMenuItem onClick={handleToggleFavorite}>
+        {isFavorited ? <StarOff size={12} className="shrink-0" /> : <Star size={12} className="shrink-0" />}
         {isFavorited ? 'Remove from favorites' : 'Add to favorites'}
       </ContextMenuItem>
       {canEdit && (
         <>
           <ContextMenuSeparator />
-          <ContextMenuItem onClick={() => onEdit(endpoint)}>Edit</ContextMenuItem>
+          <ContextMenuItem onClick={() => onEdit(endpoint)}>
+            <Pencil size={12} className="shrink-0" />
+            Edit
+          </ContextMenuItem>
           <ContextMenuItem onClick={() => duplicateEndpoint.mutate(endpoint.id)}>
+            <Copy size={12} className="shrink-0" />
             Duplicate
           </ContextMenuItem>
           <ContextMenuSeparator />
@@ -215,6 +220,7 @@ export function EndpointRow({
             className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
             onClick={() => setShowDeleteDialog(true)}
           >
+            <Trash2 size={12} className="shrink-0" />
             Delete
           </ContextMenuItem>
         </>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { ChevronRight, Folder as FolderIcon, FolderOpen, GripVertical } from 'lucide-react'
+import { ChevronRight, Folder as FolderIcon, FolderInput, FolderOpen, FolderPlus, GripVertical, Pencil, Trash2 } from 'lucide-react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -326,14 +326,24 @@ export function FolderRow({
         </ContextMenuTrigger>
         {canEdit && (
           <ContextMenuContent>
-            <ContextMenuItem onClick={startRename}>Rename</ContextMenuItem>
-            <ContextMenuItem onClick={startNewSubFolder}>New Subfolder</ContextMenuItem>
-            <ContextMenuItem onClick={() => setIsMoveDialogOpen(true)}>Move to…</ContextMenuItem>
+            <ContextMenuItem onClick={startRename}>
+              <Pencil size={12} className="shrink-0" />
+              Rename
+            </ContextMenuItem>
+            <ContextMenuItem onClick={startNewSubFolder}>
+              <FolderPlus size={12} className="shrink-0" />
+              New Subfolder
+            </ContextMenuItem>
+            <ContextMenuItem onClick={() => setIsMoveDialogOpen(true)}>
+              <FolderInput size={12} className="shrink-0" />
+              Move to…
+            </ContextMenuItem>
             <ContextMenuSeparator />
             <ContextMenuItem
               className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
               onClick={() => setShowDeleteDialog(true)}
             >
+              <Trash2 size={12} className="shrink-0" />
               Delete
             </ContextMenuItem>
           </ContextMenuContent>
