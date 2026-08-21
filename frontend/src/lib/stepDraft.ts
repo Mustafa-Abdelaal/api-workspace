@@ -507,6 +507,55 @@ export function reorderSteps(steps: StepDraft[], activeKey: string, overKey: str
   return arrayMove(steps, oldIndex, newIndex)
 }
 
+export type ScenarioSuiteTemplateKey = 'race-single-endpoint' | 'login-setup-race'
+
+export interface ScenarioSuiteTemplate {
+  key: ScenarioSuiteTemplateKey
+  label: string
+  description: string
+}
+
+/** §19/§21 Feature Opportunity Matrix "starter Workflow templates" — a new suite is never a
+ * blank page. Templates can only pre-seed *structure* (step count, labels, thread-count
+ * presets), never a real Endpoint binding, since no endpoint can be assumed to exist in an
+ * arbitrary project — every seeded step stays in the default `'endpoint'` mode so the
+ * EndpointPicker is the very next thing the user interacts with. */
+export const SCENARIO_SUITE_TEMPLATES: ScenarioSuiteTemplate[] = [
+  {
+    key: 'race-single-endpoint',
+    label: 'Race a single endpoint',
+    description: 'One step at a high thread count — pick the endpoint you want to hammer.',
+  },
+  {
+    key: 'login-setup-race',
+    label: 'Login → setup → race',
+    description: 'A 1-thread setup step, then a high-thread-count step to race.',
+  },
+]
+
+/** Seeds a brand-new suite's name/thread_count/steps from a starter template. Only meaningful
+ * in create mode — applied on top of whatever `defaultForm()` already produced. */
+export function applyScenarioSuiteTemplate(
+  form: FormState,
+  templateKey: ScenarioSuiteTemplateKey,
+  initialBodyMode: 'form' | 'raw' = 'form',
+  initialAssertionsMode: 'form' | 'raw' = 'form',
+): FormState {
+  if (templateKey === 'race-single-endpoint') {
+    const raceStep = newStepDraft(initialBodyMode, initialAssertionsMode)
+    raceStep.label = 'Race target'
+    return { ...form, name: form.name || 'Race a single endpoint', thread_count: '20', steps: [raceStep] }
+  }
+
+  const setupStep = newStepDraft(initialBodyMode, initialAssertionsMode)
+  setupStep.label = 'Setup: Login'
+  setupStep.threadCountOverride = '1'
+  const raceStep = newStepDraft(initialBodyMode, initialAssertionsMode)
+  raceStep.label = 'Race: target endpoint'
+  raceStep.threadCountOverride = '20'
+  return { ...form, name: form.name || 'Login → setup → race', thread_count: '1', steps: [setupStep, raceStep] }
+}
+
 /** A step stores a one-time snapshot of its bound Endpoint's method/URL/auth (taken at pick
  * time, `handleEndpointSelect`) — this deliberately never auto-syncs (Finding 12/P2-11's own
  * DOD: informational only, no re-pick, no auto-sync). This compares that snapshot against the

@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -74,12 +75,35 @@ describe('ScenarioSuitePanel', () => {
     expect(screen.getByRole('button', { name: /duplicate workflow Coupon Race/i })).toBeInTheDocument()
   })
 
-  it('+ button opens the create modal', async () => {
+  it('+ menu → "Blank workflow" opens the create modal with no template applied', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
-    fireEvent.click(screen.getByRole('button', { name: /new workflow/i }))
+    await user.click(screen.getByRole('button', { name: /new workflow/i }))
+    await user.click(await screen.findByText('Blank workflow'))
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
     expect(screen.getByText('New Workflow')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('Race a single endpoint')).not.toBeInTheDocument()
+  })
+
+  it('+ menu lists the two starter Workflow templates', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+    await user.click(screen.getByRole('button', { name: /new workflow/i }))
+    expect(await screen.findByText('Race a single endpoint')).toBeInTheDocument()
+    expect(screen.getByText('Login → setup → race')).toBeInTheDocument()
+  })
+
+  it('+ menu → a starter template opens the create modal pre-seeded from it', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+    await user.click(screen.getByRole('button', { name: /new workflow/i }))
+    await user.click(await screen.findByText('Race a single endpoint'))
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
+    expect(screen.getByDisplayValue('Race a single endpoint')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Race target')).toBeInTheDocument()
   })
 
   it('clicking a suite row opens the run dialog', async () => {

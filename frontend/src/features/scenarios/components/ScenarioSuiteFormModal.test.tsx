@@ -999,6 +999,41 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     expect(screen.getAllByPlaceholderText('Label')).toHaveLength(mockScenarioSuites[0].steps.length)
   })
 
+  it('initialTemplate "race-single-endpoint" seeds one step and a 20 suite thread count', async () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} initialTemplate="race-single-endpoint" />,
+    )
+    expect(screen.getByDisplayValue('Race a single endpoint')).toBeInTheDocument()
+    expect(screen.getByLabelText('Thread count')).toHaveValue(20)
+    expect(screen.getAllByPlaceholderText('Label')).toHaveLength(1)
+    expect(screen.getByDisplayValue('Race target')).toBeInTheDocument()
+  })
+
+  it('initialTemplate "login-setup-race" seeds two steps with per-step thread overrides', async () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} initialTemplate="login-setup-race" />,
+    )
+    expect(screen.getByDisplayValue('Login → setup → race')).toBeInTheDocument()
+    expect(screen.getByLabelText('Thread count')).toHaveValue(1)
+    const labelInputs = screen.getAllByPlaceholderText('Label') as HTMLInputElement[]
+    expect(labelInputs.map((i) => i.value)).toEqual(['Setup: Login', 'Race: target endpoint'])
+  })
+
+  it('initialTemplate is ignored in edit mode — the suite\'s own steps seed the form instead', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal
+        projectId={projectId}
+        suite={mockScenarioSuites[0]}
+        open
+        onOpenChange={vi.fn()}
+        initialTemplate="race-single-endpoint"
+      />,
+    )
+    expect(screen.getByText('Edit Workflow')).toBeInTheDocument()
+    expect(screen.getAllByPlaceholderText('Label')).toHaveLength(mockScenarioSuites[0].steps.length)
+    expect(screen.queryByDisplayValue('Race a single endpoint')).not.toBeInTheDocument()
+  })
+
   it('P0-7: falls back to seeding Body rows from the endpoint\'s linked DTO fields when no saved Example exists', async () => {
     const user = userEvent.setup()
     const endpoint = mockEndpoints[1] // POST /users — no mockExamples entry; mockDTO.endpoint_id points here.

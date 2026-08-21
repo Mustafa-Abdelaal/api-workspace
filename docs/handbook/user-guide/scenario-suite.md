@@ -40,7 +40,7 @@ Steps always run **in order**, top to bottom. Threads *within* one step always f
 
 ## Creating and authoring a Workflow
 
-1. Sidebar → **Workflows** section → **+ New workflow** (or `Cmd/Ctrl+Shift+S`). You can also start one pre-filled with a specific endpoint already added as a step, by opening that endpoint's Contract tab and clicking **Add to Workflow**.
+1. Sidebar → **Workflows** section → **+** (or `Cmd/Ctrl+Shift+S`). This opens a small menu: **Blank workflow**, or one of two starter templates — **Race a single endpoint** (one step, thread count preset high) and **Login → setup → race** (a 1-thread setup step plus a high-thread-count race step). Templates only pre-fill structure — name, step count, thread-count presets — never a real Endpoint; you still pick the endpoint for each step yourself. You can also start a blank workflow pre-filled with a specific endpoint already added as a step, by opening that endpoint's Contract tab and clicking **Add to Workflow**.
 2. Give it a name and description, and set the suite-level defaults — every step starts out inheriting these unless you override them individually:
    - **Thread count** — how many simultaneous copies of a step's request fire by default.
    - **Delay (ms)** — a pause *before a step's threads fire*, applied between steps (never before the very first one — there's nothing to wait after). Good for giving a downstream system a moment to settle between, say, a "create" step and a "verify" step. It does **not** stagger the threads within a step — they always fire together, no spacing between them.
@@ -136,6 +136,7 @@ Steps 1–3 run once each, in order, building the exact state the race needs. St
 
 - **Pre-flight check** — before a single thread fires, Postboy simulates every step's variable resolution ahead of time. If anything would resolve to an unfilled `{{variable}}`, the whole run is blocked up front — zero requests sent — and the missing variable names are shown to you directly, instead of quietly sending a literal `{{token}}` string as your Authorization header. The run dialog also always tells you which environment is governing the run.
 - **Run History** — every completed run is saved (the latest 50), reopenable to the exact same timeline/assertion view you'd see live. Select two past runs (checkboxes next to each row) and click **Compare selected** to open a side-by-side diff — it highlights only what changed between the two: a step whose outcome flipped, or an assertion that used to pass and now fails. Steps are matched by identity, so a suite edited between the two runs (a step added or removed) shows "step not present in this run" instead of misaligning.
+- **Flaky assertions** — once at least two runs are recorded, an amber banner above the history list names any assertion rule whose pass/fail outcome hasn't been consistent across your recent runs, with a dot-per-run history (green = passed, red = failed) so you can see the actual flip pattern, not just that one exists. A rule that has always passed or always failed isn't flagged.
 
 ---
 

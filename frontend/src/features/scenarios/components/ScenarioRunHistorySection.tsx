@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ChevronRight, GitCompare, History } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { AlertTriangle, ChevronRight, GitCompare, History } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioSte
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
 import { RunComparisonView } from '@/features/scenarios/components/RunComparisonView'
 import { computeRunOutcome, countStepsWithFailedAssertions } from '@/lib/scenarioRunOutcome'
+import { computeFlakyAssertions, type FlakyAssertion } from '@/lib/scenarioFlakiness'
 import type { ScenarioRun, ScenarioStepRun } from '@/types/scenario'
 
 interface ScenarioRunHistorySectionProps {
@@ -122,6 +123,43 @@ function ScenarioRunHistoryRow({ run, selectable, selected, selectionDisabled, o
   )
 }
 
+/** One row per flaky rule — a compact pass/fail dot sequence, oldest run first, so the
+ * flip pattern (not just "it's flaky") is visible at a glance. */
+function FlakyAssertionRow({ flaky }: { flaky: FlakyAssertion }) {
+  return (
+    <div className="flex items-center gap-2 px-1.5">
+      <div className="flex items-center gap-0.5 shrink-0" title={`${flaky.passHistory.filter(Boolean).length}/${flaky.passHistory.length} runs passed`}>
+        {flaky.passHistory.map((passed, index) => (
+          <span
+            key={index}
+            className={`h-1.5 w-1.5 rounded-full ${passed ? 'bg-green-500' : 'bg-red-500'}`}
+          />
+        ))}
+      </div>
+      <span className="text-[10px] font-mono text-foreground/80 truncate">
+        <span className="text-muted-foreground">{flaky.stepLabel}:</span> {flaky.label}
+      </span>
+    </div>
+  )
+}
+
+function FlakyAssertionsBanner({ runs }: { runs: ScenarioRun[] }) {
+  const flaky = useMemo(() => computeFlakyAssertions(runs), [runs])
+  if (flaky.length === 0) return null
+
+  return (
+    <div className="flex flex-col gap-1 rounded-sm bg-amber-500/10 ring-1 ring-amber-500/30 py-1.5">
+      <span className="flex items-center gap-1 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-400 uppercase tracking-wide">
+        <AlertTriangle size={11} />
+        Flaky assertion{flaky.length === 1 ? '' : 's'} — inconsistent across recent runs
+      </span>
+      {flaky.map((f) => (
+        <FlakyAssertionRow key={`${f.stepId}-${f.kind}-${f.ruleIndex}`} flaky={f} />
+      ))}
+    </div>
+  )
+}
+
 export function ScenarioRunHistorySection({ suiteId }: ScenarioRunHistorySectionProps) {
   const { data: runs, isLoading, isError } = useScenarioRunList(suiteId)
   const [selectedRunIds, setSelectedRunIds] = useState<string[]>([])
@@ -174,18 +212,21 @@ export function ScenarioRunHistorySection({ suiteId }: ScenarioRunHistorySection
       )}
 
       {!isLoading && !isError && runs && runs.length > 0 && (
-        <div className="flex flex-col gap-1">
-          {runs.map((run) => (
-            <ScenarioRunHistoryRow
-              key={run.id}
-              run={run}
-              selectable={runs.length > 1}
-              selected={selectedRunIds.includes(run.id)}
-              selectionDisabled={!selectedRunIds.includes(run.id) && selectedRunIds.length >= 2}
-              onToggleSelect={() => toggleSelect(run.id)}
-            />
-          ))}
-        </div>
+        <>
+          <FlakyAssertionsBanner runs={runs} />
+          <div className="flex flex-col gap-1">
+            {runs.map((run) => (
+              <ScenarioRunHistoryRow
+                key={run.id}
+                run={run}
+                selectable={runs.length > 1}
+                selected={selectedRunIds.includes(run.id)}
+                selectionDisabled={!selectedRunIds.includes(run.id) && selectedRunIds.length >= 2}
+                onToggleSelect={() => toggleSelect(run.id)}
+              />
+            ))}
+          </div>
+        </>
       )}
 
       {runA && runB && (

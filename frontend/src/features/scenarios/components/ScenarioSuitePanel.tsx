@@ -1,12 +1,20 @@
 import { useState, useRef, useEffect } from 'react'
-import { Zap, Plus, Pencil, Copy, Trash2, ChevronRight } from 'lucide-react'
+import { Zap, Plus, Pencil, Copy, Trash2, ChevronRight, FileText } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { useDeleteScenarioSuite, useDuplicateScenarioSuite } from '@/features/scenarios/queries/useScenarioSuiteMutations'
 import { ScenarioSuiteFormModal } from './ScenarioSuiteFormModal'
 import { ScenarioRunResultsPanel } from './ScenarioRunResultsPanel'
 import { useUIStore } from '@/lib/store'
+import { SCENARIO_SUITE_TEMPLATES, type ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
 import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioSuitePanelProps {
@@ -21,6 +29,7 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
 
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingSuite, setEditingSuite] = useState<ScenarioSuite | null>(null)
+  const [createTemplate, setCreateTemplate] = useState<ScenarioSuiteTemplateKey | undefined>(undefined)
   const [runningSuite, setRunningSuite] = useState<ScenarioSuite | null>(null)
   const [autoRunSignal, setAutoRunSignal] = useState<number | undefined>(undefined)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -66,8 +75,9 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
     setRunningSuite(suite)
   }
 
-  function handleOpenCreate() {
+  function handleOpenCreate(template?: ScenarioSuiteTemplateKey) {
     setEditingSuite(null)
+    setCreateTemplate(template)
     setIsFormOpen(true)
   }
 
@@ -91,14 +101,32 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
           Workflows
         </span>
         {canEdit && (
-          <button
-            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
-            onClick={handleOpenCreate}
-            aria-label="New workflow"
-            title="New workflow"
-          >
-            <Plus size={13} />
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+              aria-label="New workflow"
+              title="New workflow"
+            >
+              <Plus size={13} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-[220px]">
+              <DropdownMenuItem onClick={() => handleOpenCreate()} className="text-xs gap-2">
+                <FileText size={11} />
+                Blank workflow
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {SCENARIO_SUITE_TEMPLATES.map((template) => (
+                <DropdownMenuItem
+                  key={template.key}
+                  onClick={() => handleOpenCreate(template.key)}
+                  className="flex-col items-start gap-0.5 text-xs"
+                >
+                  <span>{template.label}</span>
+                  <span className="text-[10px] text-muted-foreground">{template.description}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
 
@@ -152,6 +180,7 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
         suite={editingSuite ?? undefined}
         open={isFormOpen}
         onOpenChange={setIsFormOpen}
+        initialTemplate={editingSuite ? undefined : createTemplate}
       />
 
       {/* Run results dialog */}

@@ -325,7 +325,7 @@ A Workflow is an **ordered list of steps**. Each step is one HTTP request, eithe
 
 ### Creating and authoring a Workflow
 
-1. Left sidebar → **Workflows** section → **+ New workflow** (or the keyboard shortcut `Cmd/Ctrl+Shift+S` to open the panel). You can also start one pre-seeded with a specific endpoint by opening that endpoint's **Contract** tab and clicking **Add to Workflow**.
+1. Left sidebar → **Workflows** section → **+** (or the keyboard shortcut `Cmd/Ctrl+Shift+S` to open the panel), then pick **Blank workflow** or one of two starter templates — **Race a single endpoint** or **Login → setup → race** — which pre-seed step count/labels/thread-count presets only, never a real Endpoint binding. You can also start a blank workflow pre-seeded with a specific endpoint by opening that endpoint's **Contract** tab and clicking **Add to Workflow**.
 2. Give it a name/description, and set the suite-level defaults: **Thread count** and **Delay (ms)** (the pause before that step's threads fire — lets you space steps out, or stagger a burst).
 3. **Add a step** for each request in the sequence:
    - Leave it in **endpoint mode** and use the picker to select one of the project's saved Endpoints — this auto-fills the method, resolved URL, and (best-effort) headers/body from that endpoint's default saved Example, or from its linked Request DTO if there's no Example. Everything pre-filled stays editable.
@@ -364,6 +364,7 @@ Steps 1–3 run once each, in order, setting up clean state and capturing the va
 - **Run outcome badge** — one of four states per run: **Passed** (every blocking step's assertions passed), **Assertions failed**, **Run error** (the run was blocked pre-flight by an unresolved variable, or a blocking step failed to dispatch at all), or **No assertions** (nothing was configured to check). History also shows a per-step `N/M steps passed` fraction, so a passing race-step doesn't get lost inside an overall "failed" run caused by an unrelated setup step.
 - **Pre-flight check** — before any thread fires, the Workflow simulates every step's variable interpolation; if anything would resolve to an unfilled `{{variable}}`, the run is blocked up front (zero requests sent) and the unresolved variable names are shown, instead of quietly sending the literal `{{token}}` string as your Authorization header. The run dialog also always names which environment is governing the run.
 - **Run History** — every completed run is saved per Workflow (latest 50), reopenable to the exact same thread-chip/timeline/assertion view as a live run. Selecting any two past runs surfaces a **Compare selected** button opening a read-only diff view — step-by-step and assertion-by-assertion — that highlights only what changed between the two, gracefully handling runs from a suite that was edited in between (mismatched step counts).
+- **Flaky assertions** — once two or more runs are recorded, an amber banner above the history list names any assertion rule whose pass/fail outcome hasn't stayed consistent across recent runs, with a per-run pass/fail dot sequence showing the actual flip pattern. A rule that's always passed or always failed isn't flagged.
 
 ### Trying it out without writing your own race
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applyScenarioSuiteTemplate,
   assertionRowsToConfig,
   assertionRowsToText,
   assertionsConfigToRows,
@@ -534,5 +535,42 @@ describe('stepEndpointDivergence (Phase 6.2 P2-11)', () => {
     const step: StepDraft = { ...matchingStep(), url: 'https://other-service.example.com/webhook' }
     const absoluteEndpoint = endpoint({ path: 'https://other-service.example.com/webhook' })
     expect(stepEndpointDivergence(step, absoluteEndpoint, 'https://api.example.com')).toEqual([])
+  })
+})
+
+describe('applyScenarioSuiteTemplate', () => {
+  it('"race-single-endpoint" seeds one step and a high suite thread count', () => {
+    const form = applyScenarioSuiteTemplate(defaultForm(), 'race-single-endpoint')
+    expect(form.name).toBe('Race a single endpoint')
+    expect(form.thread_count).toBe('20')
+    expect(form.steps).toHaveLength(1)
+    expect(form.steps[0].mode).toBe('endpoint')
+    expect(form.steps[0].endpointId).toBeNull()
+    expect(form.steps[0].label).toBe('Race target')
+    expect(form.steps[0].threadCountOverride).toBe('')
+  })
+
+  it('"login-setup-race" seeds a 1-thread setup step and a high-thread-count race step', () => {
+    const form = applyScenarioSuiteTemplate(defaultForm(), 'login-setup-race')
+    expect(form.name).toBe('Login → setup → race')
+    expect(form.thread_count).toBe('1')
+    expect(form.steps).toHaveLength(2)
+    expect(form.steps[0].label).toBe('Setup: Login')
+    expect(form.steps[0].threadCountOverride).toBe('1')
+    expect(form.steps[1].label).toBe('Race: target endpoint')
+    expect(form.steps[1].threadCountOverride).toBe('20')
+    // Every seeded step stays in the default 'endpoint' mode — the EndpointPicker
+    // is the very next thing the user interacts with, no endpoint is pre-bound.
+    expect(form.steps.every((s) => s.mode === 'endpoint' && s.endpointId === null)).toBe(true)
+  })
+
+  it('does not overwrite an already-typed suite name', () => {
+    const form = applyScenarioSuiteTemplate({ ...defaultForm(), name: 'My Custom Name' }, 'race-single-endpoint')
+    expect(form.name).toBe('My Custom Name')
+  })
+
+  it('passes through the remembered Body/Assertions mode to seeded steps', () => {
+    const form = applyScenarioSuiteTemplate(defaultForm(), 'login-setup-race', 'raw', 'raw')
+    expect(form.steps.every((s) => s.bodyMode === 'raw' && s.assertionsMode === 'raw')).toBe(true)
   })
 })

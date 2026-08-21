@@ -254,6 +254,47 @@ describe('ScenarioRunHistorySection', () => {
     expect(screen.getAllByText(new Date(runB.created_at).toLocaleString())).toHaveLength(2)
   })
 
+  it('does not show a flaky-assertions banner with only one past run', async () => {
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeRun()] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+    expect(screen.queryByText(/flaky assertion/i)).not.toBeInTheDocument()
+  })
+
+  it('does not show a flaky-assertions banner when a rule passes consistently across runs', async () => {
+    const runA = makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:00.000000Z' })
+    const runB = makeRun({ id: 'run-2', created_at: '2026-08-05T10:00:00.000000Z' })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [runA, runB] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+    await waitFor(() => expect(screen.getAllByText('passed')).toHaveLength(2))
+    expect(screen.queryByText(/flaky assertion/i)).not.toBeInTheDocument()
+  })
+
+  it('shows a flaky-assertions banner naming the step and rule when a rule\'s outcome flips across runs', async () => {
+    const runA = makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:00.000000Z' })
+    const runB = makeRun({
+      id: 'run-2',
+      created_at: '2026-08-05T10:00:00.000000Z',
+      passed: false,
+      steps: [
+        {
+          stepId: 'step-1',
+          label: 'Redeem Coupon',
+          blocking: true,
+          threads: [
+            { threadIndex: 0, status: 'error', responseStatus: 409, durationMs: 42, responseBody: null, firedAtMs: 100 },
+          ],
+          assertionResults: { perThread: [[{ pass: false, label: 'status eq 201 — got 409' }]], batch: [] },
+        },
+      ],
+    })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [runA, runB] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+
+    await waitFor(() => expect(screen.getByText(/flaky assertion/i)).toBeInTheDocument())
+    expect(screen.getByText(/status eq 201 — got 409/)).toBeInTheDocument()
+  })
+
   it('disables the third checkbox once two runs are already selected', async () => {
     const runs = [
       makeRun({ id: 'run-1' }),

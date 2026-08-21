@@ -1,0 +1,198 @@
+import { describe, it, expect } from 'vitest'
+import { computeFlakyAssertions } from './scenarioFlakiness'
+import type { ScenarioRun } from '@/types/scenario'
+
+function makeRun(overrides: Partial<ScenarioRun> = {}): ScenarioRun {
+  return {
+    id: 'run-1',
+    scenario_suite_id: 'suite-1',
+    created_by: 'user-1',
+    passed: true,
+    started_at: '2026-08-04T10:00:00.000000Z',
+    finished_at: '2026-08-04T10:00:01.000000Z',
+    steps: [],
+    thread_variables: {},
+    created_at: '2026-08-04T10:00:01.000000Z',
+    ...overrides,
+  }
+}
+
+describe('computeFlakyAssertions', () => {
+  it('returns nothing with fewer than two runs', () => {
+    const run = makeRun({
+      steps: [
+        {
+          stepId: 'step-1',
+          label: 'Redeem Coupon',
+          blocking: true,
+          threads: [{ threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+          assertionResults: { perThread: [[{ pass: true, label: 'Expected status to be 201 — got 201' }]], batch: [] },
+        },
+      ],
+    })
+    expect(computeFlakyAssertions([run])).toEqual([])
+    expect(computeFlakyAssertions([])).toEqual([])
+  })
+
+  it('returns nothing when a perThread rule passes consistently across runs', () => {
+    const stepA = {
+      stepId: 'step-1',
+      label: 'Redeem Coupon',
+      blocking: true,
+      threads: [{ threadIndex: 0, status: 'success' as const, responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+      assertionResults: { perThread: [[{ pass: true, label: 'Expected status to be 201 — got 201' }]], batch: [] },
+    }
+    const runA = makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:00.000000Z', steps: [stepA] })
+    const runB = makeRun({ id: 'run-2', created_at: '2026-08-05T10:00:00.000000Z', steps: [stepA] })
+    expect(computeFlakyAssertions([runA, runB])).toEqual([])
+  })
+
+  it('flags a perThread rule whose pass outcome flips across runs', () => {
+    const passingStep = {
+      stepId: 'step-1',
+      label: 'Redeem Coupon',
+      blocking: true,
+      threads: [{ threadIndex: 0, status: 'success' as const, responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+      assertionResults: { perThread: [[{ pass: true, label: 'Expected status to be 201 — got 201' }]], batch: [] },
+    }
+    const failingStep = {
+      ...passingStep,
+      assertionResults: { perThread: [[{ pass: false, label: 'Expected status to be 201 — got 409' }]], batch: [] },
+    }
+    const runA = makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:00.000000Z', steps: [passingStep] })
+    const runB = makeRun({ id: 'run-2', created_at: '2026-08-05T10:00:00.000000Z', steps: [failingStep] })
+
+    const flaky = computeFlakyAssertions([runA, runB])
+    expect(flaky).toHaveLength(1)
+    expect(flaky[0]).toMatchObject({
+      stepId: 'step-1',
+      stepLabel: 'Redeem Coupon',
+      kind: 'perThread',
+      ruleIndex: 0,
+      passHistory: [true, false],
+    })
+    // Display label comes from the most recent (chronologically last) run's own result.
+    expect(flaky[0].label).toBe('Expected status to be 201 — got 409')
+  })
+
+  it('aggregates a perThread rule across threads within one run — flaky only if the aggregate flips', () => {
+    const allPassRun = makeRun({
+      id: 'run-1',
+      created_at: '2026-08-04T10:00:00.000000Z',
+      steps: [
+        {
+          stepId: 'step-1',
+          label: 'Race',
+          blocking: true,
+          threads: [
+            { threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 10, responseBody: null, firedAtMs: 0 },
+            { threadIndex: 1, status: 'success', responseStatus: 201, durationMs: 10, responseBody: null, firedAtMs: 0 },
+          ],
+          assertionResults: {
+            perThread: [
+              [{ pass: true, label: 'a' }],
+              [{ pass: true, label: 'a' }],
+            ],
+            batch: [],
+          },
+        },
+      ],
+    })
+    const oneFailRun = makeRun({
+      id: 'run-2',
+      created_at: '2026-08-05T10:00:00.000000Z',
+      steps: [
+        {
+          stepId: 'step-1',
+          label: 'Race',
+          blocking: true,
+          threads: [
+            { threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 10, responseBody: null, firedAtMs: 0 },
+            { threadIndex: 1, status: 'error', responseStatus: 409, durationMs: 10, responseBody: null, firedAtMs: 0 },
+          ],
+          assertionResults: {
+            perThread: [
+              [{ pass: true, label: 'a' }],
+              [{ pass: false, label: 'b' }],
+            ],
+            batch: [],
+          },
+        },
+      ],
+    })
+    const flaky = computeFlakyAssertions([allPassRun, oneFailRun])
+    expect(flaky).toHaveLength(1)
+    expect(flaky[0].passHistory).toEqual([true, false])
+  })
+
+  it('flags a batch rule whose pass outcome flips across runs', () => {
+    const stepPassing = {
+      stepId: 'step-1',
+      label: 'Race',
+      blocking: true,
+      threads: [{ threadIndex: 0, status: 'success' as const, responseStatus: 201, durationMs: 10, responseBody: null, firedAtMs: 0 }],
+      assertionResults: { perThread: [], batch: [{ pass: true, label: 'Expected exactly 1 response with status 201 — got 1' }] },
+    }
+    const stepFailing = {
+      ...stepPassing,
+      assertionResults: { perThread: [], batch: [{ pass: false, label: 'Expected exactly 1 response with status 201 — got 2' }] },
+    }
+    const runA = makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:00.000000Z', steps: [stepPassing] })
+    const runB = makeRun({ id: 'run-2', created_at: '2026-08-05T10:00:00.000000Z', steps: [stepFailing] })
+
+    const flaky = computeFlakyAssertions([runA, runB])
+    expect(flaky).toHaveLength(1)
+    expect(flaky[0].kind).toBe('batch')
+  })
+
+  it('ignores a rule that only appears in one of the runs (suite edited between runs)', () => {
+    const runA = makeRun({
+      id: 'run-1',
+      created_at: '2026-08-04T10:00:00.000000Z',
+      steps: [
+        {
+          stepId: 'step-1',
+          label: 'Redeem Coupon',
+          blocking: true,
+          threads: [{ threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+          assertionResults: { perThread: [[{ pass: true, label: 'a' }]], batch: [] },
+        },
+      ],
+    })
+    const runB = makeRun({
+      id: 'run-2',
+      created_at: '2026-08-05T10:00:00.000000Z',
+      steps: [
+        {
+          stepId: 'step-2-new',
+          label: 'New Step',
+          blocking: true,
+          threads: [{ threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+          assertionResults: { perThread: [[{ pass: false, label: 'b' }]], batch: [] },
+        },
+      ],
+    })
+    expect(computeFlakyAssertions([runA, runB])).toEqual([])
+  })
+
+  it('is order-independent — sorts by created_at internally regardless of input order', () => {
+    const passingStep = {
+      stepId: 'step-1',
+      label: 'Redeem Coupon',
+      blocking: true,
+      threads: [{ threadIndex: 0, status: 'success' as const, responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+      assertionResults: { perThread: [[{ pass: true, label: 'newest-label' }]], batch: [] },
+    }
+    const failingStep = {
+      ...passingStep,
+      assertionResults: { perThread: [[{ pass: false, label: 'oldest-label' }]], batch: [] },
+    }
+    const older = makeRun({ id: 'run-old', created_at: '2026-08-04T10:00:00.000000Z', steps: [failingStep] })
+    const newer = makeRun({ id: 'run-new', created_at: '2026-08-05T10:00:00.000000Z', steps: [passingStep] })
+
+    // Pass them in reverse-chronological order, matching the API's typical listing order.
+    const flaky = computeFlakyAssertions([newer, older])
+    expect(flaky[0].passHistory).toEqual([false, true])
+    expect(flaky[0].label).toBe('newest-label')
+  })
+})

@@ -49,6 +49,7 @@ import {
   type StepDraft,
   type StepFieldTouched,
   type DryRunResult,
+  type ScenarioSuiteTemplateKey,
   parseAssertionsField,
   extractRowsToRules,
   parseJsonField,
@@ -58,6 +59,7 @@ import {
   bodyRowsToText,
   newStepDraft,
   defaultForm,
+  applyScenarioSuiteTemplate,
   reorderSteps,
 } from '@/lib/stepDraft'
 import type { Endpoint } from '@/types/endpoint'
@@ -73,6 +75,9 @@ interface ScenarioSuiteFormModalProps {
    * seeds one step bound to this Endpoint via the same `handleEndpointSelect` path the manual
    * EndpointPicker already uses, so prefill (method/URL/auth/headers/body) is identical. */
   initialEndpoint?: Endpoint
+  /** Starter Workflow template (§19/§21) — create mode only, mutually exclusive with
+   * `initialEndpoint`. Seeds name/thread_count/steps structure only; no Endpoint binding. */
+  initialTemplate?: ScenarioSuiteTemplateKey
 }
 
 export function ScenarioSuiteFormModal({
@@ -81,6 +86,7 @@ export function ScenarioSuiteFormModal({
   open,
   onOpenChange,
   initialEndpoint,
+  initialTemplate,
 }: ScenarioSuiteFormModalProps) {
   const isEditMode = !!suite
   const [form, setForm] = useState(() => defaultForm(suite))
@@ -325,6 +331,23 @@ export function ScenarioSuiteFormModal({
     // this one-shot seed — re-running on their identity churn would fight the seeded-once guard.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, isEditMode, initialEndpoint])
+
+  // Starter Workflow template — seed-once guard, same pattern as `initialEndpoint` above.
+  // Mutually exclusive in practice (callers pass one or the other), so no ordering conflict.
+  const seededTemplateRef = useRef(false)
+  useEffect(() => {
+    if (!open) {
+      seededTemplateRef.current = false
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (open && !isEditMode && initialTemplate && !seededTemplateRef.current) {
+      seededTemplateRef.current = true
+      setForm((s) => applyScenarioSuiteTemplate(s, initialTemplate, defaultStepBodyMode, defaultStepAssertionsMode))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, isEditMode, initialTemplate])
 
   async function handleDryRun(step: StepDraft) {
     const headers = headerRowsToRecord(step.headers)
