@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { screen, waitFor, act, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { useSearchParams } from 'react-router-dom'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -10,6 +11,13 @@ import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedP
 import { WorkspacePage } from './WorkspacePage'
 
 const API = 'http://localhost:8000/api'
+
+// Renders the current router search params as text so tests can assert on the
+// live URL mirror effect without a way to reach MemoryRouter's history directly.
+function SearchParamsProbe() {
+  const [params] = useSearchParams()
+  return <div data-testid="url-probe">{params.toString()}</div>
+}
 
 describe('WorkspacePage', () => {
   beforeEach(() => {
@@ -71,6 +79,86 @@ describe('WorkspacePage', () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByText('Select a project')).toBeInTheDocument())
     expect(useUIStore.getState().openTabs).toHaveLength(0)
+  })
+
+  it('converges to the deep-linked endpoint in the URL after the mount-consume effect opens it (no fight with the continuous mirror)', async () => {
+    const projectId = mockEndpoints[0].project_id
+    const endpointId = mockEndpoints[0].id
+    renderWithProviders(
+      <>
+        <WorkspacePage />
+        <SearchParamsProbe />
+      </>,
+      { routerProps: { initialEntries: [`/workspace?p=${projectId}&e=${endpointId}`] } },
+    )
+
+    await waitFor(() =>
+      expect(screen.getByTestId('url-probe')).toHaveTextContent(`p=${projectId}&e=${endpointId}`),
+    )
+  })
+
+  // ── Live URL mirror (2026-08-22 UX audit follow-up, deep-linkable-endpoint-URLs
+  // continuous-sync slice) — the address bar reflects the active endpoint tab at all
+  // times via `replace`, not only right after consuming an explicit deep link. ──
+
+  it('mirrors the active endpoint tab into ?p=/?e= as the active tab changes', async () => {
+    const projectId = mockProjects[0].id
+    const endpointId = mockEndpoints[0].id
+    useUIStore.setState({
+      selectedProjectId: projectId,
+      openTabs: [{ type: 'endpoint' as const, id: endpointId, endpointId, projectId }],
+      activeTabId: endpointId,
+    })
+    renderWithProviders(
+      <>
+        <WorkspacePage />
+        <SearchParamsProbe />
+      </>,
+    )
+
+    await waitFor(() =>
+      expect(screen.getByTestId('url-probe')).toHaveTextContent(`p=${projectId}&e=${endpointId}`),
+    )
+  })
+
+  it('clears ?p=/?e= when the active tab is not an endpoint tab', async () => {
+    const projectId = mockProjects[0].id
+    useUIStore.setState({
+      selectedProjectId: projectId,
+      openTabs: [{ type: 'project' as const, id: projectId, endpointId: '', projectId, label: 'Alpha API' }],
+      activeTabId: projectId,
+    })
+    renderWithProviders(
+      <>
+        <WorkspacePage />
+        <SearchParamsProbe />
+      </>,
+    )
+
+    await waitFor(() => expect(screen.getByTestId('url-probe').textContent).toBe(''))
+  })
+
+  it('clears ?p=/?e= when the last open tab is closed', async () => {
+    const projectId = mockProjects[0].id
+    const endpointId = mockEndpoints[0].id
+    useUIStore.setState({
+      selectedProjectId: projectId,
+      openTabs: [{ type: 'endpoint' as const, id: endpointId, endpointId, projectId }],
+      activeTabId: endpointId,
+    })
+    renderWithProviders(
+      <>
+        <WorkspacePage />
+        <SearchParamsProbe />
+      </>,
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('url-probe')).toHaveTextContent(`p=${projectId}&e=${endpointId}`),
+    )
+
+    act(() => useUIStore.getState().closeTab(endpointId))
+
+    await waitFor(() => expect(screen.getByTestId('url-probe').textContent).toBe(''))
   })
 
   it('shows the placeholder when no project is selected', async () => {

@@ -428,6 +428,22 @@ export function WorkspacePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately runs once for whatever params the page loaded with; re-running on every searchParams change would re-fire right after the strip above clears them
   }, [])
 
+  // Live URL mirror (deep-linkable-endpoint-URLs, continuous-sync slice): as the active
+  // tab changes, keep ?p=/?e= in sync via history.replaceState (react-router's `replace`
+  // option) so the address bar is always a valid, copyable link for whatever endpoint tab
+  // is open — without the explicit "Copy Link" context-menu action. Deliberately `replace`,
+  // never `push` — this is a passive mirror, not tab-switch browser history (no popstate
+  // wiring, no back/forward-through-tabs support; that's the larger, still-deferred half of
+  // this opportunity). Only endpoint tabs get a URL; project-settings/scratchpad/scenario
+  // tabs clear the params, matching the audit's own proposed `/e/:endpoint`-only shape.
+  useEffect(() => {
+    if (activeTab?.type === 'endpoint') {
+      setSearchParams({ p: activeTab.projectId, e: activeTab.endpointId }, { replace: true })
+    } else {
+      setSearchParams({}, { replace: true })
+    }
+  }, [activeTab?.type, activeTab?.projectId, activeTab?.endpointId, setSearchParams])
+
   // Drop persisted tabs referencing projects the current user doesn't own — e.g. a stale
   // tab restored from localStorage after a different account signs in on the same browser.
   useEffect(() => {
