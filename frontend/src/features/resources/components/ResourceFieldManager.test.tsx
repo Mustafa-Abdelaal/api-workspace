@@ -240,9 +240,9 @@ describe('ResourceFieldManager', () => {
     expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled()
   })
 
-  it('confirms before closing with unsaved meta changes, and respects Cancel in that confirm', async () => {
+  it('shows a Discard changes confirmation before closing with unsaved meta changes, and respects Cancel', async () => {
     const onOpenChange = vi.fn()
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const user = userEvent.setup()
     renderWithProviders(
       <ResourceFieldManager
         resource={mockResources[0]}
@@ -259,15 +259,39 @@ describe('ResourceFieldManager', () => {
     // Escape triggers the dialog's onOpenChange(false)
     fireEvent.keyDown(document, { key: 'Escape' })
 
-    expect(confirmSpy).toHaveBeenCalled()
+    expect(await screen.findByText('Discard changes')).toBeInTheDocument()
     expect(onOpenChange).not.toHaveBeenCalled()
 
-    confirmSpy.mockRestore()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByText('Discard changes')).not.toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('discards and closes when Discard is confirmed', async () => {
+    const onOpenChange = vi.fn()
+    const user = userEvent.setup()
+    renderWithProviders(
+      <ResourceFieldManager
+        resource={mockResources[0]}
+        allResources={mockResources}
+        projectId={projectId}
+        canEdit
+        open
+        onOpenChange={onOpenChange}
+      />,
+    )
+    await waitFor(() => screen.getByLabelText('Resource name'))
+    fireEvent.change(screen.getByLabelText('Resource name'), { target: { value: 'UpdatedName' } })
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    await user.click(await screen.findByRole('button', { name: 'Discard' }))
+
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   it('closes without prompting when there are no unsaved meta changes', async () => {
     const onOpenChange = vi.fn()
-    const confirmSpy = vi.spyOn(window, 'confirm')
     renderWithProviders(
       <ResourceFieldManager
         resource={mockResources[0]}
@@ -281,10 +305,8 @@ describe('ResourceFieldManager', () => {
     await waitFor(() => screen.getByLabelText('Resource name'))
     fireEvent.keyDown(document, { key: 'Escape' })
 
-    expect(confirmSpy).not.toHaveBeenCalled()
+    expect(screen.queryByText('Discard changes')).not.toBeInTheDocument()
     expect(onOpenChange).toHaveBeenCalledWith(false)
-
-    confirmSpy.mockRestore()
   })
 
   it('clicking Save fires PATCH /resources/:id with the updated name', async () => {

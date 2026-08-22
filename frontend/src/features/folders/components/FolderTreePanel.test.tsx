@@ -27,7 +27,7 @@ function renderPanel(canEdit = true) {
 describe('FolderTreePanel', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    useUIStore.setState({ openTabs: [], activeTabId: null, requestDrafts: {}, theme: 'dark', shortcutsDialogTrigger: 0 })
+    useUIStore.setState({ openTabs: [], activeTabId: null, requestDrafts: {}, theme: 'dark', shortcutsDialogTrigger: 0, recentSearchQueries: [] })
   })
 
   // ── Loading ────────────────────────────────────────────────────────────────
@@ -637,6 +637,91 @@ describe('FolderTreePanel', () => {
     await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'Staging')
     await user.click(await screen.findByRole('button', { name: /Staging/i }))
     await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBeNull())
+  })
+
+  // ── Recent global search queries (2026-08-22 UX audit follow-up) ─────────
+
+  it('records the query in recent searches when a cross-project result is selected', async () => {
+    const user = userEvent.setup()
+    const otherProject = mockProjects[1]
+    server.use(
+      http.get(`${API}/projects/${otherProject.id}/endpoints`, () =>
+        HttpResponse.json({
+          data: [{ ...mockEndpoints[0], id: 'ep-in-other-project', project_id: otherProject.id, path: '/widgets', name: null }],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'widget')
+    await user.click(await screen.findByRole('button', { name: /widgets/i }))
+
+    expect(useUIStore.getState().recentSearchQueries).toEqual(['widget'])
+  })
+
+  it('does not record a query when search is closed via Escape without selecting a result', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    const input = screen.getByRole('textbox', { name: /filter endpoints/i })
+    await user.type(input, 'widget')
+    await user.type(input, '{Escape}')
+
+    expect(useUIStore.getState().recentSearchQueries).toEqual([])
+  })
+
+  it('shows recent searches when global scope is toggled on with an empty query', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ recentSearchQueries: ['widget', 'staging'] })
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+
+    expect(screen.getByText('Recent searches')).toBeInTheDocument()
+    expect(screen.getByText('widget')).toBeInTheDocument()
+    expect(screen.getByText('staging')).toBeInTheDocument()
+  })
+
+  it('does not show recent searches once a query is typed', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ recentSearchQueries: ['widget'] })
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    expect(screen.getByText('Recent searches')).toBeInTheDocument()
+
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'x')
+
+    expect(screen.queryByText('Recent searches')).not.toBeInTheDocument()
+  })
+
+  it('fills the filter input when a recent search is clicked', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ recentSearchQueries: ['widget'] })
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+
+    await user.click(screen.getByRole('button', { name: 'widget' }))
+
+    expect(screen.getByRole('textbox', { name: /filter endpoints/i })).toHaveValue('widget')
+  })
+
+  it('does not show recent searches in project-scoped search', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ recentSearchQueries: ['widget'] })
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+
+    expect(screen.queryByText('Recent searches')).not.toBeInTheDocument()
   })
 
   it('toggles the theme and closes search when the global search "Toggle theme" Action is clicked', async () => {

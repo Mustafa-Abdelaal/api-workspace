@@ -131,15 +131,29 @@ describe('RequestJournal', () => {
     expect(screen.queryByRole('button', { name: 'Clear history' })).not.toBeInTheDocument()
   })
 
-  it('clicking Clear empties the journal', async () => {
+  it('clicking Clear asks for confirmation before emptying the journal', async () => {
     const user = userEvent.setup()
     useJournalStore.getState().addEntry(makeEntry())
     render(true)
 
     await user.click(screen.getByRole('button', { name: 'Clear history' }))
+    expect(useJournalStore.getState().entries).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
 
     expect(useJournalStore.getState().entries).toHaveLength(0)
     expect(screen.getByText('No requests yet.')).toBeInTheDocument()
+  })
+
+  it('does not clear the journal when the confirmation is cancelled', async () => {
+    const user = userEvent.setup()
+    useJournalStore.getState().addEntry(makeEntry())
+    render(true)
+
+    await user.click(screen.getByRole('button', { name: 'Clear history' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(useJournalStore.getState().entries).toHaveLength(1)
   })
 
   // ── Load into Run ─────────────────────────────────────────────────────────
@@ -312,6 +326,7 @@ describe('RequestJournal — endpoint scoping', () => {
     await screen.findByText('https://api.example.com/a')
 
     await user.click(screen.getByRole('button', { name: 'Clear history' }))
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
 
     await waitFor(() => {
       expect(screen.getByText('No requests yet')).toBeInTheDocument()

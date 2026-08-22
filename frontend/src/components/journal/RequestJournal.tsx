@@ -3,6 +3,16 @@ import { ChevronDown, ChevronRight, Clock } from 'lucide-react'
 import { useJournalStore } from '@/stores/journalStore'
 import { useRequestHistoryList, useClearRequestHistory } from '@/features/history/queries/useRequestHistory'
 import { JournalRow } from './JournalRow'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from '@/components/ui/alert-dialog'
 import type { JournalEntry } from '@/types/execution'
 
 interface RequestJournalProps {
@@ -20,9 +30,17 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
   const { data: serverEntries = [] } = useRequestHistoryList(endpointId)
   const clearServerHistory = useClearRequestHistory(endpointId ?? '')
   const [open, setOpen] = useState(standalone ? true : defaultOpen)
+  const [showClearDialog, setShowClearDialog] = useState(false)
 
   const scoped = endpointId ? serverEntries : localEntries
-  const handleClear = endpointId ? () => clearServerHistory.mutate() : clearJournal
+  function handleClearConfirm() {
+    if (endpointId) {
+      clearServerHistory.mutate(undefined, { onSettled: () => setShowClearDialog(false) })
+    } else {
+      clearJournal()
+      setShowClearDialog(false)
+    }
+  }
   const label = endpointId ? 'Requests' : 'All Requests'
   const emptyDescriptionStandalone = endpointId
     ? 'Send a request to this endpoint to see it recorded here.'
@@ -31,6 +49,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
 
   if (standalone) {
     return (
+      <>
       <div className="flex flex-col h-full">
         <div className="flex items-center px-3 py-2 border-b border-border shrink-0">
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">
@@ -42,7 +61,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
           {scoped.length > 0 && (
             <button
               className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-              onClick={handleClear}
+              onClick={() => setShowClearDialog(true)}
               aria-label="Clear history"
             >
               Clear
@@ -65,10 +84,34 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
           )}
         </div>
       </div>
+      <AlertDialog open={showClearDialog} onOpenChange={setShowClearDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear history</AlertDialogTitle>
+            <AlertDialogDescription>
+              Clear {label.toLowerCase()}? This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setShowClearDialog(false)}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={handleClearConfirm}
+              disabled={clearServerHistory.isPending}
+            >
+              {clearServerHistory.isPending ? 'Clearing…' : 'Clear'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      </>
     )
   }
 
   return (
+    <>
     <div className="border-t border-border">
       <div className="flex items-center px-3 py-1 border-b border-border/50">
         <button
@@ -92,7 +135,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
         {open && scoped.length > 0 && (
           <button
             className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-            onClick={handleClear}
+            onClick={() => setShowClearDialog(true)}
             aria-label="Clear history"
           >
             Clear
@@ -114,5 +157,28 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
         </div>
       )}
     </div>
+    <AlertDialog open={showClearDialog} onOpenChange={setShowClearDialog}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Clear history</AlertDialogTitle>
+          <AlertDialogDescription>
+            Clear {label.toLowerCase()}? This cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => setShowClearDialog(false)}>
+            Cancel
+          </AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={handleClearConfirm}
+            disabled={clearServerHistory.isPending}
+          >
+            {clearServerHistory.isPending ? 'Clearing…' : 'Clear'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   )
 }

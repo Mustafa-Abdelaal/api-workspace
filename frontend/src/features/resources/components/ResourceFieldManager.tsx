@@ -6,6 +6,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -69,6 +79,7 @@ export function ResourceFieldManager({
   highlightFieldName,
 }: ResourceFieldManagerProps) {
   const [meta, setMeta] = useState<MetaForm>(() => defaultMeta(resource))
+  const [showDiscardDialog, setShowDiscardDialog] = useState(false)
 
   // Re-sync form when dialog opens with a different resource
   useEffect(() => {
@@ -127,13 +138,20 @@ export function ResourceFieldManager({
   // Escape/backdrop/X would otherwise discard unsaved name/description/parent
   // edits with no warning, even though metaIsDirty already tracks exactly this.
   function handleDialogOpenChange(nextOpen: boolean) {
-    if (!nextOpen && metaIsDirty && !window.confirm('Discard unsaved changes to this resource?')) {
+    if (!nextOpen && metaIsDirty) {
+      setShowDiscardDialog(true)
       return
     }
     onOpenChange(nextOpen)
   }
 
+  function handleConfirmDiscard() {
+    setShowDiscardDialog(false)
+    onOpenChange(false)
+  }
+
   return (
+    <>
     <Dialog open={open} onOpenChange={handleDialogOpenChange}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
@@ -261,5 +279,27 @@ export function ResourceFieldManager({
         </div>
       </DialogContent>
     </Dialog>
+    <AlertDialog open={showDiscardDialog} onOpenChange={setShowDiscardDialog}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Discard changes</AlertDialogTitle>
+          <AlertDialogDescription>
+            Discard unsaved changes to this resource?
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => setShowDiscardDialog(false)}>
+            Cancel
+          </AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={handleConfirmDiscard}
+          >
+            Discard
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   )
 }

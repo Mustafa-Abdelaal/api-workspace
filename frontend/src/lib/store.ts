@@ -152,6 +152,33 @@ function _persistFavorites(favorites: FavoriteEndpoint[]): void {
 
 const _restoredFavorites = _readPersistedFavorites(_activeUserId)
 
+// ── Recent global search queries ───────────────────────────────────────────────
+// Namespaced by user id, same pattern as Recents/Favorites above (2026-08-22 UX
+// audit follow-up, command-palette opportunity, scoped) — global search (Ctrl+K)
+// always started blank with no memory of what was searched before.
+
+const RECENT_SEARCHES_KEY = 'postboy:recent-search-queries'
+const RECENT_SEARCHES_CAP = 8
+
+function _recentSearchesStorageKey(userId: string | null): string {
+  return `${RECENT_SEARCHES_KEY}:${userId ?? '__anonymous__'}`
+}
+
+function _readPersistedRecentSearches(userId: string | null): string[] {
+  try {
+    const raw = localStorage.getItem(_recentSearchesStorageKey(userId))
+    return raw ? (JSON.parse(raw) as string[]) : []
+  } catch {
+    return []
+  }
+}
+
+function _persistRecentSearches(queries: string[]): void {
+  localStorage.setItem(_recentSearchesStorageKey(_activeUserId), JSON.stringify(queries))
+}
+
+const _restoredRecentSearches = _readPersistedRecentSearches(_activeUserId)
+
 // ── Global variable persistence ────────────────────────────────────────────────
 // Session-scoped in the UI (no backend), but must survive a page reload —
 // otherwise every global variable a user adds "disappears" the moment they
@@ -322,6 +349,13 @@ interface TabState {
 
   /** Toggles an endpoint's favorite state — adds it if absent, removes it if present. */
   toggleFavoriteEndpoint: (entry: FavoriteEndpoint) => void
+
+  /** Most-recently-used global search queries, newest first, capped at `RECENT_SEARCHES_CAP`. */
+  recentSearchQueries: string[]
+
+  /** Records (or moves-to-front) a query in the recent searches list. Call when a global
+   *  search result is actually selected — not on every keystroke or an aborted/closed search. */
+  recordRecentSearchQuery: (query: string) => void
 }
 
 // ── Request State ─────────────────────────────────────────────────────────────
@@ -609,6 +643,17 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       : [...current, entry]
     _persistFavorites(next)
     set({ favoriteEndpoints: next })
+  },
+
+  recentSearchQueries: _restoredRecentSearches,
+
+  recordRecentSearchQuery: (query) => {
+    const trimmed = query.trim()
+    if (!trimmed) return
+    const deduped = get().recentSearchQueries.filter((q) => q.toLowerCase() !== trimmed.toLowerCase())
+    const next = [trimmed, ...deduped].slice(0, RECENT_SEARCHES_CAP)
+    _persistRecentSearches(next)
+    set({ recentSearchQueries: next })
   },
 
   openTab: (tab) => {
@@ -1214,6 +1259,7 @@ export function loadUIStoreForUser(userId: string): void {
     selectedProjectId: _projectIdForTab(openTabs, activeTabId),
     recentEndpoints: _readPersistedRecents(userId),
     favoriteEndpoints: _readPersistedFavorites(userId),
+    recentSearchQueries: _readPersistedRecentSearches(userId),
   })
 }
 
@@ -1234,6 +1280,7 @@ export function clearSessionOnLogout(): void {
     globalVariables: [],
     recentEndpoints: [],
     favoriteEndpoints: [],
+    recentSearchQueries: [],
   })
 }
 
@@ -1252,6 +1299,7 @@ export function resetUIStore() {
   localStorage.removeItem(GLOBAL_VARS_KEY)
   localStorage.removeItem(_recentsStorageKey(_activeUserId))
   localStorage.removeItem(_favoritesStorageKey(_activeUserId))
+  localStorage.removeItem(_recentSearchesStorageKey(_activeUserId))
   _activeUserId = null
   document.documentElement.classList.add('dark')
   useUIStore.setState({
@@ -1291,5 +1339,6 @@ export function resetUIStore() {
     defaultStepAssertionsMode: 'form',
     recentEndpoints: [],
     favoriteEndpoints: [],
+    recentSearchQueries: [],
   })
 }

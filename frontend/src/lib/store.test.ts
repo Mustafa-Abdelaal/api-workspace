@@ -475,3 +475,57 @@ describe('favoriteEndpoints', () => {
     expect(reloadedStore.getState().favoriteEndpoints).toEqual([entry])
   })
 })
+
+// Recent global search queries — surfaced in the global search panel when the input
+// is empty so a past search is one click instead of re-typing it (2026-08-22 UX audit
+// follow-up). Same dedupe-and-move-to-front/cap-at-8 shape as recentEndpoints.
+describe('recentSearchQueries', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('records a new query at the front and persists it', () => {
+    useUIStore.getState().recordRecentSearchQuery('users')
+
+    expect(useUIStore.getState().recentSearchQueries).toEqual(['users'])
+    expect(
+      JSON.parse(localStorage.getItem('postboy:recent-search-queries:__anonymous__') ?? '[]'),
+    ).toEqual(['users'])
+  })
+
+  it('trims whitespace and ignores an empty/whitespace-only query', () => {
+    useUIStore.getState().recordRecentSearchQuery('  users  ')
+    useUIStore.getState().recordRecentSearchQuery('   ')
+    useUIStore.getState().recordRecentSearchQuery('')
+
+    expect(useUIStore.getState().recentSearchQueries).toEqual(['users'])
+  })
+
+  it('moves a re-searched query to the front instead of duplicating it, case-insensitively', () => {
+    useUIStore.getState().recordRecentSearchQuery('users')
+    useUIStore.getState().recordRecentSearchQuery('orders')
+    useUIStore.getState().recordRecentSearchQuery('USERS')
+
+    expect(useUIStore.getState().recentSearchQueries).toEqual(['USERS', 'orders'])
+  })
+
+  it('caps the list at 8 entries, dropping the oldest', () => {
+    for (let i = 0; i < 9; i++) {
+      useUIStore.getState().recordRecentSearchQuery(`query${i}`)
+    }
+
+    const recents = useUIStore.getState().recentSearchQueries
+    expect(recents).toHaveLength(8)
+    expect(recents[0]).toBe('query8')
+    expect(recents).not.toContain('query0')
+  })
+
+  it('restores previously-persisted recent searches when the store module is (re-)loaded', async () => {
+    localStorage.setItem('postboy:recent-search-queries:__anonymous__', JSON.stringify(['users']))
+
+    vi.resetModules()
+    const { useUIStore: reloadedStore } = await import('./store')
+
+    expect(reloadedStore.getState().recentSearchQueries).toEqual(['users'])
+  })
+})
