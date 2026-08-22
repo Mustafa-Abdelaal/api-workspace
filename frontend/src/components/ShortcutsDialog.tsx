@@ -16,6 +16,7 @@ const SHORTCUTS: Shortcut[] = [
   { action: 'Send request',           mac: '⌘↵',   win: 'Ctrl+↵' },
   { action: 'Close active tab',       mac: '⌘W',   win: 'Ctrl+W' },
   { action: 'Search endpoints',       mac: '⌘K',   win: 'Ctrl+K' },
+  { action: 'Search all projects',    mac: '⌘⇧K',  win: 'Ctrl+Shift+K' },
   { action: 'Focus URL bar',          mac: '⌘L',   win: 'Ctrl+L' },
   { action: 'Toggle theme',           mac: '⌘⇧T',  win: 'Ctrl+Shift+T' },
   { action: 'Toggle Variables panel', mac: '⌘⇧V',  win: 'Ctrl+Shift+V' },

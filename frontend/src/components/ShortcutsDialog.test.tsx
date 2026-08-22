@@ -22,6 +22,11 @@ describe('ShortcutsDialog', () => {
     expect(screen.getByText('Search endpoints')).toBeInTheDocument()
   })
 
+  it('shows the global search scope shortcut (2026-08-22 UX audit follow-up)', () => {
+    renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
+    expect(screen.getByText('Search all projects')).toBeInTheDocument()
+  })
+
   it('does not advertise a Save endpoint shortcut — every endpoint-persisting editor now autosaves (2026-08-20 UX audit P2-2)', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
     expect(screen.queryByText('Save endpoint')).not.toBeInTheDocument()

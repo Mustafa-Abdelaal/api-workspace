@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeContractHealthRows } from './contractHealth'
+import { computeContractHealthRows, hasChangedSinceViewed } from './contractHealth'
 import type { Endpoint } from '@/types/endpoint'
 import type { Resource } from '@/types/resource'
 import type { RequestDTO } from '@/types/dto'
@@ -233,5 +233,33 @@ describe('computeContractHealthRows', () => {
     )
 
     expect(row.lastModifiedAt).toBe('2026-01-10T00:00:00.000000Z')
+  })
+})
+
+describe('hasChangedSinceViewed', () => {
+  it('flags a row modified after the last-viewed timestamp', () => {
+    expect(
+      hasChangedSinceViewed(
+        { lastModifiedAt: '2026-01-10T00:00:00.000000Z' },
+        '2026-01-05T00:00:00.000000Z',
+      ),
+    ).toBe(true)
+  })
+
+  it('does not flag a row modified before the last-viewed timestamp', () => {
+    expect(
+      hasChangedSinceViewed(
+        { lastModifiedAt: '2026-01-01T00:00:00.000000Z' },
+        '2026-01-05T00:00:00.000000Z',
+      ),
+    ).toBe(false)
+  })
+
+  it('does not flag when lastViewedAt is null (never viewed before)', () => {
+    expect(hasChangedSinceViewed({ lastModifiedAt: '2026-01-10T00:00:00.000000Z' }, null)).toBe(false)
+  })
+
+  it('does not flag when the row has no lastModifiedAt', () => {
+    expect(hasChangedSinceViewed({ lastModifiedAt: null }, '2026-01-05T00:00:00.000000Z')).toBe(false)
   })
 })

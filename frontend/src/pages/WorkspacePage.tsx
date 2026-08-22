@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Play, FileCode2, BookOpen, Clock, ShieldCheck, Plus, PanelLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
@@ -230,6 +231,7 @@ function FeatureCard({
 // ── WorkspacePage ─────────────────────────────────────────────────────────────
 
 export function WorkspacePage() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen)
@@ -266,6 +268,7 @@ export function WorkspacePage() {
   const setGlobalVariablesPanelTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const triggerSidebarSearch = useUIStore((s) => s.triggerSidebarSearch)
+  const triggerSidebarGlobalSearch = useUIStore((s) => s.triggerSidebarGlobalSearch)
   const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
   const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
   const setActiveTab = useUIStore((s) => s.setActiveTab)
@@ -406,6 +409,24 @@ export function WorkspacePage() {
     }
   }, [selectedProjectId, projects, setSelectedProject])
 
+  // Deep link: ?p=<projectId>&e=<endpointId> (from a row's "Copy Link" action) opens that
+  // project's endpoint tab directly, then strips the params — a write-only, one-directional
+  // affordance (2026-08-22 UX audit follow-up, deep-linkable-endpoint-URLs opportunity,
+  // scoped). Deliberately opens a live tab via the same openTab() every other entry point
+  // uses, rather than restoring a session snapshot — there is nothing here that can go
+  // stale the way a full state-restore link could. A bad/stale link (deleted endpoint,
+  // wrong tenant) is handled by the existing "prune stale persisted tabs" effect below,
+  // which auto-closes any endpoint tab that doesn't resolve — no extra validation needed.
+  useEffect(() => {
+    const projectId = searchParams.get('p')
+    const endpointId = searchParams.get('e')
+    if (!projectId || !endpointId) return
+    setSelectedProject(projectId)
+    openTab({ type: 'endpoint', id: endpointId, endpointId, projectId })
+    setSearchParams({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately runs once for whatever params the page loaded with; re-running on every searchParams change would re-fire right after the strip above clears them
+  }, [])
+
   // Drop persisted tabs referencing projects the current user doesn't own — e.g. a stale
   // tab restored from localStorage after a different account signs in on the same browser.
   useEffect(() => {
@@ -496,6 +517,13 @@ export function WorkspacePage() {
         return
       }
 
+      // Ctrl+Shift+K — focus sidebar search pre-set to global (cross-project) scope
+      if (e.shiftKey && e.key === 'K') {
+        e.preventDefault()
+        triggerSidebarGlobalSearch()
+        return
+      }
+
       // Ctrl+Shift+V — toggle Variables panel
       if (e.shiftKey && e.key === 'V') {
         e.preventDefault()
@@ -576,6 +604,7 @@ export function WorkspacePage() {
     toggleGlobalVariablesPanel,
     toggleTheme,
     triggerSidebarSearch,
+    triggerSidebarGlobalSearch,
     setIsCreatingProject,
     setActiveTab,
     triggerUrlBarFocus,

@@ -529,3 +529,81 @@ describe('recentSearchQueries', () => {
     expect(reloadedStore.getState().recentSearchQueries).toEqual(['users'])
   })
 })
+
+// Sidebar search scope ('project'/'global') and the Ctrl+Shift+K global-search trigger —
+// a device preference so a habitual global-search user doesn't have to re-toggle it every
+// time they reopen search (2026-08-22 UX audit follow-up, command-palette opportunity).
+describe('sidebarSearchScope', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('defaults to "project"', () => {
+    expect(useUIStore.getState().sidebarSearchScope).toBe('project')
+  })
+
+  it('persists a change to localStorage', () => {
+    useUIStore.getState().setSidebarSearchScope('global')
+
+    expect(useUIStore.getState().sidebarSearchScope).toBe('global')
+    expect(localStorage.getItem('postboy:sidebar-search-scope')).toBe('global')
+  })
+
+  it('restores a previously-persisted scope when the store module is (re-)loaded', async () => {
+    localStorage.setItem('postboy:sidebar-search-scope', 'global')
+
+    vi.resetModules()
+    const { useUIStore: reloadedStore } = await import('./store')
+
+    expect(reloadedStore.getState().sidebarSearchScope).toBe('global')
+  })
+
+  it('bumps sidebarGlobalSearchTrigger on triggerSidebarGlobalSearch', () => {
+    const before = useUIStore.getState().sidebarGlobalSearchTrigger
+    useUIStore.getState().triggerSidebarGlobalSearch()
+
+    expect(useUIStore.getState().sidebarGlobalSearchTrigger).toBe(before + 1)
+  })
+})
+
+// Per-project "last viewed" timestamp for the Contract Health tab — lets
+// ContractHealthTab flag rows whose lastModifiedAt is newer than the last time this
+// user opened the tab, with no new backend persistence (2026-08-22 UX audit
+// follow-up, "contract change history" opportunity, scoped).
+describe('contractHealthLastViewedAt', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('records the current time for a project and persists it', () => {
+    useUIStore.getState().markContractHealthViewed('proj-1')
+
+    expect(useUIStore.getState().contractHealthLastViewedAt['proj-1']).toBeDefined()
+    const persisted = JSON.parse(
+      localStorage.getItem('postboy:contract-health-last-viewed:__anonymous__') ?? '{}',
+    )
+    expect(persisted['proj-1']).toBe(useUIStore.getState().contractHealthLastViewedAt['proj-1'])
+  })
+
+  it('tracks each project independently', () => {
+    useUIStore.getState().markContractHealthViewed('proj-1')
+    useUIStore.getState().markContractHealthViewed('proj-2')
+
+    const state = useUIStore.getState().contractHealthLastViewedAt
+    expect(Object.keys(state).sort()).toEqual(['proj-1', 'proj-2'])
+  })
+
+  it('restores previously-persisted last-viewed timestamps when the store module is (re-)loaded', async () => {
+    localStorage.setItem(
+      'postboy:contract-health-last-viewed:__anonymous__',
+      JSON.stringify({ 'proj-1': '2026-01-01T00:00:00.000000Z' }),
+    )
+
+    vi.resetModules()
+    const { useUIStore: reloadedStore } = await import('./store')
+
+    expect(reloadedStore.getState().contractHealthLastViewedAt).toEqual({
+      'proj-1': '2026-01-01T00:00:00.000000Z',
+    })
+  })
+})

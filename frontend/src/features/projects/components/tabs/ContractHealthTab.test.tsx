@@ -160,4 +160,38 @@ describe('ContractHealthTab', () => {
     // Sorting twice returns to ascending — the row list should still render without error.
     expect(screen.getAllByText('/users').length).toBeGreaterThan(0)
   })
+
+  // ── "Changed since last viewed" indicator ───────────────────────────────────
+
+  it('shows no "Changed" indicator the first time a project is ever viewed', async () => {
+    renderTab()
+    await waitFor(() => expect(screen.getAllByText('/users').length).toBeGreaterThan(0))
+    expect(screen.queryByLabelText('Changed since last viewed')).not.toBeInTheDocument()
+  })
+
+  it('shows a "Changed" indicator on a row modified after the last time this project was viewed', async () => {
+    useUIStore.setState({
+      contractHealthLastViewedAt: { [projectId]: '2025-12-01T00:00:00.000000Z' },
+    })
+    renderTab()
+    await waitFor(() => expect(screen.getAllByText('/users').length).toBeGreaterThan(0))
+    expect(screen.getAllByLabelText('Changed since last viewed').length).toBeGreaterThan(0)
+  })
+
+  it('shows no "Changed" indicator on a row modified before the last time this project was viewed', async () => {
+    useUIStore.setState({
+      contractHealthLastViewedAt: { [projectId]: '2026-06-01T00:00:00.000000Z' },
+    })
+    renderTab()
+    await waitFor(() => expect(screen.getAllByText('/users').length).toBeGreaterThan(0))
+    expect(screen.queryByLabelText('Changed since last viewed')).not.toBeInTheDocument()
+  })
+
+  it('records the current visit as this project\'s last-viewed time on mount', async () => {
+    renderTab()
+    await waitFor(() => expect(screen.getAllByText('/users').length).toBeGreaterThan(0))
+    await waitFor(() =>
+      expect(useUIStore.getState().contractHealthLastViewedAt[projectId]).toBeDefined(),
+    )
+  })
 })

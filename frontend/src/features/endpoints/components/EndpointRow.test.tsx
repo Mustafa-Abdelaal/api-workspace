@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -284,13 +285,53 @@ describe('EndpointRow', () => {
       expect(await screen.findByRole('dialog')).toBeInTheDocument()
     })
 
-    it('shows only the favorite item (no Edit/Duplicate/Delete) when canEdit is false', async () => {
+    it('shows only the favorite and Copy Link items (no Edit/Duplicate/Delete) when canEdit is false', async () => {
       renderRow({ canEdit: false })
       fireEvent.contextMenu(getRowEl())
       expect(await screen.findByRole('menuitem', { name: 'Add to favorites' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Copy Link' })).toBeInTheDocument()
       expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument()
       expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).not.toBeInTheDocument()
       expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument()
+    })
+  })
+
+  // ── Copy Link (2026-08-22 UX audit follow-up, deep-linkable-endpoint-URLs opportunity) ─
+
+  describe('Copy Link', () => {
+    it('copies a /workspace?p=&e= URL for this endpoint and shows a confirmation toast', async () => {
+      const clipboardSpy = vi.spyOn(navigator.clipboard, 'writeText')
+      const toastSuccessSpy = vi.spyOn(toast, 'success')
+      renderRow()
+      fireEvent.contextMenu(getRowEl())
+      // fireEvent, not userEvent — a synchronous navigator.clipboard.writeText() call in a
+      // click handler makes userEvent.click silently no-op in this test environment (see
+      // CLAUDE.md §9 tooling-quirk bullet; matches CopyValueButton.test.tsx's convention).
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Link' }))
+
+      expect(clipboardSpy).toHaveBeenCalledWith(
+        `${window.location.origin}/workspace?p=${endpoint.project_id}&e=${endpoint.id}`,
+      )
+      expect(toastSuccessSpy).toHaveBeenCalledWith('Link copied')
+      clipboardSpy.mockRestore()
+      toastSuccessSpy.mockRestore()
+    })
+
+    it('does not call onOpen when Copy Link is clicked', async () => {
+      const onOpen = vi.fn()
+      renderRow({ onOpen })
+      fireEvent.contextMenu(getRowEl())
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Link' }))
+      expect(onOpen).not.toHaveBeenCalled()
+    })
+
+    it('is available even when canEdit is false', async () => {
+      const clipboardSpy = vi.spyOn(navigator.clipboard, 'writeText')
+      renderRow({ canEdit: false })
+      fireEvent.contextMenu(getRowEl())
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Link' }))
+      expect(clipboardSpy).toHaveBeenCalled()
+      clipboardSpy.mockRestore()
     })
   })
 

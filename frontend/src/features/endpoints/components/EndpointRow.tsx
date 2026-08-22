@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, GripVertical, Pencil, Star, StarOff, Trash2 } from 'lucide-react'
+import { Copy, GripVertical, Link, Pencil, Star, StarOff, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
@@ -84,6 +85,16 @@ export function EndpointRow({
       onSuccess: () => onDeleted(endpoint.id),
       onSettled: () => setShowDeleteDialog(false),
     })
+  }
+
+  // Deep link (2026-08-22 UX audit follow-up, deep-linkable-endpoint-URLs opportunity,
+  // scoped): write-only — copies a URL that opens this exact endpoint in a fresh tab via
+  // WorkspacePage's `?p=&e=` handling. Never restores a session snapshot, so there's
+  // nothing here that can go stale the way a full state-restore link could.
+  function handleCopyLink() {
+    const url = `${window.location.origin}/workspace?p=${endpoint.project_id}&e=${endpoint.id}`
+    void navigator.clipboard.writeText(url)
+    toast.success('Link copied')
   }
 
   return (
@@ -203,6 +214,10 @@ export function EndpointRow({
       <ContextMenuItem onClick={handleToggleFavorite}>
         {isFavorited ? <StarOff size={12} className="shrink-0" /> : <Star size={12} className="shrink-0" />}
         {isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+      </ContextMenuItem>
+      <ContextMenuItem onClick={handleCopyLink}>
+        <Link size={12} className="shrink-0" />
+        Copy Link
       </ContextMenuItem>
       {canEdit && (
         <>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowUpDown, FileCode2, Layers, Shield, ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -7,7 +7,7 @@ import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useContractHealth } from '@/features/projects/queries/useContractHealth'
 import { methodColorClass } from '@/components/journal/journalUtils'
 import type { Project } from '@/types/project'
-import type { ContractHealthRow } from '@/lib/contractHealth'
+import { hasChangedSinceViewed, type ContractHealthRow } from '@/lib/contractHealth'
 
 interface ContractHealthTabProps {
   project: Project
@@ -66,6 +66,15 @@ export function ContractHealthTab({ project }: ContractHealthTabProps) {
   const openTab = useUIStore((s) => s.openTab)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'endpoint', dir: 'asc' })
+
+  // Captures the prior "last viewed" value on mount, before markContractHealthViewed below
+  // overwrites it to now — this is what lets a row be flagged as changed *since* that visit.
+  const storedLastViewedAt = useUIStore((s) => s.contractHealthLastViewedAt[project.id] ?? null)
+  const [previousViewedAt] = useState(storedLastViewedAt)
+  const markContractHealthViewed = useUIStore((s) => s.markContractHealthViewed)
+  useEffect(() => {
+    markContractHealthViewed(project.id)
+  }, [project.id, markContractHealthViewed])
 
   const sorted = useMemo(() => {
     const copy = [...rows]
@@ -235,8 +244,17 @@ export function ContractHealthTab({ project }: ContractHealthTabProps) {
               {status.label}
             </span>
 
-            <span className="w-32 shrink-0 text-xs text-muted-foreground truncate">
-              {row.lastModifiedAt ? new Date(row.lastModifiedAt).toLocaleString() : '—'}
+            <span className="w-32 shrink-0 flex items-center gap-1.5 text-xs text-muted-foreground">
+              {hasChangedSinceViewed(row, previousViewedAt) && (
+                <span
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500"
+                  title="Changed since you last viewed this project's Contract Health tab"
+                  aria-label="Changed since last viewed"
+                />
+              )}
+              <span className="truncate">
+                {row.lastModifiedAt ? new Date(row.lastModifiedAt).toLocaleString() : '—'}
+              </span>
             </span>
           </button>
         )

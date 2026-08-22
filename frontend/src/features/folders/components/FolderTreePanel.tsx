@@ -117,8 +117,11 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const [filterQuery, setFilterQuery] = useState('')
   // Phase 6.2 P2-5 — 'project' (default, unchanged behavior) filters this panel's own
   // endpoint tree; 'global' swaps the tree for a flat cross-project result list covering
-  // every one of the user's projects, not only already-expanded sidebar panels.
-  const [searchScope, setSearchScope] = useState<'project' | 'global'>('project')
+  // every one of the user's projects, not only already-expanded sidebar panels. Persisted
+  // as a device preference (2026-08-22 UX audit follow-up) so a habitual global-search
+  // user doesn't have to re-toggle it every time they reopen search.
+  const searchScope = useUIStore((s) => s.sidebarSearchScope)
+  const setSearchScope = useUIStore((s) => s.setSidebarSearchScope)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const globalSearchResultsRef = useRef<HTMLDivElement>(null)
 
@@ -130,6 +133,18 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
       searchInputRef.current?.focus()
     })
   }, [sidebarSearchTrigger])
+
+  // Ctrl+Shift+K — same as Ctrl+K but jumps straight to global (cross-project) scope,
+  // skipping the toggle click (2026-08-22 UX audit follow-up, command-palette opportunity).
+  const sidebarGlobalSearchTrigger = useUIStore((s) => s.sidebarGlobalSearchTrigger)
+  useEffect(() => {
+    if (sidebarGlobalSearchTrigger === 0) return
+    setSearchScope('global')
+    requestAnimationFrame(() => {
+      setShowSearch(true)
+      searchInputRef.current?.focus()
+    })
+  }, [sidebarGlobalSearchTrigger, setSearchScope])
 
   const createFolder = useCreateFolder(projectId)
   const updateFolder = useUpdateFolder(projectId)
@@ -378,7 +393,9 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     }
     setShowSearch(false)
     setFilterQuery('')
-    setSearchScope('project')
+    // Deliberately does not reset searchScope — it's a persisted device preference now
+    // (2026-08-22 UX audit follow-up), not per-session state, so it should carry over the
+    // next time search opens rather than always falling back to 'project'.
   }
 
   function handleGlobalEndpointSelect(endpoint: Endpoint, project: Project) {
@@ -756,7 +773,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                 'w-6 h-6 flex items-center justify-center rounded-sm shrink-0',
                 searchScope === 'global' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
               )}
-              onClick={() => setSearchScope((s) => (s === 'global' ? 'project' : 'global'))}
+              onClick={() => setSearchScope(searchScope === 'global' ? 'project' : 'global')}
               aria-pressed={searchScope === 'global'}
               aria-label={searchScope === 'global' ? 'Search this project only' : 'Search all projects'}
               title={searchScope === 'global' ? 'Search this project only' : 'Search all projects'}

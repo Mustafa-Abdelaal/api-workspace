@@ -50,6 +50,29 @@ describe('WorkspacePage', () => {
     expect(screen.getByText('Beta Service')).toBeInTheDocument()
   })
 
+  // ── Deep link (2026-08-22 UX audit follow-up, deep-linkable-endpoint-URLs opportunity) ──
+
+  it('opens the endpoint tab named by ?p=&e= deep-link query params on mount', async () => {
+    const projectId = mockEndpoints[0].project_id
+    const endpointId = mockEndpoints[0].id
+    renderWithProviders(<WorkspacePage />, {
+      routerProps: { initialEntries: [`/workspace?p=${projectId}&e=${endpointId}`] },
+    })
+
+    await waitFor(() => {
+      expect(useUIStore.getState().selectedProjectId).toBe(projectId)
+      expect(
+        useUIStore.getState().openTabs.some((t) => t.type === 'endpoint' && t.id === endpointId),
+      ).toBe(true)
+    })
+  })
+
+  it('does not open any tab when the deep-link query params are absent', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Select a project')).toBeInTheDocument())
+    expect(useUIStore.getState().openTabs).toHaveLength(0)
+  })
+
   it('shows the placeholder when no project is selected', async () => {
     renderWithProviders(<WorkspacePage />)
     // Projects exist here (default mock) but none is selected — the "N projects,
@@ -538,6 +561,16 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     fireEvent.keyDown(document, { key: 'R', ctrlKey: true, shiftKey: true })
 
     expect(useUIStore.getState().runActiveScenarioSuiteTrigger).toBe(1)
+  })
+
+  it('Ctrl+Shift+K bumps the sidebar global-search trigger, not the plain sidebar-search one', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+
+    fireEvent.keyDown(document, { key: 'K', ctrlKey: true, shiftKey: true })
+
+    expect(useUIStore.getState().sidebarGlobalSearchTrigger).toBe(1)
+    expect(useUIStore.getState().sidebarSearchTrigger).toBe(0)
   })
 })
 

@@ -27,7 +27,16 @@ function renderPanel(canEdit = true) {
 describe('FolderTreePanel', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    useUIStore.setState({ openTabs: [], activeTabId: null, requestDrafts: {}, theme: 'dark', shortcutsDialogTrigger: 0, recentSearchQueries: [] })
+    useUIStore.setState({
+      openTabs: [],
+      activeTabId: null,
+      requestDrafts: {},
+      theme: 'dark',
+      shortcutsDialogTrigger: 0,
+      recentSearchQueries: [],
+      sidebarSearchScope: 'project',
+      sidebarGlobalSearchTrigger: 0,
+    })
   })
 
   // ── Loading ────────────────────────────────────────────────────────────────
@@ -672,6 +681,35 @@ describe('FolderTreePanel', () => {
     await user.type(input, '{Escape}')
 
     expect(useUIStore.getState().recentSearchQueries).toEqual([])
+  })
+
+  it('keeps global scope selected after closing and reopening search, instead of resetting to project', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('button', { name: /search all projects/i }))
+    expect(useUIStore.getState().sidebarSearchScope).toBe('global')
+
+    // Close via Escape, then reopen.
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), '{Escape}')
+    expect(useUIStore.getState().sidebarSearchScope).toBe('global')
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+
+    expect(screen.getByRole('button', { name: /search this project only/i })).toBeInTheDocument()
+  })
+
+  it('opens search pre-set to global scope when sidebarGlobalSearchTrigger fires (Ctrl+Shift+K)', async () => {
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    expect(screen.queryByRole('textbox', { name: /filter endpoints/i })).not.toBeInTheDocument()
+
+    act(() => useUIStore.getState().triggerSidebarGlobalSearch())
+
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: /filter endpoints/i })).toBeInTheDocument(),
+    )
+    expect(screen.getByRole('button', { name: /search this project only/i })).toBeInTheDocument()
   })
 
   it('shows recent searches when global scope is toggled on with an empty query', async () => {

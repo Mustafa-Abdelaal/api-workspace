@@ -21,6 +21,13 @@ const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256'
 // view with no visible affordance that it existed (found live during an /impeccable polish pass).
 const _storedRequestResponseSplit = Number(localStorage.getItem('postboy:request-response-split') || '400')
 
+// Device pref, same rationale/pattern as theme/panel widths above (2026-08-22 UX audit
+// follow-up, command-palette opportunity, scoped) — a habitual global-search user
+// previously had to re-click the project/global toggle every time they reopened
+// sidebar search, since it always reset to 'project' on close.
+const SEARCH_SCOPE_KEY = 'postboy:sidebar-search-scope'
+const _storedSearchScope = (localStorage.getItem(SEARCH_SCOPE_KEY) as 'project' | 'global') || 'project'
+
 // ── Active environment (runs at module load, before first render) ─────────────
 
 const ACTIVE_ENV_KEY = 'postboy:active-environment-id'
@@ -179,6 +186,34 @@ function _persistRecentSearches(queries: string[]): void {
 
 const _restoredRecentSearches = _readPersistedRecentSearches(_activeUserId)
 
+// ── Contract Health "last viewed" per project ─────────────────────────────────
+// Namespaced by user id, same pattern as Recents/Favorites/Recent Searches above
+// (2026-08-22 UX audit follow-up, "contract change history" opportunity, scoped)
+// — lets ContractHealthTab flag rows whose lastModifiedAt is newer than the last
+// time this user opened this project's Contract Health tab, with no new backend
+// persistence or schema change.
+
+const CONTRACT_HEALTH_LAST_VIEWED_KEY = 'postboy:contract-health-last-viewed'
+
+function _contractHealthLastViewedStorageKey(userId: string | null): string {
+  return `${CONTRACT_HEALTH_LAST_VIEWED_KEY}:${userId ?? '__anonymous__'}`
+}
+
+function _readPersistedContractHealthLastViewed(userId: string | null): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(_contractHealthLastViewedStorageKey(userId))
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function _persistContractHealthLastViewed(byProject: Record<string, string>): void {
+  localStorage.setItem(_contractHealthLastViewedStorageKey(_activeUserId), JSON.stringify(byProject))
+}
+
+const _restoredContractHealthLastViewed = _readPersistedContractHealthLastViewed(_activeUserId)
+
 // ── Global variable persistence ────────────────────────────────────────────────
 // Session-scoped in the UI (no backend), but must survive a page reload —
 // otherwise every global variable a user adds "disappears" the moment they
@@ -241,6 +276,17 @@ interface UIState {
   /** Bumped each time Ctrl+K is pressed — FolderTreePanel watches this to show + focus the search input. */
   sidebarSearchTrigger: number
   triggerSidebarSearch: () => void
+
+  /** Bumped each time Ctrl+Shift+K is pressed — FolderTreePanel watches this to show + focus the
+   *  search input pre-set to global (cross-project) scope, skipping the project/global toggle. */
+  sidebarGlobalSearchTrigger: number
+  triggerSidebarGlobalSearch: () => void
+
+  /** Whether sidebar search filters this project only or all projects — a device preference
+   *  (like `theme`), persisted to localStorage key `postboy:sidebar-search-scope` so a habitual
+   *  global-search user doesn't have to re-toggle it every time they reopen search. */
+  sidebarSearchScope: 'project' | 'global'
+  setSidebarSearchScope: (scope: 'project' | 'global') => void
 
   /** Bumped each time Ctrl/Cmd+L is pressed — URLBar watches this to focus its input. */
   urlBarFocusTrigger: number
@@ -356,6 +402,13 @@ interface TabState {
   /** Records (or moves-to-front) a query in the recent searches list. Call when a global
    *  search result is actually selected — not on every keystroke or an aborted/closed search. */
   recordRecentSearchQuery: (query: string) => void
+
+  /** ISO timestamp of the last time this user opened each project's Contract Health tab, keyed by projectId. */
+  contractHealthLastViewedAt: Record<string, string>
+
+  /** Marks a project's Contract Health tab as viewed right now. Call once per mount of `ContractHealthTab`,
+   *  after capturing the prior value for that project (used to flag rows changed since then). */
+  markContractHealthViewed: (projectId: string) => void
 }
 
 // ── Request State ─────────────────────────────────────────────────────────────
@@ -590,6 +643,15 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   sidebarSearchTrigger: 0,
   triggerSidebarSearch: () => set((s) => ({ sidebarSearchTrigger: s.sidebarSearchTrigger + 1 })),
 
+  sidebarGlobalSearchTrigger: 0,
+  triggerSidebarGlobalSearch: () => set((s) => ({ sidebarGlobalSearchTrigger: s.sidebarGlobalSearchTrigger + 1 })),
+
+  sidebarSearchScope: _storedSearchScope,
+  setSidebarSearchScope: (scope) => {
+    localStorage.setItem(SEARCH_SCOPE_KEY, scope)
+    set({ sidebarSearchScope: scope })
+  },
+
   urlBarFocusTrigger: 0,
   triggerUrlBarFocus: () => set((s) => ({ urlBarFocusTrigger: s.urlBarFocusTrigger + 1 })),
 
@@ -654,6 +716,14 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const next = [trimmed, ...deduped].slice(0, RECENT_SEARCHES_CAP)
     _persistRecentSearches(next)
     set({ recentSearchQueries: next })
+  },
+
+  contractHealthLastViewedAt: _restoredContractHealthLastViewed,
+
+  markContractHealthViewed: (projectId) => {
+    const next = { ...get().contractHealthLastViewedAt, [projectId]: new Date().toISOString() }
+    _persistContractHealthLastViewed(next)
+    set({ contractHealthLastViewedAt: next })
   },
 
   openTab: (tab) => {
@@ -1260,6 +1330,7 @@ export function loadUIStoreForUser(userId: string): void {
     recentEndpoints: _readPersistedRecents(userId),
     favoriteEndpoints: _readPersistedFavorites(userId),
     recentSearchQueries: _readPersistedRecentSearches(userId),
+    contractHealthLastViewedAt: _readPersistedContractHealthLastViewed(userId),
   })
 }
 
@@ -1281,6 +1352,7 @@ export function clearSessionOnLogout(): void {
     recentEndpoints: [],
     favoriteEndpoints: [],
     recentSearchQueries: [],
+    contractHealthLastViewedAt: {},
   })
 }
 
@@ -1294,12 +1366,14 @@ export function resetUIStore() {
   localStorage.removeItem('variablesPanelWidth')
   localStorage.removeItem('sidebarWidth')
   localStorage.removeItem('postboy:request-response-split')
+  localStorage.removeItem(SEARCH_SCOPE_KEY)
   localStorage.removeItem(_keys.tabs)
   localStorage.removeItem(_keys.activeTab)
   localStorage.removeItem(GLOBAL_VARS_KEY)
   localStorage.removeItem(_recentsStorageKey(_activeUserId))
   localStorage.removeItem(_favoritesStorageKey(_activeUserId))
   localStorage.removeItem(_recentSearchesStorageKey(_activeUserId))
+  localStorage.removeItem(_contractHealthLastViewedStorageKey(_activeUserId))
   _activeUserId = null
   document.documentElement.classList.add('dark')
   useUIStore.setState({
@@ -1313,6 +1387,8 @@ export function resetUIStore() {
     globalVariablesPanelTab: 'global',
     pendingVariableKeyToFocus: null,
     sidebarSearchTrigger: 0,
+    sidebarGlobalSearchTrigger: 0,
+    sidebarSearchScope: 'project',
     urlBarFocusTrigger: 0,
     activeScenarioSuiteId: null,
     scenarioPanelTrigger: 0,
@@ -1340,5 +1416,6 @@ export function resetUIStore() {
     recentEndpoints: [],
     favoriteEndpoints: [],
     recentSearchQueries: [],
+    contractHealthLastViewedAt: {},
   })
 }

@@ -322,6 +322,21 @@ describe('ScenarioRunHistorySection', () => {
     expect(screen.getAllByText(new Date(runB.created_at).toLocaleString())).toHaveLength(2)
   })
 
+  it('opens the comparison dialog already maximized to fill the viewport', async () => {
+    const runA = makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:01.000000Z' })
+    const runB = makeRun({ id: 'run-2', created_at: '2026-08-05T11:00:01.000000Z' })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [runA, runB] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+
+    const checkboxes = await waitFor(() => screen.getAllByRole('checkbox'))
+    fireEvent.click(checkboxes[0])
+    fireEvent.click(checkboxes[1])
+    fireEvent.click(screen.getByRole('button', { name: /compare selected/i }))
+
+    expect(screen.getByRole('dialog').className).toMatch(/\btop-4\b/)
+    expect(screen.getByRole('button', { name: /^restore$/i })).toBeInTheDocument()
+  })
+
   it('does not show a flaky-assertions banner with only one past run', async () => {
     server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeRun()] })))
     renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)

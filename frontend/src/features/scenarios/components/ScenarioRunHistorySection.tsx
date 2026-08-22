@@ -290,7 +290,7 @@ export function ScenarioRunHistorySection({
 
       {runA && runB && (
         <Dialog open={compareOpen} onOpenChange={setCompareOpen}>
-          <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto" maximizable>
+          <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto" maximizable defaultMaximized>
             <DialogHeader>
               <DialogTitle className="text-sm font-medium font-mono">Compare runs</DialogTitle>
             </DialogHeader>

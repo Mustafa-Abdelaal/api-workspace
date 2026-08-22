@@ -81,6 +81,18 @@ export function computeContractHealthRows(
   })
 }
 
+/** True when a row's `lastModifiedAt` is newer than `lastViewedAt` — used by `ContractHealthTab`
+ * to flag rows changed since the user last opened this project's Contract Health tab. Returns
+ * `false` (never flags) when either timestamp is missing — a never-viewed project has nothing to
+ * compare against, and a row with no known modification time can't be judged "changed." */
+export function hasChangedSinceViewed(
+  row: Pick<ContractHealthRow, 'lastModifiedAt'>,
+  lastViewedAt: string | null,
+): boolean {
+  if (!lastViewedAt || !row.lastModifiedAt) return false
+  return new Date(row.lastModifiedAt).getTime() > new Date(lastViewedAt).getTime()
+}
+
 /** Most recent of a set of ISO timestamps, ignoring missing ones — `null` when none exist. */
 function latestTimestamp(timestamps: (string | null | undefined)[]): string | null {
   return timestamps.reduce<string | null>((latest, ts) => {
