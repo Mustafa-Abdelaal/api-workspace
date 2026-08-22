@@ -620,39 +620,18 @@ describe('recentSearchQueries', () => {
   })
 })
 
-// Sidebar search scope ('project'/'global') and the Ctrl+Shift+K global-search trigger —
-// a device preference so a habitual global-search user doesn't have to re-toggle it every
-// time they reopen search (2026-08-22 UX audit follow-up, command-palette opportunity).
-describe('sidebarSearchScope', () => {
+// Ctrl+Shift+K opens the Command Palette overlay (`CommandPalette.tsx`) — 2026-08-22
+// command-palette slice, promoted from the old sidebar-embedded global-search scope toggle.
+describe('commandPaletteTrigger', () => {
   beforeEach(() => {
     resetUIStore()
   })
 
-  it('defaults to "project"', () => {
-    expect(useUIStore.getState().sidebarSearchScope).toBe('project')
-  })
+  it('bumps commandPaletteTrigger on triggerCommandPalette', () => {
+    const before = useUIStore.getState().commandPaletteTrigger
+    useUIStore.getState().triggerCommandPalette()
 
-  it('persists a change to localStorage', () => {
-    useUIStore.getState().setSidebarSearchScope('global')
-
-    expect(useUIStore.getState().sidebarSearchScope).toBe('global')
-    expect(localStorage.getItem('postboy:sidebar-search-scope')).toBe('global')
-  })
-
-  it('restores a previously-persisted scope when the store module is (re-)loaded', async () => {
-    localStorage.setItem('postboy:sidebar-search-scope', 'global')
-
-    vi.resetModules()
-    const { useUIStore: reloadedStore } = await import('./store')
-
-    expect(reloadedStore.getState().sidebarSearchScope).toBe('global')
-  })
-
-  it('bumps sidebarGlobalSearchTrigger on triggerSidebarGlobalSearch', () => {
-    const before = useUIStore.getState().sidebarGlobalSearchTrigger
-    useUIStore.getState().triggerSidebarGlobalSearch()
-
-    expect(useUIStore.getState().sidebarGlobalSearchTrigger).toBe(before + 1)
+    expect(useUIStore.getState().commandPaletteTrigger).toBe(before + 1)
   })
 })
 

@@ -269,7 +269,7 @@ export function WorkspacePage() {
   const setGlobalVariablesPanelTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const triggerSidebarSearch = useUIStore((s) => s.triggerSidebarSearch)
-  const triggerSidebarGlobalSearch = useUIStore((s) => s.triggerSidebarGlobalSearch)
+  const triggerCommandPalette = useUIStore((s) => s.triggerCommandPalette)
   const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
   const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
   const setActiveTab = useUIStore((s) => s.setActiveTab)
@@ -518,10 +518,10 @@ export function WorkspacePage() {
         return
       }
 
-      // Ctrl+Shift+K — focus sidebar search pre-set to global (cross-project) scope
+      // Ctrl+Shift+K — open the cross-project/cross-entity Command Palette overlay
       if (e.shiftKey && e.key === 'K') {
         e.preventDefault()
-        triggerSidebarGlobalSearch()
+        triggerCommandPalette()
         return
       }
 
@@ -605,7 +605,7 @@ export function WorkspacePage() {
     toggleGlobalVariablesPanel,
     toggleTheme,
     triggerSidebarSearch,
-    triggerSidebarGlobalSearch,
+    triggerCommandPalette,
     setIsCreatingProject,
     setActiveTab,
     triggerUrlBarFocus,

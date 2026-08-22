@@ -511,6 +511,7 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
       activeTabId: mockEndpoints[0].id,
       requestDrafts: {},
       isCreatingProject: false,
+      commandPaletteTrigger: 0,
     })
     localStorage.setItem(
       'auth-storage',
@@ -563,13 +564,13 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     expect(useUIStore.getState().runActiveScenarioSuiteTrigger).toBe(1)
   })
 
-  it('Ctrl+Shift+K bumps the sidebar global-search trigger, not the plain sidebar-search one', async () => {
+  it('Ctrl+Shift+K bumps the command palette trigger, not the plain sidebar-search one', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
 
     fireEvent.keyDown(document, { key: 'K', ctrlKey: true, shiftKey: true })
 
-    expect(useUIStore.getState().sidebarGlobalSearchTrigger).toBe(1)
+    expect(useUIStore.getState().commandPaletteTrigger).toBe(1)
     expect(useUIStore.getState().sidebarSearchTrigger).toBe(0)
   })
 })
@@ -590,6 +591,7 @@ describe('WorkspacePage — Phase 5.11 keyboard shortcuts', () => {
       },
       isCreatingProject: false,
       activeEnvironmentId: null,
+      commandPaletteTrigger: 0,
     })
     localStorage.setItem(
       'auth-storage',
@@ -678,6 +680,7 @@ describe('WorkspacePage — Workflow (scenario) tab routing', () => {
       selectedProjectId: suite.project_id,
       openTabs: [{ type: 'scenario', id: suite.id, endpointId: '', projectId: suite.project_id }],
       activeTabId: suite.id,
+      commandPaletteTrigger: 0,
     })
     renderWithProviders(<WorkspacePage />)
 

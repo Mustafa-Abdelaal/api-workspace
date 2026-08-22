@@ -36,19 +36,22 @@ interface GlobalSearchResultsProps {
 
 /** Context-free workspace actions — reachable regardless of what's selected, unlike
  * "New Endpoint"/"New Workflow" which need a project already open. Deliberately small:
- * the 2026-08-20 UX audit's command-palette opportunity is scoped down to this slice
- * rather than a full fuzzy action palette (new dependency, `Ctrl+K` reassignment). */
+ * still no new fuzzy-search dependency and no `Ctrl+K` reassignment, matching the
+ * boundary the 2026-08-20/21 UX audit sessions drew for this opportunity. */
 const ACTIONS: { id: GlobalSearchActionId; label: string }[] = [
   { id: 'new-project', label: 'New project' },
   { id: 'toggle-theme', label: 'Toggle theme' },
   { id: 'open-shortcuts', label: 'Keyboard shortcuts' },
 ]
 
-/** Phase 6.2 P2-5 — flat, read-only cross-project result list, swapped in for the normal
- * folder/endpoint tree when a `FolderTreePanel`'s search scope is `'global'`. Fetches every
- * one of the current user's projects' endpoints (not just already-expanded sidebar panels),
- * so a match in a collapsed project still surfaces here. No drag, no edit/delete — this is a
- * jump-to-result list, not a tree node (unlike `EndpointRow`).
+/** Phase 6.2 P2-5 — flat, read-only cross-project result list. Originally swapped in for
+ * the normal folder/endpoint tree when a `FolderTreePanel`'s search scope was `'global'`;
+ * as of the 2026-08-22 command-palette slice it's mounted inside `CommandPalette.tsx`'s
+ * overlay instead (`Ctrl+Shift+K`), reachable regardless of sidebar state — this component
+ * itself is unchanged, still pure/prop-driven. Fetches every one of the current user's
+ * projects' endpoints (not just already-expanded sidebar panels), so a match in a collapsed
+ * project still surfaces here. No drag, no edit/delete — this is a jump-to-result list, not
+ * a tree node (unlike `EndpointRow`).
  *
  * 2026-08-21 UX audit — broadened from endpoints-only to also surface Resources, Workflows,
  * Environments, and context-free Actions, since `Ctrl+K` is the app's only cross-entity

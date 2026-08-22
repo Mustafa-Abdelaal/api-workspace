@@ -22,13 +22,6 @@ const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256'
 // view with no visible affordance that it existed (found live during an /impeccable polish pass).
 const _storedRequestResponseSplit = Number(localStorage.getItem('postboy:request-response-split') || '400')
 
-// Device pref, same rationale/pattern as theme/panel widths above (2026-08-22 UX audit
-// follow-up, command-palette opportunity, scoped) — a habitual global-search user
-// previously had to re-click the project/global toggle every time they reopened
-// sidebar search, since it always reset to 'project' on close.
-const SEARCH_SCOPE_KEY = 'postboy:sidebar-search-scope'
-const _storedSearchScope = (localStorage.getItem(SEARCH_SCOPE_KEY) as 'project' | 'global') || 'project'
-
 // ── Active environment (runs at module load, before first render) ─────────────
 
 const ACTIVE_ENV_KEY = 'postboy:active-environment-id'
@@ -283,16 +276,10 @@ interface UIState {
   sidebarSearchTrigger: number
   triggerSidebarSearch: () => void
 
-  /** Bumped each time Ctrl+Shift+K is pressed — FolderTreePanel watches this to show + focus the
-   *  search input pre-set to global (cross-project) scope, skipping the project/global toggle. */
-  sidebarGlobalSearchTrigger: number
-  triggerSidebarGlobalSearch: () => void
-
-  /** Whether sidebar search filters this project only or all projects — a device preference
-   *  (like `theme`), persisted to localStorage key `postboy:sidebar-search-scope` so a habitual
-   *  global-search user doesn't have to re-toggle it every time they reopen search. */
-  sidebarSearchScope: 'project' | 'global'
-  setSidebarSearchScope: (scope: 'project' | 'global') => void
+  /** Bumped each time Ctrl+Shift+K is pressed — `TopBar` watches this to open the
+   *  cross-project/cross-entity Command Palette overlay (`CommandPalette.tsx`). */
+  commandPaletteTrigger: number
+  triggerCommandPalette: () => void
 
   /** Bumped each time Ctrl/Cmd+L is pressed — URLBar watches this to focus its input. */
   urlBarFocusTrigger: number
@@ -701,14 +688,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   sidebarSearchTrigger: 0,
   triggerSidebarSearch: () => set((s) => ({ sidebarSearchTrigger: s.sidebarSearchTrigger + 1 })),
 
-  sidebarGlobalSearchTrigger: 0,
-  triggerSidebarGlobalSearch: () => set((s) => ({ sidebarGlobalSearchTrigger: s.sidebarGlobalSearchTrigger + 1 })),
-
-  sidebarSearchScope: _storedSearchScope,
-  setSidebarSearchScope: (scope) => {
-    localStorage.setItem(SEARCH_SCOPE_KEY, scope)
-    set({ sidebarSearchScope: scope })
-  },
+  commandPaletteTrigger: 0,
+  triggerCommandPalette: () => set((s) => ({ commandPaletteTrigger: s.commandPaletteTrigger + 1 })),
 
   urlBarFocusTrigger: 0,
   triggerUrlBarFocus: () => set((s) => ({ urlBarFocusTrigger: s.urlBarFocusTrigger + 1 })),
@@ -1488,7 +1469,6 @@ export function resetUIStore() {
   localStorage.removeItem('variablesPanelWidth')
   localStorage.removeItem('sidebarWidth')
   localStorage.removeItem('postboy:request-response-split')
-  localStorage.removeItem(SEARCH_SCOPE_KEY)
   localStorage.removeItem(_keys.tabs)
   localStorage.removeItem(_keys.activeTab)
   localStorage.removeItem(GLOBAL_VARS_KEY)
@@ -1509,8 +1489,7 @@ export function resetUIStore() {
     globalVariablesPanelTab: 'global',
     pendingVariableKeyToFocus: null,
     sidebarSearchTrigger: 0,
-    sidebarGlobalSearchTrigger: 0,
-    sidebarSearchScope: 'project',
+    commandPaletteTrigger: 0,
     urlBarFocusTrigger: 0,
     activeScenarioSuiteId: null,
     scenarioPanelTrigger: 0,

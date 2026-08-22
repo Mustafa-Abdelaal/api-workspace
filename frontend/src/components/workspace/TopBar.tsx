@@ -23,6 +23,7 @@ import { ImportEntrypointDialog } from '@/features/request/components/ImportEntr
 import { CurlImportDialog } from '@/features/request/components/CurlImportDialog'
 import { ColdStartPanel } from '@/components/ColdStartPanel'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
+import { CommandPalette } from '@/components/workspace/CommandPalette'
 
 const NO_ENV_VALUE = '__none__'
 const NEW_ENV_VALUE = '__new_env__'
@@ -86,6 +87,16 @@ export function TopBar() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to an external cross-panel navigation trigger, not a render-driven derivation
     setShortcutsOpen(true)
   }, [shortcutsDialogTrigger])
+
+  // Ctrl+Shift+K (WorkspacePage) opens the Command Palette — same local-open-state-driven-
+  // by-a-store-trigger pattern as the shortcuts dialog above.
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
+  const commandPaletteTrigger = useUIStore((s) => s.commandPaletteTrigger)
+  useEffect(() => {
+    if (commandPaletteTrigger === 0) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to an external cross-panel navigation trigger, not a render-driven derivation
+    setCommandPaletteOpen(true)
+  }, [commandPaletteTrigger])
   const [entrypointOpen, setEntrypointOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importFiles, setImportFiles] = useState<File[] | null>(null)
@@ -362,6 +373,7 @@ export function TopBar() {
         initialFiles={importFiles}
       />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <CommandPalette open={commandPaletteOpen} onOpenChange={setCommandPaletteOpen} />
       <CurlImportDialog open={curlImportOpen} onOpenChange={setCurlImportOpen} />
     </>
   )

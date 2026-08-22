@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Boxes, Globe, FolderPlus, Folder as FolderIcon, History, Plus, Search, X } from 'lucide-react'
+import { Globe, FolderPlus, Folder as FolderIcon, Plus, Search, X } from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -38,18 +37,11 @@ import {
 import { FolderRow } from './FolderRow'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
-import { GlobalSearchResults, type GlobalSearchActionId } from '@/features/endpoints/components/GlobalSearchResults'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 import { matchesEndpointQuery } from '@/lib/endpointSearch'
-import { activateEnvironment } from '@/features/variables/api'
-import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import type { Endpoint } from '@/types/endpoint'
 import type { Folder } from '@/types/folder'
-import type { Project } from '@/types/project'
-import type { Resource } from '@/types/resource'
-import type { ScenarioSuite } from '@/types/scenario'
-import type { Environment } from '@/types/variable'
 
 const ROOT_DROP_ID = '__root__'
 
@@ -90,20 +82,8 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const activeTabId = useUIStore((s) => s.activeTabId)
   const openTab = useUIStore((s) => s.openTab)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
-  const recentSearchQueries = useUIStore((s) => s.recentSearchQueries)
-  const recordRecentSearchQuery = useUIStore((s) => s.recordRecentSearchQuery)
   const closeTab = useUIStore((s) => s.closeTab)
   const initDraft = useUIStore((s) => s.initDraft)
-  const setSelectedProject = useUIStore((s) => s.setSelectedProject)
-  const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
-  const setActiveScenarioSuiteId = useUIStore((s) => s.setActiveScenarioSuiteId)
-  const triggerOpenScenarioSuite = useUIStore((s) => s.triggerOpenScenarioSuite)
-  const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
-  const theme = useUIStore((s) => s.theme)
-  const toggleTheme = useUIStore((s) => s.toggleTheme)
-  const triggerShortcutsDialog = useUIStore((s) => s.triggerShortcutsDialog)
-  const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
-  const queryClient = useQueryClient()
 
   const { data: defaultHeaders } = useProjectDefaultHeaders(projectId)
 
@@ -115,15 +95,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const [activeEndpoint, setActiveEndpoint] = useState<Endpoint | null>(null)
   const [showSearch, setShowSearch] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
-  // Phase 6.2 P2-5 — 'project' (default, unchanged behavior) filters this panel's own
-  // endpoint tree; 'global' swaps the tree for a flat cross-project result list covering
-  // every one of the user's projects, not only already-expanded sidebar panels. Persisted
-  // as a device preference (2026-08-22 UX audit follow-up) so a habitual global-search
-  // user doesn't have to re-toggle it every time they reopen search.
-  const searchScope = useUIStore((s) => s.sidebarSearchScope)
-  const setSearchScope = useUIStore((s) => s.setSidebarSearchScope)
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const globalSearchResultsRef = useRef<HTMLDivElement>(null)
 
   const sidebarSearchTrigger = useUIStore((s) => s.sidebarSearchTrigger)
   useEffect(() => {
@@ -133,18 +105,6 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
       searchInputRef.current?.focus()
     })
   }, [sidebarSearchTrigger])
-
-  // Ctrl+Shift+K — same as Ctrl+K but jumps straight to global (cross-project) scope,
-  // skipping the toggle click (2026-08-22 UX audit follow-up, command-palette opportunity).
-  const sidebarGlobalSearchTrigger = useUIStore((s) => s.sidebarGlobalSearchTrigger)
-  useEffect(() => {
-    if (sidebarGlobalSearchTrigger === 0) return
-    setSearchScope('global')
-    requestAnimationFrame(() => {
-      setShowSearch(true)
-      searchInputRef.current?.focus()
-    })
-  }, [sidebarGlobalSearchTrigger, setSearchScope])
 
   const createFolder = useCreateFolder(projectId)
   const updateFolder = useUpdateFolder(projectId)
@@ -214,7 +174,6 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   )
 
   const isFiltering = filterQuery.trim().length > 0
-  const isGlobalSearch = showSearch && searchScope === 'global' && isFiltering
 
   const endpointsByFolder = useMemo(() => {
     const map = new Map<string, Endpoint[]>()
@@ -387,74 +346,9 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     }
   }
 
-  function closeSearch(recordQuery = false) {
-    if (recordQuery && searchScope === 'global' && filterQuery.trim()) {
-      recordRecentSearchQuery(filterQuery)
-    }
+  function closeSearch() {
     setShowSearch(false)
     setFilterQuery('')
-    // Deliberately does not reset searchScope — it's a persisted device preference now
-    // (2026-08-22 UX audit follow-up), not per-session state, so it should carry over the
-    // next time search opens rather than always falling back to 'project'.
-  }
-
-  function handleGlobalEndpointSelect(endpoint: Endpoint, project: Project) {
-    setSelectedProject(project.id)
-    openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId: project.id })
-    recordRecentEndpoint({
-      endpointId: endpoint.id,
-      projectId: project.id,
-      method: endpoint.method,
-      name: endpoint.name ?? endpoint.path,
-      path: endpoint.path,
-    })
-    closeSearch(true)
-  }
-
-  function handleGlobalResourceSelect(resource: Resource, project: Project) {
-    setSelectedProject(project.id)
-    openResourceFieldManager(resource.id)
-    closeSearch(true)
-  }
-
-  function handleGlobalWorkflowSelect(suite: ScenarioSuite, project: Project) {
-    setSelectedProject(project.id)
-    setActiveScenarioSuiteId(suite.id)
-    triggerOpenScenarioSuite()
-    closeSearch(true)
-  }
-
-  // Activates the environment directly via the API + a targeted invalidation, rather than
-  // the `useActivateEnvironment(selectedProjectId)` mutation hook — that hook is bound to
-  // the *current* render's selectedProjectId, which is still the old project in this same
-  // synchronous handler (the `setSelectedProject` call above only takes effect next
-  // render), so its invalidation would target the wrong project's query key.
-  function handleGlobalEnvironmentSelect(environment: Environment, project: Project) {
-    setSelectedProject(project.id)
-    const previous = useUIStore.getState().activeEnvironmentId
-    setActiveEnvironment(environment.id)
-    activateEnvironment(environment.id)
-      .catch(() => {
-        setActiveEnvironment(previous)
-        toast.error('Failed to activate environment')
-      })
-      .finally(() => {
-        void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(project.id) })
-      })
-    closeSearch(true)
-  }
-
-  function handleGlobalActionSelect(actionId: GlobalSearchActionId) {
-    if (actionId === 'toggle-theme') toggleTheme()
-    else if (actionId === 'open-shortcuts') triggerShortcutsDialog()
-    else setIsCreatingProject(true)
-    closeSearch(true)
-  }
-
-  function handleGlobalProjectSelect(project: Project) {
-    setSelectedProject(project.id)
-    openTab({ type: 'project', id: project.id, endpointId: '', projectId: project.id, label: project.name })
-    closeSearch(true)
   }
 
   function toggleSearch() {
@@ -750,11 +644,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') { e.preventDefault(); closeSearch(); return }
-                if (isGlobalSearch && e.key === 'ArrowDown') {
-                  e.preventDefault()
-                  globalSearchResultsRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
-                }
+                if (e.key === 'Escape') { e.preventDefault(); closeSearch() }
               }}
               aria-label="Filter endpoints"
             />
@@ -768,64 +658,9 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                 <X size={11} />
               </button>
             )}
-            <button
-              className={cn(
-                'w-6 h-6 flex items-center justify-center rounded-sm shrink-0',
-                searchScope === 'global' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
-              )}
-              onClick={() => setSearchScope(searchScope === 'global' ? 'project' : 'global')}
-              aria-pressed={searchScope === 'global'}
-              aria-label={searchScope === 'global' ? 'Search this project only' : 'Search all projects'}
-              title={searchScope === 'global' ? 'Search this project only' : 'Search all projects'}
-            >
-              <Boxes size={12} />
-            </button>
           </div>
         )}
 
-        {/* Recent global search queries — shown only while global scope is on but nothing
-            has been typed yet, so re-running a past search is one click instead of
-            re-remembering and re-typing it (2026-08-22 UX audit follow-up). Selecting one
-            fills the input, which then falls through to the normal isGlobalSearch path below. */}
-        {showSearch && searchScope === 'global' && !isFiltering && recentSearchQueries.length > 0 && (
-          <div className="px-2 py-1.5 flex flex-col gap-1 border-b border-border/40">
-            <span className="px-0.5 text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-              Recent searches
-            </span>
-            <div className="flex flex-col gap-0.5">
-              {recentSearchQueries.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  className="w-full min-h-7 px-1.5 py-1 flex items-center gap-1.5 rounded-sm text-left hover:bg-accent hover:text-accent-foreground"
-                  onClick={() => setFilterQuery(q)}
-                >
-                  <History size={12} className="shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 flex-1 truncate text-xs">{q}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Global (cross-project) search results — Phase 6.2 P2-5 — replaces the tree
-            entirely while active, rather than hiding it via CSS, so a matching endpoint
-            name can never appear twice in the DOM at once. */}
-        {isGlobalSearch ? (
-          <GlobalSearchResults
-            ref={globalSearchResultsRef}
-            query={filterQuery}
-            theme={theme}
-            onSelectEndpoint={handleGlobalEndpointSelect}
-            onSelectResource={handleGlobalResourceSelect}
-            onSelectWorkflow={handleGlobalWorkflowSelect}
-            onSelectEnvironment={handleGlobalEnvironmentSelect}
-            onSelectProject={handleGlobalProjectSelect}
-            onSelectAction={handleGlobalActionSelect}
-            onExitToInput={() => searchInputRef.current?.focus()}
-            onClose={closeSearch}
-          />
-        ) : (
         <div
           ref={treeRef}
           role="tree"
@@ -935,7 +770,6 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             </>
           )}
         </div>
-        )}
 
         <EndpointFormModal
           projectId={projectId}

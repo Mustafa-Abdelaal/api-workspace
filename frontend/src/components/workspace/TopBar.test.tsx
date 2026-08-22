@@ -62,6 +62,15 @@ describe('TopBar', () => {
     expect(await screen.findByText('Keyboard Shortcuts')).toBeInTheDocument()
   })
 
+  // ── Command Palette wiring (2026-08-22 command-palette slice) ──────────────
+
+  it('opens the CommandPalette when commandPaletteTrigger is bumped externally', async () => {
+    renderTopBar()
+    expect(screen.queryByRole('textbox', { name: /command palette search/i })).not.toBeInTheDocument()
+    useUIStore.getState().triggerCommandPalette()
+    expect(await screen.findByRole('textbox', { name: /command palette search/i })).toBeInTheDocument()
+  })
+
   // ── Persistent unresolved-variable indicator (2026-08-20 UX audit P2-11 remainder) ──
 
   it('shows no unresolved-variable badge when there is no active tab', () => {
