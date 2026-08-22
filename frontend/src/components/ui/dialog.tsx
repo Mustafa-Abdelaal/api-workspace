@@ -62,13 +62,15 @@ function DialogContent({
   showCloseButton = true,
   maximizable = false,
   resizable = false,
+  defaultMaximized = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
   maximizable?: boolean
   resizable?: boolean
+  defaultMaximized?: boolean
 }) {
-  const [isMaximized, setIsMaximized] = React.useState(false)
+  const [isMaximized, setIsMaximized] = React.useState(maximizable && defaultMaximized)
   const [rect, setRect] = React.useState<ResizeRect | null>(null)
   const popupRef = React.useRef<HTMLDivElement>(null)
 

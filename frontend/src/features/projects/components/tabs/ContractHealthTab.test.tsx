@@ -125,6 +125,27 @@ describe('ContractHealthTab', () => {
     )
   })
 
+  // ── Last Modified column ─────────────────────────────────────────────────────
+
+  it('renders the endpoint\'s updated_at as the Last Modified column value', async () => {
+    renderTab()
+    await waitFor(() => expect(screen.getAllByText('/users').length).toBeGreaterThan(0))
+    const expected = new Date(mockEndpoints[0].updated_at).toLocaleString()
+    expect(screen.getAllByText(expected).length).toBeGreaterThan(0)
+  })
+
+  it('sorts by Last Modified when that column header is clicked', async () => {
+    const user = userEvent.setup()
+    renderTab()
+    await waitFor(() => expect(screen.getAllByText('/users').length).toBeGreaterThan(0))
+
+    const header = screen.getByRole('button', { name: /Last Modified/ })
+    await user.click(header)
+
+    // Sorting should not error and should preserve every row.
+    expect(screen.getAllByText('/users').length).toBeGreaterThan(0)
+  })
+
   // ── Sorting (boundary interaction) ──────────────────────────────────────────
 
   it('toggles sort direction on the Endpoint column header when clicked twice', async () => {

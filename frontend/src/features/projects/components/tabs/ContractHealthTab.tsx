@@ -13,7 +13,7 @@ interface ContractHealthTabProps {
   project: Project
 }
 
-type SortKey = 'endpoint' | 'dto' | 'resource' | 'examples'
+type SortKey = 'endpoint' | 'dto' | 'resource' | 'examples' | 'modified'
 
 function exampleStatus(row: ContractHealthRow) {
   if (row.staleExampleCount > 0) {
@@ -83,6 +83,11 @@ export function ContractHealthTab({ project }: ContractHealthTabProps) {
           break
         case 'examples':
           cmp = a.staleExampleCount - b.staleExampleCount || a.exampleCount - b.exampleCount
+          break
+        case 'modified':
+          cmp =
+            (a.lastModifiedAt ? new Date(a.lastModifiedAt).getTime() : 0) -
+            (b.lastModifiedAt ? new Date(b.lastModifiedAt).getTime() : 0)
           break
       }
       return sort.dir === 'asc' ? cmp : -cmp
@@ -171,6 +176,13 @@ export function ContractHealthTab({ project }: ContractHealthTabProps) {
           onClick={() => toggleSort('examples')}
           className="w-28 shrink-0"
         />
+        <SortHeader
+          label="Last Modified"
+          active={sort.key === 'modified'}
+          dir={sort.dir}
+          onClick={() => toggleSort('modified')}
+          className="w-32 shrink-0"
+        />
       </div>
 
       {sorted.map((row) => {
@@ -221,6 +233,10 @@ export function ContractHealthTab({ project }: ContractHealthTabProps) {
             <span className={cn('w-28 shrink-0 flex items-center gap-1 text-xs', status.className)}>
               <status.Icon size={11} />
               {status.label}
+            </span>
+
+            <span className="w-32 shrink-0 text-xs text-muted-foreground truncate">
+              {row.lastModifiedAt ? new Date(row.lastModifiedAt).toLocaleString() : '—'}
             </span>
           </button>
         )

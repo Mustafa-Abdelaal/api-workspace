@@ -10,6 +10,7 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useUpdateProfile } from '@/hooks/useUpdateProfile'
 import { useChangePassword } from '@/hooks/useChangePassword'
 import { useRegenerateToken } from '@/hooks/useRegenerateToken'
+import { useLogout } from '@/features/auth/queries/useAuthMutations'
 import { ApiError } from '@/lib/api'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 
@@ -20,6 +21,7 @@ export function ProfilePage() {
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const { mutate: logout, isPending: isLoggingOut } = useLogout()
 
   const updateProfile = useUpdateProfile()
   const changePassword = useChangePassword()
@@ -100,6 +102,11 @@ export function ProfilePage() {
           aria-label="Keyboard shortcuts"
           title="Keyboard shortcuts (?)">
           <Keyboard size={14} />
+        </Button>
+        <Button variant="ghost" size="sm"
+          className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+          onClick={() => logout()} disabled={isLoggingOut} aria-label="Log out">
+          {isLoggingOut ? 'Logging out…' : 'Log out'}
         </Button>
       </div>
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />

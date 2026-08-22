@@ -169,6 +169,7 @@ Each row shows:
 | **Request Schema** | Whether a Request DTO exists, and how many fields it has. |
 | **Response Resource** | Whether a Resource is linked, its name, and its field count. |
 | **Examples** | How many saved examples exist, and — if any — how many are **stale** (their captured contract snapshot no longer matches the endpoint's current DTO/Resource fields, the same staleness check the Examples tab already flags one endpoint at a time). |
+| **Last Modified** | The most recent update timestamp across the endpoint itself, its linked Request DTO/Response Resource, and their fields — a quick "what changed recently" signal. This is not a full change history (it doesn't show *what* changed, just *when* something last did). |
 
 Click any row to open that endpoint. Click a column header to sort by it (click again to reverse the order).
 

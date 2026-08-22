@@ -46,12 +46,21 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     expect(screen.getByText('New Workflow')).toBeInTheDocument()
   })
 
-  it('can be maximized to fill the viewport', () => {
+  it('opens already maximized to fill the viewport', () => {
     renderWithProviders(
       <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
     )
-    fireEvent.click(screen.getByRole('button', { name: /^maximize$/i }))
     expect(screen.getByRole('dialog').className).toMatch(/\btop-4\b/)
+    expect(screen.getByRole('button', { name: /^restore$/i })).toBeInTheDocument()
+  })
+
+  it('can be restored back to its default size', () => {
+    renderWithProviders(
+      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^restore$/i }))
+    expect(screen.getByRole('dialog').className).not.toMatch(/\btop-4\b/)
+    expect(screen.getByRole('button', { name: /^maximize$/i })).toBeInTheDocument()
   })
 
   it('Create button is disabled when name is empty', () => {

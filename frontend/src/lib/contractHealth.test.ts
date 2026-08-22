@@ -200,4 +200,38 @@ describe('computeContractHealthRows', () => {
     expect(rows[1].endpointId).toBe('ep-b')
     expect(rows[1].dtoLinked).toBe(false)
   })
+
+  // ── lastModifiedAt ───────────────────────────────────────────────────────────
+
+  it('reports the endpoint\'s own updated_at as lastModifiedAt when nothing else is linked', () => {
+    const endpoint = makeEndpoint({ updated_at: '2026-03-01T00:00:00.000000Z' })
+
+    const [row] = computeContractHealthRows([endpoint], [], {}, {}, {}, {})
+
+    expect(row.lastModifiedAt).toBe('2026-03-01T00:00:00.000000Z')
+  })
+
+  it('picks the most recent timestamp across the endpoint, DTO, resource, and their fields', () => {
+    const endpoint = makeEndpoint({ resource_id: 'res-1', updated_at: '2026-01-01T00:00:00.000000Z' })
+    const dto = makeDTO({ updated_at: '2026-01-05T00:00:00.000000Z' })
+    const resource = makeResource({ id: 'res-1', updated_at: '2026-01-02T00:00:00.000000Z' })
+    const dtoField = makeField({ id: 'field-dto', updated_at: '2026-01-10T00:00:00.000000Z' })
+    const resourceField = makeField({
+      id: 'field-res',
+      fieldable_type: 'resource',
+      fieldable_id: 'res-1',
+      updated_at: '2026-01-03T00:00:00.000000Z',
+    })
+
+    const [row] = computeContractHealthRows(
+      [endpoint],
+      [resource],
+      { [endpoint.id]: dto },
+      { [dto.id]: [dtoField] },
+      { [resource.id]: [resourceField] },
+      {},
+    )
+
+    expect(row.lastModifiedAt).toBe('2026-01-10T00:00:00.000000Z')
+  })
 })

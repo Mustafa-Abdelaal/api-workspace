@@ -39,7 +39,7 @@ Click your email in the top-right corner of the workspace header to open your **
 
 ## Logging out
 
-**Log out** is in the top-right of the workspace header. It only ends *this* session — if you're logged in elsewhere (another browser, another device), those stay active. Logging out hides your open tabs, active environment, and cached data from this browser, so the next person to log in on this machine never sees anything left over from your session — but your own tabs aren't discarded: log back in on the same machine and your working set comes right back. Your device preferences (theme, panel widths) were never session data and are unaffected by logging out either way.
+**Log out** is in the top-right of the workspace header, and also in the header of the standalone **Profile** and **Admin Users** pages — so you're never stuck needing to navigate back to the workspace just to sign out. It only ends *this* session — if you're logged in elsewhere (another browser, another device), those stay active. Logging out hides your open tabs, active environment, and cached data from this browser, so the next person to log in on this machine never sees anything left over from your session — but your own tabs aren't discarded: log back in on the same machine and your working set comes right back. Your device preferences (theme, panel widths) were never session data and are unaffected by logging out either way.
 
 ---
 

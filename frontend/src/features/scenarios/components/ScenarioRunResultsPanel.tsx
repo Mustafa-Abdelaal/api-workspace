@@ -64,7 +64,7 @@ export function ScenarioRunResultsPanel({ suite, open, onOpenChange, autoRunSign
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto" maximizable>
+      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto" maximizable defaultMaximized>
         <DialogHeader>
           <DialogTitle className="text-sm font-medium font-mono flex items-center gap-1.5 flex-wrap">
             <span>{suite.name}</span>

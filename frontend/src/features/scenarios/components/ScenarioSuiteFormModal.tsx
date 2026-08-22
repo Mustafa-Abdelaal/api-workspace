@@ -493,7 +493,7 @@ export function ScenarioSuiteFormModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl max-h-[85vh] overflow-y-auto" maximizable resizable>
+      <DialogContent className="sm:max-w-4xl max-h-[85vh] overflow-y-auto" maximizable resizable defaultMaximized>
         <DialogHeader>
           <DialogTitle className="text-sm font-medium">
             {isEditMode ? 'Edit Workflow' : 'New Workflow'}

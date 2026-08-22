@@ -75,6 +75,38 @@ describe('DialogContent maximize toggle', () => {
   })
 })
 
+describe('DialogContent defaultMaximized', () => {
+  it('opens already maximized when maximizable and defaultMaximized are both set', () => {
+    renderWithProviders(
+      <Dialog open onOpenChange={vi.fn()}>
+        <DialogContent maximizable defaultMaximized>
+          <DialogHeader>
+            <DialogTitle>Test Dialog</DialogTitle>
+          </DialogHeader>
+          <div>Body content</div>
+        </DialogContent>
+      </Dialog>,
+    )
+    const popup = screen.getByRole('dialog')
+    expect(popup.className).toMatch(/\btop-4\b/)
+    expect(screen.getByRole('button', { name: /^restore$/i })).toBeInTheDocument()
+  })
+
+  it('ignores defaultMaximized when maximizable is not set', () => {
+    renderWithProviders(
+      <Dialog open onOpenChange={vi.fn()}>
+        <DialogContent defaultMaximized>
+          <DialogHeader>
+            <DialogTitle>Test Dialog</DialogTitle>
+          </DialogHeader>
+          <div>Body content</div>
+        </DialogContent>
+      </Dialog>,
+    )
+    expect(screen.getByRole('dialog').className).not.toMatch(/\btop-4\b/)
+  })
+})
+
 describe('DialogContent resizable', () => {
   function renderResizableDialog(extraProps: { maximizable?: boolean } = {}) {
     return renderWithProviders(

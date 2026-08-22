@@ -256,4 +256,9 @@ describe('AdminUsersPage', () => {
     await user.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
     expect(screen.getByText('Keyboard Shortcuts')).toBeInTheDocument()
   })
+
+  it('renders a Log out button in the header', () => {
+    renderAdminPage()
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
+  })
 })

@@ -228,12 +228,21 @@ describe('ScenarioRunResultsPanel', () => {
     expect(screen.getByText(/click run to fire this workflow's steps in order/i)).toBeInTheDocument()
   })
 
-  it('can be maximized to fill the viewport', () => {
+  it('opens already maximized to fill the viewport', () => {
     renderWithProviders(
       <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
     )
-    fireEvent.click(screen.getByRole('button', { name: /^maximize$/i }))
     expect(screen.getByRole('dialog').className).toMatch(/\btop-4\b/)
+    expect(screen.getByRole('button', { name: /^restore$/i })).toBeInTheDocument()
+  })
+
+  it('can be restored back to its default size', () => {
+    renderWithProviders(
+      <ScenarioRunResultsPanel suite={mockScenarioSuites[0]} open onOpenChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^restore$/i }))
+    expect(screen.getByRole('dialog').className).not.toMatch(/\btop-4\b/)
+    expect(screen.getByRole('button', { name: /^maximize$/i })).toBeInTheDocument()
   })
 
   it('a defined autoRunSignal fires a run without clicking Run (Finding 14)', async () => {

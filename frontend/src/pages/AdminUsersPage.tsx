@@ -28,6 +28,7 @@ import { useAdminUsers } from '@/hooks/useAdminUsers'
 import { useAdminProjects } from '@/hooks/useAdminProjects'
 import { useCreateAdminUser } from '@/hooks/useCreateAdminUser'
 import { useDeleteAdminUser } from '@/hooks/useDeleteAdminUser'
+import { useLogout } from '@/features/auth/queries/useAuthMutations'
 import { ASSIGNABLE_ROLES, ROLE_LABELS } from '@/features/projects/constants'
 import { ApiError } from '@/lib/api'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
@@ -66,6 +67,7 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const { mutate: logout, isPending: isLoggingOut } = useLogout()
 
   const filteredUsers = users.filter((u) => {
     const q = filterQuery.trim().toLowerCase()
@@ -137,6 +139,11 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
           aria-label="Keyboard shortcuts"
           title="Keyboard shortcuts (?)">
           <Keyboard size={14} />
+        </Button>
+        <Button variant="ghost" size="sm"
+          className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+          onClick={() => logout()} disabled={isLoggingOut} aria-label="Log out">
+          {isLoggingOut ? 'Logging out…' : 'Log out'}
         </Button>
       </div>
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />

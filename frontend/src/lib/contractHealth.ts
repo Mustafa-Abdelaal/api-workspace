@@ -17,6 +17,7 @@ export interface ContractHealthRow {
   resourceFieldCount: number
   exampleCount: number
   staleExampleCount: number
+  lastModifiedAt: string | null
 }
 
 /** Aggregates the same per-endpoint DTO/Resource/Example signals `EndpointSummaryCard`
@@ -55,6 +56,14 @@ export function computeContractHealthRows(
           .stale,
     ).length
 
+    const lastModifiedAt = latestTimestamp([
+      endpoint.updated_at,
+      dto?.updated_at,
+      resource?.updated_at,
+      ...dtoFields.map((f) => f.updated_at),
+      ...resourceFields.map((f) => f.updated_at),
+    ])
+
     return {
       endpointId: endpoint.id,
       method: endpoint.method,
@@ -67,6 +76,16 @@ export function computeContractHealthRows(
       resourceFieldCount: resourceFields.length,
       exampleCount: examples.length,
       staleExampleCount,
+      lastModifiedAt,
     }
   })
+}
+
+/** Most recent of a set of ISO timestamps, ignoring missing ones — `null` when none exist. */
+function latestTimestamp(timestamps: (string | null | undefined)[]): string | null {
+  return timestamps.reduce<string | null>((latest, ts) => {
+    if (!ts) return latest
+    if (!latest) return ts
+    return new Date(ts).getTime() > new Date(latest).getTime() ? ts : latest
+  }, null)
 }
