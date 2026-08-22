@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { toast } from 'sonner'
 import { FieldTable } from './FieldTable'
 import type { Field } from '@/types/field'
 
@@ -171,7 +172,40 @@ describe('FieldTable', () => {
     fireEvent.click(screen.getByRole('button', { name: /delete field email/i }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: /^delete$/i }))
-    expect(onDelete).toHaveBeenCalledWith('f1')
+    // Second arg is the onSuccess callback FieldTable forwards so its Undo toast only
+    // fires once the delete actually confirms (2026-08-20 UX audit P1-5 remainder).
+    expect(onDelete).toHaveBeenCalledWith('f1', expect.any(Function))
+  })
+
+  it('shows a success toast with an Undo action that re-creates the deleted field (2026-08-20 UX audit P1-5 remainder)', async () => {
+    const onCreate = vi.fn()
+    // Simulates the real onDelete wiring (DTOManager/ResourceFieldManager forward the
+    // mutate()-level onSuccess) — the toast only fires once this resolves.
+    const onDelete = vi.fn((_id: string, onSuccess?: () => void) => onSuccess?.())
+    const toastSuccessSpy = vi.spyOn(toast, 'success')
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        canEdit
+        onCreate={onCreate}
+        onUpdate={vi.fn()}
+        onDelete={onDelete}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /delete field email/i }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /^delete$/i }))
+
+    expect(toastSuccessSpy).toHaveBeenCalledWith(
+      'Deleted field "email"',
+      expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+    )
+    const [, options] = toastSuccessSpy.mock.calls[0] as Parameters<typeof toast.success>
+    const action = options?.action as unknown as { onClick: (e: unknown) => void }
+    action.onClick(undefined)
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'email', type: 'string' }))
+    toastSuccessSpy.mockRestore()
   })
 
   it('cache reactivity: setQueryData update is reflected via useQuery (structural check)', async () => {

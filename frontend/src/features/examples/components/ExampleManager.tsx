@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { AlertTriangle, BookOpen, Plus, X, Pencil, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUIStore } from '@/lib/store'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
-import { useDeleteExample } from '@/features/examples/queries/useExampleMutations'
+import { useCreateExample, useDeleteExample } from '@/features/examples/queries/useExampleMutations'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -32,6 +33,7 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
   const { data: examples, isLoading, isError } = useExampleList(tab.endpointId)
   const loadExampleIntoDraft = useUIStore((s) => s.loadExampleIntoDraft)
   const deleteExample = useDeleteExample(tab.endpointId)
+  const createExample = useCreateExample(tab.endpointId)
 
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find(e => e.id === tab.endpointId)
@@ -92,9 +94,33 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
   }
 
   async function handleConfirmDelete(id: string) {
+    // Captured before delete so Undo can re-create the same example — reversible by a
+    // single re-create, so it gets an Undo toast like FolderRow's move-undo
+    // (2026-08-20 UX audit P1-5 remainder).
+    const example = sorted.find((e) => e.id === id)
     await deleteExample.mutateAsync(id)
     if (selectedExampleId === id) setSelectedExampleId(null)
     setDeletingId(null)
+    if (example) {
+      toast.success(`Deleted "${example.name}"`, {
+        action: {
+          label: 'Undo',
+          onClick: () =>
+            createExample.mutate({
+              name: example.name,
+              request_method: example.request_method,
+              request_url: example.request_url,
+              request_headers: example.request_headers,
+              request_query_params: example.request_query_params,
+              request_body: example.request_body,
+              response_status_code: example.response_status_code,
+              response_body: example.response_body,
+              contract_snapshot: example.contract_snapshot,
+              order: example.order,
+            }),
+        },
+      })
+    }
   }
 
   return (

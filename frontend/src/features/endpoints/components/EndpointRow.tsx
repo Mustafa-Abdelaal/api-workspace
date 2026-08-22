@@ -6,7 +6,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useUIStore } from '@/lib/store'
-import { useDeleteEndpoint, useDuplicateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
+import { useCreateEndpoint, useDeleteEndpoint, useDuplicateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -24,7 +24,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '@/components/ui/context-menu'
-import type { Endpoint } from '@/types/endpoint'
+import type { CreateEndpointPayload, Endpoint } from '@/types/endpoint'
 
 interface EndpointRowProps {
   endpoint: Endpoint
@@ -56,6 +56,7 @@ export function EndpointRow({
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const deleteEndpoint = useDeleteEndpoint(endpoint.project_id)
   const duplicateEndpoint = useDuplicateEndpoint(endpoint.project_id)
+  const createEndpoint = useCreateEndpoint(endpoint.project_id)
   const rowRef = useRef<HTMLDivElement>(null)
 
   // Favoriting is a personal nav aid, not a content edit — available regardless of `canEdit`.
@@ -81,8 +82,32 @@ export function EndpointRow({
   }, [isActive])
 
   function handleDeleteConfirm() {
+    // Captured before delete so Undo can re-create the same endpoint — a delete here is
+    // reversible by a single re-create, so it gets an Undo toast like FolderRow's
+    // move-undo and ExtractResourceDialog's create-undo (2026-08-20 UX audit P1-5 remainder).
+    const recreatePayload: CreateEndpointPayload = {
+      method: endpoint.method,
+      path: endpoint.path,
+      name: endpoint.name,
+      description: endpoint.description,
+      auth_type: endpoint.auth_type,
+      auth_config: endpoint.auth_config,
+      resource_id: endpoint.resource_id,
+      request_schema_id: endpoint.request_schema_id,
+      folder_id: endpoint.folder_id,
+      query_params: endpoint.query_params,
+      headers: endpoint.headers,
+    }
     deleteEndpoint.mutate(endpoint.id, {
-      onSuccess: () => onDeleted(endpoint.id),
+      onSuccess: () => {
+        onDeleted(endpoint.id)
+        toast.success(`Deleted "${endpoint.name ?? endpoint.path}"`, {
+          action: {
+            label: 'Undo',
+            onClick: () => createEndpoint.mutate(recreatePayload),
+          },
+        })
+      },
       onSettled: () => setShowDeleteDialog(false),
     })
   }
@@ -248,7 +273,8 @@ export function EndpointRow({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete endpoint</AlertDialogTitle>
           <AlertDialogDescription>
-            Delete &ldquo;{endpoint.name ?? endpoint.path}&rdquo;? This cannot be undone.
+            Delete &ldquo;{endpoint.name ?? endpoint.path}&rdquo;? You can undo this from the toast
+            right after deleting.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

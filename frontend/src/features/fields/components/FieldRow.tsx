@@ -156,7 +156,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
             <AlertDialogTitle>Delete field</AlertDialogTitle>
             <AlertDialogDescription>
               Delete &ldquo;{field.name}&rdquo;? This field may be used by endpoints or workflows
-              referencing this contract. This cannot be undone.
+              referencing this contract. You can undo this from the toast right after deleting.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

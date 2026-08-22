@@ -251,7 +251,7 @@ export function ResourceFieldManager({
               canEdit={canEdit}
               onCreate={(payload) => createField.mutate(payload)}
               onUpdate={(id, payload) => updateField.mutate({ id, payload })}
-              onDelete={(id) => deleteField.mutate(id)}
+              onDelete={(id, onSuccess) => deleteField.mutate(id, { onSuccess })}
               isCreating={createField.isPending}
               isPending={updateField.isPending || deleteField.isPending}
               shadowedNames={inheritedFieldNames}

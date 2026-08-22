@@ -2,6 +2,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -175,6 +176,39 @@ describe('ScenarioSuitePanel', () => {
 
     await waitFor(() => expect(screen.queryByText('Coupon Race')).not.toBeInTheDocument())
     expect(deleteCallCount).toBe(1)
+  })
+
+  it('shows a success toast with an Undo action that re-creates the deleted workflow (2026-08-20 UX audit P1-5 remainder)', async () => {
+    const toastSuccessSpy = vi.spyOn(toast, 'success')
+    const postBodies: unknown[] = []
+    server.use(
+      http.delete(`${API}/scenario-suites/:id`, () => new HttpResponse(null, { status: 204 })),
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        postBodies.push(await request.json())
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], id: 'recreated-id' } }, { status: 201 })
+      }),
+    )
+
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+
+    fireEvent.click(screen.getByRole('button', { name: /delete workflow Coupon Race/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+
+    await waitFor(() =>
+      expect(toastSuccessSpy).toHaveBeenCalledWith(
+        `Deleted "${mockScenarioSuites[0].name}"`,
+        expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+      ),
+    )
+    const call = toastSuccessSpy.mock.calls.find(([msg]) => msg === `Deleted "${mockScenarioSuites[0].name}"`)
+    const [, options] = call as Parameters<typeof toast.success>
+    const action = options?.action as unknown as { onClick: (e: unknown) => void }
+    action.onClick(undefined)
+
+    await waitFor(() => expect(postBodies).toHaveLength(1))
+    expect(postBodies[0]).toMatchObject({ name: mockScenarioSuites[0].name })
+    toastSuccessSpy.mockRestore()
   })
 
   it('duplicate button fires the mutation and the new suite appears in the list (Finding 17)', async () => {

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Zap, Plus, Pencil, Copy, Trash2, ChevronRight, FileText } from 'lucide-react'
+import { toast } from 'sonner'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,10 +11,14 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
-import { useDeleteScenarioSuite, useDuplicateScenarioSuite } from '@/features/scenarios/queries/useScenarioSuiteMutations'
+import {
+  useCreateScenarioSuite,
+  useDeleteScenarioSuite,
+  useDuplicateScenarioSuite,
+} from '@/features/scenarios/queries/useScenarioSuiteMutations'
 import { useUIStore } from '@/lib/store'
 import { SCENARIO_SUITE_TEMPLATES, type ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
-import type { ScenarioSuite } from '@/types/scenario'
+import type { ScenarioSuite, ScenarioStepPayload } from '@/types/scenario'
 
 interface ScenarioSuitePanelProps {
   projectId: string
@@ -24,6 +29,7 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
   const { data: suites, isLoading, isError } = useScenarioSuiteList(projectId)
 
   const deleteSuite = useDeleteScenarioSuite(projectId)
+  const createSuite = useCreateScenarioSuite(projectId)
 
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
@@ -85,7 +91,43 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
   }
 
   function handleDeleteConfirm(id: string) {
+    // Captured before delete so Undo can re-create the same workflow — reversible by a
+    // single re-create, so it gets an Undo toast like FolderRow's move-undo
+    // (2026-08-20 UX audit P1-5 remainder).
+    const suite = suites?.find((s) => s.id === id)
     deleteSuite.mutate(id, {
+      onSuccess: () => {
+        if (!suite) return
+        const steps: ScenarioStepPayload[] = suite.steps.map((step) => ({
+          endpoint_id: step.endpoint_id,
+          label: step.label,
+          method: step.method,
+          url: step.url,
+          headers: step.headers,
+          body: step.body,
+          assertions: step.assertions,
+          extract: step.extract,
+          thread_count: step.thread_count,
+          delay_ms: step.delay_ms,
+          auth_type: step.auth_type,
+          auth_config: step.auth_config,
+          blocking: step.blocking,
+          sort_order: step.sort_order,
+        }))
+        toast.success(`Deleted "${suite.name}"`, {
+          action: {
+            label: 'Undo',
+            onClick: () =>
+              createSuite.mutate({
+                name: suite.name,
+                description: suite.description,
+                thread_count: suite.thread_count,
+                delay_ms: suite.delay_ms,
+                steps,
+              }),
+          },
+        })
+      },
       onSettled: () => setDeletingId(null),
     })
   }

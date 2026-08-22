@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FieldRow } from './FieldRow'
@@ -12,7 +13,9 @@ interface FieldTableProps {
   canEdit: boolean
   onCreate: (payload: CreateFieldPayload) => void
   onUpdate: (id: string, payload: UpdateFieldPayload) => void
-  onDelete: (id: string) => void
+  /** `onSuccess` is forwarded to the underlying mutate() call so the Undo toast below only
+   *  fires once the delete actually confirms — not optimistically before the request settles. */
+  onDelete: (id: string, onSuccess?: () => void) => void
   isCreating?: boolean
   isPending?: boolean
   /** Names also defined on the parent resource — flagged as shadowing an inherited
@@ -40,6 +43,33 @@ export function FieldTable({
   function handleCreate(payload: CreateFieldPayload) {
     onCreate(payload)
     setIsAddingNew(false)
+  }
+
+  // Fields are shared across endpoints/workflows with no undo on deletion, so this gets
+  // the same Undo-toast pattern as FolderRow's move-undo (2026-08-20 UX audit P1-5
+  // remainder). `onCreate`/`onDelete` are the same mutations the Add-field button and
+  // delete confirm already call — recreate uses the deleted field's own values. The toast
+  // fires from `onDelete`'s success callback, not optimistically, so a failed delete never
+  // shows a false "Deleted" toast with an Undo that would recreate a field never removed.
+  function handleDelete(field: Field) {
+    onDelete(field.id, () => {
+      toast.success(`Deleted field "${field.name}"`, {
+        action: {
+          label: 'Undo',
+          onClick: () =>
+            onCreate({
+              name: field.name,
+              type: field.type,
+              required: field.required,
+              nullable: field.nullable,
+              default_value: field.default_value,
+              example: field.example,
+              enum_values: field.enum_values,
+              resource_id: field.resource_id,
+            }),
+        },
+      })
+    })
   }
 
   return (
@@ -75,7 +105,7 @@ export function FieldTable({
             field={field}
             canEdit={canEdit}
             onUpdate={onUpdate}
-            onDelete={onDelete}
+            onDelete={() => handleDelete(field)}
             isPending={isPending}
             isShadowing={shadowedNames?.has(field.name) ?? false}
             isHighlighted={!!highlightFieldName && field.name === highlightFieldName}

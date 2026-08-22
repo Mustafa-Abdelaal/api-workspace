@@ -51,7 +51,9 @@ export function useDeleteField(invalidateKey: readonly string[]) {
     mutationFn: (id: string) => deleteField(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: invalidateKey })
-      toast.success('Field deleted')
+      // No generic success toast here — FieldTable's onDelete wiring shows a richer
+      // "Deleted field X" toast with Undo once this resolves (2026-08-20 UX audit P1-5
+      // remainder), gated on this same onSuccess via the mutate()-level callback it passes.
     },
     onError: (error) => { toastApiError(error) },
   })

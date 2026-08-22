@@ -184,6 +184,37 @@ describe('EndpointRow', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('shows a success toast with an Undo action that re-creates the deleted endpoint (2026-08-20 UX audit P1-5 remainder)', async () => {
+    const user = userEvent.setup()
+    const toastSuccessSpy = vi.spyOn(toast, 'success')
+    const postBodies: unknown[] = []
+    server.use(
+      http.post(`${API}/projects/${endpoint.project_id}/endpoints`, async ({ request }) => {
+        postBodies.push(await request.json())
+        return HttpResponse.json({ data: { ...endpoint, id: 'recreated-id' } }, { status: 201 })
+      }),
+    )
+    renderRow()
+    await user.click(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /^delete$/i }))
+
+    await waitFor(() =>
+      expect(toastSuccessSpy).toHaveBeenCalledWith(
+        `Deleted "${endpoint.path}"`,
+        expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+      ),
+    )
+    const call = toastSuccessSpy.mock.calls.find(([msg]) => msg === `Deleted "${endpoint.path}"`)
+    const [, options] = call as Parameters<typeof toast.success>
+    const action = options?.action as unknown as { onClick: (e: unknown) => void }
+    action.onClick(undefined)
+
+    await waitFor(() => expect(postBodies).toHaveLength(1))
+    expect(postBodies[0]).toMatchObject({ method: endpoint.method, path: endpoint.path })
+    toastSuccessSpy.mockRestore()
+  })
+
   it('closes the dialog when the delete API call fails (onSettled fires regardless)', async () => {
     server.use(
       http.delete(`${API}/endpoints/${endpoint.id}`, () =>

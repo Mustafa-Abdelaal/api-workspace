@@ -313,7 +313,7 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedBy
           canEdit={canEdit}
           onCreate={(payload) => confirmIfShared(() => createField.mutate(payload))}
           onUpdate={(id, payload) => confirmIfShared(() => updateField.mutate({ id, payload }))}
-          onDelete={(id) => confirmIfShared(() => deleteField.mutate(id))}
+          onDelete={(id, onSuccess) => confirmIfShared(() => deleteField.mutate(id, { onSuccess }))}
           isCreating={createField.isPending}
           isPending={updateField.isPending || deleteField.isPending}
         />

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -325,6 +326,38 @@ describe('ExampleManager', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel delete' }))
 
     expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument()
+  })
+
+  it('shows a success toast with an Undo action that re-creates the deleted example (2026-08-20 UX audit P1-5 remainder)', async () => {
+    const user = userEvent.setup()
+    const toastSuccessSpy = vi.spyOn(toast, 'success')
+    const postBodies: unknown[] = []
+    server.use(
+      http.post(`${API}/endpoints/${endpointId}/examples`, async ({ request }) => {
+        postBodies.push(await request.json())
+        return HttpResponse.json({ data: { ...mockExamples[0], id: 'recreated-id' } }, { status: 201 })
+      }),
+    )
+    renderManager()
+    await waitForExamples()
+
+    await user.click(screen.getByRole('button', { name: 'Delete Happy Path' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+
+    await waitFor(() =>
+      expect(toastSuccessSpy).toHaveBeenCalledWith(
+        `Deleted "${mockExamples[0].name}"`,
+        expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+      ),
+    )
+    const call = toastSuccessSpy.mock.calls.find(([msg]) => msg === `Deleted "${mockExamples[0].name}"`)
+    const [, options] = call as Parameters<typeof toast.success>
+    const action = options?.action as unknown as { onClick: (e: unknown) => void }
+    action.onClick(undefined)
+
+    await waitFor(() => expect(postBodies).toHaveLength(1))
+    expect(postBodies[0]).toMatchObject({ name: mockExamples[0].name })
+    toastSuccessSpy.mockRestore()
   })
 
   // ── Create modal ─────────────────────────────────────────────────────────────
