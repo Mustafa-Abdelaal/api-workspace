@@ -84,6 +84,28 @@ function joinPath(parent: PathKey, key: string): PathKey {
   return parent ? `${parent}.${key}` : key
 }
 
+const PREVIEW_FIELD_LIMIT = 6
+
+// Compact "N field(s): a, b, c, +N more" summary — the diff-style preview named in
+// the 2026-08-20 UX audit's §19-1 remainder ("show a compact diff-style preview of
+// the Resource it will create"). Reuses buildFieldPayloads's own output, so the
+// preview always matches exactly what Create will actually submit.
+function summarizeFieldNames(payloads: CreateFieldPayload[]): string {
+  if (payloads.length === 0) return 'no fields'
+  const names = payloads.map((p) => p.name)
+  if (names.length <= PREVIEW_FIELD_LIMIT) return names.join(', ')
+  const shown = names.slice(0, PREVIEW_FIELD_LIMIT).join(', ')
+  return `${shown}, +${names.length - PREVIEW_FIELD_LIMIT} more`
+}
+
+// A single computed string, not JSX text spread across lines/spans — JSX's line-based
+// whitespace collapsing makes hand-authored multi-node text unpredictable to assert on.
+function buildRootPreviewText(name: string, payloads: CreateFieldPayload[]): string {
+  const trimmedName = name.trim() || 'Untitled'
+  const count = payloads.length
+  return `Will create "${trimmedName}" — ${count} field${count === 1 ? '' : 's'}: ${summarizeFieldNames(payloads)}`
+}
+
 export function ExtractResourceDialog({
   open,
   onClose,
@@ -298,6 +320,7 @@ export function ExtractResourceDialog({
   )
   const canCreateRoot = rootName.trim().length > 0 && (rootSelection.size > 0 || rootHasExtractedBranch)
   const isEmpty = tree.fields.length === 0 && tree.branches.length === 0 && tree.opaque.length === 0
+  const rootFieldPayloads = buildFieldPayloads('', tree)
 
   function renderNode(path: PathKey, node: JsonTreeNode) {
     const selection = getSelection(path, node)
@@ -547,6 +570,12 @@ export function ExtractResourceDialog({
                 </SelectContent>
               </Select>
             </div>
+          )}
+
+          {!isEmpty && (
+            <p className="text-[10px] font-mono leading-snug rounded border border-border/50 bg-muted/30 px-2 py-1.5 text-muted-foreground">
+              {buildRootPreviewText(rootName, rootFieldPayloads)}
+            </p>
           )}
         </div>
 

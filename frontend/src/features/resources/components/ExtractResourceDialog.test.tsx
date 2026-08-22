@@ -156,6 +156,50 @@ describe('ExtractResourceDialog', () => {
     expect(screen.getByText('6 of 6 selected')).toBeInTheDocument()
   })
 
+  it('shows a diff-style preview of what Create will submit, including opaque fields like tags', () => {
+    renderDialog()
+    expect(
+      screen.getByText('Will create "Get User" — 7 fields: id, email, is_admin, score, age, avatar, +1 more'),
+    ).toBeInTheDocument()
+  })
+
+  it('preview updates live as fields are unchecked and the name changes', () => {
+    renderDialog()
+    fireEvent.click(screen.getAllByRole('checkbox')[0]) // uncheck id
+    fireEvent.change(screen.getByLabelText('Resource name'), { target: { value: 'Renamed' } })
+    expect(
+      screen.getByText('Will create "Renamed" — 6 fields: email, is_admin, score, age, avatar, tags'),
+    ).toBeInTheDocument()
+  })
+
+  it('preview truncates past 6 fields with a "+N more" suffix', () => {
+    seedResponse(
+      JSON.stringify({ a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8 }),
+    )
+    renderDialog()
+    expect(
+      screen.getByText('Will create "Get User" — 8 fields: a, b, c, d, e, f, +2 more'),
+    ).toBeInTheDocument()
+  })
+
+  it('preview falls back to "Untitled" when the name is empty', () => {
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('Resource name'), { target: { value: '' } })
+    expect(screen.getByText(/^Will create "Untitled" —/)).toBeInTheDocument()
+  })
+
+  it('preview falls back to "Untitled" when the name is whitespace-only', () => {
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('Resource name'), { target: { value: '   ' } })
+    expect(screen.getByText(/^Will create "Untitled" —/)).toBeInTheDocument()
+  })
+
+  it('no preview is shown when the response has no top-level fields', () => {
+    seedResponse('[]')
+    renderDialog()
+    expect(screen.queryByText(/will create/i)).not.toBeInTheDocument()
+  })
+
   it('closes when Cancel is clicked', () => {
     const onClose = vi.fn()
     renderDialog({ onClose })
