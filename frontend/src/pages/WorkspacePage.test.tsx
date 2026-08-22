@@ -6,7 +6,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
-import { mockUser, mockProjects, mockEndpoints, mockCreatedProjectId, mockCreatedEndpointId } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedProjectId, mockCreatedEndpointId } from '@/test/handlers'
 import { WorkspacePage } from './WorkspacePage'
 
 const API = 'http://localhost:8000/api'
@@ -659,5 +659,31 @@ describe('WorkspacePage — Phase 5.11 keyboard shortcuts', () => {
     fireEvent.keyDown(document, { key: 'E', ctrlKey: true, shiftKey: true })
 
     expect(useUIStore.getState().activeEnvironmentId).toBeNull()
+  })
+})
+
+// Workflow-as-a-Tab (2026-08-20 UX audit §21 / P2-7)
+describe('WorkspacePage — Workflow (scenario) tab routing', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('renders ScenarioTabView (Edit/Run toggle) for an active scenario-type tab', async () => {
+    const suite = mockScenarioSuites[0]
+    useUIStore.setState({
+      selectedProjectId: suite.project_id,
+      openTabs: [{ type: 'scenario', id: suite.id, endpointId: '', projectId: suite.project_id }],
+      activeTabId: suite.id,
+    })
+    renderWithProviders(<WorkspacePage />)
+
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Workflow view mode' })).toBeInTheDocument())
+    expect(screen.getByRole('tab', { name: /edit/i })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /run/i })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByDisplayValue(suite.name)).toBeInTheDocument())
   })
 })

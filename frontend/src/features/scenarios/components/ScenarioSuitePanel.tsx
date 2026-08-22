@@ -11,8 +11,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { useDeleteScenarioSuite, useDuplicateScenarioSuite } from '@/features/scenarios/queries/useScenarioSuiteMutations'
-import { ScenarioSuiteFormModal } from './ScenarioSuiteFormModal'
-import { ScenarioRunResultsPanel } from './ScenarioRunResultsPanel'
 import { useUIStore } from '@/lib/store'
 import { SCENARIO_SUITE_TEMPLATES, type ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
 import type { ScenarioSuite } from '@/types/scenario'
@@ -27,11 +25,6 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
 
   const deleteSuite = useDeleteScenarioSuite(projectId)
 
-  const [isFormOpen, setIsFormOpen] = useState(false)
-  const [editingSuite, setEditingSuite] = useState<ScenarioSuite | null>(null)
-  const [createTemplate, setCreateTemplate] = useState<ScenarioSuiteTemplateKey | undefined>(undefined)
-  const [runningSuite, setRunningSuite] = useState<ScenarioSuite | null>(null)
-  const [autoRunSignal, setAutoRunSignal] = useState<number | undefined>(undefined)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const rootRef = useRef<HTMLDivElement>(null)
@@ -40,6 +33,9 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
   const scenarioPanelTrigger = useUIStore((s) => s.scenarioPanelTrigger)
   const runActiveScenarioSuiteTrigger = useUIStore((s) => s.runActiveScenarioSuiteTrigger)
   const openScenarioSuiteTrigger = useUIStore((s) => s.openScenarioSuiteTrigger)
+  const openTab = useUIStore((s) => s.openTab)
+  const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
+  const setPendingScenarioSeed = useUIStore((s) => s.setPendingScenarioSeed)
 
   // Ctrl/Cmd+Shift+S — bring this section into view in the (potentially long) sidebar.
   useEffect(() => {
@@ -47,43 +43,45 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
     rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [scenarioPanelTrigger])
 
-  // Ctrl/Cmd+Shift+R — open + auto-run the active suite, if it belongs to this project.
+  // Ctrl/Cmd+Shift+R — open the active suite's tab in Run view; ScenarioRunView itself
+  // watches this same trigger counter (scoped to `activeScenarioSuiteId`) to auto-run once
+  // its tab is actually mounted and active.
   useEffect(() => {
     if (runActiveScenarioSuiteTrigger === 0) return
     const suite = suites?.find((s) => s.id === activeScenarioSuiteId)
     if (!suite) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to an external keyboard-shortcut trigger, not a render-driven derivation
-    setRunningSuite(suite)
-    setAutoRunSignal(runActiveScenarioSuiteTrigger)
+    openTab({ type: 'scenario', id: suite.id, endpointId: '', projectId })
+    setScenarioTabViewMode(suite.id, 'run')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- suites intentionally excluded: re-fires only on trigger bump, not on background refetches
   }, [runActiveScenarioSuiteTrigger, activeScenarioSuiteId])
 
   // Global search "jump to Workflow" — open (but don't auto-run) `activeScenarioSuiteId`'s
-  // run/view dialog, if it belongs to this project.
+  // tab in Run view, if it belongs to this project.
   useEffect(() => {
     if (openScenarioSuiteTrigger === 0) return
     const suite = suites?.find((s) => s.id === activeScenarioSuiteId)
     if (!suite) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to an external cross-panel navigation trigger, not a render-driven derivation
-    setRunningSuite(suite)
+    openTab({ type: 'scenario', id: suite.id, endpointId: '', projectId })
+    setScenarioTabViewMode(suite.id, 'run')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- suites intentionally excluded: re-fires only on trigger bump, not on background refetches
   }, [openScenarioSuiteTrigger, activeScenarioSuiteId])
 
   function handleOpenRun(suite: ScenarioSuite) {
     setActiveScenarioSuiteId(suite.id)
-    setAutoRunSignal(undefined)
-    setRunningSuite(suite)
+    openTab({ type: 'scenario', id: suite.id, endpointId: '', projectId })
+    setScenarioTabViewMode(suite.id, 'run')
   }
 
   function handleOpenCreate(template?: ScenarioSuiteTemplateKey) {
-    setEditingSuite(null)
-    setCreateTemplate(template)
-    setIsFormOpen(true)
+    const tabId = crypto.randomUUID()
+    if (template) setPendingScenarioSeed(tabId, { initialTemplate: template })
+    openTab({ type: 'scenario', id: tabId, endpointId: '', projectId })
+    setScenarioTabViewMode(tabId, 'edit')
   }
 
   function handleOpenEdit(suite: ScenarioSuite) {
-    setEditingSuite(suite)
-    setIsFormOpen(true)
+    openTab({ type: 'scenario', id: suite.id, endpointId: '', projectId })
+    setScenarioTabViewMode(suite.id, 'edit')
   }
 
   function handleDeleteConfirm(id: string) {
@@ -173,25 +171,6 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
             )
           })}
       </div>
-
-      {/* Create/edit modal — list auto-updates via TanStack Query cache invalidation. */}
-      <ScenarioSuiteFormModal
-        projectId={projectId}
-        suite={editingSuite ?? undefined}
-        open={isFormOpen}
-        onOpenChange={setIsFormOpen}
-        initialTemplate={editingSuite ? undefined : createTemplate}
-      />
-
-      {/* Run results dialog */}
-      {runningSuite && (
-        <ScenarioRunResultsPanel
-          suite={suites?.find((s) => s.id === runningSuite.id) ?? runningSuite}
-          open={!!runningSuite}
-          onOpenChange={(open) => { if (!open) { setRunningSuite(null); setAutoRunSignal(undefined) } }}
-          autoRunSignal={autoRunSignal}
-        />
-      )}
     </div>
   )
 }

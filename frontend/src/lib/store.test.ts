@@ -280,6 +280,96 @@ describe('useUIStore.reconcileTabsWithProjects', () => {
 
     expect(useUIStore.getState().requestDrafts['ep-1']).toBeUndefined()
   })
+
+  it('clears the pruned tab\'s scenario draft/view-mode/pending seed (Workflow-as-a-Tab, P2-7)', () => {
+    useUIStore.getState().openTab({ type: 'scenario', id: 'wf-1', endpointId: '', projectId: 'stale-proj' })
+    useUIStore.getState().seedScenarioDraft('wf-1', {
+      name: '', description: '', thread_count: '1', delay_ms: '0', steps: [],
+    })
+    useUIStore.getState().setScenarioTabViewMode('wf-1', 'run')
+    useUIStore.getState().setPendingScenarioSeed('wf-1', { initialTemplate: 'race-single-endpoint' })
+
+    useUIStore.getState().reconcileTabsWithProjects([])
+
+    expect(useUIStore.getState().scenarioDrafts['wf-1']).toBeUndefined()
+    expect(useUIStore.getState().activeScenarioTabViewMode['wf-1']).toBeUndefined()
+    expect(useUIStore.getState().pendingScenarioSeed['wf-1']).toBeUndefined()
+  })
+})
+
+// Workflow-as-a-Tab (2026-08-20 UX audit §21 / P2-7) — a Workflow suite's authoring draft
+// moved out of ScenarioSuiteFormModal's local useState into a tab-keyed store slice,
+// mirroring requestDrafts.
+describe('useUIStore — scenario (Workflow) tab drafts', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  const blankForm = { name: '', description: '', thread_count: '1', delay_ms: '0', steps: [] }
+
+  it('seedScenarioDraft creates a draft with empty transient fields', () => {
+    useUIStore.getState().seedScenarioDraft('wf-1', { ...blankForm, name: 'Coupon Race' })
+
+    expect(useUIStore.getState().scenarioDrafts['wf-1']).toEqual({
+      form: { ...blankForm, name: 'Coupon Race' },
+      dryRunResults: {},
+      fieldTouched: {},
+      collapsedKeys: [],
+      noExampleHint: {},
+    })
+  })
+
+  it('seedScenarioDraft is idempotent — a tab that already has a draft is left untouched', () => {
+    useUIStore.getState().seedScenarioDraft('wf-1', { ...blankForm, name: 'Original' })
+    useUIStore.getState().updateScenarioDraft('wf-1', (d) => ({ ...d, form: { ...d.form, name: 'Edited' } }))
+
+    useUIStore.getState().seedScenarioDraft('wf-1', { ...blankForm, name: 'Re-seed attempt' })
+
+    expect(useUIStore.getState().scenarioDrafts['wf-1'].form.name).toBe('Edited')
+  })
+
+  it('updateScenarioDraft no-ops when the tab has no draft yet', () => {
+    useUIStore.getState().updateScenarioDraft('never-seeded', (d) => ({ ...d, form: { ...d.form, name: 'x' } }))
+    expect(useUIStore.getState().scenarioDrafts['never-seeded']).toBeUndefined()
+  })
+
+  it('discardScenarioDraft removes the draft', () => {
+    useUIStore.getState().seedScenarioDraft('wf-1', blankForm)
+    useUIStore.getState().discardScenarioDraft('wf-1')
+    expect(useUIStore.getState().scenarioDrafts['wf-1']).toBeUndefined()
+  })
+
+  it('closeTab does not clear a scenario draft (P1-2 precedent extended to Workflow tabs)', () => {
+    useUIStore.getState().openTab({ type: 'scenario', id: 'wf-1', endpointId: '', projectId: 'proj-1' })
+    useUIStore.getState().seedScenarioDraft('wf-1', { ...blankForm, name: 'In progress' })
+
+    useUIStore.getState().closeTab('wf-1')
+
+    expect(useUIStore.getState().scenarioDrafts['wf-1'].form.name).toBe('In progress')
+  })
+
+  it('setScenarioTabViewMode sets the mode per tab id', () => {
+    useUIStore.getState().setScenarioTabViewMode('wf-1', 'run')
+    useUIStore.getState().setScenarioTabViewMode('wf-2', 'edit')
+
+    expect(useUIStore.getState().activeScenarioTabViewMode).toEqual({ 'wf-1': 'run', 'wf-2': 'edit' })
+  })
+
+  it('scenario tabs are excluded from tab persistence (no stale-suite-reference handling needed)', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
+    useUIStore.getState().openTab({ type: 'scenario', id: 'wf-1', endpointId: '', projectId: 'proj-1' })
+
+    const persisted = JSON.parse(localStorage.getItem('postboy:open-tabs:__anonymous__') ?? '[]')
+    expect(persisted.map((t: { id: string }) => t.id)).toEqual(['ep-1'])
+  })
+
+  it('setPendingScenarioSeed/clearPendingScenarioSeed round-trip a one-shot create-mode seed', () => {
+    useUIStore.getState().setPendingScenarioSeed('wf-1', { initialTemplate: 'login-setup-race' })
+    expect(useUIStore.getState().pendingScenarioSeed['wf-1']).toEqual({ initialTemplate: 'login-setup-race' })
+
+    useUIStore.getState().clearPendingScenarioSeed('wf-1')
+    expect(useUIStore.getState().pendingScenarioSeed['wf-1']).toBeUndefined()
+  })
 })
 
 // Phase 5.11 Finding 4.2 — Ctrl/Cmd+Shift+F "Format request body" shortcut.

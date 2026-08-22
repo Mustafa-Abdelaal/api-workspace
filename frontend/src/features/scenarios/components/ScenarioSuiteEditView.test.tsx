@@ -17,10 +17,13 @@ import {
   mockDTO,
   mockDTOFields,
 } from '@/test/handlers'
-import { ScenarioSuiteFormModal } from './ScenarioSuiteFormModal'
+import { ScenarioSuiteEditView } from './ScenarioSuiteEditView'
 
 const API = 'http://localhost:8000/api'
 const projectId = mockProjects[0].id
+// A fixed tab id is safe to reuse across tests — `resetUIStore()` in every `beforeEach`
+// wipes `scenarioDrafts`/`pendingScenarioSeed`, so each test's first render always seeds fresh.
+const TAB_ID = 'test-scenario-tab'
 
 // Both Body and Assertions have their own Form/Raw toggle strip, each with its own
 // "Raw" tab — scope by tablist name to avoid ambiguous-match errors.
@@ -31,7 +34,7 @@ function clickAssertionsRawTab() {
   fireEvent.click(within(screen.getByRole('tablist', { name: 'Assertions input mode' })).getByRole('tab', { name: 'Raw' }))
 }
 
-describe('ScenarioSuiteFormModal — create mode', () => {
+describe('ScenarioSuiteEditView — create mode', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
@@ -39,47 +42,30 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     resetUIStore()
   })
 
-  it('renders "New Workflow" title', () => {
+  it('renders "New Workflow" heading', () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     expect(screen.getByText('New Workflow')).toBeInTheDocument()
   })
 
-  it('opens already maximized to fill the viewport', () => {
-    renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
-    )
-    expect(screen.getByRole('dialog').className).toMatch(/\btop-4\b/)
-    expect(screen.getByRole('button', { name: /^restore$/i })).toBeInTheDocument()
-  })
-
-  it('can be restored back to its default size', () => {
-    renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
-    )
-    fireEvent.click(screen.getByRole('button', { name: /^restore$/i }))
-    expect(screen.getByRole('dialog').className).not.toMatch(/\btop-4\b/)
-    expect(screen.getByRole('button', { name: /^maximize$/i })).toBeInTheDocument()
-  })
-
   it('Create button is disabled when name is empty', () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     expect(screen.getByRole('button', { name: /create/i })).toBeDisabled()
   })
 
   it('shows "No steps yet" empty state before any step is added', () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     expect(screen.getByText(/no steps yet/i)).toBeInTheDocument()
   })
 
   it('Add step button appends an editable step row', async () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     expect(screen.getByPlaceholderText('Label')).toBeInTheDocument()
@@ -88,24 +74,24 @@ describe('ScenarioSuiteFormModal — create mode', () => {
 
   it('removing a step restores the empty state', async () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /remove step 1/i }))
     expect(screen.getByText(/no steps yet/i)).toBeInTheDocument()
   })
 
-  it('submitting creates a suite without steps and closes the dialog', async () => {
-    const onOpenChange = vi.fn()
+  it('submitting creates a suite without steps and calls onSaved', async () => {
+    const onSaved = vi.fn()
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Registration Flood' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
   })
 
-  it('submitting with a step sends the step payload and closes the dialog', async () => {
+  it('submitting with a step sends the step payload and calls onSaved', async () => {
     let capturedBody: Record<string, unknown> | null = null
     server.use(
       http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
@@ -113,9 +99,9 @@ describe('ScenarioSuiteFormModal — create mode', () => {
         return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'With Step' } }, { status: 201 })
       }),
     )
-    const onOpenChange = vi.fn()
+    const onSaved = vi.fn()
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'With Step' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -126,7 +112,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(capturedBody).toMatchObject({
       name: 'With Step',
       steps: [{ label: 'Register', method: 'GET', url: 'https://api.example.com/register' }],
@@ -142,7 +128,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
       }),
     )
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'With Header' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -170,7 +156,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
       }),
     )
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'No Header' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -199,7 +185,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
       }),
     )
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Blank Key' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -218,9 +204,9 @@ describe('ScenarioSuiteFormModal — create mode', () => {
   })
 
   it('invalid JSON in a step body blocks submission with an inline error', async () => {
-    const onOpenChange = vi.fn()
+    const onSaved = vi.fn()
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Bad JSON' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -236,7 +222,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/body must be valid json/i))
-    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
   })
 
   it('submitting with valid assertions JSON includes it in the step payload', async () => {
@@ -247,9 +233,9 @@ describe('ScenarioSuiteFormModal — create mode', () => {
         return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'With Assertions' } }, { status: 201 })
       }),
     )
-    const onOpenChange = vi.fn()
+    const onSaved = vi.fn()
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'With Assertions' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -264,7 +250,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(capturedBody).toMatchObject({
       steps: [
         {
@@ -276,9 +262,9 @@ describe('ScenarioSuiteFormModal — create mode', () => {
   })
 
   it('an assertions JSON payload with an unrecognized type blocks submission with an inline error', async () => {
-    const onOpenChange = vi.fn()
+    const onSaved = vi.fn()
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Bad Assertions' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -294,7 +280,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/assertions must be valid json/i))
-    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
   })
 
   it('submitting with an extract rule includes it in the step payload', async () => {
@@ -305,9 +291,9 @@ describe('ScenarioSuiteFormModal — create mode', () => {
         return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'With Extract' } }, { status: 201 })
       }),
     )
-    const onOpenChange = vi.fn()
+    const onSaved = vi.fn()
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'With Extract' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -321,7 +307,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'couponToken' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(capturedBody).toMatchObject({
       steps: [
         {
@@ -340,9 +326,9 @@ describe('ScenarioSuiteFormModal — create mode', () => {
         return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'Blank Extract' } }, { status: 201 })
       }),
     )
-    const onOpenChange = vi.fn()
+    const onSaved = vi.fn()
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Blank Extract' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -355,7 +341,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(capturedBody).toMatchObject({ steps: [{ extract: null }] })
   })
 
@@ -368,9 +354,9 @@ describe('ScenarioSuiteFormModal — create mode', () => {
       }),
     )
     const user = userEvent.setup()
-    const onOpenChange = vi.fn()
+    const onSaved = vi.fn()
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'With Scoped Extract' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -386,7 +372,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     await user.click(screen.getByRole('option', { name: 'project' }))
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(capturedBody).toMatchObject({
       steps: [{ extract: [{ jsonPath: 'data.token', variableKey: 'authToken', scope: 'project' }] }],
     })
@@ -394,7 +380,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
 
   it('blurring an invalid Assertions field shows an inline error without submitting', () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     clickAssertionsRawTab()
@@ -408,7 +394,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
 
   it('blurring a valid Assertions field shows no inline error', () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     clickAssertionsRawTab()
@@ -423,7 +409,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
 
   it('correcting an invalid Assertions field after it was touched clears the inline error', () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     clickAssertionsRawTab()
@@ -446,9 +432,9 @@ describe('ScenarioSuiteFormModal — create mode', () => {
         return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'Setup Then Race' } }, { status: 201 })
       }),
     )
-    const onOpenChange = vi.fn()
+    const onSaved = vi.fn()
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Setup Then Race' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -462,7 +448,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     fireEvent.change(screen.getByLabelText(/delay ms \(opt\.\)/i), { target: { value: '100' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(capturedBody).toMatchObject({
       steps: [{ label: 'Redeem Coupon', thread_count: 50, delay_ms: 100 }],
     })
@@ -476,9 +462,9 @@ describe('ScenarioSuiteFormModal — create mode', () => {
         return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'No Override' } }, { status: 201 })
       }),
     )
-    const onOpenChange = vi.fn()
+    const onSaved = vi.fn()
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={onOpenChange} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'No Override' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -489,7 +475,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(capturedBody).toMatchObject({
       steps: [{ label: 'Step', thread_count: null, delay_ms: null }],
     })
@@ -505,7 +491,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
       ),
     )
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Dup' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
@@ -524,7 +510,7 @@ describe('ScenarioSuiteFormModal — create mode', () => {
       ),
     )
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'InFlight' } })
     await user.click(screen.getByRole('button', { name: /^create$/i }))
@@ -542,14 +528,14 @@ function addCustomStep(label: string, url: string) {
   fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), { target: { value: url } })
 }
 
-describe('ScenarioSuiteFormModal — remembered Body/Assertions mode (Finding F-04)', () => {
+describe('ScenarioSuiteEditView — remembered Body/Assertions mode (Finding F-04)', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     resetUIStore()
   })
 
   it('seeds a new step in Form mode by default (no prior preference)', () => {
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step 1', 'https://api.example.com/one')
     expect(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Form' })).toHaveAttribute(
       'aria-selected',
@@ -561,7 +547,7 @@ describe('ScenarioSuiteFormModal — remembered Body/Assertions mode (Finding F-
   })
 
   it('remembers a Raw Body choice for the next new step, in this and a later suite', () => {
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step 1', 'https://api.example.com/one')
     clickBodyRawTab()
     // Step 2 is left unlabeled/URL-less — only its Body/Assertions tab state is under test,
@@ -576,7 +562,7 @@ describe('ScenarioSuiteFormModal — remembered Body/Assertions mode (Finding F-
   })
 
   it('remembers a Raw Assertions choice independently of Body', () => {
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step 1', 'https://api.example.com/one')
     clickAssertionsRawTab()
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -587,7 +573,7 @@ describe('ScenarioSuiteFormModal — remembered Body/Assertions mode (Finding F-
   })
 })
 
-describe('ScenarioSuiteFormModal — step dry run', () => {
+describe('ScenarioSuiteEditView — step dry run', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
@@ -599,7 +585,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
     server.use(
       http.get('https://api.example.com/coupons/redeem', () => HttpResponse.json({ id: 'abc' }, { status: 201 })),
     )
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Redeem', 'https://api.example.com/coupons/redeem')
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
 
@@ -624,7 +610,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
         return HttpResponse.json({ ok: true }, { status: 200 })
       }),
     )
-    const { queryClient } = renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    const { queryClient } = renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Cart', '/pos/cart')
     // effectiveBase (memoized from the project query) must have resolved before Send is
     // clicked — otherwise the click races an unresolved project.base_url and no combining happens.
@@ -645,7 +631,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
         return HttpResponse.json({}, { status: 200 })
       }),
     )
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
     clickBodyRawTab()
     fireEvent.change(screen.getByPlaceholderText('{ "code": "SAVE10" }'), {
@@ -672,7 +658,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
         return HttpResponse.json({})
       }),
     )
-    const { queryClient } = renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    const { queryClient } = renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
     // Wait for the project's default headers to load before dry-running the step —
     // otherwise the click can race the query and fire with an empty list.
@@ -699,7 +685,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
         return HttpResponse.json({})
       }),
     )
-    const { queryClient } = renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    const { queryClient } = renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: /add header/i }))
     fireEvent.change(screen.getByLabelText('Header name'), { target: { value: 'Accept' } })
@@ -729,7 +715,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
         return HttpResponse.json({})
       }),
     )
-    const { queryClient } = renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    const { queryClient } = renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
     await waitFor(() =>
       expect(queryClient.getQueryData(['projects', projectId, 'default-headers'])).toBeDefined(),
@@ -758,7 +744,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
         return HttpResponse.json({})
       }),
     )
-    const { queryClient } = renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    const { queryClient } = renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: /add header/i }))
     fireEvent.change(screen.getByLabelText('Header name'), { target: { value: 'accept' } })
@@ -782,7 +768,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
       }),
     )
     useUIStore.setState({ globalVariables: [{ id: 'v1', key: 'api_key', value: 'secret-key' }] })
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: /more auth types/i }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'API Key' }))
@@ -801,7 +787,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
         return HttpResponse.json({})
       }),
     )
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
     clickBodyRawTab()
     fireEvent.change(screen.getByPlaceholderText('{ "code": "SAVE10" }'), {
@@ -820,7 +806,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
 
   it('a rejected/failed fetch renders an inline network-error message instead of a status code', async () => {
     server.use(http.get('https://api.example.com/x', () => HttpResponse.error()))
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
 
@@ -855,9 +841,9 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
     )
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
 
-    const { queryClient } = renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    const { queryClient } = renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     // Let the project-scoped environment membership check resolve before firing the dry
-    // run — mirrors a real modal mount, which has time to settle this query before a
+    // run — mirrors a real mount, which has time to settle this query before a
     // user can physically click Send.
     await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey(projectId))).toBeDefined())
     addCustomStep('Redeem', 'https://api.example.com/coupons/redeem')
@@ -879,7 +865,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
         return HttpResponse.json({}, { status: 200 })
       }),
     )
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: 'Bearer Token' }))
     fireEvent.change(screen.getByLabelText('Bearer token'), { target: { value: 'literal-token' } })
@@ -901,7 +887,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
           }),
       ),
     )
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
     const sendButton = screen.getByRole('button', { name: /send step 1/i })
     await user.click(sendButton)
@@ -912,7 +898,7 @@ describe('ScenarioSuiteFormModal — step dry run', () => {
   })
 })
 
-describe('ScenarioSuiteFormModal — endpoint picker', () => {
+describe('ScenarioSuiteEditView — endpoint picker', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
@@ -922,7 +908,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
 
   it('a new step defaults to endpoint-picker mode with a search input, not the freeform URL field', () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     expect(screen.getByLabelText('Search endpoints')).toBeInTheDocument()
@@ -943,7 +929,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     const defaultExample = mockExamples.find((e) => e.endpoint_id === endpoint.id && e.order === 0)!
 
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Endpoint Step' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -974,12 +960,18 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     expect(steps[0].auth_type).toBe(endpoint.auth_type)
   })
 
-  it('P1-14: initialEndpoint seeds a step bound to that endpoint on open, without a manual picker interaction', async () => {
+  // Workflow-as-a-Tab (P2-7) — `initialEndpoint`/`initialTemplate` are no longer component
+  // props; the opener (ScenarioSuitePanel/ContractView) sets them via `pendingScenarioSeed`
+  // in the store before opening the tab. Set it directly here to exercise the same seeding
+  // path `ScenarioSuiteEditView`'s one-time seed effect consumes.
+
+  it('P1-14: a pending "Add to Workflow" seed binds a step to that endpoint on mount, without a manual picker interaction', async () => {
     const endpoint = mockEndpoints[0]
     const defaultExample = mockExamples.find((e) => e.endpoint_id === endpoint.id && e.order === 0)!
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
 
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} initialEndpoint={endpoint} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
 
     expect(screen.queryByText(/no steps yet/i)).not.toBeInTheDocument()
@@ -992,25 +984,28 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
       const headers = Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))
       expect(headers).toEqual(defaultExample.request_headers)
     })
+    // Consumed and cleared once applied.
+    expect(useUIStore.getState().pendingScenarioSeed[TAB_ID]).toBeUndefined()
   })
 
-  it('P1-14: initialEndpoint is ignored in edit mode — the suite\'s own steps seed the form instead', () => {
+  it('P1-14: a pending endpoint seed is ignored in edit mode — the suite\'s own steps seed the form instead', () => {
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: mockEndpoints[0] })
     renderWithProviders(
-      <ScenarioSuiteFormModal
+      <ScenarioSuiteEditView
+        tabId={TAB_ID}
         projectId={projectId}
         suite={mockScenarioSuites[0]}
-        open
-        onOpenChange={vi.fn()}
-        initialEndpoint={mockEndpoints[0]}
+        onSaved={vi.fn()}
       />,
     )
     expect(screen.getByText('Edit Workflow')).toBeInTheDocument()
     expect(screen.getAllByPlaceholderText('Label')).toHaveLength(mockScenarioSuites[0].steps.length)
   })
 
-  it('initialTemplate "race-single-endpoint" seeds one step and a 20 suite thread count', async () => {
+  it('a pending template seed "race-single-endpoint" seeds one step and a 20 suite thread count', async () => {
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialTemplate: 'race-single-endpoint' })
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} initialTemplate="race-single-endpoint" />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     expect(screen.getByDisplayValue('Race a single endpoint')).toBeInTheDocument()
     expect(screen.getByLabelText('Thread count')).toHaveValue(20)
@@ -1018,9 +1013,10 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     expect(screen.getByDisplayValue('Race target')).toBeInTheDocument()
   })
 
-  it('initialTemplate "login-setup-race" seeds two steps with per-step thread overrides', async () => {
+  it('a pending template seed "login-setup-race" seeds two steps with per-step thread overrides', async () => {
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialTemplate: 'login-setup-race' })
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} initialTemplate="login-setup-race" />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     expect(screen.getByDisplayValue('Login → setup → race')).toBeInTheDocument()
     expect(screen.getByLabelText('Thread count')).toHaveValue(1)
@@ -1028,14 +1024,14 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     expect(labelInputs.map((i) => i.value)).toEqual(['Setup: Login', 'Race: target endpoint'])
   })
 
-  it('initialTemplate is ignored in edit mode — the suite\'s own steps seed the form instead', () => {
+  it('a pending template seed is ignored in edit mode — the suite\'s own steps seed the form instead', () => {
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialTemplate: 'race-single-endpoint' })
     renderWithProviders(
-      <ScenarioSuiteFormModal
+      <ScenarioSuiteEditView
+        tabId={TAB_ID}
         projectId={projectId}
         suite={mockScenarioSuites[0]}
-        open
-        onOpenChange={vi.fn()}
-        initialTemplate="race-single-endpoint"
+        onSaved={vi.fn()}
       />,
     )
     expect(screen.getByText('Edit Workflow')).toBeInTheDocument()
@@ -1050,7 +1046,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     expect(mockDTO.endpoint_id).toBe(endpoint.id)
 
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 
@@ -1103,7 +1099,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     )
 
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 
@@ -1137,7 +1133,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     )
 
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Webhook Test' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -1183,10 +1179,10 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
 
     const endpoint = mockEndpoints[0]
     const { queryClient } = renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     // Let the project-scoped environment membership check resolve before interacting —
-    // mirrors a real modal mount, which has time to settle this query before a user
+    // mirrors a real mount, which has time to settle this query before a user
     // can physically pick an endpoint.
     await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey(projectId))).toBeDefined())
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Env Base URL' } })
@@ -1209,7 +1205,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
 
   it('toggling back to custom URL mode clears the selected endpoint and reveals freeform inputs', async () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
@@ -1224,11 +1220,11 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
       steps: [{ ...mockScenarioSuites[0].steps[0], endpoint_id: mockEndpoints[0].id }],
     }
     renderWithProviders(
-      <ScenarioSuiteFormModal
+      <ScenarioSuiteEditView
+        tabId={TAB_ID}
         projectId={projectId}
         suite={suiteWithEndpointStep}
-        open
-        onOpenChange={vi.fn()}
+        onSaved={vi.fn()}
       />,
     )
     expect(screen.getByLabelText('Search endpoints')).toBeInTheDocument()
@@ -1251,7 +1247,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
     )
     const user = userEvent.setup()
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
 
     const addStep = screen.getByRole('button', { name: /add step/i })
@@ -1286,7 +1282,7 @@ describe('ScenarioSuiteFormModal — endpoint picker', () => {
   })
 })
 
-describe('ScenarioSuiteFormModal — step auth (Finding 11)', () => {
+describe('ScenarioSuiteEditView — step auth (Finding 11)', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
@@ -1302,7 +1298,7 @@ describe('ScenarioSuiteFormModal — step auth (Finding 11)', () => {
         return HttpResponse.json({ data: mockScenarioSuites[0] }, { status: 201 })
       }),
     )
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Bearer Suite' } })
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: 'Bearer Token' }))
@@ -1323,7 +1319,7 @@ describe('ScenarioSuiteFormModal — step auth (Finding 11)', () => {
         return HttpResponse.json({ data: mockScenarioSuites[0] }, { status: 201 })
       }),
     )
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'No Auth Suite' } })
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
@@ -1335,7 +1331,7 @@ describe('ScenarioSuiteFormModal — step auth (Finding 11)', () => {
   })
 })
 
-describe('ScenarioSuiteFormModal — non-blocking step flag (Phase 6.2 P1-11)', () => {
+describe('ScenarioSuiteEditView — non-blocking step flag (Phase 6.2 P1-11)', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     resetUIStore()
@@ -1349,7 +1345,7 @@ describe('ScenarioSuiteFormModal — non-blocking step flag (Phase 6.2 P1-11)', 
         return HttpResponse.json({ data: mockScenarioSuites[0] }, { status: 201 })
       }),
     )
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Default Blocking Suite' } })
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
@@ -1367,7 +1363,7 @@ describe('ScenarioSuiteFormModal — non-blocking step flag (Phase 6.2 P1-11)', 
         return HttpResponse.json({ data: mockScenarioSuites[0] }, { status: 201 })
       }),
     )
-    renderWithProviders(<ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />)
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Non-blocking Setup Step Suite' } })
     addCustomStep('Register', 'https://api.example.com/register')
     fireEvent.click(screen.getByRole('checkbox', { name: /continue on failure/i }))
@@ -1379,7 +1375,7 @@ describe('ScenarioSuiteFormModal — non-blocking step flag (Phase 6.2 P1-11)', 
   })
 })
 
-describe('ScenarioSuiteFormModal — reorder & collapse', () => {
+describe('ScenarioSuiteEditView — reorder & collapse', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
@@ -1389,7 +1385,7 @@ describe('ScenarioSuiteFormModal — reorder & collapse', () => {
 
   it('renders a drag handle per step', () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     addCustomStep('Register', 'https://api.example.com/register')
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
@@ -1408,7 +1404,7 @@ describe('ScenarioSuiteFormModal — reorder & collapse', () => {
       }),
     )
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Collapsed Step' } })
     addCustomStep('Register', 'https://api.example.com/register')
@@ -1428,7 +1424,7 @@ describe('ScenarioSuiteFormModal — reorder & collapse', () => {
 
   it('expanding a collapsed step restores its editable fields', () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal projectId={projectId} open onOpenChange={vi.fn()} />,
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     addCustomStep('Register', 'https://api.example.com/register')
     fireEvent.click(screen.getByRole('button', { name: 'Collapse step 1' }))
@@ -1437,7 +1433,7 @@ describe('ScenarioSuiteFormModal — reorder & collapse', () => {
   })
 })
 
-describe('ScenarioSuiteFormModal — edit mode', () => {
+describe('ScenarioSuiteEditView — edit mode', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
@@ -1445,13 +1441,13 @@ describe('ScenarioSuiteFormModal — edit mode', () => {
     resetUIStore()
   })
 
-  it('renders "Edit Workflow" title and pre-fills form, including existing steps', () => {
+  it('renders "Edit Workflow" heading and pre-fills form, including existing steps', () => {
     renderWithProviders(
-      <ScenarioSuiteFormModal
+      <ScenarioSuiteEditView
+        tabId={TAB_ID}
         projectId={projectId}
         suite={mockScenarioSuites[0]}
-        open
-        onOpenChange={vi.fn()}
+        onSaved={vi.fn()}
       />,
     )
     expect(screen.getByText('Edit Workflow')).toBeInTheDocument()
@@ -1459,18 +1455,18 @@ describe('ScenarioSuiteFormModal — edit mode', () => {
     expect(screen.getByDisplayValue('Redeem Coupon')).toBeInTheDocument()
   })
 
-  it('edit mode: submitting PUT closes the dialog', async () => {
-    const onOpenChange = vi.fn()
+  it('edit mode: submitting PUT calls onSaved', async () => {
+    const onSaved = vi.fn()
     renderWithProviders(
-      <ScenarioSuiteFormModal
+      <ScenarioSuiteEditView
+        tabId={TAB_ID}
         projectId={projectId}
         suite={mockScenarioSuites[0]}
-        open
-        onOpenChange={onOpenChange}
+        onSaved={onSaved}
       />,
     )
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Renamed Suite' } })
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
   })
 })

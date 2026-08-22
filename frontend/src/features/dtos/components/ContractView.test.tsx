@@ -191,7 +191,10 @@ describe('ContractView', () => {
     await waitFor(() => expect(screen.getByText(/used in 2 workflows/i)).toBeInTheDocument())
   })
 
-  it('"Add to Workflow" opens Workflow creation with this endpoint pre-added as a step', async () => {
+  // Workflow-as-a-Tab (P2-7) — "Add to Workflow" now opens a new Workflow tab (rendered by
+  // WorkspacePage's tab-content switch, tested in ScenarioSuiteEditView.test.tsx) instead of
+  // a dialog inline in this component's own tree — assert the store actions it fires instead.
+  it('"Add to Workflow" opens a new Workflow tab pre-seeded with this endpoint', async () => {
     server.use(
       http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [] })),
     )
@@ -200,12 +203,13 @@ describe('ContractView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /add to workflow/i }))
 
-    expect(screen.getByText('New Workflow')).toBeInTheDocument()
-    await waitFor(() =>
-      expect(
-        screen.getByDisplayValue(`${bareEndpoint.method} ${bareEndpoint.path}`),
-      ).toBeInTheDocument(),
-    )
+    const { openTabs, activeTabId, activeScenarioTabViewMode, pendingScenarioSeed } = useUIStore.getState()
+    const newTab = openTabs.find((t) => t.type === 'scenario')!
+    expect(newTab).toBeDefined()
+    expect(newTab.projectId).toBe(bareEndpoint.project_id)
+    expect(activeTabId).toBe(newTab.id)
+    expect(activeScenarioTabViewMode[newTab.id]).toBe('edit')
+    expect(pendingScenarioSeed[newTab.id]).toEqual({ initialEndpoint: bareEndpoint })
   })
 
   it('hides the "Add to Workflow" button when canEdit is false, but still shows the workflow-count indicator', async () => {

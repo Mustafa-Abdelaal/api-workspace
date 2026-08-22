@@ -75,7 +75,7 @@ interface ScenarioStepCardProps {
   onTouchField: (field: keyof StepFieldTouched) => void
 }
 
-/** One authoring row in `ScenarioSuiteFormModal`'s step list. Split out from the modal
+/** One authoring row in `ScenarioSuiteEditView`'s step list. Split out from the view
  * (rather than an inline `.map()` callback) because `useSortable` is a hook and hooks
  * cannot be called from inside a loop callback — the same reason `EndpointRow`/`FolderRow`
  * are their own components (Finding 4, remediation step 7). */
@@ -112,7 +112,7 @@ export function ScenarioStepCard({
   )
 
   // Memoized rather than recomputed on every render: `updateStep`'s immutable-update
-  // (`ScenarioSuiteFormModal.tsx`) keeps every *other* step's `step` object reference
+  // (`ScenarioSuiteEditView.tsx`) keeps every *other* step's `step` object reference
   // stable when one step's field changes, so without `useMemo` here, editing any one
   // of N steps re-parses every other step's body/assertions JSON and re-scans the
   // endpoint/resource lists on every keystroke, for no reason (Phase 6.2 impeccable

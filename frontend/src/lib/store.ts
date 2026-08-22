@@ -1,9 +1,10 @@
 import { create } from 'zustand'
-import type { HttpMethod } from '@/types/endpoint'
+import type { Endpoint, HttpMethod } from '@/types/endpoint'
 import type { RequestDraft, RequestHeader, FormBodyRow } from '@/types/request'
 import type { Field } from '@/types/field'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import type { JournalEntry } from '@/types/execution'
+import type { FormState, DryRunResult, StepFieldTouched, ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
 import { useExecutionStore } from '@/stores/executionStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
 
@@ -80,7 +81,12 @@ function _readPersistedTabs(userId: string | null): { openTabs: WorkspaceTab[]; 
 
 function _persistTabs(openTabs: WorkspaceTab[], activeTabId: string | null): void {
   const keys = _tabsStorageKeys(_activeUserId)
-  localStorage.setItem(keys.tabs, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad')))
+  // Scenario tabs are deliberately excluded from persistence (Workflow-as-a-Tab, P2-7) —
+  // an unsaved-create tab's id is a client-only temp uuid with no backend counterpart, and
+  // its draft (scenarioDrafts) is in-memory-only too, so there is nothing meaningful to
+  // restore across a reload either way. This sidesteps stale-suite-reference handling
+  // entirely rather than needing a "was this real suite deleted since" reconciliation pass.
+  localStorage.setItem(keys.tabs, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad' && t.type !== 'scenario')))
   if (activeTabId != null) {
     localStorage.setItem(keys.activeTab, activeTabId)
   } else {
@@ -336,8 +342,8 @@ interface UIState {
 // ── Tab State ─────────────────────────────────────────────────────────────────
 
 export interface WorkspaceTab {
-  /** Discriminates endpoint tabs from project-settings tabs. */
-  type: 'endpoint' | 'project' | 'scratchpad'
+  /** Discriminates endpoint tabs from project-settings/scratchpad/scenario (Workflow) tabs. */
+  type: 'endpoint' | 'project' | 'scratchpad' | 'scenario'
   /** For endpoint tabs: endpointId. For project tabs: projectId. */
   id: string
   /** Only meaningful for endpoint tabs; empty string for project tabs. */
@@ -532,6 +538,58 @@ export type RequestSubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts'
 
 export type SaveStatus = 'saved' | 'saving' | 'unsaved'
 
+// ── Scenario (Workflow) tab drafts ─────────────────────────────────────────────
+// Workflow-as-a-Tab (P2-7, 2026-08-20 UX audit §21) — a Workflow's authoring form used to
+// live entirely in `ScenarioSuiteFormModal`'s local `useState`, discarded the instant the
+// dialog closed. Moving it here mirrors `requestDrafts`'s tab-keyed persistence exactly, so
+// an in-progress edit survives switching away to another tab and back.
+
+export interface ScenarioSuiteDraft {
+  form: FormState
+  dryRunResults: Record<string, DryRunResult>
+  fieldTouched: Record<string, StepFieldTouched>
+  collapsedKeys: string[]
+  noExampleHint: Record<string, boolean>
+}
+
+export type ScenarioTabViewMode = 'edit' | 'run'
+
+interface ScenarioDraftState {
+  /** Per-tab Workflow authoring draft, keyed by tabId (a real suite id in edit mode, or a
+   *  client-only temp uuid for an unsaved new Workflow). */
+  scenarioDrafts: Record<string, ScenarioSuiteDraft>
+
+  /**
+   * Seed a tab's draft from `initialForm`. Idempotent — a tab already holding a draft is
+   * left untouched, so switching back to an in-progress edit never resets it. Mirrors
+   * `initDraft`'s idempotent-seed pattern for endpoint tabs.
+   */
+  seedScenarioDraft: (tabId: string, initialForm: FormState) => void
+
+  /** Patch a tab's draft via an updater function. No-ops if the tab has no draft yet. */
+  updateScenarioDraft: (tabId: string, updater: (draft: ScenarioSuiteDraft) => ScenarioSuiteDraft) => void
+
+  /** Drop a tab's draft entirely — used when a just-created Workflow's temp tab id is
+   *  swapped for its real, persisted suite id (the new tab re-seeds fresh from the
+   *  server response instead of carrying over the temp draft object). */
+  discardScenarioDraft: (tabId: string) => void
+
+  /** Per-tab Edit/Run view mode for Workflow tabs, keyed by tabId. Defaults to 'edit'. */
+  activeScenarioTabViewMode: Record<string, ScenarioTabViewMode>
+  setScenarioTabViewMode: (tabId: string, mode: ScenarioTabViewMode) => void
+
+  /**
+   * One-shot create-mode seed for a brand-new Workflow tab (`tabId` is the temp uuid the
+   * opener generated) — carries whatever `ScenarioSuiteEditView` needs to apply on its first
+   * mount ("Add to Workflow" from an Endpoint's Contract tab, or a starter template picked
+   * from the sidebar's New Workflow menu). Consumed and cleared by `ScenarioSuiteEditView`
+   * once applied; a tab with no entry here just seeds a blank Workflow.
+   */
+  pendingScenarioSeed: Record<string, { initialEndpoint?: Endpoint; initialTemplate?: ScenarioSuiteTemplateKey }>
+  setPendingScenarioSeed: (tabId: string, seed: { initialEndpoint?: Endpoint; initialTemplate?: ScenarioSuiteTemplateKey }) => void
+  clearPendingScenarioSeed: (tabId: string) => void
+}
+
 // ── Variable State ────────────────────────────────────────────────────────────
 
 export interface VariableRow {
@@ -592,7 +650,7 @@ interface ChainRuleState {
 
 // ── Combined store ────────────────────────────────────────────────────────────
 
-export const useUIStore = create<UIState & TabState & RequestState & VariableState & EnvironmentState & ChainRuleState>((set, get) => ({
+export const useUIStore = create<UIState & TabState & RequestState & VariableState & EnvironmentState & ChainRuleState & ScenarioDraftState>((set, get) => ({
   // ── UI ──────────────────────────────────────────────────────────────────────
   sidebarOpen: true,
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
@@ -759,7 +817,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     // in-memory editing state around lets a dirty method/URL/body/header edit survive
     // closing the tab and come back exactly as left when the same endpoint is reopened
     // in the same session, instead of being silently discarded. Only execution/response
-    // state (not an edit the user made) is cleared, matching prior behavior.
+    // state (not an edit the user made) is cleared, matching prior behavior. scenarioDrafts
+    // follows the same rule for Workflow tabs (P2-7) — an in-progress edit survives closing
+    // and reopening the same Workflow's tab.
     useExecutionStore.getState().clearTab(id)
     _persistTabs(next, nextActiveId)
 
@@ -798,12 +858,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextBodyModes = { ...get().bodyModes }
     const nextFormRows = { ...get().formRows }
     const nextDisabledProjectHeaders = { ...get().disabledProjectHeaders }
+    const nextScenarioDrafts = { ...get().scenarioDrafts }
+    const nextScenarioTabViewMode = { ...get().activeScenarioTabViewMode }
+    const nextPendingScenarioSeed = { ...get().pendingScenarioSeed }
     for (const id of removedIds) {
       delete nextDrafts[id]
       delete nextChainRules[id]
       delete nextBodyModes[id]
       delete nextFormRows[id]
       delete nextDisabledProjectHeaders[id]
+      delete nextScenarioDrafts[id]
+      delete nextScenarioTabViewMode[id]
+      delete nextPendingScenarioSeed[id]
       useExecutionStore.getState().clearTab(id)
     }
 
@@ -819,6 +885,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       bodyModes: nextBodyModes,
       formRows: nextFormRows,
       disabledProjectHeaders: nextDisabledProjectHeaders,
+      scenarioDrafts: nextScenarioDrafts,
+      activeScenarioTabViewMode: nextScenarioTabViewMode,
+      pendingScenarioSeed: nextPendingScenarioSeed,
     })
   },
 
@@ -1304,6 +1373,59 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       return { globalVariables }
     })
   },
+
+  // ── Scenario (Workflow) tab drafts ────────────────────────────────────────────
+  scenarioDrafts: {},
+
+  seedScenarioDraft: (tabId, initialForm) => {
+    const { scenarioDrafts } = get()
+    if (scenarioDrafts[tabId]) return // idempotent — preserve existing edits
+    set({
+      scenarioDrafts: {
+        ...scenarioDrafts,
+        [tabId]: {
+          form: initialForm,
+          dryRunResults: {},
+          fieldTouched: {},
+          collapsedKeys: [],
+          noExampleHint: {},
+        },
+      },
+    })
+  },
+
+  updateScenarioDraft: (tabId, updater) => {
+    const { scenarioDrafts } = get()
+    const existing = scenarioDrafts[tabId]
+    if (!existing) return
+    set({ scenarioDrafts: { ...scenarioDrafts, [tabId]: updater(existing) } })
+  },
+
+  discardScenarioDraft: (tabId) => {
+    const { scenarioDrafts } = get()
+    if (!(tabId in scenarioDrafts)) return
+    const next = { ...scenarioDrafts }
+    delete next[tabId]
+    set({ scenarioDrafts: next })
+  },
+
+  activeScenarioTabViewMode: {},
+  setScenarioTabViewMode: (tabId, mode) => {
+    set((s) => ({ activeScenarioTabViewMode: { ...s.activeScenarioTabViewMode, [tabId]: mode } }))
+  },
+
+  pendingScenarioSeed: {},
+  setPendingScenarioSeed: (tabId, seed) => {
+    set((s) => ({ pendingScenarioSeed: { ...s.pendingScenarioSeed, [tabId]: seed } }))
+  },
+  clearPendingScenarioSeed: (tabId) => {
+    set((s) => {
+      if (!(tabId in s.pendingScenarioSeed)) return s
+      const next = { ...s.pendingScenarioSeed }
+      delete next[tabId]
+      return { pendingScenarioSeed: next }
+    })
+  },
 }))
 
 // ── Derived selectors ─────────────────────────────────────────────────────────
@@ -1402,6 +1524,9 @@ export function resetUIStore() {
     chainRules: {},
     bodyModes: {},
     formRows: {},
+    scenarioDrafts: {},
+    activeScenarioTabViewMode: {},
+    pendingScenarioSeed: {},
     dismissedContractNudges: {},
     activeSubTab: {},
     saveStatus: {},

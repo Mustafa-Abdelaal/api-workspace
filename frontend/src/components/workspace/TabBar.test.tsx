@@ -7,8 +7,9 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockEndpoints, mockProjects } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockProjects, mockScenarioSuites } from '@/test/handlers'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
+import { scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { TabBar } from './TabBar'
 
 const projectId = mockProjects[0].id
@@ -380,5 +381,65 @@ describe('TabBar', () => {
       headers: [],
       body: '',
     })
+  })
+
+  // ── Scenario (Workflow) tabs (Workflow-as-a-Tab, P2-7) ─────────────────────
+
+  const suite = mockScenarioSuites[0]
+  function scenarioTab(id: string) {
+    return { type: 'scenario' as const, id, endpointId: '', projectId }
+  }
+
+  it('renders a Workflow tab with the suite\'s name once cached', () => {
+    useUIStore.setState({ openTabs: [scenarioTab(suite.id)], activeTabId: suite.id })
+    const rendered = renderTabBar()
+    rendered.queryClient.setQueryData(scenarioSuitesQueryKey(projectId), [suite])
+    rendered.rerender(<TabBar />)
+
+    expect(screen.getByText(suite.name)).toBeInTheDocument()
+    expect(screen.getByRole('tab')).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('renders "Untitled Workflow" (italic) for an unsaved Workflow tab with no matching suite', () => {
+    useUIStore.setState({ openTabs: [scenarioTab('temp-uuid-not-yet-saved')], activeTabId: 'temp-uuid-not-yet-saved' })
+    const rendered = renderTabBar()
+    rendered.queryClient.setQueryData(scenarioSuitesQueryKey(projectId), [])
+    rendered.rerender(<TabBar />)
+
+    const label = screen.getByText('Untitled Workflow')
+    expect(label).toBeInTheDocument()
+    expect(label).toHaveClass('italic')
+  })
+
+  it('closes a Workflow tab like any other tab', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ openTabs: [scenarioTab(suite.id)], activeTabId: suite.id })
+    const rendered = renderTabBar()
+    rendered.queryClient.setQueryData(scenarioSuitesQueryKey(projectId), [suite])
+    rendered.rerender(<TabBar />)
+
+    await user.click(screen.getByRole('button', { name: `Close ${suite.name}` }))
+    expect(useUIStore.getState().openTabs).toHaveLength(0)
+  })
+
+  it('finds a Workflow tab in the overflow menu by suite name', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ openTabs: [tab(ep1), scenarioTab(suite.id)], activeTabId: ep1.id })
+    const rendered = renderWithProviders(<TabBar />)
+    rendered.queryClient.setQueryData(endpointListQueryKey(projectId), mockEndpoints)
+    rendered.queryClient.setQueryData(scenarioSuitesQueryKey(projectId), [suite])
+    rendered.rerender(<TabBar />)
+
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    await user.click(screen.getByLabelText('2 open tabs — show all'))
+    const menu = await screen.findByRole('dialog')
+    expect(within(menu).getByText(suite.name)).toBeInTheDocument()
+
+    await user.type(within(menu).getByPlaceholderText('Filter open tabs…'), suite.name)
+    expect(within(menu).getByText(suite.name)).toBeInTheDocument()
+    expect(within(menu).queryByText('/users')).not.toBeInTheDocument()
   })
 })

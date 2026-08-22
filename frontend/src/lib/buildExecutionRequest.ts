@@ -67,7 +67,7 @@ export interface BuiltExecutionRequest {
  * defaulting, header case-safe de-duplication, base-URL resolution, and unresolved-token
  * collection shared by the single-request builder (`useExecuteRequest.ts`), the Workflow
  * real-run and pre-flight-simulation builder (`useRunScenarioSuite.ts`), and the Workflow
- * step dry-run builder (`ScenarioSuiteFormModal.tsx`) — previously four independent
+ * step dry-run builder (`ScenarioSuiteEditView.tsx`) — previously four independent
  * reimplementations that disagreed on auth-vs-project-default-header precedence,
  * Content-Type precedence, and header de-duplication (2026-08-17 audit §2.0/§9 Q1,
  * F-A4/F-A8/F-B4/F-H1/F-H2/F-H4). Pure — no network I/O, no React.

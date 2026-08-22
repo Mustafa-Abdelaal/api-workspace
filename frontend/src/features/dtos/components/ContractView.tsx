@@ -11,7 +11,6 @@ import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
-import { ScenarioSuiteFormModal } from '@/features/scenarios/components/ScenarioSuiteFormModal'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
 import type { Endpoint } from '@/types/endpoint'
 
@@ -34,7 +33,19 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
 
   const [generateOpen, setGenerateOpen] = useState(false)
   const [extractOpen, setExtractOpen] = useState(false)
-  const [addToWorkflowOpen, setAddToWorkflowOpen] = useState(false)
+  const openTab = useUIStore((s) => s.openTab)
+  const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
+  const setPendingScenarioSeed = useUIStore((s) => s.setPendingScenarioSeed)
+
+  // Workflow-as-a-Tab (P2-7) — opens a new Workflow tab pre-seeded with this Endpoint,
+  // instead of the dialog ScenarioSuiteFormModal used to open. `tabId` is a client-only
+  // temp uuid until the user saves — see store.ts's `scenarioDrafts`/`pendingScenarioSeed`.
+  function handleAddToWorkflow() {
+    const tabId = crypto.randomUUID()
+    setPendingScenarioSeed(tabId, { initialEndpoint: endpoint })
+    openTab({ type: 'scenario', id: tabId, endpointId: '', projectId: endpoint.project_id })
+    setScenarioTabViewMode(tabId, 'edit')
+  }
 
   // P1-14 — "Used in N Workflows" reuses the already-loaded scenario_steps.endpoint_id link;
   // no new query, no new data model (useScenarioSuiteList already eager-loads `steps`).
@@ -71,7 +82,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
             size="sm"
             variant="outline"
             className="h-7 px-2.5 text-xs"
-            onClick={() => setAddToWorkflowOpen(true)}
+            onClick={handleAddToWorkflow}
           >
             <Plus size={11} />
             Add to Workflow
@@ -163,12 +174,6 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
         endpointId={endpoint.id}
         endpointName={endpoint.name}
         projectId={endpoint.project_id}
-      />
-      <ScenarioSuiteFormModal
-        projectId={endpoint.project_id}
-        open={addToWorkflowOpen}
-        onOpenChange={setAddToWorkflowOpen}
-        initialEndpoint={endpoint}
       />
     </div>
   )

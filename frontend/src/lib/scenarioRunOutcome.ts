@@ -2,8 +2,8 @@ import type { ScenarioStepRun } from '@/types/scenario'
 
 /**
  * The one shared computation behind every Scenario Suite run/history status badge —
- * consumed by `useRunScenarioSuite` (persisting a run), `ScenarioRunResultsPanel` (the
- * live dialog), and `ScenarioRunHistorySection` (recomputed from a persisted run's
+ * consumed by `useRunScenarioSuite` (persisting a run), `ScenarioRunView` (the
+ * live tab), and `ScenarioRunHistorySection` (recomputed from a persisted run's
  * `steps` snapshot). Replaces two independent copies of the same "flatten assertion
  * results, check every(pass)" logic that used to live in each of those files.
  *

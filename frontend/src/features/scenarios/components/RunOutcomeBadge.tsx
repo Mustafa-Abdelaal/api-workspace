@@ -12,7 +12,7 @@ interface RunOutcomeBadgeProps {
 
 /**
  * The one shared badge for a Scenario Suite run's outcome — used by both the live
- * `ScenarioRunResultsPanel` dialog and `ScenarioRunHistorySection`'s list rows, so the
+ * `ScenarioRunView` tab and `ScenarioRunHistorySection`'s list rows, so the
  * two surfaces can never render a run's status differently (Phase 6.2 P1-10).
  */
 export function RunOutcomeBadge({ outcome, additionalAssertionFailureCount = 0 }: RunOutcomeBadgeProps) {

@@ -11,7 +11,6 @@ import { mockUser, mockScenarioSuites, mockProjects } from '@/test/handlers'
 import { ScenarioSuitePanel } from './ScenarioSuitePanel'
 
 const API = 'http://localhost:8000/api'
-const STEP_URL = 'https://api.example.com/coupons/redeem'
 const projectId = mockProjects[0].id
 
 describe('ScenarioSuitePanel', () => {
@@ -75,15 +74,26 @@ describe('ScenarioSuitePanel', () => {
     expect(screen.getByRole('button', { name: /duplicate workflow Coupon Race/i })).toBeInTheDocument()
   })
 
-  it('+ menu → "Blank workflow" opens the create modal with no template applied', async () => {
+  // Workflow-as-a-Tab (P2-7) — ScenarioSuitePanel no longer renders the editor/run dialog
+  // itself; it opens a `type: 'scenario'` tab (rendered by WorkspacePage's tab-content
+  // switch, tested separately in ScenarioSuiteEditView.test.tsx/ScenarioRunView.test.tsx)
+  // and, for create flows, a one-shot `pendingScenarioSeed` entry the new tab consumes.
+
+  it('+ menu → "Blank workflow" opens a new Workflow tab in edit mode with no pending seed', async () => {
     const user = userEvent.setup()
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
+    const tabsBefore = useUIStore.getState().openTabs.length
     await user.click(screen.getByRole('button', { name: /new workflow/i }))
     await user.click(await screen.findByText('Blank workflow'))
-    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
-    expect(screen.getByText('New Workflow')).toBeInTheDocument()
-    expect(screen.queryByDisplayValue('Race a single endpoint')).not.toBeInTheDocument()
+
+    const { openTabs, activeTabId, activeScenarioTabViewMode, pendingScenarioSeed } = useUIStore.getState()
+    expect(openTabs).toHaveLength(tabsBefore + 1)
+    const newTab = openTabs.find((t) => t.type === 'scenario')!
+    expect(newTab).toBeDefined()
+    expect(activeTabId).toBe(newTab.id)
+    expect(activeScenarioTabViewMode[newTab.id]).toBe('edit')
+    expect(pendingScenarioSeed[newTab.id]).toBeUndefined()
   })
 
   it('+ menu lists the two starter Workflow templates', async () => {
@@ -95,30 +105,39 @@ describe('ScenarioSuitePanel', () => {
     expect(screen.getByText('Login → setup → race')).toBeInTheDocument()
   })
 
-  it('+ menu → a starter template opens the create modal pre-seeded from it', async () => {
+  it('+ menu → a starter template opens a new Workflow tab with a matching pending seed', async () => {
     const user = userEvent.setup()
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
     await user.click(screen.getByRole('button', { name: /new workflow/i }))
     await user.click(await screen.findByText('Race a single endpoint'))
-    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
-    expect(screen.getByDisplayValue('Race a single endpoint')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Race target')).toBeInTheDocument()
+
+    const { openTabs, pendingScenarioSeed } = useUIStore.getState()
+    const newTab = openTabs.find((t) => t.type === 'scenario')!
+    expect(pendingScenarioSeed[newTab.id]).toEqual({ initialTemplate: 'race-single-endpoint' })
   })
 
-  it('clicking a suite row opens the run dialog', async () => {
+  it('clicking a suite row opens its tab in Run view', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
     fireEvent.click(screen.getByRole('button', { name: /open workflow Coupon Race/i }))
-    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: /^run$/i })).toBeInTheDocument()
+
+    const { openTabs, activeTabId, activeScenarioTabViewMode } = useUIStore.getState()
+    const tab = openTabs.find((t) => t.id === mockScenarioSuites[0].id)
+    expect(tab).toBeDefined()
+    expect(tab?.type).toBe('scenario')
+    expect(activeTabId).toBe(mockScenarioSuites[0].id)
+    expect(activeScenarioTabViewMode[mockScenarioSuites[0].id]).toBe('run')
   })
 
-  it('edit pencil opens the form modal in edit mode', async () => {
+  it('edit pencil opens the suite\'s tab in Edit view', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
     fireEvent.click(screen.getByRole('button', { name: /edit workflow Coupon Race/i }))
-    await waitFor(() => expect(screen.getByText('Edit Workflow')).toBeInTheDocument())
+
+    const { openTabs, activeScenarioTabViewMode } = useUIStore.getState()
+    expect(openTabs.find((t) => t.id === mockScenarioSuites[0].id)).toBeDefined()
+    expect(activeScenarioTabViewMode[mockScenarioSuites[0].id]).toBe('edit')
   })
 
   it('delete button shows inline confirm, cancel restores the row', async () => {
@@ -222,58 +241,42 @@ describe('ScenarioSuitePanel', () => {
     await waitFor(() => expect(scrollSpy).toHaveBeenCalled())
   })
 
-  it('Ctrl+Shift+R run trigger opens and auto-runs the active suite (Finding 14)', async () => {
-    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+  // The actual auto-run firing (once ScenarioRunView is mounted+active for the triggered
+  // suite) is covered by ScenarioRunView.test.tsx — these tests cover only what
+  // ScenarioSuitePanel itself is responsible for: opening the right tab in Run view.
 
+  it('Ctrl+Shift+R run trigger opens the active suite\'s tab in Run view (Finding 14)', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
     useUIStore.getState().setActiveScenarioSuiteId(mockScenarioSuites[0].id)
     useUIStore.getState().triggerRunActiveScenarioSuite()
 
-    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
-    await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
+    await waitFor(() => {
+      const { openTabs, activeScenarioTabViewMode } = useUIStore.getState()
+      expect(openTabs.find((t) => t.id === mockScenarioSuites[0].id)).toBeDefined()
+      expect(activeScenarioTabViewMode[mockScenarioSuites[0].id]).toBe('run')
+    })
   })
 
   it('Ctrl+Shift+R run trigger is a no-op when no suite is active (Finding 14)', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
+    const tabsBefore = useUIStore.getState().openTabs.length
     useUIStore.getState().triggerRunActiveScenarioSuite()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(useUIStore.getState().openTabs).toHaveLength(tabsBefore)
   })
 
   it('Ctrl+Shift+R run trigger is a no-op when the active suite id belongs to another project (Finding 14)', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
+    const tabsBefore = useUIStore.getState().openTabs.length
     useUIStore.getState().setActiveScenarioSuiteId('01H-suite-from-a-different-project')
     useUIStore.getState().triggerRunActiveScenarioSuite()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  })
-
-  it('opening a suite manually after a shortcut-triggered run does not re-auto-run it (Finding 14)', async () => {
-    let callCount = 0
-    server.use(
-      http.post(STEP_URL, () => {
-        callCount++
-        return HttpResponse.json({ ok: true }, { status: 201 })
-      }),
-    )
-
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
-    await waitFor(() => screen.getByText('Coupon Race'))
-
-    useUIStore.getState().setActiveScenarioSuiteId(mockScenarioSuites[0].id)
-    useUIStore.getState().triggerRunActiveScenarioSuite()
-    await waitFor(() => expect(callCount).toBe(5))
-
-    fireEvent.click(screen.getByRole('button', { name: /close/i }))
-    fireEvent.click(screen.getByRole('button', { name: /open workflow Coupon Race/i }))
-    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
-
-    // Re-opening manually must not fire another auto-run — call count stays at the one shortcut-triggered run.
     await new Promise((r) => setTimeout(r, 0))
-    expect(callCount).toBe(5)
+    expect(useUIStore.getState().openTabs).toHaveLength(tabsBefore)
   })
 })

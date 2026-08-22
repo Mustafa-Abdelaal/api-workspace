@@ -17,6 +17,7 @@ import { ProjectCreateModal } from '@/features/projects/components/ProjectCreate
 import { ProjectSettingsView } from '@/features/projects/components/ProjectSettingsView'
 import { ResourcePanel } from '@/features/resources/components/ResourcePanel'
 import { ScenarioSuitePanel } from '@/features/scenarios/components/ScenarioSuitePanel'
+import { ScenarioTabView } from '@/features/scenarios/components/ScenarioTabView'
 import { RequestPanel } from '@/features/request/components/RequestPanel'
 import { ScratchpadPanel } from '@/features/request/components/ScratchpadPanel'
 import { ContractView } from '@/features/dtos/components/ContractView'
@@ -741,6 +742,8 @@ export function WorkspacePage() {
                 <div className="flex-1 overflow-hidden">
                   <ProjectSettingsView projectId={activeTab.projectId} />
                 </div>
+              ) : activeTab.type === 'scenario' ? (
+                <ScenarioTabView tabId={activeTab.id} projectId={activeTab.projectId} />
               ) : (
               <>
                 {/* View mode toggle */}

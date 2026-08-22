@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Settings, Terminal, X } from 'lucide-react'
+import { ChevronDown, Settings, Terminal, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -7,11 +7,13 @@ import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList, endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useScenarioSuiteList, scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useQueryClient } from '@tanstack/react-query'
 import type { WorkspaceTab } from '@/lib/store'
 import type { HttpMethod } from '@/types/endpoint'
 import type { Endpoint } from '@/types/endpoint'
+import type { ScenarioSuite } from '@/types/scenario'
 
 const METHOD_BOTTOM_BORDER: Record<HttpMethod, string> = {
   GET: 'border-b-blue-700 dark:border-b-blue-400',
@@ -184,6 +186,53 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   )
 }
 
+function ScenarioTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
+  const { data: suites } = useScenarioSuiteList(tab.projectId)
+  const suite = suites?.find((s) => s.id === tab.id)
+  // No match yet: this is either a still-loading real suite, or a brand-new unsaved
+  // Workflow (a client-only temp uuid — see store.ts's `scenarioDrafts`) — the latter
+  // has no name to show until the user types one, so "Untitled Workflow" is the label,
+  // not a loading state.
+  const label = suite?.name || 'Untitled Workflow'
+
+  return (
+    <div
+      role="tab"
+      aria-selected={isActive}
+      tabIndex={0}
+      className={cn(
+        'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
+        'rounded-t-md text-xs select-none group transition-colors',
+        'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+        isActive
+          ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
+          : 'text-muted-foreground hover:bg-muted/40 hover:text-muted-foreground',
+      )}
+      onClick={() => onActivate(tab.id)}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+    >
+      <Zap size={11} className="shrink-0 text-muted-foreground" />
+      <span className={cn('max-w-32 truncate', !suite && 'italic')}>{label}</span>
+      <button
+        className={cn(
+          'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
+          'text-muted-foreground hover:text-foreground hover:bg-muted',
+          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          isActive && 'opacity-100',
+        )}
+        onClick={(e) => {
+          e.stopPropagation()
+          onClose(tab.id)
+        }}
+        aria-label={`Close ${label}`}
+      >
+        <X size={10} />
+      </button>
+    </div>
+  )
+}
+
 function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   return (
     <div
@@ -227,6 +276,9 @@ function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   if (tab.type === 'scratchpad') {
     return <ScratchpadTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
   }
+  if (tab.type === 'scenario') {
+    return <ScenarioTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
+  }
   return <EndpointTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
 }
 
@@ -246,6 +298,8 @@ interface OverflowRowProps {
 function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: OverflowRowProps) {
   const { data: endpoints } = useEndpointList(tab.type === 'endpoint' ? tab.projectId : '')
   const endpoint = tab.type === 'endpoint' ? endpoints?.find((e) => e.id === tab.endpointId) : undefined
+  const { data: suites } = useScenarioSuiteList(tab.type === 'scenario' ? tab.projectId : '')
+  const suite = tab.type === 'scenario' ? suites?.find((s) => s.id === tab.id) : undefined
 
   let icon: ReactNode = null
   let label = 'Loading…'
@@ -255,6 +309,9 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
   } else if (tab.type === 'scratchpad') {
     icon = <Terminal size={11} className="shrink-0 text-muted-foreground" />
     label = 'Scratchpad'
+  } else if (tab.type === 'scenario') {
+    icon = <Zap size={11} className="shrink-0 text-muted-foreground" />
+    label = suite?.name || 'Untitled Workflow'
   } else if (endpoint) {
     icon = <MethodBadge method={endpoint.method} className="w-auto" />
     label = endpoint.name || endpoint.path
@@ -329,6 +386,13 @@ function TabOverflowMenu({
     return openTabs.filter((tab) => {
       if (tab.type === 'scratchpad') return 'scratchpad'.includes(q)
       if (tab.type === 'project') return (tab.label ?? 'project settings').toLowerCase().includes(q)
+      if (tab.type === 'scenario') {
+        const cachedSuites = queryClient.getQueryData<ScenarioSuite[]>(scenarioSuitesQueryKey(tab.projectId))
+        const suite = cachedSuites?.find((s) => s.id === tab.id)
+        const projectName = projectNameById.get(tab.projectId) ?? ''
+        const haystack = `${suite?.name ?? 'untitled workflow'} ${projectName}`.toLowerCase()
+        return haystack.includes(q)
+      }
       const cached = queryClient.getQueryData<Endpoint[]>(endpointListQueryKey(tab.projectId))
       const endpoint = cached?.find((e) => e.id === tab.endpointId)
       const projectName = projectNameById.get(tab.projectId) ?? ''

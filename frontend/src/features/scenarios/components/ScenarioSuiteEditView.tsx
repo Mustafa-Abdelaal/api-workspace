@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import {
   DndContext,
@@ -30,13 +30,6 @@ import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/feat
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { extractVariables } from '@/lib/scenarioVariables'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -47,9 +40,9 @@ import {
 } from '@/features/scenarios/queries/useScenarioSuiteMutations'
 import {
   type StepDraft,
+  type FormState,
   type StepFieldTouched,
   type DryRunResult,
-  type ScenarioSuiteTemplateKey,
   parseAssertionsField,
   extractRowsToRules,
   parseJsonField,
@@ -65,36 +58,49 @@ import {
 import type { Endpoint } from '@/types/endpoint'
 import type { ScenarioSuite, ScenarioStepPayload } from '@/types/scenario'
 
-interface ScenarioSuiteFormModalProps {
+interface ScenarioSuiteEditViewProps {
+  tabId: string
   projectId: string
-  /** Undefined = create mode; provided = edit mode. */
+  /** Undefined = create mode (an unsaved Workflow — `tabId` is a client-only temp uuid);
+   *  provided = edit mode (`tabId` is the suite's own real id). */
   suite?: ScenarioSuite
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  /** P1-14 — "Add to Workflow" cross-link from an Endpoint's Contract tab. Create mode only:
-   * seeds one step bound to this Endpoint via the same `handleEndpointSelect` path the manual
-   * EndpointPicker already uses, so prefill (method/URL/auth/headers/body) is identical. */
-  initialEndpoint?: Endpoint
-  /** Starter Workflow template (§19/§21) — create mode only, mutually exclusive with
-   * `initialEndpoint`. Seeds name/thread_count/steps structure only; no Endpoint binding. */
-  initialTemplate?: ScenarioSuiteTemplateKey
+  /** Called once the create/update mutation succeeds. Create: the caller swaps this tab's
+   *  temp id for the real created suite's id. Update: the caller decides what to show next
+   *  (e.g. switch the tab to Run view). */
+  onSaved: (suite: ScenarioSuite) => void
 }
 
-export function ScenarioSuiteFormModal({
+export function ScenarioSuiteEditView({
+  tabId,
   projectId,
   suite,
-  open,
-  onOpenChange,
-  initialEndpoint,
-  initialTemplate,
-}: ScenarioSuiteFormModalProps) {
+  onSaved,
+}: ScenarioSuiteEditViewProps) {
   const isEditMode = !!suite
-  const [form, setForm] = useState(() => defaultForm(suite))
+  const seedScenarioDraft = useUIStore((s) => s.seedScenarioDraft)
+  const updateScenarioDraft = useUIStore((s) => s.updateScenarioDraft)
+  // One-shot create-mode seed set by whoever opened this tab ("Add to Workflow" from an
+  // Endpoint's Contract tab, or a starter template from the sidebar's New Workflow menu) —
+  // see store.ts's `pendingScenarioSeed`. Read once via a lazy initializer (not a live
+  // selector) since it must be consumed exactly once and then cleared.
+  const [{ initialEndpoint, initialTemplate }] = useState(
+    () => useUIStore.getState().pendingScenarioSeed[tabId] ?? {},
+  )
+  const clearPendingScenarioSeed = useUIStore((s) => s.clearPendingScenarioSeed)
+  const draft = useUIStore((s) => s.scenarioDrafts[tabId])
+  const defaultStepBodyMode = useUIStore((s) => s.defaultStepBodyMode)
+  const defaultStepAssertionsMode = useUIStore((s) => s.defaultStepAssertionsMode)
+  const setDefaultStepBodyMode = useUIStore((s) => s.setDefaultStepBodyMode)
+  const setDefaultStepAssertionsMode = useUIStore((s) => s.setDefaultStepAssertionsMode)
+
   const [stepParseError, setStepParseError] = useState<string | null>(null)
-  const [dryRunResults, setDryRunResults] = useState<Record<string, DryRunResult>>({})
-  const [fieldTouched, setFieldTouched] = useState<Record<string, StepFieldTouched>>({})
-  const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(new Set())
-  const [noExampleHint, setNoExampleHint] = useState<Record<string, boolean>>({})
+
+  // Whether this tab already had a draft *before this mount* — computed once, from the
+  // store's actual state, so it stays correct across remounts (switching tabs away and
+  // back unmounts/remounts this view — see WorkspacePage's per-tab TabErrorBoundary).
+  // A local `useRef`/`useState(false)` guard would incorrectly re-fire on every remount;
+  // this reads real persisted state instead.
+  const [draftAlreadyExisted] = useState(() => !!useUIStore.getState().scenarioDrafts[tabId])
 
   const createSuite = useCreateScenarioSuite(projectId)
   const updateSuite = useUpdateScenarioSuite(projectId)
@@ -111,10 +117,6 @@ export function ScenarioSuiteFormModal({
   const { environmentId: activeEnvironmentId } = useGoverningEnvironment(projectId)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
-  const defaultStepBodyMode = useUIStore((s) => s.defaultStepBodyMode)
-  const defaultStepAssertionsMode = useUIStore((s) => s.defaultStepAssertionsMode)
-  const setDefaultStepBodyMode = useUIStore((s) => s.setDefaultStepBodyMode)
-  const setDefaultStepAssertionsMode = useUIStore((s) => s.setDefaultStepAssertionsMode)
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
   const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId)
@@ -161,30 +163,20 @@ export function ScenarioSuiteFormModal({
     return resolveEffectiveBaseUrl(project?.base_url ?? '', [envScope, projectScope, globalScope])
   }, [envVarRows, projectVarRows, globalVariables, project])
 
-  useEffect(() => {
-    if (open) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setForm(defaultForm(suite))
-      setStepParseError(null)
-      setDryRunResults({})
-      setFieldTouched({})
-      setCollapsedKeys(new Set())
-      setNoExampleHint({})
-      createSuite.reset()
-      updateSuite.reset()
+  // One-time initial form, computed synchronously on first mount only — folds in edit-mode
+  // seeding (defaultForm(suite)) and create-mode template seeding (both synchronous). The
+  // `initialEndpoint` case (async — needs an example/DTO fetch) is applied separately below,
+  // once, via `handleEndpointSelect`.
+  const [initialForm] = useState<FormState>(() => {
+    if (isEditMode) return defaultForm(suite)
+    if (initialTemplate) {
+      return applyScenarioSuiteTemplate(defaultForm(undefined), initialTemplate, defaultStepBodyMode, defaultStepAssertionsMode)
     }
-    // stable mutation refs — safe to omit
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, suite])
-
-  // P1-14 — seed-once guard for `initialEndpoint`; reset whenever the dialog closes. The effect
-  // that actually seeds is declared below, after `handleEndpointSelect`'s own declaration.
-  const seededInitialEndpointRef = useRef(false)
-  useEffect(() => {
-    if (!open) {
-      seededInitialEndpointRef.current = false
+    if (initialEndpoint) {
+      return { ...defaultForm(undefined), steps: [newStepDraft(defaultStepBodyMode, defaultStepAssertionsMode)] }
     }
-  }, [open])
+    return defaultForm(undefined)
+  })
 
   const mutation = isEditMode ? updateSuite : createSuite
 
@@ -193,6 +185,35 @@ export function ScenarioSuiteFormModal({
       ? (mutation.error.payload.errors?.name?.[0] ?? mutation.error.payload.message)
       : 'An unexpected error occurred'
     : null
+
+  function setForm(updater: FormState | ((s: FormState) => FormState)) {
+    updateScenarioDraft(tabId, (d) => ({
+      ...d,
+      form: typeof updater === 'function' ? (updater as (s: FormState) => FormState)(d.form) : updater,
+    }))
+  }
+
+  function setDryRunResults(updater: (r: Record<string, DryRunResult>) => Record<string, DryRunResult>) {
+    updateScenarioDraft(tabId, (d) => ({ ...d, dryRunResults: updater(d.dryRunResults) }))
+  }
+
+  function setFieldTouched(updater: (t: Record<string, StepFieldTouched>) => Record<string, StepFieldTouched>) {
+    updateScenarioDraft(tabId, (d) => ({ ...d, fieldTouched: updater(d.fieldTouched) }))
+  }
+
+  function setCollapsedKeys(updater: (keys: string[]) => string[]) {
+    updateScenarioDraft(tabId, (d) => ({ ...d, collapsedKeys: updater(d.collapsedKeys) }))
+  }
+
+  function setNoExampleHint(updater: (h: Record<string, boolean>) => Record<string, boolean>) {
+    updateScenarioDraft(tabId, (d) => ({ ...d, noExampleHint: updater(d.noExampleHint) }))
+  }
+
+  const form = draft?.form
+  const dryRunResults = draft?.dryRunResults ?? {}
+  const fieldTouched = draft?.fieldTouched ?? {}
+  const collapsedKeys = draft?.collapsedKeys ?? []
+  const noExampleHint = draft?.noExampleHint ?? {}
 
   function updateStep(key: string, patch: Partial<StepDraft>) {
     setForm((s) => ({ ...s, steps: s.steps.map((step) => (step.key === key ? { ...step, ...patch } : step)) }))
@@ -229,15 +250,7 @@ export function ScenarioSuiteFormModal({
   }
 
   function toggleCollapsed(key: string) {
-    setCollapsedKeys((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) {
-        next.delete(key)
-      } else {
-        next.add(key)
-      }
-      return next
-    })
+    setCollapsedKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))
   }
 
   function handleDragEnd(event: DragEndEvent) {
@@ -257,7 +270,7 @@ export function ScenarioSuiteFormModal({
       endpointId: endpoint.id,
       method: endpoint.method,
       url,
-      label: form.steps.find((s) => s.key === key)?.label.trim() || endpoint.name || endpoint.path,
+      label: form?.steps.find((s) => s.key === key)?.label.trim() || endpoint.name || endpoint.path,
       // Finding 11 — snapshot the endpoint's own auth at selection time, same as method/url/headers/body.
       authType: endpoint.auth_type,
       authConfig: endpoint.auth_config,
@@ -317,37 +330,21 @@ export function ScenarioSuiteFormModal({
     setNoExampleHint((h) => ({ ...h, [key]: !defaultExample }))
   }
 
-  // P1-14 — "Add to Workflow" cross-link. Create mode only: seed one step bound to
-  // `initialEndpoint` exactly once per open, reusing `handleEndpointSelect` verbatim so prefill
-  // (method/URL/auth/headers/body) matches the manual EndpointPicker path exactly.
+  // Seed this tab's draft once (idempotent — a no-op if the tab already has one from a
+  // prior mount), then apply the `initialEndpoint` cross-link exactly once ever for this
+  // tab. `draftAlreadyExisted` (computed above, before this effect ran) is what makes this
+  // safe across remounts: a re-visit of an already-seeded tab does not re-fetch/re-apply
+  // the endpoint prefill on top of whatever the user has since edited.
   useEffect(() => {
-    if (open && !isEditMode && initialEndpoint && !seededInitialEndpointRef.current) {
-      seededInitialEndpointRef.current = true
-      const draft = newStepDraft(defaultStepBodyMode, defaultStepAssertionsMode)
-      setForm((s) => ({ ...s, steps: [draft] }))
-      void handleEndpointSelect(draft.key, initialEndpoint)
+    seedScenarioDraft(tabId, initialForm)
+    if (!draftAlreadyExisted && !isEditMode && initialEndpoint) {
+      void handleEndpointSelect(initialForm.steps[0].key, initialEndpoint)
     }
-    // handleEndpointSelect/defaultStepBodyMode/defaultStepAssertionsMode are stable enough for
-    // this one-shot seed — re-running on their identity churn would fight the seeded-once guard.
+    if (!draftAlreadyExisted) clearPendingScenarioSeed(tabId)
+    // Deliberately runs once per tab id — re-running on suite/initialEndpoint identity
+    // churn (e.g. a background refetch of the suite list) would fight the seed-once guard.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, isEditMode, initialEndpoint])
-
-  // Starter Workflow template — seed-once guard, same pattern as `initialEndpoint` above.
-  // Mutually exclusive in practice (callers pass one or the other), so no ordering conflict.
-  const seededTemplateRef = useRef(false)
-  useEffect(() => {
-    if (!open) {
-      seededTemplateRef.current = false
-    }
-  }, [open])
-
-  useEffect(() => {
-    if (open && !isEditMode && initialTemplate && !seededTemplateRef.current) {
-      seededTemplateRef.current = true
-      setForm((s) => applyScenarioSuiteTemplate(s, initialTemplate, defaultStepBodyMode, defaultStepAssertionsMode))
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, isEditMode, initialTemplate])
+  }, [tabId])
 
   async function handleDryRun(step: StepDraft) {
     const headers = headerRowsToRecord(step.headers)
@@ -391,7 +388,7 @@ export function ScenarioSuiteFormModal({
 
     // Finding 10 (🔴 critical) — a dry run is a real request with a real response, so its
     // `extract` rules must persist through the exact same upsert mutations the real Run
-    // path (`useRunScenarioSuite.ts`) already calls, not just populate this modal's local
+    // path (`useRunScenarioSuite.ts`) already calls, not just populate this view's local
     // dry-run display. Without this, a chain of dry runs can look fully green while every
     // extracted variable silently stays stale.
     if (result.response.status !== 0) {
@@ -436,6 +433,7 @@ export function ScenarioSuiteFormModal({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setStepParseError(null)
+    if (!form) return
     const trimmedName = form.name.trim()
     if (!trimmedName) return
 
@@ -485,169 +483,157 @@ export function ScenarioSuiteFormModal({
     }
 
     if (isEditMode && suite) {
-      updateSuite.mutate({ id: suite.id, payload }, { onSuccess: () => onOpenChange(false) })
+      updateSuite.mutate(
+        { id: suite.id, payload },
+        { onSuccess: (updated) => onSaved(updated) },
+      )
     } else {
-      createSuite.mutate(payload, { onSuccess: () => onOpenChange(false) })
+      createSuite.mutate(payload, { onSuccess: (created) => onSaved(created) })
     }
   }
 
+  if (!form) return null // seed effect hasn't committed yet — one-tick flash on first-ever mount
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl max-h-[85vh] overflow-y-auto" maximizable resizable defaultMaximized>
-        <DialogHeader>
-          <DialogTitle className="text-sm font-medium">
-            {isEditMode ? 'Edit Workflow' : 'New Workflow'}
-          </DialogTitle>
-        </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
-          <div className="flex gap-2 items-end">
-            <div className="flex flex-col gap-1.5 flex-1">
-              <Label htmlFor="suite-name" className="text-xs text-muted-foreground">
-                Workflow name
-              </Label>
-              <Input
-                id="suite-name"
-                className="h-8 text-xs"
-                placeholder="Coupon Race"
-                value={form.name}
-                onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
-                disabled={mutation.isPending}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5 flex-1">
-              <Label htmlFor="suite-description" className="text-xs text-muted-foreground">
-                Description <span className="text-muted-foreground">(optional)</span>
-              </Label>
-              <Input
-                id="suite-description"
-                className="h-8 text-xs"
-                placeholder="Tests duplicate coupon redemption"
-                value={form.description}
-                onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))}
-                disabled={mutation.isPending}
-              />
-            </div>
+    <div className="flex-1 min-h-0 overflow-y-auto p-4">
+      <h2 className="text-sm font-medium mb-3">{isEditMode ? 'Edit Workflow' : 'New Workflow'}</h2>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <div className="flex gap-2 items-end">
+          <div className="flex flex-col gap-1.5 flex-1">
+            <Label htmlFor="suite-name" className="text-xs text-muted-foreground">
+              Workflow name
+            </Label>
+            <Input
+              id="suite-name"
+              className="h-8 text-xs"
+              placeholder="Coupon Race"
+              value={form.name}
+              onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
+              disabled={mutation.isPending}
+            />
           </div>
-
-          <div className="flex gap-2">
-            <div className="flex flex-col gap-1.5 w-32">
-              <Label htmlFor="suite-thread-count" className="text-xs text-muted-foreground">
-                Thread count
-              </Label>
-              <Input
-                id="suite-thread-count"
-                type="number"
-                min={1}
-                max={50}
-                className="h-8 text-xs"
-                value={form.thread_count}
-                onChange={(e) => setForm((s) => ({ ...s, thread_count: e.target.value }))}
-                disabled={mutation.isPending}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5 w-32">
-              <Label htmlFor="suite-delay-ms" className="text-xs text-muted-foreground">
-                Delay (ms)
-              </Label>
-              <Input
-                id="suite-delay-ms"
-                type="number"
-                min={0}
-                className="h-8 text-xs"
-                value={form.delay_ms}
-                onChange={(e) => setForm((s) => ({ ...s, delay_ms: e.target.value }))}
-                disabled={mutation.isPending}
-              />
-            </div>
+          <div className="flex flex-col gap-1.5 flex-1">
+            <Label htmlFor="suite-description" className="text-xs text-muted-foreground">
+              Description <span className="text-muted-foreground">(optional)</span>
+            </Label>
+            <Input
+              id="suite-description"
+              className="h-8 text-xs"
+              placeholder="Tests duplicate coupon redemption"
+              value={form.description}
+              onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))}
+              disabled={mutation.isPending}
+            />
           </div>
+        </div>
 
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-                Steps
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs"
-                onClick={addStep}
-                disabled={mutation.isPending}
-              >
-                <Plus size={12} className="mr-1" />
-                Add step
-              </Button>
-            </div>
-
-            {form.steps.length === 0 && (
-              <p className="text-xs text-muted-foreground">No steps yet — add at least one request to run.</p>
-            )}
-
-            <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-              <SortableContext items={form.steps.map((s) => s.key)} strategy={verticalListSortingStrategy}>
-                {form.steps.map((step, index) => (
-                  <ScenarioStepCard
-                    key={step.key}
-                    step={step}
-                    index={index}
-                    projectId={projectId}
-                    isPending={mutation.isPending}
-                    isCollapsed={collapsedKeys.has(step.key)}
-                    dryRun={dryRunResults[step.key]}
-                    touched={fieldTouched[step.key]}
-                    noExampleHint={!!noExampleHint[step.key]}
-                    headerSuggestions={headerSuggestions}
-                    projectDefaultHeaders={projectDefaultHeaders}
-                    suiteThreadCount={form.thread_count}
-                    suiteDelayMs={form.delay_ms}
-                    effectiveBase={effectiveBase}
-                    onToggleCollapse={() => toggleCollapsed(step.key)}
-                    onUpdate={(patch) => updateStep(step.key, patch)}
-                    onRemove={() => removeStep(step.key)}
-                    onToggleMode={() => toggleStepMode(step.key)}
-                    onEndpointSelect={(endpoint) => void handleEndpointSelect(step.key, endpoint)}
-                    onDryRun={() => void handleDryRun(step)}
-                    onTouchField={(field) => touchField(step.key, field)}
-                  />
-                ))}
-              </SortableContext>
-            </DndContext>
+        <div className="flex gap-2">
+          <div className="flex flex-col gap-1.5 w-32">
+            <Label htmlFor="suite-thread-count" className="text-xs text-muted-foreground">
+              Thread count
+            </Label>
+            <Input
+              id="suite-thread-count"
+              type="number"
+              min={1}
+              max={50}
+              className="h-8 text-xs"
+              value={form.thread_count}
+              onChange={(e) => setForm((s) => ({ ...s, thread_count: e.target.value }))}
+              disabled={mutation.isPending}
+            />
           </div>
+          <div className="flex flex-col gap-1.5 w-32">
+            <Label htmlFor="suite-delay-ms" className="text-xs text-muted-foreground">
+              Delay (ms)
+            </Label>
+            <Input
+              id="suite-delay-ms"
+              type="number"
+              min={0}
+              className="h-8 text-xs"
+              value={form.delay_ms}
+              onChange={(e) => setForm((s) => ({ ...s, delay_ms: e.target.value }))}
+              disabled={mutation.isPending}
+            />
+          </div>
+        </div>
 
-          {stepParseError && (
-            <p className="text-xs text-red-600 dark:text-red-400 leading-tight" role="alert">
-              {stepParseError}
-            </p>
-          )}
-          {errorMessage && (
-            <p className="text-xs text-red-600 dark:text-red-400 leading-tight" role="alert">
-              {errorMessage}
-            </p>
-          )}
-
-          <DialogFooter>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+              Steps
+            </span>
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 text-xs"
-              onClick={() => onOpenChange(false)}
+              className="h-7 px-2 text-xs"
+              onClick={addStep}
               disabled={mutation.isPending}
             >
-              Cancel
+              <Plus size={12} className="mr-1" />
+              Add step
             </Button>
-            <Button
-              type="submit"
-              size="sm"
-              className="h-7 text-xs"
-              disabled={mutation.isPending || !form.name.trim()}
-            >
-              {mutation.isPending ? 'Saving…' : isEditMode ? 'Save' : 'Create'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </div>
+
+          {form.steps.length === 0 && (
+            <p className="text-xs text-muted-foreground">No steps yet — add at least one request to run.</p>
+          )}
+
+          <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+            <SortableContext items={form.steps.map((s) => s.key)} strategy={verticalListSortingStrategy}>
+              {form.steps.map((step, index) => (
+                <ScenarioStepCard
+                  key={step.key}
+                  step={step}
+                  index={index}
+                  projectId={projectId}
+                  isPending={mutation.isPending}
+                  isCollapsed={collapsedKeys.includes(step.key)}
+                  dryRun={dryRunResults[step.key]}
+                  touched={fieldTouched[step.key]}
+                  noExampleHint={!!noExampleHint[step.key]}
+                  headerSuggestions={headerSuggestions}
+                  projectDefaultHeaders={projectDefaultHeaders}
+                  suiteThreadCount={form.thread_count}
+                  suiteDelayMs={form.delay_ms}
+                  effectiveBase={effectiveBase}
+                  onToggleCollapse={() => toggleCollapsed(step.key)}
+                  onUpdate={(patch) => updateStep(step.key, patch)}
+                  onRemove={() => removeStep(step.key)}
+                  onToggleMode={() => toggleStepMode(step.key)}
+                  onEndpointSelect={(endpoint) => void handleEndpointSelect(step.key, endpoint)}
+                  onDryRun={() => void handleDryRun(step)}
+                  onTouchField={(field) => touchField(step.key, field)}
+                />
+              ))}
+            </SortableContext>
+          </DndContext>
+        </div>
+
+        {stepParseError && (
+          <p className="text-xs text-red-600 dark:text-red-400 leading-tight" role="alert">
+            {stepParseError}
+          </p>
+        )}
+        {errorMessage && (
+          <p className="text-xs text-red-600 dark:text-red-400 leading-tight" role="alert">
+            {errorMessage}
+          </p>
+        )}
+
+        <div className="flex items-center justify-end gap-2 -mx-4 -mb-4 border-t border-border bg-muted/50 px-4 py-4 rounded-b-xl">
+          <Button
+            type="submit"
+            size="sm"
+            className="h-7 text-xs"
+            disabled={mutation.isPending || !form.name.trim()}
+          >
+            {mutation.isPending ? 'Saving…' : isEditMode ? 'Save' : 'Create'}
+          </Button>
+        </div>
+      </form>
+    </div>
   )
 }
