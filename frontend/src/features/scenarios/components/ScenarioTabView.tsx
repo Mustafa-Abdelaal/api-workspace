@@ -61,21 +61,12 @@ export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
         role="tablist"
         aria-label="Workflow view mode"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={viewMode === 'edit'}
-          className={cn(
-            'flex items-center gap-1.5 px-2.5 h-6 rounded text-xs font-medium transition-colors',
-            viewMode === 'edit'
-              ? 'bg-muted text-foreground'
-              : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
-          )}
-          onClick={() => setScenarioTabViewMode(tabId, 'edit')}
-        >
-          <Pencil size={10} />
-          Edit
-        </button>
+        {/* Run leads, matching the endpoint tab strip's Run-first order (WorkspacePage.tsx)
+            so "Run = Discovery" reads the same way for both tab types (2026-08-22 UX audit
+            follow-up). The second tab keeps its own "Edit" name rather than borrowing
+            "Contract" — a Workflow's editable surface is an ordered list of steps with their
+            own thread counts/assertions, not a static request/response contract, so the
+            Contract vocabulary would misdescribe what this tab actually does. */}
         <button
           type="button"
           role="tab"
@@ -93,6 +84,21 @@ export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
         >
           <Play size={10} />
           Run
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'edit'}
+          className={cn(
+            'flex items-center gap-1.5 px-2.5 h-6 rounded text-xs font-medium transition-colors',
+            viewMode === 'edit'
+              ? 'bg-muted text-foreground'
+              : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
+          )}
+          onClick={() => setScenarioTabViewMode(tabId, 'edit')}
+        >
+          <Pencil size={10} />
+          Edit
         </button>
       </div>
 

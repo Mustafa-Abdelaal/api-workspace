@@ -101,7 +101,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
           )}
           {isShadowing && (
             <span
-              className="text-amber-600 dark:text-amber-400 shrink-0"
+              className="text-amber-700 dark:text-amber-400 shrink-0"
               title={`"${field.name}" is also defined on the parent resource — this resource's own value wins.`}
               aria-label={`${field.name} shadows an inherited field`}
             >

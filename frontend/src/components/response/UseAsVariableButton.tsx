@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Braces } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -47,6 +47,7 @@ export function UseAsVariableButton({
   const [open, setOpen] = useState(false)
   const [key, setKey] = useState(() => sanitizeKey(suggestedKey))
   const [scope, setScope] = useState<ChainRuleScope>(availableScopes[0] ?? 'global')
+  const keyInputRef = useRef<HTMLInputElement>(null)
 
   const upsertProjectVariable = useUpsertProjectVariable(projectId ?? null)
   const upsertEnvVariable = useUpsertEnvironmentVariable(environmentId ?? null)
@@ -90,13 +91,14 @@ export function UseAsVariableButton({
       >
         <Braces size={10} />
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-3" align="start">
+      <PopoverContent className="w-64 p-3" align="start" initialFocus={keyInputRef}>
         <div className="flex flex-col gap-2">
           <span className="text-xs font-medium text-foreground">Use as variable</span>
           <p className="truncate font-mono text-[10px] text-muted-foreground" title={value}>
             = {value}
           </p>
           <input
+            ref={keyInputRef}
             type="text"
             value={key}
             onChange={(e) => setKey(e.target.value)}

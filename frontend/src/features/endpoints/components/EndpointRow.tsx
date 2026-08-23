@@ -190,7 +190,12 @@ export function EndpointRow({
           is what crushed the name button down to ~40px (2026-08-20 UX audit P1-4). An
           opaque background matches the row's own hover/active fill so the buttons don't
           float over the truncated name text without a backdrop. */}
-      <span className="absolute right-1 top-1/2 -translate-y-1/2 flex gap-0.5 pl-1 rounded-sm bg-accent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+      {/* pointer-events-none at rest keeps this cluster's hit-region inert while it's
+          invisible — without it, these buttons stay clickable under the name button's own
+          click target even at opacity-0, so a click on what looks like empty row space can
+          silently fire "Duplicate" (2026-08-22 UX audit follow-up, regression from the
+          original P1-4 fix above). */}
+      <span className="absolute right-1 top-1/2 -translate-y-1/2 flex gap-0.5 pl-1 rounded-sm bg-accent opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity">
         <button
           className={cn(
             'w-6 h-6 flex items-center justify-center rounded-sm',

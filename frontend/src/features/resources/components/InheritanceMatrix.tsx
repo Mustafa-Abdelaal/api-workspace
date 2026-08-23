@@ -74,7 +74,7 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
                   <span className="truncate">{field.name}</span>
                   {isShadowed && (
                     <span
-                      className="text-amber-600 dark:text-amber-400 shrink-0"
+                      className="text-amber-700 dark:text-amber-400 shrink-0"
                       title={`This resource defines its own "${field.name}" — the inherited value is not used.`}
                       aria-label={`${field.name} is overridden by this resource's own field`}
                     >

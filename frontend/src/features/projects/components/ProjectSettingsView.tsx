@@ -1,16 +1,14 @@
-import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useUIStore, type ProjectSettingsSubTab } from '@/lib/store'
 import { OverviewTab } from './tabs/OverviewTab'
 import { AuthTab } from './tabs/AuthTab'
 import { HeadersTab } from './tabs/HeadersTab'
 import { MembersTab } from './tabs/MembersTab'
 import { ContractHealthTab } from './tabs/ContractHealthTab'
 
-type SettingsSubTab = 'overview' | 'auth' | 'headers' | 'members' | 'contract-health'
-
-const SUB_TABS: { id: SettingsSubTab; label: string }[] = [
+const SUB_TABS: { id: ProjectSettingsSubTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'auth', label: 'Auth' },
   { id: 'headers', label: 'Headers' },
@@ -23,7 +21,12 @@ interface ProjectSettingsViewProps {
 }
 
 export function ProjectSettingsView({ projectId }: ProjectSettingsViewProps) {
-  const [subTab, setSubTab] = useState<SettingsSubTab>('overview')
+  // Lifted into the store (keyed by projectId, which is also this tab's id) rather than
+  // local useState, so WorkspacePage's URL mirror can read which sub-tab is active
+  // (2026-08-22 UX audit follow-up — project tabs previously had no way to expose this).
+  const subTab = useUIStore((s) => s.activeProjectSettingsSubTab[projectId] ?? 'overview')
+  const setProjectSettingsSubTab = useUIStore((s) => s.setProjectSettingsSubTab)
+  const setSubTab = (id: ProjectSettingsSubTab) => setProjectSettingsSubTab(projectId, id)
   const { data: projects, isLoading } = useProjectList()
   const project = projects?.find((p) => p.id === projectId)
 

@@ -1,0 +1,77 @@
+# Frontend CD: build the SPA and rsync frontend/dist to the Ubuntu server.
+# Triggers on push to main only (build validation/PR gating stays in azure-pipelines.yml;
+# desktop release builds stay in azure-pipelines-release.yml). Build output is never
+# committed — frontend/dist is gitignored (frontend/.gitignore) and only ever exists as
+# a build artifact inside this pipeline run.
+#
+# This file must be registered as its own pipeline in Azure DevOps (Pipelines > New
+# pipeline > Existing Azure Pipelines YAML file > pick this path) — Azure Pipelines
+# does not auto-discover extra YAML files at the repo root.
+#
+# Required pipeline variables (Pipeline > Edit > Variables in the Azure DevOps UI —
+# do not add these to this file):
+#   DEPLOY_SSH_HOST     - server hostname or IP
+#   DEPLOY_SSH_PORT     - ssh port (usually 22)
+#   DEPLOY_SSH_USER     - deploy user on the server (needs write access to DEPLOY_TARGET_PATH)
+#   DEPLOY_TARGET_PATH  - absolute path on the server that nginx serves as document root
+#
+# Required secure file (Pipelines > Library > Secure files):
+#   deploy_id_rsa       - private half of an SSH keypair whose public half is in
+#                         DEPLOY_SSH_USER's ~/.ssh/authorized_keys on the server
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr: none
+
+jobs:
+  - job: BuildAndDeploy
+    displayName: 'Build frontend and deploy to server'
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+      - task: NodeTool@0
+        inputs:
+          versionSpec: '20.x'
+        displayName: 'Use Node 20'
+
+      - script: npm ci
+        workingDirectory: frontend
+        displayName: 'Install dependencies'
+
+      - script: npm run build
+        workingDirectory: frontend
+        displayName: 'Build production bundle (tsc -b && vite build) -> frontend/dist'
+
+      - task: DownloadSecureFile@1
+        name: deployKey
+        inputs:
+          secureFile: 'deploy_id_rsa'
+        displayName: 'Fetch deploy SSH private key'
+
+      - script: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          cp "$(deployKey.secureFilePath)" ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$DEPLOY_SSH_PORT" -H "$DEPLOY_SSH_HOST" >> ~/.ssh/known_hosts
+        env:
+          DEPLOY_SSH_HOST: $(DEPLOY_SSH_HOST)
+          DEPLOY_SSH_PORT: $(DEPLOY_SSH_PORT)
+        displayName: 'Configure SSH known_hosts'
+
+      - script: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SSH_HOST" \
+            "mkdir -p '$DEPLOY_TARGET_PATH'"
+          rsync -az --delete \
+            -e "ssh -i ~/.ssh/deploy_key -p $DEPLOY_SSH_PORT -o StrictHostKeyChecking=yes" \
+            frontend/dist/ "$DEPLOY_SSH_USER@$DEPLOY_SSH_HOST:$DEPLOY_TARGET_PATH/"
+        env:
+          DEPLOY_SSH_HOST: $(DEPLOY_SSH_HOST)
+          DEPLOY_SSH_PORT: $(DEPLOY_SSH_PORT)
+          DEPLOY_SSH_USER: $(DEPLOY_SSH_USER)
+          DEPLOY_TARGET_PATH: $(DEPLOY_TARGET_PATH)
+        displayName: 'rsync frontend/dist to server document root'

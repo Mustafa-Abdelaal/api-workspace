@@ -171,7 +171,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
         <button
           key={`endpoint-${endpoint.id}`}
           type="button"
-          className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent hover:text-accent-foreground"
+          className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
           onClick={() => onSelectEndpoint(endpoint, project)}
         >
           <span className="flex items-center gap-1.5">
@@ -192,7 +192,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
         <button
           key={`resource-${resource.id}`}
           type="button"
-          className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent hover:text-accent-foreground"
+          className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
           onClick={() => onSelectResource(resource, project)}
         >
           <span className="flex items-center gap-1.5">
@@ -209,7 +209,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
         <button
           key={`workflow-${suite.id}`}
           type="button"
-          className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent hover:text-accent-foreground"
+          className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
           onClick={() => onSelectWorkflow(suite, project)}
         >
           <span className="flex items-center gap-1.5">
@@ -226,7 +226,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
         <button
           key={`environment-${environment.id}`}
           type="button"
-          className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent hover:text-accent-foreground"
+          className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
           onClick={() => onSelectEnvironment(environment, project)}
         >
           <span className="flex items-center gap-1.5">
@@ -243,7 +243,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
         <button
           key={`project-${project.id}`}
           type="button"
-          className="w-full min-h-7 px-1.5 py-1 flex items-center gap-1.5 rounded-sm text-left hover:bg-accent hover:text-accent-foreground"
+          className="w-full min-h-7 px-1.5 py-1 flex items-center gap-1.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
           onClick={() => onSelectProject(project)}
         >
           <Settings size={12} className="shrink-0 text-muted-foreground" />
@@ -255,7 +255,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
         <button
           key={`action-${action.id}`}
           type="button"
-          className="w-full min-h-7 px-1.5 py-1 flex items-center gap-1.5 rounded-sm text-left hover:bg-accent hover:text-accent-foreground"
+          className="w-full min-h-7 px-1.5 py-1 flex items-center gap-1.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
           onClick={() => onSelectAction(action.id)}
         >
           {action.id === 'new-project' && <FolderKanban size={12} className="shrink-0 text-muted-foreground" />}

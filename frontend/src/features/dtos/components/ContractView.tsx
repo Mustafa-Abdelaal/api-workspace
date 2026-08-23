@@ -110,7 +110,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
             <div className="text-muted-foreground">{'{'}</div>
             <div className="pl-3">
               <span className="text-foreground">"id"</span>
-              <span className="text-orange-600 dark:text-orange-400 ml-2">integer</span>
+              <span className="text-orange-700 dark:text-orange-400 ml-2">integer</span>
               <span className="text-muted-foreground ml-2">// inferred from your JSON</span>
             </div>
             <div className="pl-3">

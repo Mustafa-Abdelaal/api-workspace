@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -121,6 +121,7 @@ export function ExtractResourceDialog({
   const { mutate: deleteExtractedResource, isPending: isUndoingExtracted } = useDeleteResource(projectId)
 
   const [rootName, setRootName] = useState(() => defaultName(endpointName))
+  const nameInputRef = useRef<HTMLInputElement>(null)
   const [parentId, setParentId] = useState<string>('none')
   const [selections, setSelections] = useState<Record<PathKey, Set<string>>>({})
   const [branchNames, setBranchNames] = useState<Record<PathKey, string>>({})
@@ -522,7 +523,7 @@ export function ExtractResourceDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto" initialFocus={nameInputRef}>
         <DialogHeader>
           <DialogTitle className="text-sm">Extract Response Resource</DialogTitle>
         </DialogHeader>
@@ -534,11 +535,11 @@ export function ExtractResourceDialog({
               Resource name
             </Label>
             <Input
+              ref={nameInputRef}
               id="resource-name"
               className="h-8 text-xs font-mono"
               value={rootName}
               onChange={(e) => setRootName(e.target.value)}
-              autoFocus
             />
           </div>
 

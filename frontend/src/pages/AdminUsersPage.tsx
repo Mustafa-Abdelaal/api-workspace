@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { ArrowLeft, Keyboard, Moon, Sun, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -37,6 +38,15 @@ import type { ProjectRole } from '@/types/project'
 
 export function AdminUsersPage() {
   const currentUser = useAuthStore((s) => s.user)
+  const isAdmin = !!currentUser?.is_admin
+
+  // A bare `<Navigate>` alone redirected silently — indistinguishable from a broken link or
+  // a route typo for a legitimately-authenticated non-admin user who bookmarked this page
+  // (2026-08-22 UX audit follow-up). Named via a toast rather than a rendered page state
+  // since the redirect itself already happens on the same render.
+  useEffect(() => {
+    if (!isAdmin) toast.error("You don't have access to this page")
+  }, [isAdmin])
 
   if (!currentUser?.is_admin) {
     return <Navigate to="/workspace" replace />

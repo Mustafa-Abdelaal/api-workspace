@@ -321,7 +321,7 @@ function EditableVariableValue({
 function BaseUrlNearMissWarning({ variableKey }: { variableKey: string }) {
   return (
     <span
-      className="shrink-0 text-amber-600 dark:text-amber-400"
+      className="shrink-0 text-amber-700 dark:text-amber-400"
       title={`"${variableKey}" won't be used as the base URL — only the exact key "baseUrl" is. Rename it to baseUrl, or it will be treated as a normal, unused variable.`}
     >
       <AlertTriangle className="w-3 h-3" />

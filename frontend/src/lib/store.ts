@@ -328,6 +328,11 @@ interface UIState {
 
 // ── Tab State ─────────────────────────────────────────────────────────────────
 
+/** A project tab's sub-tab (see `ProjectSettingsView.tsx`), lifted into the store so
+ *  `WorkspacePage.tsx` can mirror the active one into the URL the same way it already
+ *  mirrors endpoint tabs — see `activeProjectSettingsSubTab` below. */
+export type ProjectSettingsSubTab = 'overview' | 'auth' | 'headers' | 'members' | 'contract-health'
+
 export interface WorkspaceTab {
   /** Discriminates endpoint tabs from project-settings/scratchpad/scenario (Workflow) tabs. */
   type: 'endpoint' | 'project' | 'scratchpad' | 'scenario'
@@ -402,6 +407,13 @@ interface TabState {
   /** Marks a project's Contract Health tab as viewed right now. Call once per mount of `ContractHealthTab`,
    *  after capturing the prior value for that project (used to flag rows changed since then). */
   markContractHealthViewed: (projectId: string) => void
+
+  /** Per-tab active sub-tab for project tabs, keyed by tabId (the project's id). Defaults
+   *  to 'overview'. Lifted out of `ProjectSettingsView`'s local `useState` so the URL mirror
+   *  in `WorkspacePage.tsx` can read it (2026-08-22 UX audit follow-up — project tabs
+   *  previously collapsed the URL to bare `/workspace`, unlike endpoint tabs). */
+  activeProjectSettingsSubTab: Record<string, ProjectSettingsSubTab>
+  setProjectSettingsSubTab: (tabId: string, subTab: ProjectSettingsSubTab) => void
 }
 
 // ── Request State ─────────────────────────────────────────────────────────────
@@ -765,6 +777,12 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set({ contractHealthLastViewedAt: next })
   },
 
+  activeProjectSettingsSubTab: {},
+
+  setProjectSettingsSubTab: (tabId, subTab) => {
+    set((s) => ({ activeProjectSettingsSubTab: { ...s.activeProjectSettingsSubTab, [tabId]: subTab } }))
+  },
+
   openTab: (tab) => {
     const { openTabs, selectedProjectId } = get()
     const existing = openTabs.find((t) => t.id === tab.id)
@@ -842,6 +860,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextScenarioDrafts = { ...get().scenarioDrafts }
     const nextScenarioTabViewMode = { ...get().activeScenarioTabViewMode }
     const nextPendingScenarioSeed = { ...get().pendingScenarioSeed }
+    const nextProjectSettingsSubTab = { ...get().activeProjectSettingsSubTab }
     for (const id of removedIds) {
       delete nextDrafts[id]
       delete nextChainRules[id]
@@ -851,6 +870,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       delete nextScenarioDrafts[id]
       delete nextScenarioTabViewMode[id]
       delete nextPendingScenarioSeed[id]
+      delete nextProjectSettingsSubTab[id]
       useExecutionStore.getState().clearTab(id)
     }
 
@@ -869,6 +889,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       scenarioDrafts: nextScenarioDrafts,
       activeScenarioTabViewMode: nextScenarioTabViewMode,
       pendingScenarioSeed: nextPendingScenarioSeed,
+      activeProjectSettingsSubTab: nextProjectSettingsSubTab,
     })
   },
 
@@ -1506,10 +1527,12 @@ export function resetUIStore() {
     scenarioDrafts: {},
     activeScenarioTabViewMode: {},
     pendingScenarioSeed: {},
+    activeProjectSettingsSubTab: {},
     dismissedContractNudges: {},
     activeSubTab: {},
     saveStatus: {},
     fieldManagerResourceId: null,
+    fieldManagerHighlightFieldName: null,
     theme: 'dark',
     sessionOverrides: {},
     variablesPanelWidth: 340,

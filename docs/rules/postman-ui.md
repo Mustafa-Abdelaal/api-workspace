@@ -59,6 +59,7 @@ Use **sans-serif** for:
 | Small action buttons | `h-7 px-3 text-xs` |
 | Icon-only buttons | `h-7 w-7 p-0` |
 | Tree rows (sidebar, field rows) | `h-7` |
+| Smallest icon-only row actions (endpoint/folder row hover clusters, JSON tree leaf actions) | `h-6 w-6 p-0` |
 | Section labels | `text-[10px] uppercase tracking-wide text-muted-foreground` |
 
 ---

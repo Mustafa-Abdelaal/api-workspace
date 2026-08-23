@@ -121,12 +121,37 @@ describe('WorkspacePage', () => {
     )
   })
 
-  it('clears ?p=/?e= when the active tab is not an endpoint tab', async () => {
+  it('mirrors the active project tab into ?p=/?s= as its sub-tab changes', async () => {
+    // 2026-08-22 UX audit follow-up — project tabs previously fell through to the "clear
+    // the params" branch below like every other non-endpoint tab type, so reloading or
+    // sharing a link while e.g. Contract Health was open silently lost that context.
     const projectId = mockProjects[0].id
     useUIStore.setState({
       selectedProjectId: projectId,
       openTabs: [{ type: 'project' as const, id: projectId, endpointId: '', projectId, label: 'Alpha API' }],
       activeTabId: projectId,
+    })
+    renderWithProviders(
+      <>
+        <WorkspacePage />
+        <SearchParamsProbe />
+      </>,
+    )
+
+    await waitFor(() => expect(screen.getByTestId('url-probe')).toHaveTextContent(`p=${projectId}&s=overview`))
+
+    act(() => useUIStore.getState().setProjectSettingsSubTab(projectId, 'contract-health'))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('url-probe')).toHaveTextContent(`p=${projectId}&s=contract-health`),
+    )
+  })
+
+  it('clears ?p=/?e= when the active tab is not an endpoint or project tab', async () => {
+    useUIStore.setState({
+      selectedProjectId: null,
+      openTabs: [{ type: 'scratchpad' as const, id: 'scratchpad', endpointId: '', projectId: '' }],
+      activeTabId: 'scratchpad',
     })
     renderWithProviders(
       <>

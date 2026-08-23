@@ -280,6 +280,8 @@ export function WorkspacePage() {
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
   const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
+  const activeProjectSettingsSubTab = useUIStore((s) => s.activeProjectSettingsSubTab)
+  const setProjectSettingsSubTab = useUIStore((s) => s.setProjectSettingsSubTab)
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
   const sidebarDrawerRef = useRef<HTMLElement>(null)
 
@@ -410,39 +412,52 @@ export function WorkspacePage() {
     }
   }, [selectedProjectId, projects, setSelectedProject])
 
-  // Deep link: ?p=<projectId>&e=<endpointId> (from a row's "Copy Link" action) opens that
-  // project's endpoint tab directly, then strips the params — a write-only, one-directional
-  // affordance (2026-08-22 UX audit follow-up, deep-linkable-endpoint-URLs opportunity,
-  // scoped). Deliberately opens a live tab via the same openTab() every other entry point
-  // uses, rather than restoring a session snapshot — there is nothing here that can go
-  // stale the way a full state-restore link could. A bad/stale link (deleted endpoint,
-  // wrong tenant) is handled by the existing "prune stale persisted tabs" effect below,
-  // which auto-closes any endpoint tab that doesn't resolve — no extra validation needed.
+  // Deep link: ?p=<projectId>&e=<endpointId> (endpoint tab) or ?p=<projectId>&s=<subTab>
+  // (project tab, from the continuous mirror below) opens that tab directly, then strips
+  // the params — a write-only, one-directional affordance (2026-08-20/22 UX audit
+  // follow-ups, deep-linkable-endpoint-URLs opportunity). Deliberately opens a live tab via
+  // the same openTab() every other entry point uses, rather than restoring a session
+  // snapshot — there is nothing here that can go stale the way a full state-restore link
+  // could. A bad/stale link (deleted endpoint/project) is handled by the existing "prune
+  // stale persisted tabs" effect below, which auto-closes any tab that doesn't resolve — no
+  // extra validation needed.
   useEffect(() => {
     const projectId = searchParams.get('p')
+    if (!projectId) return
     const endpointId = searchParams.get('e')
-    if (!projectId || !endpointId) return
-    setSelectedProject(projectId)
-    openTab({ type: 'endpoint', id: endpointId, endpointId, projectId })
+    if (endpointId) {
+      setSelectedProject(projectId)
+      openTab({ type: 'endpoint', id: endpointId, endpointId, projectId })
+    } else {
+      const subTab = searchParams.get('s')
+      setSelectedProject(projectId)
+      openTab({ type: 'project', id: projectId, endpointId: '', projectId })
+      if (subTab) setProjectSettingsSubTab(projectId, subTab as never)
+    }
     setSearchParams({}, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately runs once for whatever params the page loaded with; re-running on every searchParams change would re-fire right after the strip above clears them
   }, [])
 
   // Live URL mirror (deep-linkable-endpoint-URLs, continuous-sync slice): as the active
-  // tab changes, keep ?p=/?e= in sync via history.replaceState (react-router's `replace`
-  // option) so the address bar is always a valid, copyable link for whatever endpoint tab
-  // is open — without the explicit "Copy Link" context-menu action. Deliberately `replace`,
-  // never `push` — this is a passive mirror, not tab-switch browser history (no popstate
-  // wiring, no back/forward-through-tabs support; that's the larger, still-deferred half of
-  // this opportunity). Only endpoint tabs get a URL; project-settings/scratchpad/scenario
-  // tabs clear the params, matching the audit's own proposed `/e/:endpoint`-only shape.
+  // tab changes, keep ?p=/?e=/?s= in sync via history.replaceState (react-router's
+  // `replace` option) so the address bar is always a valid, copyable link for whatever
+  // endpoint or project tab is open — without the explicit "Copy Link" context-menu action.
+  // Deliberately `replace`, never `push` — this is a passive mirror, not tab-switch browser
+  // history (no popstate wiring, no back/forward-through-tabs support; that's the larger,
+  // still-deferred half of this opportunity). Project tabs mirror their active sub-tab too
+  // (2026-08-22 UX audit follow-up — previously only endpoint tabs got a URL at all, so
+  // reloading or sharing a link while e.g. Contract Health was open silently lost that
+  // context). Scratchpad/scenario tabs still clear the params — no addressable identity yet.
   useEffect(() => {
     if (activeTab?.type === 'endpoint') {
       setSearchParams({ p: activeTab.projectId, e: activeTab.endpointId }, { replace: true })
+    } else if (activeTab?.type === 'project') {
+      const subTab = activeProjectSettingsSubTab[activeTab.projectId] ?? 'overview'
+      setSearchParams({ p: activeTab.projectId, s: subTab }, { replace: true })
     } else {
       setSearchParams({}, { replace: true })
     }
-  }, [activeTab?.type, activeTab?.projectId, activeTab?.endpointId, setSearchParams])
+  }, [activeTab?.type, activeTab?.projectId, activeTab?.endpointId, activeProjectSettingsSubTab, setSearchParams])
 
   // Drop persisted tabs referencing projects the current user doesn't own — e.g. a stale
   // tab restored from localStorage after a different account signs in on the same browser.
