@@ -32,9 +32,13 @@ class EnvironmentAuthConfigControllerTest extends TestCase
             ->assertJsonPath('data.login_endpoint_id', null)
             // 'token' aligns with the bearer auth fallback and Postman-imported endpoints (audit F-A5)
             ->assertJsonPath('data.token_variable_key', 'token')
+            // Matches the login body's own default JSON keys — see the update test below.
+            ->assertJsonPath('data.username_field', 'username')
+            ->assertJsonPath('data.password_field', 'password')
             ->assertJsonStructure(['data' => [
                 'id', 'environment_id', 'login_endpoint_id', 'token_path',
-                'username', 'password', 'token_variable_key', 'created_at', 'updated_at',
+                'username', 'password', 'username_field', 'password_field',
+                'token_variable_key', 'created_at', 'updated_at',
             ]]);
 
         $this->assertDatabaseHas('environment_auth_configs', ['environment_id' => $environment->id]);
@@ -126,6 +130,28 @@ class EnvironmentAuthConfigControllerTest extends TestCase
         $this->assertDatabaseHas('environment_auth_configs', [
             'environment_id' => $environment->id,
             'username' => 'second',
+        ]);
+    }
+
+    public function test_update_sets_custom_username_and_password_field_names(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->putJson("/api/environments/{$environment->id}/auth-config", [
+            'username_field' => 'email',
+            'password_field' => 'pass',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.username_field', 'email')
+            ->assertJsonPath('data.password_field', 'pass');
+
+        $this->assertDatabaseHas('environment_auth_configs', [
+            'environment_id' => $environment->id,
+            'username_field' => 'email',
+            'password_field' => 'pass',
         ]);
     }
 

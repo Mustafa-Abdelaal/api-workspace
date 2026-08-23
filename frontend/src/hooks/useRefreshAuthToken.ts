@@ -21,9 +21,11 @@ interface UseRefreshAuthTokenOptions {
 /**
  * Dispatches a login POST built entirely from the auth config's own fields —
  * the login endpoint only supplies method/path, never a saved example — with
- * a `{ username, password }` JSON body resolved from the config's own
- * username/password templates, extracts the token at `token_path`, and
- * writes it into the active environment's `token_variable_key` variable.
+ * a JSON body resolved from the config's own username/password templates,
+ * keyed by the config's own `username_field`/`password_field` (some login
+ * endpoints expect `email`/`identifier`/etc. instead of `username`), extracts
+ * the token at `token_path`, and writes it into the active environment's
+ * `token_variable_key` variable.
  */
 export function useRefreshAuthToken({
   projectId,
@@ -81,8 +83,8 @@ export function useRefreshAuthToken({
       setHeader(headers, 'Content-Type', 'application/json')
       setHeader(headers, 'Accept', 'application/json')
       const body = JSON.stringify({
-        username: interpolate(authConfig.username ?? '', scopes),
-        password: interpolate(authConfig.password ?? '', scopes),
+        [authConfig.username_field || 'username']: interpolate(authConfig.username ?? '', scopes),
+        [authConfig.password_field || 'password']: interpolate(authConfig.password ?? '', scopes),
       })
 
       const result = await dispatch({ method, url: resolvedUrl, headers, body })

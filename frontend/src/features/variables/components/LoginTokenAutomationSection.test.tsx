@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -57,6 +57,8 @@ function makeConfig(overrides: Partial<EnvironmentAuthConfig> = {}): Environment
     token_path: null,
     username: null,
     password: null,
+    username_field: 'username',
+    password_field: 'password',
     token_variable_key: 'token',
     created_at: '',
     updated_at: '',
@@ -163,6 +165,38 @@ describe('LoginTokenAutomationSection', () => {
       token_path: 'data.token',
       username: 'alice',
       password: 'secret',
+    })))
+  })
+
+  it('defaults the username/password JSON field names to "username"/"password" and saves overrides', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    let capturedBody: unknown = null
+    server.use(
+      http.put(`${API}/environments/env-1/auth-config`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: makeConfig({ username_field: 'email', password_field: 'pass' }) })
+      }),
+    )
+
+    renderSection(mockProject())
+
+    // Wait for every query the section depends on (auth config + the sibling queries
+    // `useRefreshAuthToken` fires) to fully settle before editing — the config query's
+    // loading-state default and its loaded default both render as "username", so a
+    // premature edit can be silently reverted by the settle-triggered form-reset effect.
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByLabelText('JSON field name the username is sent as')).toHaveValue('username'))
+    expect(screen.getByLabelText('JSON field name the password is sent as')).toHaveValue('password')
+
+    fireEvent.change(screen.getByLabelText('JSON field name the username is sent as'), { target: { value: 'email' } })
+    fireEvent.change(screen.getByLabelText('JSON field name the password is sent as'), { target: { value: 'pass' } })
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(capturedBody).toEqual(expect.objectContaining({
+      username_field: 'email',
+      password_field: 'pass',
     })))
   })
 

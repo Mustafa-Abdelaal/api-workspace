@@ -65,7 +65,7 @@ This is unrelated to logging into Postboy itself. It's a convenience for APIs th
 Set it up once per Environment:
 
 1. Pick one of your project's own saved **Endpoints** as the "Login Endpoint" (e.g. your API's `/login` route).
-2. Type a Username and Password (independent of whatever body that endpoint normally sends — these are built fresh, just for this).
+2. Type a Username and Password (independent of whatever body that endpoint normally sends — these are built fresh, just for this). Each has its own small field-name box next to it (defaulting to `username`/`password`) — that's the JSON key the value is actually sent under, so a login endpoint expecting `email`, `name`, or `identifier` instead of `username` still works; just rename the box.
 3. Give a **Response Token Path** — where in the JSON response the token lives (e.g. `data.access_token`).
 4. Optionally rename the variable the token gets saved into (defaults to `token` — the same name Bearer auth looks for when an endpoint has no token of its own, so the two features line up out of the box). This is a variable *name*; if you pick it from the autocomplete and it comes out as `{{token}}`, Postboy saves the bare name.
 

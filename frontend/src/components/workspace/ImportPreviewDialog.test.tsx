@@ -199,7 +199,7 @@ describe('preview state', () => {
     renderDialog()
 
     await waitFor(() => {
-      expect(screen.getByText(/2 requests used Basic and API-Key auth, imported as no auth/)).toBeInTheDocument()
+      expect(screen.getByText(/2 requests used Basic and API-Key auth, imported as Inherit from Project/)).toBeInTheDocument()
     })
   })
 
@@ -216,7 +216,7 @@ describe('preview state', () => {
     renderDialog()
 
     await waitFor(() => {
-      expect(screen.getByText(/3 requests used Basic, API-Key, and Digest auth, imported as no auth/)).toBeInTheDocument()
+      expect(screen.getByText(/3 requests used Basic, API-Key, and Digest auth, imported as Inherit from Project/)).toBeInTheDocument()
     })
   })
 
@@ -229,7 +229,7 @@ describe('preview state', () => {
     renderDialog()
 
     await waitFor(() => {
-      expect(screen.getByText(/1 request used Basic auth, imported as no auth/)).toBeInTheDocument()
+      expect(screen.getByText(/1 request used Basic auth, imported as Inherit from Project/)).toBeInTheDocument()
     })
   })
 
@@ -239,7 +239,7 @@ describe('preview state', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Project name')).toBeInTheDocument()
     })
-    expect(screen.queryByText(/imported as no auth/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/imported as Inherit from Project/)).not.toBeInTheDocument()
   })
 
   it('shows the project name input pre-filled with collection name', async () => {

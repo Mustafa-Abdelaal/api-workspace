@@ -32,6 +32,8 @@ export interface EnvironmentAuthConfig {
   token_path: string | null
   username: string | null
   password: string | null
+  username_field: string
+  password_field: string
   token_variable_key: string
   created_at: string
   updated_at: string

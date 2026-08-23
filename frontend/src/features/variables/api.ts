@@ -130,6 +130,8 @@ export async function updateEnvironmentAuthConfig(
     token_path: string | null
     username: string | null
     password: string | null
+    username_field: string
+    password_field: string
     token_variable_key: string
   }>,
 ): Promise<EnvironmentAuthConfig> {

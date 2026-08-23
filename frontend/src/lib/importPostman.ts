@@ -129,7 +129,13 @@ export interface ImportPlanEndpoint {
   name: string
   method: HttpMethod
   path: string
-  authType: 'bearer' | 'none'
+  /** Every endpoint imports as 'inherit' (follow the Project's own default auth) unless
+   *  Postman carried a genuinely distinct, endpoint-specific override: an explicit
+   *  `{"type":"noauth"}` (the collection author deliberately opted this one request out
+   *  of its ancestor's auth) or a real bearer token literal (a value worth preserving).
+   *  Anything else we can't map 1:1 (Basic, API Key, OAuth, ...) also falls back to
+   *  'inherit' rather than silently becoming 'none' — see `authWarnings`. */
+  authType: 'inherit' | 'bearer' | 'none'
   /** Set when `authType === 'bearer'` and the Postman auth block carried a real token
    *  value — without this, imported bearer endpoints had `auth_type: 'bearer'` but no
    *  `auth_config`, so `authInjector.ts` fell through to its no-config fallback and sent
@@ -355,6 +361,27 @@ function stripBaseUrlFromPath(path: string, baseUrl: string): string {
   return path
 }
 
+// Strips everything through the first standalone `/api` path segment, e.g.
+// `{{base_url}}/api/users` -> `/users`. Complements (and runs after) the baseUrl-based
+// stripping above, which needs a *resolvable* common prefix — the collection variable
+// carrying the base URL (`{{base_url}}`, `{{baseUrl}}`, ...) very often has no real
+// value set in the exported collection itself (it's meant to be filled in per-machine),
+// so `detectBaseUrlFromVariables`/`extractBaseUrlFromPaths` find nothing and every path
+// is left as a literal, unresolved `{{base_url}}/api/users` — broken out of the box.
+// This runs independently, per path, so it fires regardless of what (if anything)
+// precedes `/api` — a `{{variable}}` token, a literal domain, or nothing at all — which
+// is what lets a project's own Base URL be solidified as `https://domain.com/api` and
+// have every imported path just be the resource path relative to it. Matches `/api` as
+// a whole segment (lookahead requires the next character to be `/` or end-of-string) so
+// it doesn't misfire on `/apiKey` or similar. Returns `null` when no such segment
+// exists, so callers can leave an already-relative path untouched.
+function stripApiSegment(path: string): string | null {
+  const match = /\/api(?=\/|$)/i.exec(path)
+  if (!match) return null
+  const rest = path.slice(match.index + match[0].length)
+  return rest.length > 0 ? rest : '/'
+}
+
 function guardAgainstOverlap(path: string, baseUrl: string | null): string {
   if (!baseUrl) return path
   return stripBaseUrlFromPath(path, baseUrl)
@@ -541,11 +568,18 @@ function traverseItems(
       const req = item.request
       const name = item.name ?? 'Untitled'
       const examples = extractExamples(item.response, req)
-      // Only an item lacking auth entirely inherits — an explicit `{"type":"noauth"}`
-      // is a deliberate per-request override and must not be replaced by the ancestor's.
+      // Only an item lacking auth entirely inherits (Postman-level) — an explicit
+      // `{"type":"noauth"}` is a deliberate per-request override and must not be
+      // replaced by the ancestor's.
       const effectiveAuth = req.auth ?? inheritedAuth
-      const authType = effectiveAuth?.type === 'bearer' ? 'bearer' : 'none'
       const bearerToken = extractBearerToken(effectiveAuth)
+      // App-level auth_type: default to 'inherit' (follow the Project's own default
+      // auth) unless there's a genuinely distinct override worth preserving — a real
+      // bearer token literal, or an explicit "no auth for this one request" choice.
+      const authType: ImportPlanEndpoint['authType'] =
+        effectiveAuth?.type === 'bearer' && bearerToken ? 'bearer'
+        : effectiveAuth?.type === 'noauth' ? 'none'
+        : 'inherit'
       endpoints.push({
         name,
         method: normalizeMethod(req.method),
@@ -558,8 +592,10 @@ function traverseItems(
         examples,
         headers: extractHeaderRows(req.header),
       })
-      // A non-bearer, non-empty auth type is silently downgraded to 'none' above —
-      // surface it instead of dropping it with no signal (P1-7).
+      // A non-bearer, non-empty auth type falls back to 'inherit' above without
+      // preserving its original config (Basic/API Key/OAuth/etc. aren't representable
+      // as a literal endpoint override here) — surface it instead of dropping it with
+      // no signal (P1-7).
       const rawAuthType = effectiveAuth?.type
       if (rawAuthType && rawAuthType !== 'bearer' && rawAuthType !== 'noauth') {
         authWarnings.push({ endpointName: name, originalAuthType: rawAuthType })
@@ -609,6 +645,15 @@ export function buildImportPlan(
     for (const ep of endpoints) {
       ep.path = stripBaseUrlFromPath(ep.path, baseUrl)
     }
+  }
+
+  // Independently of whether a common base URL was detected above, also strip the
+  // "everything through /api/ belongs to the base, not the endpoint" convention from
+  // each path — see `stripApiSegment`. A no-op for paths the block above already fully
+  // resolved (no `/api` segment left to find).
+  for (const ep of endpoints) {
+    const stripped = stripApiSegment(ep.path)
+    if (stripped !== null) ep.path = stripped
   }
 
   let environmentName: string | null = null

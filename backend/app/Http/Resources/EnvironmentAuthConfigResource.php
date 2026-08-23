@@ -16,6 +16,8 @@ class EnvironmentAuthConfigResource extends JsonResource
             'token_path' => $this->token_path,
             'username' => $this->username,
             'password' => $this->password,
+            'username_field' => $this->username_field,
+            'password_field' => $this->password_field,
             'token_variable_key' => $this->token_variable_key,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

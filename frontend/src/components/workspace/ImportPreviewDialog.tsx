@@ -211,7 +211,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 <AlertTriangle size={14} className="text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
                 <p className="text-xs text-amber-700 dark:text-amber-400 leading-snug">
                   {plan.authWarnings.length} request{plan.authWarnings.length === 1 ? '' : 's'} used{' '}
-                  {dedupeAuthTypes(plan.authWarnings)} auth, imported as no auth — reconfigure manually.
+                  {dedupeAuthTypes(plan.authWarnings)} auth, imported as Inherit from Project — set a matching
+                  Project Default Auth, or reconfigure these endpoints individually.
                 </p>
               </div>
             )}

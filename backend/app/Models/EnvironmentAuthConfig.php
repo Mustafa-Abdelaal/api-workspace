@@ -17,6 +17,8 @@ class EnvironmentAuthConfig extends BaseULIDModel
     // Automation wrote a variable nothing was looking for (2026-08-17 audit F-A5).
     protected $attributes = [
         'token_variable_key' => 'token',
+        'username_field' => 'username',
+        'password_field' => 'password',
     ];
 
     protected $fillable = [
@@ -25,6 +27,8 @@ class EnvironmentAuthConfig extends BaseULIDModel
         'token_path',
         'username',
         'password',
+        'username_field',
+        'password_field',
         'token_variable_key',
     ];
 

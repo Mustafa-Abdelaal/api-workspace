@@ -136,6 +136,87 @@ class EnvironmentVariableControllerTest extends TestCase
             ->assertStatus(201);
     }
 
+    public function test_store_propagates_new_key_to_sibling_environments_with_empty_values(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+        $envB = Environment::factory()->create(['project_id' => $project->id]);
+        $envC = Environment::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/environments/{$envA->id}/variables", [
+                'key' => 'base_url',
+                'value' => 'https://staging.example.com',
+            ])
+            ->assertStatus(201);
+
+        $this->assertDatabaseHas('environment_variables', [
+            'environment_id' => $envA->id,
+            'key' => 'base_url',
+            'value' => 'https://staging.example.com',
+        ]);
+        $this->assertDatabaseHas('environment_variables', [
+            'environment_id' => $envB->id,
+            'key' => 'base_url',
+            'value' => null,
+        ]);
+        $this->assertDatabaseHas('environment_variables', [
+            'environment_id' => $envC->id,
+            'key' => 'base_url',
+            'value' => null,
+        ]);
+    }
+
+    public function test_store_does_not_duplicate_key_already_present_on_sibling_environment(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+        $envB = Environment::factory()->create(['project_id' => $project->id]);
+        EnvironmentVariable::factory()->create([
+            'environment_id' => $envB->id,
+            'key' => 'base_url',
+            'value' => 'https://prod.example.com',
+        ]);
+
+        $this->actingAs($user)
+            ->postJson("/api/environments/{$envA->id}/variables", [
+                'key' => 'base_url',
+                'value' => 'https://staging.example.com',
+            ])
+            ->assertStatus(201);
+
+        $this->assertDatabaseCount('environment_variables', 2);
+        $this->assertDatabaseHas('environment_variables', [
+            'environment_id' => $envB->id,
+            'key' => 'base_url',
+            'value' => 'https://prod.example.com',
+        ]);
+    }
+
+    public function test_store_does_not_propagate_key_to_other_projects_environments(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+
+        $otherProject = Project::factory()->create(['created_by' => $user->id]);
+        $otherEnv = Environment::factory()->create(['project_id' => $otherProject->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/environments/{$envA->id}/variables", [
+                'key' => 'base_url',
+                'value' => 'https://staging.example.com',
+            ])
+            ->assertStatus(201);
+
+        $this->assertDatabaseMissing('environment_variables', [
+            'environment_id' => $otherEnv->id,
+            'key' => 'base_url',
+        ]);
+    }
+
     public function test_store_returns_404_for_another_users_environment(): void
     {
         $user = User::factory()->create();
@@ -244,6 +325,58 @@ class EnvironmentVariableControllerTest extends TestCase
         $this->assertDatabaseHas('environment_variables', ['id' => $variable->id, 'value' => 'https://new.example.com']);
     }
 
+    public function test_update_renames_key_on_sibling_environments(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+        $envB = Environment::factory()->create(['project_id' => $project->id]);
+        $variable = EnvironmentVariable::factory()->create([
+            'environment_id' => $envA->id,
+            'key' => 'old_key',
+            'value' => 'a-value',
+        ]);
+        $siblingVariable = EnvironmentVariable::factory()->create([
+            'environment_id' => $envB->id,
+            'key' => 'old_key',
+            'value' => 'b-value',
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/environment-variables/{$variable->id}", ['key' => 'new_key'])
+            ->assertStatus(200);
+
+        $this->assertDatabaseHas('environment_variables', [
+            'id' => $siblingVariable->id,
+            'key' => 'new_key',
+            'value' => 'b-value',
+        ]);
+    }
+
+    public function test_update_rename_merges_into_existing_key_on_sibling_environment(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+        $envB = Environment::factory()->create(['project_id' => $project->id]);
+        $variable = EnvironmentVariable::factory()->create(['environment_id' => $envA->id, 'key' => 'old_key']);
+        $siblingOldKey = EnvironmentVariable::factory()->create(['environment_id' => $envB->id, 'key' => 'old_key']);
+        $siblingNewKey = EnvironmentVariable::factory()->create([
+            'environment_id' => $envB->id,
+            'key' => 'new_key',
+            'value' => 'already-here',
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/environment-variables/{$variable->id}", ['key' => 'new_key'])
+            ->assertStatus(200);
+
+        // envB already had "new_key" — its old-key row is dropped, not renamed into a duplicate.
+        $this->assertDatabaseMissing('environment_variables', ['id' => $siblingOldKey->id]);
+        $this->assertDatabaseHas('environment_variables', ['id' => $siblingNewKey->id, 'key' => 'new_key', 'value' => 'already-here']);
+        $this->assertDatabaseCount('environment_variables', 2);
+    }
+
     public function test_update_rejects_duplicate_key_in_same_environment(): void
     {
         $user = User::factory()->create();
@@ -322,6 +455,40 @@ class EnvironmentVariableControllerTest extends TestCase
             ->assertStatus(204);
 
         $this->assertDatabaseHas('environments', ['id' => $environment->id]);
+    }
+
+    public function test_destroy_removes_key_from_sibling_environments(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+        $envB = Environment::factory()->create(['project_id' => $project->id]);
+        $variable = EnvironmentVariable::factory()->create(['environment_id' => $envA->id, 'key' => 'shared_key']);
+        $siblingVariable = EnvironmentVariable::factory()->create(['environment_id' => $envB->id, 'key' => 'shared_key']);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/environment-variables/{$variable->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('environment_variables', ['id' => $siblingVariable->id]);
+    }
+
+    public function test_destroy_does_not_remove_key_from_other_projects_environments(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+        $variable = EnvironmentVariable::factory()->create(['environment_id' => $envA->id, 'key' => 'shared_key']);
+
+        $otherProject = Project::factory()->create(['created_by' => $user->id]);
+        $otherEnv = Environment::factory()->create(['project_id' => $otherProject->id]);
+        $otherVariable = EnvironmentVariable::factory()->create(['environment_id' => $otherEnv->id, 'key' => 'shared_key']);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/environment-variables/{$variable->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseHas('environment_variables', ['id' => $otherVariable->id]);
     }
 
     public function test_destroy_returns_404_for_another_users_variable(): void

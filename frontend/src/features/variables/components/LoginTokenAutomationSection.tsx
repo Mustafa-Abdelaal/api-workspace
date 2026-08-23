@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -30,6 +31,8 @@ interface FormState {
   token_path: string
   username: string
   password: string
+  username_field: string
+  password_field: string
   token_variable_key: string
 }
 
@@ -38,6 +41,8 @@ function formFromConfig(config: {
   token_path: string | null
   username: string | null
   password: string | null
+  username_field: string
+  password_field: string
   token_variable_key: string
 } | undefined): FormState {
   return {
@@ -45,6 +50,8 @@ function formFromConfig(config: {
     token_path: config?.token_path ?? '',
     username: config?.username ?? '',
     password: config?.password ?? '',
+    username_field: config?.username_field ?? 'username',
+    password_field: config?.password_field ?? 'password',
     token_variable_key: config?.token_variable_key ?? 'token',
   }
 }
@@ -101,6 +108,8 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
       token_path: form.token_path || null,
       username: form.username || null,
       password: form.password || null,
+      username_field: form.username_field.trim() || 'username',
+      password_field: form.password_field.trim() || 'password',
       token_variable_key: unwrapVariableKey(form.token_variable_key) || 'token',
     })
   }
@@ -155,25 +164,51 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1.5">
           <Label className="text-xs text-muted-foreground">Username</Label>
-          <VariableInput
-            className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 max-w-xs"
-            placeholder="Independent of the login endpoint's own body/params"
-            value={form.username}
-            onChange={(v) => patch({ username: v })}
-            suggestions={suggestions}
-            aria-label="Login username"
-          />
+          <div className="flex items-center gap-1.5 max-w-xs">
+            <VariableInput
+              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 flex-1 min-w-0"
+              placeholder="Independent of the login endpoint's own body/params"
+              value={form.username}
+              onChange={(v) => patch({ username: v })}
+              suggestions={suggestions}
+              aria-label="Login username"
+            />
+            <Input
+              className="h-8 w-28 shrink-0 text-xs font-mono"
+              placeholder="username"
+              value={form.username_field}
+              onChange={(e) => patch({ username_field: e.target.value })}
+              aria-label="JSON field name the username is sent as"
+              title="JSON field name the login request sends this value as — some login endpoints expect email, name, or identifier instead of username"
+            />
+          </div>
         </div>
         <div className="flex flex-col gap-1.5">
           <Label className="text-xs text-muted-foreground">Password</Label>
-          <VariableInput
-            className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 max-w-xs"
-            placeholder="Independent of the login endpoint's own body/params"
-            value={form.password}
-            onChange={(v) => patch({ password: v })}
-            suggestions={suggestions}
-            aria-label="Login password"
-          />
+          <div className="flex items-center gap-1.5 max-w-xs">
+            <VariableInput
+              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 flex-1 min-w-0"
+              placeholder="Independent of the login endpoint's own body/params"
+              value={form.password}
+              onChange={(v) => patch({ password: v })}
+              suggestions={suggestions}
+              aria-label="Login password"
+            />
+            <Input
+              className="h-8 w-28 shrink-0 text-xs font-mono"
+              placeholder="password"
+              value={form.password_field}
+              onChange={(e) => patch({ password_field: e.target.value })}
+              aria-label="JSON field name the password is sent as"
+              title="JSON field name the login request sends this value as"
+            />
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            The field names on the right are the JSON body keys sent to the login endpoint — override
+            them when it expects something other than <code className="font-mono">username</code>/
+            <code className="font-mono">password</code> (e.g. <code className="font-mono">email</code>,{' '}
+            <code className="font-mono">identifier</code>).
+          </p>
         </div>
         <div className="flex flex-col gap-1.5">
           <Label className="text-xs text-muted-foreground">Token Variable</Label>

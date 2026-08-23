@@ -39,6 +39,8 @@ function makeAuthConfig(overrides: Partial<EnvironmentAuthConfig> = {}): Environ
     token_path: 'data.token',
     username: 'alice',
     password: 'secret',
+    username_field: 'username',
+    password_field: 'password',
     token_variable_key: 'token',
     created_at: '',
     updated_at: '',
@@ -195,6 +197,24 @@ describe('useRefreshAuthToken', () => {
     await act(async () => { await result.current.refresh() })
 
     expect(capturedBody).toEqual({ username: 'bob@example.com', password: 'p@ss' })
+  })
+
+  it('sends the username/password under the configured field names, not hardcoded username/password', async () => {
+    let capturedBody: unknown = null
+    server.use(
+      http.post(LOGIN_URL, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: { token: 'abc123' } })
+      }),
+    )
+
+    const { result } = await renderReadyHook(
+      makeAuthConfig({ username_field: 'email', password_field: 'pass' }),
+    )
+
+    await act(async () => { await result.current.refresh() })
+
+    expect(capturedBody).toEqual({ email: 'alice', pass: 'secret' })
   })
 
   it('extracts the token at token_path and writes it to token_variable_key', async () => {

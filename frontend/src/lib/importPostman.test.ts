@@ -143,28 +143,39 @@ describe('buildImportPlan', () => {
     expect(endpoints[0].method).toBe('GET')
   })
 
-  it("sets authType='bearer' for bearer auth", () => {
+  it("sets authType='bearer' only when a real bearer token value is present", () => {
     const col = makeCollection({
-      item: [{ name: 'Secure', request: { method: 'GET', url: { raw: '/secure' }, auth: { type: 'bearer' } } }],
+      item: [{
+        name: 'Secure',
+        request: { method: 'GET', url: { raw: '/secure' }, auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] } },
+      }],
     })
     const { endpoints } = buildImportPlan(col, null)
     expect(endpoints[0].authType).toBe('bearer')
   })
 
-  it("sets authType='none' when auth is absent", () => {
+  it("sets authType='inherit' when a bearer auth block carries no token value to preserve", () => {
+    const col = makeCollection({
+      item: [{ name: 'Secure', request: { method: 'GET', url: { raw: '/secure' }, auth: { type: 'bearer' } } }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].authType).toBe('inherit')
+  })
+
+  it("sets authType='inherit' when auth is absent — follows the Project's own default auth", () => {
     const col = makeCollection({
       item: [{ name: 'Public', request: { method: 'GET', url: { raw: '/pub' } } }],
     })
     const { endpoints } = buildImportPlan(col, null)
-    expect(endpoints[0].authType).toBe('none')
+    expect(endpoints[0].authType).toBe('inherit')
   })
 
-  it('records an authWarnings entry when a non-bearer auth type is downgraded to none', () => {
+  it('records an authWarnings entry when a non-bearer auth type falls back to inherit', () => {
     const col = makeCollection({
       item: [{ name: 'Legacy', request: { method: 'GET', url: { raw: '/legacy' }, auth: { type: 'basic' } } }],
     })
     const { endpoints, authWarnings } = buildImportPlan(col, null)
-    expect(endpoints[0].authType).toBe('none')
+    expect(endpoints[0].authType).toBe('inherit')
     expect(authWarnings).toEqual([{ endpointName: 'Legacy', originalAuthType: 'basic' }])
   })
 
@@ -214,6 +225,7 @@ describe('buildImportPlan', () => {
     })
     const { endpoints } = buildImportPlan(col, null)
     expect(endpoints[0].authConfig).toBeNull()
+    expect(endpoints[0].authType).toBe('inherit')
   })
 
   it('inherits collection-root auth for a request that sets none of its own', () => {
@@ -756,6 +768,63 @@ describe('buildImportPlan', () => {
     const plan = buildImportPlan(col, null)
     expect(plan.baseUrl).toBeNull()
     expect(plan.endpoints[0].path).toBe('https://api.example.com/v1/users')
+  })
+
+  // ── Track E: /api/ segment normalization ──────────────────────────────────────
+
+  it('strips everything through /api/ from a path when the base-url variable has no resolvable value', () => {
+    const col = makeCollection({
+      variable: [{ key: 'base_url', value: '' }],
+      item: [
+        { name: 'Get Users', request: { method: 'GET', url: { raw: '{{base_url}}/api/users' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    // The empty variable value means detectBaseUrlFromVariables finds nothing to strip —
+    // the /api/ segment normalization must still fire independently.
+    expect(plan.baseUrl).toBeNull()
+    expect(plan.endpoints[0].path).toBe('/users')
+  })
+
+  it('strips /api/ from a path with no base-url variable at all', () => {
+    const col = makeCollection({
+      item: [{ name: 'Get Users', request: { method: 'GET', url: { raw: '{{host}}/api/v1/users' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints[0].path).toBe('/v1/users')
+  })
+
+  it('leaves a path with no /api/ segment untouched', () => {
+    const col = makeCollection({
+      item: [{ name: 'Get Users', request: { method: 'GET', url: { raw: '{{base_url}}/users' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints[0].path).toBe('{{base_url}}/users')
+  })
+
+  it('does not misfire on a path segment that merely starts with "api" (e.g. /apiKey/)', () => {
+    const col = makeCollection({
+      item: [{ name: 'Get Key', request: { method: 'GET', url: { raw: '{{base_url}}/apiKey/rotate' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints[0].path).toBe('{{base_url}}/apiKey/rotate')
+  })
+
+  it('strips a bare trailing /api segment down to "/"', () => {
+    const col = makeCollection({
+      item: [{ name: 'Ping', request: { method: 'GET', url: { raw: '{{base_url}}/api' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints[0].path).toBe('/')
+  })
+
+  it('is a no-op when the old baseUrl-detection heuristic already stripped the path fully', () => {
+    const col = makeCollection({
+      variable: [{ key: 'base_url', value: 'https://api.example.com/api' }],
+      item: [{ name: 'Get Users', request: { method: 'GET', url: { raw: 'https://api.example.com/api/users' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints[0].path).toBe('/users')
   })
 
   it('includes baseUrl in planCounts', () => {
