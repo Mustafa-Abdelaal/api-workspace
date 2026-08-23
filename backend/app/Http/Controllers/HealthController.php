@@ -14,7 +14,7 @@ class HealthController extends BaseController
             DB::connection()->getPdo();
             $db = 'ok';
         } catch (\Throwable) {
-            // DB still warming up (Aiven free tier cold start)
+            // DB still warming up (cold start on a database that spins down when idle)
         }
 
         return response()->json([

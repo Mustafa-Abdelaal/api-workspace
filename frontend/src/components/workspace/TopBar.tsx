@@ -52,7 +52,7 @@ export function TopBar() {
     backendOnline && dbOnline
       ? 'Backend online'
       : backendOnline
-        ? 'Database warming up (~5 min) — click for details'
+        ? 'Database warming up — click for details'
         : healthStatus === 'pending'
           ? 'Checking backend…'
           : 'Backend offline — click to retry'
