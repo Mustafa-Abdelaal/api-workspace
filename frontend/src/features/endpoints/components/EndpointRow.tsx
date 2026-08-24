@@ -134,7 +134,7 @@ export function EndpointRow({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       data-testid="endpoint-row"
       className={cn(
-        'relative h-7 px-1 flex items-center gap-1 rounded-sm group',
+        'h-7 px-1 flex items-center gap-1 rounded-sm group',
         'hover:bg-accent hover:text-accent-foreground',
         isActive && 'bg-accent text-accent-foreground',
         isDragging && 'opacity-50',
@@ -185,17 +185,20 @@ export function EndpointRow({
           <span className="flex-1 min-w-10 truncate font-mono text-xs text-muted-foreground" title={endpoint.path}>{endpoint.path}</span>
         )}
       </button>
-      {/* Absolutely positioned instead of a flex sibling — the previous layout reserved
-          76px of every row for these three buttons even while invisible at rest, which
-          is what crushed the name button down to ~40px (2026-08-20 UX audit P1-4). An
-          opaque background matches the row's own hover/active fill so the buttons don't
-          float over the truncated name text without a backdrop. */}
-      {/* pointer-events-none at rest keeps this cluster's hit-region inert while it's
-          invisible — without it, these buttons stay clickable under the name button's own
-          click target even at opacity-0, so a click on what looks like empty row space can
-          silently fire "Duplicate" (2026-08-22 UX audit follow-up, regression from the
-          original P1-4 fix above). */}
-      <span className="absolute right-1 top-1/2 -translate-y-1/2 flex gap-0.5 pl-1 rounded-sm bg-accent opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity">
+      {/* A real flex sibling with an animated width, not an absolute overlay — the `flex-1`
+          Open button above shrinks to yield space the instant this cluster's width grows,
+          so the two can never occupy the same pixels. The prior absolute+opacity-0 overlay
+          only masked the click-stealing at rest; the moment it became visible on hover it
+          sat back on top of the Open button and silently intercepted ~80% of its click
+          target (2026-08-24 role-based audit P0). `w-0` + `overflow-hidden` keep it costing
+          zero row width while hidden, same as the overlay did, without occluding anything
+          once revealed. */}
+      <span
+        className={cn(
+          'shrink-0 overflow-hidden flex items-center gap-0.5 pl-1 rounded-sm bg-accent w-0 transition-[width] duration-150',
+          canEdit ? 'group-hover:w-[106px] group-focus-within:w-[106px]' : 'group-hover:w-7 group-focus-within:w-7',
+        )}
+      >
         <button
           className={cn(
             'w-6 h-6 flex items-center justify-center rounded-sm',
