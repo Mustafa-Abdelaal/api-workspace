@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor, fireEvent, within } from '@testing-library/react'
+import { screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
-import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
@@ -153,53 +151,6 @@ describe('TabBar', () => {
     await user.click(screen.getByRole('button', { name: 'Close /users' }))
     expect(useUIStore.getState().activeTabId).toBeNull()
     expect(useUIStore.getState().openTabs).toHaveLength(0)
-  })
-
-  // ── Dirty dot ──────────────────────────────────────────────────────────────
-
-  it('shows no dirty dot when the draft URL and method match the endpoint', () => {
-    useUIStore.setState({
-      requestDrafts: {
-        [ep1.id]: { method: ep1.method, url: ep1.path, headers: [], body: '' },
-      },
-    })
-    renderTabBarWithCache([tab(ep1)], ep1.id)
-    expect(screen.queryByRole('button', { name: /unsaved endpoint changes/i })).not.toBeInTheDocument()
-  })
-
-  it('shows a dirty dot button when the draft URL differs from the endpoint path', () => {
-    useUIStore.setState({
-      requestDrafts: {
-        [ep1.id]: { method: ep1.method, url: '/changed', headers: [], body: '' },
-      },
-    })
-    renderTabBarWithCache([tab(ep1)], ep1.id)
-    expect(screen.getByRole('button', { name: /unsaved endpoint changes/i })).toBeInTheDocument()
-  })
-
-  it('shows no dirty dot when no request draft has been initialised for the tab', () => {
-    renderTabBarWithCache([tab(ep1)], ep1.id)
-    expect(screen.queryByRole('button', { name: /unsaved endpoint changes/i })).not.toBeInTheDocument()
-  })
-
-  it('fires a PATCH to the endpoint when the dirty dot button is clicked', async () => {
-    const user = userEvent.setup()
-    let patchCalled = false
-    server.use(
-      http.patch(`http://localhost:8000/api/endpoints/${ep1.id}`, () => {
-        patchCalled = true
-        return HttpResponse.json({ data: { ...ep1, path: '/changed' } })
-      }),
-    )
-    useUIStore.setState({
-      requestDrafts: {
-        [ep1.id]: { method: ep1.method, url: '/changed', headers: [], body: '' },
-      },
-    })
-    renderTabBarWithCache([tab(ep1)], ep1.id)
-    const dotButton = screen.getByRole('button', { name: /unsaved endpoint changes/i })
-    await user.click(dotButton)
-    await waitFor(() => expect(patchCalled).toBe(true))
   })
 
   // ── Execution status dot labels ────────────────────────────────────────────

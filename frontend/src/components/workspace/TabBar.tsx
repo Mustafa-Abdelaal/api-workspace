@@ -5,7 +5,6 @@ import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList, endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
-import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useScenarioSuiteList, scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -73,10 +72,6 @@ function StatusDot({ tabId }: { tabId: string }) {
 function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
-  const draft = useUIStore((s) => s.requestDrafts[tab.id])
-  const updateEndpoint = useUpdateEndpoint(tab.projectId)
-  const isDirty = !!endpoint && !!draft &&
-    (draft.url !== endpoint.path || draft.method !== endpoint.method)
 
   return (
     <div
@@ -105,22 +100,6 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
             <span className="max-w-32 truncate">{endpoint.name}</span>
           ) : (
             <span className="font-mono max-w-32 truncate">{endpoint.path}</span>
-          )}
-          {isDirty && (
-            <button
-              className="group/unsaved w-6 h-6 shrink-0 flex items-center justify-center rounded-full"
-              title="Unsaved endpoint changes — click to save (⌘S / Ctrl+S)"
-              onClick={(e) => {
-                e.stopPropagation()
-                updateEndpoint.mutate({ id: tab.endpointId!, payload: { method: draft.method, path: draft.url } })
-              }}
-              aria-label="Save unsaved endpoint changes"
-            >
-              <span
-                aria-hidden="true"
-                className="w-1.5 h-1.5 rounded-full border border-amber-700 dark:border-amber-400 group-hover/unsaved:bg-amber-400/30 transition-colors"
-              />
-            </button>
           )}
           <StatusDot tabId={tab.id} />
         </>
