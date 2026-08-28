@@ -87,7 +87,7 @@ export function ResponseViewer({ tabId, resourceId, projectId = null, onNavigate
   if (errorMessage) {
     return (
       <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
-        <span className="font-mono font-medium text-red-700 dark:text-red-400">Network Error</span>
+        <span className="font-mono font-medium text-red-700 dark:text-red-400">Request Failed</span>
         <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
         {resourceId && requestFailed && (
           <div className="flex items-center gap-1.5 text-muted-foreground mt-1">

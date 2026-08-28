@@ -334,21 +334,21 @@ describe('ResponseViewer', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('shows a "Contract not evaluated" note in the Network Error state when a resource is linked (P1-4 follow-up)', async () => {
+  it('shows a "Contract not evaluated" note in the Request Failed state when a resource is linked (P1-4 follow-up)', async () => {
     // useExecuteRequest.ts routes a dispatch-level failure (status:0) to setError, never
     // setSuccess — response stays null and the component takes its early-return path.
     useExecutionStore.getState().setError(TAB_ID, 'Failed to fetch')
     renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
 
-    expect(await screen.findByText('Network Error')).toBeInTheDocument()
+    expect(await screen.findByText('Request Failed')).toBeInTheDocument()
     expect(screen.getByText('Contract not evaluated')).toBeInTheDocument()
   })
 
-  it('omits the "Contract not evaluated" note in the Network Error state when no resource is linked', async () => {
+  it('omits the "Contract not evaluated" note in the Request Failed state when no resource is linked', async () => {
     useExecutionStore.getState().setError(TAB_ID, 'Failed to fetch')
     renderWithProviders(<ResponseViewer tabId={TAB_ID} />)
 
-    expect(await screen.findByText('Network Error')).toBeInTheDocument()
+    expect(await screen.findByText('Request Failed')).toBeInTheDocument()
     expect(screen.queryByText('Contract not evaluated')).not.toBeInTheDocument()
   })
 

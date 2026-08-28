@@ -47,38 +47,64 @@ class ProxyService
         }
 
         $psrResponse = $response->toPsrResponse();
-        $stream = $psrResponse->getBody();
 
+        // Captured before the body is read — the target already answered with a real
+        // status/headers by this point, regardless of what happens streaming the body.
+        // Discarding these (the old behavior on hitting the size cap below) reported a
+        // fabricated status-0 "network error" for a request that actually succeeded,
+        // hiding the one fact — "the target responded" — the user most needs to trust.
+        $status = $psrResponse->getStatusCode();
+        $statusText = $psrResponse->getReasonPhrase();
+        $headers = $this->flattenHeaders($psrResponse->getHeaders());
+
+        $stream = $psrResponse->getBody();
         $body = '';
+        $truncated = false;
         while (! $stream->eof()) {
             $body .= $stream->read(self::CHUNK_SIZE);
 
             if (strlen($body) > self::MAX_RESPONSE_BYTES) {
-                $stream->close();
-
-                return [
-                    'status' => 0,
-                    'statusText' => 'Response exceeded the 10MB size limit and was rejected.',
-                    'headers' => [],
-                    'body' => '',
-                    'durationMs' => $this->durationMs($start),
-                ];
+                $truncated = true;
+                break;
             }
         }
         $stream->close();
 
-        $headers = [];
-        foreach ($psrResponse->getHeaders() as $name => $values) {
-            $headers[$name] = implode(', ', $values);
+        if ($truncated) {
+            $body = substr($body, 0, self::MAX_RESPONSE_BYTES)
+                ."\n\n[Response body truncated — exceeded the proxy's 10MB limit. The target actually returned {$status} {$statusText}.]";
         }
 
         return [
-            'status' => $psrResponse->getStatusCode(),
-            'statusText' => $psrResponse->getReasonPhrase(),
+            'status' => $status,
+            'statusText' => $statusText,
             'headers' => $headers,
             'body' => $body,
             'durationMs' => $this->durationMs($start),
         ];
+    }
+
+    /**
+     * `implode(', ', $values)` corrupts a multi-value `Set-Cookie` header — each value
+     * is a separate cookie, not fragments of one value, and a cookie's own `Expires`
+     * attribute (`Expires=Wed, 21 Oct 2026...`) already contains a comma, so joining
+     * with ", " produces a single string neither this app nor Postman can tell apart
+     * from a genuine second cookie. Every other header name is safe to comma-join
+     * per RFC 7230 §3.2.2.
+     *
+     * @param  array<string, array<int, string>>  $headers
+     * @return array<string, string>
+     */
+    private function flattenHeaders(array $headers): array
+    {
+        $flattened = [];
+        foreach ($headers as $name => $values) {
+            $flattened[$name] = strtolower($name) === 'set-cookie'
+                ? implode("\n", $values)
+                : implode(', ', $values);
+        }
+
+        return $flattened;
     }
 
     /**

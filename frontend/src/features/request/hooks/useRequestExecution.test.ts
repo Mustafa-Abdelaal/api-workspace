@@ -366,11 +366,17 @@ describe('useRequestExecution', () => {
     expect(capturedBody).toEqual({ userId: '42' })
   })
 
-  it('leaves unresolved {{markers}} in header values in place when globalVariables is empty', async () => {
-    let capturedAuth: string | null = null
+  // Superseded by the block-before-dispatch guard added for the unresolved-variable
+  // pre-flight check (see useExecuteRequest.ts's `unresolvedKeys.length > 0` early
+  // return, and its own up-to-date coverage in useExecuteRequest.test.ts) — a header
+  // referencing an unresolved `{{var}}` now blocks the whole request instead of being
+  // sent literally, since a request that would just 401/404 on template text isn't
+  // more transparent than one that never goes out with a clear reason why.
+  it('blocks dispatch entirely — never sends the literal {{marker}} — when a header references an unresolved variable', async () => {
+    let requestReceived = false
     server.use(
-      http.get(TEST_URL, ({ request }) => {
-        capturedAuth = request.headers.get('Authorization')
+      http.get(TEST_URL, () => {
+        requestReceived = true
         return HttpResponse.json({})
       }),
     )
@@ -388,9 +394,11 @@ describe('useRequestExecution', () => {
     })
 
     const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
+    expect(result.current.unresolvedVariables).toContain('token')
+
     await act(async () => { await result.current.execute() })
 
-    expect(capturedAuth).toBe('Bearer {{token}}')
+    expect(requestReceived).toBe(false)
   })
 
   // ── Journal side-effect ───────────────────────────────────────────────────

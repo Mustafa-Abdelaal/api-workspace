@@ -189,6 +189,29 @@ describe('dispatch — electron (direct fetch)', () => {
       globalThis.fetch = original
     }
   })
+
+  // ── URL normalization (transparency sweep) ──────────────────────────────────
+
+  it('percent-encodes an unsafe character in the URL before fetching, instead of sending it raw', async () => {
+    let requestedUrl = ''
+    server.use(
+      http.get('https://api.example.com/*', ({ request }) => {
+        requestedUrl = request.url
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+
+    const result = await dispatch({
+      method: 'GET',
+      url: 'https://api.example.com/path with space',
+      headers: {},
+      body: null,
+    })
+
+    expect(requestedUrl).toBe('https://api.example.com/path%20with%20space')
+    expect(result.request.url).toBe('https://api.example.com/path%20with%20space')
+    expect(result.response.status).toBe(200)
+  })
 })
 
 // ── Browser build: backend proxy ────────────────────────────────────────────────
@@ -302,6 +325,48 @@ describe('dispatch — browser (backend proxy)', () => {
     expect(result.response.status).toBe(0)
     expect(result.response.statusText).toContain('{id}')
     expect(result.response.statusText).not.toContain('must be a valid URL')
+  })
+
+  // ── URL normalization (transparency sweep) ──────────────────────────────────
+
+  it('sends a percent-encoded URL to the proxy instead of the raw one Laravel\'s url:http,https rule would reject', async () => {
+    let sentUrl = ''
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, async ({ request }) => {
+        const body = (await request.json()) as { url: string }
+        sentUrl = body.url
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 1 })
+      }),
+    )
+
+    const result = await dispatch({
+      method: 'GET',
+      url: 'https://api.example.com/path with space',
+      headers: {},
+      body: null,
+    })
+
+    expect(sentUrl).toBe('https://api.example.com/path%20with%20space')
+    expect(result.response.status).toBe(200)
+  })
+
+  it('surfaces the backend\'s field-specific validation reason instead of the generic top-level message', async () => {
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, () =>
+        HttpResponse.json(
+          {
+            message: 'The given data was invalid.',
+            errors: { method: ['The selected method is invalid.'] },
+          },
+          { status: 422 },
+        ),
+      ),
+    )
+
+    const result = await dispatch({ method: 'TRACE', url: URL, headers: {}, body: null })
+
+    expect(result.response.status).toBe(0)
+    expect(result.response.statusText).toBe('The selected method is invalid.')
   })
 })
 

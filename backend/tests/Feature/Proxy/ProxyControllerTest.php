@@ -164,10 +164,42 @@ class ProxyControllerTest extends TestCase
             'body' => null,
         ]);
 
+        // The target really did return 200 — that fact must survive truncation instead
+        // of being reported as a fabricated network error (status 0), which would hide
+        // that the request actually succeeded.
         $response->assertStatus(200)
-            ->assertJsonPath('status', 0)
-            ->assertJsonPath('body', '');
+            ->assertJsonPath('status', 200);
 
-        $this->assertStringContainsString('10MB', $response->json('statusText'));
+        $this->assertStringContainsString('truncated', $response->json('body'));
+        $this->assertStringContainsString('10MB', $response->json('body'));
+    }
+
+    public function test_dispatch_preserves_multiple_set_cookie_headers_without_joining_them(): void
+    {
+        $user = User::factory()->create();
+
+        Http::fake([
+            'https://api.example.com/*' => Http::response('{}', 200, [
+                'Set-Cookie' => [
+                    'session=abc; Expires=Wed, 21 Oct 2026 07:28:00 GMT',
+                    'theme=dark; Path=/',
+                ],
+            ]),
+        ]);
+
+        $response = $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'https://api.example.com/login',
+            'headers' => [],
+            'body' => null,
+        ]);
+
+        $setCookie = $response->json('headers.Set-Cookie');
+
+        $this->assertStringContainsString('session=abc; Expires=Wed, 21 Oct 2026 07:28:00 GMT', $setCookie);
+        $this->assertStringContainsString('theme=dark; Path=/', $setCookie);
+        // Comma-joining would merge the Expires date's own comma with the second
+        // cookie, making the two indistinguishable from one malformed value.
+        $this->assertStringNotContainsString('GMT, theme=dark', $setCookie);
     }
 }

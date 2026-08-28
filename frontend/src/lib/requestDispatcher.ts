@@ -1,11 +1,50 @@
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
-import { apiFetch } from '@/lib/api'
+import { apiFetch, ApiError } from '@/lib/api'
 import { isPrivateHost } from '@/lib/urlUtils'
 import { describeUnresolvedUrl } from '@/lib/urlTokens'
 
 export interface DispatchResult {
   request: ExecutionRequest
   response: ExecutionResponse
+}
+
+/**
+ * A browser address bar (and Postman) silently percent-encodes an otherwise-valid
+ * URL before sending it — a raw space, a non-ASCII path segment, an IDN host. We
+ * built the URL ourselves (base + path + interpolated query params), so it never
+ * passes through that normalization unless we do it explicitly. Left unencoded, the
+ * exact same URL then diverges by *which* path dispatches it: dispatchDirect's
+ * fetch() encodes it for us and the request succeeds, while dispatchViaProxy's
+ * backend validation (`url:http,https`) rejects it outright as invalid — a request
+ * that would work fine against the real target instead fails before ever leaving
+ * the browser, with no way to tell it apart from a real target-side error. Applied
+ * once here so both dispatch paths — and the request/history record of what was
+ * actually sent — agree. Left untouched on failure (e.g. a still-unresolved
+ * `{{var}}` or bare `{token}`) so the existing unresolved-token messaging below
+ * still gets the original string to point at.
+ */
+function normalizeUrl(url: string): string {
+  try {
+    return new URL(url).href
+  } catch {
+    return url
+  }
+}
+
+/**
+ * Laravel's default validation-exception payload buries the actually-useful reason
+ * (`errors.url: ["The url field must be a valid URL."]`) behind a generic top-level
+ * message ("The given data was invalid."). Surfacing only `.message` for an
+ * ApiError thrown by the /proxy/dispatch call silently drops that detail — the one
+ * piece of information that would tell the user *why* their own platform declined
+ * to even attempt the request, as opposed to the target failing.
+ */
+function describeProxyFailure(err: unknown): string {
+  if (err instanceof ApiError) {
+    const fieldMessages = Object.values(err.payload.errors ?? {}).flat()
+    return fieldMessages.length > 0 ? fieldMessages.join(' ') : err.message
+  }
+  return err instanceof Error ? err.message : 'Network Error'
 }
 
 /**
@@ -53,12 +92,16 @@ function describeConnectionFailure(url: string, isElectronBuild: boolean): strin
  * /proxy/dispatch) to escape browser CORS.
  */
 export async function dispatch(request: ExecutionRequest): Promise<DispatchResult> {
-  return window.electronAPI || isPrivateHost(request.url)
-    ? dispatchDirect(request)
-    : dispatchViaProxy(request)
+  // Message-enrichment below (describeUnresolvedUrl) matches literal `{{var}}`/`{token}`
+  // syntax — normalizing would percent-encode those braces away before the check ever
+  // runs, so the original string is threaded through separately just for that lookup.
+  const normalized: ExecutionRequest = { ...request, url: normalizeUrl(request.url) }
+  return window.electronAPI || isPrivateHost(normalized.url)
+    ? dispatchDirect(normalized, request.url)
+    : dispatchViaProxy(normalized, request.url)
 }
 
-async function dispatchDirect(request: ExecutionRequest): Promise<DispatchResult> {
+async function dispatchDirect(request: ExecutionRequest, originalUrl: string): Promise<DispatchResult> {
   const start = performance.now()
 
   const init: RequestInit = { method: request.method, headers: request.headers }
@@ -96,7 +139,7 @@ async function dispatchDirect(request: ExecutionRequest): Promise<DispatchResult
       response: {
         status: 0,
         statusText:
-          describeUnresolvedUrl(request.url) ??
+          describeUnresolvedUrl(originalUrl) ??
           (isCorsLikely
             ? describeConnectionFailure(request.url, Boolean(window.electronAPI))
             : message),
@@ -108,7 +151,7 @@ async function dispatchDirect(request: ExecutionRequest): Promise<DispatchResult
   }
 }
 
-async function dispatchViaProxy(request: ExecutionRequest): Promise<DispatchResult> {
+async function dispatchViaProxy(request: ExecutionRequest, originalUrl: string): Promise<DispatchResult> {
   const start = performance.now()
 
   try {
@@ -120,13 +163,13 @@ async function dispatchViaProxy(request: ExecutionRequest): Promise<DispatchResu
     return { request, response }
   } catch (err) {
     const durationMs = Math.round(performance.now() - start)
-    const message = err instanceof Error ? err.message : 'Network Error'
+    const message = describeProxyFailure(err)
 
     return {
       request,
       response: {
         status: 0,
-        statusText: describeUnresolvedUrl(request.url) ?? message,
+        statusText: describeUnresolvedUrl(originalUrl) ?? message,
         headers: {},
         body: '',
         durationMs,
