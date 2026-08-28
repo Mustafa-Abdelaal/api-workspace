@@ -361,7 +361,7 @@ function stripBaseUrlFromPath(path: string, baseUrl: string): string {
   return path
 }
 
-// Strips everything through the first standalone `/api` path segment, e.g.
+// Strips everything through the first standalone `api` path segment, e.g.
 // `{{base_url}}/api/users` -> `/users`. Complements (and runs after) the baseUrl-based
 // stripping above, which needs a *resolvable* common prefix — the collection variable
 // carrying the base URL (`{{base_url}}`, `{{baseUrl}}`, ...) very often has no real
@@ -369,14 +369,17 @@ function stripBaseUrlFromPath(path: string, baseUrl: string): string {
 // so `detectBaseUrlFromVariables`/`extractBaseUrlFromPaths` find nothing and every path
 // is left as a literal, unresolved `{{base_url}}/api/users` — broken out of the box.
 // This runs independently, per path, so it fires regardless of what (if anything)
-// precedes `/api` — a `{{variable}}` token, a literal domain, or nothing at all — which
+// precedes `api` — a `{{variable}}` token, a literal domain, or nothing at all — which
 // is what lets a project's own Base URL be solidified as `https://domain.com/api` and
-// have every imported path just be the resource path relative to it. Matches `/api` as
-// a whole segment (lookahead requires the next character to be `/` or end-of-string) so
-// it doesn't misfire on `/apiKey` or similar. Returns `null` when no such segment
-// exists, so callers can leave an already-relative path untouched.
+// have every imported path just be the resource path relative to it. The segment can be
+// introduced by a `/` (`.../api/users`), by the closing `}}` of a Postman variable with no
+// separator (`{{baseUrl}}api/users` — Postman itself exports this shape when the variable
+// is typed into the URL bar without a following slash), or by nothing at all (a bare
+// `api/users`). Matches `api` as a whole segment (lookahead requires the next character to
+// be `/` or end-of-string) so it doesn't misfire on `/apiKey` or similar. Returns `null`
+// when no such segment exists, so callers can leave an already-relative path untouched.
 function stripApiSegment(path: string): string | null {
-  const match = /\/api(?=\/|$)/i.exec(path)
+  const match = /(?:^|[/}])api(?=\/|$)/i.exec(path)
   if (!match) return null
   const rest = path.slice(match.index + match[0].length)
   return rest.length > 0 ? rest : '/'

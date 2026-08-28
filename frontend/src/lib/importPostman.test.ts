@@ -810,6 +810,25 @@ describe('buildImportPlan', () => {
     expect(plan.endpoints[0].path).toBe('{{base_url}}/apiKey/rotate')
   })
 
+  it('strips api/ when it directly abuts the closing }} of the base-url variable with no slash', () => {
+    // Postman exports this shape verbatim when a user types "{{baseUrl}}api/..." into the
+    // URL bar without a separating slash (seen in a real "Rx" collection import) — the
+    // segment isn't introduced by a "/" here, only by the variable's own "}}".
+    const col = makeCollection({
+      item: [{ name: 'Login', request: { method: 'POST', url: { raw: '{{baseUrl}}api/v1/auth/login' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints[0].path).toBe('/v1/auth/login')
+  })
+
+  it('strips a bare leading api/ segment with nothing before it', () => {
+    const col = makeCollection({
+      item: [{ name: 'Get Users', request: { method: 'GET', url: { raw: 'api/v1/users' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints[0].path).toBe('/v1/users')
+  })
+
   it('strips a bare trailing /api segment down to "/"', () => {
     const col = makeCollection({
       item: [{ name: 'Ping', request: { method: 'GET', url: { raw: '{{base_url}}/api' } } }],
