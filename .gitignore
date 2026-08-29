@@ -13,6 +13,9 @@ node_modules/
 .env.local
 *.png
 
+# ...except committed visual-guide screenshots for the Azure Wiki handbook
+!docs/handbook/**/images/**
+
 # Ignore Electron build output
 electron/dist/
 

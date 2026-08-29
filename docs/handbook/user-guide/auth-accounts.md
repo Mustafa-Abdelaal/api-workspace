@@ -2,6 +2,8 @@
 
 How to get into Postboy, the two different ways to log in, and what your profile lets you do.
 
+> Prefer pictures? [Getting Started — A Visual Walkthrough](visual-guide-getting-started.md) covers signing in, registering, and the invited-user flow with actual screenshots.
+
 ---
 
 ## Registration

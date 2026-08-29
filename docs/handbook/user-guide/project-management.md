@@ -87,6 +87,8 @@ Header values support `{{variable}}` too, just like everything else.
 
 ### Adding someone
 
+> Prefer pictures? [Getting Started — A Visual Walkthrough](visual-guide-getting-started.md#3-getting-invited-to-a-project) covers this section with actual screenshots, including what a provisioned invite looks like from the new member's side.
+
 Open the **Members** tab and start typing a name or email in the invite box. Two things can happen:
 
 ```mermaid
