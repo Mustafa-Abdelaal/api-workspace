@@ -50,6 +50,14 @@
             "@php artisan config:clear --ansi",
             "@php artisan test"
         ],
+        "deploy": [
+            "Composer\\Config::disableProcessTimeout",
+            "composer install --no-dev --optimize-autoloader --no-interaction --no-progress",
+            "@php artisan optimize:clear --no-interaction --ansi",
+            "@php artisan migrate --force --no-interaction --ansi",
+            "@php artisan optimize --no-interaction --ansi",
+            "@php artisan queue:restart --no-interaction --ansi"
+        ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php artisan package:discover --ansi"

@@ -1,23 +1,35 @@
-# Frontend CD: build the SPA and rsync frontend/dist to the Ubuntu server.
-# Triggers on push to main only (build validation/PR gating stays in azure-pipelines.yml;
-# desktop release builds stay in azure-pipelines-release.yml). Build output is never
-# committed — frontend/dist is gitignored (frontend/.gitignore) and only ever exists as
-# a build artifact inside this pipeline run.
+# Full-stack CD: build the SPA in the pipeline, then deploy both backend and
+# frontend to the Ubuntu server over SSH. Triggers on push to main only (build
+# validation/PR gating stays in azure-pipelines.yml; desktop release builds stay
+# in azure-pipelines-release.yml).
 #
-# This file must be registered as its own pipeline in Azure DevOps (Pipelines > New
-# pipeline > Existing Azure Pipelines YAML file > pick this path) — Azure Pipelines
-# does not auto-discover extra YAML files at the repo root.
+# The server holds a single git clone of this repo with backend/ and frontend/
+# side by side (bare-metal PHP-FPM + nginx — no Docker in production). The
+# pipeline never runs npm on the server: frontend/dist is built here and copied
+# over as a pipeline artifact. frontend/dist is gitignored (frontend/.gitignore)
+# so `git checkout --force` on the server never touches it.
 #
-# Required pipeline variables (Pipeline > Edit > Variables in the Azure DevOps UI —
-# do not add these to this file):
-#   DEPLOY_SSH_HOST     - server hostname or IP
-#   DEPLOY_SSH_PORT     - ssh port (usually 22)
-#   DEPLOY_SSH_USER     - deploy user on the server (needs write access to DEPLOY_TARGET_PATH)
-#   DEPLOY_TARGET_PATH  - absolute path on the server that nginx serves as document root
+# This file must be registered as its own pipeline in Azure DevOps (Pipelines >
+# New pipeline > Existing Azure Pipelines YAML file > pick this path) — Azure
+# Pipelines does not auto-discover extra YAML files at the repo root.
 #
-# Required secure file (Pipelines > Library > Secure files):
-#   deploy_id_rsa       - private half of an SSH keypair whose public half is in
-#                         DEPLOY_SSH_USER's ~/.ssh/authorized_keys on the server
+# ─── SETUP CHECKLIST (see DEPLOYMENT.md for the full walkthrough) ────────────
+#  1. Project Settings > Service connections > New > SSH — create a connection
+#     to the server and note its exact name (referenced below as
+#     $(SSH_SERVICE_CONNECTION)).
+#  2. Pipelines > Library > Variable groups — create one group (e.g.
+#     "api-workspace-deploy") containing:
+#       SSH_SERVICE_CONNECTION   Name of the SSH service connection from step 1
+#       APP_DIRECTORY            Absolute path to the git clone on the server
+#                                 (e.g. /var/www/api-workspace)
+#       PHP_FPM_SERVICE          systemd unit to reload after deploy
+#                                 (e.g. php8.2-fpm)
+#     Link that group below via the `variables:` block.
+#  3. The server needs its own git credentials to `git fetch origin` from Azure
+#     Repos (a PAT or deploy key) — separate from the SSH service connection
+#     above, which only lets the pipeline agent log in to the server.
+#  4. The deploy user needs passwordless sudo for exactly the php-fpm reload
+#     command (see DEPLOYMENT.md) — do not grant broader sudo access.
 
 trigger:
   branches:
@@ -26,52 +38,95 @@ trigger:
 
 pr: none
 
-jobs:
-  - job: BuildAndDeploy
-    displayName: 'Build frontend and deploy to server'
-    pool:
-      vmImage: ubuntu-latest
-    steps:
-      - task: NodeTool@0
-        inputs:
-          versionSpec: '20.x'
-        displayName: 'Use Node 20'
+variables:
+  - group: api-workspace-deploy
 
-      - script: npm ci
-        workingDirectory: frontend
-        displayName: 'Install dependencies'
+stages:
+  - stage: BuildFrontend
+    displayName: 'Build frontend assets'
+    jobs:
+      - job: Build
+        displayName: 'npm ci + vite build'
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '20.x'
+            displayName: 'Use Node 20'
 
-      - script: npm run build
-        workingDirectory: frontend
-        displayName: 'Build production bundle (tsc -b && vite build) -> frontend/dist'
+          - script: npm ci
+            workingDirectory: frontend
+            displayName: 'Install dependencies'
 
-      - task: DownloadSecureFile@1
-        name: deployKey
-        inputs:
-          secureFile: 'deploy_id_rsa'
-        displayName: 'Fetch deploy SSH private key'
+          - script: npm run build
+            workingDirectory: frontend
+            displayName: 'Build production bundle (tsc -b && vite build) -> frontend/dist'
 
-      - script: |
-          set -euo pipefail
-          mkdir -p ~/.ssh
-          cp "$(deployKey.secureFilePath)" ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$DEPLOY_SSH_PORT" -H "$DEPLOY_SSH_HOST" >> ~/.ssh/known_hosts
-        env:
-          DEPLOY_SSH_HOST: $(DEPLOY_SSH_HOST)
-          DEPLOY_SSH_PORT: $(DEPLOY_SSH_PORT)
-        displayName: 'Configure SSH known_hosts'
+          - task: PublishPipelineArtifact@1
+            inputs:
+              targetPath: 'frontend/dist'
+              artifact: 'frontend-dist'
+            displayName: 'Publish frontend-dist artifact'
 
-      - script: |
-          set -euo pipefail
-          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_SSH_HOST" \
-            "mkdir -p '$DEPLOY_TARGET_PATH'"
-          rsync -az --delete \
-            -e "ssh -i ~/.ssh/deploy_key -p $DEPLOY_SSH_PORT -o StrictHostKeyChecking=yes" \
-            frontend/dist/ "$DEPLOY_SSH_USER@$DEPLOY_SSH_HOST:$DEPLOY_TARGET_PATH/"
-        env:
-          DEPLOY_SSH_HOST: $(DEPLOY_SSH_HOST)
-          DEPLOY_SSH_PORT: $(DEPLOY_SSH_PORT)
-          DEPLOY_SSH_USER: $(DEPLOY_SSH_USER)
-          DEPLOY_TARGET_PATH: $(DEPLOY_TARGET_PATH)
-        displayName: 'rsync frontend/dist to server document root'
+  - stage: Deploy
+    displayName: 'Deploy to server'
+    dependsOn: BuildFrontend
+    jobs:
+      - job: Deploy
+        displayName: 'git checkout + composer deploy + ship frontend assets'
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - download: current
+            artifact: 'frontend-dist'
+            displayName: 'Download frontend-dist artifact'
+
+          - task: SSH@0
+            displayName: 'Update repo + backend deploy (composer deploy)'
+            inputs:
+              sshEndpoint: $(SSH_SERVICE_CONNECTION)
+              runOptions: 'inline'
+              # failOnStdErr is false because git writes progress to stderr even on success
+              failOnStdErr: false
+              inline: |
+                set -e
+                cd "$(APP_DIRECTORY)"
+                git fetch origin
+                git checkout --force $(Build.SourceVersion)
+                cd backend
+                composer deploy
+                sudo systemctl reload $(PHP_FPM_SERVICE)
+
+          - task: SSH@0
+            displayName: 'Prepare frontend/dist-incoming staging dir'
+            inputs:
+              sshEndpoint: $(SSH_SERVICE_CONNECTION)
+              runOptions: 'inline'
+              failOnStdErr: false
+              inline: |
+                mkdir -p "$(APP_DIRECTORY)/frontend/dist-incoming"
+
+          - task: CopyFilesOverSSH@0
+            displayName: 'Upload frontend assets to staging'
+            inputs:
+              sshEndpoint: $(SSH_SERVICE_CONNECTION)
+              sourceFolder: '$(Pipeline.Workspace)/frontend-dist'
+              contents: '**'
+              targetFolder: '$(APP_DIRECTORY)/frontend/dist-incoming'
+              cleanTargetFolder: true
+              failOnEmptySource: true
+
+          - task: SSH@0
+            displayName: 'Publish frontend assets (atomic swap)'
+            inputs:
+              sshEndpoint: $(SSH_SERVICE_CONNECTION)
+              runOptions: 'inline'
+              failOnStdErr: false
+              inline: |
+                set -e
+                cd "$(APP_DIRECTORY)/frontend"
+                rm -rf dist-old
+                if [ -d dist ]; then mv dist dist-old; fi
+                mv dist-incoming dist
+                rm -rf dist-old

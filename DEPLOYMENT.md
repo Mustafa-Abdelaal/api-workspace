@@ -1,0 +1,217 @@
+# Production Deployment Setup Guide
+
+Full-stack deploy of api-workspace (Laravel backend + React SPA frontend) to a
+bare-metal Ubuntu server via Azure Pipelines. See `azure-pipelines-deploy.yml`
+for the pipeline itself.
+
+Every push to `main` triggers this flow:
+
+1. **BuildFrontend** (Azure-hosted agent) — `npm ci && npm run build` in
+   `frontend/`, publishes `frontend/dist` as a pipeline artifact. npm never
+   runs on the server.
+2. **Deploy** (Azure-hosted agent, over SSH to your server):
+   - `git fetch origin && git checkout --force <commit>` in the server's repo
+     clone (updates `backend/` and everything else tracked by git)
+   - `composer deploy` inside `backend/` — `composer install --no-dev`,
+     `artisan optimize:clear`, `artisan migrate --force`, `artisan optimize`,
+     `artisan queue:restart`
+   - reload PHP-FPM (flushes opcache so the new code is actually served)
+   - upload the pipeline-built `frontend/dist` into the server's
+     `frontend/dist` (staged into `dist-incoming` first, then swapped in with
+     `mv` so nginx is never served a half-written directory)
+
+## Prerequisites
+
+- Azure DevOps project with Pipelines enabled
+- Production server with:
+  - SSH access
+  - MySQL 8 reachable from the server
+  - PHP 8.2+ with Composer, PHP-FPM
+  - Nginx
+  - Redis (used for cache/session/queue per `backend/.env.example`)
+  - (Optional) Let's Encrypt/certbot for SSL
+
+## Setup Checklist
+
+### 1. Create an SSH service connection
+
+**In Azure DevOps:**
+
+1. **Project Settings** → **Service connections** → **New service connection** → **SSH**
+2. Configure:
+   - **Connection name:** e.g. `api-workspace-prod`
+   - **Server hostname:** your server's IP/domain
+   - **Port:** 22
+   - **Username:** the deploy user on the server
+   - **Authentication method:** Private key (paste the private key generated below)
+3. **Save**
+
+This is what lets the *pipeline agent* log into your server. It is unrelated
+to how the server itself pulls code from Azure Repos (step 3).
+
+### 2. Create the deploy variable group
+
+**Pipelines** → **Library** → **+ Variable group**, name it
+`api-workspace-deploy` (matches the `variables: - group:` line in the
+pipeline YAML — rename both together if you pick a different name), with:
+
+| Variable                | Example                    | Notes |
+|--------------------------|-----------------------------|-------|
+| `SSH_SERVICE_CONNECTION` | `api-workspace-prod`        | name from step 1 |
+| `APP_DIRECTORY`          | `/var/www/api-workspace`    | absolute path to the git clone on the server |
+| `PHP_FPM_SERVICE`        | `php8.2-fpm`                | systemd unit name (`systemctl status php8.2-fpm`) |
+
+### 3. Give the server its own git credentials
+
+The SSH service connection only lets Azure Pipelines log in to run commands —
+the `git fetch origin` step runs *on the server*, as the deploy user, so the
+server needs its own way to authenticate to Azure Repos:
+
+- Simplest: generate a dedicated SSH keypair on the server, add the public key
+  as a "read-only" SSH key on the Azure DevOps user/PAT used for git access,
+  and use the `git@ssh.dev.azure.com:...` clone URL.
+- Alternative: an Azure DevOps PAT (Code: Read scope) embedded in an HTTPS
+  remote URL (`https://<pat>@dev.azure.com/...`), stored in the repo's
+  `.git/config` on the server only (never committed).
+
+### 4. Prepare the server
+
+```bash
+sudo mkdir -p /var/www/api-workspace
+sudo chown <deploy-user>:<deploy-user> /var/www/api-workspace
+cd /var/www/api-workspace
+git clone <your-azure-repo-url> .
+```
+
+Backend env and storage:
+
+```bash
+cd backend
+cp .env.example .env
+php artisan key:generate
+```
+
+Edit `.env` for production — at minimum:
+
+```bash
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://your-domain.example
+
+DB_HOST=127.0.0.1          # or your MySQL host — 'mysql' only resolves inside docker-compose
+DB_DATABASE=api_workspace
+DB_USERNAME=...
+DB_PASSWORD=...
+
+REDIS_HOST=127.0.0.1       # or your Redis host — same story as DB_HOST
+
+CORS_ALLOWED_ORIGINS=https://your-domain.example
+```
+
+Storage permissions (one-time; `composer deploy` never changes ownership):
+
+```bash
+sudo chgrp -R www-data storage bootstrap/cache
+sudo chmod -R ug+rwx storage bootstrap/cache
+```
+
+Run the first migration by hand once, so the pipeline's `composer deploy`
+only ever applies incremental migrations after this:
+
+```bash
+php artisan migrate --force
+```
+
+### 5. Let the deploy user reload PHP-FPM without a password
+
+The pipeline runs `sudo systemctl reload $(PHP_FPM_SERVICE)` as the deploy
+user. Grant exactly that, nothing broader:
+
+```bash
+echo '<deploy-user> ALL=(ALL) NOPASSWD: /bin/systemctl reload php8.2-fpm' | \
+  sudo tee /etc/sudoers.d/api-workspace-deploy
+sudo visudo -c   # validate syntax before trusting the file
+```
+
+### 6. Configure nginx
+
+The frontend is a client-routed SPA calling the API at a relative `/api` path
+(`frontend/.env`'s `VITE_API_BASE_URL=/api`), so one server block can serve
+both: static files for everything else, PHP-FPM for `/api`.
+
+```nginx
+server {
+    listen 80;
+    server_name your-domain.example;
+
+    # React SPA
+    root /var/www/api-workspace/frontend/dist;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Laravel API
+    location /api {
+        root /var/www/api-workspace/backend/public;
+        try_files $uri /index.php?$query_string;
+
+        location ~ \.php$ {
+            fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+            fastcgi_index index.php;
+            fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+            include fastcgi_params;
+        }
+    }
+
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
+}
+```
+
+Adjust the `fastcgi_pass` socket/port to match your PHP-FPM pool config
+(`grep listen /etc/php/8.2/fpm/pool.d/www.conf`). Enable and reload:
+
+```bash
+sudo ln -s /etc/nginx/sites-available/api-workspace.conf /etc/nginx/sites-enabled/
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+Add SSL once DNS is pointed at the server:
+
+```bash
+sudo certbot --nginx -d your-domain.example
+```
+
+### 7. Register the deploy pipeline
+
+`azure-pipelines-deploy.yml` isn't auto-discovered:
+
+**Pipelines** → **New pipeline** → your repo → **Existing Azure Pipelines
+YAML file** → select `/azure-pipelines-deploy.yml` → **Save** (don't run yet
+if the server isn't ready).
+
+### 8. First deployment
+
+Since `frontend/dist` doesn't exist on the server yet, create an empty dir so
+the first `mv dist-incoming dist` swap has nothing stale to worry about:
+
+```bash
+mkdir -p /var/www/api-workspace/frontend/dist
+```
+
+Then push to `main`, or run the pipeline manually (**Pipelines** →
+`azure-pipelines-deploy` → **Run pipeline**).
+
+### 9. Post-deployment verification
+
+```bash
+ssh <deploy-user>@your-server
+
+sudo systemctl status php8.2-fpm nginx
+tail -f /var/www/api-workspace/backend/storage/logs/laravel.log
+curl -I https://your-domain.example/api/... # any known route
+```
