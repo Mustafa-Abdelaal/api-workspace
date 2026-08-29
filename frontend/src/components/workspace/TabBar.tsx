@@ -503,7 +503,7 @@ export function TabBar() {
       <div className="relative h-full min-w-0 flex-1">
         <div
           ref={scrollRef}
-          className="h-full flex items-end gap-0.5 px-1.5 overflow-x-auto"
+          className="h-full flex items-end gap-0.5 px-1.5 overflow-x-auto overflow-y-hidden"
           role="tablist"
           aria-label="Open endpoints"
         >
