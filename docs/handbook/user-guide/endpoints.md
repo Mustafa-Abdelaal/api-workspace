@@ -2,6 +2,8 @@
 
 This is the heart of Postboy: building requests, sending them, and keeping a documented contract of what each one is supposed to look like — both what you send and what you get back.
 
+> Prefer pictures? [Endpoints & the API Contract — A Visual Walkthrough](visual-guide-endpoints-and-contract.md)
+
 Two words that sound similar but mean different things here:
 
 - An **Endpoint** is something you *save* — a method, a URL, some default headers/auth, sitting in your project's sidebar, permanent until you delete it.

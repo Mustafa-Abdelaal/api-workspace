@@ -7,7 +7,7 @@ This handbook is the opposite: a proper walkthrough. Every module gets two docum
 - **User Guide** — "how do I actually do this," written for someone who has never opened the app before. Plain language, step-by-step, screenshots-in-words.
 - **Technical Deep-Dive** — "how does this actually work," written for someone who wants to understand the mechanism (client vs. server, what's stored where, why a design choice was made) without reading source code. No function names, no class names — concepts only.
 
-Some flows also get a **Visual Guide** — an actual screenshot-by-screenshot walkthrough instead of prose, for the parts of the app someone's first day depends on most. The first one covers signing in, registering, and being invited to a project: [Getting Started — A Visual Walkthrough](user-guide/visual-guide-getting-started.md).
+Some flows also get a **Visual Guide** — an actual screenshot-by-screenshot walkthrough instead of prose, for the parts of the app someone's first day depends on most. The first one covers signing in, registering, and being invited to a project: [Getting Started — A Visual Walkthrough](user-guide/visual-guide-getting-started.md). The second covers creating and importing Endpoints, then the API contract system — DTOs, Resources, drift detection, and Examples: [Endpoints & the API Contract — A Visual Walkthrough](user-guide/visual-guide-endpoints-and-contract.md).
 
 ## The modules
 

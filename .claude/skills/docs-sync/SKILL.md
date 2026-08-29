@@ -21,7 +21,7 @@
 | `docs/decisions/NNN-title.md` | Create when an architecture decision is detected (see below)            |
 | `README.md` (Feature Guide / user-manual section) | A user-visible flow, option, keyboard shortcut, or default changed, was added, or was removed |
 | `docs/handbook/user-guide/*.md`   | Same module's user-visible behavior changed (new option, changed default, renamed label, added/removed step) |
-| `docs/handbook/user-guide/visual-guide-*.md` + `images/getting-started/*.png` | A screenshotted screen's layout, labels, or steps changed — retake the affected screenshot(s), don't just edit prose |
+| `docs/handbook/user-guide/visual-guide-*.md` + `images/**/*.png` | A screenshotted screen's layout, labels, or steps changed — retake the affected screenshot(s), don't just edit prose |
 | `docs/handbook/technical/*.md`    | Same module's underlying mechanism changed (what's enforced server- vs. client-side, state ownership, a documented algorithm/decision rule) — including correcting a doc whose claim the change falsifies |
 | `docs/handbook/README.md`         | A module gains/loses handbook coverage, or its one-line summary goes stale |
 

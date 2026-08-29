@@ -1,0 +1,318 @@
+# Endpoints & the API Contract — A Visual Walkthrough
+
+Picks up right after signing in: creating and importing Endpoints — every option and quirk — and
+then the main event, the API contract system (Request DTOs, Response Resources, drift detection,
+and Examples). For signing in, registering, or being invited to a project, see
+[Getting Started](visual-guide-getting-started.md). For the complete written reference, see the
+[Endpoints & Request Builder guide](endpoints.md) and its
+[Technical Deep-Dive](../technical/endpoints.md).
+
+> **How to read this page:** Every screenshot is followed by a plain-language explanation of what to
+> click and why. Some steps also have a collapsed **⚙ Technical note** right under them — that's for
+> engineers who want to know what's happening under the hood. If you're not that person, just skip past
+> the little arrow and keep reading normally; nothing after it is required to finish the walkthrough.
+
+---
+
+## 1. Landing in the workspace
+
+Right after login you land on an empty workspace — no project selected yet:
+
+![The empty workspace after login: top bar with environment selector and toolbar icons, an empty sidebar reading "No projects yet," and a centered panel describing Postboy's three pillars (Request Schemas, Drift Detection, Examples)](images/endpoints-and-contract/01-workspace-empty.png)
+
+Click **Create your first project** (or the **+** next to "Projects" in the sidebar any time after
+that) to open the new-project dialog:
+
+![The New Project dialog with a single "Project name" field](images/endpoints-and-contract/02-new-project-dialog.png)
+
+Once a project exists, the sidebar fills in with three sections — **Endpoints**, **Resources**, and
+**Workflows** — and the main panel shows a "Select an endpoint" prompt with its own explanatory cards:
+
+![The workspace with one project selected: sidebar showing empty Endpoints/Resources/Workflows sections, main panel prompting to create an endpoint](images/endpoints-and-contract/03-workspace-with-project.png)
+
+This is home base for everything below.
+
+---
+
+## 2. Creating an Endpoint
+
+Click the **+** next to "Endpoints" in the sidebar to open the new-endpoint form:
+
+![The empty New Endpoint dialog: Name, Method, Path, Description, Authentication, Response Resource, Request Schema (DTO), and Folder fields](images/endpoints-and-contract/04-new-endpoint-empty.png)
+
+Fill in a name, pick a method, and type a path. Everything else is optional:
+
+![The New Endpoint dialog filled in with name "List Users", method GET, path "/users", and a description](images/endpoints-and-contract/05-new-endpoint-filled.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+The creation form does more than the minimum: alongside method/path/description/auth, it also lets you
+pick an existing **Response Resource** and **Request Schema (DTO)** right there, and a **Folder** to
+file it under — you don't have to create the endpoint first and attach a contract afterward. Every new
+endpoint's auth defaults to **Inherit from project**, matching what an imported endpoint also defaults
+to unless the source carried something worth keeping (see §4 below).
+</details>
+
+Once created, the endpoint appears in the sidebar with hover actions — favorite (star), edit,
+duplicate, and delete:
+
+![Close-up of the "List Users" row in the sidebar tree, showing method badge and four hover-action icons](images/endpoints-and-contract/06-endpoint-row-actions.png)
+
+Deleting shows a toast with an **Undo** button that re-creates the endpoint. A row's context menu
+(right-click) also offers **Copy Link** — a shareable URL that always opens the endpoint's current,
+live state, never a saved snapshot.
+
+### Finding an endpoint again
+
+Click the search icon next to "Endpoints" (or `Cmd/Ctrl+K`) to filter the current project's sidebar.
+Matching is fuzzy — letters just need to appear in order, not consecutively:
+
+![The sidebar's inline filter box with "lsrs" typed in, still matching "List Users"](images/endpoints-and-contract/07-fuzzy-search.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+`Cmd/Ctrl+Shift+K` opens a separate, bigger **Command Palette** — a centered overlay that searches
+*every* project you're a member of (same fuzzy matching), and surfaces matching Resources, Workflows,
+Environments, and Projects too, not just Endpoints, plus a few standalone Actions (New project, Toggle
+theme, Keyboard shortcuts) that need no project selected. This automation session couldn't reliably
+trigger its keyboard shortcut headlessly, so it isn't pictured here — see
+[the endpoints guide](endpoints.md#1-creating-and-organizing-endpoints) for the full behavior.
+</details>
+
+---
+
+## 3. Importing a Postman collection — every option and quirk
+
+The upload icon in the top bar imports a whole Postman collection. Drop a `.json` file (or click
+**Browse files**):
+
+![The "Import a Postman Collection" dialog showing an empty drop zone with a "Browse files" button](images/endpoints-and-contract/08-import-dropzone.png)
+
+As soon as a file is dropped, Postboy parses it and shows a **preview before touching anything** —
+counts, warnings, and a destination choice:
+
+![The import preview: Detected counts (3 Folders, 4 Endpoints, 1 Example, 1 Variable), a folder-depth note, and an amber warning about 1 request using Basic auth](images/endpoints-and-contract/09-import-preview-detected.png)
+
+This preview was built from a small demo collection with a bearer token set once at the collection
+root, one request explicitly marked "No Auth," one request using Basic auth, and one saved example
+response — deliberately chosen to hit every quirk documented below.
+
+Pick a destination (new or existing project), and decide whether to also generate Response Resources
+from any saved example responses (off by default):
+
+![The import preview scrolled to show Destination "Create new project", Project name field, and the "Create resources from example responses" checkbox now checked](images/endpoints-and-contract/10-import-preview-final.png)
+
+Click **Import**. When it finishes, a summary shows exactly what got created, plus a warning if no
+Base URL could be detected:
+
+![The "Import complete" screen: Folders 3, Endpoints 4, DTOs created 1, Resources created 1, Examples 1, Variables 1, and an amber "No Base URL was detected" warning with an "Open first endpoint" button](images/endpoints-and-contract/11-import-done.png)
+
+Click **Open first endpoint** so you're not left looking at an empty project.
+
+### The auth-carryover quirk
+
+An imported endpoint's auth defaults to **Inherit from project** — *unless* the source collection
+carried something worth preserving literally. This demo's `List Users` and `Create User` requests never
+set their own auth; they inherited a real bearer token configured once at the collection root, and that
+token survived the import as a genuine, usable value — not just "this used to be Bearer":
+
+![The Headers tab of an imported endpoint showing a masked "Authorization: Bearer ••••••••" row with an "Auth-derived header" badge](images/endpoints-and-contract/12-imported-bearer-auth-header.png)
+
+Because "Create User" had a request body and a saved example response, the import also auto-created a
+Request DTO from the body's fields and a linked Response Resource from the example — the same
+"DTOs created: 1, Resources created: 1" you saw on the done screen above, already populated on the
+endpoint's Contract tab:
+
+![The Contract tab of the imported "Create User" endpoint: a Request Schema (DTO) with fields name/email/age/isActive, and a linked "Create User" Response Resource with fields id/name/email/age/isActive/role](images/endpoints-and-contract/13-imported-dto-and-resource.png)
+
+Anything Postboy *can't* map onto a literal auth value — Basic, API Key, OAuth, anything besides a
+real bearer token or an explicit "No Auth" — also falls back to Inherit, but with a warning naming which
+requests need attention (see the amber banner in the preview screenshot above: "1 request used Basic
+auth, imported as Inherit from Project").
+
+<details>
+<summary>⚙ Technical note</summary>
+
+The rule, precisely: an endpoint's auth becomes `bearer` (with the real token literal preserved) only
+when the effective Postman auth block — the request's own, or the nearest ancestor folder's, or the
+collection root's, whichever is closest — is `type: "bearer"` *and* actually carries a token value.
+It becomes `none` only for an explicit `{"type":"noauth"}` on that specific request — a deliberate
+per-request override that must never be silently replaced by an inherited auth. Everything else
+(Basic/API Key/OAuth1/OAuth2/Digest/AWS Signature/NTLM/Hawk) falls back to `inherit` and is named in a
+warning rather than silently becoming "no auth."
+</details>
+
+### The `/api/` path-stripping quirk
+
+Every imported path also gets the common `{{base_url}}/api/...` prefix stripped down to just the
+resource path — `{{base_url}}/api/v1/users` became `/v1/users` here, and it works even though this demo
+collection's `base_url` variable had **no real value set** (a very common state for an exported
+collection, since the value is meant to be filled in per-machine):
+
+<details>
+<summary>⚙ Technical note</summary>
+
+This is two independent mechanisms. First, if a resolvable base URL is found (from a collection
+variable literally named `baseUrl`/`base_url`/`host`/`apiUrl`/etc. with a real value, or — failing
+that — a common prefix shared by two or more absolute-URL paths), it's stripped from every path.
+Second, and completely independently, every path is also run through a stripper that removes
+everything through the first standalone `api` path segment, regardless of what precedes it (a
+`{{variable}}` token, a literal domain, or nothing at all) — this is what makes `/api/` stripping work
+even with an unresolved variable. The two together are why a Project Base URL like
+`https://your-domain.com/api` lines up naturally with paths that are already just the resource path.
+</details>
+
+### One line on Base URL
+
+A project's **Base URL** is what fills in the muted prefix you see in every endpoint's URL bar —
+covered fully in its own upcoming guide. For now: an imported collection's detected base URL becomes
+the new project's Base URL automatically; when none is detected (as here), you set one yourself in
+Project Settings, which is exactly what §5 below does before sending a real request.
+
+### Single-request import via cURL
+
+The terminal icon (`Cmd/Ctrl+Shift+U`) imports one request at a time from a pasted cURL command,
+instead of a whole collection:
+
+![The "Import from cURL" dialog with a pasted curl command and two buttons, "Run Only" and "Create Endpoint"](images/endpoints-and-contract/29-curl-import.png)
+
+**Run Only** sends it once without saving anything; **Create Endpoint** saves it as a permanent
+endpoint the same way the New Endpoint form would.
+
+---
+
+## 4. Setting a real Base URL and sending a request
+
+Open **Project Settings → Overview** to set the Base URL. It accepts `{{variable}}` segments same as
+any other field:
+
+![The Base URL field in Project Settings, with helper text explaining variable interpolation](images/endpoints-and-contract/14-base-url-field.png)
+
+With a real Base URL set, a fresh endpoint's URL bar shows it resolved as a muted prefix, and **Send**
+returns a genuine response — here, a small locally-hosted JSON file standing in for a real API, so the
+contract screenshots below are built from an actual HTTP round-trip, not a mock:
+
+![The Response panel after a real 200 OK, showing a nested JSON body with a top-level object, a nested "customer" object, and a "tags" array](images/endpoints-and-contract/15-real-nested-response.png)
+
+---
+
+## 5. The main event: the API contract
+
+Two related-but-separate things live under an endpoint's **Contract** tab: a **Request DTO** (what
+you send) and a **Response Resource** (what you get back). Both are built from Fields — a name, a
+type, required/nullable, a default, an example, allowed enum values.
+
+### Extracting a Resource from a real response
+
+Instead of typing a shape by hand, click **Extract as Resource** on a real response. The dialog shows
+every top-level field pre-selected, and — critically — lets you decide what happens to each *nested*
+object or array individually:
+
+![The Extract Response Resource dialog: root fields id/status/total all checked, a "customer" nested object with "Extract as Resource →" and "Leave opaque" choices, and "tags" listed under "Included as plain fields"](images/endpoints-and-contract/16-extract-resource-dialog.png)
+
+Click **Extract as Resource →** on `customer` to pull it out as its own linked Resource (name it, e.g.,
+"Customer") instead of leaving it as an untyped blob. This is undoable right there in the dialog:
+
+![The same dialog after extracting customer: it now shows "→ Customer" with an Undo link, and the bottom preview line reads "Will create "Get Order" — 5 fields: id, status, total, customer, tags"](images/endpoints-and-contract/17-extract-resource-nested-extracted.png)
+
+Click **Create**. The root Resource is created and auto-linked to the endpoint, the endpoint's summary
+bar immediately shows the link plus a fresh drift check, and — since the `tags` array was left
+alone — it stays on the Resource as a plain, untyped field rather than vanishing:
+
+![The endpoint's summary bar reading "Response Resource: Get Order · 5 fields" next to a green "Response matches contract" indicator](images/endpoints-and-contract/18-linked-resource-matches.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+"Leave opaque" (used automatically here for `tags`, since it's an array of plain strings, not
+objects) keeps the branch as a plain field on the resource — typed only as `array`/`object`, with no
+linked shape — rather than dropping it. A branch with its *own* nested branches can't be extracted
+until everything inside it is itself resolved (extracted or left opaque) first — a bottom-up ordering
+requirement, since a parent Resource can only reference a child Resource that already exists.
+</details>
+
+### Drift checking
+
+Open the **Validation** tab on a response to see a full field-by-field checklist against the linked
+Resource — including nested fields like `customer.name`, checked recursively:
+
+![The Validation tab: a green "No contract violations" banner and an "Expected fields" checklist listing id, status, total, customer, customer.id, customer.name, customer.email, and tags, all marked Present](images/endpoints-and-contract/19-validation-tab-matches.png)
+
+Back on the Contract tab, the linked Resource's own field list renders inline, and any field linked to
+another Resource (like `customer` → Customer) expands in place to show that Resource's own shape:
+
+![The Contract tab's Own Fields table, with "customer" showing a "Toggle Customer shape" button next to it](images/endpoints-and-contract/20-contract-tab-linked-resource.png)
+
+![The same table with the customer field's row expanded, showing its own nested id/name/email fields indented underneath](images/endpoints-and-contract/21-nested-shape-expanded.png)
+
+Now add a field the live response doesn't actually have (`trackingNumber`, marked required) and
+re-send. Drift is caught immediately, both in the summary bar and the Validation tab:
+
+![The endpoint's summary bar now reading "Drift detected: 1 field" next to a warning icon](images/endpoints-and-contract/23-drift-detected-banner.png)
+
+![The Validation tab's checklist now showing trackingNumber with an "X" icon and a red "Missing" status, while every other field still reads Present](images/endpoints-and-contract/24-validation-drift-checklist.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+Neither this live-response check nor the Example-staleness check below ever blocks or auto-fixes
+anything — both are purely informational. A response whose root is a JSON array (a typical list
+endpoint) is checked the same way, element-by-element; only a genuinely non-JSON or primitive body is
+reported as "not an object" without a field-by-field comparison.
+</details>
+
+### Resource inheritance and field collisions
+
+A Resource can `extend` one parent Resource to share its fields. Create a new Resource ("Guest") with
+its **Parent resource** set to "Customer" — the field manager shows an **Inherited from Customer**
+section listing every field the parent contributes:
+
+Now add an *own* field to Guest that happens to share a name with an inherited one (`name`). Both
+sides flag the collision — Guest's own table marks its field as shadowing, and the inherited table
+marks the parent's version as overridden:
+
+![The Guest resource's field manager: the Own Fields table shows "name" with a small icon reading "name shadows an inherited field", and the Inherited from Customer table shows its own "name" row marked "name is overridden by this resource's own field"](images/endpoints-and-contract/22-inheritance-collision.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+The resource's own field always wins over the inherited one when both share a name — the icons are a
+heads-up about the shadowing, not a validation error. Inheritance in this system is single-level: a
+Resource can extend one parent, but that parent can't itself have a parent (no chains), which is why
+the parent picker only ever offers Resources that don't already have a parent of their own.
+</details>
+
+---
+
+## 6. Examples: capturing a documented snapshot
+
+After a successful send, **Save as Example** stores a documented request/response pair:
+
+![The "Save as Example" dialog with a name field, "Happy Path" typed in](images/endpoints-and-contract/25-save-as-example-dialog.png)
+
+It shows up in the **Examples** tab, replayable any time:
+
+![The Examples tab listing "Happy Path" — method GET, timestamp, status 200, with Load/Edit/Delete actions](images/endpoints-and-contract/26-examples-list.png)
+
+Postboy snapshots the linked DTO/Resource's field list at the exact moment you save an Example. Add a
+field to the Resource afterward (`currency`), and the Example is flagged as stale — a heads-up, not a
+blocker, since the example still works exactly as before:
+
+![The same Examples list, now showing a "Contract changed" badge on the Happy Path row](images/endpoints-and-contract/27-example-stale-flag.png)
+
+Expanding the row repeats the same explanation in a banner, right above the example's captured request
+and response:
+
+![The expanded example: a banner reading "Contract has changed since this was captured: resource.currency (added)", followed by the captured GET request (headers, no body) and a Response Preview showing the original 200 response body](images/endpoints-and-contract/28-example-stale-expanded.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+This is a genuinely different question from live-response drift (§5 above). Live drift asks "does the
+*real API*, right now, still match what I documented." Example staleness asks "has the *documented
+contract itself* moved since I captured this specific snapshot" — comparing the Example's frozen field
+list against the current one, field-by-field (added/removed/retyped), independent of whether the
+Example's saved response body is still accurate.
+</details>

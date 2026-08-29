@@ -11,6 +11,14 @@ live flow, each with a plain-language "click this to do this" caption and an opt
 `docs/handbook/user-guide/visual-guide-getting-started.md` (login/register/project-members) — read that
 file once as a reference for tone, structure, and image density before writing a new one.
 
+**This is developer documentation of the real repo, not marketing copy.** Every caption and Technical
+note must describe a feature or quirk that is actually implemented today, sourced from the prose guides
+or the real source — never something invented, aspirational, or "how it probably works." The other
+direction matters just as much: don't quietly drop a real, currently-shipped feature or quirk of the
+scoped flow just because it's obscure or awkward to screenshot. If it can't be captured in a picture,
+write it up in a Technical note instead of leaving it out — the goal is a document another dev could
+read to learn everything the flow actually does, not a curated highlight reel.
+
 ## 1. Scope the target
 
 The invocation argument (or the user's request) names a module or flow — e.g. "endpoints", "workflows",

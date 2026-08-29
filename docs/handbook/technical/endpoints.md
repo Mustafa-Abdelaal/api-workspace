@@ -2,6 +2,8 @@
 
 Companion to the [Endpoints user guide](../user-guide/endpoints.md). Concepts only — the goal is to explain the mechanism, not point at code.
 
+> Prefer pictures? [Endpoints & the API Contract — A Visual Walkthrough](../user-guide/visual-guide-endpoints-and-contract.md)
+
 ---
 
 ## The contract graph: what an Endpoint is actually made of
