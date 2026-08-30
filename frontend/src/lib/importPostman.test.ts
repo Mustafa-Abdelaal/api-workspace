@@ -219,6 +219,22 @@ describe('buildImportPlan', () => {
     expect(endpoints[0].authConfig).toEqual({ type: 'bearer', token: '{{accessToken}}' })
   })
 
+  it('extracts the bearer token from a schema v2.0.0 object-shaped bearer block without throwing', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Secure',
+        request: {
+          method: 'GET',
+          url: { raw: '/secure' },
+          auth: { type: 'bearer', bearer: { token: '{{accessToken}}' } },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].authConfig).toEqual({ type: 'bearer', token: '{{accessToken}}' })
+    expect(endpoints[0].authType).toBe('bearer')
+  })
+
   it('leaves authConfig null when a bearer auth block carries no token value', () => {
     const col = makeCollection({
       item: [{ name: 'Secure', request: { method: 'GET', url: { raw: '/secure' }, auth: { type: 'bearer' } } }],

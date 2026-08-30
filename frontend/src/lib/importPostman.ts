@@ -47,8 +47,10 @@ interface PostmanAuthValue {
 
 interface PostmanAuth {
   type: string
-  /** Present when `type === 'bearer'` — an array of {key,value} pairs; the token itself is the `key: 'token'` entry. */
-  bearer?: PostmanAuthValue[]
+  /** Present when `type === 'bearer'` — schema v2.1 shape is an array of {key,value}
+   *  pairs with the token as the `key: 'token'` entry; schema v2.0.0 (older exports)
+   *  instead uses a plain `{ token: string }` object. */
+  bearer?: PostmanAuthValue[] | { token?: string }
 }
 
 interface PostmanResponse {
@@ -477,12 +479,16 @@ function extractHeaderRows(headers: PostmanHeader[] | undefined): EndpointHeader
 }
 
 // Postman's bearer auth block carries its token as `bearer: [{ key: 'token', value }]`
-// rather than a plain string. Returns null when the shape doesn't hold a value (e.g. an
-// auth block imported from a UI-only "Bearer Token" selection with nothing typed in).
+// (schema v2.1) or `bearer: { token: '...' }` (older schema v2.0.0 exports) rather than
+// a plain string. Returns null when the shape doesn't hold a value (e.g. an auth block
+// imported from a UI-only "Bearer Token" selection with nothing typed in).
 function extractBearerToken(auth: PostmanAuth | null | undefined): string | null {
   if (!auth || auth.type !== 'bearer') return null
-  const entry = (auth.bearer ?? []).find((v) => v.key === 'token')
-  return entry?.value ? entry.value : null
+  if (Array.isArray(auth.bearer)) {
+    const entry = auth.bearer.find((v) => v.key === 'token')
+    return entry?.value ? entry.value : null
+  }
+  return auth.bearer?.token ? auth.bearer.token : null
 }
 
 // Each response's own `originalRequest` (the exact request that produced it) takes
