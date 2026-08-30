@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { toastApiError } from '@/lib/toastError'
+import { ApiError } from '@/lib/api'
 import { createEndpoint, updateEndpoint, deleteEndpoint, duplicateEndpoint, listEndpoints } from '@/features/endpoints/api'
 import { stripStringFromEndpoint } from '@/features/endpoints/lib/stripEndpointString'
 import { endpointListQueryKey } from './useEndpointList'
@@ -44,6 +45,22 @@ export function useDeleteEndpoint(projectId: string) {
   })
 }
 
+/** Thrown when the bulk remove-string loop fails partway through, so `onError` can
+ *  report exactly how many endpoints were already updated before the failure —
+ *  the loop isn't atomic (each endpoint is its own request), and the confirmation
+ *  dialog's "This will remove every occurrence... this cannot be undone" copy
+ *  otherwise reads as one all-or-nothing operation (2026-08-30 harden pass). */
+class BulkEndpointUpdateError extends Error {
+  affected: number
+  cause: unknown
+
+  constructor(affected: number, cause: unknown) {
+    super('Bulk endpoint update failed partway through')
+    this.affected = affected
+    this.cause = cause
+  }
+}
+
 export function useRemoveStringFromEndpoints(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -59,8 +76,12 @@ export function useRemoveStringFromEndpoints(projectId: string) {
       for (const endpoint of endpoints) {
         const payload = stripStringFromEndpoint(endpoint, trimmed)
         if (payload) {
-          await updateEndpoint(endpoint.id, payload)
-          affected++
+          try {
+            await updateEndpoint(endpoint.id, payload)
+            affected++
+          } catch (err) {
+            throw new BulkEndpointUpdateError(affected, err)
+          }
         }
       }
 
@@ -82,6 +103,19 @@ export function useRemoveStringFromEndpoints(projectId: string) {
       // A partial failure mid-loop may have already persisted some updates — refresh
       // the cache to reflect whatever succeeded before the error.
       void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
+
+      if (error instanceof BulkEndpointUpdateError) {
+        const cause = error.cause
+        const detail = cause instanceof ApiError
+          ? cause.payload.message
+          : cause instanceof Error ? cause.message : String(cause)
+        toast.error(
+          error.affected === 0
+            ? `Update failed before any endpoint was changed — ${detail}`
+            : `Updated ${error.affected} endpoint${error.affected === 1 ? '' : 's'}, then failed — ${detail}`,
+        )
+        return
+      }
       toastApiError(error)
     },
   })

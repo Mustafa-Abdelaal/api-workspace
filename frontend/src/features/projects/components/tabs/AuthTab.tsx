@@ -15,8 +15,9 @@ import { VariableInput } from '@/features/request/components/VariableInput'
 import { LoginTokenAutomationSection } from '@/features/variables/components/LoginTokenAutomationSection'
 import { migrateAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
-import type { Project, ProjectRole } from '@/types/project'
+import type { Project } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
+import { canEditProject } from '@/lib/permissions'
 
 type ProjectAuthType = Exclude<EndpointAuthType, 'inherit'>
 
@@ -27,14 +28,12 @@ const AUTH_TYPE_LABELS: Record<ProjectAuthType, string> = {
   api_key: 'API Key',
 }
 
-const CAN_EDIT: ProjectRole[] = ['owner', 'backend']
-
 interface AuthTabProps {
   project: Project
 }
 
 export function AuthTab({ project }: AuthTabProps) {
-  const canEdit = project.my_role !== null && CAN_EDIT.includes(project.my_role)
+  const canEdit = canEditProject(project.my_role)
   const currentType = (project.default_auth_type === 'inherit' ? 'none' : project.default_auth_type) as ProjectAuthType
 
   const [authType, setAuthType] = useState<ProjectAuthType>(currentType)

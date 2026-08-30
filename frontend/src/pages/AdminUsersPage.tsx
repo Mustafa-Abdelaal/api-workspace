@@ -29,7 +29,7 @@ import { useAdminUsers } from '@/hooks/useAdminUsers'
 import { useAdminProjects } from '@/hooks/useAdminProjects'
 import { useCreateAdminUser } from '@/hooks/useCreateAdminUser'
 import { useDeleteAdminUser } from '@/hooks/useDeleteAdminUser'
-import { useLogout } from '@/features/auth/queries/useAuthMutations'
+import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { ASSIGNABLE_ROLES, ROLE_LABELS } from '@/features/projects/constants'
 import { ApiError } from '@/lib/api'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
@@ -77,7 +77,7 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const { mutate: logout, isPending: isLoggingOut } = useLogout()
+  const { logout, isPending: isLoggingOut, dialog: logoutDialog } = useGuardedLogout()
 
   const filteredUsers = users.filter((u) => {
     const q = filterQuery.trim().toLowerCase()
@@ -157,6 +157,7 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
         </Button>
       </div>
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      {logoutDialog}
 
       <div className="max-w-2xl mx-auto py-8 px-4 flex flex-col gap-5">
         {/* Users table */}

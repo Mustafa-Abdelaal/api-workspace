@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useWindowWidth } from '@/hooks/useWindowWidth'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { useUnsavedTabCloseGuard } from '@/hooks/useUnsavedTabCloseGuard'
 import { computeShellCollapse } from '@/lib/workspaceShellLayout'
 import { Button } from '@/components/ui/button'
 import { WorkspaceErrorBoundary } from '@/components/WorkspaceErrorBoundary'
@@ -33,10 +34,9 @@ import { useEnvironmentList, useActivateEnvironment, useEnvironmentVariableList 
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { resolveEffectiveBaseUrl, resolveBaseUrlSource, buildVariableMap } from '@/lib/interpolation'
 import type { AuthConfig } from '@/lib/authInjector'
-import type { ProjectRole, Project } from '@/types/project'
+import { canEditProject } from '@/lib/permissions'
+import type { Project } from '@/types/project'
 import type { Endpoint } from '@/types/endpoint'
-
-const CAN_EDIT: ProjectRole[] = ['owner', 'backend']
 
 type ViewMode = 'run' | 'contract' | 'examples' | 'history'
 
@@ -258,6 +258,10 @@ export function WorkspacePage() {
   const [sidebarDrawerOpen, setSidebarDrawerOpen] = useState(false)
   const activeTab = useActiveTab()
   const closeTab = useUIStore((s) => s.closeTab)
+  // Ctrl+W/Cmd+W and the Electron IPC close-tab shortcut share this guard with
+  // TabBar's own × button (2026-08-30 harden pass) — same "don't discard an unsaved
+  // endpoint edit" check, previously bypassed by both of these.
+  const { requestClose, dialog: unsavedTabCloseDialog } = useUnsavedTabCloseGuard()
   const openTab = useUIStore((s) => s.openTab)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const recentEndpoints = useUIStore((s) => s.recentEndpoints)
@@ -410,9 +414,9 @@ export function WorkspacePage() {
     () => resolveBaseUrlSource(resolvedBaseUrl, baseUrlScopes),
     [resolvedBaseUrl, baseUrlScopes],
   )
-  const canEditActiveProject = activeProject?.my_role != null && CAN_EDIT.includes(activeProject.my_role)
+  const canEditActiveProject = canEditProject(activeProject?.my_role)
   const selectedProject = projects?.find((p) => p.id === selectedProjectId)
-  const canEditSelectedProject = selectedProject?.my_role != null && CAN_EDIT.includes(selectedProject.my_role)
+  const canEditSelectedProject = canEditProject(selectedProject?.my_role)
 
   // Ctrl/Cmd+Shift+E cycles through these — scoped to the project whose endpoint is active.
   const { data: environments = [] } = useEnvironmentList(selectedProjectId)
@@ -551,7 +555,7 @@ export function WorkspacePage() {
       if (e.key === 'w') {
         e.preventDefault()
         if (activeTabId && openTabs.length > 1) {
-          closeTab(activeTabId)
+          requestClose(activeTabId)
         }
         return
       }
@@ -646,7 +650,7 @@ export function WorkspacePage() {
   }, [
     activeTabId,
     openTabs,
-    closeTab,
+    requestClose,
     toggleGlobalVariablesPanel,
     toggleTheme,
     triggerSidebarSearch,
@@ -669,9 +673,9 @@ export function WorkspacePage() {
   const ipcCloseLogicRef = useRef<() => void>(() => {})
   useEffect(() => {
     ipcCloseLogicRef.current = () => {
-      if (activeTabId && openTabs.length > 1) closeTab(activeTabId)
+      if (activeTabId && openTabs.length > 1) requestClose(activeTabId)
     }
-  }, [activeTabId, openTabs.length, closeTab])
+  }, [activeTabId, openTabs.length, requestClose])
 
   useEffect(() => {
     if (!window.electronAPI?.onCloseActiveTab) return
@@ -776,6 +780,7 @@ export function WorkspacePage() {
           {/* Center column */}
           <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
             <TabBar />
+            {unsavedTabCloseDialog}
 
             {activeTab ? (
               <TabErrorBoundary key={activeTab.id}>

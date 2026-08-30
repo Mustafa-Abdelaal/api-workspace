@@ -18,8 +18,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
-import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
+import { useUnsavedTabCloseGuard } from '@/hooks/useUnsavedTabCloseGuard'
 import { useQueryClient } from '@tanstack/react-query'
 import type { WorkspaceTab } from '@/lib/store'
 import type { HttpMethod } from '@/types/endpoint'
@@ -488,48 +487,44 @@ function TabOverflowMenu({
   )
 }
 
-// ── Unsaved-changes close confirmation ───────────────────────────────────────
-// Auto-save was removed (2026-08-30) in favor of an explicit Save action — closing
-// an endpoint tab that still has unsaved edits (`saveStatus: 'unsaved'`) now asks
-// before the edits are lost, instead of silently discarding them.
+// ── Batch unsaved-changes close confirmation ─────────────────────────────────
+// Covers "Close others"/"Close all" (2026-08-30 harden pass) — these used to call
+// closeTab() directly in a loop, bypassing the single-tab guard below entirely and
+// silently discarding every unsaved endpoint tab in the batch with no warning.
 
-interface UnsavedChangesDialogProps {
+interface BatchUnsavedChangesDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  endpointLabel: string
-  isSaving: boolean
-  onSave: () => void
-  onDiscard: () => void
+  unsavedCount: number
+  totalCount: number
+  onDiscardAndClose: () => void
 }
 
-function UnsavedChangesDialog({
+function BatchUnsavedChangesDialog({
   open,
   onOpenChange,
-  endpointLabel,
-  isSaving,
-  onSave,
-  onDiscard,
-}: UnsavedChangesDialogProps) {
+  unsavedCount,
+  totalCount,
+  onDiscardAndClose,
+}: BatchUnsavedChangesDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Unsaved changes</AlertDialogTitle>
           <AlertDialogDescription>
-            &ldquo;{endpointLabel}&rdquo; has unsaved changes. Save them before closing, or discard them?
+            {unsavedCount === 1
+              ? '1 of the tabs you’re closing has unsaved changes. Closing will discard it.'
+              : `${unsavedCount} of the tabs you’re closing have unsaved changes. Closing will discard them.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => onOpenChange(false)}>Cancel</AlertDialogCancel>
-          <Button
-            variant="outline"
-            className="h-8 text-xs border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            onClick={onDiscard}
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={onDiscardAndClose}
           >
-            Discard changes
-          </Button>
-          <AlertDialogAction onClick={onSave} disabled={isSaving}>
-            {isSaving ? 'Saving…' : 'Save and close'}
+            Discard and close {totalCount === 1 ? 'tab' : `${totalCount} tabs`}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -552,21 +547,17 @@ export function TabBar() {
   const [showLeftFade, setShowLeftFade] = useState(false)
   const [showRightFade, setShowRightFade] = useState(false)
 
-  // Single shared confirmation for closing an endpoint tab with unsaved changes —
-  // set by requestClose below, from either the inline tab strip or the overflow
-  // menu's per-row close button (2026-08-30, "disable auto-save" follow-up).
-  const [pendingClose, setPendingClose] = useState<WorkspaceTab | null>(null)
-  const { data: pendingCloseEndpoints } = useEndpointList(
-    pendingClose?.type === 'endpoint' ? pendingClose.projectId : '',
-  )
-  const pendingCloseEndpoint = pendingClose?.type === 'endpoint'
-    ? pendingCloseEndpoints?.find((e) => e.id === pendingClose.endpointId)
-    : undefined
-  const { save: savePendingClose, isSaving: isSavingPendingClose } = useSaveEndpointDraft(
-    pendingClose?.id ?? '',
-    pendingClose?.projectId ?? '',
-    pendingCloseEndpoint,
-  )
+  // Single-tab close confirmation — shared with Ctrl+W/Cmd+W and the Electron IPC
+  // close-tab handler via the same hook (2026-08-30 harden pass), so every path that
+  // closes one tab checks `saveStatus` the same way.
+  const { requestClose, dialog: singleCloseDialog } = useUnsavedTabCloseGuard()
+
+  // Batch close confirmation for "Close others"/"Close all" — these used to call
+  // closeTab() directly in a loop with no guard at all (2026-08-30 harden pass).
+  const [pendingCloseBatch, setPendingCloseBatch] = useState<WorkspaceTab[] | null>(null)
+  const pendingBatchUnsavedCount = pendingCloseBatch
+    ? pendingCloseBatch.filter((t) => t.type === 'endpoint' && saveStatusByTab[t.id] === 'unsaved').length
+    : 0
 
   const updateFades = useCallback(() => {
     const el = scrollRef.current
@@ -591,21 +582,21 @@ export function TabBar() {
 
   const isOverflowing = showLeftFade || showRightFade
 
-  // Endpoint tabs only — method/path/params/headers/auth are the only fields a manual
-  // Save persists, so this is the only tab type that can have `saveStatus: 'unsaved'`.
-  function requestClose(id: string) {
-    const tab = openTabs.find((t) => t.id === id)
-    if (tab?.type === 'endpoint' && saveStatusByTab[id] === 'unsaved') {
-      setPendingClose(tab)
+  const closeOtherTabs = (keepId: string) => {
+    const targets = openTabs.filter((t) => t.id !== keepId)
+    const hasUnsaved = targets.some((t) => t.type === 'endpoint' && saveStatusByTab[t.id] === 'unsaved')
+    if (hasUnsaved) {
+      setPendingCloseBatch(targets)
       return
     }
-    closeTab(id)
-  }
-
-  const closeOtherTabs = (keepId: string) => {
-    for (const tab of openTabs) if (tab.id !== keepId) closeTab(tab.id)
+    for (const tab of targets) closeTab(tab.id)
   }
   const closeAllTabs = () => {
+    const hasUnsaved = openTabs.some((t) => t.type === 'endpoint' && saveStatusByTab[t.id] === 'unsaved')
+    if (hasUnsaved) {
+      setPendingCloseBatch(openTabs)
+      return
+    }
     for (const tab of openTabs) closeTab(tab.id)
   }
 
@@ -653,25 +644,19 @@ export function TabBar() {
           onCloseAll={closeAllTabs}
         />
       )}
-      <UnsavedChangesDialog
-        open={pendingClose !== null}
-        onOpenChange={(open) => { if (!open) setPendingClose(null) }}
-        endpointLabel={pendingCloseEndpoint?.name || pendingCloseEndpoint?.path || 'This endpoint'}
-        isSaving={isSavingPendingClose}
-        onSave={() => {
-          if (!pendingClose) return
-          savePendingClose((ok) => {
-            if (ok) {
-              closeTab(pendingClose.id)
-              setPendingClose(null)
-            }
-          })
-        }}
-        onDiscard={() => {
-          if (!pendingClose) return
-          clearDraft(pendingClose.id)
-          closeTab(pendingClose.id)
-          setPendingClose(null)
+      {singleCloseDialog}
+      <BatchUnsavedChangesDialog
+        open={pendingCloseBatch !== null}
+        onOpenChange={(open) => { if (!open) setPendingCloseBatch(null) }}
+        unsavedCount={pendingBatchUnsavedCount}
+        totalCount={pendingCloseBatch?.length ?? 0}
+        onDiscardAndClose={() => {
+          if (!pendingCloseBatch) return
+          for (const tab of pendingCloseBatch) {
+            if (tab.type === 'endpoint' && saveStatusByTab[tab.id] === 'unsaved') clearDraft(tab.id)
+            closeTab(tab.id)
+          }
+          setPendingCloseBatch(null)
         }}
       />
     </div>

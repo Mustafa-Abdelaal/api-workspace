@@ -14,6 +14,7 @@ interface Shortcut {
 
 const SHORTCUTS: Shortcut[] = [
   { action: 'Send request',           mac: '⌘↵',   win: 'Ctrl+↵' },
+  { action: 'Save endpoint',          mac: '⌘S',   win: 'Ctrl+S' },
   { action: 'Close active tab',       mac: '⌘W',   win: 'Ctrl+W' },
   { action: 'Search endpoints',       mac: '⌘K',   win: 'Ctrl+K' },
   { action: 'Command palette',        mac: '⌘⇧K',  win: 'Ctrl+Shift+K' },

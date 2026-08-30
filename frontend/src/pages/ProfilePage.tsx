@@ -10,7 +10,7 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useUpdateProfile } from '@/hooks/useUpdateProfile'
 import { useChangePassword } from '@/hooks/useChangePassword'
 import { useRegenerateToken } from '@/hooks/useRegenerateToken'
-import { useLogout } from '@/features/auth/queries/useAuthMutations'
+import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { ApiError } from '@/lib/api'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 
@@ -21,7 +21,7 @@ export function ProfilePage() {
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const { mutate: logout, isPending: isLoggingOut } = useLogout()
+  const { logout, isPending: isLoggingOut, dialog: logoutDialog } = useGuardedLogout()
 
   const updateProfile = useUpdateProfile()
   const changePassword = useChangePassword()
@@ -110,6 +110,7 @@ export function ProfilePage() {
         </Button>
       </div>
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      {logoutDialog}
 
       <div className="max-w-5xl mx-auto py-8 px-4 grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="flex flex-col gap-5">

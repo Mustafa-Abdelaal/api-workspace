@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Braces, Keyboard, Moon, RefreshCw, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
+import { Braces, ChevronDown, Keyboard, Moon, RefreshCw, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useServerHealth } from '@/hooks/useServerHealth'
@@ -14,7 +20,7 @@ import {
   SelectTrigger,
 } from '@/components/ui/select'
 import { useAuthStore } from '@/lib/authStore'
-import { useLogout } from '@/features/auth/queries/useAuthMutations'
+import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { useUIStore } from '@/lib/store'
 import { useUnresolvedVariablesForActiveRequest } from '@/hooks/useUnresolvedVariablesForActiveRequest'
 import { useEnvironmentList, useActivateEnvironment } from '@/features/variables/queries/useEnvironments'
@@ -30,7 +36,7 @@ const NEW_ENV_VALUE = '__new_env__'
 
 export function TopBar() {
   const user = useAuthStore((s) => s.user)
-  const { mutate: logout, isPending } = useLogout()
+  const { logout, isPending, dialog: logoutDialog } = useGuardedLogout()
 
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
@@ -245,21 +251,30 @@ export function TopBar() {
             <RefreshCw size={14} className={cn(isRefreshing && 'animate-spin')} />
           </Button>
 
-          <Button variant="ghost" size="sm"
-            className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
-            onClick={() => setEntrypointOpen(true)}
-            aria-label="Import Collection"
-            title="Import Collection">
-            <Upload size={14} />
-          </Button>
-
-          <Button variant="ghost" size="sm"
-            className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
-            onClick={() => setCurlImportOpen(true)}
-            aria-label="Import cURL"
-            title="Import from cURL">
-            <Terminal size={14} />
-          </Button>
+          {/* Two adjacent icon-only buttons (Upload/Terminal) previously read as visually
+              ambiguous at a first glance (both already had proper aria-label/title, so this
+              was a scan-time issue, not an a11y one) — folded into one labeled dropdown,
+              matching the DropdownMenu pattern already used elsewhere in the sidebar
+              (2026-08-24 launch-readiness audit). */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="h-6 px-1.5 flex items-center gap-0.5 rounded-sm text-muted-foreground hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Import"
+              title="Import">
+              <Upload size={14} />
+              <ChevronDown size={10} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-[180px]">
+              <DropdownMenuItem onClick={() => setEntrypointOpen(true)} className="text-xs gap-2">
+                <Upload size={12} className="shrink-0" />
+                Import Collection
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setCurlImportOpen(true)} className="text-xs gap-2">
+                <Terminal size={12} className="shrink-0" />
+                Import cURL
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           <Button variant="ghost" size="sm"
             className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
@@ -361,6 +376,8 @@ export function TopBar() {
           </Button>
         </div>
       </header>
+
+      {logoutDialog}
 
       <ImportEntrypointDialog
         open={entrypointOpen}

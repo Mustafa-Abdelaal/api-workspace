@@ -371,31 +371,43 @@ describe('TopBar', () => {
     await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBeNull())
   })
 
-  // ── Import Collection button ───────────────────────────────────────────────
+  // ── Import dropdown (2026-08-30 harden pass — folded the two adjacent icon-only
+  // Import Collection/Import cURL buttons into one labeled "Import" dropdown) ────
 
-  it('renders the Import Collection button', () => {
+  it('renders the Import dropdown trigger', () => {
     renderTopBar()
-    expect(screen.getByRole('button', { name: 'Import Collection' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import' })).toBeInTheDocument()
   })
 
-  it('Import Collection button is visible regardless of selected project', () => {
+  it('Import dropdown trigger is visible regardless of selected project', () => {
     useUIStore.setState({ selectedProjectId: null })
     renderTopBar()
-    expect(screen.getByRole('button', { name: 'Import Collection' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import' })).toBeInTheDocument()
 
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderTopBar()
-    expect(screen.getAllByRole('button', { name: 'Import Collection' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: 'Import' })).toHaveLength(2)
   })
 
   it('clicking Import Collection opens the import entrypoint dialog', async () => {
     const user = userEvent.setup()
     renderTopBar()
 
-    await user.click(screen.getByRole('button', { name: 'Import Collection' }))
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(await screen.findByText('Import Collection'))
 
     expect(screen.getByText('Import a Postman Collection')).toBeInTheDocument()
     expect(screen.getByText(/Supports Postman Collection v2\.0 and v2\.1/)).toBeInTheDocument()
+  })
+
+  it('clicking Import cURL opens the cURL import dialog', async () => {
+    const user = userEvent.setup()
+    renderTopBar()
+
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(await screen.findByText('Import cURL'))
+
+    expect(await screen.findByText(/Import from cURL/i)).toBeInTheDocument()
   })
 
   // ── Site Admin link (Phase 5.10 Track F) ──────────────────────────────────

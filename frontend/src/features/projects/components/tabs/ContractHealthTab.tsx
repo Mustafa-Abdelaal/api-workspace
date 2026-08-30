@@ -26,7 +26,7 @@ function exampleStatus(row: ContractHealthRow) {
   if (row.exampleCount > 0) {
     return { label: 'Fresh', className: 'text-green-700 dark:text-green-400', Icon: ShieldCheck }
   }
-  return { label: 'None', className: 'text-muted-foreground/60', Icon: Shield }
+  return { label: 'None', className: 'text-muted-foreground', Icon: Shield }
 }
 
 function SortHeader({
@@ -222,7 +222,7 @@ export function ContractHealthTab({ project }: ContractHealthTabProps) {
                   </span>
                 </>
               ) : (
-                <span className="text-muted-foreground/60">None</span>
+                <span className="text-muted-foreground">None</span>
               )}
             </span>
 
@@ -235,7 +235,7 @@ export function ContractHealthTab({ project }: ContractHealthTabProps) {
                   </span>
                 </>
               ) : (
-                <span className="text-muted-foreground/60">None linked</span>
+                <span className="text-muted-foreground">None linked</span>
               )}
             </span>
 

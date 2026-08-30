@@ -47,30 +47,30 @@ describe('RegisterPage', () => {
 
   // ── Rendering ─────────────────────────────────────────────────────────────
 
-  it('renders the create-account heading and all four form fields', () => {
+  it('renders the create-account heading and all four form fields', async () => {
     renderRegisterPage()
+    expect(await screen.findByLabelText('Name')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Create account' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Name')).toBeInTheDocument()
     expect(screen.getByLabelText('Email')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
     expect(screen.getByLabelText('Confirm password')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create account' })).toBeInTheDocument()
   })
 
-  it('shows a link to the login page', () => {
+  it('shows a link to the login page', async () => {
     renderRegisterPage()
-    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
   })
 
-  it('shows a "Must be at least 8 characters" caption under the password field', () => {
+  it('shows a "Must be at least 8 characters" caption under the password field', async () => {
     renderRegisterPage()
-    expect(screen.getByText('Must be at least 8 characters.')).toBeInTheDocument()
+    expect(await screen.findByText('Must be at least 8 characters.')).toBeInTheDocument()
   })
 
   it('shows a terms-of-service trust line with non-navigating stub links', async () => {
     const user = userEvent.setup()
     renderRegisterPage()
-    expect(screen.getByText(/By creating an account, you agree to our/)).toBeInTheDocument()
+    expect(await screen.findByText(/By creating an account, you agree to our/)).toBeInTheDocument()
     const termsLink = screen.getByRole('link', { name: 'Terms of Service' })
     const privacyLink = screen.getByRole('link', { name: 'Privacy Policy' })
     expect(termsLink).toBeInTheDocument()
@@ -94,7 +94,7 @@ describe('RegisterPage', () => {
   it('navigates to /workspace on successful registration', async () => {
     const user = userEvent.setup()
     renderRegisterPage()
-    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type((await screen.findByLabelText('Name')), 'Alice')
     await user.type(screen.getByLabelText('Email'), 'alice@example.com')
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.type(screen.getByLabelText('Confirm password'), 'password123')
@@ -105,7 +105,7 @@ describe('RegisterPage', () => {
   it('stores token and user in authStore after successful registration', async () => {
     const user = userEvent.setup()
     renderRegisterPage()
-    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type((await screen.findByLabelText('Name')), 'Alice')
     await user.type(screen.getByLabelText('Email'), 'alice@example.com')
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.type(screen.getByLabelText('Confirm password'), 'password123')
@@ -119,7 +119,7 @@ describe('RegisterPage', () => {
   it('shows a welcome toast with the registered name on successful registration', async () => {
     const user = userEvent.setup()
     renderRegisterPage()
-    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type((await screen.findByLabelText('Name')), 'Alice')
     await user.type(screen.getByLabelText('Email'), 'alice@example.com')
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.type(screen.getByLabelText('Confirm password'), 'password123')
@@ -139,7 +139,7 @@ describe('RegisterPage', () => {
       }),
     )
     renderRegisterPage()
-    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type((await screen.findByLabelText('Name')), 'Alice')
     await user.type(screen.getByLabelText('Email'), 'alice@example.com')
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.type(screen.getByLabelText('Confirm password'), 'password123')
@@ -162,7 +162,7 @@ describe('RegisterPage', () => {
     )
     const user = userEvent.setup()
     renderRegisterPage()
-    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await user.click(await screen.findByRole('button', { name: 'Create account' }))
     await waitFor(() => {
       expect(screen.getByText('The name field is required.')).toBeInTheDocument()
       expect(screen.getByText('The email field is required.')).toBeInTheDocument()
@@ -181,7 +181,7 @@ describe('RegisterPage', () => {
     )
     const user = userEvent.setup()
     renderRegisterPage()
-    await user.type(screen.getByLabelText('Name'), '   ')
+    await user.type((await screen.findByLabelText('Name')), '   ')
     await user.type(screen.getByLabelText('Email'), 'alice@example.com')
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.type(screen.getByLabelText('Confirm password'), 'password123')
@@ -202,7 +202,7 @@ describe('RegisterPage', () => {
     )
     const user = userEvent.setup()
     renderRegisterPage()
-    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type((await screen.findByLabelText('Name')), 'Alice')
     await user.type(screen.getByLabelText('Email'), 'alice@example.com')
     await user.type(screen.getByLabelText('Password'), 'short')
     await user.type(screen.getByLabelText('Confirm password'), 'short')
@@ -225,7 +225,7 @@ describe('RegisterPage', () => {
     )
     const user = userEvent.setup()
     renderRegisterPage()
-    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type((await screen.findByLabelText('Name')), 'Alice')
     await user.type(screen.getByLabelText('Email'), 'alice@example.com')
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.type(screen.getByLabelText('Confirm password'), 'password124')
@@ -256,7 +256,7 @@ describe('RegisterPage', () => {
     )
     const user = userEvent.setup()
     renderRegisterPage()
-    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await user.click(await screen.findByRole('button', { name: 'Create account' }))
     await waitFor(() => {
       expect(screen.getByText('The name field is required.')).toBeInTheDocument()
       expect(screen.getByText('The email field is required.')).toBeInTheDocument()
@@ -275,7 +275,7 @@ describe('RegisterPage', () => {
     )
     const user = userEvent.setup()
     renderRegisterPage()
-    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type((await screen.findByLabelText('Name')), 'Alice')
     await user.type(screen.getByLabelText('Email'), 'taken@example.com')
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.type(screen.getByLabelText('Confirm password'), 'password123')
@@ -296,7 +296,7 @@ describe('RegisterPage', () => {
     )
     const user = userEvent.setup()
     renderRegisterPage()
-    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type((await screen.findByLabelText('Name')), 'Alice')
     await user.type(screen.getByLabelText('Email'), 'taken@example.com')
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.type(screen.getByLabelText('Confirm password'), 'password123')
@@ -315,7 +315,7 @@ describe('RegisterPage', () => {
     )
     const user = userEvent.setup()
     renderRegisterPage()
-    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type((await screen.findByLabelText('Name')), 'Alice')
     await user.type(screen.getByLabelText('Email'), 'alice@example.com')
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.type(screen.getByLabelText('Confirm password'), 'password123')
@@ -346,7 +346,7 @@ describe('RegisterPage', () => {
 
     const user = userEvent.setup()
     renderRegisterPage()
-    await user.type(screen.getByLabelText('Name'), 'Alice')
+    await user.type((await screen.findByLabelText('Name')), 'Alice')
     await user.type(screen.getByLabelText('Email'), 'alice@example.com')
     await user.type(screen.getByLabelText('Password'), 'password123')
     await user.type(screen.getByLabelText('Confirm password'), 'password123')

@@ -322,6 +322,50 @@ export function FolderRow({
                 {folder.name}
               </span>
             </button>
+            {/* Rename/delete/move/new-subfolder were previously reachable only via
+                right-click, with zero on-row cue that a context menu exists — a
+                discoverability inconsistency with EndpointRow's identical hover-reveal
+                cluster just below it in the same tree (2026-08-24 launch-readiness
+                audit). A real flex sibling with an animated width, not an absolute
+                overlay — matches EndpointRow's own fix for the same click-stealing bug. */}
+            {canEdit && (
+              <span
+                className="shrink-0 overflow-hidden flex items-center gap-0.5 pl-1 rounded-sm bg-accent w-0 transition-[width] duration-150 group-hover:w-[106px] group-focus-within:w-[106px]"
+              >
+                <button
+                  className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+                  onClick={startRename}
+                  aria-label={`Rename ${folder.name}`}
+                  title="Rename"
+                >
+                  <Pencil size={11} />
+                </button>
+                <button
+                  className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+                  onClick={startNewSubFolder}
+                  aria-label={`New subfolder in ${folder.name}`}
+                  title="New Subfolder"
+                >
+                  <FolderPlus size={11} />
+                </button>
+                <button
+                  className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+                  onClick={() => setIsMoveDialogOpen(true)}
+                  aria-label={`Move ${folder.name}`}
+                  title="Move to…"
+                >
+                  <FolderInput size={11} />
+                </button>
+                <button
+                  className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
+                  onClick={() => setShowDeleteDialog(true)}
+                  aria-label={`Delete ${folder.name}`}
+                  title="Delete"
+                >
+                  <Trash2 size={11} />
+                </button>
+              </span>
+            )}
           </div>
         </ContextMenuTrigger>
         {canEdit && (

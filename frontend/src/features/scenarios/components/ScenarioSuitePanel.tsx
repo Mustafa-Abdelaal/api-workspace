@@ -184,7 +184,36 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
         )}
 
         {!isLoading && !isError && suites?.length === 0 && (
-          <p className="px-2 py-1 text-xs text-muted-foreground">No workflows yet.</p>
+          canEdit ? (
+            // A first-timer had no reason to know the "+" dropdown above already offers
+            // named starter templates (2026-08-24 launch-readiness audit) — surfacing
+            // them directly in the empty state instead of a bare "No workflows yet."
+            <div className="px-2 py-1.5 space-y-1.5">
+              <p className="text-xs text-muted-foreground">No workflows yet — start from a template:</p>
+              <div className="space-y-0.5">
+                {SCENARIO_SUITE_TEMPLATES.map((template) => (
+                  <button
+                    key={template.key}
+                    type="button"
+                    onClick={() => handleOpenCreate(template.key)}
+                    className="w-full flex flex-col items-start gap-0.5 rounded-sm px-1.5 py-1 text-left text-xs hover:bg-muted"
+                  >
+                    <span>{template.label}</span>
+                    <span className="text-[10px] text-muted-foreground">{template.description}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => handleOpenCreate()}
+                  className="w-full rounded-sm px-1.5 py-1 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  Or start blank
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="px-2 py-1 text-xs text-muted-foreground">No workflows yet.</p>
+          )
         )}
 
         {!isLoading &&

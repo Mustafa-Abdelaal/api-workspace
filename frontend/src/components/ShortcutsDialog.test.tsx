@@ -27,9 +27,9 @@ describe('ShortcutsDialog', () => {
     expect(screen.getByText('Command palette')).toBeInTheDocument()
   })
 
-  it('does not advertise a Save endpoint shortcut — every endpoint-persisting editor now autosaves (2026-08-20 UX audit P2-2)', () => {
+  it('advertises the Save endpoint shortcut (2026-08-30 auto-save removal — Ctrl+S is real, was previously undocumented)', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
-    expect(screen.queryByText('Save endpoint')).not.toBeInTheDocument()
+    expect(screen.getByText('Save endpoint')).toBeInTheDocument()
   })
 
   it('shows the Track H tab-switching and new-project shortcuts', () => {

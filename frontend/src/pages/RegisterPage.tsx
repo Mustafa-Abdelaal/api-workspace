@@ -36,7 +36,7 @@ function validateRegisterForm(
 export function RegisterPage() {
   const isAuthenticated = useAuthStore(selectIsAuthenticated)
   const register = useRegister()
-  const { data: config, isLoading: configLoading } = useAppConfig()
+  const { data: config, isLoading: configLoading, isError: configError } = useAppConfig()
 
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -44,13 +44,41 @@ export function RegisterPage() {
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
 
-  if (!configLoading && !config?.registration_enabled) {
-    return <Navigate to="/login" replace />
-  }
-
   // Already authenticated — redirect away immediately
   if (isAuthenticated) {
     return <Navigate to="/workspace" replace />
+  }
+
+  // Previously the full functional-looking register form rendered for the duration of
+  // this one fetch (the redirect-if-disabled check below is a no-op while `configLoading`
+  // is true) — not exploitable since the backend enforces invite-only regardless, but it
+  // read as a flash of the wrong page (2026-08-30 harden pass).
+  if (configLoading) {
+    return (
+      <AuthLayout>
+        <div className="rounded-lg border border-border bg-muted/10 p-6 h-64 flex items-center justify-center text-xs text-muted-foreground">
+          Loading…
+        </div>
+      </AuthLayout>
+    )
+  }
+
+  // A failed config fetch previously left `config` as `undefined` forever, which
+  // `!config?.registration_enabled` treats identically to "registration is intentionally
+  // disabled" — a genuine outage and a deliberate admin setting looked the same.
+  if (configError) {
+    return (
+      <AuthLayout>
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-xs text-red-700 dark:text-destructive">
+          Couldn&rsquo;t load configuration. Try again, or{' '}
+          <Link to="/login" className="underline underline-offset-2">sign in</Link> if you already have an account.
+        </div>
+      </AuthLayout>
+    )
+  }
+
+  if (!config?.registration_enabled) {
+    return <Navigate to="/login" replace />
   }
 
   function handleSubmit(e: FormEvent) {

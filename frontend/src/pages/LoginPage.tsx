@@ -17,7 +17,7 @@ type LoginTab = 'credentials' | 'token'
 export function LoginPage() {
   const isAuthenticated = useAuthStore(selectIsAuthenticated)
   const login = useLogin()
-  const { data: config } = useAppConfig()
+  const { data: config, isLoading: configLoading } = useAppConfig()
 
   const [activeTab, setActiveTab] = useState<LoginTab>('credentials')
 
@@ -213,7 +213,12 @@ export function LoginPage() {
         )}
 
         <p className="text-xs text-muted-foreground text-center mt-3">
-          {config?.registration_enabled ? (
+          {configLoading ? (
+            // Avoid flashing "Contact your admin" before the config fetch resolves —
+            // this line's content depends on it, so show nothing until it settles
+            // (2026-08-30 harden pass).
+            ' '
+          ) : config?.registration_enabled ? (
             <>
               Don't have an account?{' '}
               <Link to="/register" className="text-foreground underline-offset-2 hover:underline">

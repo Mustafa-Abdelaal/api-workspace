@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import type { VariableRow } from '@/lib/store'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
-import type { ProjectRole } from '@/types/project'
+import { canEditProject } from '@/lib/permissions'
 import type { Environment } from '@/types/variable'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import {
@@ -35,8 +35,6 @@ import {
 } from '@/features/variables/queries/useEnvironments'
 
 type PanelTab = 'global' | 'project'
-
-const CAN_EDIT: ProjectRole[] = ['owner', 'backend']
 
 // ── Shared row list (global tab — session-only, no backend) ───────────────────
 
@@ -459,7 +457,7 @@ function ProjectTab() {
   const clearPendingVariableKeyToFocus = useUIStore((s) => s.clearPendingVariableKeyToFocus)
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === selectedProjectId)
-  const canEdit = project?.my_role != null && CAN_EDIT.includes(project.my_role)
+  const canEdit = canEditProject(project?.my_role)
 
   const { data: environments = [], isLoading } = useEnvironmentList(selectedProjectId)
 

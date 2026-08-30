@@ -10,9 +10,8 @@ import {
   useUpdateProjectDefaultHeader,
   useDeleteProjectDefaultHeader,
 } from '@/features/projects/queries/useProjectDefaultHeaderMutations'
-import type { Project, ProjectDefaultHeader, ProjectRole } from '@/types/project'
-
-const CAN_EDIT: ProjectRole[] = ['owner', 'backend']
+import type { Project, ProjectDefaultHeader } from '@/types/project'
+import { canEditProject } from '@/lib/permissions'
 
 interface HeaderRowProps {
   header: ProjectDefaultHeader
@@ -130,7 +129,7 @@ interface HeadersTabProps {
 }
 
 export function HeadersTab({ project }: HeadersTabProps) {
-  const canEdit = project.my_role !== null && CAN_EDIT.includes(project.my_role)
+  const canEdit = canEditProject(project.my_role)
   const { data: headers, isLoading } = useProjectDefaultHeaders(project.id)
   const suggestions = useAllVariableSuggestions()
 

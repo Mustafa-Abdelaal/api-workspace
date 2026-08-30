@@ -278,6 +278,12 @@ export function RequestPanel({
           setCurlEditMode((v) => !v)
         }
       }
+      // Ctrl+Shift+C — Copy as cURL. Advertised in ShortcutsDialog since it shipped but
+      // never actually wired to a key handler until now (2026-08-24 launch-readiness audit).
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'c' || e.key === 'C')) {
+        e.preventDefault()
+        handleCopyCurl()
+      }
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         // Always prevent the browser's own Save Page dialog in this workspace, even
         // when there's nothing pending — matches the affordance the Save button gives.
@@ -287,7 +293,7 @@ export function RequestPanel({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [handleSend, draftUrl, saveStatus, saveEndpointDraft])
+  }, [handleSend, draftUrl, saveStatus, saveEndpointDraft, handleCopyCurl])
 
   function handleDragStart(e: React.MouseEvent) {
     isDraggingRef.current = true

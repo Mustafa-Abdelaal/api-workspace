@@ -542,6 +542,7 @@ export function ScenarioSuiteEditView({
               onChange={(e) => setForm((s) => ({ ...s, thread_count: e.target.value }))}
               disabled={mutation.isPending}
             />
+            <p className="text-[11px] text-muted-foreground">How many requests fire at once, per step.</p>
           </div>
           <div className="flex flex-col gap-1.5 w-32">
             <Label htmlFor="suite-delay-ms" className="text-xs text-muted-foreground">
@@ -556,6 +557,7 @@ export function ScenarioSuiteEditView({
               onChange={(e) => setForm((s) => ({ ...s, delay_ms: e.target.value }))}
               disabled={mutation.isPending}
             />
+            <p className="text-[11px] text-muted-foreground">Wait before each thread starts, in milliseconds.</p>
           </div>
         </div>
 
