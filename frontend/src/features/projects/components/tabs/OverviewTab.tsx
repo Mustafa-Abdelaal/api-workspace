@@ -6,6 +6,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
+import { BulkRemoveEndpointString } from '@/features/endpoints/components/BulkRemoveEndpointString'
 import type { Project } from '@/types/project'
 
 interface OverviewTabProps {
@@ -14,6 +15,7 @@ interface OverviewTabProps {
 
 export function OverviewTab({ project }: OverviewTabProps) {
   const isOwner = project.my_role === 'owner'
+  const canEditEndpoints = project.my_role === 'owner' || project.my_role === 'backend'
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description ?? '')
   const [baseUrl, setBaseUrl] = useState(project.base_url ?? '')
@@ -58,6 +60,11 @@ export function OverviewTab({ project }: OverviewTabProps) {
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Base URL</p>
           <p className="text-sm font-mono text-muted-foreground">{project.base_url ?? '—'}</p>
         </div>
+        {canEditEndpoints && (
+          <div className="pt-2 border-t border-border max-w-sm">
+            <BulkRemoveEndpointString projectId={project.id} />
+          </div>
+        )}
       </div>
     )
   }
@@ -109,6 +116,9 @@ export function OverviewTab({ project }: OverviewTabProps) {
         >
           {updateProject.isPending ? 'Saving…' : 'Save'}
         </Button>
+      </div>
+      <div className="pt-2 border-t border-border">
+        <BulkRemoveEndpointString projectId={project.id} />
       </div>
     </div>
   )

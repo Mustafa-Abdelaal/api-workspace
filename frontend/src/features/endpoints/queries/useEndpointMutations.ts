@@ -1,5 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { createEndpoint, updateEndpoint, deleteEndpoint, duplicateEndpoint } from '@/features/endpoints/api'
+import { toast } from 'sonner'
+import { toastApiError } from '@/lib/toastError'
+import { createEndpoint, updateEndpoint, deleteEndpoint, duplicateEndpoint, listEndpoints } from '@/features/endpoints/api'
+import { stripStringFromEndpoint } from '@/features/endpoints/lib/stripEndpointString'
 import { endpointListQueryKey } from './useEndpointList'
 import { useUIStore } from '@/lib/store'
 import type { CreateEndpointPayload, UpdateEndpointPayload, Endpoint } from '@/types/endpoint'
@@ -37,6 +40,49 @@ export function useDeleteEndpoint(projectId: string) {
     mutationFn: (id: string) => deleteEndpoint(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
+    },
+  })
+}
+
+export function useRemoveStringFromEndpoints(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (search: string) => {
+      const trimmed = search.trim()
+      if (!trimmed) return { affected: 0, skipped: true }
+
+      const endpoints =
+        queryClient.getQueryData<Endpoint[]>(endpointListQueryKey(projectId)) ??
+        (await listEndpoints(projectId))
+
+      let affected = 0
+      for (const endpoint of endpoints) {
+        const payload = stripStringFromEndpoint(endpoint, trimmed)
+        if (payload) {
+          await updateEndpoint(endpoint.id, payload)
+          affected++
+        }
+      }
+
+      return { affected, skipped: false }
+    },
+    onSuccess: ({ affected, skipped }) => {
+      if (skipped) return
+
+      void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
+      toast.success(
+        affected === 0
+          ? 'No endpoints contained that string'
+          : affected === 1
+            ? 'Updated 1 endpoint'
+            : `Updated ${affected} endpoints`,
+      )
+    },
+    onError: (error) => {
+      // A partial failure mid-loop may have already persisted some updates — refresh
+      // the cache to reflect whatever succeeded before the error.
+      void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
+      toastApiError(error)
     },
   })
 }

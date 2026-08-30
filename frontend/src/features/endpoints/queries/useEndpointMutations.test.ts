@@ -7,7 +7,7 @@ import { server } from '@/test/server'
 import { useAuthStore } from '@/lib/authStore'
 import { mockUser, mockEndpoints, mockProjects, mockCreatedEndpointId } from '@/test/handlers'
 import { useEndpointList } from './useEndpointList'
-import { useCreateEndpoint, useUpdateEndpoint, useDeleteEndpoint } from './useEndpointMutations'
+import { useCreateEndpoint, useUpdateEndpoint, useDeleteEndpoint, useRemoveStringFromEndpoints } from './useEndpointMutations'
 import type { Endpoint } from '@/types/endpoint'
 
 const API = 'http://localhost:8000/api'
@@ -106,6 +106,123 @@ describe('useUpdateEndpoint — cache invalidation', () => {
     await waitFor(() => expect(result.current.update.isSuccess).toBe(true))
 
     expect(fetchCount).toBeGreaterThan(countBefore)
+  })
+})
+
+describe('useRemoveStringFromEndpoints', () => {
+  const taggedEndpoints: Endpoint[] = [
+    { ...mockEndpoints[0], path: '{{tenant.url}}login' },
+    { ...mockEndpoints[1], path: '/users' },
+  ]
+
+  it('PATCHes only the endpoints containing the string, invalidates the list, and reports the count', async () => {
+    let fetchCount = 0
+    let patchCount = 0
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => {
+        fetchCount++
+        return HttpResponse.json({ data: taggedEndpoints })
+      }),
+      http.patch(`${API}/endpoints/${taggedEndpoints[0].id}`, async ({ request }) => {
+        patchCount++
+        const body = (await request.json()) as { path?: string }
+        return HttpResponse.json({ data: { ...taggedEndpoints[0], path: body.path } })
+      }),
+    )
+
+    const Wrapper = makeSharedWrapper()
+    const { result } = renderHook(
+      () => ({ list: useEndpointList(projectId), remove: useRemoveStringFromEndpoints(projectId) }),
+      { wrapper: Wrapper },
+    )
+
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true))
+    const fetchesBefore = fetchCount
+
+    result.current.remove.mutate('{{tenant.url}}')
+    await waitFor(() => expect(result.current.remove.isSuccess).toBe(true))
+
+    expect(patchCount).toBe(1)
+    expect(result.current.remove.data).toEqual({ affected: 1, skipped: false })
+    expect(fetchCount).toBeGreaterThan(fetchesBefore)
+  })
+
+  it('makes no network calls when no endpoint contains the string', async () => {
+    let patchCount = 0
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: mockEndpoints })),
+      http.patch(`${API}/endpoints/:id`, () => {
+        patchCount++
+        return HttpResponse.json({ data: mockEndpoints[0] })
+      }),
+    )
+
+    const Wrapper = makeSharedWrapper()
+    const { result } = renderHook(
+      () => ({ list: useEndpointList(projectId), remove: useRemoveStringFromEndpoints(projectId) }),
+      { wrapper: Wrapper },
+    )
+
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true))
+
+    result.current.remove.mutate('{{tenant.url}}')
+    await waitFor(() => expect(result.current.remove.isSuccess).toBe(true))
+
+    expect(result.current.remove.data).toEqual({ affected: 0, skipped: false })
+    expect(patchCount).toBe(0)
+  })
+
+  it('makes no network calls for a whitespace-only search string', async () => {
+    let listFetchCount = 0
+    let patchCount = 0
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => {
+        listFetchCount++
+        return HttpResponse.json({ data: taggedEndpoints })
+      }),
+      http.patch(`${API}/endpoints/:id`, () => {
+        patchCount++
+        return HttpResponse.json({ data: taggedEndpoints[0] })
+      }),
+    )
+
+    const Wrapper = makeSharedWrapper()
+    const { result } = renderHook(
+      () => ({ list: useEndpointList(projectId), remove: useRemoveStringFromEndpoints(projectId) }),
+      { wrapper: Wrapper },
+    )
+
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true))
+    const listFetchesBefore = listFetchCount
+
+    result.current.remove.mutate('   ')
+    await waitFor(() => expect(result.current.remove.isSuccess).toBe(true))
+
+    expect(result.current.remove.data).toEqual({ affected: 0, skipped: true })
+    expect(patchCount).toBe(0)
+    expect(listFetchCount).toBe(listFetchesBefore)
+  })
+
+  it('surfaces an error and does not report success when a PATCH call fails', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: taggedEndpoints })),
+      http.patch(`${API}/endpoints/${taggedEndpoints[0].id}`, () =>
+        HttpResponse.json({ message: 'Server error' }, { status: 500 }),
+      ),
+    )
+
+    const Wrapper = makeSharedWrapper()
+    const { result } = renderHook(
+      () => ({ list: useEndpointList(projectId), remove: useRemoveStringFromEndpoints(projectId) }),
+      { wrapper: Wrapper },
+    )
+
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true))
+
+    result.current.remove.mutate('{{tenant.url}}')
+    await waitFor(() => expect(result.current.remove.isError).toBe(true))
+
+    expect(result.current.remove.isSuccess).toBe(false)
   })
 })
 
