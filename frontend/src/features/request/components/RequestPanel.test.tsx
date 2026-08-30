@@ -198,6 +198,32 @@ describe('RequestPanel', () => {
     expect(screen.getByRole('button', { name: 'Add Header' })).toBeInTheDocument()
   })
 
+  // ── Params survive a sub-tab switch before saving (2026-08-30) ──────────────
+  //
+  // ParamsEditor unmounts when the user switches to another sub-tab. A disabled
+  // (unchecked) param row never appears in the URL bar's querystring, so it can only
+  // survive that unmount via the store's queryParamDrafts shadow copy — if that copy
+  // weren't kept in sync, this row would silently revert to the last-saved value.
+
+  it('keeps an unsaved, disabled query param row after switching away from Params and back', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('tab', { name: 'Params' }))
+    await user.click(screen.getByRole('button', { name: 'Add Parameter' }))
+    await user.type(screen.getByRole('textbox', { name: 'Parameter key' }), 'debug')
+    await user.click(screen.getByRole('checkbox', { name: 'Enable parameter' }))
+    expect(screen.getByRole('checkbox', { name: 'Enable parameter' })).not.toBeChecked()
+
+    await user.click(screen.getByRole('tab', { name: 'Headers' }))
+    await user.click(screen.getByRole('tab', { name: 'Params' }))
+
+    expect(screen.getByRole('textbox', { name: 'Parameter key' })).toHaveValue('debug')
+    expect(screen.getByRole('checkbox', { name: 'Enable parameter' })).not.toBeChecked()
+    expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved')
+  })
+
   // ── MethodSelector → Body tab reactivity ─────────────────────────────────
   //
   // This is the critical local-state transition: changing the draft method from
@@ -260,6 +286,100 @@ describe('RequestPanel', () => {
     await user.click(postOption)
 
     expect(await screen.findByLabelText('Unsaved changes')).toBeInTheDocument()
+  })
+
+  // ── Malformed persisted headers/params don't crash the tab (found live-testing) ──
+  //
+  // Nothing on the backend rejects a header/query-param row with a null key or value
+  // (UpdateEndpointRequest only checked `headers`/`query_params` are arrays, not each
+  // item's shape) — and this component used to spread such a row straight into the
+  // draft unchanged. `interpolate()` then threw on the null value the moment this tab
+  // opened (`Cannot read properties of null (reading 'replace')`), crashing the whole
+  // workspace via WorkspaceErrorBoundary.
+
+  it('sanitizes a null header/query-param key or value from the endpoint instead of crashing', async () => {
+    const malformedEndpoint = {
+      ...ep1,
+      headers: [{ key: null, value: null, enabled: true }],
+      query_params: [{ key: null, value: null, enabled: true }],
+    }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [malformedEndpoint] })),
+    )
+
+    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    const draft = useUIStore.getState().requestDrafts[ep1.id]
+    expect(draft?.headers[0]).toMatchObject({ key: '', value: '', enabled: true })
+    expect(useUIStore.getState().queryParamDrafts[ep1.id]?.[0]).toMatchObject({ key: '', value: '', enabled: true })
+  })
+
+  // ── Manual save replaces autosave (2026-08-30) ──────────────────────────────
+
+  it('does not send a PATCH request on its own after an edit — only a manual Save does', async () => {
+    let patchCount = 0
+    server.use(
+      http.patch(`${API}/endpoints/:id`, () => {
+        patchCount++
+        return HttpResponse.json({ data: { ...ep1, method: 'POST' } })
+      }),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
+    await user.click(await screen.findByRole('option', { name: 'POST' }))
+
+    await screen.findByLabelText('Unsaved changes')
+    // Long enough to have caught the old 500ms debounce, had one still fired.
+    await new Promise((r) => setTimeout(r, 700))
+    expect(patchCount).toBe(0)
+    expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved')
+  })
+
+  it('shows a Save button once there are unsaved changes, and persists on click', async () => {
+    server.use(
+      http.patch(`${API}/endpoints/:id`, () => HttpResponse.json({ data: { ...ep1, method: 'POST' } })),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    expect(screen.queryByRole('button', { name: /^Save$/ })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
+    await user.click(await screen.findByRole('option', { name: 'POST' }))
+
+    const saveButton = await screen.findByRole('button', { name: /^Save$/ })
+    await user.click(saveButton)
+
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved'))
+    expect(screen.queryByRole('button', { name: /^Save$/ })).not.toBeInTheDocument()
+  })
+
+  it('persists unsaved changes via Ctrl+S', async () => {
+    let patchedBody: Record<string, unknown> | null = null
+    server.use(
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        patchedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...ep1, method: 'POST' } })
+      }),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
+    await user.click(await screen.findByRole('option', { name: 'POST' }))
+    await screen.findByLabelText('Unsaved changes')
+
+    await user.keyboard('{Control>}s{/Control}')
+
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved'))
+    expect(patchedBody).not.toBeNull()
+    expect(patchedBody!.method).toBe('POST')
   })
 
   it('disables the Body tab again after changing the method back to GET', async () => {

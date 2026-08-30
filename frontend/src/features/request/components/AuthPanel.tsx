@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useUIStore } from '@/lib/store'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useUIStore } from '@/lib/store'
-import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from './VariableInput'
 import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
@@ -24,56 +22,23 @@ interface AuthPanelProps {
 }
 
 export function AuthPanel({ endpoint, projectId, tabId }: AuthPanelProps) {
-  const [authType, setAuthType] = useState<EndpointAuthType>(endpoint.auth_type)
-  const [config, setConfig] = useState<AuthConfig>(() =>
-    migrateAuthConfig(endpoint.auth_config, endpoint.auth_type as AuthConfig['type']),
-  )
-  const updateEndpoint = useUpdateEndpoint(projectId)
-  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
+  // Seeded by RequestPanel's initDraft at tab-open (2026-08-30 auto-save removal) —
+  // lifted out of local state (unlike the pre-existing pattern this replaced) so an
+  // edit survives switching away from the Auth sub-tab, which unmounts this component,
+  // before a manual Save persists it.
+  const authDraft = useUIStore((s) => s.authDrafts[tabId])
+  const setAuthDraft = useUIStore((s) => s.setAuthDraft)
   const suggestions = useAllVariableSuggestions(projectId)
 
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => {
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-  }, [])
-
-  // Debounced autosave, matching ParamsEditor/HeadersEditor — replaces the previous
-  // explicit "Save Auth" button so all four endpoint-persisting editors agree on one
-  // save model (2026-08-20 UX audit P2-2).
-  function scheduleSave(nextType: EndpointAuthType, nextConfig: AuthConfig) {
-    setSaveStatus(tabId, 'unsaved')
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-    saveTimerRef.current = setTimeout(() => {
-      setSaveStatus(tabId, 'saving')
-      updateEndpoint.mutate(
-        {
-          id: endpoint.id,
-          payload: {
-            auth_type: nextType,
-            auth_config: nextType === 'none' || nextType === 'inherit'
-              ? null
-              : { ...nextConfig, type: nextType as AuthConfig['type'] },
-          },
-        },
-        {
-          onSuccess: () => setSaveStatus(tabId, 'saved'),
-          onError: () => setSaveStatus(tabId, 'unsaved'),
-        },
-      )
-    }, 500)
-  }
+  const authType = authDraft?.authType ?? endpoint.auth_type
+  const config = authDraft?.config ?? migrateAuthConfig(endpoint.auth_config, endpoint.auth_type as AuthConfig['type'])
 
   function handleTypeChange(nextType: EndpointAuthType) {
-    setAuthType(nextType)
-    scheduleSave(nextType, config)
+    setAuthDraft(tabId, nextType, config)
   }
 
   function patch(update: Partial<AuthConfig>) {
-    setConfig((c) => {
-      const next = { ...c, ...update }
-      scheduleSave(authType, next)
-      return next
-    })
+    setAuthDraft(tabId, authType, { ...config, ...update })
   }
 
   return (

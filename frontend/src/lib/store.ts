@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Endpoint, HttpMethod } from '@/types/endpoint'
+import type { Endpoint, HttpMethod, QueryParamRow, EndpointAuthType } from '@/types/endpoint'
 import type { RequestDraft, RequestHeader, FormBodyRow } from '@/types/request'
 import type { Field } from '@/types/field'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
@@ -7,6 +7,7 @@ import type { JournalEntry } from '@/types/execution'
 import type { FormState, DryRunResult, StepFieldTouched, ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
 import { useExecutionStore } from '@/stores/executionStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
+import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 
 // ── Theme initialization (runs at module load, before first render) ───────────
 
@@ -432,14 +433,40 @@ interface RequestState {
   toggleDisabledProjectHeader: (tabId: string, headerId: string) => void
 
   /**
-   * Initialise a draft for `tabId` using the endpoint's defaults.
-   * Idempotent: if a draft already exists for this tab it is left untouched,
+   * Initialise a draft for `tabId` using the endpoint's defaults. Also seeds
+   * `queryParamDrafts`/`authDrafts` (below) when provided, so every endpoint-owned
+   * field a manual Save persists together lives in the store from tab-open,
+   * independent of which sub-tab the user has actually visited.
+   * Idempotent per field: an existing value for `tabId` is left untouched,
    * so switching back to an existing tab never resets in-progress edits.
    */
-  initDraft: (tabId: string, defaults: Pick<RequestDraft, 'method' | 'url'> & { headers?: RequestHeader[] }) => void
+  initDraft: (tabId: string, defaults: Pick<RequestDraft, 'method' | 'url'> & {
+    headers?: RequestHeader[]
+    queryParams?: QueryParamRow[]
+    authType?: EndpointAuthType
+    authConfig?: AuthConfig | null
+  }) => void
 
   setDraftMethod: (tabId: string, method: HttpMethod) => void
   setDraftUrl: (tabId: string, url: string) => void
+
+  /**
+   * Full-fidelity shadow copy of ParamsEditor's rows (including disabled ones,
+   * which never appear in the URL querystring), keyed by tabId. ParamsEditor keeps
+   * its own local `rows` state as the render source of truth (preserving its existing
+   * URL-bar <-> rows sync behavior) and mirrors every edit here — this is what a manual
+   * Save reads, so query param edits survive switching away from the Params sub-tab
+   * (which unmounts ParamsEditor) before saving (2026-08-30 auto-save removal).
+   */
+  queryParamDrafts: Record<string, QueryParamRow[]>
+  setQueryParamDraft: (tabId: string, rows: QueryParamRow[]) => void
+
+  /** Per-tab draft auth type/config, keyed by tabId — AuthPanel's full state, lifted
+   *  here (unlike ParamsEditor) since it has no URL-bar duality to preserve. Marks
+   *  the tab unsaved on every write; a manual Save reads this instead of AuthPanel's
+   *  props, so edits survive switching away from the Auth sub-tab before saving. */
+  authDrafts: Record<string, { authType: EndpointAuthType; config: AuthConfig }>
+  setAuthDraft: (tabId: string, authType: EndpointAuthType, config: AuthConfig) => void
 
   /** Append a new blank, enabled header row to the tab's draft. */
   addHeader: (tabId: string) => void
@@ -861,6 +888,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextScenarioTabViewMode = { ...get().activeScenarioTabViewMode }
     const nextPendingScenarioSeed = { ...get().pendingScenarioSeed }
     const nextProjectSettingsSubTab = { ...get().activeProjectSettingsSubTab }
+    const nextQueryParamDrafts = { ...get().queryParamDrafts }
+    const nextAuthDrafts = { ...get().authDrafts }
+    const nextSaveStatus = { ...get().saveStatus }
     for (const id of removedIds) {
       delete nextDrafts[id]
       delete nextChainRules[id]
@@ -871,6 +901,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       delete nextScenarioTabViewMode[id]
       delete nextPendingScenarioSeed[id]
       delete nextProjectSettingsSubTab[id]
+      delete nextQueryParamDrafts[id]
+      delete nextAuthDrafts[id]
+      delete nextSaveStatus[id]
       useExecutionStore.getState().clearTab(id)
     }
 
@@ -890,6 +923,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       activeScenarioTabViewMode: nextScenarioTabViewMode,
       pendingScenarioSeed: nextPendingScenarioSeed,
       activeProjectSettingsSubTab: nextProjectSettingsSubTab,
+      queryParamDrafts: nextQueryParamDrafts,
+      authDrafts: nextAuthDrafts,
+      saveStatus: nextSaveStatus,
     })
   },
 
@@ -923,10 +959,10 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   initDraft: (tabId, defaults) => {
-    const { requestDrafts } = get()
-    if (requestDrafts[tabId]) return // idempotent — preserve existing edits
-    set({
-      requestDrafts: {
+    const { requestDrafts, queryParamDrafts, authDrafts } = get()
+    const patch: Partial<Pick<RequestState, 'requestDrafts' | 'queryParamDrafts' | 'authDrafts'>> = {}
+    if (!requestDrafts[tabId]) {
+      patch.requestDrafts = {
         ...requestDrafts,
         [tabId]: {
           method: defaults.method,
@@ -934,8 +970,34 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
           headers: defaults.headers ?? [],
           body: '',
         },
-      },
-    })
+      }
+    }
+    if (!queryParamDrafts[tabId] && defaults.queryParams) {
+      patch.queryParamDrafts = { ...queryParamDrafts, [tabId]: defaults.queryParams }
+    }
+    if (!authDrafts[tabId] && defaults.authType) {
+      patch.authDrafts = {
+        ...authDrafts,
+        [tabId]: {
+          authType: defaults.authType,
+          config: migrateAuthConfig(defaults.authConfig ?? null, defaults.authType as AuthConfig['type']),
+        },
+      }
+    }
+    if (Object.keys(patch).length > 0) set(patch)
+  },
+
+  queryParamDrafts: {},
+  setQueryParamDraft: (tabId, rows) => {
+    set((s) => ({ queryParamDrafts: { ...s.queryParamDrafts, [tabId]: rows } }))
+  },
+
+  authDrafts: {},
+  setAuthDraft: (tabId, authType, config) => {
+    set((s) => ({
+      authDrafts: { ...s.authDrafts, [tabId]: { authType, config } },
+      saveStatus: { ...s.saveStatus, [tabId]: 'unsaved' },
+    }))
   },
 
   setDraftMethod: (tabId, method) => {
@@ -1097,7 +1159,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   clearDraft: (tabId) => {
-    const { requestDrafts, chainRules, bodyModes, formRows } = get()
+    const { requestDrafts, chainRules, bodyModes, formRows, queryParamDrafts, authDrafts, saveStatus } = get()
     const nextDrafts = { ...requestDrafts }
     delete nextDrafts[tabId]
     const nextChainRules = { ...chainRules }
@@ -1106,8 +1168,22 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     delete nextBodyModes[tabId]
     const nextFormRows = { ...formRows }
     delete nextFormRows[tabId]
+    const nextQueryParamDrafts = { ...queryParamDrafts }
+    delete nextQueryParamDrafts[tabId]
+    const nextAuthDrafts = { ...authDrafts }
+    delete nextAuthDrafts[tabId]
+    const nextSaveStatus = { ...saveStatus }
+    delete nextSaveStatus[tabId]
     useExecutionStore.getState().clearTab(tabId)
-    set({ requestDrafts: nextDrafts, chainRules: nextChainRules, bodyModes: nextBodyModes, formRows: nextFormRows })
+    set({
+      requestDrafts: nextDrafts,
+      chainRules: nextChainRules,
+      bodyModes: nextBodyModes,
+      formRows: nextFormRows,
+      queryParamDrafts: nextQueryParamDrafts,
+      authDrafts: nextAuthDrafts,
+      saveStatus: nextSaveStatus,
+    })
   },
 
   replaceDraft: (tabId, draft) => {
@@ -1531,6 +1607,8 @@ export function resetUIStore() {
     dismissedContractNudges: {},
     activeSubTab: {},
     saveStatus: {},
+    queryParamDrafts: {},
+    authDrafts: {},
     fieldManagerResourceId: null,
     fieldManagerHighlightFieldName: null,
     theme: 'dark',

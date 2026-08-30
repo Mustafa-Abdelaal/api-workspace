@@ -5,12 +5,12 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { BODY_METHODS } from '@/lib/constants'
 import type { WorkspaceTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
-import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useFieldListForDTO, useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
+import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { MethodSelector } from './MethodSelector'
 import { URLBar } from './URLBar'
@@ -82,10 +82,11 @@ export function RequestPanel({
   const subTab = useUIStore((s) => s.activeSubTab[tab.id] ?? 'headers')
   const setSubTab = useUIStore((s) => s.setActiveSubTab)
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
+  const saveStatus = useUIStore((s) => s.saveStatus[tab.id])
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
 
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
-  const updateEndpoint = useUpdateEndpoint(tab.projectId)
+  const { save: saveEndpointDraft } = useSaveEndpointDraft(tab.id, tab.projectId, endpoint)
 
   // Phase 6.2 P2-7 — same data sources EndpointSummaryCard/ContractView already warm for
   // this tab (docs/rules/frontend.md "EndpointSummaryCard Rules") — a cache hit in the
@@ -134,7 +135,6 @@ export function RequestPanel({
   const containerRef = useRef<HTMLDivElement>(null)
   const isDraggingRef = useRef(false)
   const curlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const methodPathSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   function handleApplyCurl(parsed: ParsedCurl) {
     const headers = Object.entries(parsed.headers).map(
@@ -215,41 +215,53 @@ export function RequestPanel({
 
   useEffect(() => {
     if (!endpoint) return
+    // Sanitize before this touches anything else: a row with a null key/value (seen in
+    // the wild — nothing on the backend rejects it, UpdateEndpointRequest only checks
+    // `headers`/`query_params` are arrays, not each item's shape) used to reach
+    // `interpolate()` unchanged and crash the whole workspace with
+    // "Cannot read properties of null (reading 'replace')" the moment this tab opened
+    // (found live-testing this feature). Coercing to '' here, once, at the API boundary,
+    // is cheaper than guarding every downstream reader.
+    const sanitizedQueryParams = (endpoint.query_params ?? []).map((p) => ({
+      key: p.key ?? '',
+      value: p.value ?? '',
+      enabled: p.enabled ?? true,
+    }))
+    const sanitizedHeaders = (endpoint.headers ?? []).map((h) => ({
+      key: h.key ?? '',
+      value: h.value ?? '',
+      enabled: h.enabled ?? true,
+    }))
     // Serialize persisted query params into the initial URL so ParamsEditor and the
     // URL bar start in sync. initDraft is idempotent — existing drafts are preserved.
-    const enabledParams = (endpoint.query_params ?? []).filter((p) => p.enabled && (p.key ?? '').trim())
-    const qs = enabledParams.map((p) => `${(p.key ?? '').trim()}=${p.value ?? ''}`).join('&')
+    const enabledParams = sanitizedQueryParams.filter((p) => p.enabled && p.key.trim())
+    const qs = enabledParams.map((p) => `${p.key.trim()}=${p.value}`).join('&')
     const url = qs ? `${endpoint.path}?${qs}` : endpoint.path
     // Seed persisted headers the same way (audit F-H3) — previously headers lived only
     // in this ephemeral draft and vanished on refresh/reopen since nothing here read
-    // them back from the endpoint.
-    const headers = (endpoint.headers ?? []).map((h) => ({ id: crypto.randomUUID(), ...h }))
-    initDraft(tab.id, { method: endpoint.method, url, headers })
+    // them back from the endpoint. queryParams/authType/authConfig seed the store's
+    // shadow copies a manual Save reads (see useSaveEndpointDraft) so they're present
+    // from tab-open regardless of which sub-tab the user actually visits.
+    const headers = sanitizedHeaders.map((h) => ({ id: crypto.randomUUID(), ...h }))
+    initDraft(tab.id, {
+      method: endpoint.method,
+      url,
+      headers,
+      queryParams: sanitizedQueryParams,
+      authType: endpoint.auth_type,
+      authConfig: endpoint.auth_config,
+    })
   }, [tab.id, endpoint, initDraft])
 
-  // Debounced autosave for method/path, matching ParamsEditor/HeadersEditor/AuthPanel —
-  // replaces the previous Cmd+S-only save so all four endpoint-persisting editors agree
-  // on one save model (2026-08-20 UX audit P2-2). Guarded by isDirty (false right after
-  // initDraft seeds the draft from the endpoint) so this never fires on tab mount/switch,
-  // only on an actual method/path edit.
+  // No more autosave (2026-08-30) — an edit only marks the tab unsaved; persistence now
+  // requires the explicit Save button/Ctrl+S below (`saveEndpointDraft`), which sends
+  // every endpoint-owned field at once. Guarded by isDirty (false right after initDraft
+  // seeds the draft from the endpoint) so this never fires on tab mount/switch, only on
+  // an actual method/path edit.
   useEffect(() => {
     if (!isDirty) return
     setSaveStatus(tab.id, 'unsaved')
-    if (methodPathSaveTimerRef.current) clearTimeout(methodPathSaveTimerRef.current)
-    methodPathSaveTimerRef.current = setTimeout(() => {
-      setSaveStatus(tab.id, 'saving')
-      updateEndpoint.mutate(
-        { id: tab.endpointId, payload: { method: draftMethod!, path: getParamsBasePath(draftUrl!) } },
-        {
-          onSuccess: () => setSaveStatus(tab.id, 'saved'),
-          onError: () => setSaveStatus(tab.id, 'unsaved'),
-        },
-      )
-    }, 500)
-    return () => {
-      if (methodPathSaveTimerRef.current) clearTimeout(methodPathSaveTimerRef.current)
-    }
-  }, [isDirty, draftMethod, draftUrl, tab.id, tab.endpointId, updateEndpoint, setSaveStatus])
+  }, [isDirty, tab.id, setSaveStatus])
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -266,10 +278,16 @@ export function RequestPanel({
           setCurlEditMode((v) => !v)
         }
       }
+      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+        // Always prevent the browser's own Save Page dialog in this workspace, even
+        // when there's nothing pending — matches the affordance the Save button gives.
+        e.preventDefault()
+        if (saveStatus === 'unsaved') saveEndpointDraft()
+      }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [handleSend, draftUrl])
+  }, [handleSend, draftUrl, saveStatus, saveEndpointDraft])
 
   function handleDragStart(e: React.MouseEvent) {
     isDraggingRef.current = true
@@ -322,6 +340,15 @@ export function RequestPanel({
           )}
           {!endpoint.description && <div className="flex-1" />}
           <SaveStatusIndicator tabId={tab.id} />
+          {saveStatus === 'unsaved' && (
+            <button
+              className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/10 hover:bg-primary/15 transition-colors shrink-0"
+              onClick={() => saveEndpointDraft()}
+              title="Save changes (Ctrl+S)"
+            >
+              Save
+            </button>
+          )}
         </div>
 
         {/* ── Execution row ───────────────────────────────────────────────── */}

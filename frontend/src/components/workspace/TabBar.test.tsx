@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, fireEvent, within } from '@testing-library/react'
+import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -38,7 +38,7 @@ function renderTabBarWithCache(tabs = [tab(ep1), tab(ep2)], activeTabId = ep1.id
 describe('TabBar', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    useUIStore.setState({ openTabs: [], activeTabId: null, requestDrafts: {} })
+    useUIStore.setState({ openTabs: [], activeTabId: null, requestDrafts: {}, saveStatus: {} })
     resetExecutionStore()
     localStorage.setItem(
       'auth-storage',
@@ -129,6 +129,103 @@ describe('TabBar', () => {
   it('gives the tab close button a 24×24 hit area even though its icon stays 10px (WCAG 2.2 target size)', () => {
     renderTabBarWithCache([tab(ep1)], ep1.id)
     expect(screen.getByRole('button', { name: 'Close /users' })).toHaveClass('w-6', 'h-6')
+  })
+
+  // ── Tab-strip unsaved dot (2026-08-30 impeccable critique) ─────────────────
+  //
+  // Auto-save removal made "unsaved" a real, meaningful state, but nothing on the tab
+  // strip itself showed it — a tab with pending edits looked identical to a saved one
+  // until you tried to close it. This dot is the tab-level "dirty" signal every
+  // IDE/editor gives (distinct from the in-panel SaveStatusIndicator, which only
+  // exists for the currently active tab).
+
+  it('shows no unsaved dot on a tab with no pending edits', () => {
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+    expect(screen.queryByLabelText('Tab has unsaved changes')).not.toBeInTheDocument()
+  })
+
+  it('shows an unsaved dot on a tab with pending edits, including a background (non-active) one', () => {
+    useUIStore.setState({ saveStatus: { [ep2.id]: 'unsaved' } })
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    expect(screen.getByLabelText('Tab has unsaved changes')).toBeInTheDocument()
+  })
+
+  it('removes the unsaved dot once the tab reports saved', async () => {
+    useUIStore.setState({ saveStatus: { [ep1.id]: 'unsaved' } })
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+    expect(screen.getByLabelText('Tab has unsaved changes')).toBeInTheDocument()
+
+    useUIStore.setState({ saveStatus: { [ep1.id]: 'saved' } })
+    await waitFor(() => expect(screen.queryByLabelText('Tab has unsaved changes')).not.toBeInTheDocument())
+  })
+
+  // ── Unsaved-changes close confirmation (2026-08-30 auto-save removal) ──────
+
+  it('closes an endpoint tab with no unsaved changes immediately, without a confirmation dialog', async () => {
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    await user.click(screen.getAllByRole('button', { name: 'Close /users' })[0])
+    expect(useUIStore.getState().openTabs).toHaveLength(1)
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
+  })
+
+  it('shows a confirmation dialog instead of closing when the tab has unsaved changes', async () => {
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    useUIStore.setState({ saveStatus: { [ep1.id]: 'unsaved' } })
+
+    await user.click(screen.getAllByRole('button', { name: 'Close /users' })[0])
+
+    expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
+    // Not closed yet — waiting on the user's choice in the dialog.
+    expect(useUIStore.getState().openTabs).toHaveLength(2)
+  })
+
+  it('discards the draft and closes the tab when "Discard changes" is clicked', async () => {
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    useUIStore.setState({
+      saveStatus: { [ep1.id]: 'unsaved' },
+      requestDrafts: { [ep1.id]: { method: 'POST', url: '/users', headers: [], body: '' } },
+    })
+
+    await user.click(screen.getAllByRole('button', { name: 'Close /users' })[0])
+    await screen.findByText('Unsaved changes')
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }))
+
+    expect(useUIStore.getState().openTabs).toHaveLength(1)
+    expect(useUIStore.getState().openTabs[0].id).toBe(ep2.id)
+    expect(useUIStore.getState().requestDrafts[ep1.id]).toBeUndefined()
+    expect(useUIStore.getState().saveStatus[ep1.id]).toBeUndefined()
+  })
+
+  it('cancels out of the confirmation dialog without closing the tab', async () => {
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    useUIStore.setState({ saveStatus: { [ep1.id]: 'unsaved' } })
+
+    await user.click(screen.getAllByRole('button', { name: 'Close /users' })[0])
+    await screen.findByText('Unsaved changes')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument())
+    expect(useUIStore.getState().openTabs).toHaveLength(2)
+  })
+
+  it('saves then closes the tab when "Save and close" is clicked', async () => {
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    useUIStore.setState({
+      saveStatus: { [ep1.id]: 'unsaved' },
+      requestDrafts: { [ep1.id]: { method: 'POST', url: '/users', headers: [], body: '' } },
+    })
+
+    await user.click(screen.getAllByRole('button', { name: 'Close /users' })[0])
+    await screen.findByText('Unsaved changes')
+    await user.click(screen.getByRole('button', { name: 'Save and close' }))
+
+    await waitFor(() => expect(useUIStore.getState().openTabs).toHaveLength(1))
+    expect(useUIStore.getState().openTabs[0].id).toBe(ep2.id)
   })
 
   it('gives the tab a focus-visible ring (WCAG 2.4.7 — no app-defined focus style otherwise)', () => {

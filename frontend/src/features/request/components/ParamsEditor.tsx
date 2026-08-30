@@ -3,7 +3,6 @@ import { Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getParamsBasePath } from '@/lib/urlUtils'
 import { useUIStore } from '@/lib/store'
-import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from './VariableInput'
 import type { Endpoint, QueryParamRow } from '@/types/endpoint'
@@ -49,17 +48,22 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
   const draftUrl = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
-  const updateEndpoint = useUpdateEndpoint(projectId)
+  const setQueryParamDraft = useUIStore((s) => s.setQueryParamDraft)
+  // Seeded by RequestPanel's initDraft at tab-open and updated on every edit below —
+  // preferred over `endpoint.query_params` so a remount (switching sub-tabs away from
+  // Params and back) picks up in-progress, not-yet-saved edits instead of reverting to
+  // the last-persisted value (2026-08-30 auto-save removal — this used to be masked by
+  // the 500ms autosave keeping `endpoint.query_params` itself always near-current).
+  const queryParamDraft = useUIStore((s) => (endpoint ? s.queryParamDrafts[tabId] : undefined))
   const suggestions = useAllVariableSuggestions(projectId)
 
   const [rows, setRows] = useState<ParamsEditorRow[]>(() =>
-    (endpoint?.query_params ?? []).map((p) => ({ ...p, id: crypto.randomUUID() })),
+    (queryParamDraft ?? endpoint?.query_params ?? []).map((p) => ({ ...p, id: crypto.randomUUID() })),
   )
 
   // Tracks whether the last draftUrl change originated from rows (to break the sync loop).
   const sourceRef = useRef<'rows' | null>(null)
   const urlMountedRef = useRef(false)
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // URL → rows: when the user manually types ?key=val directly into the URL bar.
   useEffect(() => {
@@ -74,16 +78,25 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
     }
     const parsed = parseQueryString(draftUrl)
     if (parsed.length > 0) {
+      const nextRows = parsed.map((p) => ({ ...p, id: crypto.randomUUID() }))
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setRows(parsed.map((p) => ({ ...p, id: crypto.randomUUID() })))
+      setRows(nextRows)
+      if (endpoint) {
+        setSaveStatus(tabId, 'unsaved')
+        setQueryParamDraft(tabId, nextRows.map(({ key, value, enabled }) => ({ key, value, enabled })))
+      }
     }
+    // Deliberately depends on `draftUrl` alone, matching the pre-existing sync effect —
+    // `endpoint` is omitted because its reference changes on every endpoint-list refetch
+    // (including the one a manual Save triggers), which would otherwise re-run this
+    // effect against an unchanged `draftUrl` and immediately flip a just-saved tab back
+    // to 'unsaved'.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftUrl])
 
-  useEffect(() => () => {
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-  }, [])
-
-  // Single mutation point: updates rows state, URL bar, and debounces backend save.
+  // Single mutation point: updates rows state, the URL bar, and the store's shadow
+  // copy read by a manual Save (2026-08-30 — replaced the previous debounced
+  // autosave; persistence now happens only via RequestPanel's Save action).
   function applyRows(nextRows: ParamsEditorRow[]) {
     sourceRef.current = 'rows'
     setRows(nextRows)
@@ -92,19 +105,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
     setDraftUrl(tabId, qs ? `${path}?${qs}` : path)
     if (endpoint) {
       setSaveStatus(tabId, 'unsaved')
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-      saveTimerRef.current = setTimeout(() => {
-        setSaveStatus(tabId, 'saving')
-        updateEndpoint.mutate({
-          id: endpoint.id,
-          payload: {
-            query_params: nextRows.map(({ key, value, enabled }) => ({ key, value, enabled })),
-          },
-        }, {
-          onSuccess: () => setSaveStatus(tabId, 'saved'),
-          onError: () => setSaveStatus(tabId, 'unsaved'),
-        })
-      }, 500)
+      setQueryParamDraft(tabId, nextRows.map(({ key, value, enabled }) => ({ key, value, enabled })))
     }
   }
 

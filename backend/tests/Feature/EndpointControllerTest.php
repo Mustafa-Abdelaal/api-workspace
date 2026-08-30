@@ -219,6 +219,46 @@ class EndpointControllerTest extends TestCase
             ->assertJsonPath('data.headers.1.enabled', false);
     }
 
+    public function test_store_normalizes_null_header_key_or_value_to_empty_string(): void
+    {
+        // A null key/value used to crash the frontend's interpolation the moment this
+        // endpoint's tab was opened (`interpolate()` called `.replace()` on null) —
+        // nothing rejects this shape, so it's normalized to '' instead (matches the
+        // request's global ConvertEmptyStringsToNull middleware already turning a
+        // client-sent '' into null before this point, so rejecting null outright would
+        // also reject an ordinary freshly-added, not-yet-filled-in header row).
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/users',
+            'auth_type' => 'none',
+            'headers' => [['key' => null, 'value' => null, 'enabled' => true]],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.headers.0.key', '')
+            ->assertJsonPath('data.headers.0.value', '');
+    }
+
+    public function test_store_normalizes_null_query_param_key_or_value_to_empty_string(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/users',
+            'auth_type' => 'none',
+            'query_params' => [['key' => null, 'value' => null, 'enabled' => true]],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.query_params.0.key', '')
+            ->assertJsonPath('data.query_params.0.value', '');
+    }
+
     public function test_store_defaults_headers_to_null(): void
     {
         $user = User::factory()->create();
@@ -579,6 +619,55 @@ class EndpointControllerTest extends TestCase
             ->putJson("/api/endpoints/{$endpoint->id}", ['headers' => null])
             ->assertStatus(200)
             ->assertJsonPath('data.headers', null);
+    }
+
+    public function test_update_normalizes_null_header_key_or_value_to_empty_string(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", [
+                'headers' => [['key' => null, 'value' => null, 'enabled' => true]],
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.headers.0.key', '')
+            ->assertJsonPath('data.headers.0.value', '');
+    }
+
+    public function test_update_normalizes_null_query_param_key_or_value_to_empty_string(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", [
+                'query_params' => [['key' => null, 'value' => null, 'enabled' => true]],
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.query_params.0.key', '')
+            ->assertJsonPath('data.query_params.0.value', '');
+    }
+
+    public function test_update_preserves_a_normal_blank_header_row_sent_as_empty_strings(): void
+    {
+        // Regression guard: a first backend-hardening attempt rejected `null` outright,
+        // which also rejected this — an ordinary "just clicked Add Header, haven't typed
+        // anything yet" row, because Laravel's global ConvertEmptyStringsToNull
+        // middleware turns the '' this sends into null before validation ever sees it.
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", [
+                'headers' => [['key' => '', 'value' => '', 'enabled' => true]],
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.headers.0.key', '')
+            ->assertJsonPath('data.headers.0.value', '');
     }
 
     public function test_update_returns_404_for_another_users_endpoint(): void

@@ -296,6 +296,20 @@ export function WorkspacePage() {
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [sidebarDrawerOpen])
 
+  // Warns before closing/reloading the tab/window while any endpoint tab has unsaved
+  // edits — auto-save was removed in favor of an explicit Save action (2026-08-30), so
+  // this is the only remaining guard against losing edits made just before a full quit
+  // (the per-tab close confirmation in TabBar only covers closing that one tab).
+  useEffect(() => {
+    function onBeforeUnload(e: BeforeUnloadEvent) {
+      const hasUnsaved = Object.values(useUIStore.getState().saveStatus).some((s) => s === 'unsaved')
+      if (!hasUnsaved) return
+      e.preventDefault()
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [])
+
   // Move focus into the drawer on open so keyboard/screen-reader users get the same
   // "focus moved somewhere" signal a Dialog gives (found via /impeccable audit — the
   // drawer opened with focus left on <body>, no indication anything happened).

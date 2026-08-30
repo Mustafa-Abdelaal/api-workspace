@@ -51,9 +51,9 @@ describe('AuthPanel', () => {
     expect(screen.getByRole('textbox', { name: 'Bearer token' })).toBeInTheDocument()
   })
 
-  // ── Autosave (2026-08-20 UX audit P2-2) ────────────────────────────────────
+  // ── Manual save lives in RequestPanel, not here (2026-08-30) ────────────────
 
-  it('has no explicit Save Auth button — auth changes autosave like Params/Headers', () => {
+  it('has no Save button of its own — persistence is a manual action in RequestPanel', () => {
     renderWithProviders(
       <AuthPanel endpoint={makeEndpoint({ auth_type: 'bearer' })} projectId={PROJECT_ID} tabId={TAB_ID} />,
     )
@@ -133,5 +133,33 @@ describe('AuthPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
 
     expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('unsaved')
+  })
+
+  // ── Draft survives unmount (2026-08-30 auto-save removal) ───────────────────
+  // RequestPanel only mounts the active sub-tab's editor, so switching from Auth to
+  // another sub-tab unmounts this component. Without a manual Save yet, the edit must
+  // still be there when the user switches back — this is the exact regression the
+  // authDrafts store field (unlike the pre-existing local useState it replaced) exists
+  // to prevent.
+
+  it('keeps an unsaved auth type/token edit after the component unmounts and remounts', async () => {
+    const user = userEvent.setup()
+    const endpoint = makeEndpoint({ auth_type: 'none' })
+    const { unmount } = renderWithProviders(
+      <AuthPanel endpoint={endpoint} projectId={PROJECT_ID} tabId={TAB_ID} />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
+    await user.type(screen.getByRole('textbox', { name: 'Bearer token' }), 'my-literal-token')
+
+    // Simulates switching away from the Auth sub-tab (RequestPanel unmounts it).
+    unmount()
+
+    // Simulates switching back — a fresh mount for the same tab, same (still
+    // server-unchanged) endpoint prop.
+    renderWithProviders(<AuthPanel endpoint={endpoint} projectId={PROJECT_ID} tabId={TAB_ID} />)
+
+    expect(screen.getByRole('button', { name: 'Bearer Token' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('textbox', { name: 'Bearer token' })).toHaveValue('my-literal-token')
   })
 })

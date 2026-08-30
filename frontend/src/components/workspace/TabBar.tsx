@@ -8,6 +8,18 @@ import { useEndpointList, endpointListQueryKey } from '@/features/endpoints/quer
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useScenarioSuiteList, scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useQueryClient } from '@tanstack/react-query'
 import type { WorkspaceTab } from '@/lib/store'
 import type { HttpMethod } from '@/types/endpoint'
@@ -31,6 +43,25 @@ interface TabItemProps {
   isActive: boolean
   onActivate: (id: string) => void
   onClose: (id: string) => void
+}
+
+// Auto-save was removed (2026-08-30) in favor of an explicit Save action — this is the
+// tab strip's own visibility-of-system-status signal (the standard "dirty tab" dot
+// convention every IDE/editor uses), independent of the in-panel SaveStatusIndicator
+// (only mounted for the *active* tab) and of StatusDot below (last-response status,
+// an orthogonal concern). aria-label is distinct from SaveStatusIndicator's "Unsaved
+// changes" so both can be in the DOM at once (this tab's dot + its own active panel)
+// without an ambiguous accessible-name collision.
+function UnsavedDot({ tabId }: { tabId: string }) {
+  const isUnsaved = useUIStore((s) => s.saveStatus[tabId] === 'unsaved')
+  if (!isUnsaved) return null
+  return (
+    <span
+      className="w-1.5 h-1.5 rounded-full bg-amber-700 dark:bg-amber-400 shrink-0"
+      title="Unsaved changes"
+      aria-label="Tab has unsaved changes"
+    />
+  )
 }
 
 function StatusDot({ tabId }: { tabId: string }) {
@@ -101,6 +132,7 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
           ) : (
             <span className="font-mono max-w-32 truncate">{endpoint.path}</span>
           )}
+          <UnsavedDot tabId={tab.id} />
           <StatusDot tabId={tab.id} />
         </>
       ) : (
@@ -312,6 +344,7 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
       <span className="flex items-center gap-2 min-w-0">
         {icon}
         <span className="truncate max-w-48">{label}</span>
+        {tab.type === 'endpoint' && <UnsavedDot tabId={tab.id} />}
         {projectName && tab.type === 'endpoint' && (
           <span className="text-muted-foreground truncate max-w-24">{projectName}</span>
         )}
@@ -455,18 +488,85 @@ function TabOverflowMenu({
   )
 }
 
+// ── Unsaved-changes close confirmation ───────────────────────────────────────
+// Auto-save was removed (2026-08-30) in favor of an explicit Save action — closing
+// an endpoint tab that still has unsaved edits (`saveStatus: 'unsaved'`) now asks
+// before the edits are lost, instead of silently discarding them.
+
+interface UnsavedChangesDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  endpointLabel: string
+  isSaving: boolean
+  onSave: () => void
+  onDiscard: () => void
+}
+
+function UnsavedChangesDialog({
+  open,
+  onOpenChange,
+  endpointLabel,
+  isSaving,
+  onSave,
+  onDiscard,
+}: UnsavedChangesDialogProps) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Unsaved changes</AlertDialogTitle>
+          <AlertDialogDescription>
+            &ldquo;{endpointLabel}&rdquo; has unsaved changes. Save them before closing, or discard them?
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => onOpenChange(false)}>Cancel</AlertDialogCancel>
+          <Button
+            variant="outline"
+            className="h-8 text-xs border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            onClick={onDiscard}
+          >
+            Discard changes
+          </Button>
+          <AlertDialogAction onClick={onSave} disabled={isSaving}>
+            {isSaving ? 'Saving…' : 'Save and close'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
 // ── TabBar ────────────────────────────────────────────────────────────────────
 
 export function TabBar() {
   const openTabs = useUIStore((s) => s.openTabs)
   const activeTabId = useUIStore((s) => s.activeTabId)
   const closeTab = useUIStore((s) => s.closeTab)
+  const clearDraft = useUIStore((s) => s.clearDraft)
   const setActiveTab = useUIStore((s) => s.setActiveTab)
   const sidebarWidth = useUIStore((s) => s.sidebarWidth)
+  const saveStatusByTab = useUIStore((s) => s.saveStatus)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const [showLeftFade, setShowLeftFade] = useState(false)
   const [showRightFade, setShowRightFade] = useState(false)
+
+  // Single shared confirmation for closing an endpoint tab with unsaved changes —
+  // set by requestClose below, from either the inline tab strip or the overflow
+  // menu's per-row close button (2026-08-30, "disable auto-save" follow-up).
+  const [pendingClose, setPendingClose] = useState<WorkspaceTab | null>(null)
+  const { data: pendingCloseEndpoints } = useEndpointList(
+    pendingClose?.type === 'endpoint' ? pendingClose.projectId : '',
+  )
+  const pendingCloseEndpoint = pendingClose?.type === 'endpoint'
+    ? pendingCloseEndpoints?.find((e) => e.id === pendingClose.endpointId)
+    : undefined
+  const { save: savePendingClose, isSaving: isSavingPendingClose } = useSaveEndpointDraft(
+    pendingClose?.id ?? '',
+    pendingClose?.projectId ?? '',
+    pendingCloseEndpoint,
+  )
 
   const updateFades = useCallback(() => {
     const el = scrollRef.current
@@ -491,6 +591,17 @@ export function TabBar() {
 
   const isOverflowing = showLeftFade || showRightFade
 
+  // Endpoint tabs only — method/path/params/headers/auth are the only fields a manual
+  // Save persists, so this is the only tab type that can have `saveStatus: 'unsaved'`.
+  function requestClose(id: string) {
+    const tab = openTabs.find((t) => t.id === id)
+    if (tab?.type === 'endpoint' && saveStatusByTab[id] === 'unsaved') {
+      setPendingClose(tab)
+      return
+    }
+    closeTab(id)
+  }
+
   const closeOtherTabs = (keepId: string) => {
     for (const tab of openTabs) if (tab.id !== keepId) closeTab(tab.id)
   }
@@ -513,7 +624,7 @@ export function TabBar() {
               tab={tab}
               isActive={activeTabId === tab.id}
               onActivate={setActiveTab}
-              onClose={closeTab}
+              onClose={requestClose}
             />
           ))}
         </div>
@@ -537,11 +648,32 @@ export function TabBar() {
           openTabs={openTabs}
           activeTabId={activeTabId}
           onActivate={setActiveTab}
-          onClose={closeTab}
+          onClose={requestClose}
           onCloseOthers={closeOtherTabs}
           onCloseAll={closeAllTabs}
         />
       )}
+      <UnsavedChangesDialog
+        open={pendingClose !== null}
+        onOpenChange={(open) => { if (!open) setPendingClose(null) }}
+        endpointLabel={pendingCloseEndpoint?.name || pendingCloseEndpoint?.path || 'This endpoint'}
+        isSaving={isSavingPendingClose}
+        onSave={() => {
+          if (!pendingClose) return
+          savePendingClose((ok) => {
+            if (ok) {
+              closeTab(pendingClose.id)
+              setPendingClose(null)
+            }
+          })
+        }}
+        onDiscard={() => {
+          if (!pendingClose) return
+          clearDraft(pendingClose.id)
+          closeTab(pendingClose.id)
+          setPendingClose(null)
+        }}
+      />
     </div>
   )
 }

@@ -4,14 +4,22 @@ namespace App\Http\Requests;
 
 use App\Enums\AuthType;
 use App\Enums\HttpMethod;
+use App\Http\Requests\Concerns\NormalizesKeyValueRows;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateEndpointRequest extends FormRequest
 {
+    use NormalizesKeyValueRows;
+
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->normalizeKeyValueRows();
     }
 
     public function rules(): array
