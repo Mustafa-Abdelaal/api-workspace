@@ -333,6 +333,10 @@ export const handlers = [
     return HttpResponse.json({ status: 'ok', timestamp: '2026-01-01T00:00:00.000000Z' })
   }),
 
+  http.get(`${API}/config`, () => {
+    return HttpResponse.json({ registration_enabled: true })
+  }),
+
   // ── Auth ────────────────────────────────────────────────────────────────────
 
   http.post(`${API}/auth/register`, () => {

@@ -10,12 +10,14 @@ import { ApiError } from '@/lib/api'
 import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
 import { SANCTUM_DEVICE_NAME } from '@/lib/constants'
 import { useLogin } from '@/features/auth/queries/useAuthMutations'
+import { useAppConfig } from '@/hooks/useAppConfig'
 
 type LoginTab = 'credentials' | 'token'
 
 export function LoginPage() {
   const isAuthenticated = useAuthStore(selectIsAuthenticated)
   const login = useLogin()
+  const { data: config } = useAppConfig()
 
   const [activeTab, setActiveTab] = useState<LoginTab>('credentials')
 
@@ -211,7 +213,7 @@ export function LoginPage() {
         )}
 
         <p className="text-xs text-muted-foreground text-center mt-3">
-          {import.meta.env.VITE_REGISTRATION_ENABLED === 'true' ? (
+          {config?.registration_enabled ? (
             <>
               Don't have an account?{' '}
               <Link to="/register" className="text-foreground underline-offset-2 hover:underline">

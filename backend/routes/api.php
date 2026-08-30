@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AdminProjectController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ConcurrencyFixtureController;
+use App\Http\Controllers\ConfigController;
 use App\Http\Controllers\EndpointController;
 use App\Http\Controllers\EndpointExampleController;
 use App\Http\Controllers\EnvironmentAuthConfigController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('health', HealthController::class);
+Route::get('config', ConfigController::class);
 
 Route::prefix('auth')->group(function () {
     Route::post('register', [AuthController::class, 'register']);

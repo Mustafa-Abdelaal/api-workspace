@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { ApiError } from '@/lib/api'
 import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
 import { useRegister } from '@/features/auth/queries/useAuthMutations'
+import { useAppConfig } from '@/hooks/useAppConfig'
 
 function validateRegisterForm(
   name: string,
@@ -35,6 +36,7 @@ function validateRegisterForm(
 export function RegisterPage() {
   const isAuthenticated = useAuthStore(selectIsAuthenticated)
   const register = useRegister()
+  const { data: config, isLoading: configLoading } = useAppConfig()
 
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -42,7 +44,7 @@ export function RegisterPage() {
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
 
-  if (import.meta.env.VITE_REGISTRATION_ENABLED !== 'true') {
+  if (!configLoading && !config?.registration_enabled) {
     return <Navigate to="/login" replace />
   }
 

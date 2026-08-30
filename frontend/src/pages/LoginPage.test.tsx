@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -26,10 +26,6 @@ describe('LoginPage', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: null, user: null })
     localStorage.clear()
-  })
-
-  afterEach(() => {
-    vi.unstubAllEnvs()
   })
 
   // ── Rendering ────────────────────────────────────────────────────────────
@@ -308,20 +304,31 @@ describe('LoginPage', () => {
 
   // ── Admin contact copy / register link ────────────────────────────────────
 
-  it('shows admin contact text when registration is disabled', () => {
-    vi.stubEnv('VITE_REGISTRATION_ENABLED', 'false')
+  it('shows admin contact text when registration is disabled', async () => {
+    server.use(
+      http.get(`${API}/config`, () => HttpResponse.json({ registration_enabled: false })),
+    )
     renderLoginPage()
-    expect(screen.getByText("Don't have an account? Contact your admin.")).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByText("Don't have an account? Contact your admin.")).toBeInTheDocument(),
+    )
     expect(screen.queryByRole('link', { name: 'Create one' })).not.toBeInTheDocument()
   })
 
-  it('shows a link to the register page when registration is enabled', () => {
-    vi.stubEnv('VITE_REGISTRATION_ENABLED', 'true')
+  it('shows a link to the register page when registration is enabled', async () => {
+    server.use(
+      http.get(`${API}/config`, () => HttpResponse.json({ registration_enabled: true })),
+    )
     renderLoginPage()
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Create one' })).toHaveAttribute(
+        'href',
+        '/register',
+      ),
+    )
     expect(
       screen.queryByText("Don't have an account? Contact your admin."),
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Create one' })).toHaveAttribute('href', '/register')
   })
 
   // ── Error state reset ────────────────────────────────────────────────────

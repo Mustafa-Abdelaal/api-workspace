@@ -165,7 +165,7 @@ The API is available at `http://localhost:8010/api`.
 | App     | 8010      |
 | MySQL   | 3310      |
 
-**Registration is invite-only by default.** Set `REGISTRATION_ENABLED=true` in `backend/.env` to allow public self-registration; otherwise new users are created via `/admin/users` by an existing admin.
+**Registration is invite-only by default.** Set `REGISTRATION_ENABLED=true` in `backend/.env` to allow public self-registration; otherwise new users are created via `/admin/users` by an existing admin. This single flag is the source of truth for both the `/api/auth/register` endpoint and the self-registration link on the login screen (fetched at runtime via `GET /api/config`) — no frontend env var or rebuild needed to toggle it.
 
 ### Frontend (React + Vite)
 
@@ -196,10 +196,9 @@ npm run test:e2e:ui     # Playwright UI mode
 
 Frontend env vars (`frontend/.env`):
 
-| Variable                    | Purpose                                                              |
-|------------------------------|-----------------------------------------------------------------------|
-| `VITE_API_BASE_URL`         | Base URL the client calls. `/api` (relative, proxied by Vite) in dev. |
-| `VITE_REGISTRATION_ENABLED` | Shows/hides the self-registration UI on the login screen.             |
+| Variable             | Purpose                                                              |
+|-----------------------|-----------------------------------------------------------------------|
+| `VITE_API_BASE_URL`  | Base URL the client calls. `/api` (relative, proxied by Vite) in dev. |
 
 ### Root-level release-gate E2E
 
