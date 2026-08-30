@@ -56,7 +56,7 @@ jobs:
         displayName: 'Install backend dependencies'
 
       - script: docker compose up -d
-        displayName: 'Start containers (app, mysql, redis)'
+        displayName: 'Start containers (app, mysql)'
 
       - script: |
           echo "Waiting for MySQL to accept connections..."

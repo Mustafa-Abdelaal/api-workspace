@@ -28,7 +28,6 @@ Every push to `main` triggers this flow:
   - MySQL 8 reachable from the server
   - PHP 8.2+ with Composer, PHP-FPM
   - Nginx
-  - Redis (used for cache/session/queue per `backend/.env.example`)
   - (Optional) Let's Encrypt/certbot for SSL
 
 ## Setup Checklist
@@ -102,8 +101,6 @@ DB_HOST=127.0.0.1          # or your MySQL host — 'mysql' only resolves inside
 DB_DATABASE=api_workspace
 DB_USERNAME=...
 DB_PASSWORD=...
-
-REDIS_HOST=127.0.0.1       # or your Redis host — same story as DB_HOST
 
 CORS_ALLOWED_ORIGINS=https://your-domain.example
 ```

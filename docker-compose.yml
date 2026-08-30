@@ -14,7 +14,6 @@ services:
       - ./backend/.env
     depends_on:
       - mysql
-      - redis
     networks:
       - app
 
@@ -32,16 +31,6 @@ services:
       - "${FORWARD_DB_PORT:-3310}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
-    networks:
-      - app
-
-  redis:
-    image: redis:7-alpine
-    container_name: api-workspace-redis
-    env_file:
-      - ./backend/.env
-    ports:
-      - "${FORWARD_REDIS_PORT:-6390}:6379"
     networks:
       - app
 

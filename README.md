@@ -20,7 +20,7 @@ A unified API contract workspace where every endpoint explicitly declares its re
 
 | Layer         | Technology                                                                          |
 |---------------|--------------------------------------------------------------------------------------|
-| Backend       | Laravel 12, PHP, MySQL 8, Sanctum (token-only auth), Redis (cache + queue + session)|
+| Backend       | Laravel 12, PHP, MySQL 8, Sanctum (token-only auth)                                 |
 | Frontend      | React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui, Zustand, TanStack Query        |
 | Desktop       | Electron — wraps the built frontend into a native macOS/Windows/Linux app             |
 | Identifiers   | ULID — project-wide, no auto-increment integers or UUIDs                             |
@@ -69,7 +69,7 @@ A unified API contract workspace where every endpoint explicitly declares its re
 │
 ├── e2e/                      Playwright release-gate E2E specs (root-level, cross-cutting)
 ├── docker/                   Dockerfiles for local dev
-├── docker-compose.yml        app + mysql + redis services
+├── docker-compose.yml        app + mysql services
 └── docs/
     ├── product-vision.md
     ├── rules/                 Canonical engineering rules (architecture, backend, frontend, testing, naming, UI)
@@ -137,7 +137,7 @@ $table->foreignUlid('project_id')->constrained()->cascadeOnDelete();
 **Prerequisites:** Docker, Docker Compose.
 
 ```bash
-# Start all services (app + mysql + redis)
+# Start all services (app + mysql)
 docker compose up -d
 
 # Install PHP deps (first run only, if vendor/ isn't already present)
@@ -164,7 +164,6 @@ The API is available at `http://localhost:8010/api`.
 |---------|-----------|
 | App     | 8010      |
 | MySQL   | 3310      |
-| Redis   | 6390      |
 
 **Registration is invite-only by default.** Set `REGISTRATION_ENABLED=true` in `backend/.env` to allow public self-registration; otherwise new users are created via `/admin/users` by an existing admin.
 
