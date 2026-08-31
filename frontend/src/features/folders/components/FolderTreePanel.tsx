@@ -759,7 +759,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                   <p className="px-2 py-1 text-xs text-muted-foreground">
                     No endpoints match &ldquo;{filterQuery}&rdquo;.{' '}
                     <button
-                      className="text-foreground underline underline-offset-2 hover:no-underline"
+                      className="text-primary underline underline-offset-2 hover:no-underline"
                       onClick={() => setFilterQuery('')}
                     >
                       Clear filter

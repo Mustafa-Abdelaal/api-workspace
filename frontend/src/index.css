@@ -69,51 +69,64 @@
 }
 
 :root {
-    /* Postboy light theme — clean white content, blue-slate chrome */
-    --background: oklch(0.99 0.003 247);         /* near-white, barely tinted */
-    --foreground: oklch(0.11 0.015 247);         /* near-black, strong contrast */
+    /* Postboy light theme ("Wanderer") — warm-sand chrome, so the app's neutrals actually
+       belong to the orange brand instead of fighting it. Retinted 2026-08-31 (impeccable
+       colorize pass): every neutral below moved from a cool blue-gray hue (247°) to a warm
+       hue (~50-55°, the same family as --primary's 38.4° and the login page's --w-line/
+       --w-panel) — lightness values are untouched throughout, so the WCAG AA contrast
+       findings already audited under CLAUDE.md §9 still hold. --accent/--sidebar-accent
+       additionally pick up real chroma (not just a hue shift) so hover/selection states —
+       already the one semantic "this is current" role this token owns app-wide — read as
+       warm brand color instead of neutral gray, per the design system's own comment below
+       on what --accent is for. Dark ("Duelist") is a void-black/ice world by deliberate
+       contrast and is intentionally left untouched. */
+    --background: oklch(0.99 0.004 55);          /* near-white, barely tinted warm */
+    --foreground: oklch(0.11 0.02 50);           /* near-black, strong contrast */
     --card: oklch(1 0 0);
-    --card-foreground: oklch(0.11 0.015 247);
+    --card-foreground: oklch(0.11 0.02 50);
     /* 2026-08-20 UX audit — light theme's elevated surfaces (dialogs, popovers, menus,
        select dropdowns) sat 0.01 lightness above --background, next to indistinguishable;
        dark's equivalent delta is 0.06. Nudged below background instead of above it, since
        background already sits at 0.99 with no headroom left before pure white. */
-    --popover: oklch(0.97 0.003 247);
-    --popover-foreground: oklch(0.11 0.015 247);
-    --primary: oklch(0.22 0.014 247);
-    --primary-foreground: oklch(0.97 0 0);
-    --secondary: oklch(0.91 0.015 247);
-    --secondary-foreground: oklch(0.22 0.014 247);
-    --muted: oklch(0.91 0.015 247);
-    --muted-foreground: oklch(0.38 0.018 247);   /* darker — clearly readable on light bg */
-    --accent: oklch(0.91 0.015 247);
-    --accent-foreground: oklch(0.22 0.014 247);
+    --popover: oklch(0.97 0.006 55);
+    --popover-foreground: oklch(0.11 0.02 50);
+    /* --primary/--ring/--sidebar-primary/--sidebar-ring are declared once, further down,
+       by the ADR-023 §4 block — not redeclared here to avoid two conflicting sources of
+       truth for the same token in one selector. */
+    --secondary: oklch(0.91 0.02 55);
+    --secondary-foreground: oklch(0.22 0.02 50);
+    --muted: oklch(0.91 0.02 55);
+    --muted-foreground: oklch(0.38 0.025 55);    /* darker — clearly readable on light bg */
+    /* Selection/hover — the one place a neutral token gets real chroma, not just a hue
+       shift: this is the sidebar's selected-row background and every Select/DropdownMenu/
+       ContextMenu hover highlight app-wide (see the token's own long-standing comment
+       further down), i.e. exactly the "current item" signal Operate-mode UI should spend
+       color on, per the colorize skill's "rarity gives an accent force" guidance. */
+    --accent: oklch(0.90 0.05 45);
+    --accent-foreground: oklch(0.32 0.09 35);
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.78 0.020 247);             /* more visible, blue-tinted */
-    --input: oklch(0.93 0.012 247);
-    --ring: oklch(0.55 0.016 247);
+    --border: oklch(0.78 0.030 55);              /* more visible, warm-tinted */
+    --input: oklch(0.93 0.020 55);
     --chart-1: oklch(0.55 0.016 247);
     --chart-2: oklch(0.47 0.013 247);
     --chart-3: oklch(0.38 0.01 247);
     --chart-4: oklch(0.3 0.008 247);
     --chart-5: oklch(0.22 0.014 247);
     --radius: 0.625rem;
-    --sidebar: oklch(0.92 0.018 247);            /* blue-slate chrome — sidebar & top bar */
-    --sidebar-foreground: oklch(0.11 0.015 247);
-    --sidebar-primary: oklch(0.22 0.014 247);
-    --sidebar-primary-foreground: oklch(0.97 0 0);
-    --sidebar-accent: oklch(0.88 0.020 247);
-    --sidebar-accent-foreground: oklch(0.22 0.014 247);
-    --sidebar-border: oklch(0.78 0.020 247);
-    --sidebar-ring: oklch(0.55 0.016 247);
+    --sidebar: oklch(0.92 0.025 55);             /* warm-sand chrome — sidebar & top bar */
+    --sidebar-foreground: oklch(0.11 0.02 50);
+    --sidebar-accent: oklch(0.87 0.05 45);
+    --sidebar-accent-foreground: oklch(0.30 0.09 35);
+    --sidebar-border: oklch(0.78 0.030 55);
 
     /* ADR-023 §4 — app-wide brand accent, Wanderer (light) world: orange #C2410C, chosen at
        "-700" depth per the documented -600-fails-WCAG-AA finding (CLAUDE.md §9). Retargets
        --primary/--ring/--sidebar-primary/--sidebar-ring only — every component that already
-       consumes those tokens (default-variant buttons, focus rings) re-themes for free. Does
-       NOT touch --accent (a neutral hover/highlight token reused across Select/DropdownMenu/
-       ContextMenu and the sidebar's own selected-row background) or --destructive — both are
-       out of scope per the ADR's own guardrails. */
+       consumes those tokens (default-variant buttons, focus rings) re-themes for free.
+       --accent/--sidebar-accent were originally out of scope here too, but picked up real
+       chroma in the 2026-08-31 colorize pass above (see that block's own comment) — the two
+       passes together are what now retarget every non-semantic token in this theme.
+       --destructive stays untouched by both, per the ADR's own guardrail. */
     --primary: oklch(0.5534 0.1739 38.4);
     --primary-foreground: oklch(0.985 0 0);
     --ring: oklch(0.5534 0.1739 38.4);

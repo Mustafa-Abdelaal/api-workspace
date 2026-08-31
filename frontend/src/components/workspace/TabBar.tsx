@@ -125,7 +125,7 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
               endpoint ? METHOD_BOTTOM_BORDER[endpoint.method] : 'border-b-border',
               'border-l-border border-r-border border-t-border',
             )
-          : 'text-muted-foreground border-r border-border/40 hover:bg-muted/40 hover:text-muted-foreground',
+          : 'text-muted-foreground border-r border-border/70 hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -176,7 +176,7 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         isActive
           ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
-          : 'text-muted-foreground border-r border-border/40 hover:bg-muted/40 hover:text-muted-foreground',
+          : 'text-muted-foreground border-r border-border/70 hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -223,7 +223,7 @@ function ScenarioTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         isActive
           ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
-          : 'text-muted-foreground border-r border-border/40 hover:bg-muted/40 hover:text-muted-foreground',
+          : 'text-muted-foreground border-r border-border/70 hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -262,7 +262,7 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
         'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         isActive
           ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
-          : 'text-muted-foreground border-r border-border/40 hover:bg-muted/40 hover:text-muted-foreground',
+          : 'text-muted-foreground border-r border-border/70 hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -680,7 +680,7 @@ export function TabBar() {
   }
 
   return (
-    <div className="h-9 shrink-0 border-b border-border bg-muted/20 flex items-stretch">
+    <div className="h-9 shrink-0 border-b border-border bg-muted/50 flex items-stretch">
       <div className="relative h-full min-w-0 flex-1">
         <div
           ref={scrollRef}
