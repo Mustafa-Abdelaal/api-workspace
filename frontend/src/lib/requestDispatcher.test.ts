@@ -350,6 +350,27 @@ describe('dispatch — browser (backend proxy)', () => {
     expect(result.response.status).toBe(200)
   })
 
+  it('defaults a scheme-less public host to http:// so Laravel\'s url:http,https rule accepts it', async () => {
+    let sentUrl = ''
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, async ({ request }) => {
+        const body = (await request.json()) as { url: string }
+        sentUrl = body.url
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 1 })
+      }),
+    )
+
+    const result = await dispatch({
+      method: 'GET',
+      url: 'api.example.com/dispatch-test',
+      headers: {},
+      body: null,
+    })
+
+    expect(sentUrl).toBe('http://api.example.com/dispatch-test')
+    expect(result.response.status).toBe(200)
+  })
+
   it('surfaces the backend\'s field-specific validation reason instead of the generic top-level message', async () => {
     server.use(
       http.post(`${PROXY_API}/proxy/dispatch`, () =>
@@ -386,6 +407,18 @@ describe('dispatch — browser, localhost/private-network target (direct fetch)'
     const result = await dispatch({ method: 'GET', url: LOCAL_URL, headers: {}, body: null })
 
     expect(result.response.status).toBe(200)
+    expect(proxySpy).not.toHaveBeenCalled()
+  })
+
+  it('defaults a scheme-less localhost URL to http:// and fetches it directly instead of going through the proxy', async () => {
+    server.use(http.get('http://localhost:4000/api/login', () => HttpResponse.json({ ok: true })))
+    const proxySpy = vi.fn()
+    server.use(http.post(`${PROXY_API}/proxy/dispatch`, proxySpy))
+
+    const result = await dispatch({ method: 'GET', url: 'localhost:4000/api/login', headers: {}, body: null })
+
+    expect(result.response.status).toBe(200)
+    expect(result.request.url).toBe('http://localhost:4000/api/login')
     expect(proxySpy).not.toHaveBeenCalled()
   })
 

@@ -9,6 +9,30 @@ export interface DispatchResult {
 }
 
 /**
+ * A browser address bar (and Postman) silently assumes `http://` when a typed URL
+ * has no scheme at all (`localhost:84/api/login`, `example.com/api`). The WHATWG
+ * URL parser doesn't treat that as an error to fall back on here — it happily
+ * parses the leading `localhost:` as an opaque, non-special scheme instead of
+ * throwing (`new URL('localhost:84/x').hostname === ''`), so the missing-scheme
+ * case silently "succeeds" with an empty hostname rather than hitting the catch
+ * below. That empty hostname then defeats isPrivateHost's localhost/private-IP
+ * check in dispatch(), routing the request through the backend proxy, whose
+ * `url:http,https` validation rejects it outright — "The url field must be a
+ * valid URL" — with no hint the real problem is a missing scheme. Detected here
+ * by requiring the `://` a real scheme always has, and left alone for anything
+ * that already has one (including non-http schemes like `file://`, which the
+ * backend's own scheme allowlist still rejects) or still contains an unresolved
+ * `{{var}}` token.
+ */
+function ensureScheme(url: string): string {
+  const trimmed = url.trim()
+  if (trimmed.includes('{{') || /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(trimmed)) {
+    return url
+  }
+  return `http://${trimmed}`
+}
+
+/**
  * A browser address bar (and Postman) silently percent-encodes an otherwise-valid
  * URL before sending it — a raw space, a non-ASCII path segment, an IDN host. We
  * built the URL ourselves (base + path + interpolated query params), so it never
@@ -18,14 +42,14 @@ export interface DispatchResult {
  * backend validation (`url:http,https`) rejects it outright as invalid — a request
  * that would work fine against the real target instead fails before ever leaving
  * the browser, with no way to tell it apart from a real target-side error. Applied
- * once here so both dispatch paths — and the request/history record of what was
- * actually sent — agree. Left untouched on failure (e.g. a still-unresolved
- * `{{var}}` or bare `{token}`) so the existing unresolved-token messaging below
- * still gets the original string to point at.
+ * once here (together with ensureScheme above) so both dispatch paths — and the
+ * request/history record of what was actually sent — agree. Left untouched on
+ * failure (e.g. a still-unresolved `{{var}}` or bare `{token}`) so the existing
+ * unresolved-token messaging below still gets the original string to point at.
  */
 function normalizeUrl(url: string): string {
   try {
-    return new URL(url).href
+    return new URL(ensureScheme(url)).href
   } catch {
     return url
   }

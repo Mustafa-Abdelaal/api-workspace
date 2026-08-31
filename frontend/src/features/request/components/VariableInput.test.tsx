@@ -22,12 +22,14 @@ function ControlledInput({
   onChangeSpy = vi.fn(),
   onKeyDown,
   chips,
+  className,
 }: {
   initialValue?: string
   suggestions?: VariableSuggestion[]
   onChangeSpy?: (v: string) => void
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void
   chips?: boolean
+  className?: string
 }) {
   const [value, setValue] = useState(initialValue)
   return (
@@ -39,6 +41,7 @@ function ControlledInput({
       placeholder="Enter URL"
       aria-label="Test input"
       chips={chips}
+      className={className}
     />
   )
 }
@@ -316,6 +319,16 @@ describe('VariableInput', () => {
       await user.type(overrideInput, 'local-value')
       await user.hover(chip)
       expect(await screen.findByText('missingVar = local-value')).toBeInTheDocument()
+    })
+
+    it('keeps the real input text hidden even when a caller className sets a text color', () => {
+      // HeadersEditor.tsx passed `text-foreground` alongside `chips` — tailwind-merge let
+      // it win over the chip overlay's `text-transparent`, doubling up the raw value in
+      // white behind the colored chip span (2026-08-31 bug report).
+      renderWithProviders(
+        <ControlledInput initialValue="{{baseUrl}}/users" chips className="text-foreground" />,
+      )
+      expect(screen.getByRole('textbox', { name: 'Test input' })).toHaveClass('text-transparent')
     })
   })
 })
