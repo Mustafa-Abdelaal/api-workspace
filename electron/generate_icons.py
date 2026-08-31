@@ -23,46 +23,35 @@ def rounded_rect(ctx, x, y, w, h, rx):
     ctx.close_path()
 
 def render_svg_icon(size: int) -> bytes:
-    """Render the favicon.svg design at `size` x `size`, return PNG bytes."""
+    """Render the Bolt Dart mark (ADR-023 SS2.2 / frontend/public/favicon.svg) on a Duelist
+    navy plate at `size` x `size`, return PNG bytes."""
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
     ctx = cairo.Context(surface)
-    scale = size / 32.0
+    scale = size / 64.0
     ctx.scale(scale, scale)
 
-    # Blue rounded-rect background
-    ctx.set_source_rgb(*hex_rgb("#2563EB"))
-    rounded_rect(ctx, 0, 0, 32, 32, 7)
+    # Duelist navy plate (--d-bg1, ADR-023 SS2.5) — an OS app icon needs a fixed
+    # background, unlike the favicon's transparent + prefers-color-scheme trick.
+    ctx.set_source_rgb(*hex_rgb("#0A1130"))
+    rounded_rect(ctx, 0, 0, 64, 64, 14)
     ctx.fill()
 
-    # White envelope body (opacity 0.95)
-    ctx.set_source_rgba(1, 1, 1, 0.95)
-    rounded_rect(ctx, 4, 11, 20, 14, 2)
+    # Bolt Dart glyph (--d-cyan), inset from the polygon's native 64x64 viewBox
+    # for breathing room against the rounded plate.
+    points = [(40, 2), (14, 30), (27, 30), (18, 62), (50, 26), (33, 26)]
+    inset = 0.82
+    cx = cy = 32
+    ctx.set_source_rgb(*hex_rgb("#63E6FF"))
+    ctx.new_path()
+    for i, (x, y) in enumerate(points):
+        sx = cx + (x - cx) * inset
+        sy = cy + (y - cy) * inset
+        if i == 0:
+            ctx.move_to(sx, sy)
+        else:
+            ctx.line_to(sx, sy)
+    ctx.close_path()
     ctx.fill()
-
-    # Blue envelope V-fold lines
-    ctx.set_source_rgb(*hex_rgb("#2563EB"))
-    ctx.set_line_width(1.8)
-    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
-    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
-    ctx.move_to(4, 13)
-    ctx.line_to(14, 19.5)
-    ctx.line_to(24, 13)
-    ctx.stroke()
-
-    # White corner bracket (link arrow indicator)
-    ctx.set_source_rgb(1, 1, 1)
-    ctx.set_line_width(2)
-    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
-    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
-    ctx.move_to(22, 5)
-    ctx.line_to(28, 5)
-    ctx.line_to(28, 11)
-    ctx.stroke()
-
-    # White diagonal arrow shaft
-    ctx.move_to(28, 5)
-    ctx.line_to(21, 12)
-    ctx.stroke()
 
     buf = io.BytesIO()
     surface.write_to_png(buf)

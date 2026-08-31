@@ -20,7 +20,7 @@ pr: none
 
 jobs:
   - job: build_linux
-    displayName: 'Build Linux (AppImage)'
+    displayName: 'Build Linux (deb)'
     pool:
       vmImage: ubuntu-latest
     steps:
@@ -45,13 +45,13 @@ jobs:
 
       - script: npm run dist:linux
         workingDirectory: electron
-        displayName: 'Build Linux (AppImage)'
+        displayName: 'Build Linux (deb)'
 
       - task: PublishPipelineArtifact@1
         inputs:
           targetPath: 'electron/dist'
-          artifactName: 'linux-appimage'
-          patterns: '*.AppImage'
+          artifactName: 'linux-deb'
+          patterns: '*.deb'
         displayName: 'Publish Linux artifact'
 
   - job: build_windows

@@ -252,9 +252,9 @@ npm run electron:build:mac    # macOS: dmg + zip (x64 + arm64)
 npm run electron:build:win    # Windows: nsis installer + portable exe
 ```
 
-Each of these runs `vite build --mode electron` in `frontend/` (base path `./`, per `vite.config.ts`) and then `electron-builder` in `electron/`. Build artifacts land in `electron/dist/` (installers, `.AppImage`, `.dmg`, `.exe`, etc., per `electron/package.json`'s `build.mac`/`build.win`/`build.linux` targets). Linux builds via `cd electron && npm run dist:linux`.
+Each of these runs `vite build --mode electron` in `frontend/` (base path `./`, per `vite.config.ts`) and then `electron-builder` in `electron/`. Build artifacts land in `electron/dist/` (installers, `.deb`, `.dmg`, `.exe`, etc., per `electron/package.json`'s `build.mac`/`build.win`/`build.linux` targets). Linux builds via `cd electron && npm run dist:linux`, producing a `.deb` package — `dpkg -i` (or double-clicking it in a GUI installer) installs it under `/opt/Postboy`, registers the app icon/menu entry, and adds a `postboy` command to the terminal; installing a newer `.deb` with the same package name upgrades the existing install in place rather than creating a second one.
 
-App icons live in `electron/resources/` (`icon.icns`/`.ico`/`.png`); `electron/generate_icons.py` regenerates them from a source image if you need to update branding.
+App icons live in `electron/resources/` (`icon.icns`/`.ico`/`.png`); `electron/generate_icons.py` regenerates them from the Bolt Dart glyph (ADR-023 §2.2) if you need to update branding. `icon.png` is force-added to git (see `.gitignore`'s blanket `*.png` rule) since CI needs it checked in to build the Linux package.
 
 ---
 

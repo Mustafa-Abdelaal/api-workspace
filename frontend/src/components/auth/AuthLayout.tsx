@@ -66,7 +66,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           POS
           <BoltDartIcon
             className={cn(
-              'mx-[-2px] mb-[-6px] h-[42px] w-[26px] shrink-0',
+              'mx-[-2px] mb-[2px] h-[42px] w-[26px] shrink-0',
               isDuelist
                 ? 'text-[var(--d-cyan)] drop-shadow-[0_0_6px_rgba(99,230,255,.7)]'
                 : 'text-[var(--w-accent)]',
