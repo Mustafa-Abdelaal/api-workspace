@@ -80,7 +80,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout>
-      <div className="rounded-lg border border-border bg-muted/10 p-6">
+      <>
         {/* Header */}
         <div className="mb-4">
           <h1 className="text-sm font-semibold text-foreground">Sign in</h1>
@@ -95,7 +95,7 @@ export function LoginPage() {
             className={cn(
               'px-3 h-7 text-xs font-medium border-b-2 transition-colors',
               activeTab === 'credentials'
-                ? 'border-foreground text-foreground -mb-px'
+                ? 'border-primary text-foreground -mb-px'
                 : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
             onClick={() => setActiveTab('credentials')}
@@ -106,7 +106,7 @@ export function LoginPage() {
             className={cn(
               'px-3 h-7 text-xs font-medium border-b-2 transition-colors',
               activeTab === 'token'
-                ? 'border-foreground text-foreground -mb-px'
+                ? 'border-primary text-foreground -mb-px'
                 : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
             onClick={() => setActiveTab('token')}
@@ -171,7 +171,7 @@ export function LoginPage() {
               <Button
                 type="submit"
                 size="sm"
-                className="w-full bg-blue-600 hover:bg-blue-500 text-white dark:bg-blue-600 dark:hover:bg-blue-500"
+                className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
                 disabled={login.isPending}
               >
                 {login.isPending ? 'Signing in…' : 'Sign in'}
@@ -204,7 +204,7 @@ export function LoginPage() {
             <Button
               type="submit"
               size="sm"
-              className="w-full bg-blue-600 hover:bg-blue-500 text-white dark:bg-blue-600 dark:hover:bg-blue-500"
+              className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
               disabled={tokenPending}
             >
               {tokenPending ? 'Validating…' : 'Sign in'}
@@ -221,7 +221,7 @@ export function LoginPage() {
           ) : config?.registration_enabled ? (
             <>
               Don't have an account?{' '}
-              <Link to="/register" className="text-foreground underline-offset-2 hover:underline">
+              <Link to="/register" className="text-primary underline-offset-2 hover:underline">
                 Create one
               </Link>
             </>
@@ -229,7 +229,7 @@ export function LoginPage() {
             "Don't have an account? Contact your admin."
           )}
         </p>
-      </div>
+      </>
     </AuthLayout>
   )
 }

@@ -20,6 +20,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
+import { AmbientTexture } from '@/components/AmbientTexture'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { useCreateFolder, useUpdateFolder } from '@/features/folders/queries/useFolderMutations'
@@ -666,8 +667,9 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
           role="tree"
           aria-label="Endpoints and folders"
           onKeyDown={handleTreeKeyDown}
-          className="px-1 space-y-0.5 overflow-x-auto"
+          className="relative isolate px-1 space-y-0.5 overflow-x-auto"
         >
+          <AmbientTexture />
           {isLoading && (
             <>
               <Skeleton className="h-7 w-full" />

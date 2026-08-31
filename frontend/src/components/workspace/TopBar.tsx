@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Braces, ChevronDown, Keyboard, Moon, RefreshCw, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
+import { BoltDartIcon } from '@/components/auth/BoltDartIcon'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -200,7 +201,8 @@ export function TopBar() {
   return (
     <>
       <header className="h-9 shrink-0 border-b border-border bg-sidebar flex items-center px-3 gap-3">
-        <div className="flex items-baseline gap-2">
+        <div className="flex items-center gap-1.5">
+          <BoltDartIcon className="h-3.5 w-3.5 text-primary" />
           <span className="font-mono text-xs font-bold tracking-widest text-foreground">
             POSTBOY
           </span>

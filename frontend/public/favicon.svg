@@ -1,7 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="7" fill="#2563EB"/>
-  <rect x="4" y="11" width="20" height="14" rx="2" fill="white" opacity="0.95"/>
-  <path d="M4 13L14 19.5L24 13" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M22 5H28V11" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M28 5L21 12" stroke="white" stroke-width="2" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .bolt { fill: #C2410C; }
+    @media (prefers-color-scheme: dark) {
+      .bolt { fill: #63E6FF; }
+    }
+  </style>
+  <polygon class="bolt" points="40,2 14,30 27,30 18,62 50,26 33,26"/>
 </svg>

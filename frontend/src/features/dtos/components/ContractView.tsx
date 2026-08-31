@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { FileCode2, Layers, Plus, Workflow } from 'lucide-react'
+import { AmbientTexture } from '@/components/AmbientTexture'
 import { Button } from '@/components/ui/button'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import { DTOManager } from './DTOManager'
@@ -59,7 +60,8 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
   const showGuidedEmptyState = !dtoLoading && !dto && !linkedResource
 
   return (
-    <div className="flex flex-col gap-0 divide-y divide-border h-full overflow-y-auto">
+    <div className="relative isolate flex flex-col gap-0 divide-y divide-border h-full overflow-y-auto">
+      <AmbientTexture />
       {!canEdit && (
         <div className="p-4">
           <RestrictedAccessNotice resource="contracts" />

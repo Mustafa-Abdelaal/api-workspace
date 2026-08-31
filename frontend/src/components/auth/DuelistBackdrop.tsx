@@ -1,0 +1,281 @@
+import { useEffect, useRef } from 'react'
+import { cn } from '@/lib/utils'
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
+
+const STAR_COUNT = 190
+const TUNNEL_STAR_COUNT = 260
+const CORNERS = ['tl', 'tr', 'bl', 'br'] as const
+
+interface TunnelStar {
+  angle: number
+  dist: number
+  speed: number
+}
+
+interface Comet {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  age: number
+}
+
+function setupCanvas(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; width: number; height: number } | null {
+  const parent = canvas.parentElement
+  if (!parent) return null
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const width = parent.clientWidth
+  const height = parent.clientHeight
+  canvas.width = width * dpr
+  canvas.height = height * dpr
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.scale(dpr, dpr)
+  return { ctx, width, height }
+}
+
+/**
+ * Duelist (dark theme) login backdrop — "space" (ADR-023 §3.5). Hex-grid + nebula + summoning
+ * rings + starfield are CSS/SVG; the warp tunnel and comets are a canvas + rAF loop, cleaned
+ * up on unmount so nothing leaks across route changes. Constellation-line overlays and
+ * ripple/shockwave pulses were explicitly tried and rejected (ADR-023 §5) — do not re-add them.
+ */
+export function DuelistBackdrop() {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const prefersReducedMotion = usePrefersReducedMotion()
+  const starsRef = useRef(
+    Array.from({ length: STAR_COUNT }, () => ({
+      size: 1 + Math.random() * 1.8,
+      left: Math.random() * 100,
+      top: Math.random() * 100,
+      duration: 0.9 + Math.random() * 1.6,
+      delay: Math.random() * 3,
+    })),
+  )
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const setup = setupCanvas(canvas)
+    if (!setup) return
+    const { ctx, width, height } = setup
+
+    const centerX = width / 2
+    const centerY = height * 0.3
+    const maxDist = Math.max(width, height) * 0.85
+
+    const tunnelStars: TunnelStar[] = Array.from({ length: TUNNEL_STAR_COUNT }, () => ({
+      angle: Math.random() * Math.PI * 2,
+      dist: Math.random() * maxDist,
+      speed: 3 + Math.random() * 7,
+    }))
+
+    const comets: Comet[] = []
+    let cometTimeoutId: number | undefined
+    let animationFrameId: number | undefined
+
+    function spawnComet() {
+      const edge = Math.floor(Math.random() * 4)
+      const speed = 9 + Math.random() * 7
+      let x = 0
+      let y = 0
+      let vx = 0
+      let vy = 0
+      if (edge === 0) {
+        x = Math.random() * width
+        y = -20
+        vx = (Math.random() - 0.5) * 4
+        vy = speed
+      } else if (edge === 1) {
+        x = width + 20
+        y = Math.random() * height
+        vx = -speed
+        vy = (Math.random() - 0.5) * 4
+      } else if (edge === 2) {
+        x = Math.random() * width
+        y = height + 20
+        vx = (Math.random() - 0.5) * 4
+        vy = -speed
+      } else {
+        x = -20
+        y = Math.random() * height
+        vx = speed
+        vy = (Math.random() - 0.5) * 4
+      }
+      comets.push({ x, y, vx, vy, age: 0 })
+      cometTimeoutId = window.setTimeout(spawnComet, 6000 + Math.random() * 5000)
+    }
+
+    function drawFrame() {
+      ctx.fillStyle = 'rgba(4,6,13,0.30)'
+      ctx.fillRect(0, 0, width, height)
+
+      for (const star of tunnelStars) {
+        let prevDist = star.dist
+        star.dist += star.speed
+        if (star.dist > maxDist) {
+          star.dist = 0
+          star.angle = Math.random() * Math.PI * 2
+          star.speed = 3 + Math.random() * 7
+          prevDist = 0
+        }
+        const x1 = centerX + Math.cos(star.angle) * prevDist
+        const y1 = centerY + Math.sin(star.angle) * prevDist
+        const x2 = centerX + Math.cos(star.angle) * star.dist
+        const y2 = centerY + Math.sin(star.angle) * star.dist
+        const t = star.dist / maxDist
+        ctx.strokeStyle = `rgba(140,225,255,${0.15 + t * 0.75})`
+        ctx.lineWidth = 0.5 + t * 2.4
+        ctx.beginPath()
+        ctx.moveTo(x1, y1)
+        ctx.lineTo(x2, y2)
+        ctx.stroke()
+      }
+
+      for (let i = comets.length - 1; i >= 0; i--) {
+        const comet = comets[i]
+        const prevX = comet.x
+        const prevY = comet.y
+        comet.x += comet.vx
+        comet.y += comet.vy
+        comet.age++
+        ctx.strokeStyle = 'rgba(230,250,255,0.9)'
+        ctx.lineWidth = 2.4
+        ctx.beginPath()
+        ctx.moveTo(prevX, prevY)
+        ctx.lineTo(comet.x, comet.y)
+        ctx.stroke()
+        ctx.fillStyle = 'rgba(255,255,255,0.95)'
+        ctx.beginPath()
+        ctx.arc(comet.x, comet.y, 1.8, 0, Math.PI * 2)
+        ctx.fill()
+        if (comet.x < -40 || comet.x > width + 40 || comet.y < -40 || comet.y > height + 40 || comet.age > 500) {
+          comets.splice(i, 1)
+        }
+      }
+    }
+
+    function loop() {
+      drawFrame()
+      if (!prefersReducedMotion) {
+        animationFrameId = requestAnimationFrame(loop)
+      }
+    }
+
+    loop() // always draw at least one static frame, even under reduced motion
+
+    if (!prefersReducedMotion) {
+      cometTimeoutId = window.setTimeout(spawnComet, 3000 + Math.random() * 3000)
+    }
+
+    return () => {
+      if (animationFrameId !== undefined) cancelAnimationFrame(animationFrameId)
+      if (cometTimeoutId !== undefined) window.clearTimeout(cometTimeoutId)
+    }
+  }, [prefersReducedMotion])
+
+  return (
+    <div
+      aria-hidden
+      data-testid="duelist-backdrop"
+      className="absolute inset-0 z-[1] [background:radial-gradient(circle_at_50%_34%,var(--d-bg1)_0%,var(--d-bg0)_70%)]"
+    >
+      {/* Deepest layer: hex-grid texture — "field" texture instead of an empty gradient
+          (ADR-023 §3.5, fixed the explicit "it's really bare!!" complaint). */}
+      <div
+        className="absolute inset-0 z-0 opacity-[0.14] [background-image:repeating-linear-gradient(60deg,rgba(99,230,255,.5)_0_1px,transparent_1px_46px),repeating-linear-gradient(-60deg,rgba(99,230,255,.5)_0_1px,transparent_1px_46px),repeating-linear-gradient(0deg,rgba(99,230,255,.35)_0_1px,transparent_1px_46px)]"
+      />
+
+      {/* Nebula blobs — slow independent drift per blob. */}
+      <div
+        className={cn(
+          'absolute left-[-8%] top-[4%] z-0 h-[340px] w-[340px] rounded-full mix-blend-screen blur-[46px] [background:radial-gradient(circle,rgba(99,230,255,.32),transparent_70%)]',
+          !prefersReducedMotion && 'animate-[nebula-drift-a_70s_ease-in-out_infinite_alternate]',
+        )}
+      />
+      <div
+        className={cn(
+          'absolute bottom-[2%] right-[-10%] z-0 h-[280px] w-[280px] rounded-full mix-blend-screen blur-[46px] [background:radial-gradient(circle,rgba(150,110,255,.26),transparent_70%)]',
+          !prefersReducedMotion && 'animate-[nebula-drift-b_85s_ease-in-out_infinite_alternate]',
+        )}
+      />
+      <div
+        className={cn(
+          'absolute left-[55%] top-[40%] z-0 h-[220px] w-[220px] rounded-full mix-blend-screen blur-[46px] [background:radial-gradient(circle,rgba(99,230,255,.18),transparent_70%)]',
+          !prefersReducedMotion && 'animate-[nebula-drift-a_95s_ease-in-out_infinite_alternate-reverse]',
+        )}
+      />
+
+      {/* Summoning rings — Master Duel HUD dressing. */}
+      <svg
+        viewBox="0 0 200 200"
+        aria-hidden
+        className={cn(
+          'absolute -bottom-[70px] -right-[70px] z-[1] h-[400px] w-[400px] opacity-[0.24]',
+          !prefersReducedMotion && 'animate-[spin-slow_100s_linear_infinite]',
+        )}
+      >
+        <circle cx="100" cy="100" r="90" fill="none" stroke="#63E6FF" strokeWidth="1.5" strokeDasharray="2 10" />
+        <circle cx="100" cy="100" r="70" fill="none" stroke="#63E6FF" strokeWidth="1" />
+        <polygon points="100,20 165,60 165,140 100,180 35,140 35,60" fill="none" stroke="#63E6FF" strokeWidth="1" />
+      </svg>
+      <svg
+        viewBox="0 0 200 200"
+        aria-hidden
+        className={cn(
+          'absolute -left-[80px] -top-[60px] z-[1] h-[260px] w-[260px] opacity-[0.16]',
+          !prefersReducedMotion && 'animate-[spin-slow_140s_linear_infinite_reverse]',
+        )}
+      >
+        <circle cx="100" cy="100" r="85" fill="none" stroke="#63E6FF" strokeWidth="1.5" strokeDasharray="3 8" />
+        <circle cx="100" cy="100" r="55" fill="none" stroke="#63E6FF" strokeWidth="1" />
+      </svg>
+
+      {/* Deep starfield — deliberately dense/fast twinkle per explicit request (ADR-023 §3.5). */}
+      <div aria-hidden data-testid="duelist-starfield" className="absolute inset-0 z-[1]">
+        {starsRef.current.map((star, i) => (
+          <div
+            key={i}
+            className="absolute rounded-full bg-[#63E6FF]"
+            style={{
+              width: star.size,
+              height: star.size,
+              left: `${star.left}%`,
+              top: `${star.top}%`,
+              opacity: prefersReducedMotion ? 0.6 : undefined,
+              animation: prefersReducedMotion ? undefined : `bolt-twinkle ${star.duration}s ease-in-out infinite`,
+              animationDelay: prefersReducedMotion ? undefined : `${star.delay}s`,
+            }}
+          />
+        ))}
+      </div>
+
+      {/* Warp tunnel + comets — canvas, own rAF loop. */}
+      <canvas ref={canvasRef} className="absolute inset-0 z-[2] h-full w-full" />
+
+      {/* Holographic sweep. */}
+      <div
+        aria-hidden
+        className={cn(
+          'absolute -top-[20%] left-[-60%] z-[2] h-[140%] w-[36%] rotate-[8deg] mix-blend-screen [background:linear-gradient(100deg,transparent,rgba(153,230,255,.14),transparent)]',
+          !prefersReducedMotion && 'animate-[holo-sweep_13s_ease-in-out_infinite]',
+        )}
+      />
+
+      {/* Gold HUD corner brackets. */}
+      {CORNERS.map((corner) => (
+        <div
+          key={corner}
+          aria-hidden
+          className={cn(
+            'absolute z-[5] h-[30px] w-[30px] border-[var(--d-gold)]',
+            corner === 'tl' && 'left-3.5 top-3.5 border-l-2 border-t-2',
+            corner === 'tr' && 'right-3.5 top-3.5 border-r-2 border-t-2',
+            corner === 'bl' && 'bottom-3.5 left-3.5 border-b-2 border-l-2',
+            corner === 'br' && 'bottom-3.5 right-3.5 border-b-2 border-r-2',
+          )}
+        />
+      ))}
+    </div>
+  )
+}

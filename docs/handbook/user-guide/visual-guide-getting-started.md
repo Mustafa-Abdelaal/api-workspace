@@ -16,9 +16,11 @@ see the [Auth & Accounts guide](auth-accounts.md) and the [Project Settings guid
 
 ## 1. Signing in
 
-This is the first thing you see when you open Postboy without an active session.
+This is the first thing you see when you open Postboy without an active session. Click the glowing disc
+above the card to switch between the dark "Duelist" look and the light "Wanderer" desert look — it's the
+same theme preference used throughout the rest of the app.
 
-![The Sign In screen, centered on a dark page, with the Postboy wordmark above it](images/getting-started/01-login-full.png)
+![The Sign In screen: a full-bleed animated backdrop (dark "Duelist" theme shown here) with the Bolt Dart wordmark and a glowing disc above the card — the same disc doubles as the theme toggle](images/getting-started/01-login-full.png)
 
 The card itself has two tabs — most people only ever use the first one:
 

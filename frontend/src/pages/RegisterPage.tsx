@@ -56,7 +56,7 @@ export function RegisterPage() {
   if (configLoading) {
     return (
       <AuthLayout>
-        <div className="rounded-lg border border-border bg-muted/10 p-6 h-64 flex items-center justify-center text-xs text-muted-foreground">
+        <div className="flex h-64 items-center justify-center text-xs text-muted-foreground">
           Loading…
         </div>
       </AuthLayout>
@@ -69,7 +69,7 @@ export function RegisterPage() {
   if (configError) {
     return (
       <AuthLayout>
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-xs text-red-700 dark:text-destructive">
+        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-red-700 dark:text-destructive">
           Couldn&rsquo;t load configuration. Try again, or{' '}
           <Link to="/login" className="underline underline-offset-2">sign in</Link> if you already have an account.
         </div>
@@ -113,7 +113,7 @@ export function RegisterPage() {
 
   return (
     <AuthLayout>
-      <div className="rounded-lg border border-border bg-muted/10 p-6">
+      <>
         {/* Header */}
         <div className="mb-5">
           <h1 className="text-sm font-semibold text-foreground">Create account</h1>
@@ -219,7 +219,7 @@ export function RegisterPage() {
           <Button
             type="submit"
             size="sm"
-            className="w-full bg-blue-600 hover:bg-blue-500 text-white dark:bg-blue-600 dark:hover:bg-blue-500"
+            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
             disabled={register.isPending}
           >
             {register.isPending ? 'Creating account…' : 'Create account'}
@@ -250,11 +250,11 @@ export function RegisterPage() {
         {/* Footer link */}
         <p className="mt-4 text-center text-xs text-muted-foreground">
           Already have an account?{' '}
-          <Link to="/login" className="text-foreground underline-offset-2 hover:underline">
+          <Link to="/login" className="text-primary underline-offset-2 hover:underline">
             Sign in
           </Link>
         </p>
-      </div>
+      </>
     </AuthLayout>
   )
 }
