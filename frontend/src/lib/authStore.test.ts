@@ -14,30 +14,33 @@ const mockUser: User = {
 describe('authStore', () => {
   beforeEach(() => {
     // Reset in-memory state and wipe localStorage so persist state doesn't leak
-    useAuthStore.setState({ token: null, user: null })
+    useAuthStore.setState({ token: null, accessToken: null, user: null })
     localStorage.clear()
   })
 
-  it('initializes with null token and null user', () => {
-    const { token, user } = useAuthStore.getState()
+  it('initializes with null token, accessToken, and user', () => {
+    const { token, accessToken, user } = useAuthStore.getState()
     expect(token).toBeNull()
+    expect(accessToken).toBeNull()
     expect(user).toBeNull()
   })
 
   // ── setAuth ──────────────────────────────────────────────────────────────
 
   describe('setAuth', () => {
-    it('stores both the token and user', () => {
-      useAuthStore.getState().setAuth('tok-abc123', mockUser)
-      const { token, user } = useAuthStore.getState()
+    it('stores the token, accessToken, and user', () => {
+      useAuthStore.getState().setAuth('tok-abc123', 'access-abc123', mockUser)
+      const { token, accessToken, user } = useAuthStore.getState()
       expect(token).toBe('tok-abc123')
+      expect(accessToken).toBe('access-abc123')
       expect(user).toEqual(mockUser)
     })
 
     it('overwrites a previously stored token on re-login', () => {
-      useAuthStore.getState().setAuth('old-token', mockUser)
-      useAuthStore.getState().setAuth('new-token', { ...mockUser, name: 'New Name' })
+      useAuthStore.getState().setAuth('old-token', 'old-access', mockUser)
+      useAuthStore.getState().setAuth('new-token', 'new-access', { ...mockUser, name: 'New Name' })
       expect(useAuthStore.getState().token).toBe('new-token')
+      expect(useAuthStore.getState().accessToken).toBe('new-access')
       expect(useAuthStore.getState().user?.name).toBe('New Name')
     })
   })
@@ -46,10 +49,11 @@ describe('authStore', () => {
 
   describe('setUser', () => {
     it('updates the user without touching the token', () => {
-      useAuthStore.setState({ token: 'existing-token', user: mockUser })
+      useAuthStore.setState({ token: 'existing-token', accessToken: 'existing-access', user: mockUser })
       const refreshed = { ...mockUser, name: 'Refreshed Name' }
       useAuthStore.getState().setUser(refreshed)
       expect(useAuthStore.getState().token).toBe('existing-token')
+      expect(useAuthStore.getState().accessToken).toBe('existing-access')
       expect(useAuthStore.getState().user?.name).toBe('Refreshed Name')
     })
   })
@@ -57,11 +61,12 @@ describe('authStore', () => {
   // ── clearAuth ─────────────────────────────────────────────────────────────
 
   describe('clearAuth', () => {
-    it('resets token and user to null', () => {
-      useAuthStore.setState({ token: 'some-token', user: mockUser })
+    it('resets token, accessToken, and user to null', () => {
+      useAuthStore.setState({ token: 'some-token', accessToken: 'some-access', user: mockUser })
       useAuthStore.getState().clearAuth()
-      const { token, user } = useAuthStore.getState()
+      const { token, accessToken, user } = useAuthStore.getState()
       expect(token).toBeNull()
+      expect(accessToken).toBeNull()
       expect(user).toBeNull()
     })
   })

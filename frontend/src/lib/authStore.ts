@@ -9,8 +9,13 @@ export const AUTH_STORAGE_KEY = 'auth-storage'
 
 export interface AuthState {
   token: string | null
+  // The exact personal_access_tokens.token column value (no id| prefix, no hashing) —
+  // shown on /profile as-is, since it's what AuthService::resolveUserFromToken() matches
+  // against for login-by-token. Distinct from `token`, the Sanctum bearer credential
+  // sent on every request's Authorization header.
+  accessToken: string | null
   user: User | null
-  setAuth: (token: string, user: User) => void
+  setAuth: (token: string, accessToken: string, user: User) => void
   setUser: (user: User) => void
   clearAuth: () => void
 }
@@ -19,10 +24,11 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       token: null,
+      accessToken: null,
       user: null,
-      setAuth: (token, user) => set({ token, user }),
+      setAuth: (token, accessToken, user) => set({ token, accessToken, user }),
       setUser: (user) => set({ user }),
-      clearAuth: () => set({ token: null, user: null }),
+      clearAuth: () => set({ token: null, accessToken: null, user: null }),
     }),
     {
       name: AUTH_STORAGE_KEY,

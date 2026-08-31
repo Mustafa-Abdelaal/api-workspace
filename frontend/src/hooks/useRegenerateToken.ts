@@ -12,7 +12,7 @@ export function useRegenerateToken() {
     mutationFn: regenerateToken,
     onSuccess: (data) => {
       if (user) {
-        setAuth(data.token, user)
+        setAuth(data.token, data.access_token, user)
       }
       toast.info('New token generated — save it now', { duration: 6000 })
     },

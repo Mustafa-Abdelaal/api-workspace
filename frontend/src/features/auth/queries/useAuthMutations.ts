@@ -18,7 +18,7 @@ export function useLogin() {
   return useMutation({
     mutationFn: login,
     onSuccess: (data) => {
-      setAuth(data.token, data.user)
+      setAuth(data.token, data.access_token, data.user)
       // Restore this user's own tabs/active-tab (2026-08-20 UX audit P1-1) — if this
       // machine still has a leftover session from a *different* account, this replaces
       // it in memory rather than leaving it visible under the newly-logged-in user.
@@ -35,7 +35,7 @@ export function useRegister() {
   return useMutation({
     mutationFn: register,
     onSuccess: (data) => {
-      setAuth(data.token, data.user)
+      setAuth(data.token, data.access_token, data.user)
       loadUIStoreForUser(data.user.id)
       toast.success(`Welcome, ${data.user.name} — let's create your first project`)
       navigate('/workspace')

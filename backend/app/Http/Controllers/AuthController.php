@@ -27,6 +27,7 @@ class AuthController extends BaseController
         return response()->json([
             'user' => new UserResource($result['user']),
             'token' => $result['token'],
+            'access_token' => $result['access_token'],
         ], 201);
     }
 
@@ -37,13 +38,15 @@ class AuthController extends BaseController
         return response()->json([
             'user' => new UserResource($result['user']),
             'token' => $result['token'],
+            'access_token' => $result['access_token'],
         ]);
     }
 
-    public function logout(Request $request): Response
+    public function logout(): Response
     {
-        $request->user()->currentAccessToken()->delete();
-
+        // Intentionally does not revoke the token: it's a reusable login credential
+        // (AuthService::resolveUserFromToken()), not a session — logging out here
+        // only ends this client's local session, not the token's validity.
         return response()->noContent();
     }
 

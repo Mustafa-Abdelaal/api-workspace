@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
 import { ProfilePage } from './ProfilePage'
 import { server } from '@/test/server'
-import { mockUser, mockToken } from '@/test/handlers'
+import { mockUser, mockToken, mockAccessToken } from '@/test/handlers'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -24,7 +24,7 @@ function renderProfilePage() {
 
 describe('ProfilePage', () => {
   beforeEach(() => {
-    useAuthStore.setState({ token: mockToken, user: mockUser })
+    useAuthStore.setState({ token: mockToken, accessToken: mockAccessToken, user: mockUser })
   })
 
   // ── Rendering ─────────────────────────────────────────────────────────────
@@ -43,16 +43,16 @@ describe('ProfilePage', () => {
     // ProfilePage masks as: first 8 chars + 24 bullet chars
     const codeEl = document.querySelector('code')
     expect(codeEl).not.toBeNull()
-    expect(codeEl!.textContent).toContain(mockToken.slice(0, 8))
+    expect(codeEl!.textContent).toContain(mockAccessToken.slice(0, 8))
   })
 
   it('toggles token visibility when the show/hide button is clicked', async () => {
     const user = userEvent.setup()
     renderProfilePage()
     await user.click(screen.getByRole('button', { name: 'Show token' }))
-    expect(screen.getByText(mockToken)).toBeInTheDocument()
+    expect(screen.getByText(mockAccessToken)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Hide token' }))
-    expect(screen.queryByText(mockToken)).not.toBeInTheDocument()
+    expect(screen.queryByText(mockAccessToken)).not.toBeInTheDocument()
   })
 
   // ── Account section ───────────────────────────────────────────────────────
@@ -143,9 +143,9 @@ describe('ProfilePage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Copy token' }))
 
-    expect(writeText).toHaveBeenCalledWith(mockToken)
+    expect(writeText).toHaveBeenCalledWith(mockAccessToken)
     // Token must not be revealed visually
-    expect(screen.queryByText(mockToken)).not.toBeInTheDocument()
+    expect(screen.queryByText(mockAccessToken)).not.toBeInTheDocument()
 
     writeText.mockRestore()
   })

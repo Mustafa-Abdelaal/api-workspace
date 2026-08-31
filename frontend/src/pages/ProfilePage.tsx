@@ -16,7 +16,7 @@ import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 
 export function ProfilePage() {
   const user = useAuthStore((s) => s.user)
-  const token = useAuthStore((s) => s.token)
+  const accessToken = useAuthStore((s) => s.accessToken)
   const { data: projects = [] } = useProjectList()
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
@@ -39,7 +39,7 @@ export function ProfilePage() {
 
   const [showToken, setShowToken] = useState(false)
   const [copied, setCopied] = useState(false)
-  const maskedToken = token ? `${token.slice(0, 8)}${'•'.repeat(24)}` : '—'
+  const maskedToken = accessToken ? `${accessToken.slice(0, 8)}${'•'.repeat(24)}` : '—'
 
   function handleProfileSubmit(e: FormEvent) {
     e.preventDefault()
@@ -274,15 +274,15 @@ export function ProfilePage() {
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <code className="flex-1 font-mono text-xs text-muted-foreground bg-muted/30 border border-border/50 rounded px-2 h-8 flex items-center overflow-hidden">
-                  {showToken ? token : maskedToken}
+                  {showToken ? accessToken : maskedToken}
                 </code>
                 <Button
                   variant="ghost"
                   size="sm"
                   className="h-8 w-8 p-0 shrink-0"
                   onClick={() => {
-                    if (token) {
-                      void navigator.clipboard.writeText(token)
+                    if (accessToken) {
+                      void navigator.clipboard.writeText(accessToken)
                       setCopied(true)
                       setTimeout(() => setCopied(false), 1500)
                     }

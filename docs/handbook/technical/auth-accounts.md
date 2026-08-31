@@ -22,6 +22,8 @@ Instead of email/password, you can submit a `token` field containing a **literal
 
 Worth being precise about what this means in practice: **anyone who can read a row out of the access-token table can log in as that account**, with no password involved at all. That's a deliberate developer/QA convenience for this tool, not a production-grade credential exchange — treat it accordingly, and don't treat a copyable token value as something safe to leave lying around.
 
+You don't actually need direct database access to get this value: the **Access Token** section of your own [Profile](../user-guide/auth-accounts.md#your-profile) shows it verbatim — the client is handed this exact stored value (separately from the normal bearer credential used for authenticated API calls) at register/login/regenerate time specifically so the profile page never has to show a mutated or re-derived string.
+
 Either path finishes the same way: any existing session under the same device name is deleted first (so logging in again under the same device name replaces that session rather than piling up a second one), and a fresh token is issued with a long default expiration (roughly a year, configurable).
 
 ---
@@ -32,7 +34,7 @@ The client keeps the current token and user object in a small, persisted, purely
 
 Route access is gated by two complementary guards: one that redirects an unauthenticated visitor away from anything requiring a session, and a mirror-image one that redirects an already-authenticated user away from the login/register screens themselves (so you can't "log in" again while already logged in).
 
-**Logging out** deletes only the current session's token server-side — other devices or browser sessions you're logged into elsewhere are entirely unaffected. Client-side, logging out always clears local session state, cached data, and open-tab state regardless of whether the server-side delete call actually succeeds — this is deliberate, specifically so that an already-expired or already-invalid session can still be "logged out of" locally, and so nothing from one person's session can leak into the next person's, if they share a machine.
+**Logging out** does not revoke the token server-side at all — it only clears local session state, cached data, and open-tab state on this client. This is deliberate: the access token is a reusable login credential (see the raw access-token login path above), not a one-time session, so revoking it on every logout would make that login path pointless — you'd have to fetch a fresh token every time before you could log back in with it. Because nothing server-side needs to succeed, logging out always clears the local session even if the network request itself fails, so nothing from one person's session can leak into the next person's if they share a machine. The only way to actually invalidate a token is **Regenerate token** (below), or deleting it directly.
 
 **Regenerating your token** is more aggressive than logging out: it deletes every session token you currently have, everywhere, and issues exactly one new one, under the same device-name label the request came from. There's no separate refresh-token rotation mechanism — a token is simply valid until it expires or you explicitly regenerate it.
 

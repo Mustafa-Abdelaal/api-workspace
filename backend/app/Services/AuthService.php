@@ -35,9 +35,14 @@ class AuthService extends BaseService
             $this->teamService->addMember($defaultTeam, $user);
         }
 
+        $newToken = $user->createToken('api', ['*'], now()->addMinutes((int) config('sanctum.expiration')));
+
         return [
             'user' => $user,
-            'token' => $user->createToken('api', ['*'], now()->addMinutes((int) config('sanctum.expiration')))->plainTextToken,
+            'token' => $newToken->plainTextToken,
+            // The exact personal_access_tokens.token column value — what resolveUserFromToken()
+            // matches on for login-by-token, not the id-prefixed Sanctum plainTextToken above.
+            'access_token' => $newToken->accessToken->token,
         ];
     }
 
@@ -49,9 +54,12 @@ class AuthService extends BaseService
 
         $user->tokens()->where('name', $dto->deviceName)->delete();
 
+        $newToken = $user->createToken($dto->deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')));
+
         return [
             'user' => $user,
-            'token' => $user->createToken($dto->deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')))->plainTextToken,
+            'token' => $newToken->plainTextToken,
+            'access_token' => $newToken->accessToken->token,
         ];
     }
 
@@ -107,13 +115,18 @@ class AuthService extends BaseService
         ]);
     }
 
-    public function regenerateToken(User $user): string
+    public function regenerateToken(User $user): array
     {
         $currentToken = $user->currentAccessToken();
         $deviceName = $currentToken->name;
 
         $user->tokens()->delete();
 
-        return $user->createToken($deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')))->plainTextToken;
+        $newToken = $user->createToken($deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')));
+
+        return [
+            'token' => $newToken->plainTextToken,
+            'access_token' => $newToken->accessToken->token,
+        ];
     }
 }

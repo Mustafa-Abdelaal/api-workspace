@@ -59,8 +59,8 @@ export function changePassword(payload: ChangePasswordPayload): Promise<void> {
   })
 }
 
-export function regenerateToken(): Promise<{ token: string }> {
-  return apiFetch<{ token: string }>('/auth/token/regenerate', {
+export function regenerateToken(): Promise<{ token: string; access_token: string }> {
+  return apiFetch<{ token: string; access_token: string }>('/auth/token/regenerate', {
     method: 'POST',
   })
 }

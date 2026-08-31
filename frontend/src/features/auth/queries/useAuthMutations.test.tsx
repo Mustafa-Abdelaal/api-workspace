@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { useUIStore, resetUIStore, loadUIStoreForUser } from '@/lib/store'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockToken } from '@/test/handlers'
+import { mockUser, mockToken, mockAccessToken } from '@/test/handlers'
 import { useLogout } from './useAuthMutations'
 
 function renderUseLogout() {
@@ -22,7 +22,7 @@ function renderUseLogout() {
 }
 
 function seedSession() {
-  useAuthStore.getState().setAuth(mockToken, mockUser)
+  useAuthStore.getState().setAuth(mockToken, mockAccessToken, mockUser)
   useUIStore.setState({
     openTabs: [{ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' }],
     activeTabId: 'ep-1',
@@ -91,7 +91,7 @@ describe('useLogout', () => {
   // on logout; they must survive so logging back in restores the working set instead
   // of dropping the user onto a first-run empty state.
   it("preserves this user's own tabs across a logout/login cycle", async () => {
-    useAuthStore.getState().setAuth(mockToken, mockUser)
+    useAuthStore.getState().setAuth(mockToken, mockAccessToken, mockUser)
     loadUIStoreForUser(mockUser.id)
     useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
     expect(useUIStore.getState().openTabs).toHaveLength(1)
@@ -114,7 +114,7 @@ describe('useLogout', () => {
   // Same rationale/pattern as recentEndpoints/openTabs above — a favorite is a
   // per-user, per-machine-namespaced pin, not session data to discard outright.
   it("preserves this user's own favorite endpoints across a logout/login cycle", async () => {
-    useAuthStore.getState().setAuth(mockToken, mockUser)
+    useAuthStore.getState().setAuth(mockToken, mockAccessToken, mockUser)
     loadUIStoreForUser(mockUser.id)
     useUIStore.getState().toggleFavoriteEndpoint({
       endpointId: 'ep-1',

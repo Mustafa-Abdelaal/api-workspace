@@ -38,8 +38,6 @@ class ProfileController extends BaseController
 
     public function regenerateToken(Request $request): JsonResponse
     {
-        $token = $this->authService->regenerateToken($request->user());
-
-        return response()->json(['token' => $token]);
+        return response()->json($this->authService->regenerateToken($request->user()));
     }
 }

@@ -147,11 +147,12 @@ class ProfileControllerTest extends TestCase
             ->postJson('/api/auth/token/regenerate');
 
         $response->assertStatus(200)
-            ->assertJsonStructure(['token']);
+            ->assertJsonStructure(['token', 'access_token']);
 
         $newToken = $response->json('token');
         $this->assertNotEmpty($newToken);
         $this->assertNotEquals($oldToken->plainTextToken, $newToken);
+        $this->assertNotEmpty($response->json('access_token'));
     }
 
     public function test_regenerate_token_replaces_old_token_in_database(): void

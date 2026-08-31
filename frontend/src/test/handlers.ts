@@ -21,6 +21,9 @@ export const mockUser: User = {
 
 export const mockToken = 'sanctum|test-token-abc123'
 
+/** The raw personal_access_tokens.token column value — what login-by-token/`/profile` display use. */
+export const mockAccessToken = 'test-access-token-raw-db-value'
+
 /** Stable ID returned by the POST /projects MSW handler — reference this in tests instead of duplicating the raw string. */
 export const mockCreatedProjectId = '01JRTEST000000PROJ9999999'
 
@@ -340,7 +343,7 @@ export const handlers = [
   // ── Auth ────────────────────────────────────────────────────────────────────
 
   http.post(`${API}/auth/register`, () => {
-    return HttpResponse.json({ user: mockUser, token: mockToken }, { status: 201 })
+    return HttpResponse.json({ user: mockUser, token: mockToken, access_token: mockAccessToken }, { status: 201 })
   }),
 
   http.post(`${API}/auth/login`, async ({ request }) => {
@@ -355,7 +358,7 @@ export const handlers = [
           { status: 422 },
         )
       }
-      return HttpResponse.json({ user: mockUser, token: mockToken })
+      return HttpResponse.json({ user: mockUser, token: mockToken, access_token: mockAccessToken })
     }
     if (body.password === 'wrongpassword') {
       return HttpResponse.json(
@@ -366,7 +369,7 @@ export const handlers = [
         { status: 422 },
       )
     }
-    return HttpResponse.json({ user: mockUser, token: mockToken })
+    return HttpResponse.json({ user: mockUser, token: mockToken, access_token: mockAccessToken })
   }),
 
   http.post(`${API}/auth/logout`, () => {
@@ -1182,7 +1185,7 @@ export const handlers = [
     if (!auth?.startsWith('Bearer ')) {
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
-    return HttpResponse.json({ token: 'sanctum|new-token-xyz789' })
+    return HttpResponse.json({ token: 'sanctum|new-token-xyz789', access_token: 'new-access-token-raw-db-value' })
   }),
 
   // ── Admin users ───────────────────────────────────────────────────────────────

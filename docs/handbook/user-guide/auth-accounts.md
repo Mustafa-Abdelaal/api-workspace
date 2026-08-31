@@ -35,6 +35,7 @@ Click your email in the top-right corner of the workspace header to open your **
 
 - **Update your display name.**
 - **Change your password** — you'll need to type your current password plus a new one (twice, to confirm).
+- **View your access token** — the Access Token section shows the exact string used by the raw-token login method described above (click the eye icon to reveal it, or the copy icon to copy it without revealing it). It stays valid — including across logging out — until you regenerate it.
 - **Regenerate your API token** — invalidates every session you currently have logged in anywhere (all devices, all browser tabs) and issues you one brand-new token. Use this if you think a token of yours may have leaked, or just want a clean slate.
 
 ---
@@ -42,6 +43,8 @@ Click your email in the top-right corner of the workspace header to open your **
 ## Logging out
 
 **Log out** is in the top-right of the workspace header, and also in the header of the standalone **Profile** and **Admin Users** pages — so you're never stuck needing to navigate back to the workspace just to sign out. It only ends *this* session — if you're logged in elsewhere (another browser, another device), those stay active. Logging out hides your open tabs, active environment, and cached data from this browser, so the next person to log in on this machine never sees anything left over from your session — but your own tabs aren't discarded: log back in on the same machine and your working set comes right back. Your device preferences (theme, panel widths) were never session data and are unaffected by logging out either way.
+
+Logging out does **not** invalidate your access token — it stays usable with the raw-token login method above even after you've logged out. If you want to actually invalidate it (e.g., you think it leaked), use **Regenerate your API token** in your Profile instead.
 
 ---
 

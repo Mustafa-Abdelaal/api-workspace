@@ -30,6 +30,7 @@ class AuthControllerTest extends TestCase
             ->assertJsonStructure([
                 'user' => ['id', 'name', 'email', 'created_at'],
                 'token',
+                'access_token',
             ])
             ->assertJsonPath('user.email', 'ada@example.com')
             ->assertJsonPath('user.name', 'Ada Lovelace');
@@ -39,6 +40,7 @@ class AuthControllerTest extends TestCase
         $this->assertArrayNotHasKey('password', $response->json('user'));
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('user.id'));
         $this->assertNotEmpty($response->json('token'));
+        $this->assertNotEmpty($response->json('access_token'));
     }
 
     public function test_register_assigns_user_to_default_team_when_teams_are_seeded(): void
@@ -116,12 +118,14 @@ class AuthControllerTest extends TestCase
             ->assertJsonStructure([
                 'user' => ['id', 'name', 'email', 'created_at'],
                 'token',
+                'access_token',
             ])
             ->assertJsonPath('user.id', $user->id);
 
         $this->assertDatabaseCount('personal_access_tokens', 1);
         $this->assertArrayNotHasKey('password', $response->json('user'));
         $this->assertNotEmpty($response->json('token'));
+        $this->assertNotEmpty($response->json('access_token'));
     }
 
     public function test_login_replaces_existing_token_for_same_device(): void
@@ -260,8 +264,11 @@ class AuthControllerTest extends TestCase
     // POST /api/auth/logout
     // -------------------------------------------------------------------------
 
-    public function test_logout_revokes_current_token(): void
+    public function test_logout_does_not_revoke_current_token(): void
     {
+        // The access token is a reusable login credential (AuthService::resolveUserFromToken()),
+        // not a session — logging out must not revoke it, or logging back in with the
+        // same token would be impossible. Only regenerateToken() revokes tokens.
         $user = User::factory()->create();
         $newToken = $user->createToken('api');
         $plainTextToken = $newToken->plainTextToken;
@@ -270,7 +277,7 @@ class AuthControllerTest extends TestCase
             ->postJson('/api/auth/logout')
             ->assertStatus(204);
 
-        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $newToken->accessToken->id]);
+        $this->assertDatabaseHas('personal_access_tokens', ['id' => $newToken->accessToken->id]);
     }
 
     public function test_logout_requires_authentication(): void
