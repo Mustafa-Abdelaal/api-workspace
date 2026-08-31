@@ -55,6 +55,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const draft = useUIStore((s) => s.requestDrafts[tabId])
   const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'form')
   const formRows = useUIStore((s) => s.formRows[tabId] ?? EMPTY_FORM_ROWS)
+  const urlencodedRows = useUIStore((s) => s.urlencodedRows[tabId] ?? EMPTY_FORM_ROWS)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const chainRules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_CHAIN_RULES)
@@ -105,7 +106,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     const globalScope = buildVariableMap(globalVariables)
     const scopes = [sessionScope, envScope, projectScope, globalScope]
 
-    // Determine effective body string: form rows take precedence over raw draft body
+    // Determine effective body string: form/urlencoded rows take precedence over raw draft body
     const rawBody: string | null = (() => {
       if (!BODY_METHODS.has(draft.method)) return null
       if (bodyMode === 'form') {
@@ -113,8 +114,17 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         if (enabled.length === 0) return null
         return JSON.stringify(Object.fromEntries(enabled.map((r) => [r.key, r.value])))
       }
+      if (bodyMode === 'urlencoded') {
+        const enabled = urlencodedRows.filter((r) => r.enabled && r.key.trim())
+        if (enabled.length === 0) return null
+        return enabled.map((r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(r.value)}`).join('&')
+      }
       return draft.body.trim() ? draft.body : null
     })()
+    // Matches the Content-Type `setBodyMode` already corrects any leftover explicit
+    // header to when the user picks this encoder (`lib/store.ts`) — this is the
+    // invisible default applied when no explicit header is present at all.
+    const defaultContentType = bodyMode === 'urlencoded' ? 'application/x-www-form-urlencoded' : 'application/json'
 
     const explicitHeaders = draft.headers
       .filter((h) => h.enabled && h.key.trim())
@@ -144,11 +154,13 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       disabledProjectHeaderIds: disabledProjectHeaders,
       baseUrl: projectBaseUrl,
       extraQueryParams,
+      defaultContentType,
     })
   }, [
     draft,
     bodyMode,
     formRows,
+    urlencodedRows,
     sessionOverrides,
     envVarRows,
     projectVarRows,

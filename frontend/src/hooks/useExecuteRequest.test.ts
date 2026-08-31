@@ -1228,6 +1228,137 @@ describe('useExecuteRequest', () => {
     expect(capturedContentType).toBe('application/json')
   })
 
+  // ── Urlencoded body mode ──────────────────────────────────────────────────
+
+  it('sends enabled urlencoded rows as a key=value&... string when bodyMode is urlencoded', async () => {
+    let capturedBody = ''
+    server.use(
+      http.post(TEST_URL, async ({ request }) => {
+        capturedBody = await request.text()
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'urlencoded' },
+      urlencodedRows: {
+        [TAB_ID]: [
+          { id: 'r1', key: 'grant_type', value: 'client_credentials', enabled: true },
+          { id: 'r2', key: 'client_id', value: 'abc 123', enabled: true },
+        ],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedBody).toBe('grant_type=client_credentials&client_id=abc%20123')
+  })
+
+  it('excludes disabled urlencoded rows from the serialized body', async () => {
+    let capturedBody = ''
+    server.use(
+      http.post(TEST_URL, async ({ request }) => {
+        capturedBody = await request.text()
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'urlencoded' },
+      urlencodedRows: {
+        [TAB_ID]: [
+          { id: 'r1', key: 'grant_type', value: 'client_credentials', enabled: true },
+          { id: 'r2', key: 'client_secret', value: 'hidden', enabled: false },
+        ],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedBody).toBe('grant_type=client_credentials')
+  })
+
+  it('sends no body when all urlencoded rows are disabled', async () => {
+    let requestBodySent = false
+    server.use(
+      http.post(TEST_URL, async ({ request }) => {
+        const text = await request.text()
+        requestBodySent = text.trim().length > 0
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'urlencoded' },
+      urlencodedRows: {
+        [TAB_ID]: [{ id: 'r1', key: 'grant_type', value: 'client_credentials', enabled: false }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(requestBodySent).toBe(false)
+  })
+
+  it('sets Content-Type: application/x-www-form-urlencoded when urlencoded mode has enabled rows', async () => {
+    let capturedContentType: string | null = null
+    server.use(
+      http.post(TEST_URL, ({ request }) => {
+        capturedContentType = request.headers.get('Content-Type')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'urlencoded' },
+      urlencodedRows: {
+        [TAB_ID]: [{ id: 'r1', key: 'foo', value: 'bar', enabled: true }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedContentType).toBe('application/x-www-form-urlencoded')
+  })
+
+  it('an explicit Content-Type header still wins over the urlencoded default', async () => {
+    let capturedContentType: string | null = null
+    server.use(
+      http.post(TEST_URL, ({ request }) => {
+        capturedContentType = request.headers.get('Content-Type')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'POST',
+          url: TEST_URL,
+          headers: [{ id: 'ct', key: 'Content-Type', value: 'application/x-www-form-urlencoded; charset=utf-8', enabled: true }],
+          body: '',
+        },
+      },
+      bodyModes: { [TAB_ID]: 'urlencoded' },
+      urlencodedRows: {
+        [TAB_ID]: [{ id: 'r1', key: 'foo', value: 'bar', enabled: true }],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedContentType).toBe('application/x-www-form-urlencoded; charset=utf-8')
+  })
+
   // ── Project default header de-duplication (Phase 6.2 P0-2) ────────────────
 
   it('sends a project default header only once even when the project has two rows differing only by key case', async () => {

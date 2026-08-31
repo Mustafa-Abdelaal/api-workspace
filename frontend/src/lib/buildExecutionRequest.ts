@@ -48,6 +48,10 @@ export interface BuildExecutionRequestInput {
    * single-request builder has this concept (a Workflow step's URL already carries any
    * query string it needs). */
   extraQueryParams?: Record<string, string>
+  /** Content-Type applied when a non-empty body carries no explicit Content-Type header
+   * of its own. Defaults to `'application/json'` — pass `'application/x-www-form-urlencoded'`
+   * when `rawBody` was serialized as `key=value&...` rather than JSON. */
+  defaultContentType?: string
 }
 
 export interface BuiltExecutionRequest {
@@ -87,6 +91,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     disabledProjectHeaderIds = [],
     baseUrl,
     extraQueryParams,
+    defaultContentType = 'application/json',
   } = input
 
   // Flattened once here (rather than accepted as a separate parameter) so it can never
@@ -119,7 +124,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   const body = rawBody ? interpolate(rawBody, scopes) : null
   if (body) {
     collectUnresolvedKeys(body, unresolved)
-    setHeader(headers, 'Content-Type', 'application/json')
+    setHeader(headers, 'Content-Type', defaultContentType)
   }
 
   // Explicit header keys (any state) suppress matching project defaults. Dedup first so

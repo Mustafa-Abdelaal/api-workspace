@@ -5,6 +5,7 @@ import type { Field } from '@/types/field'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import type { JournalEntry } from '@/types/execution'
 import type { FormState, DryRunResult, StepFieldTouched, ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
+import { parseFormBody } from '@/lib/parseCurl'
 import { useExecutionStore } from '@/stores/executionStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
@@ -508,22 +509,35 @@ interface RequestState {
 
   // ── Body form mode ─────────────────────────────────────────────────────────
 
-  /** Per-tab body editor mode, keyed by tabId. Defaults to 'raw'. */
-  bodyModes: Record<string, 'form' | 'raw'>
+  /** Per-tab body editor mode, keyed by tabId. Defaults to 'form'. */
+  bodyModes: Record<string, 'form' | 'raw' | 'urlencoded'>
 
   /** Per-tab key-value rows for the form body editor, keyed by tabId. */
   formRows: Record<string, FormBodyRow[]>
 
+  /** Per-tab key-value rows for the x-www-form-urlencoded body editor, keyed by tabId. */
+  urlencodedRows: Record<string, FormBodyRow[]>
+
   /**
    * Switch the body editor mode for a tab.
-   * form → serializes existing raw body JSON (or seeds from dtoFields) to rows.
-   * raw  → serializes enabled form rows to a JSON string into the draft body.
+   * form       → serializes existing raw body JSON (or seeds from dtoFields) to rows.
+   * urlencoded → parses an existing raw urlencoded body, else copies the Form tab's rows
+   *              (else seeds from dtoFields), and corrects any explicit Content-Type
+   *              header still stuck on application/json.
+   * raw        → serializes the rows of whichever mode was active into the draft body
+   *              (JSON for Form, `key=value&...` for Urlencoded).
    */
-  setBodyMode: (tabId: string, mode: 'form' | 'raw', dtoFields?: Field[]) => void
+  setBodyMode: (tabId: string, mode: 'form' | 'raw' | 'urlencoded', dtoFields?: Field[]) => void
 
   addFormRow: (tabId: string) => void
   updateFormRow: (tabId: string, rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>) => void
   removeFormRow: (tabId: string, rowId: string) => void
+
+  addUrlencodedRow: (tabId: string) => void
+  updateUrlencodedRow: (tabId: string, rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>) => void
+  removeUrlencodedRow: (tabId: string, rowId: string) => void
+  /** Quick-load: replaces this tab's urlencoded rows with a copy of its Form rows. */
+  loadUrlencodedRowsFromForm: (tabId: string) => void
 
   // ── Contract onboarding nudge ───────────────────────────────────────────────
 
@@ -883,6 +897,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextChainRules = { ...get().chainRules }
     const nextBodyModes = { ...get().bodyModes }
     const nextFormRows = { ...get().formRows }
+    const nextUrlencodedRows = { ...get().urlencodedRows }
     const nextDisabledProjectHeaders = { ...get().disabledProjectHeaders }
     const nextScenarioDrafts = { ...get().scenarioDrafts }
     const nextScenarioTabViewMode = { ...get().activeScenarioTabViewMode }
@@ -896,6 +911,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       delete nextChainRules[id]
       delete nextBodyModes[id]
       delete nextFormRows[id]
+      delete nextUrlencodedRows[id]
       delete nextDisabledProjectHeaders[id]
       delete nextScenarioDrafts[id]
       delete nextScenarioTabViewMode[id]
@@ -918,6 +934,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       chainRules: nextChainRules,
       bodyModes: nextBodyModes,
       formRows: nextFormRows,
+      urlencodedRows: nextUrlencodedRows,
       disabledProjectHeaders: nextDisabledProjectHeaders,
       scenarioDrafts: nextScenarioDrafts,
       activeScenarioTabViewMode: nextScenarioTabViewMode,
@@ -1104,16 +1121,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   loadExampleIntoDraft: (tabId, headers, body) => {
-    const { requestDrafts, bodyModes, formRows } = get()
+    const { requestDrafts, bodyModes, formRows, urlencodedRows } = get()
     const existing = requestDrafts[tabId]
     if (!existing) return
 
-    // Sync form rows: parse body to rows if currently in form mode, else clear so
-    // the next form-switch re-seeds from the new body string (setBodyMode early-returns
-    // when rows.length > 0, so stale rows would otherwise survive the example load).
-    const isFormMode = (bodyModes[tabId] ?? 'form') === 'form'
+    // Sync form/urlencoded rows: parse body to rows for whichever mode is currently
+    // active, else clear both so the next mode-switch re-seeds from the new body
+    // string (setBodyMode early-returns when rows.length > 0, so stale rows would
+    // otherwise survive the example load).
+    const currentMode = bodyModes[tabId] ?? 'form'
     let newFormRows: FormBodyRow[] = []
-    if (isFormMode && body.trim()) {
+    let newUrlencodedRows: FormBodyRow[] = []
+    if (currentMode === 'form' && body.trim()) {
       try {
         const parsed: unknown = JSON.parse(body)
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -1125,6 +1144,10 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
           }))
         }
       } catch { /* non-JSON body — leave form rows empty */ }
+    } else if (currentMode === 'urlencoded' && body.trim()) {
+      newUrlencodedRows = parseFormBody(body)
+        .filter((p) => p.key)
+        .map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value, enabled: true }))
     }
 
     set({
@@ -1136,11 +1159,15 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         ...formRows,
         [tabId]: newFormRows,
       },
+      urlencodedRows: {
+        ...urlencodedRows,
+        [tabId]: newUrlencodedRows,
+      },
     })
   },
 
   loadFromHistory: (tabId, entry, projectHeaderKeys = []) => {
-    const { requestDrafts, formRows, bodyModes } = get()
+    const { requestDrafts, formRows, urlencodedRows, bodyModes } = get()
     const existing = requestDrafts[tabId]
     if (!existing) return
 
@@ -1155,11 +1182,12 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       },
       bodyModes: { ...bodyModes, [tabId]: 'raw' },
       formRows: { ...formRows, [tabId]: [] },
+      urlencodedRows: { ...urlencodedRows, [tabId]: [] },
     })
   },
 
   clearDraft: (tabId) => {
-    const { requestDrafts, chainRules, bodyModes, formRows, queryParamDrafts, authDrafts, saveStatus } = get()
+    const { requestDrafts, chainRules, bodyModes, formRows, urlencodedRows, queryParamDrafts, authDrafts, saveStatus } = get()
     const nextDrafts = { ...requestDrafts }
     delete nextDrafts[tabId]
     const nextChainRules = { ...chainRules }
@@ -1168,6 +1196,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     delete nextBodyModes[tabId]
     const nextFormRows = { ...formRows }
     delete nextFormRows[tabId]
+    const nextUrlencodedRows = { ...urlencodedRows }
+    delete nextUrlencodedRows[tabId]
     const nextQueryParamDrafts = { ...queryParamDrafts }
     delete nextQueryParamDrafts[tabId]
     const nextAuthDrafts = { ...authDrafts }
@@ -1180,6 +1210,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       chainRules: nextChainRules,
       bodyModes: nextBodyModes,
       formRows: nextFormRows,
+      urlencodedRows: nextUrlencodedRows,
       queryParamDrafts: nextQueryParamDrafts,
       authDrafts: nextAuthDrafts,
       saveStatus: nextSaveStatus,
@@ -1187,16 +1218,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   replaceDraft: (tabId, draft) => {
-    const { bodyModes, formRows } = get()
+    const { bodyModes, formRows, urlencodedRows } = get()
 
     // Same rule as loadExampleIntoDraft: a replaced draft's body is unrelated to
-    // whatever formRows were cached for this tab (e.g. cURL import/edit overwriting
-    // the body wholesale) — re-parse into rows when Form mode is currently visible,
-    // else just clear so the next Form-mode switch re-derives from the new body
-    // instead of silently keeping (or blanking, if cleared without reseeding) stale rows.
-    const isFormMode = (bodyModes[tabId] ?? 'form') === 'form'
+    // whatever rows were cached for this tab (e.g. cURL import/edit overwriting
+    // the body wholesale) — re-parse into rows for whichever mode is currently
+    // active, else just clear both so the next mode-switch re-derives from the new
+    // body instead of silently keeping (or blanking, if cleared without reseeding)
+    // stale rows.
+    const currentMode = bodyModes[tabId] ?? 'form'
     let newFormRows: FormBodyRow[] = []
-    if (isFormMode && draft.body.trim()) {
+    let newUrlencodedRows: FormBodyRow[] = []
+    if (currentMode === 'form' && draft.body.trim()) {
       try {
         const parsed: unknown = JSON.parse(draft.body)
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -1208,11 +1241,16 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
           }))
         }
       } catch { /* non-JSON body — leave form rows empty */ }
+    } else if (currentMode === 'urlencoded' && draft.body.trim()) {
+      newUrlencodedRows = parseFormBody(draft.body)
+        .filter((p) => p.key)
+        .map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value, enabled: true }))
     }
 
     set((s) => ({
       requestDrafts: { ...s.requestDrafts, [tabId]: draft },
       formRows: { ...formRows, [tabId]: newFormRows },
+      urlencodedRows: { ...urlencodedRows, [tabId]: newUrlencodedRows },
     }))
   },
 
@@ -1220,9 +1258,10 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   bodyModes: {},
   formRows: {},
+  urlencodedRows: {},
 
   setBodyMode: (tabId, mode, dtoFields) => {
-    const { requestDrafts, formRows } = get()
+    const { requestDrafts, formRows, urlencodedRows, bodyModes } = get()
     const draft = requestDrafts[tabId]
 
     if (mode === 'form') {
@@ -1260,13 +1299,79 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         bodyModes: { ...s.bodyModes, [tabId]: 'form' },
         formRows: { ...s.formRows, [tabId]: seededRows },
       }))
-    } else {
-      // Switch to raw: serialize enabled form rows to JSON
-      const rows = formRows[tabId] ?? []
+      return
+    }
+
+    if (mode === 'urlencoded') {
+      const currentRows = urlencodedRows[tabId] ?? []
+      if (currentRows.length > 0) {
+        // Rows already exist — just switch mode without re-seeding
+        set((s) => ({ bodyModes: { ...s.bodyModes, [tabId]: 'urlencoded' } }))
+        return
+      }
+      // Try to parse an existing raw urlencoded body first (e.g. a Raw → Urlencoded
+      // round-trip, or an imported cURL's `key=value&...` body).
+      let seededRows: FormBodyRow[] = []
+      if (draft?.body.trim()) {
+        const pairs = parseFormBody(draft.body).filter((p) => p.key)
+        if (pairs.length > 0) {
+          seededRows = pairs.map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value, enabled: true }))
+        }
+      }
+      // Quick-load: reuse whatever key/values are already sitting in the Form tab,
+      // so switching encoders on the same fields is instant.
+      if (seededRows.length === 0) {
+        const sourceRows = (formRows[tabId] ?? []).filter((r) => r.key.trim())
+        if (sourceRows.length > 0) {
+          seededRows = sourceRows.map((r) => ({
+            id: crypto.randomUUID(),
+            key: r.key,
+            value: r.value,
+            enabled: r.enabled,
+          }))
+        }
+      }
+      // Fall back to DTO fields if nothing else yielded rows
+      if (seededRows.length === 0 && dtoFields?.length) {
+        seededRows = dtoFields.map((f) => ({
+          id: crypto.randomUUID(),
+          key: f.name,
+          value: f.default_value ?? '',
+          enabled: true,
+        }))
+      }
+
+      // The mismatch this mode exists to fix: an explicit Content-Type header stuck
+      // on application/json sends a JSON body to an endpoint that only parses
+      // form-urlencoded (e.g. an OAuth2 `/connect/token` call), producing a
+      // different, earlier-stage error than the same request sent correctly encoded.
+      // Correct it the moment the user picks this encoder rather than leaving it to
+      // silently override the correct default at dispatch time.
+      const correctedHeaders = draft?.headers.map((h) =>
+        h.enabled && h.key.trim().toLowerCase() === 'content-type' && h.value.toLowerCase().includes('application/json')
+          ? { ...h, value: 'application/x-www-form-urlencoded' }
+          : h,
+      )
+
+      set((s) => ({
+        bodyModes: { ...s.bodyModes, [tabId]: 'urlencoded' },
+        urlencodedRows: { ...s.urlencodedRows, [tabId]: seededRows },
+        requestDrafts:
+          draft && correctedHeaders
+            ? { ...s.requestDrafts, [tabId]: { ...draft, headers: correctedHeaders } }
+            : s.requestDrafts,
+      }))
+      return
+    }
+
+    // mode === 'raw': serialize whichever mode was active into the draft body.
+    const previousMode = bodyModes[tabId] ?? 'form'
+    if (previousMode === 'urlencoded') {
+      const rows = urlencodedRows[tabId] ?? []
       const enabled = rows.filter((r) => r.enabled && r.key.trim())
       const serialized =
         enabled.length > 0
-          ? JSON.stringify(Object.fromEntries(enabled.map((r) => [r.key, r.value])), null, 2)
+          ? enabled.map((r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(r.value)}`).join('&')
           : (draft?.body ?? '')
       set((s) => ({
         bodyModes: { ...s.bodyModes, [tabId]: 'raw' },
@@ -1274,7 +1379,21 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
           ? { ...s.requestDrafts, [tabId]: { ...draft, body: serialized } }
           : s.requestDrafts,
       }))
+      return
     }
+    // Switch to raw from form: serialize enabled form rows to JSON
+    const rows = formRows[tabId] ?? []
+    const enabled = rows.filter((r) => r.enabled && r.key.trim())
+    const serialized =
+      enabled.length > 0
+        ? JSON.stringify(Object.fromEntries(enabled.map((r) => [r.key, r.value])), null, 2)
+        : (draft?.body ?? '')
+    set((s) => ({
+      bodyModes: { ...s.bodyModes, [tabId]: 'raw' },
+      requestDrafts: draft
+        ? { ...s.requestDrafts, [tabId]: { ...draft, body: serialized } }
+        : s.requestDrafts,
+    }))
   },
 
   addFormRow: (tabId) => {
@@ -1298,6 +1417,41 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       formRows: {
         ...s.formRows,
         [tabId]: (s.formRows[tabId] ?? []).filter((r) => r.id !== rowId),
+      },
+    }))
+  },
+
+  addUrlencodedRow: (tabId) => {
+    const newRow: FormBodyRow = { id: crypto.randomUUID(), key: '', value: '', enabled: true }
+    set((s) => ({
+      urlencodedRows: { ...s.urlencodedRows, [tabId]: [...(s.urlencodedRows[tabId] ?? []), newRow] },
+    }))
+  },
+
+  updateUrlencodedRow: (tabId, rowId, patch) => {
+    set((s) => ({
+      urlencodedRows: {
+        ...s.urlencodedRows,
+        [tabId]: (s.urlencodedRows[tabId] ?? []).map((r) => (r.id === rowId ? { ...r, ...patch } : r)),
+      },
+    }))
+  },
+
+  removeUrlencodedRow: (tabId, rowId) => {
+    set((s) => ({
+      urlencodedRows: {
+        ...s.urlencodedRows,
+        [tabId]: (s.urlencodedRows[tabId] ?? []).filter((r) => r.id !== rowId),
+      },
+    }))
+  },
+
+  loadUrlencodedRowsFromForm: (tabId) => {
+    const sourceRows = get().formRows[tabId] ?? []
+    set((s) => ({
+      urlencodedRows: {
+        ...s.urlencodedRows,
+        [tabId]: sourceRows.map((r) => ({ id: crypto.randomUUID(), key: r.key, value: r.value, enabled: r.enabled })),
       },
     }))
   },
@@ -1600,6 +1754,7 @@ export function resetUIStore() {
     chainRules: {},
     bodyModes: {},
     formRows: {},
+    urlencodedRows: {},
     scenarioDrafts: {},
     activeScenarioTabViewMode: {},
     pendingScenarioSeed: {},

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUIStore, resetUIStore } from './store'
 import type { JournalEntry } from '@/types/execution'
+import type { Field } from '@/types/field'
 import type { FavoriteEndpoint, RecentEndpoint } from './store'
 
 function makeEntry(overrides: Partial<JournalEntry> = {}): JournalEntry {
@@ -79,6 +80,17 @@ describe('useUIStore.loadFromHistory', () => {
 
     expect(useUIStore.getState().bodyModes['tab-1']).toBe('raw')
     expect(useUIStore.getState().formRows['tab-1']).toHaveLength(0)
+  })
+
+  it('forces body mode to raw and clears urlencoded rows', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+    useUIStore.getState().addUrlencodedRow('tab-1')
+
+    useUIStore.getState().loadFromHistory('tab-1', makeEntry())
+
+    expect(useUIStore.getState().bodyModes['tab-1']).toBe('raw')
+    expect(useUIStore.getState().urlencodedRows['tab-1']).toHaveLength(0)
   })
 
   it('treats null request body as empty string', () => {
@@ -163,6 +175,177 @@ describe('useUIStore.replaceDraft', () => {
     })).not.toThrow()
 
     expect(useUIStore.getState().formRows['tab-1']).toHaveLength(0)
+  })
+
+  it('re-parses the new body into urlencoded rows when the tab is currently in urlencoded mode', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+
+    useUIStore.getState().replaceDraft('tab-1', {
+      method: 'POST',
+      url: '/new',
+      headers: [],
+      body: 'grant_type=client_credentials&client_id=abc',
+    })
+
+    const rows = useUIStore.getState().urlencodedRows['tab-1']
+    expect(rows.map((r) => [r.key, r.value])).toEqual([
+      ['grant_type', 'client_credentials'],
+      ['client_id', 'abc'],
+    ])
+  })
+
+  it('clears stale urlencoded rows instead of leaving them when the tab is in form mode', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+    useUIStore.getState().addUrlencodedRow('tab-1')
+    useUIStore.getState().setBodyMode('tab-1', 'form')
+
+    useUIStore.getState().replaceDraft('tab-1', {
+      method: 'POST',
+      url: '/new',
+      headers: [],
+      body: '{"a":"b"}',
+    })
+
+    expect(useUIStore.getState().urlencodedRows['tab-1']).toHaveLength(0)
+  })
+})
+
+describe('useUIStore.setBodyMode — urlencoded', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('parses an existing raw urlencoded body into rows', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/token' })
+    useUIStore.getState().setDraftBody('tab-1', 'grant_type=client_credentials&client_id=abc%20123')
+
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+
+    expect(useUIStore.getState().urlencodedRows['tab-1']).toEqual([
+      expect.objectContaining({ key: 'grant_type', value: 'client_credentials', enabled: true }),
+      expect.objectContaining({ key: 'client_id', value: 'abc 123', enabled: true }),
+    ])
+  })
+
+  it('quick-loads the Form tab\'s rows when the raw body does not parse as urlencoded', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/token' })
+    useUIStore.getState().setBodyMode('tab-1', 'form')
+    useUIStore.getState().addFormRow('tab-1')
+    const formRowId = useUIStore.getState().formRows['tab-1'][0].id
+    useUIStore.getState().updateFormRow('tab-1', formRowId, { key: 'client_id', value: 'abc' })
+
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+
+    expect(useUIStore.getState().urlencodedRows['tab-1']).toEqual([
+      expect.objectContaining({ key: 'client_id', value: 'abc', enabled: true }),
+    ])
+    // The copy is independent — editing one does not affect the other.
+    expect(useUIStore.getState().urlencodedRows['tab-1'][0].id).not.toBe(formRowId)
+  })
+
+  it('falls back to DTO fields when there is no raw body and no Form rows', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/token' })
+
+    const dtoField: Field = {
+      id: 'f1',
+      fieldable_id: 'dto-1',
+      fieldable_type: 'dto',
+      name: 'client_id',
+      type: 'string',
+      required: true,
+      nullable: false,
+      default_value: null,
+      example: null,
+      enum_values: null,
+      resource_id: null,
+      created_at: '',
+      updated_at: '',
+    }
+
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded', [dtoField])
+
+    expect(useUIStore.getState().urlencodedRows['tab-1']).toEqual([
+      expect.objectContaining({ key: 'client_id', value: '' }),
+    ])
+  })
+
+  it('does not re-seed when urlencoded rows already exist for the tab', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/token' })
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+    useUIStore.getState().addUrlencodedRow('tab-1')
+    const rowId = useUIStore.getState().urlencodedRows['tab-1'][0].id
+    useUIStore.getState().updateUrlencodedRow('tab-1', rowId, { key: 'kept', value: 'yes' })
+    useUIStore.getState().setBodyMode('tab-1', 'form') // leave and come back
+
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+
+    expect(useUIStore.getState().urlencodedRows['tab-1']).toEqual([
+      expect.objectContaining({ id: rowId, key: 'kept', value: 'yes' }),
+    ])
+  })
+
+  it('corrects an explicit Content-Type header stuck on application/json when switching in', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/token' })
+    useUIStore.setState((s) => ({
+      requestDrafts: {
+        ...s.requestDrafts,
+        'tab-1': {
+          ...s.requestDrafts['tab-1'],
+          headers: [{ id: 'ct', key: 'Content-Type', value: 'application/json', enabled: true }],
+        },
+      },
+    }))
+
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+
+    expect(useUIStore.getState().requestDrafts['tab-1'].headers).toEqual([
+      { id: 'ct', key: 'Content-Type', value: 'application/x-www-form-urlencoded', enabled: true },
+    ])
+  })
+
+  it('leaves an unrelated explicit Content-Type header untouched', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/token' })
+    useUIStore.setState((s) => ({
+      requestDrafts: {
+        ...s.requestDrafts,
+        'tab-1': {
+          ...s.requestDrafts['tab-1'],
+          headers: [{ id: 'ct', key: 'Content-Type', value: 'application/xml', enabled: true }],
+        },
+      },
+    }))
+
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+
+    expect(useUIStore.getState().requestDrafts['tab-1'].headers[0].value).toBe('application/xml')
+  })
+
+  it('serializes enabled urlencoded rows back to a key=value&... string when switching to raw', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/token' })
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+    useUIStore.getState().addUrlencodedRow('tab-1')
+    const rowId = useUIStore.getState().urlencodedRows['tab-1'][0].id
+    useUIStore.getState().updateUrlencodedRow('tab-1', rowId, { key: 'grant_type', value: 'client_credentials' })
+
+    useUIStore.getState().setBodyMode('tab-1', 'raw')
+
+    expect(useUIStore.getState().requestDrafts['tab-1'].body).toBe('grant_type=client_credentials')
+  })
+
+  it('loadUrlencodedRowsFromForm copies the Form tab\'s current rows', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/token' })
+    useUIStore.getState().setBodyMode('tab-1', 'form')
+    useUIStore.getState().addFormRow('tab-1')
+    const formRowId = useUIStore.getState().formRows['tab-1'][0].id
+    useUIStore.getState().updateFormRow('tab-1', formRowId, { key: 'client_id', value: 'abc', enabled: false })
+
+    useUIStore.getState().loadUrlencodedRowsFromForm('tab-1')
+
+    expect(useUIStore.getState().urlencodedRows['tab-1']).toEqual([
+      expect.objectContaining({ key: 'client_id', value: 'abc', enabled: false }),
+    ])
   })
 })
 

@@ -7,6 +7,7 @@ import { GenerateDTODialog } from '@/features/dtos/components/GenerateDTODialog'
 import { BODY_METHODS } from '@/lib/constants'
 import { locateJsonError, type JsonErrorLocation } from '@/lib/jsonError'
 import { FormBodyEditor } from './FormBodyEditor'
+import { UrlencodedBodyEditor } from './UrlencodedBodyEditor'
 import { JsonBodyEditor } from './JsonBodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestHeader } from '@/types/request'
@@ -23,15 +24,21 @@ interface BodyEditorProps {
 }
 
 /**
- * Request body editor. Supports two modes:
- *   Form — key-value rows, pre-populated from the DTO when one exists
- *   Raw  — raw JSON textarea with a non-blocking validity warning
+ * Request body editor. Supports three modes:
+ *   Form       — key-value rows, pre-populated from the DTO when one exists; serialized
+ *                as a JSON object.
+ *   Urlencoded — key-value rows serialized as `key=value&key2=value2` with a
+ *                `Content-Type: application/x-www-form-urlencoded` default — for
+ *                endpoints (e.g. OAuth2 token endpoints) that reject a JSON body.
+ *   Raw        — raw JSON textarea with a non-blocking validity warning
  *
- * Mode is per-tab in Zustand. Toggling Form→Raw serializes rows to JSON;
- * Raw→Form parses JSON to rows (or seeds from DTO fields on first switch).
- * A fresh tab that mounts already in Form mode is seeded from the DTO the
- * same way, so a linked contract populates the form without a manual toggle.
- * PUT requests are sent as-is with the correct HTTP verb — no method override.
+ * Mode is per-tab in Zustand. Toggling away from Form/Urlencoded serializes rows into
+ * the raw draft body; switching into Form/Urlencoded parses the raw body (or seeds from
+ * DTO fields on first switch) — Urlencoded also quick-loads the Form tab's rows when
+ * present, so switching encoders on the same fields is instant. A fresh tab that mounts
+ * already in Form mode is seeded from the DTO the same way, so a linked contract
+ * populates the form without a manual toggle. PUT requests are sent as-is with the
+ * correct HTTP verb — no method override.
  */
 export function BodyEditor({ tabId, method, endpointId, endpointName, projectId, onNavigateToContract }: BodyEditorProps) {
   const body         = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
@@ -70,6 +77,10 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
 
   function handleSwitchToForm() {
     setBodyMode(tabId, 'form', dtoFields)
+  }
+
+  function handleSwitchToUrlencoded() {
+    setBodyMode(tabId, 'urlencoded', dtoFields)
   }
 
   function handleSwitchToRaw() {
@@ -124,6 +135,19 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
         </button>
         <button
           role="tab"
+          aria-selected={bodyMode === 'urlencoded'}
+          onClick={handleSwitchToUrlencoded}
+          className={cn(
+            'h-6 px-3 text-xs font-medium border border-l-0 border-border transition-colors',
+            bodyMode === 'urlencoded'
+              ? 'bg-muted/60 text-foreground'
+              : 'bg-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          Urlencoded
+        </button>
+        <button
+          role="tab"
           aria-selected={bodyMode === 'raw'}
           onClick={handleSwitchToRaw}
           className={cn(
@@ -148,6 +172,11 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
           hasDTO={!!dto}
           onNavigateToContract={onNavigateToContract}
         />
+      )}
+
+      {/* Urlencoded mode */}
+      {bodyMode === 'urlencoded' && (
+        <UrlencodedBodyEditor tabId={tabId} projectId={projectId} />
       )}
 
       {/* Raw mode */}

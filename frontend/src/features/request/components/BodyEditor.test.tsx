@@ -173,10 +173,11 @@ describe('BodyEditor', () => {
 
   // ── Form / Raw mode toggle ─────────────────────────────────────────────────
 
-  it('renders Form and Raw toggle tabs for body methods', () => {
+  it('renders Form, Urlencoded, and Raw toggle tabs for body methods', () => {
     seedDraft()
     renderEditor('POST')
     expect(screen.getByRole('tab', { name: 'Form' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Urlencoded' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Raw' })).toBeInTheDocument()
   })
 
@@ -193,10 +194,11 @@ describe('BodyEditor', () => {
     expect(screen.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'false')
   })
 
-  it('does not render Form/Raw toggle for GET (body not supported)', () => {
+  it('does not render Form/Urlencoded/Raw toggle for GET (body not supported)', () => {
     seedDraft()
     renderEditor('GET')
     expect(screen.queryByRole('tab', { name: 'Form' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Urlencoded' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Raw' })).not.toBeInTheDocument()
   })
 
@@ -250,6 +252,58 @@ describe('BodyEditor', () => {
     await user.click(screen.getByRole('tab', { name: 'Raw' }))
     const body = useUIStore.getState().requestDrafts[TAB_ID].body
     expect(JSON.parse(body)).toEqual({ x: '1' })
+  })
+
+  // ── Urlencoded mode ─────────────────────────────────────────────────────────
+
+  it('switching to Urlencoded mode hides the textarea and shows the Add Row interface', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor()
+    await user.click(screen.getByRole('tab', { name: 'Urlencoded' }))
+    expect(screen.queryByRole('textbox', { name: 'Request body' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Row' })).toBeInTheDocument()
+    expect(useUIStore.getState().bodyModes[TAB_ID]).toBe('urlencoded')
+  })
+
+  it('quick-loads the Form tab\'s rows on first switch to Urlencoded', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor()
+    await user.click(screen.getByRole('tab', { name: 'Form' }))
+    await user.click(screen.getByRole('button', { name: 'Add Row' }))
+    const formRowId = useUIStore.getState().formRows[TAB_ID][0].id
+    useUIStore.getState().updateFormRow(TAB_ID, formRowId, { key: 'client_id', value: 'abc' })
+
+    await user.click(screen.getByRole('tab', { name: 'Urlencoded' }))
+
+    const rows = useUIStore.getState().urlencodedRows[TAB_ID]
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ key: 'client_id', value: 'abc' })
+  })
+
+  it('serializes urlencoded rows back to a key=value&... string when switching to Raw', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor()
+    await user.click(screen.getByRole('tab', { name: 'Urlencoded' }))
+    await user.click(screen.getByRole('button', { name: 'Add Row' }))
+    const rowId = useUIStore.getState().urlencodedRows[TAB_ID][0].id
+    useUIStore.getState().updateUrlencodedRow(TAB_ID, rowId, { key: 'grant_type', value: 'client_credentials' })
+
+    await user.click(screen.getByRole('tab', { name: 'Raw' }))
+
+    expect(useUIStore.getState().requestDrafts[TAB_ID].body).toBe('grant_type=client_credentials')
+  })
+
+  it('corrects an explicit Content-Type: application/json header when switching to Urlencoded', async () => {
+    const user = userEvent.setup()
+    seedDraft('', [JSON_CT])
+    renderEditor()
+    await user.click(screen.getByRole('tab', { name: 'Urlencoded' }))
+    expect(useUIStore.getState().requestDrafts[TAB_ID].headers[0].value).toBe(
+      'application/x-www-form-urlencoded',
+    )
   })
 
   // ── DTO seeding on mount (P0-4) ─────────────────────────────────────────────
