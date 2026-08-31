@@ -3,7 +3,7 @@ import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, type WorkspaceTab } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockUser, mockEndpoints, mockProjects, mockScenarioSuites } from '@/test/handlers'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
@@ -27,7 +27,7 @@ function renderTabBar() {
  * cache with the mock endpoint list and forces a re-render so the tabs show
  * real method badges and paths instead of the "Loading…" fallback.
  */
-function renderTabBarWithCache(tabs = [tab(ep1), tab(ep2)], activeTabId = ep1.id) {
+function renderTabBarWithCache(tabs: WorkspaceTab[] = [tab(ep1), tab(ep2)], activeTabId = ep1.id) {
   useUIStore.setState({ openTabs: tabs, activeTabId })
   const rendered = renderWithProviders(<TabBar />)
   rendered.queryClient.setQueryData(endpointListQueryKey(projectId), mockEndpoints)
@@ -489,5 +489,146 @@ describe('TabBar', () => {
     await user.type(within(menu).getByPlaceholderText('Filter open tabs…'), suite.name)
     expect(within(menu).getByText(suite.name)).toBeInTheDocument()
     expect(within(menu).queryByText('/users')).not.toBeInTheDocument()
+  })
+
+  // ── Mouse-wheel horizontal scroll (browser-tab-strip parity) ───────────────
+  // A plain vertical wheel gesture (mouse wheel, or a trackpad two-finger scroll that
+  // reports mostly deltaY) should scroll the strip horizontally, the way every browser's
+  // own tab strip behaves. A trackpad's native horizontal swipe (deltaX-dominant) must
+  // pass through untouched rather than being fought.
+
+  describe('mouse-wheel horizontal scroll', () => {
+    function stubScrollLeft(el: HTMLElement) {
+      let value = 0
+      Object.defineProperty(el, 'scrollLeft', {
+        get: () => value,
+        set: (v: number) => { value = v },
+        configurable: true,
+      })
+      return () => value
+    }
+
+    it('scrolls the strip horizontally on a vertical wheel gesture', () => {
+      renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+      const tablist = screen.getByRole('tablist')
+      const getScrollLeft = stubScrollLeft(tablist)
+
+      fireEvent.wheel(tablist, { deltaY: 40, deltaX: 0 })
+
+      expect(getScrollLeft()).toBe(40)
+    })
+
+    it('leaves scrollLeft untouched for a deltaX-dominant (native horizontal swipe) gesture', () => {
+      renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+      const tablist = screen.getByRole('tablist')
+      const getScrollLeft = stubScrollLeft(tablist)
+
+      fireEvent.wheel(tablist, { deltaY: 5, deltaX: 30 })
+
+      expect(getScrollLeft()).toBe(0)
+    })
+
+    it('ignores a wheel event with no vertical delta', () => {
+      renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+      const tablist = screen.getByRole('tablist')
+      const getScrollLeft = stubScrollLeft(tablist)
+
+      fireEvent.wheel(tablist, { deltaY: 0, deltaX: 0 })
+
+      expect(getScrollLeft()).toBe(0)
+    })
+  })
+
+  // ── Tab right-click context menu (browser-tab-strip parity) ────────────────
+
+  describe('tab context menu', () => {
+    function scratchpadTab() {
+      return { type: 'scratchpad' as const, id: 'scratchpad', endpointId: '', projectId: '' }
+    }
+
+    it('shows Close, Close Others, Close All, Close Tabs to the Right/Left on right-click', async () => {
+      renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+      fireEvent.contextMenu(screen.getAllByRole('tab')[0])
+
+      expect(await screen.findByRole('menuitem', { name: 'Close' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Close Others' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Close All' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Close Tabs to the Right' })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Close Tabs to the Left' })).toBeInTheDocument()
+    })
+
+    it('disables "Close Tabs to the Left" on the first tab and "Close Tabs to the Right" on the last tab', async () => {
+      renderTabBarWithCache([tab(ep1), tab(ep2), scratchpadTab()], ep1.id)
+      const tabs = screen.getAllByRole('tab')
+
+      fireEvent.contextMenu(tabs[0])
+      expect(await screen.findByRole('menuitem', { name: 'Close Tabs to the Left' })).toHaveAttribute('data-disabled')
+      expect(screen.getByRole('menuitem', { name: 'Close Tabs to the Right' })).not.toHaveAttribute('data-disabled')
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+
+      fireEvent.contextMenu(tabs[2])
+      expect(await screen.findByRole('menuitem', { name: 'Close Tabs to the Right' })).toHaveAttribute('data-disabled')
+      expect(screen.getByRole('menuitem', { name: 'Close Tabs to the Left' })).not.toHaveAttribute('data-disabled')
+    })
+
+    it('closes only this tab when "Close" is clicked', async () => {
+      const user = userEvent.setup()
+      renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+      fireEvent.contextMenu(screen.getAllByRole('tab')[0])
+      await user.click(await screen.findByRole('menuitem', { name: 'Close' }))
+
+      expect(useUIStore.getState().openTabs).toHaveLength(1)
+      expect(useUIStore.getState().openTabs[0].id).toBe(ep2.id)
+    })
+
+    it('closes every other tab when "Close Others" is clicked', async () => {
+      const user = userEvent.setup()
+      renderTabBarWithCache([tab(ep1), tab(ep2), scratchpadTab()], ep1.id)
+      fireEvent.contextMenu(screen.getAllByRole('tab')[0])
+      await user.click(await screen.findByRole('menuitem', { name: 'Close Others' }))
+
+      expect(useUIStore.getState().openTabs).toHaveLength(1)
+      expect(useUIStore.getState().openTabs[0].id).toBe(ep1.id)
+    })
+
+    it('closes every tab when "Close All" is clicked', async () => {
+      const user = userEvent.setup()
+      renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+      fireEvent.contextMenu(screen.getAllByRole('tab')[0])
+      await user.click(await screen.findByRole('menuitem', { name: 'Close All' }))
+
+      expect(useUIStore.getState().openTabs).toHaveLength(0)
+    })
+
+    it('closes only the tabs to the right of the clicked tab', async () => {
+      const user = userEvent.setup()
+      renderTabBarWithCache([tab(ep1), tab(ep2), scratchpadTab()], ep1.id)
+      fireEvent.contextMenu(screen.getAllByRole('tab')[0])
+      await user.click(await screen.findByRole('menuitem', { name: 'Close Tabs to the Right' }))
+
+      expect(useUIStore.getState().openTabs).toHaveLength(1)
+      expect(useUIStore.getState().openTabs[0].id).toBe(ep1.id)
+    })
+
+    it('closes only the tabs to the left of the clicked tab', async () => {
+      const user = userEvent.setup()
+      renderTabBarWithCache([tab(ep1), tab(ep2), scratchpadTab()], ep1.id)
+      fireEvent.contextMenu(screen.getAllByRole('tab')[2])
+      await user.click(await screen.findByRole('menuitem', { name: 'Close Tabs to the Left' }))
+
+      expect(useUIStore.getState().openTabs).toHaveLength(1)
+      expect(useUIStore.getState().openTabs[0].id).toBe('scratchpad')
+    })
+
+    it('routes a batch close through the unsaved-changes guard when a target tab is unsaved', async () => {
+      const user = userEvent.setup()
+      renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+      useUIStore.setState({ saveStatus: { [ep2.id]: 'unsaved' } })
+      fireEvent.contextMenu(screen.getAllByRole('tab')[0])
+      await user.click(await screen.findByRole('menuitem', { name: 'Close Others' }))
+
+      expect(await screen.findByText('Unsaved changes')).toBeInTheDocument()
+      expect(useUIStore.getState().openTabs).toHaveLength(2)
+    })
   })
 })

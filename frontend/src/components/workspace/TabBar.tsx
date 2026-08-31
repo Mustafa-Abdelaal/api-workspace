@@ -9,6 +9,13 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useScenarioSuiteList, scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from '@/components/ui/context-menu'
+import {
   AlertDialog,
   AlertDialogContent,
   AlertDialogHeader,
@@ -118,7 +125,7 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
               endpoint ? METHOD_BOTTOM_BORDER[endpoint.method] : 'border-b-border',
               'border-l-border border-r-border border-t-border',
             )
-          : 'text-muted-foreground hover:bg-muted/40 hover:text-muted-foreground',
+          : 'text-muted-foreground border-r border-border/40 hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -169,7 +176,7 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         isActive
           ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
-          : 'text-muted-foreground hover:bg-muted/40 hover:text-muted-foreground',
+          : 'text-muted-foreground border-r border-border/40 hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -216,7 +223,7 @@ function ScenarioTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         isActive
           ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
-          : 'text-muted-foreground hover:bg-muted/40 hover:text-muted-foreground',
+          : 'text-muted-foreground border-r border-border/40 hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -255,7 +262,7 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
         'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         isActive
           ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
-          : 'text-muted-foreground hover:bg-muted/40 hover:text-muted-foreground',
+          : 'text-muted-foreground border-r border-border/40 hover:bg-muted/40 hover:text-muted-foreground',
       )}
       onClick={() => onActivate(tab.id)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
@@ -279,17 +286,69 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
   )
 }
 
-function TabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
+// ── Tab right-click menu ─────────────────────────────────────────────────────
+// Standard browser-tab-strip affordances: close this tab, close every other tab,
+// and close everything to one side — scoped by this tab's position in `openTabs`
+// so "Close to the Right/Left" disable themselves at the strip's edges.
+
+interface TabRowProps extends TabItemProps {
+  index: number
+  totalTabs: number
+  onCloseOthers: (id: string) => void
+  onCloseToRight: (id: string) => void
+  onCloseToLeft: (id: string) => void
+  onCloseAll: () => void
+}
+
+function TabItem({
+  tab,
+  isActive,
+  onActivate,
+  onClose,
+  index,
+  totalTabs,
+  onCloseOthers,
+  onCloseToRight,
+  onCloseToLeft,
+  onCloseAll,
+}: TabRowProps) {
+  let content: ReactNode
   if (tab.type === 'project') {
-    return <ProjectTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
+    content = <ProjectTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
+  } else if (tab.type === 'scratchpad') {
+    content = <ScratchpadTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
+  } else if (tab.type === 'scenario') {
+    content = <ScenarioTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
+  } else {
+    content = <EndpointTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
   }
-  if (tab.type === 'scratchpad') {
-    return <ScratchpadTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
-  }
-  if (tab.type === 'scenario') {
-    return <ScenarioTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
-  }
-  return <EndpointTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
+
+  return (
+    <ContextMenu>
+      {/* `contents` keeps this wrapper out of the flex layout — the tab div underneath
+          stays the direct flex-item so its own shrink-0 (and horizontal scroll) is unaffected. */}
+      <ContextMenuTrigger className="contents">{content}</ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onClick={() => onClose(tab.id)}>
+          <X size={12} className="shrink-0" />
+          Close
+        </ContextMenuItem>
+        <ContextMenuItem disabled={totalTabs <= 1} onClick={() => onCloseOthers(tab.id)}>
+          Close Others
+        </ContextMenuItem>
+        <ContextMenuItem disabled={totalTabs <= 1} onClick={onCloseAll}>
+          Close All
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem disabled={index >= totalTabs - 1} onClick={() => onCloseToRight(tab.id)}>
+          Close Tabs to the Right
+        </ContextMenuItem>
+        <ContextMenuItem disabled={index <= 0} onClick={() => onCloseToLeft(tab.id)}>
+          Close Tabs to the Left
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  )
 }
 
 // ── Tab overflow menu ─────────────────────────────────────────────────────────
@@ -578,12 +637,28 @@ export function TabBar() {
     }
   }, [updateFades, openTabs.length, sidebarWidth])
 
+  // Mouse-wheel horizontal scroll (like a browser tab strip) — a plain vertical wheel
+  // gesture scrolls the strip horizontally. Registered as a native, non-passive listener
+  // (not React's onWheel) so preventDefault actually suppresses page scroll; React attaches
+  // onWheel passively by default, which would make preventDefault a silent no-op. A trackpad's
+  // native horizontal swipe (deltaX already dominant) passes through untouched.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const handleWheel = (e: WheelEvent) => {
+      if (e.deltaY === 0 || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return
+      el.scrollLeft += e.deltaY
+      e.preventDefault()
+    }
+    el.addEventListener('wheel', handleWheel, { passive: false })
+    return () => el.removeEventListener('wheel', handleWheel)
+  }, [])
+
   if (openTabs.length === 0) return null
 
   const isOverflowing = showLeftFade || showRightFade
 
-  const closeOtherTabs = (keepId: string) => {
-    const targets = openTabs.filter((t) => t.id !== keepId)
+  const closeBatch = (targets: WorkspaceTab[]) => {
     const hasUnsaved = targets.some((t) => t.type === 'endpoint' && saveStatusByTab[t.id] === 'unsaved')
     if (hasUnsaved) {
       setPendingCloseBatch(targets)
@@ -591,13 +666,17 @@ export function TabBar() {
     }
     for (const tab of targets) closeTab(tab.id)
   }
-  const closeAllTabs = () => {
-    const hasUnsaved = openTabs.some((t) => t.type === 'endpoint' && saveStatusByTab[t.id] === 'unsaved')
-    if (hasUnsaved) {
-      setPendingCloseBatch(openTabs)
-      return
-    }
-    for (const tab of openTabs) closeTab(tab.id)
+  const closeOtherTabs = (keepId: string) => closeBatch(openTabs.filter((t) => t.id !== keepId))
+  const closeAllTabs = () => closeBatch(openTabs)
+  const closeTabsToRight = (fromId: string) => {
+    const idx = openTabs.findIndex((t) => t.id === fromId)
+    if (idx === -1) return
+    closeBatch(openTabs.slice(idx + 1))
+  }
+  const closeTabsToLeft = (fromId: string) => {
+    const idx = openTabs.findIndex((t) => t.id === fromId)
+    if (idx === -1) return
+    closeBatch(openTabs.slice(0, idx))
   }
 
   return (
@@ -609,13 +688,19 @@ export function TabBar() {
           role="tablist"
           aria-label="Open endpoints"
         >
-          {openTabs.map((tab) => (
+          {openTabs.map((tab, index) => (
             <TabItem
               key={tab.id}
               tab={tab}
               isActive={activeTabId === tab.id}
               onActivate={setActiveTab}
               onClose={requestClose}
+              index={index}
+              totalTabs={openTabs.length}
+              onCloseOthers={closeOtherTabs}
+              onCloseToRight={closeTabsToRight}
+              onCloseToLeft={closeTabsToLeft}
+              onCloseAll={closeAllTabs}
             />
           ))}
         </div>
