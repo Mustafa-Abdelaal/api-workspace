@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { ChevronRight, Folder as FolderIcon, FolderInput, FolderOpen, FolderPlus, GripVertical, Pencil, Trash2 } from 'lucide-react'
+import { ChevronRight, Folder as FolderIcon, FolderInput, FolderOpen, FolderPlus, GripVertical, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -27,6 +27,13 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '@/components/ui/context-menu'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
 import type { Folder } from '@/types/folder'
 import type { Endpoint } from '@/types/endpoint'
 
@@ -256,7 +263,7 @@ export function FolderRow({
             style={{ transform: CSS.Translate.toString(transform) }}
             data-testid="folder-row"
             className={cn(
-              'relative h-7 px-2 flex items-center gap-1.5 rounded-sm group',
+              '@container relative h-7 px-2 flex items-center gap-1.5 rounded-sm group',
               'hover:bg-accent hover:text-accent-foreground',
               isOver && !isInvalidTarget && dropPosition === 'inside' && 'ring-2 ring-inset ring-blue-500 dark:ring-blue-400',
               isOver && isInvalidTarget && 'ring-2 ring-inset ring-destructive cursor-not-allowed',
@@ -300,7 +307,7 @@ export function FolderRow({
               type="button"
               role="treeitem"
               aria-level={depth + 1}
-              className="flex-1 min-w-0 flex items-center gap-1.5 text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex-1 min-w-14 flex items-center gap-1.5 text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label={folder.name}
               aria-expanded={expanded}
               tabIndex={activeTreeitemId === folder.id ? 0 : -1}
@@ -327,10 +334,14 @@ export function FolderRow({
                 discoverability inconsistency with EndpointRow's identical hover-reveal
                 cluster just below it in the same tree (2026-08-24 launch-readiness
                 audit). A real flex sibling with an animated width, not an absolute
-                overlay — matches EndpointRow's own fix for the same click-stealing bug. */}
+                overlay — matches EndpointRow's own fix for the same click-stealing bug.
+                Hidden below a 257px container width, matching EndpointRow's identical
+                threshold — a narrow row can't fit this cluster's 106px without squeezing
+                the name past legibility (2026-08-31 UX report); the compact
+                `MoreHorizontal` trigger below takes over at that width. */}
             {canEdit && (
               <span
-                className="shrink-0 overflow-hidden flex items-center gap-0.5 pl-1 rounded-sm bg-accent w-0 transition-[width] duration-150 group-hover:w-[106px] group-focus-within:w-[106px]"
+                className="hidden @min-[257px]:flex shrink-0 overflow-hidden items-center gap-0.5 pl-1 rounded-sm bg-accent w-0 transition-[width] duration-150 group-hover:w-[106px] group-focus-within:w-[106px]"
               >
                 <button
                   className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
@@ -365,6 +376,39 @@ export function FolderRow({
                   <Trash2 size={11} />
                 </button>
               </span>
+            )}
+            {canEdit && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className="hidden @min-[150px]:@max-[256px]:flex shrink-0 w-6 h-6 items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100 hover:text-foreground rounded-sm"
+                  aria-label={`More actions for ${folder.name}`}
+                  title="More actions"
+                >
+                  <MoreHorizontal size={13} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={startRename}>
+                    <Pencil size={12} className="shrink-0" />
+                    Rename
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={startNewSubFolder}>
+                    <FolderPlus size={12} className="shrink-0" />
+                    New Subfolder
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setIsMoveDialogOpen(true)}>
+                    <FolderInput size={12} className="shrink-0" />
+                    Move to…
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
+                    onClick={() => setShowDeleteDialog(true)}
+                  >
+                    <Trash2 size={12} className="shrink-0" />
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </div>
         </ContextMenuTrigger>

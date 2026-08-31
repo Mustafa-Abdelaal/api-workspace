@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, GripVertical, Link, Pencil, Star, StarOff, Trash2 } from 'lucide-react'
+import { Copy, GripVertical, Link, MoreHorizontal, Pencil, Star, StarOff, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -24,6 +24,13 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '@/components/ui/context-menu'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
 import type { CreateEndpointPayload, Endpoint } from '@/types/endpoint'
 
 interface EndpointRowProps {
@@ -134,7 +141,7 @@ export function EndpointRow({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       data-testid="endpoint-row"
       className={cn(
-        'h-7 px-1 flex items-center gap-1 rounded-sm group',
+        '@container h-7 px-1 flex items-center gap-1 rounded-sm group',
         'hover:bg-accent hover:text-accent-foreground',
         isActive && 'bg-accent text-accent-foreground',
         isDragging && 'opacity-50',
@@ -175,14 +182,14 @@ export function EndpointRow({
               onFocus: () => onFocusTreeitem?.(endpoint.id),
             }
           : {})}
-        className="flex-1 min-w-10 flex items-center text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex-1 min-w-14 flex items-center text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => onOpen(endpoint)}
         aria-label={`Open ${endpoint.method} ${endpoint.path}`}
       >
         {endpoint.name ? (
-          <span className="flex-1 min-w-10 truncate text-xs" title={endpoint.name}>{endpoint.name}</span>
+          <span className="flex-1 min-w-14 truncate text-xs" title={endpoint.name}>{endpoint.name}</span>
         ) : (
-          <span className="flex-1 min-w-10 truncate font-mono text-xs text-muted-foreground" title={endpoint.path}>{endpoint.path}</span>
+          <span className="flex-1 min-w-14 truncate font-mono text-xs text-muted-foreground" title={endpoint.path}>{endpoint.path}</span>
         )}
       </button>
       {/* A real flex sibling with an animated width, not an absolute overlay — the `flex-1`
@@ -192,10 +199,12 @@ export function EndpointRow({
           sat back on top of the Open button and silently intercepted ~80% of its click
           target (2026-08-24 role-based audit P0). `w-0` + `overflow-hidden` keep it costing
           zero row width while hidden, same as the overlay did, without occluding anything
-          once revealed. */}
+          once revealed. Hidden below a 257px container width — a narrower row can't fit
+          this cluster's 106px without squeezing the name past legibility (2026-08-31 UX
+          report); the compact `MoreHorizontal` trigger below takes over at that width. */}
       <span
         className={cn(
-          'shrink-0 overflow-hidden flex items-center gap-0.5 pl-1 rounded-sm bg-accent w-0 transition-[width] duration-150',
+          'hidden @min-[257px]:flex shrink-0 overflow-hidden items-center gap-0.5 pl-1 rounded-sm bg-accent w-0 transition-[width] duration-150',
           canEdit ? 'group-hover:w-[106px] group-focus-within:w-[106px]' : 'group-hover:w-7 group-focus-within:w-7',
         )}
       >
@@ -241,6 +250,50 @@ export function EndpointRow({
           </>
         )}
       </span>
+      {/* Narrow-row counterpart to the cluster above — a single fixed-width trigger instead
+          of up to four adjacent icon buttons, so a cramped sidebar can't turn "tap the
+          name" into "tap Delete by accident." Reserves a constant 24px (revealed via
+          opacity, like the drag handle) rather than animating width, since it's always
+          either the cluster or this, never both. Below 150px there often isn't room for
+          even this one trigger alongside a legible name at deep folder nesting (a long
+          method badge plus 2-3 levels of indentation can outrun the row's own width) —
+          hidden there too rather than left to overflow off the visible row; the row's
+          existing right-click context menu still reaches every one of these actions. */}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          className="hidden @min-[150px]:@max-[256px]:flex shrink-0 w-6 h-6 items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100 hover:text-foreground rounded-sm"
+          aria-label={`More actions for ${endpoint.name ?? endpoint.path}`}
+          title="More actions"
+        >
+          <MoreHorizontal size={13} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={handleToggleFavorite}>
+            {isFavorited ? <StarOff size={12} className="shrink-0" /> : <Star size={12} className="shrink-0" />}
+            {isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+          </DropdownMenuItem>
+          {canEdit && (
+            <>
+              <DropdownMenuItem onClick={() => onEdit(endpoint)}>
+                <Pencil size={12} className="shrink-0" />
+                Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => duplicateEndpoint.mutate(endpoint.id)}>
+                <Copy size={12} className="shrink-0" />
+                Duplicate
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
+                onClick={() => setShowDeleteDialog(true)}
+              >
+                <Trash2 size={12} className="shrink-0" />
+                Delete
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
     </ContextMenuTrigger>
     <ContextMenuContent>
