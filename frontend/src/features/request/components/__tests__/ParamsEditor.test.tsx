@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, act } from '@testing-library/react'
+import { screen, act, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -26,6 +26,8 @@ const baseEndpoint: Endpoint = {
   auth_config: null,
   query_params: null,
   headers: null,
+  body: null,
+  body_mode: null,
   created_at: '2026-01-01T00:00:00.000000Z',
   updated_at: '2026-01-01T00:00:00.000000Z',
 }
@@ -112,6 +114,31 @@ describe('ParamsEditor', () => {
     expect(screen.getByDisplayValue('2')).toBeInTheDocument()
   })
 
+  it('clears rows when the URL bar query string is removed', async () => {
+    renderWithProviders(
+      <ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} />,
+    )
+    // Simulate the user typing a query string directly into the URL bar
+    act(() => {
+      useUIStore.setState({
+        requestDrafts: {
+          [tabId]: { method: 'GET', url: '/users?page=2&q=hello', headers: [], body: '' },
+        },
+      })
+    })
+    expect(await screen.findByDisplayValue('page')).toBeInTheDocument()
+    // Simulate the URL bar being replaced with a URL that has no query string
+    act(() => {
+      useUIStore.setState({
+        requestDrafts: {
+          [tabId]: { method: 'GET', url: 'https://api.example.com/other', headers: [], body: '' },
+        },
+      })
+    })
+    expect(screen.queryByDisplayValue('page')).not.toBeInTheDocument()
+    expect(screen.queryByText(/active param.*will be appended/)).not.toBeInTheDocument()
+  })
+
   it('syncs rows into the URL bar draft when a row key is changed', async () => {
     const user = userEvent.setup()
     seedDraft('/users?limit=10')
@@ -127,5 +154,50 @@ describe('ParamsEditor', () => {
     await user.type(keyInput, 'per_page')
     const draft = useUIStore.getState().requestDrafts[tabId]
     expect(draft?.url).toContain('per_page=10')
+  })
+
+  // ── Bulk edit ──────────────────────────────────────────────────────────────
+
+  it('defaults to Table mode and hides the bulk textarea', () => {
+    renderWithProviders(
+      <ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} />,
+    )
+    const tablist = within(screen.getByRole('tablist', { name: 'Parameter input mode' }))
+    expect(tablist.getByRole('tab', { name: 'Table' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('textbox', { name: 'Bulk edit parameters' })).not.toBeInTheDocument()
+  })
+
+  it('seeds the bulk textarea from existing rows when switching to Bulk Edit', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <ParamsEditor endpoint={endpointWithParams} projectId={projectId} tabId={tabId} />,
+    )
+    await user.click(within(screen.getByRole('tablist', { name: 'Parameter input mode' })).getByRole('tab', { name: 'Bulk Edit' }))
+    expect(screen.getByRole('textbox', { name: 'Bulk edit parameters' })).toHaveValue('limit: 10\n// sort: asc')
+  })
+
+  it('parses bulk-edited text into rows and syncs the URL bar', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} />,
+    )
+    await user.click(within(screen.getByRole('tablist', { name: 'Parameter input mode' })).getByRole('tab', { name: 'Bulk Edit' }))
+    await user.type(screen.getByRole('textbox', { name: 'Bulk edit parameters' }), 'status: open')
+
+    const draft = useUIStore.getState().requestDrafts[tabId]
+    expect(draft?.url).toContain('status=open')
+  })
+
+  it('switches back to Table mode showing the bulk-edited rows', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} />,
+    )
+    const tablist = within(screen.getByRole('tablist', { name: 'Parameter input mode' }))
+    await user.click(tablist.getByRole('tab', { name: 'Bulk Edit' }))
+    await user.type(screen.getByRole('textbox', { name: 'Bulk edit parameters' }), 'status: open')
+    await user.click(tablist.getByRole('tab', { name: 'Table' }))
+
+    expect(screen.getByDisplayValue('status')).toBeInTheDocument()
   })
 })

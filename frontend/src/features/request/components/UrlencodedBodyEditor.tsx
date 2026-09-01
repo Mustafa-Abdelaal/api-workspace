@@ -10,6 +10,7 @@ const EMPTY_ROWS: FormBodyRow[] = []
 interface UrlencodedBodyEditorProps {
   tabId: string
   projectId?: string
+  endpointId?: string
 }
 
 /**
@@ -18,16 +19,43 @@ interface UrlencodedBodyEditorProps {
  * "Load from Form" copies the Form tab's current rows here so switching
  * encoders on the same fields doesn't require retyping them.
  */
-export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorProps) {
+export function UrlencodedBodyEditor({ tabId, projectId, endpointId }: UrlencodedBodyEditorProps) {
   const rows                    = useUIStore((s) => s.urlencodedRows[tabId] ?? EMPTY_ROWS)
   const formRows                = useUIStore((s) => s.formRows[tabId] ?? EMPTY_ROWS)
   const addUrlencodedRow        = useUIStore((s) => s.addUrlencodedRow)
   const updateUrlencodedRow     = useUIStore((s) => s.updateUrlencodedRow)
   const removeUrlencodedRow     = useUIStore((s) => s.removeUrlencodedRow)
   const loadUrlencodedRowsFromForm = useUIStore((s) => s.loadUrlencodedRowsFromForm)
+  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const variableSuggestions = useAllVariableSuggestions(projectId)
 
   const hasFormRows = formRows.some((r) => r.key.trim())
+
+  // Marks the tab unsaved on every row edit — see FormBodyEditor's matching comment.
+  function markBodyUnsaved() {
+    if (!endpointId) return
+    setSaveStatus(tabId, 'unsaved')
+  }
+
+  function handleAddUrlencodedRow() {
+    addUrlencodedRow(tabId)
+    markBodyUnsaved()
+  }
+
+  function handleUpdateUrlencodedRow(rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>) {
+    updateUrlencodedRow(tabId, rowId, patch)
+    markBodyUnsaved()
+  }
+
+  function handleRemoveUrlencodedRow(rowId: string) {
+    removeUrlencodedRow(tabId, rowId)
+    markBodyUnsaved()
+  }
+
+  function handleLoadFromForm() {
+    loadUrlencodedRowsFromForm(tabId)
+    markBodyUnsaved()
+  }
 
   return (
     <div className="flex flex-col gap-0">
@@ -52,7 +80,7 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
           <input
             type="checkbox"
             checked={row.enabled}
-            onChange={(e) => updateUrlencodedRow(tabId, row.id, { enabled: e.target.checked })}
+            onChange={(e) => handleUpdateUrlencodedRow(row.id, { enabled: e.target.checked })}
             className="h-3.5 w-3.5 rounded border-border accent-foreground cursor-pointer"
             aria-label={`Enable row ${row.key || 'unnamed'}`}
           />
@@ -60,7 +88,7 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
           {/* Key */}
           <VariableInput
             value={row.key}
-            onChange={(value) => updateUrlencodedRow(tabId, row.id, { key: value })}
+            onChange={(value) => handleUpdateUrlencodedRow(row.id, { key: value })}
             suggestions={variableSuggestions}
             placeholder="key"
             className="h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
@@ -71,7 +99,7 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
           {/* Value */}
           <VariableInput
             value={row.value}
-            onChange={(value) => updateUrlencodedRow(tabId, row.id, { value })}
+            onChange={(value) => handleUpdateUrlencodedRow(row.id, { value })}
             suggestions={variableSuggestions}
             placeholder="value"
             className="h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
@@ -82,7 +110,7 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
           {/* Delete */}
           <button
             type="button"
-            onClick={() => removeUrlencodedRow(tabId, row.id)}
+            onClick={() => handleRemoveUrlencodedRow(row.id)}
             className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded"
             aria-label={`Remove row ${row.key || 'unnamed'}`}
           >
@@ -95,7 +123,7 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
       <div className="flex items-center gap-2 px-2 py-2">
         <button
           type="button"
-          onClick={() => addUrlencodedRow(tabId)}
+          onClick={handleAddUrlencodedRow}
           className="flex items-center gap-1 h-7 px-3 text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
         >
           <Plus size={11} />
@@ -105,7 +133,7 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
         {hasFormRows && (
           <button
             type="button"
-            onClick={() => loadUrlencodedRowsFromForm(tabId)}
+            onClick={handleLoadFromForm}
             className="flex items-center gap-1 h-7 px-3 text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
           >
             <Download size={11} />

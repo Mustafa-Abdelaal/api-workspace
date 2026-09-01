@@ -5,6 +5,7 @@ import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutat
 import { getParamsBasePath } from '@/lib/urlUtils'
 import { toastApiError } from '@/lib/toastError'
 import { ApiError } from '@/lib/api'
+import { serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
 import type { Endpoint } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
 
@@ -34,7 +35,11 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
   const draft = useUIStore((s) => s.requestDrafts[tabId])
   const queryParamDraft = useUIStore((s) => s.queryParamDrafts[tabId])
   const authDraft = useUIStore((s) => s.authDrafts[tabId])
+  const bodyMode = useUIStore((s) => s.bodyModes[tabId])
+  const formRows = useUIStore((s) => s.formRows[tabId])
+  const urlencodedRows = useUIStore((s) => s.urlencodedRows[tabId])
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
+  const markDraftSeeded = useUIStore((s) => s.markDraftSeeded)
   const updateEndpoint = useUpdateEndpoint(projectId)
 
   const save = useCallback((onSettled?: (ok: boolean) => void) => {
@@ -43,6 +48,19 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
     const authConfig = authType === 'none' || authType === 'inherit'
       ? null
       : (authDraft?.config ? { ...authDraft.config, type: authType as AuthConfig['type'] } : endpoint.auth_config)
+
+    // Form/Urlencoded rows only serialize into `draft.body` on an explicit switch to
+    // Raw (see `setBodyMode`) — reading `draft.body` directly here would persist a
+    // stale body whenever the user edited rows without ever toggling to Raw first,
+    // which is exactly how a typed-in body used to silently vanish on reopen (the
+    // endpoint had no `body` column at all until now — see docs/phase-6.md audit).
+    // Serialize the *currently active* mode's rows the same way Raw-toggle does.
+    const effectiveMode = bodyMode ?? 'form'
+    const body = effectiveMode === 'urlencoded'
+      ? serializeUrlencodedRowsToBody(urlencodedRows ?? [])
+      : effectiveMode === 'form'
+        ? serializeFormRowsToJson(formRows ?? [])
+        : (draft?.body ?? '')
 
     setSaveStatus(tabId, 'saving')
     updateEndpoint.mutate(
@@ -59,10 +77,16 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
           ),
           auth_type: authType,
           auth_config: authConfig,
+          body: body || null,
+          body_mode: effectiveMode,
         },
       },
       {
-        onSuccess: () => { setSaveStatus(tabId, 'saved'); onSettled?.(true) },
+        onSuccess: (updated) => {
+          setSaveStatus(tabId, 'saved')
+          markDraftSeeded(tabId, updated.updated_at)
+          onSettled?.(true)
+        },
         // A failed save used to revert `saveStatus` to 'unsaved' with no further signal —
         // visually identical to a tab that was never saved at all, so a real failure (a
         // validation 422 from the new header/query-param shape check below, a dropped
@@ -72,7 +96,7 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
         onError: (error) => { setSaveStatus(tabId, 'unsaved'); notifySaveError(error); onSettled?.(false) },
       },
     )
-  }, [endpoint, draft, queryParamDraft, authDraft, tabId, updateEndpoint, setSaveStatus])
+  }, [endpoint, draft, queryParamDraft, authDraft, bodyMode, formRows, urlencodedRows, tabId, updateEndpoint, setSaveStatus, markDraftSeeded])
 
   return { save, isSaving: updateEndpoint.isPending }
 }

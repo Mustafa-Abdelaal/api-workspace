@@ -212,6 +212,78 @@ describe('useUIStore.replaceDraft', () => {
   })
 })
 
+describe('useUIStore.syncDraftFromServer', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('overwrites the draft when the endpoint changed on the server and the tab has no unsaved edits', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old', updatedAt: '2026-01-01T00:00:00Z' })
+
+    useUIStore.getState().syncDraftFromServer('tab-1', {
+      method: 'GET',
+      url: '/new',
+      updatedAt: '2026-01-02T00:00:00Z',
+    })
+
+    expect(useUIStore.getState().requestDrafts['tab-1'].url).toBe('/new')
+  })
+
+  it('does not touch the draft when the tab has unsaved local edits', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old', updatedAt: '2026-01-01T00:00:00Z' })
+    useUIStore.getState().setSaveStatus('tab-1', 'unsaved')
+
+    useUIStore.getState().syncDraftFromServer('tab-1', {
+      method: 'GET',
+      url: '/new',
+      updatedAt: '2026-01-02T00:00:00Z',
+    })
+
+    expect(useUIStore.getState().requestDrafts['tab-1'].url).toBe('/old')
+  })
+
+  it('is a no-op when updatedAt matches what the draft was already seeded from', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old', updatedAt: '2026-01-01T00:00:00Z' })
+    useUIStore.getState().setDraftUrl('tab-1', '/edited-but-not-marked-unsaved')
+
+    useUIStore.getState().syncDraftFromServer('tab-1', {
+      method: 'GET',
+      url: '/server-value',
+      updatedAt: '2026-01-01T00:00:00Z',
+    })
+
+    expect(useUIStore.getState().requestDrafts['tab-1'].url).toBe('/edited-but-not-marked-unsaved')
+  })
+
+  it('reconciles headers, query params, and auth together', () => {
+    useUIStore.getState().initDraft('tab-1', {
+      method: 'GET',
+      url: '/old',
+      headers: [{ id: 'h1', key: 'X-Old', value: '1', enabled: true }],
+      queryParams: [{ key: 'old', value: '1', enabled: true }],
+      authType: 'none',
+      authConfig: null,
+      updatedAt: '2026-01-01T00:00:00Z',
+    })
+
+    useUIStore.getState().syncDraftFromServer('tab-1', {
+      method: 'GET',
+      url: '/new',
+      headers: [{ id: 'h2', key: 'X-New', value: '2', enabled: true }],
+      queryParams: [{ key: 'new', value: '2', enabled: true }],
+      authType: 'bearer',
+      authConfig: { type: 'bearer', token: 'abc' },
+      updatedAt: '2026-01-02T00:00:00Z',
+    })
+
+    expect(useUIStore.getState().requestDrafts['tab-1'].headers).toEqual([
+      expect.objectContaining({ key: 'X-New', value: '2' }),
+    ])
+    expect(useUIStore.getState().queryParamDrafts['tab-1']).toEqual([{ key: 'new', value: '2', enabled: true }])
+    expect(useUIStore.getState().authDrafts['tab-1'].authType).toBe('bearer')
+  })
+})
+
 describe('useUIStore.setBodyMode — urlencoded', () => {
   beforeEach(() => {
     resetUIStore()

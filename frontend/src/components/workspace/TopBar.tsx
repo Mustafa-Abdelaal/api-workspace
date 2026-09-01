@@ -269,7 +269,7 @@ export function TopBar() {
             <DropdownMenuContent align="start" className="min-w-[180px]">
               <DropdownMenuItem onClick={() => setEntrypointOpen(true)} className="text-xs gap-2">
                 <Upload size={12} className="shrink-0" />
-                Import Collection
+                Import Postman Collection
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setCurlImportOpen(true)} className="text-xs gap-2">
                 <Terminal size={12} className="shrink-0" />

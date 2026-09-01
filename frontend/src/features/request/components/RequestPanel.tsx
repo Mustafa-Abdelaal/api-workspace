@@ -72,6 +72,7 @@ export function RequestPanel({
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
 
   const initDraft = useUIStore((s) => s.initDraft)
+  const syncDraftFromServer = useUIStore((s) => s.syncDraftFromServer)
   const replaceDraft = useUIStore((s) => s.replaceDraft)
   const draftMethod = useUIStore((s) => s.requestDrafts[tab.id]?.method)
   const draftUrl = useUIStore((s) => s.requestDrafts[tab.id]?.url)
@@ -241,17 +242,29 @@ export function RequestPanel({
     // in this ephemeral draft and vanished on refresh/reopen since nothing here read
     // them back from the endpoint. queryParams/authType/authConfig seed the store's
     // shadow copies a manual Save reads (see useSaveEndpointDraft) so they're present
-    // from tab-open regardless of which sub-tab the user actually visits.
+    // from tab-open regardless of which sub-tab the user actually visits. body/bodyMode
+    // get the same treatment (2026-08-31) — the endpoint's body previously lived only in
+    // this ephemeral draft too, so a typed-in request body silently reverted to empty
+    // DTO-seeded field keys the moment the tab was closed and reopened.
     const headers = sanitizedHeaders.map((h) => ({ id: crypto.randomUUID(), ...h }))
-    initDraft(tab.id, {
+    const seedDefaults = {
       method: endpoint.method,
       url,
       headers,
       queryParams: sanitizedQueryParams,
       authType: endpoint.auth_type,
       authConfig: endpoint.auth_config,
-    })
-  }, [tab.id, endpoint, initDraft])
+      body: endpoint.body ?? '',
+      bodyMode: endpoint.body_mode ?? undefined,
+    }
+    initDraft(tab.id, seedDefaults)
+    // Reconciles this open tab with a change made elsewhere (e.g. Project Settings'
+    // "remove string from all endpoints" bulk action) — previously the tab silently
+    // kept showing whatever it had at open time until manually closed and reopened.
+    // No-ops on its own when the tab has unsaved local edits or the endpoint's
+    // `updated_at` hasn't actually moved since this tab's draft was last seeded.
+    syncDraftFromServer(tab.id, { ...seedDefaults, updatedAt: endpoint.updated_at })
+  }, [tab.id, endpoint, initDraft, syncDraftFromServer])
 
   // No more autosave (2026-08-30) — an edit only marks the tab unsaved; persistence now
   // requires the explicit Save button/Ctrl+S below (`saveEndpointDraft`), which sends

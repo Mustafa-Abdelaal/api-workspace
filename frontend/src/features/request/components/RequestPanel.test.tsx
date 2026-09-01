@@ -315,6 +315,58 @@ describe('RequestPanel', () => {
     expect(useUIStore.getState().queryParamDrafts[ep1.id]?.[0]).toMatchObject({ key: '', value: '', enabled: true })
   })
 
+  // ── Reconciling an open tab with an external update (2026-08-31) ────────────
+  //
+  // Project Settings' "remove string from all endpoints" bulk action (or any other
+  // update made outside this tab) used to leave an already-open tab silently showing
+  // stale data — the tab's draft only ever got seeded once, on first open, and never
+  // again, no matter how the endpoint list refetched underneath it.
+
+  it('picks up an externally-updated header once the endpoint list refetches, when the tab has no unsaved edits', async () => {
+    const { queryClient } = renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    // Sanity check: the tab starts with ep1's original (empty) headers.
+    expect(useUIStore.getState().requestDrafts[ep1.id]?.headers).toEqual([])
+
+    const externallyUpdatedEndpoint = {
+      ...ep1,
+      headers: [{ key: 'X-Tenant-Id', value: 'acme', enabled: true }],
+      updated_at: '2026-01-02T00:00:00.000000Z',
+    }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [externallyUpdatedEndpoint] })),
+    )
+    await queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
+
+    await waitFor(() =>
+      expect(useUIStore.getState().requestDrafts[ep1.id]?.headers).toEqual([
+        expect.objectContaining({ key: 'X-Tenant-Id', value: 'acme' }),
+      ]),
+    )
+  })
+
+  it('does not overwrite an unsaved edit when the endpoint changes elsewhere', async () => {
+    const user = userEvent.setup()
+    const { queryClient } = renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    // Make a local, unsaved edit to the URL.
+    const urlInput = screen.getByRole('textbox', { name: 'Request URL' })
+    await user.type(urlInput, '/mine')
+    await screen.findByLabelText('Unsaved changes')
+
+    const externallyUpdatedEndpoint = { ...ep1, path: '/theirs', updated_at: '2026-01-02T00:00:00.000000Z' }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [externallyUpdatedEndpoint] })),
+    )
+    await queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
+
+    // Give the refetch a moment to land, then confirm the local edit survived.
+    await waitFor(() => expect(queryClient.getQueryData(endpointListQueryKey(projectId))).toEqual([externallyUpdatedEndpoint]))
+    expect(useUIStore.getState().requestDrafts[ep1.id]?.url).toBe('/users/mine')
+  })
+
   // ── Manual save replaces autosave (2026-08-30) ──────────────────────────────
 
   it('does not send a PATCH request on its own after an edit — only a manual Save does', async () => {
@@ -380,6 +432,89 @@ describe('RequestPanel', () => {
     await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved'))
     expect(patchedBody).not.toBeNull()
     expect(patchedBody!.method).toBe('POST')
+  })
+
+  // ── Body persistence (2026-08-31) ───────────────────────────────────────────
+  //
+  // The `endpoints` table had no `body` column at all until now — a typed-in request
+  // body lived only in the ephemeral per-tab draft, so it silently reverted to empty
+  // DTO-seeded field keys the moment the tab was closed and reopened.
+
+  it("seeds the Body tab's form rows from the endpoint's persisted body on load, without visiting Body first", async () => {
+    const endpointWithBody = { ...ep2, body: '{"name":"Ada","role":"admin"}', body_mode: 'form' as const }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [endpointWithBody] })),
+    )
+
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('tab', { name: 'Body' }))
+
+    expect(screen.getByDisplayValue('name')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Ada')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('role')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('admin')).toBeInTheDocument()
+  })
+
+  it('does not wipe an existing persisted body when saving from another sub-tab', async () => {
+    const endpointWithBody = { ...ep2, body: '{"name":"Ada"}', body_mode: 'form' as const }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [endpointWithBody] })),
+    )
+    let patchedBody: Record<string, unknown> | null = null
+    server.use(
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        patchedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...endpointWithBody, path: '/users/updated' } })
+      }),
+    )
+
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+
+    // Edit the URL (Headers/Params sub-tab is the default) — never visit Body.
+    const urlInput = screen.getByRole('textbox', { name: 'Request URL' })
+    await user.type(urlInput, '/updated')
+    await screen.findByLabelText('Unsaved changes')
+
+    await user.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('saved'))
+
+    expect(patchedBody).not.toBeNull()
+    expect(JSON.parse(patchedBody!.body as string)).toEqual({ name: 'Ada' })
+    expect(patchedBody!.body_mode).toBe('form')
+  })
+
+  it('persists edited Form-mode rows as the endpoint body on Save', async () => {
+    let patchedBody: Record<string, unknown> | null = null
+    server.use(
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        patchedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: ep2 })
+      }),
+    )
+
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('tab', { name: 'Body' }))
+    await user.click(screen.getByRole('button', { name: 'Add Row' }))
+    const keyInputs = screen.getAllByRole('textbox', { name: 'Row key' })
+    const valueInputs = screen.getAllByRole('textbox', { name: 'Row value' })
+    await user.type(keyInputs[keyInputs.length - 1], 'email')
+    await user.type(valueInputs[valueInputs.length - 1], 'ada@example.com')
+    await screen.findByLabelText('Unsaved changes')
+
+    await user.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('saved'))
+
+    expect(patchedBody).not.toBeNull()
+    expect(JSON.parse(patchedBody!.body as string)).toMatchObject({ email: 'ada@example.com' })
+    expect(patchedBody!.body_mode).toBe('form')
   })
 
   it('disables the Body tab again after changing the method back to GET', async () => {

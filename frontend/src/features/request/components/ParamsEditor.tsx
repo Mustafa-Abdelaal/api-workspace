@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { getParamsBasePath } from '@/lib/urlUtils'
 import { useUIStore } from '@/lib/store'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { parseBulkKeyValue, serializeBulkKeyValue } from '@/lib/bulkKeyValue'
 import { VariableInput } from './VariableInput'
 import type { Endpoint, QueryParamRow } from '@/types/endpoint'
 
@@ -77,14 +78,12 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
       return
     }
     const parsed = parseQueryString(draftUrl)
-    if (parsed.length > 0) {
-      const nextRows = parsed.map((p) => ({ ...p, id: crypto.randomUUID() }))
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setRows(nextRows)
-      if (endpoint) {
-        setSaveStatus(tabId, 'unsaved')
-        setQueryParamDraft(tabId, nextRows.map(({ key, value, enabled }) => ({ key, value, enabled })))
-      }
+    const nextRows = parsed.map((p) => ({ ...p, id: crypto.randomUUID() }))
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRows(nextRows)
+    if (endpoint) {
+      setSaveStatus(tabId, 'unsaved')
+      setQueryParamDraft(tabId, nextRows.map(({ key, value, enabled }) => ({ key, value, enabled })))
     }
     // Deliberately depends on `draftUrl` alone, matching the pre-existing sync effect —
     // `endpoint` is omitted because its reference changes on every endpoint-list refetch
@@ -121,6 +120,27 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
     applyRows(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)))
   }
 
+  // Bulk mode ("Table" | "Bulk Edit"), matching HeadersEditor's toggle and the
+  // Form-First Input Principle (docs/rules/postman-ui.md). `bulkText` is the raw
+  // textarea's own source of truth while active — parsed rows are committed via
+  // applyRows on every change (also keeps the URL bar's query string in sync).
+  const [bulkMode, setBulkMode] = useState(false)
+  const [bulkText, setBulkText] = useState('')
+
+  function handleSwitchToTable() {
+    setBulkMode(false)
+  }
+
+  function handleSwitchToBulk() {
+    setBulkText(serializeBulkKeyValue(rows))
+    setBulkMode(true)
+  }
+
+  function handleBulkTextChange(text: string) {
+    setBulkText(text)
+    applyRows(parseBulkKeyValue(text).map((row) => ({ ...row, id: crypto.randomUUID() })))
+  }
+
   const activeCount = rows.filter((r) => r.enabled && (r.key ?? '').trim()).length
 
   useEffect(() => {
@@ -129,64 +149,116 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
 
   return (
     <div className="flex flex-col flex-1 overflow-y-auto">
-      {/* Column headers */}
-      <div className="flex items-center gap-1 px-3 py-1 border-b border-border/50 shrink-0">
-        <div className="w-4 shrink-0" />
-        <span className="flex-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Key</span>
-        <span className="flex-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Value</span>
-        <div className="w-6 shrink-0" />
-      </div>
-
-      {/* Rows */}
-      <div className="flex flex-col gap-0.5 px-2 py-2">
-        {rows.map((row) => (
-          <div key={row.id} className="flex items-center gap-1">
-            <input
-              type="checkbox"
-              checked={row.enabled}
-              onChange={(e) => updateRow(row.id, { enabled: e.target.checked })}
-              className="w-3 h-3 shrink-0 accent-primary cursor-pointer"
-              aria-label="Enable parameter"
-            />
-            <input
-              className={cn(
-                'flex-1 h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 focus:outline-none focus:border-ring/60 transition-colors',
-                !row.enabled && 'opacity-50',
-              )}
-              placeholder="key"
-              value={row.key ?? ''}
-              onChange={(e) => updateRow(row.id, { key: e.target.value })}
-              aria-label="Parameter key"
-            />
-            <VariableInput
-              className={cn(
-                'flex-1 h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0',
-                !row.enabled && 'opacity-50',
-              )}
-              placeholder="value"
-              value={row.value ?? ''}
-              onChange={(v) => updateRow(row.id, { value: v })}
-              suggestions={suggestions}
-              aria-label="Parameter value"
-            />
-            <button
-              className="w-6 h-6 flex items-center justify-center shrink-0 text-muted-foreground hover:text-destructive transition-colors"
-              onClick={() => removeRow(row.id)}
-              aria-label="Remove parameter"
-            >
-              <X size={10} />
-            </button>
-          </div>
-        ))}
-
+      <div
+        className="flex items-center gap-0 px-3 pt-2"
+        role="tablist"
+        aria-label="Parameter input mode"
+      >
         <button
-          className="self-start flex items-center gap-1 mt-1 h-7 px-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-          onClick={addRow}
+          role="tab"
+          aria-selected={!bulkMode}
+          onClick={handleSwitchToTable}
+          className={cn(
+            'h-6 px-3 text-xs font-medium rounded-l border border-border transition-colors',
+            !bulkMode
+              ? 'bg-muted/60 text-foreground border-border'
+              : 'bg-transparent text-muted-foreground hover:text-foreground',
+          )}
         >
-          <Plus size={11} />
-          Add Parameter
+          Table
+        </button>
+        <button
+          role="tab"
+          aria-selected={bulkMode}
+          onClick={handleSwitchToBulk}
+          className={cn(
+            'h-6 px-3 text-xs font-medium rounded-r border border-l-0 border-border transition-colors',
+            bulkMode
+              ? 'bg-muted/60 text-foreground'
+              : 'bg-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          Bulk Edit
         </button>
       </div>
+
+      {bulkMode ? (
+        <div className="flex flex-col gap-1.5 px-3 py-2">
+          <textarea
+            value={bulkText}
+            onChange={(e) => handleBulkTextChange(e.target.value)}
+            placeholder={'status: open\nlimit: 10\n// debug: 1'}
+            aria-label="Bulk edit parameters"
+            spellCheck={false}
+            className="min-h-[140px] w-full resize-y rounded border border-input bg-input/30 px-2 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:border-ring/60 transition-colors"
+          />
+          <p className="text-[10px] text-muted-foreground">
+            One <span className="font-mono">key: value</span> pair per line. Prefix a line with{' '}
+            <span className="font-mono">//</span> to disable it.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Column headers */}
+          <div className="flex items-center gap-1 px-3 py-1 border-b border-border/50 shrink-0">
+            <div className="w-4 shrink-0" />
+            <span className="flex-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Key</span>
+            <span className="flex-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Value</span>
+            <div className="w-6 shrink-0" />
+          </div>
+
+          {/* Rows */}
+          <div className="flex flex-col gap-0.5 px-2 py-2">
+            {rows.map((row) => (
+              <div key={row.id} className="flex items-center gap-1">
+                <input
+                  type="checkbox"
+                  checked={row.enabled}
+                  onChange={(e) => updateRow(row.id, { enabled: e.target.checked })}
+                  className="w-3 h-3 shrink-0 accent-primary cursor-pointer"
+                  aria-label="Enable parameter"
+                />
+                <input
+                  className={cn(
+                    'flex-1 h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 focus:outline-none focus:border-ring/60 transition-colors',
+                    !row.enabled && 'opacity-50',
+                  )}
+                  placeholder="key"
+                  value={row.key ?? ''}
+                  onChange={(e) => updateRow(row.id, { key: e.target.value })}
+                  aria-label="Parameter key"
+                />
+                <VariableInput
+                  className={cn(
+                    'flex-1 h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0',
+                    !row.enabled && 'opacity-50',
+                  )}
+                  placeholder="value"
+                  value={row.value ?? ''}
+                  onChange={(v) => updateRow(row.id, { value: v })}
+                  suggestions={suggestions}
+                  aria-label="Parameter value"
+                />
+                <button
+                  className="w-6 h-6 flex items-center justify-center shrink-0 text-muted-foreground hover:text-destructive transition-colors"
+                  onClick={() => removeRow(row.id)}
+                  aria-label="Remove parameter"
+                >
+                  <X size={10} />
+                </button>
+              </div>
+            ))}
+
+            <button
+              className="self-start flex items-center gap-1 mt-1 h-7 px-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+              onClick={addRow}
+            >
+              <Plus size={11} />
+              Add Parameter
+            </button>
+          </div>
+        </>
+      )}
 
       {activeCount > 0 && (
         <p className="px-3 text-[10px] text-muted-foreground">

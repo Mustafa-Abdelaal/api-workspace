@@ -9,6 +9,7 @@ import { VariableInput } from './VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { getVisibleProjectDefaultHeaders, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { isForbiddenHeaderName } from '@/lib/forbiddenHeaders'
+import { parseBulkKeyValue, serializeBulkKeyValue } from '@/lib/bulkKeyValue'
 import type { RequestHeader } from '@/types/request'
 import type { ProjectDefaultHeader } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
@@ -116,6 +117,7 @@ export function HeadersEditor({
   const addHeader = useUIStore((s) => s.addHeader)
   const removeHeader = useUIStore((s) => s.removeHeader)
   const updateHeader = useUIStore((s) => s.updateHeader)
+  const setHeadersBulk = useUIStore((s) => s.setHeadersBulk)
   const disabledProjectHeaders = useUIStore((s) => s.disabledProjectHeaders[tabId] ?? EMPTY_DISABLED)
   const toggleDisabledProjectHeader = useUIStore((s) => s.toggleDisabledProjectHeader)
 
@@ -140,6 +142,35 @@ export function HeadersEditor({
 
   function handleUpdateHeader(headerId: string, patch: Partial<Omit<RequestHeader, 'id'>>) {
     updateHeader(tabId, headerId, patch)
+    markHeadersUnsaved()
+  }
+
+  // Bulk mode ("Table" | "Bulk Edit") is local, component-scoped state, matching the
+  // Form-First Input Principle's Form/Raw toggle pattern (docs/rules/postman-ui.md) —
+  // only the custom rows below are editable in bulk; the auth-derived and project-
+  // default rows above stay locked/inherited either way. `bulkText` is the raw
+  // textarea's own source of truth while active (never reconstructed from `headers`
+  // mid-edit, so a trailing `:` or in-progress line doesn't get clobbered on every
+  // keystroke) — committed to the store immediately on each change, same as the Raw
+  // JSON body editor.
+  const [bulkMode, setBulkMode] = useState(false)
+  const [bulkText, setBulkText] = useState('')
+
+  function handleSwitchToTable() {
+    setBulkMode(false)
+  }
+
+  function handleSwitchToBulk() {
+    setBulkText(serializeBulkKeyValue(headers))
+    setBulkMode(true)
+  }
+
+  function handleBulkTextChange(text: string) {
+    setBulkText(text)
+    setHeadersBulk(
+      tabId,
+      parseBulkKeyValue(text).map((row) => ({ ...row, id: crypto.randomUUID() })),
+    )
     markHeadersUnsaved()
   }
 
@@ -277,62 +308,114 @@ export function HeadersEditor({
         </>
       )}
 
-      {headers.map((header) => (
-        <div key={header.id} className="group flex items-center gap-2 min-w-0">
-          <Checkbox
-            id={`header-enabled-${header.id}`}
-            checked={header.enabled}
-            onCheckedChange={(checked) =>
-              handleUpdateHeader(header.id, { enabled: checked })
-            }
-            aria-label="Enable header"
-          />
-          <div className="flex-1 min-w-0">
-            <VariableInput
-              value={header.key}
-              onChange={(key) => handleUpdateHeader(header.id, { key })}
-              suggestions={suggestions}
-              placeholder="Header name"
-              aria-label="Header name"
-              chips
-            />
-          </div>
-          <div className="flex-1 min-w-0 h-7 flex items-center gap-1 px-2 rounded border border-input bg-input/30">
-            <VariableInput
-              value={header.value}
-              onChange={(value) => handleUpdateHeader(header.id, { value })}
-              suggestions={suggestions}
-              placeholder="Value"
-              aria-label="Header value"
-              className="flex-1 min-w-0 bg-transparent border-0 shadow-none focus-visible:ring-0 p-0 h-7 text-xs font-mono text-foreground"
-              chips
-            />
-            <CopyValueButton value={header.value} />
-          </div>
-          {header.enabled && isForbiddenHeaderName(header.key) && (
-            <ForbiddenHeaderWarning headerKey={header.key} />
+      <div
+        className="flex items-center gap-0 mb-1"
+        role="tablist"
+        aria-label="Header input mode"
+      >
+        <button
+          role="tab"
+          aria-selected={!bulkMode}
+          onClick={handleSwitchToTable}
+          className={cn(
+            'h-6 px-3 text-xs font-medium rounded-l border border-border transition-colors',
+            !bulkMode
+              ? 'bg-muted/60 text-foreground border-border'
+              : 'bg-transparent text-muted-foreground hover:text-foreground',
           )}
+        >
+          Table
+        </button>
+        <button
+          role="tab"
+          aria-selected={bulkMode}
+          onClick={handleSwitchToBulk}
+          className={cn(
+            'h-6 px-3 text-xs font-medium rounded-r border border-l-0 border-border transition-colors',
+            bulkMode
+              ? 'bg-muted/60 text-foreground'
+              : 'bg-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          Bulk Edit
+        </button>
+      </div>
+
+      {bulkMode ? (
+        <div className="flex flex-col gap-1.5">
+          <textarea
+            value={bulkText}
+            onChange={(e) => handleBulkTextChange(e.target.value)}
+            placeholder={'Content-Type: application/json\nAuthorization: Bearer {{token}}\n// X-Debug: 1'}
+            aria-label="Bulk edit headers"
+            spellCheck={false}
+            className="min-h-[140px] w-full resize-y rounded border border-input bg-input/30 px-2 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:border-ring/60 transition-colors"
+          />
+          <p className="text-[10px] text-muted-foreground">
+            One <span className="font-mono">key: value</span> pair per line. Prefix a line with{' '}
+            <span className="font-mono">//</span> to disable it.
+          </p>
+        </div>
+      ) : (
+        <>
+          {headers.map((header) => (
+            <div key={header.id} className="group flex items-center gap-2 min-w-0">
+              <Checkbox
+                id={`header-enabled-${header.id}`}
+                checked={header.enabled}
+                onCheckedChange={(checked) =>
+                  handleUpdateHeader(header.id, { enabled: checked })
+                }
+                aria-label="Enable header"
+              />
+              <div className="flex-1 min-w-0">
+                <VariableInput
+                  value={header.key}
+                  onChange={(key) => handleUpdateHeader(header.id, { key })}
+                  suggestions={suggestions}
+                  placeholder="Header name"
+                  aria-label="Header name"
+                  chips
+                />
+              </div>
+              <div className="flex-1 min-w-0 h-7 flex items-center gap-1 px-2 rounded border border-input bg-input/30">
+                <VariableInput
+                  value={header.value}
+                  onChange={(value) => handleUpdateHeader(header.id, { value })}
+                  suggestions={suggestions}
+                  placeholder="Value"
+                  aria-label="Header value"
+                  className="flex-1 min-w-0 bg-transparent border-0 shadow-none focus-visible:ring-0 p-0 h-7 text-xs font-mono text-foreground"
+                  chips
+                />
+                <CopyValueButton value={header.value} />
+              </div>
+              {header.enabled && isForbiddenHeaderName(header.key) && (
+                <ForbiddenHeaderWarning headerKey={header.key} />
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+                onClick={() => handleRemoveHeader(header.id)}
+                aria-label="Remove header"
+              >
+                <X className="w-3 h-3" />
+              </Button>
+            </div>
+          ))}
+
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-            onClick={() => handleRemoveHeader(header.id)}
-            aria-label="Remove header"
+            className="h-7 px-2 text-xs text-muted-foreground self-start mt-1 flex items-center gap-1"
+            onClick={handleAddHeader}
           >
-            <X className="w-3 h-3" />
+            <Plus size={11} />
+            Add Header
           </Button>
-        </div>
-      ))}
-
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 px-2 text-xs text-muted-foreground self-start mt-1 flex items-center gap-1"
-        onClick={handleAddHeader}
-      >
-        <Plus size={11} />
-        Add Header
-      </Button>
+        </>
+      )}
     </div>
   )
 }

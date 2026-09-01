@@ -34,6 +34,7 @@ export function FormBodyEditor({
   const addFormRow    = useUIStore((s) => s.addFormRow)
   const updateFormRow = useUIStore((s) => s.updateFormRow)
   const removeFormRow = useUIStore((s) => s.removeFormRow)
+  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const variableSuggestions = useAllVariableSuggestions(projectId)
 
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -41,6 +42,31 @@ export function FormBodyEditor({
   const fieldByName = new Map<string, Field>(dtoFields.map((f) => [f.name, f]))
   const filledRows = rows.filter((r) => r.enabled && r.key.trim() !== '')
   const showSaveButton = filledRows.length > 0 && !hasDTO && !!endpointId && !!projectId
+
+  // Marks the tab unsaved on every row edit — persistence happens only via
+  // RequestPanel's manual Save action, matching HeadersEditor/ParamsEditor
+  // (2026-08-31: the endpoint's `body` column didn't exist until now, so this never
+  // had anywhere to report to — the Save button/Ctrl+S never appeared for a body-only
+  // edit, which is why a typed-in body silently never persisted).
+  function markBodyUnsaved() {
+    if (!endpointId) return
+    setSaveStatus(tabId, 'unsaved')
+  }
+
+  function handleAddFormRow() {
+    addFormRow(tabId)
+    markBodyUnsaved()
+  }
+
+  function handleUpdateFormRow(rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>) {
+    updateFormRow(tabId, rowId, patch)
+    markBodyUnsaved()
+  }
+
+  function handleRemoveFormRow(rowId: string) {
+    removeFormRow(tabId, rowId)
+    markBodyUnsaved()
+  }
 
   return (
     <div className="flex flex-col gap-0">
@@ -67,7 +93,7 @@ export function FormBodyEditor({
             <input
               type="checkbox"
               checked={row.enabled}
-              onChange={(e) => updateFormRow(tabId, row.id, { enabled: e.target.checked })}
+              onChange={(e) => handleUpdateFormRow(row.id, { enabled: e.target.checked })}
               className="h-3.5 w-3.5 rounded border-border accent-foreground cursor-pointer"
               aria-label={`Enable row ${row.key || 'unnamed'}`}
             />
@@ -76,7 +102,7 @@ export function FormBodyEditor({
             <div className="flex items-center gap-1 min-w-0">
               <VariableInput
                 value={row.key}
-                onChange={(value) => updateFormRow(tabId, row.id, { key: value })}
+                onChange={(value) => handleUpdateFormRow(row.id, { key: value })}
                 suggestions={variableSuggestions}
                 placeholder="key"
                 className="h-7 flex-1 min-w-0 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
@@ -98,7 +124,7 @@ export function FormBodyEditor({
             {/* Value */}
             <VariableInput
               value={row.value}
-              onChange={(value) => updateFormRow(tabId, row.id, { value })}
+              onChange={(value) => handleUpdateFormRow(row.id, { value })}
               suggestions={variableSuggestions}
               placeholder="value"
               className="h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
@@ -109,7 +135,7 @@ export function FormBodyEditor({
             {/* Delete */}
             <button
               type="button"
-              onClick={() => removeFormRow(tabId, row.id)}
+              onClick={() => handleRemoveFormRow(row.id)}
               className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded"
               aria-label={`Remove row ${row.key || 'unnamed'}`}
             >
@@ -123,7 +149,7 @@ export function FormBodyEditor({
       <div className="flex items-center gap-2 px-2 py-2">
         <button
           type="button"
-          onClick={() => addFormRow(tabId)}
+          onClick={handleAddFormRow}
           className="flex items-center gap-1 h-7 px-3 text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
         >
           <Plus size={11} />

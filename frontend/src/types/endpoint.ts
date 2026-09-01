@@ -4,6 +4,8 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export type EndpointAuthType = 'inherit' | 'none' | 'bearer' | 'basic' | 'api_key'
 
+export type EndpointBodyMode = 'form' | 'urlencoded' | 'raw'
+
 export interface QueryParamRow {
   key: string
   value: string
@@ -31,6 +33,8 @@ export interface Endpoint {
   auth_config: AuthConfig | null
   query_params: QueryParamRow[] | null
   headers: EndpointHeaderRow[] | null
+  body: string | null
+  body_mode: EndpointBodyMode | null
   created_at: string
   updated_at: string
 }
@@ -47,6 +51,8 @@ export interface CreateEndpointPayload {
   folder_id?: string | null
   query_params?: QueryParamRow[] | null
   headers?: EndpointHeaderRow[] | null
+  body?: string | null
+  body_mode?: EndpointBodyMode | null
 }
 
 export interface UpdateEndpointPayload {
@@ -62,4 +68,6 @@ export interface UpdateEndpointPayload {
   order?: number
   query_params?: QueryParamRow[] | null
   headers?: EndpointHeaderRow[] | null
+  body?: string | null
+  body_mode?: EndpointBodyMode | null
 }

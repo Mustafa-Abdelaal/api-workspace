@@ -99,7 +99,7 @@ function describeConnectionFailure(url: string, isElectronBuild: boolean): strin
     return `Could not connect to ${parsed?.host ?? 'the server'} — it appears to be unreachable (connection refused, or not running)`
   }
 
-  return 'Could not connect — the server may be unreachable or blocking cross-origin requests (CORS)'
+  return 'Could not connect — the server may be unreachable, or blocking cross-origin requests (CORS), a browser-only restriction Postboy\'s desktop app doesn\'t hit. Check the server\'s CORS config, or switch to the desktop app'
 }
 
 /**

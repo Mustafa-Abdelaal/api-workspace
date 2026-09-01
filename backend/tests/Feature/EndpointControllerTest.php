@@ -36,7 +36,7 @@ class EndpointControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonCount(3, 'data')
             ->assertJsonStructure([
-                'data' => [['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'headers', 'created_at', 'updated_at']],
+                'data' => [['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'headers', 'body', 'body_mode', 'created_at', 'updated_at']],
             ]);
     }
 
@@ -108,7 +108,7 @@ class EndpointControllerTest extends TestCase
             ->assertJsonPath('data.description', 'Create a new user.')
             ->assertJsonPath('data.auth_type', 'bearer')
             ->assertJsonPath('data.auth_config', null)
-            ->assertJsonStructure(['data' => ['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'headers', 'created_at', 'updated_at']]);
+            ->assertJsonStructure(['data' => ['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'headers', 'body', 'body_mode', 'created_at', 'updated_at']]);
 
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
         $this->assertDatabaseHas('endpoints', [
@@ -257,6 +257,53 @@ class EndpointControllerTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('data.query_params.0.key', '')
             ->assertJsonPath('data.query_params.0.value', '');
+    }
+
+    public function test_store_persists_body_and_body_mode(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'POST',
+            'path' => '/api/users',
+            'auth_type' => 'none',
+            'body' => '{"name":"Ada"}',
+            'body_mode' => 'form',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.body', '{"name":"Ada"}')
+            ->assertJsonPath('data.body_mode', 'form');
+    }
+
+    public function test_store_defaults_body_to_null(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/users',
+            'auth_type' => 'none',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.body', null)
+            ->assertJsonPath('data.body_mode', null);
+    }
+
+    public function test_store_rejects_invalid_body_mode(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'POST',
+            'path' => '/api/users',
+            'auth_type' => 'none',
+            'body_mode' => 'not-a-real-mode',
+        ])->assertStatus(422);
     }
 
     public function test_store_defaults_headers_to_null(): void
@@ -604,6 +651,67 @@ class EndpointControllerTest extends TestCase
             ->assertJsonPath('data.headers.0.key', 'Accept')
             ->assertJsonPath('data.headers.0.value', 'application/vnd.myapi.v2+json')
             ->assertJsonPath('data.headers.0.enabled', true);
+    }
+
+    public function test_update_sets_body_and_body_mode(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", [
+                'body' => 'name=Ada&role=admin',
+                'body_mode' => 'urlencoded',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.body', 'name=Ada&role=admin')
+            ->assertJsonPath('data.body_mode', 'urlencoded');
+    }
+
+    public function test_update_clears_body_and_body_mode(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create([
+            'project_id' => $project->id,
+            'body' => '{"name":"Ada"}',
+            'body_mode' => 'form',
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['body' => null, 'body_mode' => null])
+            ->assertStatus(200)
+            ->assertJsonPath('data.body', null)
+            ->assertJsonPath('data.body_mode', null);
+    }
+
+    public function test_update_rejects_invalid_body_mode(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['body_mode' => 'not-a-real-mode'])
+            ->assertStatus(422);
+    }
+
+    public function test_update_leaves_body_untouched_when_omitted(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create([
+            'project_id' => $project->id,
+            'body' => '{"name":"Ada"}',
+            'body_mode' => 'form',
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['path' => '/api/users/updated'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.body', '{"name":"Ada"}')
+            ->assertJsonPath('data.body_mode', 'form');
     }
 
     public function test_update_clears_headers(): void

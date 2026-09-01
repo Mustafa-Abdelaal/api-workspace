@@ -389,12 +389,12 @@ describe('TopBar', () => {
     expect(screen.getAllByRole('button', { name: 'Import' })).toHaveLength(2)
   })
 
-  it('clicking Import Collection opens the import entrypoint dialog', async () => {
+  it('clicking Import Postman Collection opens the import entrypoint dialog', async () => {
     const user = userEvent.setup()
     renderTopBar()
 
     await user.click(screen.getByRole('button', { name: 'Import' }))
-    await user.click(await screen.findByText('Import Collection'))
+    await user.click(await screen.findByText('Import Postman Collection'))
 
     expect(screen.getByText('Import a Postman Collection')).toBeInTheDocument()
     expect(screen.getByText(/Supports Postman Collection v2\.0 and v2\.1/)).toBeInTheDocument()

@@ -79,6 +79,28 @@ class EndpointDuplicateTest extends TestCase
             ->assertJsonPath('data.order', 2);
     }
 
+    public function test_duplicate_copies_query_params_headers_and_body(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create([
+            'project_id' => $project->id,
+            'query_params' => [['key' => 'page', 'value' => '1', 'enabled' => true]],
+            'headers' => [['key' => 'X-Tenant-Id', 'value' => 'acme', 'enabled' => true]],
+            'body' => '{"name":"Ada"}',
+            'body_mode' => 'form',
+        ]);
+
+        $response = $this->actingAs($user)
+            ->postJson("/api/endpoints/{$endpoint->id}/duplicate");
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.query_params.0.key', 'page')
+            ->assertJsonPath('data.headers.0.key', 'X-Tenant-Id')
+            ->assertJsonPath('data.body', '{"name":"Ada"}')
+            ->assertJsonPath('data.body_mode', 'form');
+    }
+
     public function test_duplicate_returns_full_endpoint_resource_shape(): void
     {
         $user = User::factory()->create();

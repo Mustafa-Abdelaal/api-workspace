@@ -27,6 +27,8 @@ const loginEndpoint: Endpoint = {
   auth_config: null,
   query_params: null,
   headers: null,
+  body: null,
+  body_mode: null,
   created_at: '',
   updated_at: '',
 }

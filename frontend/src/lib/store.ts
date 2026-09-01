@@ -6,9 +6,95 @@ import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import type { JournalEntry } from '@/types/execution'
 import type { FormState, DryRunResult, StepFieldTouched, ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
 import { parseFormBody } from '@/lib/parseCurl'
+import { serializeFormRowsToJson, serializeUrlencodedRowsToBody, parseJsonBodyToFormRows } from '@/lib/serializeBody'
 import { useExecutionStore } from '@/stores/executionStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
+
+// ── Draft seeding (shared by initDraft and syncDraftFromServer) ───────────────
+
+export interface DraftSeedDefaults extends Pick<RequestDraft, 'method' | 'url'> {
+  headers?: RequestHeader[]
+  queryParams?: QueryParamRow[]
+  authType?: EndpointAuthType
+  authConfig?: AuthConfig | null
+  body?: string
+  bodyMode?: 'form' | 'raw' | 'urlencoded'
+  /** The endpoint's `updated_at` at the moment these defaults were read — lets
+   *  `syncDraftFromServer` tell a genuine server-side change apart from an
+   *  unrelated refetch of the same data. Unused by `initDraft` beyond recording it. */
+  updatedAt?: string
+}
+
+type DraftSeedState = Pick<
+  RequestState,
+  'requestDrafts' | 'queryParamDrafts' | 'authDrafts' | 'bodyModes' | 'formRows' | 'urlencodedRows' | 'draftSeedVersion'
+>
+type DraftSeedPatch = Partial<DraftSeedState>
+
+/**
+ * Builds the store patch that seeds (or, with `force: true`, overwrites) one tab's
+ * draft from an endpoint's data — every endpoint-owned field a manual Save persists
+ * together (method/url/headers/body/queryParams/auth), plus eagerly parsing the
+ * persisted body into Form/Urlencoded rows so a Save fired without ever visiting the
+ * Body sub-tab still has the right rows to serialize (see `useSaveEndpointDraft`).
+ *
+ * `force: false` (initDraft) only fills a field that doesn't exist yet for this tab —
+ * a returning tab's in-progress edits are left untouched. `force: true`
+ * (syncDraftFromServer) unconditionally overwrites every field — callers are
+ * responsible for only invoking it when there's nothing local to lose.
+ */
+function buildDraftSeedPatch(
+  tabId: string,
+  defaults: DraftSeedDefaults,
+  state: DraftSeedState,
+  { force }: { force: boolean },
+): DraftSeedPatch {
+  const { requestDrafts, queryParamDrafts, authDrafts, bodyModes, formRows, urlencodedRows } = state
+  const patch: DraftSeedPatch = {}
+
+  if (force || !requestDrafts[tabId]) {
+    patch.requestDrafts = {
+      ...requestDrafts,
+      [tabId]: {
+        method: defaults.method,
+        url: defaults.url,
+        headers: defaults.headers ?? [],
+        body: defaults.body ?? '',
+      },
+    }
+  }
+  if ((force || !queryParamDrafts[tabId]) && defaults.queryParams) {
+    patch.queryParamDrafts = { ...queryParamDrafts, [tabId]: defaults.queryParams }
+  }
+  if ((force || !authDrafts[tabId]) && defaults.authType) {
+    patch.authDrafts = {
+      ...authDrafts,
+      [tabId]: {
+        authType: defaults.authType,
+        config: migrateAuthConfig(defaults.authConfig ?? null, defaults.authType as AuthConfig['type']),
+      },
+    }
+  }
+  if ((force || !bodyModes[tabId]) && defaults.bodyMode) {
+    patch.bodyModes = { ...bodyModes, [tabId]: defaults.bodyMode }
+    if (force || !formRows[tabId]) {
+      const rows = defaults.bodyMode === 'form' ? parseJsonBodyToFormRows(defaults.body ?? '') : null
+      if (rows) patch.formRows = { ...formRows, [tabId]: rows }
+      else if (force) patch.formRows = { ...formRows, [tabId]: [] }
+    }
+    if ((force || !urlencodedRows[tabId]) && defaults.bodyMode === 'urlencoded' && defaults.body?.trim()) {
+      const pairs = parseFormBody(defaults.body).filter((p) => p.key)
+      patch.urlencodedRows = {
+        ...urlencodedRows,
+        [tabId]: pairs.map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value, enabled: true })),
+      }
+    } else if (force && defaults.bodyMode === 'urlencoded') {
+      patch.urlencodedRows = { ...urlencodedRows, [tabId]: [] }
+    }
+  }
+  return patch
+}
 
 // ── Theme initialization (runs at module load, before first render) ───────────
 
@@ -441,12 +527,30 @@ interface RequestState {
    * Idempotent per field: an existing value for `tabId` is left untouched,
    * so switching back to an existing tab never resets in-progress edits.
    */
-  initDraft: (tabId: string, defaults: Pick<RequestDraft, 'method' | 'url'> & {
-    headers?: RequestHeader[]
-    queryParams?: QueryParamRow[]
-    authType?: EndpointAuthType
-    authConfig?: AuthConfig | null
-  }) => void
+  initDraft: (tabId: string, defaults: DraftSeedDefaults) => void
+
+  /** Tracks the endpoint `updated_at` each open tab's draft was last seeded from —
+   *  lets `syncDraftFromServer` tell "this endpoint changed on the server since we
+   *  last looked" apart from "the endpoint list just refetched with the same data". */
+  draftSeedVersion: Record<string, string>
+
+  /**
+   * Reconciles an open tab's draft with the endpoint's current server state — used
+   * when something other than this tab's own Save changed the endpoint (e.g. Project
+   * Settings' "remove string from all endpoints" bulk action), which previously left
+   * every already-open tab silently showing stale data until manually reopened.
+   * No-ops when the tab has unsaved local edits (never clobbers in-progress work) or
+   * when `defaults.updatedAt` already matches what the draft was last seeded from.
+   */
+  syncDraftFromServer: (tabId: string, defaults: DraftSeedDefaults & { updatedAt: string }) => void
+
+  /** Records `tabId`'s draft as already matching the endpoint's `updatedAt` without
+   *  touching any draft field — called after a successful manual Save, whose own
+   *  response already IS what the draft was just built from, so re-running
+   *  `syncDraftFromServer`'s full reseed (new row ids, possible focus loss) would be
+   *  pure churn. Without this, the next endpoint-list refetch after a save would
+   *  otherwise see a version mismatch and force that unnecessary reseed anyway. */
+  markDraftSeeded: (tabId: string, updatedAt: string) => void
 
   setDraftMethod: (tabId: string, method: HttpMethod) => void
   setDraftUrl: (tabId: string, url: string) => void
@@ -481,6 +585,9 @@ interface RequestState {
     headerId: string,
     patch: Partial<Omit<RequestHeader, 'id'>>,
   ) => void
+
+  /** Replace the entire header row list wholesale — the Bulk Edit textarea's commit point. */
+  setHeadersBulk: (tabId: string, headers: RequestHeader[]) => void
 
   setDraftBody: (tabId: string, body: string) => void
 
@@ -976,32 +1083,45 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   initDraft: (tabId, defaults) => {
-    const { requestDrafts, queryParamDrafts, authDrafts } = get()
-    const patch: Partial<Pick<RequestState, 'requestDrafts' | 'queryParamDrafts' | 'authDrafts'>> = {}
-    if (!requestDrafts[tabId]) {
-      patch.requestDrafts = {
-        ...requestDrafts,
-        [tabId]: {
-          method: defaults.method,
-          url: defaults.url,
-          headers: defaults.headers ?? [],
-          body: '',
-        },
-      }
-    }
-    if (!queryParamDrafts[tabId] && defaults.queryParams) {
-      patch.queryParamDrafts = { ...queryParamDrafts, [tabId]: defaults.queryParams }
-    }
-    if (!authDrafts[tabId] && defaults.authType) {
-      patch.authDrafts = {
-        ...authDrafts,
-        [tabId]: {
-          authType: defaults.authType,
-          config: migrateAuthConfig(defaults.authConfig ?? null, defaults.authType as AuthConfig['type']),
-        },
-      }
+    const state = get()
+    const patch = buildDraftSeedPatch(tabId, defaults, state, { force: false })
+    if (defaults.updatedAt && !state.draftSeedVersion[tabId]) {
+      patch.draftSeedVersion = { ...state.draftSeedVersion, [tabId]: defaults.updatedAt }
     }
     if (Object.keys(patch).length > 0) set(patch)
+  },
+
+  draftSeedVersion: {},
+
+  syncDraftFromServer: (tabId, defaults) => {
+    const state = get()
+    // Never clobber in-progress edits — a bulk/external update (e.g. Project
+    // Settings' "remove string from all endpoints") lands here, but a tab the user
+    // is actively editing keeps its own state until the user saves or discards.
+    if (state.saveStatus[tabId] === 'unsaved') return
+    const knownVersion = state.draftSeedVersion[tabId]
+    // A tab whose version was never recorded (a draft seeded by another path, e.g. a
+    // pasted cURL's `replaceDraft`, or one restored before this tracking existed) is
+    // *not* positive evidence of a server-side change — only a version that actually
+    // differs from one we previously observed is. Learn the current version without
+    // touching the draft; a genuine external update is still caught the next time
+    // this runs and the version has moved on from what we just recorded.
+    if (knownVersion === undefined) {
+      if (!state.requestDrafts[tabId]) return
+      set({ draftSeedVersion: { ...state.draftSeedVersion, [tabId]: defaults.updatedAt } })
+      return
+    }
+    // No-op when this endpoint's data hasn't actually changed since the draft was
+    // last seeded — every endpoint-list refetch (focus refetch, "Refresh all data")
+    // would otherwise reseed every open tab's rows on each poll.
+    if (knownVersion === defaults.updatedAt) return
+    const patch = buildDraftSeedPatch(tabId, defaults, state, { force: true })
+    patch.draftSeedVersion = { ...state.draftSeedVersion, [tabId]: defaults.updatedAt }
+    set(patch)
+  },
+
+  markDraftSeeded: (tabId, updatedAt) => {
+    set((s) => ({ draftSeedVersion: { ...s.draftSeedVersion, [tabId]: updatedAt } }))
   },
 
   queryParamDrafts: {},
@@ -1087,6 +1207,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
             h.id === headerId ? { ...h, ...patch } : h,
           ),
         },
+      },
+    })
+  },
+
+  setHeadersBulk: (tabId, headers) => {
+    const { requestDrafts } = get()
+    const existing = requestDrafts[tabId]
+    if (!existing) return
+    set({
+      requestDrafts: {
+        ...requestDrafts,
+        [tabId]: { ...existing, headers },
       },
     })
   },
@@ -1272,20 +1404,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         return
       }
       // Try to parse raw body JSON into rows first
-      let seededRows: FormBodyRow[] = []
-      if (draft?.body.trim()) {
-        try {
-          const parsed: unknown = JSON.parse(draft.body)
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            seededRows = Object.entries(parsed as Record<string, unknown>).map(([key, val]) => ({
-              id: crypto.randomUUID(),
-              key,
-              value: val === null || val === undefined ? '' : String(val),
-              enabled: true,
-            }))
-          }
-        } catch { /* non-JSON body — fall through to DTO seeding */ }
-      }
+      let seededRows: FormBodyRow[] = parseJsonBodyToFormRows(draft?.body ?? '') ?? []
       // Fall back to DTO fields if JSON parse yielded nothing
       if (seededRows.length === 0 && dtoFields?.length) {
         seededRows = dtoFields.map((f) => ({
@@ -1367,12 +1486,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     // mode === 'raw': serialize whichever mode was active into the draft body.
     const previousMode = bodyModes[tabId] ?? 'form'
     if (previousMode === 'urlencoded') {
-      const rows = urlencodedRows[tabId] ?? []
-      const enabled = rows.filter((r) => r.enabled && r.key.trim())
-      const serialized =
-        enabled.length > 0
-          ? enabled.map((r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(r.value)}`).join('&')
-          : (draft?.body ?? '')
+      const serialized = serializeUrlencodedRowsToBody(urlencodedRows[tabId] ?? []) || (draft?.body ?? '')
       set((s) => ({
         bodyModes: { ...s.bodyModes, [tabId]: 'raw' },
         requestDrafts: draft
@@ -1382,12 +1496,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       return
     }
     // Switch to raw from form: serialize enabled form rows to JSON
-    const rows = formRows[tabId] ?? []
-    const enabled = rows.filter((r) => r.enabled && r.key.trim())
-    const serialized =
-      enabled.length > 0
-        ? JSON.stringify(Object.fromEntries(enabled.map((r) => [r.key, r.value])), null, 2)
-        : (draft?.body ?? '')
+    const serialized = serializeFormRowsToJson(formRows[tabId] ?? []) || (draft?.body ?? '')
     set((s) => ({
       bodyModes: { ...s.bodyModes, [tabId]: 'raw' },
       requestDrafts: draft
@@ -1764,6 +1873,7 @@ export function resetUIStore() {
     saveStatus: {},
     queryParamDrafts: {},
     authDrafts: {},
+    draftSeedVersion: {},
     fieldManagerResourceId: null,
     fieldManagerHighlightFieldName: null,
     theme: 'dark',

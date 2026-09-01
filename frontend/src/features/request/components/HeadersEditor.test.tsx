@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
@@ -582,5 +582,80 @@ describe('HeadersEditor', () => {
     renderEditor({ projectDefaultHeaders: defaults })
 
     expect(screen.getByLabelText('Warning: "Origin" cannot be set by the browser and may be dropped')).toBeInTheDocument()
+  })
+
+  // ── Bulk edit ──────────────────────────────────────────────────────────────
+
+  it('defaults to Table mode and hides the bulk textarea', () => {
+    seedDraft()
+    renderEditor()
+
+    const tablist = within(screen.getByRole('tablist', { name: 'Header input mode' }))
+    expect(tablist.getByRole('tab', { name: 'Table' })).toHaveAttribute('aria-selected', 'true')
+    expect(tablist.getByRole('tab', { name: 'Bulk Edit' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.queryByRole('textbox', { name: 'Bulk edit headers' })).not.toBeInTheDocument()
+  })
+
+  it('seeds the bulk textarea from existing headers when switching to Bulk Edit', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'GET',
+          url: '/test',
+          headers: [
+            { id: 'h1', key: 'Content-Type', value: 'application/json', enabled: true },
+            { id: 'h2', key: 'X-Debug', value: '1', enabled: false },
+          ],
+          body: '',
+        },
+      },
+    })
+    renderEditor()
+
+    await user.click(within(screen.getByRole('tablist', { name: 'Header input mode' })).getByRole('tab', { name: 'Bulk Edit' }))
+
+    const textarea = screen.getByRole('textbox', { name: 'Bulk edit headers' })
+    expect(textarea).toHaveValue('Content-Type: application/json\n// X-Debug: 1')
+  })
+
+  it('parses bulk-edited text into header rows in the store, including disabled rows', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor()
+
+    await user.click(within(screen.getByRole('tablist', { name: 'Header input mode' })).getByRole('tab', { name: 'Bulk Edit' }))
+    await user.type(screen.getByRole('textbox', { name: 'Bulk edit headers' }), 'Authorization: Bearer abc123')
+
+    const headers = useUIStore.getState().requestDrafts[TAB_ID].headers
+    expect(headers).toEqual([
+      expect.objectContaining({ key: 'Authorization', value: 'Bearer abc123', enabled: true }),
+    ])
+  })
+
+  it('marks the tab unsaved when bulk-editing headers on a saved endpoint', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    useUIStore.setState({ saveStatus: { [TAB_ID]: 'saved' } })
+    renderEditor({ endpointId: 'ep-1' })
+
+    await user.click(within(screen.getByRole('tablist', { name: 'Header input mode' })).getByRole('tab', { name: 'Bulk Edit' }))
+    await user.type(screen.getByRole('textbox', { name: 'Bulk edit headers' }), 'a: 1')
+
+    expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('unsaved')
+  })
+
+  it('switches back to Table mode showing the bulk-edited rows', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor()
+
+    const tablist = within(screen.getByRole('tablist', { name: 'Header input mode' }))
+    await user.click(tablist.getByRole('tab', { name: 'Bulk Edit' }))
+    await user.type(screen.getByRole('textbox', { name: 'Bulk edit headers' }), 'X-Test: value')
+    await user.click(tablist.getByRole('tab', { name: 'Table' }))
+
+    expect(screen.getByRole('textbox', { name: 'Header name' })).toHaveValue('X-Test')
+    expect(screen.getByRole('textbox', { name: 'Header value' })).toHaveValue('value')
   })
 })

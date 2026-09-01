@@ -33,6 +33,8 @@ class StoreEndpointRequest extends FormRequest
             'auth_config' => ['nullable', 'array'],
             'query_params' => ['nullable', 'array'],
             'headers' => ['nullable', 'array'],
+            'body' => ['nullable', 'string'],
+            'body_mode' => ['nullable', 'string', Rule::in(['form', 'urlencoded', 'raw'])],
             'resource_id' => ['nullable', 'string'],
             'request_schema_id' => ['nullable', 'string'],
             'folder_id' => ['nullable', 'string'],

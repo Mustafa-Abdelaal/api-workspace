@@ -28,6 +28,8 @@ class Endpoint extends BaseULIDModel
         'auth_config',
         'query_params',
         'headers',
+        'body',
+        'body_mode',
         'order',
     ];
 

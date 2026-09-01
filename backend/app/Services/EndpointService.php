@@ -85,6 +85,10 @@ class EndpointService extends BaseService
             'description' => $source->description,
             'auth_type' => $source->auth_type,
             'auth_config' => $source->auth_config,
+            'query_params' => $source->query_params,
+            'headers' => $source->headers,
+            'body' => $source->body,
+            'body_mode' => $source->body_mode,
             'order' => $maxOrder + 1,
         ]);
     }

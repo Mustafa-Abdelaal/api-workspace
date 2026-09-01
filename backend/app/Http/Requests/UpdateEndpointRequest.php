@@ -33,6 +33,8 @@ class UpdateEndpointRequest extends FormRequest
             'auth_config' => ['sometimes', 'nullable', 'array'],
             'query_params' => ['sometimes', 'nullable', 'array'],
             'headers' => ['sometimes', 'nullable', 'array'],
+            'body' => ['sometimes', 'nullable', 'string'],
+            'body_mode' => ['sometimes', 'nullable', 'string', Rule::in(['form', 'urlencoded', 'raw'])],
             'resource_id' => ['sometimes', 'nullable', 'string'],
             'request_schema_id' => ['sometimes', 'nullable', 'string'],
             'folder_id' => ['sometimes', 'nullable', 'string'],
