@@ -39,7 +39,8 @@ Open an endpoint's tab and you'll find a row of sub-tabs:
 
 A couple of details worth knowing:
 
-- The URL bar shows your resolved Base URL as a muted prefix — type `{{variableName}}` anywhere (URL, headers, body) and it gets highlighted as a "chip": red if nothing currently fills it, muted/normal once it resolves.
+- The URL bar shows your resolved Base URL as a muted prefix — type `{{variableName}}` anywhere (URL, headers, body) and it gets highlighted as a "chip": red if nothing currently fills it, muted/normal once it resolves. Click the link icon on that Base URL chip to turn it off for a one-off request against a different host — paste the full URL and the chip switches to a dashed, struck-through "off" state (click it again to turn it back on). While it's off, no auth is sent either — the endpoint's own auth and the project's default/inherited auth are both suppressed, since a different host makes them meaningless — and the Auth tab shows an "off" badge plus a banner explaining why, without touching your saved Auth configuration.
+- Turning the Base URL off doesn't affect what's saved — it's a per-tab, in-session override, not a change to the endpoint or project settings. It survives closing and reopening the same endpoint's tab (like an unsaved edit does), but not a page reload — a fresh session always starts with it back on.
 - If you type a URL with a bare `{param}` (single braces — a common style from other tools), Postboy flags it inline as unresolved and reminds you the variable syntax here is double braces: `{{param}}`.
 - `Cmd/Ctrl+E` toggles the whole request into raw cURL for a quick manual edit; `Cmd/Ctrl+Shift+C` copies it as cURL without leaving the form.
 

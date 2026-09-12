@@ -536,6 +536,15 @@ describe('useUIStore.reconcileTabsWithProjects', () => {
     expect(useUIStore.getState().requestDrafts['ep-1']).toBeUndefined()
   })
 
+  it('clears the pruned tab\'s Base URL toggle override', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'stale-proj' })
+    useUIStore.getState().toggleBaseUrlDisabled('ep-1')
+
+    useUIStore.getState().reconcileTabsWithProjects([])
+
+    expect(useUIStore.getState().baseUrlDisabled['ep-1']).toBeUndefined()
+  })
+
   it('clears the pruned tab\'s scenario draft/view-mode/pending seed (Workflow-as-a-Tab, P2-7)', () => {
     useUIStore.getState().openTab({ type: 'scenario', id: 'wf-1', endpointId: '', projectId: 'stale-proj' })
     useUIStore.getState().seedScenarioDraft('wf-1', {
@@ -887,6 +896,32 @@ describe('commandPaletteTrigger', () => {
     useUIStore.getState().triggerCommandPalette()
 
     expect(useUIStore.getState().commandPaletteTrigger).toBe(before + 1)
+  })
+})
+
+// Per-tab Base URL override — the URLBar chip's on/off toggle for sending a request
+// against a different host without the project's Base URL (and auth) applied.
+describe('baseUrlDisabled', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('defaults to enabled (not disabled) for a tab that never toggled it', () => {
+    expect(useUIStore.getState().baseUrlDisabled['ep-1']).toBeUndefined()
+  })
+
+  it('flips a tab\'s Base URL override on toggleBaseUrlDisabled, independent of other tabs', () => {
+    useUIStore.getState().toggleBaseUrlDisabled('ep-1')
+
+    expect(useUIStore.getState().baseUrlDisabled['ep-1']).toBe(true)
+    expect(useUIStore.getState().baseUrlDisabled['ep-2']).toBeUndefined()
+  })
+
+  it('toggles back off on a second call', () => {
+    useUIStore.getState().toggleBaseUrlDisabled('ep-1')
+    useUIStore.getState().toggleBaseUrlDisabled('ep-1')
+
+    expect(useUIStore.getState().baseUrlDisabled['ep-1']).toBe(false)
   })
 })
 

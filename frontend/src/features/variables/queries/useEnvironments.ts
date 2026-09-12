@@ -14,6 +14,9 @@ import {
   getEnvironmentAuthConfig,
   updateEnvironmentAuthConfig,
 } from '@/features/variables/api'
+import { updateProject } from '@/features/projects/api'
+import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
+import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import type { Environment, EnvironmentVariable } from '@/types/variable'
 
 export function environmentListQueryKey(projectId: string) {
@@ -93,6 +96,12 @@ export function useEnvironmentVariableList(envId: string | null) {
     queryFn: () => listEnvironmentVariables(envId!),
     enabled: envId != null,
     staleTime: 0,
+    // `baseUrl` is reserved — it's `project.base_url` itself (see `isReservedBaseUrlKey`),
+    // never a second, per-environment value. Filtered here, at the one shared read path
+    // every consumer (interpolation scopes, variable suggestions, the base-URL chip's
+    // display) goes through, so a stray row from before this rule existed — or one
+    // created directly through the backend — can never surface as a competing value.
+    select: (rows) => rows.filter((v) => !isReservedBaseUrlKey(v.key)),
   })
 }
 
@@ -141,12 +150,27 @@ export function useDeleteEnvironmentVariable(envId: string) {
 /**
  * Upserts an environment variable by key — creates if missing, updates if the
  * key already exists in the query cache.
- * Used by the chain-rule extraction path in useExecuteRequest.
+ * Used by the chain-rule extraction path in useExecuteRequest, useRunScenarioSuite,
+ * ScenarioSuiteEditView's dry-run preview, useRefreshAuthToken, and "Use as variable"
+ * (`UseAsVariableButton.tsx`).
+ *
+ * `key === 'baseUrl'` is redirected to updating `project.base_url` directly instead of
+ * creating an `environment_variables` row — see `isReservedBaseUrlKey`. A different
+ * host per environment via this key is not a supported concept; from the caller's point
+ * of view this is just "saving an environment-scope `baseUrl` variable," but under the
+ * hood it's a shortcut for editing the project's own Base URL field, same as at Project
+ * scope (`useUpsertProjectVariable`). Requires `projectId` for exactly that redirect —
+ * pass `null` only when the caller genuinely cannot resolve one (the reserved key then
+ * silently no-ops, matching the `!envId` guard's existing behavior).
  */
-export function useUpsertEnvironmentVariable(envId: string | null) {
+export function useUpsertEnvironmentVariable(envId: string | null, projectId: string | null = null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ key, value }: { key: string; value: string }) => {
+      if (isReservedBaseUrlKey(key)) {
+        if (!projectId) return
+        return updateProject(projectId, { base_url: value })
+      }
       if (!envId) return
       const cached = queryClient.getQueryData<EnvironmentVariable[]>(
         environmentVariableQueryKey(envId),
@@ -157,7 +181,11 @@ export function useUpsertEnvironmentVariable(envId: string | null) {
       }
       return createEnvironmentVariable(envId, { key, value })
     },
-    onSuccess: () => {
+    onSuccess: (_data, { key }) => {
+      if (isReservedBaseUrlKey(key)) {
+        if (projectId) void queryClient.invalidateQueries({ queryKey: projectsQueryKey })
+        return
+      }
       if (envId) {
         void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
       }

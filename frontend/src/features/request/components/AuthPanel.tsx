@@ -1,6 +1,7 @@
 import { useUIStore } from '@/lib/store'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { AlertTriangle } from 'lucide-react'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from './VariableInput'
 import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
@@ -19,9 +20,14 @@ interface AuthPanelProps {
   endpoint: Endpoint
   projectId: string
   tabId: string
+  /** True when this tab's Base URL toggle is off (URLBar) — no auth is actually sent
+   * with this request regardless of the config below, since a different host makes
+   * this project's auth helper meaningless. The config here still edits (and Save
+   * still persists) the endpoint's real Auth settings for when the toggle is back on. */
+  baseUrlDisabled?: boolean
 }
 
-export function AuthPanel({ endpoint, projectId, tabId }: AuthPanelProps) {
+export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false }: AuthPanelProps) {
   // Seeded by RequestPanel's initDraft at tab-open (2026-08-30 auto-save removal) —
   // lifted out of local state (unlike the pre-existing pattern this replaced) so an
   // edit survives switching away from the Auth sub-tab, which unmounts this component,
@@ -44,6 +50,15 @@ export function AuthPanel({ endpoint, projectId, tabId }: AuthPanelProps) {
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <div className="flex flex-col gap-4 p-3 flex-1 overflow-y-auto min-h-0">
+      {baseUrlDisabled && (
+        <div className="flex items-start gap-2 rounded-sm border border-amber-600/40 bg-amber-600/10 px-2.5 py-2 dark:border-amber-400/40 dark:bg-amber-400/10">
+          <AlertTriangle size={13} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
+          <p className="text-xs text-amber-700 dark:text-amber-400">
+            Base URL is off for this request — no auth will be sent, regardless of the
+            config below. Turn the Base URL chip back on in the URL bar to re-enable it.
+          </p>
+        </div>
+      )}
       {/* Auth type selector */}
       <div className="flex flex-col gap-1.5">
         <Label className="text-xs text-muted-foreground">Auth Type</Label>

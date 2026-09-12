@@ -23,11 +23,11 @@ import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useDTOList } from '@/features/dtos/queries/useDTOList'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
-import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
 import { METHOD_COLORS } from '@/components/MethodBadge'
 import { useUIStore } from '@/lib/store'
 import { VariableInput } from '@/features/request/components/VariableInput'
+import { buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { Endpoint, HttpMethod, EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -124,8 +124,8 @@ export function EndpointFormModal({
   const { data: projectDTOs } = useDTOList(projectId)
   const { data: folders } = useFolderList(projectId)
   const { data: projects } = useProjectList()
-  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
-  const { data: envVariables } = useEnvironmentVariableList(activeEnvironmentId)
+  const globalVariables = useUIStore((s) => s.globalVariables)
+  const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const variableSuggestions = useAllVariableSuggestions()
 
   const createEndpoint = useCreateEndpoint(projectId)
@@ -160,9 +160,15 @@ export function EndpointFormModal({
   const trimmedPath = form.path.trim()
   const isRelativePath = trimmedPath !== '' && !ABSOLUTE_URL_PATTERN.test(trimmedPath)
   const project = projects?.find((p) => p.id === projectId)
-  const hasProjectBaseUrl = !!project?.base_url
-  const hasEnvBaseUrlVar = (envVariables ?? []).some((v) => v.key === 'baseUrl' && !!v.value)
-  const showBaseUrlWarning = isRelativePath && !hasProjectBaseUrl && !hasEnvBaseUrlVar
+  // Same resolution Send actually uses (`resolveEffectiveBaseUrl`) — `baseUrl` is reserved
+  // at Project/Environment scope (it's project.base_url itself, not a separate or
+  // per-environment value), so only a Session override or a Global variable can still
+  // fill/replace it here.
+  const resolvedBaseUrl = resolveEffectiveBaseUrl(project?.base_url ?? '', [
+    sessionOverrides,
+    buildVariableMap(globalVariables),
+  ])
+  const showBaseUrlWarning = isRelativePath && !resolvedBaseUrl
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -268,9 +274,8 @@ export function EndpointFormModal({
               />
               {showBaseUrlWarning && (
                 <p className="text-xs text-amber-700 dark:text-amber-400">
-                  No Environment or Project has a Base URL configured — this relative path
-                  won't resolve when sent. Add a <span className="font-mono">baseUrl</span>{' '}
-                  variable to an Environment, or set the Project's Base URL.
+                  No Base URL is configured for this project — this relative path won't
+                  resolve when sent. Set the Project's Base URL in Project Settings.
                 </p>
               )}
             </div>

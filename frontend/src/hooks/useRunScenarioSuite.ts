@@ -125,7 +125,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const { environmentId: governingEnvironmentId } = useGoverningEnvironment(suite.project_id)
   const { data: envVarRows = [] } = useEnvironmentVariableList(governingEnvironmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(suite.project_id)
-  const upsertEnvVariable = useUpsertEnvironmentVariable(governingEnvironmentId)
+  const upsertEnvVariable = useUpsertEnvironmentVariable(governingEnvironmentId, suite.project_id)
   const upsertProjectVariable = useUpsertProjectVariable(suite.project_id)
   const startRun = useScenarioRunStore((s) => s.startRun)
   const blockRun = useScenarioRunStore((s) => s.blockRun)

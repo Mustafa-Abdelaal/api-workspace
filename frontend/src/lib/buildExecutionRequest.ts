@@ -44,6 +44,10 @@ export interface BuildExecutionRequestInput {
   disabledProjectHeaderIds?: string[]
   /** Base URL a scheme-less `url` combines against. */
   baseUrl: string
+  /** When true, `baseUrl` (and any `baseUrl` variable across `scopes`) is never combined
+   * with `url` at all — the request URL is sent exactly as typed. Set by the URL bar's
+   * Base URL toggle for a one-off request against a different host (docs/handbook). */
+  baseUrlDisabled?: boolean
   /** Endpoint-defined extra query params, already interpolated by the caller — only the
    * single-request builder has this concept (a Workflow step's URL already carries any
    * query string it needs). */
@@ -90,6 +94,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     projectDefaultHeaders,
     disabledProjectHeaderIds = [],
     baseUrl,
+    baseUrlDisabled = false,
     extraQueryParams,
     defaultContentType = 'application/json',
   } = input
@@ -163,7 +168,10 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   for (const token of extractUrlTokens(rawUrl).pathParams) {
     unresolved.add(`{${token}}`)
   }
-  const effectiveBase = resolveEffectiveBaseUrl(baseUrl, scopes)
+  // `baseUrlDisabled` skips `resolveEffectiveBaseUrl` entirely, not just the `baseUrl`
+  // argument below — that function also falls back to a scope's own `baseUrl` variable,
+  // which passing an empty `baseUrl` string alone wouldn't suppress.
+  const effectiveBase = baseUrlDisabled ? '' : resolveEffectiveBaseUrl(baseUrl, scopes)
   let resolvedUrl = effectiveBase && !rawUrl.match(/^https?:\/\//)
     ? combineBaseAndPath(effectiveBase, rawUrl)
     : rawUrl

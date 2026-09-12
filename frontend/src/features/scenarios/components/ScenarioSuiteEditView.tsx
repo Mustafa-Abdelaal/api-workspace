@@ -119,7 +119,7 @@ export function ScenarioSuiteEditView({
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
-  const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId)
+  const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId, projectId)
   const upsertProjectVariable = useUpsertProjectVariable(projectId)
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))

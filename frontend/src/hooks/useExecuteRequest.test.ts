@@ -685,13 +685,22 @@ describe('useExecuteRequest', () => {
     expect(result.current.status).toBe('idle')
   })
 
-  it('interpolates an env `baseUrl` variable into a `{{baseUrl}}` placeholder inside project.base_url, instead of discarding the surrounding template (RX regression)', async () => {
+  // `baseUrl` is reserved (2026-09-12) — a different host per environment via this key
+  // is no longer a supported concept (it made the Variables panel's Base URL field and
+  // Project Settings' Base URL field look like two independent values). An environment
+  // `baseUrl` variable row is filtered out at the read layer, so it can never fill a
+  // `{{baseUrl}}` placeholder or override project.base_url — only a session override or
+  // a Global variable still can (see `lib/interpolation.ts`'s `BaseUrlSource`).
+  it('never lets an env `baseUrl` variable fill a `{{baseUrl}}` placeholder inside project.base_url', async () => {
     let capturedUrl: string | null = null
     server.use(
       http.get(`${API}/environments/env-1/variables`, () =>
         HttpResponse.json({ data: [makeEnvVar('baseUrl', 'rx-stg.isupply.tech')] }),
       ),
-      http.post('https://rx-stg.isupply.tech/isupply-staging/api/v1/auth/login', ({ request }) => {
+      // The literal, unresolved `{{baseUrl}}` template blocks Send entirely (unresolved
+      // `{{variable}}` pre-flight check) — asserting the login endpoint is never hit is
+      // the correct way to show the env variable never won.
+      http.post(/^https:\/\/\{\{baseUrl}}\/isupply-staging\/api\/v1\/auth\/login$/, ({ request }) => {
         capturedUrl = request.url
         return HttpResponse.json({})
       }),
@@ -704,15 +713,17 @@ describe('useExecuteRequest', () => {
     )
     await waitFor(() => {
       const d = queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey('env-1'))
-      expect(d?.length).toBeGreaterThan(0)
+      // The row exists server-side but is filtered out of the client's read — length 0.
+      expect(d).toBeDefined()
     })
 
     await act(async () => { await result.current.execute() })
 
-    expect(capturedUrl).toBe('https://rx-stg.isupply.tech/isupply-staging/api/v1/auth/login')
+    expect(capturedUrl).toBeNull()
+    expect(result.current.status).toBe('error')
   })
 
-  it('falls back to a raw env `baseUrl` variable as the full base when project.base_url is unset', async () => {
+  it('never falls back to an env `baseUrl` variable as the full base when project.base_url is unset', async () => {
     let capturedUrl: string | null = null
     server.use(
       http.get(`${API}/environments/env-1/variables`, () =>
@@ -731,12 +742,100 @@ describe('useExecuteRequest', () => {
     )
     await waitFor(() => {
       const d = queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey('env-1'))
-      expect(d?.length).toBeGreaterThan(0)
+      expect(d).toBeDefined()
     })
 
     await act(async () => { await result.current.execute() })
 
-    expect(capturedUrl).toBe('https://env.example.com/items')
+    // No base URL resolves at all (project.base_url is unset and the env variable is
+    // reserved/ignored) — the bare path is sent as-is, never hitting env.example.com.
+    expect(capturedUrl).toBeNull()
+  })
+
+  it('still lets a Global `baseUrl` variable fill a `{{baseUrl}}` placeholder inside project.base_url', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.post('https://rx-stg.isupply.tech/isupply-staging/api/v1/auth/login', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ method: 'POST', url: '/api/v1/auth/login' })
+    useUIStore.setState({
+      globalVariables: [{ id: 'gv1', key: 'baseUrl', value: 'rx-stg.isupply.tech' }],
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://{{baseUrl}}/isupply-staging/' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://rx-stg.isupply.tech/isupply-staging/api/v1/auth/login')
+  })
+
+  // ── Base URL toggle (URLBar's Base URL chip switched off) ─────────────────
+
+  it('sends the url exactly as typed, with no Base URL prefixed, when baseUrlDisabled is true', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get('https://other-host.example.com/v1/users', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ url: 'https://other-host.example.com/v1/users' })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://api.example.com', baseUrlDisabled: true }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://other-host.example.com/v1/users')
+  })
+
+  it('sends no Authorization header when baseUrlDisabled is true, even though authType=bearer', async () => {
+    let capturedAuth: string | null = null
+    server.use(
+      http.get(TEST_URL, ({ request }) => {
+        capturedAuth = request.headers.get('Authorization')
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft()
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, {
+        authType: 'bearer',
+        authConfig: { type: 'bearer', token: 'secret' },
+        baseUrlDisabled: true,
+      }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedAuth).toBeNull()
+  })
+
+  it('sends no Authorization header when baseUrlDisabled is true, even for authType=inherit with a project default', async () => {
+    let capturedAuth: string | null = null
+    server.use(
+      http.get(TEST_URL, ({ request }) => {
+        capturedAuth = request.headers.get('Authorization')
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft()
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, {
+        authType: 'inherit',
+        projectDefaultAuthType: 'bearer',
+        projectDefaultAuthConfig: { type: 'bearer', token: 'project-secret' },
+        baseUrlDisabled: true,
+      }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedAuth).toBeNull()
   })
 
   // ── Scope resolution: env → project → global ──────────────────────────────

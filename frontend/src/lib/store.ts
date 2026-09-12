@@ -520,6 +520,19 @@ interface RequestState {
   toggleDisabledProjectHeader: (tabId: string, headerId: string) => void
 
   /**
+   * Per-tab Base URL override, keyed by tabId. `true` means this tab's Base URL chip
+   * has been switched off — the request is sent with the URL exactly as typed (no
+   * project/environment Base URL prefixed) and with no auth injected (endpoint auth and
+   * project-default auth both suppressed, since a different host makes this project's
+   * auth helper meaningless). Absent/`false` is the default, unchanged behavior.
+   * Ephemeral like `disabledProjectHeaders` — not persisted to the endpoint.
+   */
+  baseUrlDisabled: Record<string, boolean>
+
+  /** Toggle whether `tabId`'s Base URL (and project auth) applies to this request. */
+  toggleBaseUrlDisabled: (tabId: string) => void
+
+  /**
    * Initialise a draft for `tabId` using the endpoint's defaults. Also seeds
    * `queryParamDrafts`/`authDrafts` (below) when provided, so every endpoint-owned
    * field a manual Save persists together lives in the store from tab-open,
@@ -1006,6 +1019,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextFormRows = { ...get().formRows }
     const nextUrlencodedRows = { ...get().urlencodedRows }
     const nextDisabledProjectHeaders = { ...get().disabledProjectHeaders }
+    const nextBaseUrlDisabled = { ...get().baseUrlDisabled }
     const nextScenarioDrafts = { ...get().scenarioDrafts }
     const nextScenarioTabViewMode = { ...get().activeScenarioTabViewMode }
     const nextPendingScenarioSeed = { ...get().pendingScenarioSeed }
@@ -1020,6 +1034,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       delete nextFormRows[id]
       delete nextUrlencodedRows[id]
       delete nextDisabledProjectHeaders[id]
+      delete nextBaseUrlDisabled[id]
       delete nextScenarioDrafts[id]
       delete nextScenarioTabViewMode[id]
       delete nextPendingScenarioSeed[id]
@@ -1043,6 +1058,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       formRows: nextFormRows,
       urlencodedRows: nextUrlencodedRows,
       disabledProjectHeaders: nextDisabledProjectHeaders,
+      baseUrlDisabled: nextBaseUrlDisabled,
       scenarioDrafts: nextScenarioDrafts,
       activeScenarioTabViewMode: nextScenarioTabViewMode,
       pendingScenarioSeed: nextPendingScenarioSeed,
@@ -1080,6 +1096,11 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         : [...current, headerId]
       return { disabledProjectHeaders: { ...s.disabledProjectHeaders, [tabId]: next } }
     })
+  },
+
+  baseUrlDisabled: {},
+  toggleBaseUrlDisabled: (tabId) => {
+    set((s) => ({ baseUrlDisabled: { ...s.baseUrlDisabled, [tabId]: !s.baseUrlDisabled[tabId] } }))
   },
 
   initDraft: (tabId, defaults) => {
@@ -1844,6 +1865,7 @@ export function resetUIStore() {
     selectedProjectId: null,
     requestDrafts: {},
     disabledProjectHeaders: {},
+    baseUrlDisabled: {},
     globalVariables: [],
     globalVariablesPanelOpen: false,
     globalVariablesPanelTab: 'global',

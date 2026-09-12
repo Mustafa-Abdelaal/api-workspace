@@ -34,6 +34,12 @@ interface UseExecuteRequestOptions {
   endpointName?: string | null
   endpointId?: string | null
   projectBaseUrl?: string
+  /** When true (the URL bar's Base URL toggle switched off), the request is built with
+   * no Base URL applied and no auth injected — see `buildExecutionRequest`'s
+   * `baseUrlDisabled` for the URL side; auth is suppressed here by overriding every
+   * auth input to 'none'/null before it reaches `buildExecutionRequest`, since a
+   * different host makes this project's configured/inherited auth meaningless. */
+  baseUrlDisabled?: boolean
   queryParams?: Array<{ key: string; value: string; enabled: boolean }> | null
   /** Project the open tab belongs to. Falls back to the sidebar's globally selected project (e.g. scratchpad tabs with no fixed project). */
   projectId?: string | null
@@ -48,6 +54,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     endpointName,
     endpointId,
     projectBaseUrl = '',
+    baseUrlDisabled = false,
     queryParams,
     projectId,
   } = options
@@ -76,7 +83,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
   // Chain-rule upsert mutations (write back to the API)
   const upsertProjectVariable = useUpsertProjectVariable(selectedProjectId)
-  const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId)
+  const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId, selectedProjectId)
 
   const setLoading = useExecutionStore((s) => s.setLoading)
   const setSuccess = useExecutionStore((s) => s.setSuccess)
@@ -146,13 +153,17 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       rawBody,
       explicitHeaders,
       scopes,
-      authType,
-      authConfig,
-      projectDefaultAuthType,
-      projectDefaultAuthConfig,
+      // A different (or absent) Base URL makes this project's configured/inherited auth
+      // meaningless — suppressed at the input rather than in `buildExecutionRequest`
+      // itself, so every other caller (Workflow runs, dry runs) is unaffected.
+      authType: baseUrlDisabled ? 'none' : authType,
+      authConfig: baseUrlDisabled ? null : authConfig,
+      projectDefaultAuthType: baseUrlDisabled ? 'none' : projectDefaultAuthType,
+      projectDefaultAuthConfig: baseUrlDisabled ? null : projectDefaultAuthConfig,
       projectDefaultHeaders,
       disabledProjectHeaderIds: disabledProjectHeaders,
       baseUrl: projectBaseUrl,
+      baseUrlDisabled,
       extraQueryParams,
       defaultContentType,
     })
@@ -172,6 +183,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     projectDefaultAuthType,
     projectDefaultAuthConfig,
     projectBaseUrl,
+    baseUrlDisabled,
     queryParams,
   ])
 

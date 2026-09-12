@@ -85,6 +85,8 @@ export function RequestPanel({
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const saveStatus = useUIStore((s) => s.saveStatus[tab.id])
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
+  const baseUrlDisabled = useUIStore((s) => s.baseUrlDisabled[tab.id] ?? false)
+  const toggleBaseUrlDisabled = useUIStore((s) => s.toggleBaseUrlDisabled)
 
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
   const { save: saveEndpointDraft } = useSaveEndpointDraft(tab.id, tab.projectId, endpoint)
@@ -114,6 +116,7 @@ export function RequestPanel({
     endpointName: endpoint?.name,
     endpointId: endpoint?.id ?? null,
     projectBaseUrl: resolvedBaseUrl,
+    baseUrlDisabled,
     projectId: tab.projectId,
     // queryParams intentionally omitted: ParamsEditor syncs rows into the URL bar
     // draft directly (?key=val), so useExecuteRequest resolves them via interpolate(url).
@@ -197,7 +200,7 @@ export function RequestPanel({
   // which the render guard below never lets through to any UI that uses this value.
   const draftAsCurlRequest: ExecutionRequest = buildRequestPreview()?.request ?? {
     method: draftMethod ?? endpoint?.method ?? 'GET',
-    url: (resolvedBaseUrl || '') + (draftUrl ?? endpoint?.path ?? ''),
+    url: (baseUrlDisabled ? '' : (resolvedBaseUrl || '')) + (draftUrl ?? endpoint?.path ?? ''),
     headers: {},
     body: null,
   }
@@ -376,7 +379,7 @@ export function RequestPanel({
             <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
               <MethodSelector tabId={tab.id} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} />
+              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} />
             </div>
           </div>
         )}
@@ -486,14 +489,18 @@ export function RequestPanel({
             role="tab"
             aria-selected={subTab === 'auth'}
             className={cn(
-              'px-2.5 h-6 rounded text-xs font-medium transition-colors',
+              'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
               subTab === 'auth'
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             )}
             onClick={() => setSubTab(tab.id, 'auth')}
           >
-            Auth
+            Auth {baseUrlDisabled && (
+              <span className="px-1 rounded bg-muted-foreground/20 text-muted-foreground text-[10px] font-mono">
+                off
+              </span>
+            )}
           </button>
           <button
             role="tab"
@@ -514,7 +521,7 @@ export function RequestPanel({
         {!curlEditMode && subTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} onCountChange={setDraftParamCount} />}
         {!curlEditMode && subTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} endpointId={endpoint.id} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
         {!curlEditMode && subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
-        {!curlEditMode && subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} />}
+        {!curlEditMode && subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} />}
         {!curlEditMode && subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}
       </div>
 

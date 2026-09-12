@@ -20,22 +20,17 @@ The moment a project exists, three things are already true, for free:
 
 ## 2. Overview tab — name, description, Base URL
 
-The Overview tab holds the basics: **Name**, **Description**, and — the one worth understanding properly — **Base URL**.
+The Overview tab holds the basics: **Name**, **Description**, and **Base URL**.
 
-### Base URL: two modes
+### Base URL is one value, editable from two places
 
-Base URL is a single text field, but it behaves in one of two ways depending on whether it contains the special token `{{baseUrl}}`:
+A project has exactly one Base URL. It's edited here in Project Settings' Overview tab — and, as a convenience shortcut, also from the pinned **Base URL** field at the top of the Variables panel's Project tab. Both edit the exact same field; there's no separate "project variable" or per-environment override sitting behind either one, and changing it in one place is instantly reflected in the other.
 
-| Mode | What you type in Project Settings | What an environment's own `baseUrl` variable does |
-|---|---|---|
-| **Templated** | `https://{{baseUrl}}/api/` | Fills in *just* the `{{baseUrl}}` slot. The scheme and path around it stay fixed. |
-| **Full override** | `https://api.example.com` (no `{{baseUrl}}` token at all) | Replaces the *entire* value, if the active environment defines a `baseUrl` variable. |
+`baseUrl` is a reserved name for exactly this reason: at Project or Environment scope, it always means the project's own Base URL field, never a second, independently stored value. If you extract a response value (or use **Use as variable**) into a Project- or Environment-scoped variable with key `baseUrl`, it updates this Base URL field directly instead of creating a competing value.
 
-In plain terms: use **Templated** mode when only the hostname changes between environments (`{{baseUrl}}` might resolve to `api.example.com` in Production and `localhost:8010` in Local, but `/api/` stays the same everywhere). Use **Full override** when Local and Production genuinely look nothing alike (different scheme, different path structure) and it's easier to just swap the whole thing per environment.
+Base URL accepts `{{variable}}` references like any other field — it's the same variable-highlighting input you'll see everywhere else in the app. A `{{baseUrl}}` placeholder inside it can still be filled by a **Global** variable or a **session override** (typed directly into the URL bar's Base URL chip, cleared on reload) — those are the only two things that can still override or template it; a different host per environment is not something a variable can express here.
 
-If you leave both empty, requests are built from a bare path with no host — you'll see this reflected as an empty prefix in the URL bar.
-
-Base URL also accepts *any* `{{variable}}`, not just `{{baseUrl}}` — it's the exact same variable-highlighting input you'll see everywhere else in the app.
+If you leave it empty, requests are built from a bare path with no host — you'll see this reflected as an empty prefix in the URL bar.
 
 > Only the project **Owner** can edit Name, Description, and Base URL. Everyone else sees a read-only view.
 
@@ -145,7 +140,7 @@ flowchart LR
 | Scope | Where it lives | Good for |
 |---|---|---|
 | **Session** | This browser tab only, cleared when you close it | A quick one-off override you don't want to commit anywhere |
-| **Environment** | Server-side, tied to whichever environment is active | Things that differ per stage — hostnames, per-stage tokens. This is also where a special `baseUrl` variable lives (see §2). |
+| **Environment** | Server-side, tied to whichever environment is active | Things that differ per stage — per-stage tokens, feature flags. `baseUrl` is reserved here — it's the project's own Base URL field (see §2), not a per-environment value. |
 | **Project** | Server-side, shared across every environment in the project | Things that don't change between Local/Staging/Production but are specific to this API |
 | **Global** | This browser/install only, never synced to the server | Personal defaults you want everywhere, in every project |
 

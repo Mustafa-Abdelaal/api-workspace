@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle } from 'lucide-react'
+import { toast } from 'sonner'
 import { useUIStore } from '@/lib/store'
-import { isBaseUrlNearMiss } from '@/lib/interpolation'
+import { isBaseUrlNearMiss, isReservedBaseUrlKey } from '@/lib/interpolation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { VariableInput } from '@/features/request/components/VariableInput'
@@ -18,6 +19,7 @@ import {
 } from '@/components/ui/dialog'
 import type { VariableRow } from '@/lib/store'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
 import { canEditProject } from '@/lib/permissions'
 import type { Environment } from '@/types/variable'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
@@ -149,10 +151,16 @@ function MaskedVariableValue({ value }: { value: string }) {
   )
 }
 
-// ── Base URL field (pinned, operates on the active environment) ───────────────
-// Local-state wrapper so VariableInput (controlled) can still use the old
-// remount-on-environment-change trick to reset its draft — same technique the
-// previous plain <Input defaultValue> used.
+// ── Base URL field (pinned — a direct mirror of project.base_url) ─────────────
+// 2026-09-12: this used to read/write the *active environment's* own `baseUrl`
+// variable, letting Local/Staging/Production point at different hosts — but that
+// made this field and Project Settings' Base URL field look like two independent
+// values, which was the actual, repeated source of user confusion. `baseUrl` is
+// now reserved (see `isReservedBaseUrlKey`): this field IS project.base_url, a
+// shortcut for editing the same field Project Settings' Overview tab edits, not a
+// second value. Local-state wrapper so VariableInput (controlled) can still use
+// the old remount-on-identity-change trick to reset its draft — keyed by project
+// id now, not environment id.
 
 function BaseUrlInput({
   initialValue,
@@ -173,7 +181,7 @@ function BaseUrlInput({
       onBlur={() => onCommit(value)}
       suggestions={suggestions}
       placeholder={placeholder || 'https://api.example.com'}
-      aria-label="Base URL for active environment"
+      aria-label="Project Base URL"
       className="h-7 font-mono text-xs"
       chips
     />
@@ -191,7 +199,14 @@ function AddVariableToAllEnvironments({ environments, canEdit }: { environments:
 
   function commit() {
     const key = draft.key.trim()
-    if (key) create.mutate({ key, value: draft.value || null })
+    // `baseUrl` is reserved (see isReservedBaseUrlKey) — a row created here would be
+    // filtered out of every environment's variable list immediately, which would look
+    // like the row silently vanished. Explain instead of letting that happen.
+    if (key && isReservedBaseUrlKey(key)) {
+      toast.error('"baseUrl" is reserved for the project\'s own Base URL — edit it in the Base URL field above, or in Project Settings.')
+    } else if (key) {
+      create.mutate({ key, value: draft.value || null })
+    }
     setAdding(false)
     setDraft({ key: '', value: '' })
   }
@@ -337,13 +352,20 @@ function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: 
 
   // Arriving from an unresolved-variable error's clickable key (Phase 6.2 impeccable
   // critique) — seed a ready-to-type row for it, unless it's already defined here.
+  // Waits for `isLoading` to settle before deciding: `vars` used to be reliably warm
+  // by the time this ran because `ProjectTab()`'s old pinned Base URL field queried
+  // this exact same env's variable list on every render, incidentally pre-fetching it
+  // before this component ever mounted. Now that the pinned field is a project.base_url
+  // mirror (2026-09-12) and no longer touches environment data at all, that warm cache
+  // is gone — `vars` can genuinely still be `[]` (query in flight) the first time this
+  // effect fires, which raced a duplicate pending row in for an already-committed key.
   useEffect(() => {
-    if (!prefillKey || !canEdit) return
+    if (!prefillKey || !canEdit || isLoading) return
     if (vars.some((v) => v.key === prefillKey)) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot: prefillKey arrives once per navigation from the error banner, no cascading-render risk
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot per prefillKey arrival (or once loading finishes): no cascading-render risk
     setPending((p) => (p.some((r) => r.key === prefillKey) ? p : [...p, { id: crypto.randomUUID(), key: prefillKey, value: '' }]))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per prefillKey arrival, not on every `vars`/`pending` change
-  }, [prefillKey, canEdit])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per prefillKey arrival (or once isLoading flips false), not on every `vars`/`pending` change thereafter
+  }, [prefillKey, canEdit, isLoading])
 
   function addPending() { setPending((p) => [...p, { id: crypto.randomUUID(), key: '', value: '' }]) }
   function removePending(id: string) { setPending((p) => p.filter((r) => r.id !== id)) }
@@ -353,8 +375,17 @@ function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: 
   function commitPending(id: string) {
     const row = pending.find((r) => r.id === id)
     if (!row || !row.key.trim()) { removePending(id); return }
+    const key = row.key.trim()
+    // `baseUrl` is reserved (see isReservedBaseUrlKey) — a row created here would be
+    // filtered out of this list immediately, which would look like it silently vanished.
+    // Explain instead of letting that happen.
+    if (isReservedBaseUrlKey(key)) {
+      toast.error('"baseUrl" is reserved for the project\'s own Base URL — edit it in the Base URL field above, or in Project Settings.')
+      removePending(id)
+      return
+    }
     create.mutate(
-      { key: row.key.trim(), value: row.value || null },
+      { key, value: row.value || null },
       { onSuccess: () => removePending(id) },
     )
   }
@@ -376,7 +407,19 @@ function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: 
       {canEdit && vars.map((v) => (
         <div key={v.id} className="flex items-center gap-1">
           <Input className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground" placeholder="variable_name" defaultValue={v.key} title={v.key}
-            onBlur={(e) => { if (e.target.value !== v.key) update.mutate({ id: v.id, payload: { key: e.target.value } }) }}
+            onBlur={(e) => {
+              if (e.target.value === v.key) return
+              // `baseUrl` is reserved (see isReservedBaseUrlKey) — renaming to it here
+              // would make this row vanish (filtered out of the list) rather than
+              // become the base URL override it used to. Revert instead of silently
+              // dropping the rename.
+              if (isReservedBaseUrlKey(e.target.value)) {
+                toast.error('"baseUrl" is reserved for the project\'s own Base URL — edit it in the Base URL field above, or in Project Settings.')
+                e.target.value = v.key
+                return
+              }
+              update.mutate({ id: v.id, payload: { key: e.target.value } })
+            }}
             aria-label="Variable name" />
           {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
           <EditableVariableValue
@@ -478,21 +521,15 @@ function ProjectTab() {
   const remove = useDeleteEnvironment(selectedProjectId ?? '')
   const activate = useActivateEnvironment(selectedProjectId ?? '')
 
-  // Base URL: reads/writes the `baseUrl` key in the active environment's variable list.
-  const { data: activeEnvVars = [] } = useEnvironmentVariableList(activeEnvironmentId)
-  const createEnvVar = useCreateEnvironmentVariable(activeEnvironmentId ?? '')
-  const updateEnvVar = useUpdateEnvironmentVariable(activeEnvironmentId ?? '')
-  const baseUrlVar = activeEnvVars.find((v) => v.key === 'baseUrl')
+  // Base URL: a direct mirror of project.base_url — see the note above BaseUrlInput.
+  const updateProject = useUpdateProject()
   const variableSuggestions = useAllVariableSuggestions()
 
   function handleBaseUrlCommit(value: string) {
+    if (!project) return
     const trimmed = value.trim()
-    if (baseUrlVar) {
-      if (trimmed !== (baseUrlVar.value ?? '')) {
-        updateEnvVar.mutate({ id: baseUrlVar.id, payload: { value: trimmed || null } })
-      }
-    } else if (trimmed && activeEnvironmentId) {
-      createEnvVar.mutate({ key: 'baseUrl', value: trimmed })
+    if (trimmed !== (project.base_url ?? '')) {
+      updateProject.mutate({ id: project.id, payload: { base_url: trimmed || null } })
     }
   }
 
@@ -536,31 +573,27 @@ function ProjectTab() {
         </div>
       )}
 
-      {/* Base URL — pinned row that reads/writes {{baseUrl}} in the active environment.
-          Relates to (but is a different field from) the project's own Base URL field in
-          Project Settings — see the disambiguation rule in the tooltip below and in
-          OverviewTab.tsx's hint text, which states the same rule. */}
+      {/* Base URL — pinned row, a direct shortcut onto project.base_url (Project
+          Settings' Overview tab edits the same field). Not an environment-specific
+          value — see the note above BaseUrlInput for why. */}
       <div className="flex flex-col gap-1 px-2 pt-2 pb-2 border-b border-border/50 shrink-0">
         <div className="flex items-center gap-1 px-1">
           <Globe className="h-3 w-3 text-muted-foreground shrink-0" />
           <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide flex-1">Base URL</span>
-          <span title="If the project's Base URL field (Project Settings) contains {{baseUrl}}, this value fills that placeholder. Otherwise, this value replaces the project's Base URL entirely for this environment. Leave empty to use the project's Base URL as-is.">
+          <span title="This is the project's Base URL — the same field Project Settings' Overview tab edits. Editing it here updates that field directly.">
             <Info className="h-3 w-3 text-muted-foreground cursor-default shrink-0" />
           </span>
         </div>
-        {!activeEnvironmentId ? (
-          <p className="text-xs text-muted-foreground px-1">Activate an environment below to set the base URL.</p>
-        ) : !canEdit ? (
+        {!canEdit ? (
           <p className="text-xs font-mono text-muted-foreground px-1 truncate">
-            {baseUrlVar?.value || (project?.base_url ? `Inherited from project: ${project.base_url}` : 'Not set')}
+            {project?.base_url || 'Not set'}
           </p>
         ) : (
           <BaseUrlInput
-            key={activeEnvironmentId + (baseUrlVar?.id ?? 'new')}
-            initialValue={baseUrlVar?.value ?? ''}
+            key={project?.id ?? 'none'}
+            initialValue={project?.base_url ?? ''}
             suggestions={variableSuggestions}
             onCommit={handleBaseUrlCommit}
-            placeholder={project?.base_url ? `Inherited from project: ${project.base_url}` : undefined}
           />
         )}
       </div>

@@ -1,6 +1,7 @@
-import { ChevronDown, Plus, X } from 'lucide-react'
+import { ChevronDown, Info, Plus, X } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
+import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -127,6 +128,15 @@ export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
                   'focus:outline-none focus:ring-1 focus:ring-ring',
                 )}
               />
+
+              {rule.scope !== 'global' && isReservedBaseUrlKey(rule.variableKey) && (
+                <span
+                  className="shrink-0 text-muted-foreground"
+                  title="Updates the project's Base URL field directly — it's not a separate variable."
+                >
+                  <Info className="w-3 h-3" />
+                </span>
+              )}
 
               <Select
                 value={rule.scope}

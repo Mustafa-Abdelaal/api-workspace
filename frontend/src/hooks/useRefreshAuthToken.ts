@@ -45,7 +45,7 @@ export function useRefreshAuthToken({
   const { data: envVarRows = [] } = useEnvironmentVariableList(environmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(projectId ?? '')
-  const upsertEnvVariable = useUpsertEnvironmentVariable(environmentId)
+  const upsertEnvVariable = useUpsertEnvironmentVariable(environmentId, projectId)
 
   const refresh = useCallback(async () => {
     if (!authConfig?.login_endpoint_id || !loginEndpoint) {

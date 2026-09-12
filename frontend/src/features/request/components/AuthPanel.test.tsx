@@ -76,6 +76,30 @@ describe('AuthPanel', () => {
     expect(screen.getByRole('textbox', { name: 'API key header name' })).toBeInTheDocument()
   })
 
+  // ── Base URL toggle banner ─────────────────────────────────────────────────
+
+  it('shows no banner when baseUrlDisabled is left unset', () => {
+    renderWithProviders(
+      <AuthPanel endpoint={makeEndpoint({ auth_type: 'bearer' })} projectId={PROJECT_ID} tabId={TAB_ID} />,
+    )
+    expect(screen.queryByText(/no auth will be sent/i)).not.toBeInTheDocument()
+  })
+
+  it('shows a warning banner explaining auth is suppressed when baseUrlDisabled is true', () => {
+    renderWithProviders(
+      <AuthPanel
+        endpoint={makeEndpoint({ auth_type: 'bearer' })}
+        projectId={PROJECT_ID}
+        tabId={TAB_ID}
+        baseUrlDisabled
+      />,
+    )
+    expect(screen.getByText(/no auth will be sent/i)).toBeInTheDocument()
+    // The Bearer token fields are still there — the banner only says what's ON THE WIRE,
+    // it doesn't block editing the endpoint's persisted Auth config.
+    expect(screen.getByRole('textbox', { name: 'Bearer token' })).toBeInTheDocument()
+  })
+
   // ── Auth type selector ─────────────────────────────────────────────────────
 
   it('renders all five auth type buttons', () => {

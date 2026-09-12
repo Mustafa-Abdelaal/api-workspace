@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { UseAsVariableButton } from './UseAsVariableButton'
@@ -63,5 +64,38 @@ describe('UseAsVariableButton', () => {
     expect(useUIStore.getState().globalVariables).toEqual([
       expect.objectContaining({ key: 'authToken', value: 'abc123' }),
     ])
+  })
+
+  // ── Reserved key: Project scope + "baseUrl" is a shortcut onto project.base_url,
+  // not a second variable (see isReservedBaseUrlKey) ──────────────────────
+
+  it('shows an inline hint when Project scope is selected and the key is baseUrl', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<UseAsVariableButton value="https://api.example.com" suggestedKey="baseUrl" projectId="proj-1" />)
+
+    await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+    expect(screen.getByLabelText('Variable key')).toHaveValue('baseUrl')
+    expect(screen.getByLabelText('Variable scope')).toHaveTextContent('Project')
+    expect(screen.getByTitle("Updates the project's Base URL field directly — it's not a separate variable.")).toBeInTheDocument()
+  })
+
+  it('does not show the reserved-key hint for a different key at Project scope', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<UseAsVariableButton value="acme" suggestedKey="tenant" projectId="proj-1" />)
+
+    await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+    expect(screen.queryByTitle(/Base URL field directly/)).not.toBeInTheDocument()
+  })
+
+  it('confirms updating the project Base URL, not "saving a variable", when the reserved key is used', async () => {
+    const user = userEvent.setup()
+    const toastSuccessSpy = vi.spyOn(toast, 'success')
+    renderWithProviders(<UseAsVariableButton value="https://api.example.com" suggestedKey="baseUrl" projectId="proj-1" />)
+
+    await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(toastSuccessSpy).toHaveBeenCalledWith("Updated the project's Base URL")
+    toastSuccessSpy.mockRestore()
   })
 })

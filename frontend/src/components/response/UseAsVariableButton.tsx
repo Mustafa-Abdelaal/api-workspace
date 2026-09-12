@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
-import { Braces } from 'lucide-react'
+import { Braces, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
+import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { ChainRuleScope } from '@/types/chain'
@@ -50,7 +51,7 @@ export function UseAsVariableButton({
   const keyInputRef = useRef<HTMLInputElement>(null)
 
   const upsertProjectVariable = useUpsertProjectVariable(projectId ?? null)
-  const upsertEnvVariable = useUpsertEnvironmentVariable(environmentId ?? null)
+  const upsertEnvVariable = useUpsertEnvironmentVariable(environmentId ?? null, projectId ?? null)
   const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
 
   function handleOpenChange(next: boolean) {
@@ -64,6 +65,11 @@ export function UseAsVariableButton({
   function handleSave() {
     const trimmedKey = key.trim()
     if (!trimmedKey) return
+    // `baseUrl` at either Project or Environment scope IS project.base_url, not a second
+    // variable — `useUpsertProjectVariable`/`useUpsertEnvironmentVariable` redirect this
+    // one key to updating it directly (a different host per environment via this key is
+    // not a supported concept — see `isReservedBaseUrlKey`).
+    const savingProjectBaseUrl = scope !== 'global' && isReservedBaseUrlKey(trimmedKey)
 
     if (scope === 'global') {
       upsertGlobalVariable(trimmedKey, value)
@@ -75,7 +81,7 @@ export function UseAsVariableButton({
       upsertEnvVariable.mutate({ key: trimmedKey, value })
     }
 
-    toast.success(`Saved {{${trimmedKey}}}`)
+    toast.success(savingProjectBaseUrl ? "Updated the project's Base URL" : `Saved {{${trimmedKey}}}`)
     setOpen(false)
   }
 
@@ -97,19 +103,29 @@ export function UseAsVariableButton({
           <p className="truncate font-mono text-[10px] text-muted-foreground" title={value}>
             = {value}
           </p>
-          <input
-            ref={keyInputRef}
-            type="text"
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder="Variable key"
-            aria-label="Variable key"
-            className={cn(
-              'h-7 rounded border border-border bg-muted/40 px-2',
-              'font-mono text-xs text-foreground placeholder:text-muted-foreground',
-              'focus:outline-none focus:ring-1 focus:ring-ring',
+          <div className="flex items-center gap-1">
+            <input
+              ref={keyInputRef}
+              type="text"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+              placeholder="Variable key"
+              aria-label="Variable key"
+              className={cn(
+                'h-7 min-w-0 flex-1 rounded border border-border bg-muted/40 px-2',
+                'font-mono text-xs text-foreground placeholder:text-muted-foreground',
+                'focus:outline-none focus:ring-1 focus:ring-ring',
+              )}
+            />
+            {scope !== 'global' && isReservedBaseUrlKey(key) && (
+              <span
+                className="shrink-0 text-muted-foreground"
+                title="Updates the project's Base URL field directly — it's not a separate variable."
+              >
+                <Info className="w-3 h-3" />
+              </span>
             )}
-          />
+          </div>
           <Select value={scope} onValueChange={(v) => setScope(v as ChainRuleScope)}>
             <SelectTrigger className="h-7 text-xs" aria-label="Variable scope">
               <SelectValue>{SCOPE_LABELS[scope]}</SelectValue>

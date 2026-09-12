@@ -234,6 +234,53 @@ describe('buildExecutionRequest — unresolved key collection', () => {
   })
 })
 
+describe('buildExecutionRequest — baseUrlDisabled (Base URL toggle)', () => {
+  it('sends the url exactly as typed, ignoring baseUrl, when baseUrlDisabled is true', () => {
+    const { request } = buildExecutionRequest({
+      method: 'GET',
+      url: '/v1/users',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [],
+      projectDefaultHeaders: [],
+      baseUrl: 'https://api.example.com',
+      baseUrlDisabled: true,
+    })
+    expect(request.url).toBe('/v1/users')
+  })
+
+  it('also ignores a `baseUrl` variable in scopes when baseUrlDisabled is true', () => {
+    const { request } = buildExecutionRequest({
+      method: 'GET',
+      url: '/v1/users',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [{ baseUrl: 'https://env-override.example.com' }],
+      projectDefaultHeaders: [],
+      baseUrl: '',
+      baseUrlDisabled: true,
+    })
+    expect(request.url).toBe('/v1/users')
+  })
+
+  it('still applies extraQueryParams and a query-location api_key when baseUrlDisabled is true', () => {
+    const { request } = buildExecutionRequest({
+      method: 'GET',
+      url: '/search',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [{ apiKey: 'key-abc' }],
+      authType: 'api_key',
+      authConfig: { type: 'api_key', keyLocation: 'query', keyVariable: 'apiKey', keyParamName: 'api_key' },
+      projectDefaultHeaders: [],
+      baseUrl: 'https://api.example.com',
+      baseUrlDisabled: true,
+      extraQueryParams: { q: 'widgets' },
+    })
+    expect(request.url).toBe('/search?q=widgets&api_key=key-abc')
+  })
+})
+
 describe('buildExecutionRequest — query params', () => {
   it('appends extraQueryParams and a query-location api_key after them', () => {
     const { request } = buildExecutionRequest({

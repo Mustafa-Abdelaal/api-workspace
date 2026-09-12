@@ -1154,12 +1154,16 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     expect(steps[0].url).toBe(absoluteEndpoint.path)
   })
 
-  it('resolves the base URL from the active environment\'s baseUrl variable, not project.base_url (Finding F-01)', async () => {
+  // `baseUrl` is reserved (2026-09-12) — an environment variable of that name is
+  // filtered out and can never override project.base_url (a different host per
+  // environment via this key is no longer a supported concept). Renamed/rewritten
+  // from the removed Finding F-01 behavior this test used to pin.
+  it('resolves the base URL from project.base_url, ignoring an environment baseUrl variable of the same name', async () => {
     const user = userEvent.setup()
     let capturedBody: Record<string, unknown> | null = null
     server.use(
       http.get(`${API}/projects`, () =>
-        HttpResponse.json({ data: [{ ...mockProjects[0], base_url: 'https://stale-project-base.example.com' }] }),
+        HttpResponse.json({ data: [{ ...mockProjects[0], base_url: 'https://real-project-base.example.com' }] }),
       ),
       http.get(`${API}/environments/env-1/variables`, () =>
         HttpResponse.json({ data: [{ id: 'ev-1', environment_id: 'env-1', key: 'baseUrl', value: 'https://env.example.com', created_at: '', updated_at: '' }] }),
@@ -1200,7 +1204,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
     await waitFor(() => expect(capturedBody).not.toBeNull())
     const steps = capturedBody!.steps as Array<Record<string, unknown>>
-    expect(steps[0].url).toBe(`https://env.example.com${endpoint.path}`)
+    expect(steps[0].url).toBe(`https://real-project-base.example.com${endpoint.path}`)
   })
 
   it('toggling back to custom URL mode clears the selected endpoint and reveals freeform inputs', async () => {

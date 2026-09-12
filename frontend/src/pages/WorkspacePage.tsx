@@ -393,19 +393,22 @@ export function WorkspacePage() {
   const { data: displayBaseUrlEnvVars = [] } = useEnvironmentVariableList(displayGoverningEnvironmentId)
   const globalVariables = useUIStore((s) => s.globalVariables)
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
+  // `envScope`/`projectScope` still feed general `{{var}}` interpolation inside the
+  // Base URL template (e.g. a genuinely different, non-`baseUrl`-named variable) — kept
+  // in the flat list below so the chip's preview never diverges from what Send actually
+  // resolves. Neither can ever supply the special `baseUrl` key itself anymore: both
+  // `useEnvironmentVariableList`/`useProjectVariableList` filter it out at the source
+  // (see `isReservedBaseUrlKey`), which is why `NamedVariableScopes`/`resolveBaseUrlSource`
+  // (attribution only, not general interpolation) no longer names either scope at all.
   const baseUrlScopes = useMemo(() => {
-    // Session overrides are tier 1 for dispatch (useExecuteRequest.ts), and the chip's
-    // own hover card is where they get typed — omitting them here made the chip show a
-    // stale host while Send used the override.
+    const globalScope = buildVariableMap(globalVariables)
+    return { session: sessionOverrides, global: globalScope }
+  }, [sessionOverrides, globalVariables])
+  const baseUrlScopeList = useMemo(() => {
     const envScope = buildVariableMap(displayBaseUrlEnvVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(displayBaseUrlProjectVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const globalScope = buildVariableMap(globalVariables)
-    return { session: sessionOverrides, environment: envScope, project: projectScope, global: globalScope }
-  }, [sessionOverrides, displayBaseUrlEnvVars, displayBaseUrlProjectVars, globalVariables])
-  const baseUrlScopeList = useMemo(
-    () => [baseUrlScopes.session, baseUrlScopes.environment, baseUrlScopes.project, baseUrlScopes.global],
-    [baseUrlScopes],
-  )
+    return [baseUrlScopes.session, envScope, projectScope, baseUrlScopes.global]
+  }, [baseUrlScopes, displayBaseUrlEnvVars, displayBaseUrlProjectVars])
   const displayBaseUrl = useMemo(
     () => resolveEffectiveBaseUrl(resolvedBaseUrl, baseUrlScopeList),
     [resolvedBaseUrl, baseUrlScopeList],

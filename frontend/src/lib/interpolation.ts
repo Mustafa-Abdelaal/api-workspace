@@ -30,13 +30,22 @@ function lookupVariable(key: string, scopes: Array<Record<string, string>>): str
   return null
 }
 
-/** Which field is actually driving the resolved base URL, for UI display. A variable win
- * names the scope it actually came from (audit F-B2) instead of collapsing every
- * variable-scope win into one `'environment-override'` label — the prior 3-value type
- * couldn't distinguish a session override, a project variable, or a global variable from
- * an actual environment variable, so the chip's tooltip/CTA blamed "this environment"
- * even when no environment was active at all. */
-export type BaseUrlSource = 'project' | 'session' | 'environment' | 'project-variable' | 'global' | 'none'
+/** Which field is actually driving the resolved base URL, for UI display.
+ *
+ * A project has exactly one Base URL — `project.base_url` (the `'project'` source
+ * below), edited in Project Settings. Neither a Project- nor an Environment-scope
+ * variable named `baseUrl` is a second, independently overriding value — both are
+ * reserved (see `isReservedBaseUrlKey`) and never surface as variables at all, so
+ * "Local has one host, Staging has another" is not something a variable can express
+ * anymore; it isn't a supported concept. (This was a deliberate product decision,
+ * not an oversight — see the 2026-09-12 request to stop `project.base_url` and the
+ * Variables panel's "Base URL" field from ever being able to show two different
+ * values for what a user reasonably expects to be the same thing.)
+ *
+ * Only a Session override (ephemeral, in-memory, cleared on reload — set via a
+ * `{{baseUrl}}` chip's own inline hover input, never persisted) or a Global variable
+ * (a deliberate, cross-project personal override) can still replace/template it. */
+export type BaseUrlSource = 'project' | 'session' | 'global' | 'none'
 
 /**
  * Resolves the base URL a request should be sent to. Two independent ways a `baseUrl`
@@ -47,8 +56,12 @@ export type BaseUrlSource = 'project' | 'session' | 'environment' | 'project-var
  *    leaving the surrounding scheme/path intact. Project Settings is where to edit the
  *    shape of the URL.
  *  - Full override: `projectBaseUrl` is a plain URL with no `{{baseUrl}}` placeholder (or
- *    unset) — a `baseUrl` variable replaces it wholesale, so switching scopes can swap a
- *    project's base URL without editing it.
+ *    unset) — a `baseUrl` variable replaces it wholesale.
+ *
+ * `scopes` should never contain a Project- or Environment-scope `baseUrl` entry —
+ * `useProjectVariableList`/`useEnvironmentVariableList` filter it out at the source (see
+ * `isReservedBaseUrlKey`), so a variable win here always genuinely comes from a Session
+ * override or a Global variable.
  */
 export function resolveEffectiveBaseUrl(
   projectBaseUrl: string,
@@ -62,18 +75,16 @@ export function resolveEffectiveBaseUrl(
   return ''
 }
 
-/** The canonical session → environment → project → global priority chain
- * (`docs/rules/frontend.md` Variable Resolver Priority), named so
+/** The canonical session → global priority chain (`docs/rules/frontend.md` Variable
+ * Resolver Priority, minus Project and Environment — see `BaseUrlSource`), named so
  * `resolveBaseUrlSource` can report which scope actually won instead of a single
  * catch-all label. */
 export interface NamedVariableScopes {
   session: Record<string, string>
-  environment: Record<string, string>
-  project: Record<string, string>
   global: Record<string, string>
 }
 
-const SCOPE_PRIORITY = ['session', 'environment', 'project', 'global'] as const
+const SCOPE_PRIORITY = ['session', 'global'] as const
 
 /** Which field is authoritative for the resolved base URL, for UI display — computed
  * against named scopes (unlike `resolveEffectiveBaseUrl`'s bare priority-ordered array)
@@ -86,11 +97,9 @@ export function resolveBaseUrlSource(
   const winningScope = SCOPE_PRIORITY.find((name) =>
     Object.prototype.hasOwnProperty.call(scopes[name], 'baseUrl'),
   )
-  const winningSource: BaseUrlSource | undefined =
-    winningScope === 'project' ? 'project-variable' : winningScope
-  if (winningSource && !referencesBaseUrlVar) return winningSource
+  if (winningScope && !referencesBaseUrlVar) return winningScope
   if (projectBaseUrl) return 'project'
-  if (winningSource) return winningSource
+  if (winningScope) return winningScope
   return 'none'
 }
 
@@ -102,6 +111,27 @@ export function resolveBaseUrlSource(
  */
 export function isBaseUrlNearMiss(key: string): boolean {
   return key !== 'baseUrl' && key.toLowerCase().replace(/[_-]/g, '') === 'baseurl'
+}
+
+/**
+ * True for the one variable name reserved at both Project and Environment scope. A
+ * project has exactly one Base URL — `project.base_url`, edited in Project Settings —
+ * not a second, independently stored "variable" (at either scope) that could quietly
+ * diverge from it, and not a per-environment override either (2026-09-12: Local and
+ * Staging pointing at different hosts via a `baseUrl` variable was a deliberately
+ * removed feature, not an oversight — it's what made the two fields look independent
+ * in the first place).
+ *
+ * Any write aimed at `baseUrl` in Project or Environment scope (a chain-rule
+ * extraction, "Use as variable", the Variables panel's own pinned Base URL field) is
+ * redirected to `project.base_url` directly instead of creating a `project_variables`/
+ * `environment_variables` row (see `useUpsertProjectVariable`/
+ * `useUpsertEnvironmentVariable`), and any such row is never read back as a variable
+ * (see `useProjectVariableList`/`useEnvironmentVariableList`'s `select`) — so this name
+ * can never surface as a second, competing "base URL" at either scope.
+ */
+export function isReservedBaseUrlKey(key: string): boolean {
+  return key.trim() === 'baseUrl'
 }
 
 /**

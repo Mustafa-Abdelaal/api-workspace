@@ -104,7 +104,7 @@ export function OverviewTab({ project }: OverviewTabProps) {
           chips
         />
         <p className="text-[11px] text-muted-foreground">
-          Displayed as a muted prefix in the URL bar. Mix static text with <code className="font-mono">{'{{variable}}'}</code> segments — if this value contains <code className="font-mono">{'{{baseUrl}}'}</code>, an environment's <code className="font-mono">baseUrl</code> variable (set in the Variables panel) fills that placeholder. Otherwise, an environment's <code className="font-mono">baseUrl</code> variable replaces this whole value.
+          Displayed as a muted prefix in the URL bar, and editable as a shortcut from the Variables panel — both edit this same field. Mix static text with <code className="font-mono">{'{{variable}}'}</code> segments as usual.
         </p>
       </div>
       <div>

@@ -71,7 +71,7 @@ describe('useAllVariableSuggestions', () => {
     server.use(
       http.get(`${API}/projects/${PROJECT_ID}/variables`, () =>
         HttpResponse.json({ data: [
-          { id: 'pv1', project_id: PROJECT_ID, key: 'baseUrl', value: 'https://api.example.com', created_at: '', updated_at: '' },
+          { id: 'pv1', project_id: PROJECT_ID, key: 'tenant', value: 'acme', created_at: '', updated_at: '' },
         ]}),
       ),
     )
@@ -81,10 +81,35 @@ describe('useAllVariableSuggestions', () => {
     })
 
     await waitFor(() => {
-      const projectSuggestion = result.current.find((s) => s.key === 'baseUrl' && s.scope === 'project')
+      const projectSuggestion = result.current.find((s) => s.key === 'tenant' && s.scope === 'project')
       expect(projectSuggestion).toBeDefined()
-      expect(projectSuggestion?.value).toBe('https://api.example.com')
+      expect(projectSuggestion?.value).toBe('acme')
     })
+  })
+
+  // `baseUrl` is reserved at Project scope — it's `project.base_url` itself, not a
+  // second, independently-stored project variable (see `isReservedBaseUrlKey`),
+  // so it must never appear as a suggestion even if a stray row survives from before
+  // this rule existed.
+  it('never suggests a project-variable row named baseUrl (reserved — see isReservedBaseUrlKey)', async () => {
+    seedProject()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/variables`, () =>
+        HttpResponse.json({ data: [
+          { id: 'pv1', project_id: PROJECT_ID, key: 'baseUrl', value: 'https://stray-row.example.com', created_at: '', updated_at: '' },
+          { id: 'pv2', project_id: PROJECT_ID, key: 'tenant', value: 'acme', created_at: '', updated_at: '' },
+        ]}),
+      ),
+    )
+    const { result } = renderHookWithProviders(() => {
+      useUIStore.setState({ selectedProjectId: PROJECT_ID })
+      return useAllVariableSuggestions()
+    })
+
+    await waitFor(() => {
+      expect(result.current.some((s) => s.key === 'tenant' && s.scope === 'project')).toBe(true)
+    })
+    expect(result.current.some((s) => s.key === 'baseUrl' && s.scope === 'project')).toBe(false)
   })
 
   // ── Explicit projectId override (F-V2) ────────────────────────────────────

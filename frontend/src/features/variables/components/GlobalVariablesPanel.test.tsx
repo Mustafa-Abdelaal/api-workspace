@@ -183,67 +183,61 @@ describe('GlobalVariablesPanel', () => {
     )
   })
 
-  // ── Project tab — Base URL ────────────────────────────────────────────────
+  // ── Project tab — Base URL (2026-09-12: a direct mirror of project.base_url —
+  // no longer an environment-scoped override, so no "activate an environment first"
+  // gating and no environment identity involved at all) ────────────────────────
 
-  it('prompts to activate an environment before the base URL can be set', async () => {
+  it('shows the project\'s Base URL with no environment active at all', async () => {
     const user = userEvent.setup()
     server.use(
-      http.get(`${API}/projects/proj-1/environments`, () =>
-        HttpResponse.json({ data: [makeEnv('env-1', 'development')] }),
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProject('owner'), base_url: 'https://api.example.com' }] }),
       ),
+      http.get(`${API}/projects/proj-1/environments`, () => HttpResponse.json({ data: [] })),
     )
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
 
-    expect(screen.getByText('Activate an environment below to set the base URL.')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Project Base URL')).toHaveValue('https://api.example.com')
   })
 
-  it('shows and commits the base URL against the active environment', async () => {
+  it('shows and commits the base URL directly against the project (PATCH /projects/:id)', async () => {
     const user = userEvent.setup()
     let capturedBody: unknown = null
     server.use(
-      http.get(`${API}/projects/proj-1/environments`, () =>
-        HttpResponse.json({ data: [makeEnv('env-1', 'development')] }),
-      ),
-      http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
+      http.get(`${API}/projects/proj-1/environments`, () => HttpResponse.json({ data: [] })),
+      http.patch(`${API}/projects/proj-1`, async ({ request }) => {
         capturedBody = await request.json()
-        return HttpResponse.json({ data: makeEnvVar('ev-new', 'baseUrl', 'https://api.example.com') }, { status: 201 })
+        return HttpResponse.json({ data: { ...mockProject('owner'), base_url: 'https://api.example.com' } })
       }),
     )
-    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    const baseUrlInput = await screen.findByLabelText('Base URL for active environment')
+    const baseUrlInput = await screen.findByLabelText('Project Base URL')
     await user.type(baseUrlInput, 'https://api.example.com')
     await user.tab()
 
     await waitFor(() => expect(capturedBody).not.toBeNull())
-    expect((capturedBody as { key: string; value: string }).key).toBe('baseUrl')
-    expect((capturedBody as { key: string; value: string }).value).toBe('https://api.example.com')
+    expect(capturedBody).toEqual({ base_url: 'https://api.example.com' })
   })
 
-  it("previews the project's own Base URL as a placeholder when the environment has no override (P1-1)", async () => {
+  it('shows "Not set" (read-only) for a restricted-role member instead of the editable input', async () => {
     const user = userEvent.setup()
     server.use(
-      http.get(`${API}/projects`, () =>
-        HttpResponse.json({ data: [{ ...mockProject('owner'), base_url: 'https://{{baseUrl}}/isupply-staging/' }] }),
-      ),
-      http.get(`${API}/projects/proj-1/environments`, () =>
-        HttpResponse.json({ data: [makeEnv('env-1', 'development')] }),
-      ),
+      http.get(`${API}/projects`, () => HttpResponse.json({ data: [mockProject('frontend')] })),
+      http.get(`${API}/projects/proj-1/environments`, () => HttpResponse.json({ data: [] })),
     )
-    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    const baseUrlInput = await screen.findByLabelText('Base URL for active environment')
-    expect(baseUrlInput).toHaveAttribute(
-      'placeholder',
-      'Inherited from project: https://{{baseUrl}}/isupply-staging/',
-    )
+
+    await screen.findByText('Not set')
+    expect(screen.queryByLabelText('Project Base URL')).not.toBeInTheDocument()
   })
 
   // ── Project tab — bulk "Add Variable" (seeds every environment) ──────────
@@ -583,7 +577,11 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.getByTitle(/won't be used as the base URL/)).toBeInTheDocument()
   })
 
-  it('does not flag the exact key baseUrl as a near-miss', async () => {
+  // `baseUrl` is reserved (2026-09-12) — a backend row with that exact key is filtered
+  // out of the general environment variable list entirely (it's project.base_url's
+  // pinned shortcut above, not a listable environment variable), so there's no near-miss
+  // warning to show and no row to show it on.
+  it('never lists a backend row with the exact key baseUrl in the general environment variable list', async () => {
     const user = userEvent.setup()
     server.use(
       http.get(`${API}/projects/proj-1/environments`, () =>
@@ -600,8 +598,8 @@ describe('GlobalVariablesPanel', () => {
     await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
 
-    await waitFor(() => expect(screen.getByDisplayValue('baseUrl')).toBeInTheDocument())
-    expect(screen.queryByTitle(/won't be used as the base URL/)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
+    expect(screen.queryByDisplayValue('baseUrl')).not.toBeInTheDocument()
   })
 
   it('activation dot activates the environment without collapsing the accordion', async () => {
@@ -685,7 +683,12 @@ describe('GlobalVariablesPanel', () => {
     // The active environment (env-1/Local), not the first one in the list, is the one
     // auto-expanded and pre-filled — matches what the error's "select an environment
     // that defines it" copy actually means: the one already governing this project.
-    expect(screen.getByRole('textbox', { name: 'Variable name' })).toHaveValue('project_id')
+    // Async: the pre-fill waits for env-1's own variable list to finish loading before
+    // deciding whether "project_id" is already defined there (see EnvVariables's prefill
+    // effect) — a real network round-trip even against the default MSW handler.
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Variable name' })).toHaveValue('project_id'),
+    )
     // Consumed — a later manual switch back to this tab must not re-trigger it.
     expect(useUIStore.getState().pendingVariableKeyToFocus).toBeNull()
   })
@@ -708,7 +711,11 @@ describe('GlobalVariablesPanel', () => {
 
     expect(useUIStore.getState().selectedProjectId).toBe('proj-1')
     await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
-    expect(screen.getByRole('textbox', { name: 'Variable name' })).toHaveValue('project_id')
+    // Async: the pre-fill waits for env-1's own variable list to finish loading first —
+    // see EnvVariables's prefill effect.
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Variable name' })).toHaveValue('project_id'),
+    )
   })
 
   it('does not duplicate a prefilled row for a key that is already defined in the target environment', async () => {

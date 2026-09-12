@@ -18,16 +18,18 @@ Only the creator can delete a project. This check happens on the server, not jus
 
 ## Base URL resolution — a client-side string check, nothing more
 
-The "two modes" described in the user guide come down to one rule, evaluated **entirely in the browser/desktop app, at the moment a request is built** — the server has no opinion on this at all, it just stores whatever string you typed as the project's Base URL.
+Evaluated **entirely in the browser/desktop app, at the moment a request is built** — the server has no opinion on this at all, it just stores whatever string you typed as the project's Base URL, on the Project row itself (`base_url` column — there is no separate table or per-environment column for it).
 
 The rule: does the stored Base URL string literally contain the token `{{baseUrl}}`?
 
-- **Yes** → treat it as a template. Find that one placeholder, substitute in the active environment's `baseUrl` variable value, leave every other character as-is.
-- **No** (or the Base URL is empty) → if the active environment happens to define a `baseUrl` variable, that value replaces the whole Base URL outright. If it doesn't, the Base URL resolves to nothing and requests are built from a bare path.
+- **Yes** → treat it as a template. Find that one placeholder, substitute in a `baseUrl` value from Session or Global scope (whichever wins the normal scope-priority check below), leave every other character as-is. Neither scope having one leaves the placeholder unresolved.
+- **No** (or the Base URL is empty) → if Session or Global scope happens to define a `baseUrl` variable, that value replaces the whole Base URL outright. If neither does, the Base URL resolves to nothing and requests are built from a bare path.
 
 Combining the resolved Base URL with an endpoint's own path is overlap-aware — if the endpoint's saved path already repeats a segment that's also the tail of the base (a common copy-paste mistake), the duplicate is collapsed instead of doubled up in the final URL.
 
-Note there's no `base_url` column on the Environment model — an environment influences the Base URL purely by *also happening to define a variable named `baseUrl`*, which is really just an instance of the general variable-scope mechanism described below, given special meaning by the URL-building logic. It's not a structurally separate feature.
+**`baseUrl` is reserved at both Project and Environment scope** (2026-09-12) — there is exactly one project-level Base URL value (the `base_url` column on Project itself), not a second one that a Project- or Environment-scope variable could independently hold and silently diverge from. A different host per environment via this key is not a supported concept; the two fields (Project Settings' Base URL field and the Variables panel's pinned "Base URL" row) previously *looked* like independent values because the Environment-scope one genuinely was an independent override — that was the actual, repeated source of user confusion, and removing it (not just relabeling it) is what fixed it.
+
+This is enforced, not just a UI convention: the client's project- and environment-variable read paths both filter any row named `baseUrl` out before it's ever turned into a variable scope (so a stale row left over from before this rule existed, or one created directly through the backend, stays permanently inert), and the write paths capable of creating such a row (a chain-rule extraction, "Use as variable", or the Variables panel's own general add/rename row) either redirect a `baseUrl` key to updating the Project's `base_url` field directly, or block the write outright with an explanation, depending on which UI surface it came from. From the user's point of view, editing "the Base URL variable" anywhere always means the same one field the Overview tab edits — never a second, competing value.
 
 ---
 

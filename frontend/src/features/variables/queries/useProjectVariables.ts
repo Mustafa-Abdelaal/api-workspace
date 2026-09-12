@@ -5,6 +5,9 @@ import {
   updateProjectVariable,
   deleteProjectVariable,
 } from '@/features/variables/api'
+import { updateProject } from '@/features/projects/api'
+import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
+import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import type { ProjectVariable } from '@/types/variable'
 
 export function projectVariableQueryKey(projectId: string) {
@@ -17,6 +20,13 @@ export function useProjectVariableList(projectId: string | null) {
     queryFn: () => listProjectVariables(projectId!),
     enabled: projectId != null,
     staleTime: 0,
+    // `baseUrl` is reserved — it's `project.base_url` itself (see
+    // `isReservedBaseUrlKey`), never a second, independently-stored project
+    // variable. Filtered here, at the one shared read path every consumer (interpolation
+    // scopes, variable suggestions, the base-URL chip's display) goes through, so it can
+    // never surface anywhere as a competing "project base URL" — including a stray row
+    // left over from before this rule existed.
+    select: (rows) => rows.filter((v) => !isReservedBaseUrlKey(v.key)),
   })
 }
 
@@ -55,13 +65,23 @@ export function useDeleteProjectVariable(projectId: string) {
 /**
  * Upserts a variable by key — creates if missing, updates the existing row
  * if the key already exists in the query cache.
- * Used by the chain-rule extraction path in useExecuteRequest.
+ * Used by the chain-rule extraction path in useExecuteRequest, and by
+ * "Use as variable" (`UseAsVariableButton.tsx`).
+ *
+ * `key === 'baseUrl'` is redirected to updating `project.base_url` directly instead of
+ * creating a `project_variables` row — see `isReservedBaseUrlKey`. From the
+ * caller's point of view this is just "saving a project-scope `baseUrl` variable"; under
+ * the hood it's a shortcut for editing the project's own Base URL field, not a second
+ * value that could diverge from it.
  */
 export function useUpsertProjectVariable(projectId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ key, value }: { key: string; value: string }) => {
       if (!projectId) return
+      if (isReservedBaseUrlKey(key)) {
+        return updateProject(projectId, { base_url: value })
+      }
       const cached = queryClient.getQueryData<ProjectVariable[]>(
         projectVariableQueryKey(projectId),
       )
@@ -71,8 +91,11 @@ export function useUpsertProjectVariable(projectId: string | null) {
       }
       return createProjectVariable(projectId, { key, value })
     },
-    onSuccess: () => {
-      if (projectId) {
+    onSuccess: (_data, { key }) => {
+      if (!projectId) return
+      if (isReservedBaseUrlKey(key)) {
+        void queryClient.invalidateQueries({ queryKey: projectsQueryKey })
+      } else {
         void queryClient.invalidateQueries({ queryKey: projectVariableQueryKey(projectId) })
       }
     },

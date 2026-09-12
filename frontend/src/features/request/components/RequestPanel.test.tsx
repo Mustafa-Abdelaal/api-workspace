@@ -670,24 +670,23 @@ describe('RequestPanel', () => {
   // find its own `{{baseUrl}}` placeholder anymore (already substituted) and would
   // incorrectly take the full-override branch against the resolved-not-raw string. ──
 
+  // `baseUrl` is a Global variable here (env-scope no longer overrides project.base_url
+  // at all, per the 2026-09-12 reserved-key rule) — the vehicle changed, but this is
+  // still guarding against the same original regression: WorkspacePage passing an
+  // already-resolved string into `resolvedBaseUrl` would double-resolve it (a variable
+  // win wouldn't find its own `{{baseUrl}}` placeholder anymore, since it's already
+  // been substituted).
   it('sends using the raw templated project.base_url (resolvedBaseUrl), not the pre-resolved display value', async () => {
     const user = userEvent.setup()
 
     server.use(
-      // `useGoverningEnvironment` only treats `activeEnvironmentId` as governing when it's
-      // a member of the tab's own project's environment list (audit F-V3) — register it
-      // here, matching how a real "Staging" environment would actually exist server-side.
-      http.get(`${API}/projects/:projectId/environments`, () =>
-        HttpResponse.json({ data: [{ id: 'env-1', project_id: projectId, name: 'Staging', is_active: true, created_at: '', updated_at: '' }] }),
-      ),
-      http.get(`${API}/environments/env-1/variables`, () =>
-        HttpResponse.json({ data: [{ id: 'ev-1', environment_id: 'env-1', key: 'baseUrl', value: 'rx-stg.isupply.tech', created_at: '', updated_at: '' }] }),
-      ),
       http.get('https://rx-stg.isupply.tech/isupply-staging/users', () =>
         HttpResponse.json({ ok: true }),
       ),
     )
-    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    useUIStore.setState({
+      globalVariables: [{ id: 'gv1', key: 'baseUrl', value: 'rx-stg.isupply.tech' }],
+    })
 
     renderWithProviders(
       <RequestPanel
@@ -704,6 +703,45 @@ describe('RequestPanel', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Response status code')).toHaveTextContent('200'),
     )
+  })
+
+  // ── Base URL toggle (URLBar's Base URL chip switched off) ──────────────────
+
+  it('sends the url exactly as typed, ignoring the project Base URL, once the toggle is off', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get('https://other-host.example.com/users', () => HttpResponse.json({ ok: true })),
+    )
+
+    renderWithProviders(
+      <RequestPanel tab={tab(ep1)} resolvedBaseUrl="https://api.example.com" displayBaseUrl="https://api.example.com" />,
+    )
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('button', { name: /^Base URL:/ }))
+    await user.clear(screen.getByRole('textbox', { name: 'Request URL' }))
+    await user.type(screen.getByRole('textbox', { name: 'Request URL' }), 'https://other-host.example.com/users')
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('200'),
+    )
+  })
+
+  it('marks the Auth tab "off" while the Base URL toggle is off, and shows a banner in the Auth panel', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <RequestPanel tab={tab(ep1)} resolvedBaseUrl="https://api.example.com" displayBaseUrl="https://api.example.com" />,
+    )
+    await waitForEndpointLoaded()
+    expect(screen.queryByRole('tab', { name: 'Auth off' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^Base URL:/ }))
+
+    expect(screen.getByRole('tab', { name: 'Auth off' })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Auth off' }))
+    expect(screen.getByText(/no auth will be sent/i)).toBeInTheDocument()
   })
 
   // ── Pre-flight refusal for single-request Send (2026-08-20 UX audit §19-4) ──

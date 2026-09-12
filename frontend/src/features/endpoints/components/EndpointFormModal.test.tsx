@@ -396,13 +396,13 @@ describe('EndpointFormModal — relative path Base URL warning', () => {
     )
   })
 
-  it('warns when a relative path is typed and no Project/Environment Base URL is configured', async () => {
+  it('warns when a relative path is typed and no Project Base URL is configured', async () => {
     const user = userEvent.setup()
     renderCreateModal()
 
     await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/users')
 
-    expect(screen.getByText(/no environment or project has a base url configured/i)).toBeInTheDocument()
+    expect(screen.getByText(/no base url is configured for this project/i)).toBeInTheDocument()
   })
 
   it('does not warn for an absolute URL path', async () => {
@@ -414,7 +414,7 @@ describe('EndpointFormModal — relative path Base URL warning', () => {
       'https://example.com/users',
     )
 
-    expect(screen.queryByText(/no environment or project has a base url configured/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/no base url is configured for this project/i)).not.toBeInTheDocument()
   })
 
   it('does not warn when the Project has a Base URL configured', async () => {
@@ -430,10 +430,43 @@ describe('EndpointFormModal — relative path Base URL warning', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/users')
 
-    expect(screen.queryByText(/no environment or project has a base url configured/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/no base url is configured for this project/i)).not.toBeInTheDocument()
   })
 
-  it('does not warn when the active Environment has a baseUrl variable set', async () => {
+  // `baseUrl` is reserved at Environment scope (2026-09-12) — it's project.base_url
+  // itself, not a per-environment override, so an environment variable of that name no
+  // longer suppresses this warning. Only a Global variable (or a session override) still
+  // can, matching `resolveEffectiveBaseUrl`'s own remaining sources.
+  it('does not warn when a Global baseUrl variable is set, but still warns for an environment one of the same name', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      activeEnvironmentId: 'env-1',
+      globalVariables: [{ id: 'gv-1', key: 'baseUrl', value: 'https://api.example.com' }],
+    })
+    server.use(
+      http.get(`${API}/environments/:envId/variables`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              id: 'var-1',
+              environment_id: 'env-1',
+              key: 'baseUrl',
+              value: 'https://env-only.example.com',
+              created_at: '2026-01-01T00:00:00.000000Z',
+              updated_at: '2026-01-01T00:00:00.000000Z',
+            },
+          ],
+        }),
+      ),
+    )
+    renderCreateModal()
+
+    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/users')
+
+    expect(screen.queryByText(/no base url is configured for this project/i)).not.toBeInTheDocument()
+  })
+
+  it('still warns when only an environment baseUrl variable is set (no Project or Global one)', async () => {
     const user = userEvent.setup()
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
     server.use(
@@ -456,10 +489,6 @@ describe('EndpointFormModal — relative path Base URL warning', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/users')
 
-    await waitFor(() =>
-      expect(
-        screen.queryByText(/no environment or project has a base url configured/i),
-      ).not.toBeInTheDocument(),
-    )
+    expect(screen.getByText(/no base url is configured for this project/i)).toBeInTheDocument()
   })
 })

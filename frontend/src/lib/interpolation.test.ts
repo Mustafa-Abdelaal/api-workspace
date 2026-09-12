@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { interpolate, buildVariableMap, unwrapVariableKey, resolveBaseUrlSource, resolveEffectiveBaseUrl } from './interpolation'
+import { interpolate, buildVariableMap, unwrapVariableKey, resolveBaseUrlSource, resolveEffectiveBaseUrl, isReservedBaseUrlKey } from './interpolation'
 import type { NamedVariableScopes } from './interpolation'
 
 // ── Core substitution ─────────────────────────────────────────────────────────
@@ -103,13 +103,21 @@ describe('interpolate', () => {
 })
 
 // ── resolveBaseUrlSource / resolveEffectiveBaseUrl (audit F-B2) ────────────────
-// The prior 3-value BaseUrlSource ('project' | 'environment-override' | 'none')
+// The original 3-value BaseUrlSource ('project' | 'environment-override' | 'none')
 // collapsed every variable-scope win into one label, so the chip blamed "this
-// environment" even when a session override, project variable, or global variable
-// was the one actually winning. These cases assert each scope is named correctly.
+// environment" even when a session override or a global variable was the one
+// actually winning. These cases assert each scope is named correctly.
+//
+// There is deliberately no Project- or Environment-scope case here (2026-09-12) — a
+// project has exactly one Base URL, `project.base_url` (the 'project' source below).
+// Neither a Project- nor an Environment-scope variable named `baseUrl` is a second,
+// independently overriding value — a different host per environment via this key is
+// not a supported concept anymore. `useProjectVariableList`/`useEnvironmentVariableList`
+// filter any such row out before it ever reaches these scopes (see
+// `isReservedBaseUrlKey`).
 
 function emptyScopes(): NamedVariableScopes {
-  return { session: {}, environment: {}, project: {}, global: {} }
+  return { session: {}, global: {} }
 }
 
 describe('resolveBaseUrlSource', () => {
@@ -123,16 +131,6 @@ describe('resolveBaseUrlSource', () => {
     expect(resolveBaseUrlSource('https://api.example.com', scopes)).toBe('session')
   })
 
-  it('reports "environment" when an environment variable provides baseUrl', () => {
-    const scopes = { ...emptyScopes(), environment: { baseUrl: 'rx-stg.isupply.tech' } }
-    expect(resolveBaseUrlSource('https://api.example.com', scopes)).toBe('environment')
-  })
-
-  it('reports "project-variable" (not "environment") when a project-scope variable provides baseUrl', () => {
-    const scopes = { ...emptyScopes(), project: { baseUrl: 'rx-proj.isupply.tech' } }
-    expect(resolveBaseUrlSource('https://api.example.com', scopes)).toBe('project-variable')
-  })
-
   it('reports "global" when a global variable provides baseUrl', () => {
     const scopes = { ...emptyScopes(), global: { baseUrl: 'rx-global.isupply.tech' } }
     expect(resolveBaseUrlSource('https://api.example.com', scopes)).toBe('global')
@@ -142,17 +140,39 @@ describe('resolveBaseUrlSource', () => {
     expect(resolveBaseUrlSource('', emptyScopes())).toBe('none')
   })
 
-  it('prefers the higher-priority scope when more than one has baseUrl', () => {
-    const scopes = { ...emptyScopes(), project: { baseUrl: 'project-wins-over-global' }, global: { baseUrl: 'loses' } }
-    expect(resolveBaseUrlSource('https://api.example.com', scopes)).toBe('project-variable')
+  it('prefers session over global when both have baseUrl', () => {
+    const scopes = { ...emptyScopes(), session: { baseUrl: 'session-wins-over-global' }, global: { baseUrl: 'loses' } }
+    expect(resolveBaseUrlSource('https://api.example.com', scopes)).toBe('session')
   })
 
   it('reports "project" (templated) instead of a variable scope when project.base_url references {{baseUrl}}', () => {
-    const scopes = { ...emptyScopes(), environment: { baseUrl: 'rx-stg.isupply.tech' } }
+    const scopes = { ...emptyScopes(), global: { baseUrl: 'rx-global.isupply.tech' } }
     expect(resolveBaseUrlSource('https://{{baseUrl}}/api', scopes)).toBe('project')
-    expect(resolveEffectiveBaseUrl('https://{{baseUrl}}/api', [scopes.session, scopes.environment, scopes.project, scopes.global])).toBe(
-      'https://rx-stg.isupply.tech/api',
+    expect(resolveEffectiveBaseUrl('https://{{baseUrl}}/api', [scopes.session, scopes.global])).toBe(
+      'https://rx-global.isupply.tech/api',
     )
+  })
+})
+
+// ── isReservedBaseUrlKey ────────────────────────────────────────────────────────
+
+describe('isReservedBaseUrlKey', () => {
+  it('is true only for the exact key "baseUrl"', () => {
+    expect(isReservedBaseUrlKey('baseUrl')).toBe(true)
+  })
+
+  it('trims surrounding whitespace before comparing', () => {
+    expect(isReservedBaseUrlKey('  baseUrl  ')).toBe(true)
+  })
+
+  it('is false for a near-miss casing/separator variant', () => {
+    expect(isReservedBaseUrlKey('base_url')).toBe(false)
+    expect(isReservedBaseUrlKey('baseURL')).toBe(false)
+    expect(isReservedBaseUrlKey('BaseUrl')).toBe(false)
+  })
+
+  it('is false for an unrelated key', () => {
+    expect(isReservedBaseUrlKey('tenant')).toBe(false)
   })
 })
 
