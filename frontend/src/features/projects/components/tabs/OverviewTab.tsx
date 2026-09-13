@@ -7,6 +7,7 @@ import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
 import { BulkRemoveEndpointString } from '@/features/endpoints/components/BulkRemoveEndpointString'
+import { VerifiedBadge } from '@/components/VerifiedBadge'
 import type { Project } from '@/types/project'
 
 interface OverviewTabProps {
@@ -50,7 +51,10 @@ export function OverviewTab({ project }: OverviewTabProps) {
       <div className="flex flex-col gap-5">
         <div>
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Name</p>
-          <p className="text-sm text-foreground">{project.name}</p>
+          <p className="text-sm text-foreground flex items-center gap-1.5">
+            {project.name}
+            {project.is_verified && <VerifiedBadge title="Verified project — this is the canonical version" />}
+          </p>
         </div>
         <div>
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Description</p>
@@ -72,7 +76,10 @@ export function OverviewTab({ project }: OverviewTabProps) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="proj-name" className="text-xs text-muted-foreground">Name</Label>
+        <Label htmlFor="proj-name" className="text-xs text-muted-foreground flex items-center gap-1.5">
+          Name
+          {project.is_verified && <VerifiedBadge title="Verified project — this is the canonical version" />}
+        </Label>
         <Input
           id="proj-name"
           className="h-8 text-xs max-w-sm"

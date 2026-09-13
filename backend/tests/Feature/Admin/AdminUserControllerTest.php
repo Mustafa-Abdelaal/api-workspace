@@ -44,7 +44,7 @@ class AdminUserControllerTest extends TestCase
     {
         $admin = $this->admin();
         $owner = User::factory()->create();
-        $project = Project::factory()->for($owner, 'createdBy')->create(['name' => 'RX']);
+        $project = Project::factory()->for($owner, 'createdBy')->create(['name' => 'RX', 'is_verified' => true]);
         $project->members()->create(['user_id' => $owner->id, 'role' => ProjectRole::Owner]);
         $project->members()->create(['user_id' => $admin->id, 'role' => ProjectRole::Qa]);
 
@@ -54,6 +54,7 @@ class AdminUserControllerTest extends TestCase
         $this->assertCount(1, $adminEntry['projects']);
         $this->assertSame('RX', $adminEntry['projects'][0]['name']);
         $this->assertSame('qa', $adminEntry['projects'][0]['role']);
+        $this->assertTrue($adminEntry['projects'][0]['is_verified']);
     }
 
     public function test_index_requires_auth(): void

@@ -9,6 +9,7 @@ export interface Project {
   base_url: string | null
   default_auth_type: EndpointAuthType
   default_auth_config: Record<string, string> | null
+  is_verified: boolean
   my_role: ProjectRole | null
   member_count: number
   created_by?: string
@@ -24,6 +25,19 @@ export interface ProjectDefaultHeader {
   order: number
   created_at: string
   updated_at: string
+}
+
+export interface AdminProject {
+  id: string
+  name: string
+  is_verified: boolean
+  created_by: { id: string; name: string; email: string } | null
+  endpoint_count: number
+  member_count: number
+  folder_count: number
+  environment_count: number
+  dto_count: number
+  created_at: string
 }
 
 export interface ProjectMember {

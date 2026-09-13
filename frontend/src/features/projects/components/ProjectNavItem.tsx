@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Settings, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { VerifiedBadge } from '@/components/VerifiedBadge'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { folderListQueryKey } from '@/features/folders/queries/useFolderMutations'
 
@@ -154,6 +155,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
           >
             {project.name}
           </span>
+          {project.is_verified && <VerifiedBadge title="Verified project — this is the canonical version" />}
         </button>
         <span className="shrink-0 hidden group-hover:flex group-focus-within:flex gap-1">
           <button

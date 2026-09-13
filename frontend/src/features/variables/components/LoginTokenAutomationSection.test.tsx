@@ -24,6 +24,7 @@ function mockProject(overrides: Partial<Project> = {}): Project {
     default_auth_config: null,
     my_role: 'owner',
     member_count: 1,
+    is_verified: false,
     created_at: '',
     updated_at: '',
     ...overrides,

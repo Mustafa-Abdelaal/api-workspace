@@ -11,6 +11,7 @@ export interface AdminProjectMembership {
   id: string
   name: string
   role: string
+  is_verified: boolean
 }
 
 export interface AdminUser extends User {

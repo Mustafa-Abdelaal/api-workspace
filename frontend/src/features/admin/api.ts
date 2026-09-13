@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api'
 import type { AdminUser } from '@/types/auth'
+import type { AdminProject, ProjectMember } from '@/types/project'
 
 export interface CreateAdminUserPayload {
   name: string
@@ -9,11 +10,6 @@ export interface CreateAdminUserPayload {
   is_admin: boolean
   project_id?: string
   role?: string
-}
-
-export interface AdminProjectOption {
-  id: string
-  name: string
 }
 
 export function listAdminUsers(): Promise<{ data: AdminUser[] }> {
@@ -31,6 +27,17 @@ export function deleteAdminUser(userId: string): Promise<void> {
   return apiFetch<void>(`/admin/users/${userId}`, { method: 'DELETE' })
 }
 
-export function listAdminProjects(): Promise<{ data: AdminProjectOption[] }> {
-  return apiFetch<{ data: AdminProjectOption[] }>('/admin/projects')
+export function listAdminProjects(): Promise<{ data: AdminProject[] }> {
+  return apiFetch<{ data: AdminProject[] }>('/admin/projects')
+}
+
+export function setAdminProjectVerified(projectId: string, isVerified: boolean): Promise<AdminProject> {
+  return apiFetch<AdminProject>(`/admin/projects/${projectId}/verify`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_verified: isVerified }),
+  })
+}
+
+export function listAdminProjectMembers(projectId: string): Promise<{ data: ProjectMember[] }> {
+  return apiFetch<{ data: ProjectMember[] }>(`/admin/projects/${projectId}/members`)
 }

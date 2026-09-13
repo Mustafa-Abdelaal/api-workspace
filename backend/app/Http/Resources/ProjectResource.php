@@ -20,6 +20,7 @@ class ProjectResource extends JsonResource
             'base_url' => $this->base_url,
             'default_auth_type' => $this->default_auth_type?->value ?? 'none',
             'default_auth_config' => $this->default_auth_config,
+            'is_verified' => (bool) $this->is_verified,
             'my_role' => $myMember?->role->value,
             'member_count' => $members->count(),
             'created_at' => $this->created_at,

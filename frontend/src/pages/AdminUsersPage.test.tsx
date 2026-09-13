@@ -193,6 +193,27 @@ describe('AdminUsersPage', () => {
     await waitFor(() => expect(screen.getByText('No projects')).toBeInTheDocument())
   })
 
+  it('opens a dialog listing the user\'s projects, roles, and verified status', async () => {
+    server.use(
+      http.get(`${API}/admin/users`, () =>
+        HttpResponse.json({
+          data: [{
+            ...mockUser,
+            projects: [{ id: 'p1', name: 'RX', role: 'qa', is_verified: true }],
+          }],
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText('1 project')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: `View projects for ${mockUser.name}` }))
+    await waitFor(() => expect(screen.getByText(`Projects — ${mockUser.name}`)).toBeInTheDocument())
+    expect(screen.getByText('RX')).toBeInTheDocument()
+    expect(screen.getByText('QA')).toBeInTheDocument()
+    expect(screen.getByTitle('Verified project')).toBeInTheDocument()
+  })
+
   // ── Create with project assignment ──────────────────────────────────────────
 
   it('submits project_id and role when a project is selected on create', async () => {

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ArrowLeft, Keyboard, Moon, Sun, Trash2 } from 'lucide-react'
+import { ArrowLeft, FolderKanban, Keyboard, Moon, Sun, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -33,6 +33,7 @@ import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { ASSIGNABLE_ROLES, ROLE_LABELS } from '@/features/projects/constants'
 import { ApiError } from '@/lib/api'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
+import { AdminUserProjectsDialog } from '@/features/admin/components/AdminUserProjectsDialog'
 import type { AdminUser } from '@/types/auth'
 import type { ProjectRole } from '@/types/project'
 
@@ -73,6 +74,7 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
   const [createSuccess, setCreateSuccess] = useState(false)
 
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null)
+  const [projectsTarget, setProjectsTarget] = useState<AdminUser | null>(null)
 
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
@@ -136,6 +138,13 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
           <ArrowLeft size={14} />
         </Link>
         <span className="text-xs font-medium">Admin — Users</span>
+        <Link
+          to="/admin/projects"
+          className="text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
+        >
+          <FolderKanban size={11} />
+          Projects
+        </Link>
         <div className="flex-1" />
         <Button variant="ghost" size="sm"
           className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
@@ -206,11 +215,13 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
                       {(u.projects ?? []).length === 0 ? (
                         <span className="text-muted-foreground">No projects</span>
                       ) : (
-                        <span
-                          title={u.projects.map((p) => `${p.name} (${ROLE_LABELS[p.role as ProjectRole] ?? p.role})`).join(', ')}
+                        <button
+                          className="text-blue-700 dark:text-blue-400 hover:underline"
+                          onClick={() => setProjectsTarget(u)}
+                          aria-label={`View projects for ${u.name}`}
                         >
                           {u.projects.length} project{u.projects.length === 1 ? '' : 's'}
-                        </span>
+                        </button>
                       )}
                     </td>
                     <td className="px-4 py-2 text-muted-foreground">
@@ -393,6 +404,13 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AdminUserProjectsDialog
+        userName={projectsTarget?.name ?? ''}
+        projects={projectsTarget?.projects ?? []}
+        open={projectsTarget !== null}
+        onOpenChange={(open) => { if (!open) setProjectsTarget(null) }}
+      />
     </div>
   )
 }

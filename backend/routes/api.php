@@ -50,6 +50,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('users', [AdminUserController::class, 'store']);
         Route::delete('users/{user}', [AdminUserController::class, 'destroy']);
         Route::get('projects', [AdminProjectController::class, 'index']);
+        Route::patch('projects/{project}/verify', [AdminProjectController::class, 'verify']);
+        Route::get('projects/{project}/members', [AdminProjectController::class, 'members']);
     });
 
     Route::post('proxy/dispatch', [ProxyController::class, 'dispatch'])->middleware('throttle:proxy');

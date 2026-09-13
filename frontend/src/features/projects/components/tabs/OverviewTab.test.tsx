@@ -21,6 +21,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     default_auth_config: null,
     my_role: 'owner',
     member_count: 1,
+    is_verified: false,
     created_by: '01JRTEST000000USER00000001',
     created_at: '2026-01-01T00:00:00.000000Z',
     updated_at: '2026-01-01T00:00:00.000000Z',
@@ -63,6 +64,23 @@ describe('OverviewTab', () => {
     renderWithProviders(<OverviewTab project={makeProject({ my_role: 'backend' })} />)
     expect(screen.getByText('https://api.example.com')).toBeInTheDocument()
     expect(screen.queryByLabelText('Base URL')).not.toBeInTheDocument()
+  })
+
+  // ── Verified badge ───────────────────────────────────────────────────────
+
+  it('shows a verified badge next to the name for a verified project (owner view)', () => {
+    renderWithProviders(<OverviewTab project={makeProject({ is_verified: true })} />)
+    expect(screen.getByTitle('Verified project — this is the canonical version')).toBeInTheDocument()
+  })
+
+  it('shows a verified badge next to the name for a verified project (read-only view)', () => {
+    renderWithProviders(<OverviewTab project={makeProject({ my_role: 'qa', is_verified: true })} />)
+    expect(screen.getByTitle('Verified project — this is the canonical version')).toBeInTheDocument()
+  })
+
+  it('does not show a verified badge for an unverified project', () => {
+    renderWithProviders(<OverviewTab project={makeProject({ is_verified: false })} />)
+    expect(screen.queryByTitle('Verified project — this is the canonical version')).not.toBeInTheDocument()
   })
 
   // ── Empty / boundary state ───────────────────────────────────────────────

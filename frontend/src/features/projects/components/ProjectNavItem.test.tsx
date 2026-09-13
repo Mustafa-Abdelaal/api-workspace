@@ -51,6 +51,16 @@ describe('ProjectNavItem', () => {
     expect(screen.getByText(mockProject.name)).toBeInTheDocument()
   })
 
+  it('shows a verified badge when the project is verified', () => {
+    renderItem({ project: { ...mockProject, is_verified: true } })
+    expect(screen.getByTitle('Verified project — this is the canonical version')).toBeInTheDocument()
+  })
+
+  it('does not show a verified badge when the project is not verified', () => {
+    renderItem({ project: { ...mockProject, is_verified: false } })
+    expect(screen.queryByTitle('Verified project — this is the canonical version')).not.toBeInTheDocument()
+  })
+
   it('calls onSelect with the project id when the row is clicked', async () => {
     const user = userEvent.setup()
     const { onSelect } = renderItem()

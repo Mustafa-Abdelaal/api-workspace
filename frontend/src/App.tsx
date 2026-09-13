@@ -8,6 +8,7 @@ import { RegisterPage } from '@/pages/RegisterPage'
 import { WorkspacePage } from '@/pages/WorkspacePage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { AdminUsersPage } from '@/pages/AdminUsersPage'
+import { AdminProjectsPage } from '@/pages/AdminProjectsPage'
 import { ActivatePasswordPage } from '@/pages/ActivatePasswordPage'
 
 function AppRoutes() {
@@ -26,6 +27,7 @@ function AppRoutes() {
         <Route path="/workspace" element={<WorkspacePage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/admin/users" element={<AdminUsersPage />} />
+        <Route path="/admin/projects" element={<AdminProjectsPage />} />
         <Route path="/activate-password" element={<ActivatePasswordPage />} />
       </Route>
 

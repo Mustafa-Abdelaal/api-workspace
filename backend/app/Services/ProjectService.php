@@ -36,9 +36,34 @@ class ProjectService extends BaseService
     public function listAllForAdmin(): Collection
     {
         return $this->getQuery()
-            ->select(['id', 'name'])
+            ->with('createdBy:id,name,email')
+            ->withCount(['endpoints', 'members', 'folders', 'environments', 'dtos'])
             ->orderBy('name')
             ->get();
+    }
+
+    public function findAny(string $id): Project
+    {
+        /** @var Project */
+        return $this->getQuery()->findOrFail($id);
+    }
+
+    public function findAnyForAdmin(string $id): Project
+    {
+        /** @var Project */
+        return $this->getQuery()
+            ->with('createdBy:id,name,email')
+            ->withCount(['endpoints', 'members', 'folders', 'environments', 'dtos'])
+            ->findOrFail($id);
+    }
+
+    public function setVerified(Project $project, bool $verified): Project
+    {
+        // Deliberately not in $fillable — verification is only ever set via this
+        // dedicated admin action, never through the regular project update endpoint.
+        $project->forceFill(['is_verified' => $verified])->save();
+
+        return $project;
     }
 
     public function create(User $user, ProjectDTO $dto): Project

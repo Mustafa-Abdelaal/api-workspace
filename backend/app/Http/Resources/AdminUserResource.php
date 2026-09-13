@@ -20,6 +20,7 @@ class AdminUserResource extends JsonResource
                 'id' => $membership->project->id,
                 'name' => $membership->project->name,
                 'role' => $membership->role->value,
+                'is_verified' => (bool) $membership->project->is_verified,
             ])->values(),
         ];
     }

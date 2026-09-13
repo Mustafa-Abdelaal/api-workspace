@@ -37,6 +37,7 @@ export const mockProjects: Project[] = [
     default_auth_config: null,
     my_role: 'owner',
     member_count: 1,
+    is_verified: false,
     created_by: '01JRTEST000000USER00000001',
     created_at: '2026-01-01T00:00:00.000000Z',
     updated_at: '2026-01-01T00:00:00.000000Z',
@@ -50,6 +51,7 @@ export const mockProjects: Project[] = [
     default_auth_config: null,
     my_role: 'owner',
     member_count: 1,
+    is_verified: false,
     created_by: '01JRTEST000000USER00000001',
     created_at: '2026-01-02T00:00:00.000000Z',
     updated_at: '2026-01-02T00:00:00.000000Z',
@@ -419,6 +421,7 @@ export const handlers = [
       default_auth_config: null,
       my_role: 'owner',
       member_count: 1,
+      is_verified: false,
       created_by: mockUser.id,
       created_at: '2026-05-27T00:00:00.000000Z',
       updated_at: '2026-05-27T00:00:00.000000Z',
@@ -1209,7 +1212,60 @@ export const handlers = [
     if (!auth?.startsWith('Bearer ')) {
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
-    return HttpResponse.json({ data: [{ id: 'mock-project-rx', name: 'RX' }] })
+    return HttpResponse.json({
+      data: [{
+        id: 'mock-project-rx',
+        name: 'RX',
+        is_verified: false,
+        created_by: { id: mockUser.id, name: mockUser.name, email: mockUser.email },
+        endpoint_count: 0,
+        member_count: 1,
+        folder_count: 0,
+        environment_count: 0,
+        dto_count: 0,
+        created_at: '2026-01-01T00:00:00.000000Z',
+      }],
+    })
+  }),
+
+  http.patch(`${API}/admin/projects/:id/verify`, async ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as { is_verified?: boolean }
+    return HttpResponse.json({
+      data: {
+        id: params.id,
+        name: 'RX',
+        is_verified: body.is_verified ?? false,
+        created_by: { id: mockUser.id, name: mockUser.name, email: mockUser.email },
+        endpoint_count: 0,
+        member_count: 1,
+        folder_count: 0,
+        environment_count: 0,
+        dto_count: 0,
+        created_at: '2026-01-01T00:00:00.000000Z',
+      },
+    })
+  }),
+
+  http.get(`${API}/admin/projects/:id/members`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({
+      data: [{
+        id: 'mock-member-1',
+        project_id: 'mock-project-rx',
+        user_id: mockUser.id,
+        user: { id: mockUser.id, name: mockUser.name, email: mockUser.email, must_change_password: false },
+        role: 'owner',
+        created_at: '2026-01-01T00:00:00.000000Z',
+        updated_at: '2026-01-01T00:00:00.000000Z',
+      }],
+    })
   }),
 
   http.post(`${API}/admin/users`, async ({ request }) => {
@@ -1232,7 +1288,7 @@ export const handlers = [
       must_change_password: false,
       created_at: '2026-06-01T00:00:00.000000Z',
       projects: body.project_id
-        ? [{ id: body.project_id, name: 'RX', role: body.role }]
+        ? [{ id: body.project_id, name: 'RX', role: body.role, is_verified: false }]
         : [],
     }
     return HttpResponse.json(created, { status: 201 })

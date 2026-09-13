@@ -53,7 +53,7 @@ A unified API contract workspace where every endpoint explicitly declares its re
 │
 ├── frontend/                React SPA ("Postboy" workspace UI)
 │   └── src/
-│       ├── pages/             Route-level pages (Login, Register, Workspace, Profile, AdminUsers)
+│       ├── pages/             Route-level pages (Login, Register, Workspace, Profile, AdminUsers, AdminProjects)
 │       ├── features/          Domain features, each with api.ts + queries/ + components/
 │       │   ├── auth/ projects/ folders/ endpoints/ dtos/ fields/
 │       │   ├── resources/ examples/ variables/ request/ admin/
@@ -267,6 +267,7 @@ The desktop/web workspace (branded **Postboy**) is organized as: **Projects → 
 - **Log in / out** — login screen posts to `/api/auth/login`; **Log out** is in the top-right of the workspace header, and also in the header of the standalone **Profile** and **Admin Users** pages, so logging out never requires navigating back to the workspace first.
 - **Edit your profile / change password / regenerate your API token** — go to your email in the top-right header → **Profile**.
 - **Manage users (admin only)** — click the shield icon in the top-right header → **Admin Users** page (visible only to admins). Create or delete users here since registration is invite-only by default.
+- **Manage projects (admin only)** — from the Admin Users page header, click **Projects** → **Admin Projects** page. Lists every project on the install with its creator, endpoint/folder/DTO/environment/member counts, and a **Verified** toggle next to the name for flagging the canonical project when duplicate-named copies exist (see `docs/handbook/user-guide/admin.md`). The verified badge also shows to regular users in the workspace sidebar and a project's Overview tab.
 
 ### Projects, Folders & Endpoints
 - **Create a project** — left sidebar → **+ New project** (inline create, or `Cmd/Ctrl+Shift+N`).
