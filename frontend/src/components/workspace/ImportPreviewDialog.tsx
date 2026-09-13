@@ -21,12 +21,15 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import {
+  allEndpointIds,
   buildImportPlan,
   detectFileType,
   executeImport,
+  filterImportPlan,
   planCounts,
 } from '@/lib/importPostman'
 import type { ImportPlan, ImportResult } from '@/lib/importPostman'
+import { PostmanImportTree } from '@/components/workspace/PostmanImportTree'
 import { useProjectList, projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import { useUIStore } from '@/lib/store'
 
@@ -46,6 +49,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
   const [phase, setPhase] = useState<Phase>('preview')
   const [plan, setPlan] = useState<ImportPlan | null>(null)
+  const [selectedEndpointIds, setSelectedEndpointIds] = useState<Set<string> | null>(null)
   const [parseError, setParseError] = useState<string | null>(null)
   const [projectName, setProjectName] = useState('')
   const [destinationMode, setDestinationMode] = useState<'new' | 'existing'>('new')
@@ -86,6 +90,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
         const built = buildImportPlan(collectionJson, environmentJson)
         setPlan(built)
+        setSelectedEndpointIds(allEndpointIds(built))
         setProjectName(built.collectionName)
       })
       .catch((err: unknown) => {
@@ -114,6 +119,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
     setTimeout(() => {
       // Reset all state after dialog animation
       setPlan(null)
+      setSelectedEndpointIds(null)
       setParseError(null)
       setProjectName('')
       setDestinationMode('new')
@@ -127,7 +133,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
   }
 
   async function handleImport() {
-    if (!plan) return
+    if (!plan || !selectedEndpointIds) return
     setPhase('progress')
     setProgressLines([])
     setImportError(null)
@@ -139,7 +145,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
     try {
       const importResult = await executeImport(
-        plan,
+        filterImportPlan(plan, selectedEndpointIds),
         destination,
         (label, done, total) => {
           setProgressLines((prev) => [...prev, `[${done}/${total}] ${label}`])
@@ -169,10 +175,12 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
   }
 
   const counts = plan ? planCounts(plan) : null
+  const hasSelectableContent = (plan?.endpoints.length ?? 0) > 0
+  const nothingSelected = hasSelectableContent && (selectedEndpointIds?.size ?? 0) === 0
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-md" showCloseButton={phase !== 'progress'}>
+      <DialogContent className="sm:max-w-lg" showCloseButton={phase !== 'progress'}>
         <DialogHeader>
           <DialogTitle className="text-sm font-medium">Import Postman Collection</DialogTitle>
         </DialogHeader>
@@ -205,6 +213,18 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 </p>
               )}
             </div>
+
+            {hasSelectableContent && selectedEndpointIds && (
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-xs text-muted-foreground">Select content to import</Label>
+                <PostmanImportTree
+                  folders={plan.folders}
+                  endpoints={plan.endpoints}
+                  selectedIds={selectedEndpointIds}
+                  onChange={setSelectedEndpointIds}
+                />
+              </div>
+            )}
 
             {plan.authWarnings.length > 0 && (
               <div className="flex gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3">
@@ -304,6 +324,12 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             </div>
 
+            {nothingSelected && (
+              <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-snug">
+                Select at least one endpoint above to import.
+              </p>
+            )}
+
             <p className="text-[10px] text-muted-foreground leading-snug">
               Import never overwrites existing endpoints — everything is created new.
             </p>
@@ -396,6 +422,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 className="h-7 text-xs"
                 disabled={
                   !plan ||
+                  nothingSelected ||
                   (destinationMode === 'new' && !projectName.trim()) ||
                   (destinationMode === 'existing' && !existingProjectId)
                 }

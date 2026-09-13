@@ -4,6 +4,8 @@ import {
   buildImportPlan,
   planCounts,
   executeImport,
+  allEndpointIds,
+  filterImportPlan,
 } from './importPostman'
 
 // ── API mocks ─────────────────────────────────────────────────────────────────
@@ -906,6 +908,107 @@ describe('planCounts', () => {
     })
     const plan = buildImportPlan(col, null)
     expect(planCounts(plan).examples).toBe(3)
+  })
+})
+
+// ── allEndpointIds / filterImportPlan ───────────────────────────────────────────
+
+describe('allEndpointIds', () => {
+  it('returns every endpoint _id in the plan', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Ep1', request: { method: 'GET', url: { raw: '/a' } } },
+        { name: 'Ep2', request: { method: 'GET', url: { raw: '/b' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(allEndpointIds(plan)).toEqual(new Set(plan.endpoints.map((e) => e._id)))
+    expect(allEndpointIds(plan).size).toBe(2)
+  })
+})
+
+describe('filterImportPlan', () => {
+  it('keeps only the selected endpoints', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Ep1', request: { method: 'GET', url: { raw: '/a' } } },
+        { name: 'Ep2', request: { method: 'GET', url: { raw: '/b' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    const [kept] = plan.endpoints
+
+    const filtered = filterImportPlan(plan, new Set([kept._id]))
+
+    expect(filtered.endpoints).toEqual([kept])
+  })
+
+  it('drops a folder entirely when none of its endpoints are selected', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Auth', item: [{ name: 'Login', request: { method: 'POST', url: { raw: '/login' } } }] },
+        { name: 'Ep2', request: { method: 'GET', url: { raw: '/b' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    const rootEndpoint = plan.endpoints.find((e) => e.folderId === null)!
+
+    const filtered = filterImportPlan(plan, new Set([rootEndpoint._id]))
+
+    expect(filtered.folders).toEqual([])
+    expect(filtered.endpoints).toEqual([rootEndpoint])
+  })
+
+  it('keeps the whole ancestor chain for a selected endpoint nested several folders deep', () => {
+    const col = makeCollection({
+      item: [
+        {
+          name: 'Outer',
+          item: [
+            {
+              name: 'Inner',
+              item: [{ name: 'Deep', request: { method: 'GET', url: { raw: '/deep' } } }],
+            },
+          ],
+        },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    const deepEndpoint = plan.endpoints[0]
+
+    const filtered = filterImportPlan(plan, new Set([deepEndpoint._id]))
+
+    expect(filtered.folders.map((f) => f.name).sort()).toEqual(['Inner', 'Outer'])
+  })
+
+  it('keeps a shared ancestor folder when a sibling subfolder still has a selected endpoint', () => {
+    const col = makeCollection({
+      item: [
+        {
+          name: 'Root',
+          item: [
+            { name: 'KeepMe', item: [{ name: 'A', request: { method: 'GET', url: { raw: '/a' } } }] },
+            { name: 'DropMe', item: [{ name: 'B', request: { method: 'GET', url: { raw: '/b' } } }] },
+          ],
+        },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    const keepEndpoint = plan.endpoints.find((e) => e.name === 'A')!
+
+    const filtered = filterImportPlan(plan, new Set([keepEndpoint._id]))
+
+    expect(filtered.folders.map((f) => f.name).sort()).toEqual(['KeepMe', 'Root'])
+    expect(filtered.endpoints).toEqual([keepEndpoint])
+  })
+
+  it('returns an otherwise-unchanged plan when everything is selected', () => {
+    const col = makeCollection({
+      item: [{ name: 'Ep1', request: { method: 'GET', url: { raw: '/a' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+
+    expect(filterImportPlan(plan, allEndpointIds(plan))).toEqual(plan)
   })
 })
 

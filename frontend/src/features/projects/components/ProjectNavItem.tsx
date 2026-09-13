@@ -148,14 +148,20 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
           >
             {project.name.charAt(0).toUpperCase()}
           </span>
-          <span
-            className="flex-1 truncate"
-            title={project.name}
-            onDoubleClick={(e) => { e.stopPropagation(); setIsEditing(true) }}
-          >
-            {project.name}
+          <span className="flex min-w-0 shrink items-center gap-1">
+            <span
+              className="min-w-0 flex-1 truncate"
+              title={project.name}
+              onDoubleClick={(e) => { e.stopPropagation(); setIsEditing(true) }}
+            >
+              {project.name}
+            </span>
+            {project.is_verified && <VerifiedBadge title="Verified project — this is the canonical version" />}
           </span>
-          {project.is_verified && <VerifiedBadge title="Verified project — this is the canonical version" />}
+          {/* Big spacer — keeps the badge pinned right next to the name instead of
+              drifting to the row's far edge, while still pushing the hover-only
+              actions cluster below all the way to the right. */}
+          <span className="flex-1" aria-hidden />
         </button>
         <span className="shrink-0 hidden group-hover:flex group-focus-within:flex gap-1">
           <button

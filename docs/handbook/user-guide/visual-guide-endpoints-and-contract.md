@@ -91,18 +91,25 @@ The upload icon in the top bar imports a whole Postman collection. Drop a `.json
 ![The "Import a Postman Collection" dialog showing an empty drop zone with a "Browse files" button](images/endpoints-and-contract/08-import-dropzone.png)
 
 As soon as a file is dropped, Postboy parses it and shows a **preview before touching anything** —
-counts, warnings, and a destination choice:
+counts, a full content-selection tree, warnings, and a destination choice:
 
-![The import preview: Detected counts (3 Folders, 4 Endpoints, 1 Example, 1 Variable), a folder-depth note, and an amber warning about 1 request using Basic auth](images/endpoints-and-contract/09-import-preview-detected.png)
+![The import preview: Detected counts (3 Folders, 4 Endpoints, 1 Example, 1 Variable), a "Select content to import" tree showing the Users/Admin/Public folders and their endpoints all checked, and an amber warning about 1 request using Basic auth](images/endpoints-and-contract/09-import-preview-detected.png)
 
 This preview was built from a small demo collection with a bearer token set once at the collection
 root, one request explicitly marked "No Auth," one request using Basic auth, and one saved example
 response — deliberately chosen to hit every quirk documented below.
 
+The tree mirrors the collection's own folder structure, with a checkbox per folder and endpoint —
+everything starts selected, so importing the whole collection needs no interaction here. Uncheck an
+endpoint to leave it out, or uncheck a folder to exclude everything inside it at once; a folder with
+only some of its endpoints selected shows a dash instead of a check, and the "N of M endpoints
+selected" line above the tree always reflects the current selection. Only the checked endpoints (and
+whichever folders still contain at least one of them) actually get created on Import.
+
 Pick a destination (new or existing project), and decide whether to also generate Response Resources
 from any saved example responses (off by default):
 
-![The import preview scrolled to show Destination "Create new project", Project name field, and the "Create resources from example responses" checkbox now checked](images/endpoints-and-contract/10-import-preview-final.png)
+![The same import preview with the "Create resources from example responses" checkbox now checked, everything in the content tree still selected](images/endpoints-and-contract/10-import-preview-final.png)
 
 Click **Import**. When it finishes, a summary shows exactly what got created, plus a warning if no
 Base URL could be detected:

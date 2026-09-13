@@ -128,6 +128,10 @@ export interface ImportPlanExample {
 }
 
 export interface ImportPlanEndpoint {
+  /** Stable id for this planned endpoint, scoped to one ImportPlan — lets the import
+   *  preview's selection tree (ImportSelectionTree) track which endpoints are checked
+   *  without relying on name/path, which aren't unique within a collection. */
+  _id: string
   name: string
   method: HttpMethod
   path: string
@@ -557,6 +561,7 @@ function traverseItems(
   endpoints: ImportPlanEndpoint[],
   authWarnings: ImportPlanAuthWarning[],
   nextId: () => string,
+  nextEndpointId: () => string,
   inheritedAuth: PostmanAuth | null,
   flattenedFolderCounter: { count: number },
 ): void {
@@ -567,12 +572,12 @@ function traverseItems(
       const folderAuth = item.auth ?? inheritedAuth
       if (depth >= MAX_FOLDER_DEPTH) {
         flattenedFolderCounter.count++
-        traverseItems(item.item, parentFolderId, depth, folders, endpoints, authWarnings, nextId, folderAuth, flattenedFolderCounter)
+        traverseItems(item.item, parentFolderId, depth, folders, endpoints, authWarnings, nextId, nextEndpointId, folderAuth, flattenedFolderCounter)
         continue
       }
       const folderId = nextId()
       folders.push({ _id: folderId, name: item.name, parentId: parentFolderId, depth })
-      traverseItems(item.item, folderId, depth + 1, folders, endpoints, authWarnings, nextId, folderAuth, flattenedFolderCounter)
+      traverseItems(item.item, folderId, depth + 1, folders, endpoints, authWarnings, nextId, nextEndpointId, folderAuth, flattenedFolderCounter)
     } else if (item.request) {
       const req = item.request
       const name = item.name ?? 'Untitled'
@@ -590,6 +595,7 @@ function traverseItems(
         : effectiveAuth?.type === 'noauth' ? 'none'
         : 'inherit'
       endpoints.push({
+        _id: nextEndpointId(),
         name,
         method: normalizeMethod(req.method),
         path: extractPath(req.url),
@@ -629,11 +635,13 @@ export function buildImportPlan(
 
   let _counter = 0
   const nextId = () => `f${++_counter}`
+  let _epCounter = 0
+  const nextEndpointId = () => `e${++_epCounter}`
   const folders: ImportPlanFolder[] = []
   const endpoints: ImportPlanEndpoint[] = []
   const authWarnings: ImportPlanAuthWarning[] = []
   const flattenedFolderCounter = { count: 0 }
-  traverseItems(col.item ?? [], null, 0, folders, endpoints, authWarnings, nextId, col.auth ?? null, flattenedFolderCounter)
+  traverseItems(col.item ?? [], null, 0, folders, endpoints, authWarnings, nextId, nextEndpointId, col.auth ?? null, flattenedFolderCounter)
 
   // Detect base URL from collection variables (e.g., {{baseUrl}})
   const collectionVariables: ImportPlanVariable[] = (col.variable ?? [])
@@ -688,6 +696,32 @@ export function buildImportPlan(
     authWarnings,
     flattenedFolderCount: flattenedFolderCounter.count,
   }
+}
+
+export function allEndpointIds(plan: ImportPlan): Set<string> {
+  return new Set(plan.endpoints.map((e) => e._id))
+}
+
+// Narrows a plan down to only the selected endpoints (and the folder chain each one
+// needs), for the import preview's selection tree — a folder is kept only when at
+// least one selected endpoint still lives somewhere under it, so excluding every
+// endpoint in a folder makes that folder (and any now-empty ancestor) disappear from
+// the plan entirely rather than importing as a dead, empty folder.
+export function filterImportPlan(plan: ImportPlan, selectedEndpointIds: Set<string>): ImportPlan {
+  const endpoints = plan.endpoints.filter((e) => selectedEndpointIds.has(e._id))
+
+  const folderById = new Map(plan.folders.map((f) => [f._id, f]))
+  const neededFolderIds = new Set<string>()
+  for (const ep of endpoints) {
+    let folderId = ep.folderId
+    while (folderId !== null && !neededFolderIds.has(folderId)) {
+      neededFolderIds.add(folderId)
+      folderId = folderById.get(folderId)?.parentId ?? null
+    }
+  }
+  const folders = plan.folders.filter((f) => neededFolderIds.has(f._id))
+
+  return { ...plan, folders, endpoints }
 }
 
 export function planCounts(plan: ImportPlan) {
