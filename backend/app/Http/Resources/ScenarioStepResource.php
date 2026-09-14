@@ -18,6 +18,7 @@ class ScenarioStepResource extends JsonResource
             'method' => $this->method,
             'url' => $this->url,
             'headers' => $this->headers,
+            'path_params' => $this->path_params,
             'body' => $this->body,
             'assertions' => $this->assertions,
             'extract' => $this->extract,

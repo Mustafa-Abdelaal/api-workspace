@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { parseUrlTokens, extractUrlTokens, describeUnresolvedUrl } from './urlTokens'
+import {
+  parseUrlTokens,
+  extractUrlTokens,
+  describeUnresolvedUrl,
+  extractPathParamKeys,
+  applyPathParams,
+  pickPathParams,
+} from './urlTokens'
 
 describe('parseUrlTokens', () => {
   it('returns a single text part for a plain URL', () => {
@@ -95,5 +102,51 @@ describe('describeUnresolvedUrl', () => {
     const message = describeUnresolvedUrl('{{baseUrl}}/tasks/{id}')
     expect(message).toContain('{{baseUrl}}')
     expect(message).not.toContain('path parameter')
+  })
+})
+
+describe('extractPathParamKeys', () => {
+  it('finds :name segments in order, once each', () => {
+    expect(extractPathParamKeys('{{baseUrl}}api/v1/pos/cart/:cart/items/:item/:cart')).toEqual(['cart', 'item'])
+  })
+
+  it('matches a :name segment right before a query string', () => {
+    expect(extractPathParamKeys('/cart/:cart?expand=1')).toEqual(['cart'])
+  })
+
+  it('ignores a port, the scheme, and colons in the query string or fragment', () => {
+    expect(extractPathParamKeys('https://api.example.com:8080/items?at=10:30#x/:y')).toEqual([])
+  })
+
+  it('ignores a colon that does not start a path segment', () => {
+    expect(extractPathParamKeys('/files/a:b')).toEqual([])
+  })
+})
+
+describe('applyPathParams', () => {
+  it('replaces each :name segment with its value, leaving the query string untouched', () => {
+    expect(applyPathParams('/cart/:cart/items?at=/:x', { cart: '42', x: 'no' })).toBe('/cart/42/items?at=/:x')
+  })
+
+  it('leaves a :name with an empty or missing value in place', () => {
+    expect(applyPathParams('/a/:one/b/:two', { one: '' })).toBe('/a/:one/b/:two')
+  })
+
+  it('returns the url unchanged when no values are given', () => {
+    expect(applyPathParams('/cart/:cart', null)).toBe('/cart/:cart')
+  })
+})
+
+describe('pickPathParams', () => {
+  it('keeps only keys still in the url and seeds new keys as empty', () => {
+    expect(pickPathParams('/cart/:cart/items/:item', { cart: '42', removed: 'x' })).toEqual({ cart: '42', item: '' })
+  })
+
+  it('coerces a null value to an empty string', () => {
+    expect(pickPathParams('/cart/:cart', { cart: null })).toEqual({ cart: '' })
+  })
+
+  it('returns null when the url has no path params', () => {
+    expect(pickPathParams('/items', { cart: '42' })).toBeNull()
   })
 })

@@ -43,6 +43,7 @@ function endpoint(overrides: Partial<Endpoint> = {}): Endpoint {
     headers: null,
     body: null,
     body_mode: null,
+    path_params: null,
     created_at: '',
     updated_at: '',
     ...overrides,
@@ -131,6 +132,7 @@ describe('defaultForm — array step body forces raw mode (2026-08-17 audit F-O4
         {
           id: 'step-1',
           scenario_suite_id: 'suite-1',
+          path_params: null,
           endpoint_id: null,
           sort_order: 0,
           label: 'Bulk Create',

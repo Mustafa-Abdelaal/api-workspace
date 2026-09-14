@@ -23,6 +23,7 @@ function ep(_id: string, name: string, folderId: string | null): ImportPlanEndpo
     resourceFields: [],
     examples: [],
     headers: null,
+    pathParams: null,
   }
 }
 

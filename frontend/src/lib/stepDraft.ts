@@ -1,6 +1,7 @@
 import { arrayMove } from '@dnd-kit/sortable'
 import { flattenJsonPaths, type FlattenedJsonPath } from '@/lib/jsonPath'
 import { combineBaseAndPath } from '@/lib/urlUtils'
+import { pickPathParams } from '@/lib/urlTokens'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { Endpoint, EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import type {
@@ -384,6 +385,9 @@ export interface StepDraft {
   method: HttpMethod
   url: string
   headers: HeaderRowDraft[]
+  /** Values for the url's `:name` path params, keyed by name. Keys no longer in the url are
+   * dropped on save (`pickPathParams`). */
+  pathParams: Record<string, string>
   /** 'form' (default, primary path) shows the key/value row editor; 'raw' (secondary,
    * explicit opt-in) keeps the freeform JSON textarea for power users. */
   bodyMode: 'form' | 'raw'
@@ -448,6 +452,7 @@ export function newStepDraft(
     method: 'GET',
     url: '',
     headers: [],
+    pathParams: {},
     bodyMode: initialBodyMode,
     bodyRows: [],
     bodyText: '',
@@ -478,6 +483,7 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       method: step.method,
       url: step.url,
       headers: recordToHeaderRows(step.headers),
+      pathParams: pickPathParams(step.url, step.path_params) ?? {},
       // An array body can't round-trip through the flat-object Form row editor (`bodyTextToRows`
       // returns `[]` for it) — loading it into Form mode would silently drop it on the next save.
       bodyMode: Array.isArray(step.body) ? 'raw' : 'form',

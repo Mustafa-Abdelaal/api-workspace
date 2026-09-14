@@ -111,7 +111,7 @@ describe('preview state', () => {
       ...MOCK_PLAN,
       folders: [{ _id: 'f1', name: 'Auth', parentId: null, depth: 0 }],
       endpoints: [
-        { _id: 'e1', name: 'Login', method: 'POST', path: '/login', authType: 'none', authConfig: null, folderId: 'f1', dtoFields: [], resourceFields: [], examples: [], headers: null },
+        { _id: 'e1', name: 'Login', method: 'POST', path: '/login', authType: 'none', authConfig: null, folderId: 'f1', dtoFields: [], resourceFields: [], examples: [], headers: null, pathParams: null },
       ],
       collectionVariables: [{ key: 'base', value: 'x' }],
     })

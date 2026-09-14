@@ -46,6 +46,7 @@ function buildStepRequest(
   return buildExecutionRequest({
     method: step.method,
     url: step.url,
+    pathParams: step.path_params,
     rawBody,
     explicitHeaders,
     scopes,

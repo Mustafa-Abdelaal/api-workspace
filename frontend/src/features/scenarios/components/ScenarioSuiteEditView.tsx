@@ -11,6 +11,7 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
 import { combineBaseAndPath } from '@/lib/urlUtils'
+import { pickPathParams } from '@/lib/urlTokens'
 import { ScenarioStepCard } from '@/features/scenarios/components/ScenarioStepCard'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
@@ -270,6 +271,7 @@ export function ScenarioSuiteEditView({
       endpointId: endpoint.id,
       method: endpoint.method,
       url,
+      pathParams: pickPathParams(endpoint.path, endpoint.path_params) ?? {},
       label: form?.steps.find((s) => s.key === key)?.label.trim() || endpoint.name || endpoint.path,
       // Finding 11 — snapshot the endpoint's own auth at selection time, same as method/url/headers/body.
       authType: endpoint.auth_type,
@@ -372,6 +374,7 @@ export function ScenarioSuiteEditView({
     const { request } = buildExecutionRequest({
       method: step.method,
       url: step.url.trim(),
+      pathParams: step.pathParams,
       rawBody,
       explicitHeaders,
       scopes,
@@ -458,6 +461,7 @@ export function ScenarioSuiteEditView({
         label: step.label.trim(),
         method: step.method,
         url: step.url.trim(),
+        path_params: pickPathParams(step.url, step.pathParams),
         headers,
         body,
         assertions,

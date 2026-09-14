@@ -3,7 +3,7 @@ import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
 import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dedupeProjectDefaultHeaders, setHeader, normalizeHeaderKey } from '@/lib/headerDedupe'
-import { extractUrlTokens } from '@/lib/urlTokens'
+import { applyPathParams, extractPathParamKeys, extractUrlTokens } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { ExecutionRequest } from '@/types/execution'
 import type { ProjectDefaultHeader } from '@/types/project'
@@ -20,6 +20,10 @@ export interface BuildExecutionRequestInput {
   method: string
   /** Raw, un-interpolated URL — a full URL or a base-relative path. */
   url: string
+  /** Values for `url`'s Postman-style `:name` path params (`/cart/:cart`), keyed by name.
+   * Substituted before interpolation, so a value can itself be a `{{variable}}`; a `:name`
+   * left without a non-empty value is reported in `unresolvedKeys` as `:name`. */
+  pathParams?: Record<string, string | null> | null
   /** Raw, un-interpolated request body, already stringified by the caller (e.g. a
    * scenario step's JSON `body` field, or the request builder's form-row-to-JSON
    * conversion) — `null` when the method carries no body or the body is empty. */
@@ -84,6 +88,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   const {
     method,
     url,
+    pathParams,
     rawBody,
     explicitHeaders,
     scopes,
@@ -158,7 +163,11 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     setHeader(headers, h.key.trim(), interpolated)
   }
 
-  const rawUrl = interpolate(url, scopes)
+  const urlWithPathParams = applyPathParams(url, pathParams)
+  for (const key of extractPathParamKeys(urlWithPathParams)) {
+    unresolved.add(`:${key}`)
+  }
+  const rawUrl = interpolate(urlWithPathParams, scopes)
   collectUnresolvedKeys(rawUrl, unresolved)
   // A bare `{pathParam}` (single-brace, Postman/Swagger-style) is never touched by
   // `interpolate()` (which only recognizes `{{var}}`) — collected separately so it

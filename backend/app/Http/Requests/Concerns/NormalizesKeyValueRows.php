@@ -31,5 +31,14 @@ trait NormalizesKeyValueRows
                 ),
             ]);
         }
+
+        // `path_params` is a flat `{name: value}` map rather than rows — same null-to-''
+        // coercion, for the same ConvertEmptyStringsToNull reason.
+        $pathParams = $this->input('path_params');
+        if (is_array($pathParams)) {
+            $this->merge([
+                'path_params' => array_map(fn (mixed $value): mixed => $value ?? '', $pathParams),
+            ]);
+        }
     }
 }

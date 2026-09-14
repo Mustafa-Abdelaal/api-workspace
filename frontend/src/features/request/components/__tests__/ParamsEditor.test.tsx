@@ -1,5 +1,6 @@
+import { StrictMode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, act, within } from '@testing-library/react'
+import { screen, act, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -28,6 +29,7 @@ const baseEndpoint: Endpoint = {
   headers: null,
   body: null,
   body_mode: null,
+  path_params: null,
   created_at: '2026-01-01T00:00:00.000000Z',
   updated_at: '2026-01-01T00:00:00.000000Z',
 }
@@ -96,6 +98,64 @@ describe('ParamsEditor', () => {
     const removeButtons = screen.getAllByLabelText('Remove parameter')
     await user.click(removeButtons[0])
     expect(screen.queryByDisplayValue('limit')).not.toBeInTheDocument()
+  })
+
+  it('shows a Path Params row for each :name segment in the URL, with its stored value', () => {
+    seedDraft('/cart/:cart/items/:item')
+    useUIStore.setState({ pathParamDrafts: { [tabId]: { cart: '42' } } })
+    renderWithProviders(<ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} />)
+
+    expect(screen.getByText('Path Params')).toBeInTheDocument()
+    expect(screen.getByLabelText('Path param cart value')).toHaveValue('42')
+    expect(screen.getByLabelText('Path param item value')).toHaveValue('')
+  })
+
+  it('hides the Path Params section when the URL has no :name segments', () => {
+    renderWithProviders(<ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} />)
+
+    expect(screen.queryByText('Path Params')).not.toBeInTheDocument()
+  })
+
+  it('adds a Path Params row when a :name segment is typed into the URL bar', async () => {
+    renderWithProviders(<ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} />)
+
+    act(() => {
+      useUIStore.setState({
+        requestDrafts: { [tabId]: { method: 'GET', url: '/users/:id', headers: [], body: '' } },
+      })
+    })
+
+    expect(await screen.findByLabelText('Path param id value')).toBeInTheDocument()
+  })
+
+  it('stores an edited path param value and marks the endpoint tab unsaved', () => {
+    seedDraft('/cart/:cart')
+    renderWithProviders(<ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} />)
+
+    fireEvent.change(screen.getByLabelText('Path param cart value'), { target: { value: '{{cartId}}' } })
+
+    expect(useUIStore.getState().pathParamDrafts[tabId]).toEqual({ cart: '{{cartId}}' })
+    expect(useUIStore.getState().saveStatus[tabId]).toBe('unsaved')
+  })
+
+  it('counts path params toward onCountChange', () => {
+    seedDraft('/cart/:cart/items/:item')
+    const onCountChange = vi.fn()
+    renderWithProviders(
+      <ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} onCountChange={onCountChange} />,
+    )
+
+    expect(onCountChange).toHaveBeenLastCalledWith(2)
+  })
+
+  it('does not mark the endpoint tab unsaved just by opening Params under React StrictMode', () => {
+    renderWithProviders(
+      <StrictMode>
+        <ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} />
+      </StrictMode>,
+    )
+
+    expect(useUIStore.getState().saveStatus[tabId]).toBeUndefined()
   })
 
   it('populates rows from ?key=val typed in the URL bar', async () => {

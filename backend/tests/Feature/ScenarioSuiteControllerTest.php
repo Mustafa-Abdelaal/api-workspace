@@ -587,6 +587,50 @@ class ScenarioSuiteControllerTest extends TestCase
             ->assertJsonValidationErrors(['steps.0.blocking']);
     }
 
+    public function test_store_creates_suite_with_step_path_params(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Cart Flow',
+            'steps' => [
+                ['label' => 'Create Cart', 'method' => 'POST', 'url' => 'https://api.example.com/cart'],
+                [
+                    'label' => 'Add Item',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/cart/:cart/items',
+                    'path_params' => ['cart' => '{{cartId}}'],
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.path_params', null)
+            ->assertJsonPath('data.steps.1.path_params.cart', '{{cartId}}');
+    }
+
+    public function test_store_rejects_step_path_params_with_non_array(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Bad Path Params',
+                'steps' => [
+                    [
+                        'label' => 'Step',
+                        'method' => 'GET',
+                        'url' => 'https://example.com/cart/:cart',
+                        'path_params' => 'not-an-array',
+                    ],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.path_params']);
+    }
+
     public function test_store_creates_suite_with_step_referencing_endpoint(): void
     {
         $user = User::factory()->create();

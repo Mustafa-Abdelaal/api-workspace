@@ -1,6 +1,7 @@
 import { createProject } from '@/features/projects/api'
 import { createFolder } from '@/features/folders/api'
 import { createEndpoint, updateEndpoint } from '@/features/endpoints/api'
+import { pickPathParams } from '@/lib/urlTokens'
 import { createDTO } from '@/features/dtos/api'
 import { createResource } from '@/features/resources/api'
 import { createFieldForDTO, createBatchFieldsForResource } from '@/features/fields/api'
@@ -25,6 +26,8 @@ interface PostmanHeader {
 interface PostmanUrlObj {
   raw?: string
   path?: string[]
+  /** Values for the url's `:name` path segments (Postman's "Path Variables"). */
+  variable?: Array<{ key?: string; value?: string | null }>
 }
 
 interface PostmanBodyFormRow {
@@ -155,6 +158,9 @@ export interface ImportPlanEndpoint {
    *  previously only captured on examples, so a header required on every request
    *  (e.g. `X-Tenant-Id`) never made it onto the endpoint itself (audit F-O3). */
   headers: EndpointHeaderRow[] | null
+  /** Postman's per-request Path Variables, mapped onto the endpoint's own `path_params` —
+   *  `null` when the path has no `:name` segments. */
+  pathParams: Record<string, string> | null
 }
 
 export interface ImportPlanVariable {
@@ -236,6 +242,16 @@ function extractPath(url: PostmanUrlObj | string | undefined): string {
   if (!url) return '/'
   if (typeof url === 'string') return url
   return url.raw ?? (url.path ? '/' + url.path.join('/') : '/')
+}
+
+/** A request's Postman Path Variables (`url.variable`), limited to the `:name` segments its
+ *  path actually contains. */
+function extractPathParams(url: PostmanUrlObj | string | undefined): Record<string, string> | null {
+  const values: Record<string, string> = {}
+  for (const variable of typeof url === 'object' ? (url.variable ?? []) : []) {
+    if (variable.key) values[variable.key] = variable.value ?? ''
+  }
+  return pickPathParams(extractPath(url), values)
 }
 
 function findCommonBaseUrl(paths: string[]): string | null {
@@ -606,6 +622,7 @@ function traverseItems(
         resourceFields: extractResourceFields(examples),
         examples,
         headers: extractHeaderRows(req.header),
+        pathParams: extractPathParams(req.url),
       })
       // A non-bearer, non-empty auth type falls back to 'inherit' above without
       // preserving its original config (Basic/API Key/OAuth/etc. aren't representable
@@ -841,6 +858,7 @@ export async function executeImport(
       auth_config: ep.authConfig,
       folder_id: folderApiId,
       headers: ep.headers,
+      path_params: ep.pathParams,
     })
     result.endpointCount++
     if (result.firstEndpointId === null) result.firstEndpointId = created.id

@@ -16,6 +16,7 @@ import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 export interface DraftSeedDefaults extends Pick<RequestDraft, 'method' | 'url'> {
   headers?: RequestHeader[]
   queryParams?: QueryParamRow[]
+  pathParams?: Record<string, string>
   authType?: EndpointAuthType
   authConfig?: AuthConfig | null
   body?: string
@@ -28,7 +29,7 @@ export interface DraftSeedDefaults extends Pick<RequestDraft, 'method' | 'url'> 
 
 type DraftSeedState = Pick<
   RequestState,
-  'requestDrafts' | 'queryParamDrafts' | 'authDrafts' | 'bodyModes' | 'formRows' | 'urlencodedRows' | 'draftSeedVersion'
+  'requestDrafts' | 'queryParamDrafts' | 'pathParamDrafts' | 'authDrafts' | 'bodyModes' | 'formRows' | 'urlencodedRows' | 'draftSeedVersion'
 >
 type DraftSeedPatch = Partial<DraftSeedState>
 
@@ -50,7 +51,7 @@ function buildDraftSeedPatch(
   state: DraftSeedState,
   { force }: { force: boolean },
 ): DraftSeedPatch {
-  const { requestDrafts, queryParamDrafts, authDrafts, bodyModes, formRows, urlencodedRows } = state
+  const { requestDrafts, queryParamDrafts, pathParamDrafts, authDrafts, bodyModes, formRows, urlencodedRows } = state
   const patch: DraftSeedPatch = {}
 
   if (force || !requestDrafts[tabId]) {
@@ -66,6 +67,9 @@ function buildDraftSeedPatch(
   }
   if ((force || !queryParamDrafts[tabId]) && defaults.queryParams) {
     patch.queryParamDrafts = { ...queryParamDrafts, [tabId]: defaults.queryParams }
+  }
+  if ((force || !pathParamDrafts[tabId]) && defaults.pathParams) {
+    patch.pathParamDrafts = { ...pathParamDrafts, [tabId]: defaults.pathParams }
   }
   if ((force || !authDrafts[tabId]) && defaults.authType) {
     patch.authDrafts = {
@@ -579,6 +583,11 @@ interface RequestState {
   queryParamDrafts: Record<string, QueryParamRow[]>
   setQueryParamDraft: (tabId: string, rows: QueryParamRow[]) => void
 
+  /** Per-tab values for the URL's `:name` path params, keyed by name. Read by Send
+   *  (`useExecuteRequest`) and a manual Save regardless of which sub-tab is mounted. */
+  pathParamDrafts: Record<string, Record<string, string>>
+  setPathParamDraft: (tabId: string, values: Record<string, string>) => void
+
   /** Per-tab draft auth type/config, keyed by tabId — AuthPanel's full state, lifted
    *  here (unlike ParamsEditor) since it has no URL-bar duality to preserve. Marks
    *  the tab unsaved on every write; a manual Save reads this instead of AuthPanel's
@@ -1025,6 +1034,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextPendingScenarioSeed = { ...get().pendingScenarioSeed }
     const nextProjectSettingsSubTab = { ...get().activeProjectSettingsSubTab }
     const nextQueryParamDrafts = { ...get().queryParamDrafts }
+    const nextPathParamDrafts = { ...get().pathParamDrafts }
     const nextAuthDrafts = { ...get().authDrafts }
     const nextSaveStatus = { ...get().saveStatus }
     for (const id of removedIds) {
@@ -1040,6 +1050,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       delete nextPendingScenarioSeed[id]
       delete nextProjectSettingsSubTab[id]
       delete nextQueryParamDrafts[id]
+      delete nextPathParamDrafts[id]
       delete nextAuthDrafts[id]
       delete nextSaveStatus[id]
       useExecutionStore.getState().clearTab(id)
@@ -1064,6 +1075,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       pendingScenarioSeed: nextPendingScenarioSeed,
       activeProjectSettingsSubTab: nextProjectSettingsSubTab,
       queryParamDrafts: nextQueryParamDrafts,
+      pathParamDrafts: nextPathParamDrafts,
       authDrafts: nextAuthDrafts,
       saveStatus: nextSaveStatus,
     })
@@ -1148,6 +1160,11 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   queryParamDrafts: {},
   setQueryParamDraft: (tabId, rows) => {
     set((s) => ({ queryParamDrafts: { ...s.queryParamDrafts, [tabId]: rows } }))
+  },
+
+  pathParamDrafts: {},
+  setPathParamDraft: (tabId, values) => {
+    set((s) => ({ pathParamDrafts: { ...s.pathParamDrafts, [tabId]: values } }))
   },
 
   authDrafts: {},
@@ -1340,7 +1357,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   clearDraft: (tabId) => {
-    const { requestDrafts, chainRules, bodyModes, formRows, urlencodedRows, queryParamDrafts, authDrafts, saveStatus } = get()
+    const { requestDrafts, chainRules, bodyModes, formRows, urlencodedRows, queryParamDrafts, pathParamDrafts, authDrafts, saveStatus } = get()
     const nextDrafts = { ...requestDrafts }
     delete nextDrafts[tabId]
     const nextChainRules = { ...chainRules }
@@ -1353,6 +1370,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     delete nextUrlencodedRows[tabId]
     const nextQueryParamDrafts = { ...queryParamDrafts }
     delete nextQueryParamDrafts[tabId]
+    const nextPathParamDrafts = { ...pathParamDrafts }
+    delete nextPathParamDrafts[tabId]
     const nextAuthDrafts = { ...authDrafts }
     delete nextAuthDrafts[tabId]
     const nextSaveStatus = { ...saveStatus }
@@ -1365,6 +1384,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       formRows: nextFormRows,
       urlencodedRows: nextUrlencodedRows,
       queryParamDrafts: nextQueryParamDrafts,
+      pathParamDrafts: nextPathParamDrafts,
       authDrafts: nextAuthDrafts,
       saveStatus: nextSaveStatus,
     })
@@ -1894,6 +1914,7 @@ export function resetUIStore() {
     activeSubTab: {},
     saveStatus: {},
     queryParamDrafts: {},
+    pathParamDrafts: {},
     authDrafts: {},
     draftSeedVersion: {},
     fieldManagerResourceId: null,

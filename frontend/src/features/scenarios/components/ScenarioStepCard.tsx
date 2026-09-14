@@ -13,8 +13,10 @@ import { StepAuthFields } from '@/features/scenarios/components/StepAuthFields'
 import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
 import { JsonTreeNode } from '@/features/request/components/JsonTreeNode'
 import { VariableInput } from '@/features/request/components/VariableInput'
+import { PathParamRows } from '@/features/request/components/PathParamRows'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { getVisibleProjectDefaultHeaders } from '@/lib/headerDedupe'
+import { extractPathParamKeys } from '@/lib/urlTokens'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -110,6 +112,8 @@ export function ScenarioStepCard({
   const [concurrencyExpanded, setConcurrencyExpanded] = useState(
     step.threadCountOverride !== '' || step.delayMsOverride !== '',
   )
+
+  const pathParamKeys = useMemo(() => extractPathParamKeys(step.url), [step.url])
 
   // Memoized rather than recomputed on every render: `updateStep`'s immutable-update
   // (`ScenarioSuiteEditView.tsx`) keeps every *other* step's `step` object reference
@@ -308,6 +312,22 @@ export function ScenarioStepCard({
               </span>
             )}
           </div>
+          {/* Directly under the URL/mode row it's derived from, not after auth/concurrency. */}
+          {pathParamKeys.length > 0 && (
+            <div className="flex gap-2">
+              <span className="w-4 shrink-0" />
+              <div className="flex flex-col gap-1 flex-1 min-w-0">
+                <Label className="text-[10px] text-muted-foreground">Path Params</Label>
+                <PathParamRows
+                  keys={pathParamKeys}
+                  values={step.pathParams}
+                  onChange={(key, value) => onUpdate({ pathParams: { ...step.pathParams, [key]: value } })}
+                  suggestions={headerSuggestions}
+                  dense
+                />
+              </div>
+            </div>
+          )}
           <div className="flex gap-2 items-center">
             <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
             <button

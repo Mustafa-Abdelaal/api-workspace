@@ -36,7 +36,7 @@ class EndpointControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonCount(3, 'data')
             ->assertJsonStructure([
-                'data' => [['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'headers', 'body', 'body_mode', 'created_at', 'updated_at']],
+                'data' => [['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'headers', 'path_params', 'body', 'body_mode', 'created_at', 'updated_at']],
             ]);
     }
 
@@ -108,7 +108,7 @@ class EndpointControllerTest extends TestCase
             ->assertJsonPath('data.description', 'Create a new user.')
             ->assertJsonPath('data.auth_type', 'bearer')
             ->assertJsonPath('data.auth_config', null)
-            ->assertJsonStructure(['data' => ['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'headers', 'body', 'body_mode', 'created_at', 'updated_at']]);
+            ->assertJsonStructure(['data' => ['id', 'project_id', 'folder_id', 'order', 'resource_id', 'request_schema_id', 'method', 'path', 'name', 'description', 'auth_type', 'auth_config', 'query_params', 'headers', 'path_params', 'body', 'body_mode', 'created_at', 'updated_at']]);
 
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $response->json('data.id'));
         $this->assertDatabaseHas('endpoints', [
@@ -600,6 +600,109 @@ class EndpointControllerTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('data.auth_type', 'bearer')
             ->assertJsonPath('data.auth_config.tokenVariable', 'my_token');
+    }
+
+    public function test_store_persists_path_params(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'POST',
+            'path' => '/api/v1/pos/cart/:cart/items',
+            'auth_type' => 'none',
+            'path_params' => ['cart' => '{{cartId}}'],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.path_params.cart', '{{cartId}}');
+    }
+
+    public function test_store_defaults_path_params_to_null(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/users',
+            'auth_type' => 'none',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.path_params', null);
+    }
+
+    public function test_store_normalizes_empty_path_param_value_to_empty_string(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'GET',
+            'path' => '/api/users/:id',
+            'auth_type' => 'none',
+            'path_params' => ['id' => ''],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.path_params.id', '');
+    }
+
+    public function test_store_rejects_non_array_path_params(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/endpoints", [
+                'method' => 'GET',
+                'path' => '/api/users/:id',
+                'auth_type' => 'none',
+                'path_params' => 'not-an-array',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['path_params']);
+    }
+
+    public function test_store_rejects_non_string_path_param_value(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/endpoints", [
+                'method' => 'GET',
+                'path' => '/api/users/:id',
+                'auth_type' => 'none',
+                'path_params' => ['id' => ['nested' => 'value']],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['path_params.id']);
+    }
+
+    public function test_update_sets_path_params(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['path' => '/api/users/:id', 'path_params' => ['id' => '42']])
+            ->assertStatus(200)
+            ->assertJsonPath('data.path_params.id', '42');
+    }
+
+    public function test_update_rejects_non_array_path_params(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['path_params' => 'not-an-array'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['path_params']);
     }
 
     public function test_update_sets_query_params(): void

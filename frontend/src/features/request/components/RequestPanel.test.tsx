@@ -740,6 +740,26 @@ describe('RequestPanel', () => {
       expect(useUIStore.getState().selectedProjectId).toBe(projectId)
     })
 
+    it('opens Params when an unresolved path param in the banner is clicked', async () => {
+      const user = userEvent.setup()
+      useUIStore.setState({
+        requestDrafts: {
+          [ep1.id]: { method: 'GET', url: 'https://example.com/cart/:cart', headers: [], body: '' },
+        },
+        activeSubTab: { [ep1.id]: 'headers' },
+      })
+
+      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+      await screen.findByText(/Send blocked/i)
+
+      await user.click(screen.getByRole('button', { name: ':cart' }))
+
+      expect(useUIStore.getState().activeSubTab[ep1.id]).toBe('params')
+      expect(await screen.findByLabelText('Path param cart value')).toBeInTheDocument()
+    })
+
     it('does not block Send when every variable resolves', async () => {
       const user = userEvent.setup()
       server.use(

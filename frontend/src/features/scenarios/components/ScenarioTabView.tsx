@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Pencil, Play } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,6 +28,8 @@ export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
   const openTab = useUIStore((s) => s.openTab)
   const closeTab = useUIStore((s) => s.closeTab)
   const discardScenarioDraft = useUIStore((s) => s.discardScenarioDraft)
+  const runTabRef = useRef<HTMLButtonElement>(null)
+  const editTabRef = useRef<HTMLButtonElement>(null)
 
   // Gate on the suite list actually having loaded before deciding create-vs-edit — without
   // this, a real (already-saved) suite whose list query hasn't resolved yet would briefly
@@ -54,12 +57,30 @@ export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
     }
   }
 
+  // What actually renders — a stored 'run' for a tab whose suite no longer resolves falls
+  // back to the Edit view, so selection/focus must follow the rendered view, not the store.
+  const effectiveMode = viewMode === 'run' && suite ? 'run' : 'edit'
+  const runTabId = `${tabId}-workflow-run-tab`
+  const editTabId = `${tabId}-workflow-edit-tab`
+  const panelId = `${tabId}-workflow-panel`
+
+  // WAI-ARIA tabs keyboard pattern (roving tabindex): arrows toggle between the two views,
+  // Home/End jump to Run/Edit. Inert until the workflow is saved, since Run is disabled.
+  function handleTabKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || !suite) return
+    e.preventDefault()
+    const target = e.key === 'Home' ? 'run' : e.key === 'End' ? 'edit' : effectiveMode === 'run' ? 'edit' : 'run'
+    setScenarioTabViewMode(tabId, target)
+    ;(target === 'run' ? runTabRef : editTabRef).current?.focus()
+  }
+
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <div
         className="h-8 shrink-0 flex items-center gap-0.5 px-3 border-b border-border bg-background"
         role="tablist"
         aria-label="Workflow view mode"
+        onKeyDown={handleTabKeyDown}
       >
         {/* Run leads, matching the endpoint tab strip's Run-first order (WorkspacePage.tsx)
             so "Run = Discovery" reads the same way for both tab types (2026-08-22 UX audit
@@ -68,15 +89,21 @@ export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
             own thread counts/assertions, not a static request/response contract, so the
             Contract vocabulary would misdescribe what this tab actually does. */}
         <button
+          ref={runTabRef}
+          id={runTabId}
           type="button"
           role="tab"
-          aria-selected={viewMode === 'run'}
+          aria-selected={effectiveMode === 'run'}
+          aria-controls={panelId}
+          tabIndex={effectiveMode === 'run' ? 0 : -1}
           disabled={!suite}
           title={!suite ? 'Save the workflow first' : undefined}
           className={cn(
             'flex items-center gap-1.5 px-2.5 h-6 rounded text-xs font-medium transition-colors',
-            viewMode === 'run'
-              ? 'bg-muted text-foreground'
+            // Same accent treatment as the endpoint tab's Run/Contract/Examples/History row
+            // (WorkspacePage.tsx) — DESIGN.md's top-level tab row, not a neutral gray pill.
+            effectiveMode === 'run'
+              ? 'bg-primary/10 text-primary'
               : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             !suite && 'opacity-40 cursor-not-allowed',
           )}
@@ -87,12 +114,16 @@ export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
         </button>
         <button
           type="button"
+          ref={editTabRef}
+          id={editTabId}
           role="tab"
-          aria-selected={viewMode === 'edit'}
+          aria-selected={effectiveMode === 'edit'}
+          aria-controls={panelId}
+          tabIndex={effectiveMode === 'edit' ? 0 : -1}
           className={cn(
             'flex items-center gap-1.5 px-2.5 h-6 rounded text-xs font-medium transition-colors',
-            viewMode === 'edit'
-              ? 'bg-muted text-foreground'
+            effectiveMode === 'edit'
+              ? 'bg-primary/10 text-primary'
               : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
           )}
           onClick={() => setScenarioTabViewMode(tabId, 'edit')}
@@ -102,16 +133,23 @@ export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
         </button>
       </div>
 
-      {viewMode === 'run' && suite ? (
-        <ScenarioRunView suite={suite} />
-      ) : (
-        <ScenarioSuiteEditView
-          tabId={tabId}
-          projectId={projectId}
-          suite={suite}
-          onSaved={handleSaved}
-        />
-      )}
+      <div
+        role="tabpanel"
+        id={panelId}
+        aria-labelledby={effectiveMode === 'run' ? runTabId : editTabId}
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        {effectiveMode === 'run' && suite ? (
+          <ScenarioRunView suite={suite} />
+        ) : (
+          <ScenarioSuiteEditView
+            tabId={tabId}
+            projectId={projectId}
+            suite={suite}
+            onSaved={handleSaved}
+          />
+        )}
+      </div>
     </div>
   )
 }

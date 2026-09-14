@@ -104,6 +104,7 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
           method: step.method,
           url: step.url,
           headers: step.headers,
+          path_params: step.path_params,
           body: step.body,
           assertions: step.assertions,
           extract: step.extract,

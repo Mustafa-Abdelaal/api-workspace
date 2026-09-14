@@ -37,10 +37,12 @@ function AssertionBadge({ results }: { results: AssertionResult[] }) {
   return (
     <span title={title}>
       {allPass ? (
-        <CheckCircle2 size={11} className="text-green-500 shrink-0" aria-label="assertions passed" />
+        <CheckCircle2 size={11} className="text-green-700 dark:text-green-400 shrink-0" aria-label="assertions passed" />
       ) : (
-        <XCircle size={11} className="text-red-500 shrink-0" aria-label="assertions failed" />
+        <XCircle size={11} className="text-red-700 dark:text-red-400 shrink-0" aria-label="assertions failed" />
       )}
+      {/* The per-rule detail otherwise lives only in a hover `title` on a non-focusable span. */}
+      <span className="sr-only">{results.map((r) => `${r.pass ? 'passed' : 'failed'}: ${r.label}`).join('; ')}</span>
     </span>
   )
 }

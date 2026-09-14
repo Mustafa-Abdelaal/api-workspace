@@ -299,3 +299,64 @@ describe('buildExecutionRequest — query params', () => {
     expect(request.headers['X-API-Key']).toBeUndefined()
   })
 })
+
+describe('buildExecutionRequest — :name path params', () => {
+  const base = {
+    method: 'GET',
+    rawBody: null,
+    explicitHeaders: [],
+    projectDefaultHeaders: [],
+    baseUrl: 'https://api.example.com',
+  }
+
+  it('substitutes a :name segment with its value, interpolating a {{variable}} value', () => {
+    const { request, unresolvedKeys } = buildExecutionRequest({
+      ...base,
+      url: '/cart/:cart/items',
+      pathParams: { cart: '{{cartId}}' },
+      scopes: [{ cartId: 'c-9' }],
+    })
+
+    expect(request.url).toBe('https://api.example.com/cart/c-9/items')
+    expect(unresolvedKeys).toEqual([])
+  })
+
+  it('reports a :name with an empty value as unresolved instead of sending it literally', () => {
+    const { unresolvedKeys } = buildExecutionRequest({
+      ...base,
+      url: '/cart/:cart/items',
+      pathParams: { cart: '' },
+      scopes: [],
+    })
+
+    expect(unresolvedKeys).toEqual([':cart'])
+  })
+
+  it('reports a :name as unresolved when no path params are provided at all', () => {
+    const { unresolvedKeys } = buildExecutionRequest({ ...base, url: '/cart/:cart/items', scopes: [] })
+
+    expect(unresolvedKeys).toEqual([':cart'])
+  })
+
+  it('reports the {{variable}} a path param value references when that variable is unresolved', () => {
+    const { unresolvedKeys } = buildExecutionRequest({
+      ...base,
+      url: '/cart/:cart/items',
+      pathParams: { cart: '{{cartId}}' },
+      scopes: [],
+    })
+
+    expect(unresolvedKeys).toEqual(['cartId'])
+  })
+
+  it('leaves a port and a colon in the query string untouched', () => {
+    const { request, unresolvedKeys } = buildExecutionRequest({
+      ...base,
+      url: 'https://api.example.com:8080/items?at=10:30',
+      scopes: [],
+    })
+
+    expect(request.url).toBe('https://api.example.com:8080/items?at=10:30')
+    expect(unresolvedKeys).toEqual([])
+  })
+})

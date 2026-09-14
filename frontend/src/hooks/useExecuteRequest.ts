@@ -63,6 +63,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'form')
   const formRows = useUIStore((s) => s.formRows[tabId] ?? EMPTY_FORM_ROWS)
   const urlencodedRows = useUIStore((s) => s.urlencodedRows[tabId] ?? EMPTY_FORM_ROWS)
+  const pathParams = useUIStore((s) => s.pathParamDrafts[tabId])
   const globalVariables = useUIStore((s) => s.globalVariables)
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const chainRules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_CHAIN_RULES)
@@ -150,6 +151,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     return buildExecutionRequest({
       method: draft.method,
       url: draft.url,
+      pathParams,
       rawBody,
       explicitHeaders,
       scopes,
@@ -185,6 +187,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     projectBaseUrl,
     baseUrlDisabled,
     queryParams,
+    pathParams,
   ])
 
   // Every `{{key}}`/`{pathParam}` still unresolved after interpolation across the whole

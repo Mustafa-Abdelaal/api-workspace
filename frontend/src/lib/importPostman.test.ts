@@ -337,6 +337,39 @@ describe('buildImportPlan', () => {
     ])
   })
 
+  it("maps a request's Postman path variables onto the endpoint's pathParams, keeping only keys in its path", () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Add Item',
+        request: {
+          method: 'POST',
+          url: {
+            raw: '{{baseUrl}}api/v1/pos/cart/:cart/items',
+            variable: [{ key: 'cart', value: '123' }, { key: 'stale', value: 'x' }],
+          },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].pathParams).toEqual({ cart: '123' })
+  })
+
+  it('seeds an empty value for a :name segment Postman carried no variable entry for', () => {
+    const col = makeCollection({
+      item: [{ name: 'Get Cart', request: { method: 'GET', url: { raw: '/cart/:cart' } } }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].pathParams).toEqual({ cart: '' })
+  })
+
+  it('leaves endpoint pathParams null when the path has no :name segments', () => {
+    const col = makeCollection({
+      item: [{ name: 'List', request: { method: 'GET', url: { raw: '/items' } } }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].pathParams).toBeNull()
+  })
+
   it('leaves endpoint headers null when the request has none', () => {
     const col = makeCollection({
       item: [{ name: 'List', request: { method: 'GET', url: { raw: '/items' } } }],
@@ -1030,7 +1063,7 @@ describe('executeImport', () => {
     vi.mocked(createEndpoint).mockResolvedValue({
       id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: null, request_schema_id: null,
       order: 0, method: 'GET', path: '/users', name: 'Get Users', description: null,
-      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, created_at: '', updated_at: '',
+      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, created_at: '', updated_at: '',
     })
     vi.mocked(createDTO).mockResolvedValue({
       id: DTO_ID, endpoint_id: EP_ID, description: null,
@@ -1053,7 +1086,7 @@ describe('executeImport', () => {
     vi.mocked(updateEndpoint).mockResolvedValue({
       id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: RESOURCE_ID, request_schema_id: null,
       order: 0, method: 'GET', path: '/users', name: 'Get Users', description: null,
-      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, created_at: '', updated_at: '',
+      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, created_at: '', updated_at: '',
     })
     vi.mocked(createExample).mockResolvedValue({
       id: 'ex-1', endpoint_id: EP_ID, name: 'Success', request_method: null, request_url: null,
@@ -1258,6 +1291,23 @@ describe('executeImport', () => {
       auth_type: 'bearer',
       auth_config: { type: 'bearer', token: '{{token}}' },
       headers: [{ key: 'X-Tenant-Id', value: 'acme', enabled: true }],
+    }))
+  })
+
+  it('passes path_params through to createEndpoint', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Add Item',
+        request: {
+          method: 'POST',
+          url: { raw: '/cart/:cart/items', variable: [{ key: 'cart', value: '{{cartId}}' }] },
+        },
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createEndpoint).toHaveBeenCalledWith(PROJ_ID, expect.objectContaining({
+      path_params: { cart: '{{cartId}}' },
     }))
   })
 

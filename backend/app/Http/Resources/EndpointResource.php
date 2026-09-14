@@ -24,6 +24,7 @@ class EndpointResource extends JsonResource
             'auth_config' => $this->auth_config,
             'query_params' => $this->query_params,
             'headers' => $this->headers,
+            'path_params' => $this->path_params,
             'body' => $this->body,
             'body_mode' => $this->body_mode,
             'created_at' => $this->created_at,

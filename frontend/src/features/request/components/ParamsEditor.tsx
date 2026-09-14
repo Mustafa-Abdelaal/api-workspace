@@ -1,11 +1,13 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getParamsBasePath } from '@/lib/urlUtils'
+import { extractPathParamKeys } from '@/lib/urlTokens'
 import { useUIStore } from '@/lib/store'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { parseBulkKeyValue, serializeBulkKeyValue } from '@/lib/bulkKeyValue'
 import { VariableInput } from './VariableInput'
+import { PathParamRows } from './PathParamRows'
 import type { Endpoint, QueryParamRow } from '@/types/endpoint'
 
 interface ParamsEditorRow extends QueryParamRow {
@@ -58,20 +60,34 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
   const queryParamDraft = useUIStore((s) => (endpoint ? s.queryParamDrafts[tabId] : undefined))
   const suggestions = useAllVariableSuggestions(projectId)
 
+  // `:name` path params are derived from the URL itself — rows appear/disappear as segments
+  // are typed or removed, and only their values are edited here. Values live in the store
+  // (seeded by RequestPanel's initDraft) so Send and a manual Save read them regardless of
+  // which sub-tab is mounted.
+  const pathParamKeys = useMemo(() => extractPathParamKeys(draftUrl), [draftUrl])
+  const pathParamDraft = useUIStore((s) => s.pathParamDrafts[tabId])
+  const setPathParamDraft = useUIStore((s) => s.setPathParamDraft)
+
+  function updatePathParam(key: string, value: string) {
+    setPathParamDraft(tabId, { ...pathParamDraft, [key]: value })
+    if (endpoint) setSaveStatus(tabId, 'unsaved')
+  }
+
   const [rows, setRows] = useState<ParamsEditorRow[]>(() =>
     (queryParamDraft ?? endpoint?.query_params ?? []).map((p) => ({ ...p, id: crypto.randomUUID() })),
   )
 
   // Tracks whether the last draftUrl change originated from rows (to break the sync loop).
   const sourceRef = useRef<'rows' | null>(null)
-  const urlMountedRef = useRef(false)
+  const lastSyncedUrlRef = useRef(draftUrl)
 
   // URL → rows: when the user manually types ?key=val directly into the URL bar.
   useEffect(() => {
-    if (!urlMountedRef.current) {
-      urlMountedRef.current = true
-      return
-    }
+    // Compare against the URL this editor last synced from, not a "has mounted" flag: the
+    // flag is already set when React StrictMode re-runs the mount effect, which re-parsed an
+    // unchanged URL and marked the tab unsaved just for switching to the Params sub-tab.
+    if (lastSyncedUrlRef.current === draftUrl) return
+    lastSyncedUrlRef.current = draftUrl
     if (sourceRef.current === 'rows') {
       // This draftUrl change was triggered by applyRows — skip to avoid a loop.
       sourceRef.current = null
@@ -144,11 +160,26 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
   const activeCount = rows.filter((r) => r.enabled && (r.key ?? '').trim()).length
 
   useEffect(() => {
-    onCountChange?.(activeCount)
-  }, [activeCount, onCountChange])
+    onCountChange?.(activeCount + pathParamKeys.length)
+  }, [activeCount, pathParamKeys.length, onCountChange])
 
   return (
     <div className="flex flex-col flex-1 overflow-y-auto">
+      {pathParamKeys.length > 0 && (
+        <>
+          <div className="flex flex-col gap-1 px-2 pt-2 pb-2 border-b border-border">
+            <span className="px-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Path Params</span>
+            <PathParamRows
+              keys={pathParamKeys}
+              values={pathParamDraft}
+              onChange={updatePathParam}
+              suggestions={suggestions}
+              gutters
+            />
+          </div>
+          <span className="px-3 pt-2 text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Query Params</span>
+        </>
+      )}
       <div
         className="flex items-center gap-0 px-3 pt-2"
         role="tablist"

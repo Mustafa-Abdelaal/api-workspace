@@ -70,6 +70,10 @@ export interface ScenarioStep {
   method: HttpMethod
   url: string
   headers: Record<string, string> | null
+  /** Values for the url's Postman-style `:name` segments, keyed by name — snapshotted from the
+   * Endpoint at selection time like `headers`, and may reference `{{variables}}` (e.g. an earlier
+   * step's extracted id). */
+  path_params: Record<string, string> | null
   body: ScenarioStepBody | null
   assertions: StepAssertionConfig | null
   extract: VariableExtractionRule[] | null
@@ -107,6 +111,7 @@ export interface ScenarioStepPayload {
   method: HttpMethod
   url: string
   headers?: Record<string, string> | null
+  path_params?: Record<string, string> | null
   body?: ScenarioStepBody | null
   assertions?: StepAssertionConfig | null
   extract?: VariableExtractionRule[] | null

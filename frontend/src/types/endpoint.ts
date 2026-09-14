@@ -33,6 +33,8 @@ export interface Endpoint {
   auth_config: AuthConfig | null
   query_params: QueryParamRow[] | null
   headers: EndpointHeaderRow[] | null
+  /** Values for the path's Postman-style `:name` segments, keyed by name (without the `:`). */
+  path_params: Record<string, string> | null
   body: string | null
   body_mode: EndpointBodyMode | null
   created_at: string
@@ -51,6 +53,7 @@ export interface CreateEndpointPayload {
   folder_id?: string | null
   query_params?: QueryParamRow[] | null
   headers?: EndpointHeaderRow[] | null
+  path_params?: Record<string, string> | null
   body?: string | null
   body_mode?: EndpointBodyMode | null
 }
@@ -68,6 +71,7 @@ export interface UpdateEndpointPayload {
   order?: number
   query_params?: QueryParamRow[] | null
   headers?: EndpointHeaderRow[] | null
+  path_params?: Record<string, string> | null
   body?: string | null
   body_mode?: EndpointBodyMode | null
 }

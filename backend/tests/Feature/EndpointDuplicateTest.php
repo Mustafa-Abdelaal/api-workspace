@@ -87,6 +87,7 @@ class EndpointDuplicateTest extends TestCase
             'project_id' => $project->id,
             'query_params' => [['key' => 'page', 'value' => '1', 'enabled' => true]],
             'headers' => [['key' => 'X-Tenant-Id', 'value' => 'acme', 'enabled' => true]],
+            'path_params' => ['cart' => '42'],
             'body' => '{"name":"Ada"}',
             'body_mode' => 'form',
         ]);
@@ -97,6 +98,7 @@ class EndpointDuplicateTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('data.query_params.0.key', 'page')
             ->assertJsonPath('data.headers.0.key', 'X-Tenant-Id')
+            ->assertJsonPath('data.path_params.cart', '42')
             ->assertJsonPath('data.body', '{"name":"Ada"}')
             ->assertJsonPath('data.body_mode', 'form');
     }

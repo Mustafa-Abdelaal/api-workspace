@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useUIStore } from '@/lib/store'
 import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { getParamsBasePath } from '@/lib/urlUtils'
+import { pickPathParams } from '@/lib/urlTokens'
 import { toastApiError } from '@/lib/toastError'
 import { ApiError } from '@/lib/api'
 import { serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
@@ -34,6 +35,7 @@ function notifySaveError(error: unknown): void {
 export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint: Endpoint | undefined) {
   const draft = useUIStore((s) => s.requestDrafts[tabId])
   const queryParamDraft = useUIStore((s) => s.queryParamDrafts[tabId])
+  const pathParamDraft = useUIStore((s) => s.pathParamDrafts[tabId])
   const authDraft = useUIStore((s) => s.authDrafts[tabId])
   const bodyMode = useUIStore((s) => s.bodyModes[tabId])
   const formRows = useUIStore((s) => s.formRows[tabId])
@@ -62,13 +64,16 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
         ? serializeFormRowsToJson(formRows ?? [])
         : (draft?.body ?? '')
 
+    const path = getParamsBasePath(draft?.url ?? endpoint.path)
+
     setSaveStatus(tabId, 'saving')
     updateEndpoint.mutate(
       {
         id: endpoint.id,
         payload: {
           method: draft?.method ?? endpoint.method,
-          path: getParamsBasePath(draft?.url ?? endpoint.path),
+          path,
+          path_params: pickPathParams(path, pathParamDraft ?? endpoint.path_params),
           query_params: (queryParamDraft ?? endpoint.query_params ?? []).map(
             ({ key, value, enabled }) => ({ key, value, enabled }),
           ),
@@ -96,7 +101,7 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
         onError: (error) => { setSaveStatus(tabId, 'unsaved'); notifySaveError(error); onSettled?.(false) },
       },
     )
-  }, [endpoint, draft, queryParamDraft, authDraft, bodyMode, formRows, urlencodedRows, tabId, updateEndpoint, setSaveStatus, markDraftSeeded])
+  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, tabId, updateEndpoint, setSaveStatus, markDraftSeeded])
 
   return { save, isSaving: updateEndpoint.isPending }
 }

@@ -29,6 +29,7 @@ const loginEndpoint: Endpoint = {
   headers: null,
   body: null,
   body_mode: null,
+  path_params: null,
   created_at: '',
   updated_at: '',
 }

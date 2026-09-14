@@ -1,23 +1,39 @@
 import { useEffect, useRef } from 'react'
 import { Play, RotateCcw, AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { MethodBadge } from '@/components/MethodBadge'
+import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
 import { ScenarioRunHistorySection } from '@/features/scenarios/components/ScenarioRunHistorySection'
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
-import { computeRunOutcome, countStepsWithFailedAssertions } from '@/lib/scenarioRunOutcome'
+import { computeRunOutcome, countStepsWithFailedAssertions, type ScenarioRunOutcome } from '@/lib/scenarioRunOutcome'
 import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioRunViewProps {
   suite: ScenarioSuite
 }
 
+const OUTCOME_ANNOUNCEMENT: Record<ScenarioRunOutcome, string> = {
+  passed: 'passed',
+  assertions_failed: 'assertions failed',
+  run_error: 'run error',
+  no_assertions: 'no assertions checked',
+}
+
+/** Unresolved keys come back bare for `{{var}}`, and pre-bracketed for path params (`:id`,
+ * `{id}`) — restore the syntax the user actually typed so the warning reads as written. */
+function formatUnresolvedKey(key: string): string {
+  return key.startsWith(':') || key.startsWith('{') ? key : `{{${key}}}`
+}
+
 export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   const { execute, executeFailedSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables } =
     useRunScenarioSuite(suite)
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
+  const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
 
   function handleFocusVariable(key: string) {
     // The suite's *own* project, not whatever the sidebar happens to have selected right
@@ -31,9 +47,10 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   // becomes visible.
   const { environment: governingEnvironment } = useGoverningEnvironment(suite.project_id)
 
-  const overriddenSteps = suite.steps
-    .map((step, index) => ({ step, index }))
-    .filter(({ step }) => step.thread_count !== null || step.delay_ms !== null)
+  // Totals across every step's *effective* concurrency — the suite-level thread count alone
+  // understated a run whose racing step overrides it (e.g. "1 thread" for a 50-thread race).
+  const totalRequests = suite.steps.reduce((sum, step) => sum + (step.thread_count ?? suite.thread_count), 0)
+  const peakThreads = suite.steps.reduce((peak, step) => Math.max(peak, step.thread_count ?? suite.thread_count), 0)
 
   // Ctrl/Cmd+Shift+R "run active suite" shortcut — ScenarioSuitePanel bumps this counter and
   // opens/activates this suite's tab in Run view; this view auto-runs once per distinct
@@ -54,9 +71,24 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto p-4">
+      {/* Screen-reader status: the Running…/outcome changes are otherwise purely visual. */}
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {isRunning
+          ? 'Running workflow'
+          : run?.status === 'done'
+            ? `Run finished: ${OUTCOME_ANNOUNCEMENT[computeRunOutcome(run.steps, false)]}`
+            : run?.status === 'blocked'
+              ? 'Nothing was sent: unresolved values are blocking the run'
+              : ''}
+      </span>
       <div className="flex items-center gap-1.5 flex-wrap mb-4">
         <span className="text-sm font-medium font-mono">{suite.name}</span>
-        <span className="text-xs font-normal text-muted-foreground">
+        <span
+          className={cn(
+            'text-xs font-normal',
+            governingEnvironment ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-400',
+          )}
+        >
           · Environment: {governingEnvironment ? governingEnvironment.name : 'No environment active'}
         </span>
       </div>
@@ -64,8 +96,13 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-            {suite.steps.length} step{suite.steps.length === 1 ? '' : 's'} · {suite.thread_count} thread
-            {suite.thread_count === 1 ? '' : 's'} · {suite.delay_ms}ms delay
+            {suite.steps.length} step{suite.steps.length === 1 ? '' : 's'}
+            {suite.steps.length > 0 && (
+              <>
+                {' '}· {totalRequests} request{totalRequests === 1 ? '' : 's'} · peak {peakThreads} thread
+                {peakThreads === 1 ? '' : 's'}
+              </>
+            )}
             {run?.status === 'done' && (
               <RunOutcomeBadge
                 outcome={computeRunOutcome(run.steps, false)}
@@ -92,19 +129,59 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
           </div>
         </div>
 
-        {overriddenSteps.length > 0 && (
-          <div className="flex flex-col gap-0.5">
-            {overriddenSteps.map(({ step, index }) => (
-              <span key={step.id} className="text-[10px] text-muted-foreground font-mono">
-                {index + 1}. {step.label}: {step.thread_count ?? suite.thread_count} thread
-                {(step.thread_count ?? suite.thread_count) === 1 ? '' : 's'} ·{' '}
-                {step.delay_ms ?? suite.delay_ms}ms delay
-              </span>
-            ))}
-          </div>
+        {/* The full plan, not only the steps that override concurrency — listing just the
+            overrides under "8 steps" read as a truncated, stale list. A step's own override is
+            carried by weight (DESIGN.md: never a colored side-border); inherited values stay
+            muted. Replaced by the live per-step results once a run is showing. */}
+        {(!run || run.status === 'blocked') && suite.steps.length > 0 && (
+          <ol className="flex flex-col max-w-2xl" aria-label="Step plan">
+            {suite.steps.map((step, index) => {
+              const threads = step.thread_count ?? suite.thread_count
+              const delay = step.delay_ms ?? suite.delay_ms
+              return (
+                <li key={step.id} className="h-6 flex items-center gap-2 min-w-0">
+                  <span className="w-4 shrink-0 text-right text-[10px] font-mono text-muted-foreground">{index + 1}</span>
+                  <MethodBadge method={step.method} className="w-12 text-[10px]" />
+                  <span className="flex-1 min-w-0 truncate text-xs text-foreground/90" title={step.url}>
+                    {step.label}
+                  </span>
+                  <span
+                    className={cn(
+                      'shrink-0 text-[10px] font-mono',
+                      step.thread_count !== null ? 'font-semibold text-foreground' : 'text-muted-foreground',
+                    )}
+                    title={step.thread_count !== null ? "This step's own thread count" : 'Inherits the workflow thread count'}
+                  >
+                    {threads} thread{threads === 1 ? '' : 's'}
+                  </span>
+                  <span
+                    className={cn(
+                      'w-14 shrink-0 text-right text-[10px] font-mono',
+                      step.delay_ms !== null ? 'font-semibold text-foreground' : 'text-muted-foreground',
+                    )}
+                    title={step.delay_ms !== null ? "This step's own delay" : 'Inherits the workflow delay'}
+                  >
+                    {delay}ms
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
         )}
 
-        {(!run || (run.status === 'blocked' && unresolvedVariables.length === 0)) && (
+        {/* Pre-flight, before a click: the same live `unresolvedVariables` the Run button would
+            block on, surfaced up front instead of only after firing. */}
+        {!run && unresolvedVariables.length > 0 && (
+          <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+            <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+            <span>
+              Run will be blocked until {unresolvedVariables.length === 1 ? 'this resolves' : 'these resolve'}:{' '}
+              <span className="font-mono">{unresolvedVariables.map(formatUnresolvedKey).join(', ')}</span>
+            </span>
+          </p>
+        )}
+
+        {((!run && unresolvedVariables.length === 0) || (run?.status === 'blocked' && unresolvedVariables.length === 0)) && (
           <p className="text-xs text-muted-foreground">
             Click Run to fire this workflow's steps in order.
           </p>
@@ -119,14 +196,25 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
               {unresolvedVariables.map((key, i) => (
                 <span key={key}>
                   {i > 0 && ', '}
-                  <button
-                    type="button"
-                    className="font-mono underline decoration-dotted underline-offset-2 hover:decoration-solid"
-                    onClick={() => handleFocusVariable(key)}
-                    title={`Open the Variables panel to define ${key}`}
-                  >
-                    {key}
-                  </button>
+                  {key.startsWith(':') ? (
+                    <button
+                      type="button"
+                      className="font-mono underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                      onClick={() => setScenarioTabViewMode(suite.id, 'edit')}
+                      title={`Open the Edit tab to set ${key} in the step's Path Params`}
+                    >
+                      {key}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="font-mono underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                      onClick={() => handleFocusVariable(key)}
+                      title={`Open the Variables panel to define ${key}`}
+                    >
+                      {key}
+                    </button>
+                  )}
                 </span>
               ))}
               . Select an environment that defines{' '}

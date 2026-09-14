@@ -21,6 +21,7 @@ class ScenarioStep extends BaseULIDModel
         'method',
         'url',
         'headers',
+        'path_params',
         'body',
         'assertions',
         'extract',
@@ -34,6 +35,7 @@ class ScenarioStep extends BaseULIDModel
     protected $casts = [
         'method' => HttpMethod::class,
         'headers' => 'array',
+        'path_params' => 'array',
         'body' => 'array',
         'assertions' => 'array',
         'extract' => 'array',

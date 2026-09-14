@@ -18,6 +18,7 @@ import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ScriptsEditor } from './ScriptsEditor'
 import { ParamsEditor } from './ParamsEditor'
+import { pickPathParams } from '@/lib/urlTokens'
 import { getParamsBasePath } from '@/lib/urlUtils'
 import { AuthPanel } from './AuthPanel'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
@@ -254,6 +255,7 @@ export function RequestPanel({
       url,
       headers,
       queryParams: sanitizedQueryParams,
+      pathParams: pickPathParams(endpoint.path, endpoint.path_params) ?? {},
       authType: endpoint.auth_type,
       authConfig: endpoint.auth_config,
       body: endpoint.body ?? '',
@@ -384,14 +386,25 @@ export function RequestPanel({
               {unresolvedVariables.map((key, i) => (
                 <span key={key}>
                   {i > 0 && ', '}
-                  <button
-                    type="button"
-                    className="font-mono underline decoration-dotted underline-offset-2 hover:decoration-solid"
-                    onClick={() => focusVariablesPanelOnKey(key, tab.projectId)}
-                    title={`Open the Variables panel to define ${key}`}
-                  >
-                    {key}
-                  </button>
+                  {key.startsWith(':') ? (
+                    <button
+                      type="button"
+                      className="font-mono underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                      onClick={() => setSubTab(tab.id, 'params')}
+                      title={`Open Params to set ${key}`}
+                    >
+                      {key}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="font-mono underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                      onClick={() => focusVariablesPanelOnKey(key, tab.projectId)}
+                      title={`Open the Variables panel to define ${key}`}
+                    >
+                      {key}
+                    </button>
+                  )}
                 </span>
               ))}
               . Select an environment that defines{' '}

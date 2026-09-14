@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect } from 'vitest'
-import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -20,26 +20,66 @@ describe('ScenarioRunView', () => {
     resetScenarioRunStore()
   })
 
-  it('renders the suite name and step/thread/delay summary', () => {
+  it('renders the suite name and a step/request/peak-thread summary', () => {
     renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
     expect(screen.getByText('Coupon Race')).toBeInTheDocument()
-    expect(screen.getByText('1 step · 5 threads · 0ms delay')).toBeInTheDocument()
+    expect(screen.getByText('1 step · 5 requests · peak 5 threads')).toBeInTheDocument()
   })
 
-  it('does not show a per-step override line when no step overrides thread_count/delay_ms', () => {
-    renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
-    expect(screen.queryByText(/redeem coupon:/i)).not.toBeInTheDocument()
+  it("totals every step's effective thread count, so an overriding race step isn't understated", () => {
+    const suite = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      steps: [
+        { ...mockScenarioSuites[0].steps[0], id: 'step-setup' },
+        { ...mockScenarioSuites[0].steps[0], id: 'step-race', thread_count: 50 },
+      ],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    expect(screen.getByText('2 steps · 51 requests · peak 50 threads')).toBeInTheDocument()
   })
 
-  it('shows a per-step override line with the step\'s own thread/delay values, not the suite default', () => {
+  it('lists every step in the plan before a run, not only the ones that override concurrency', () => {
+    const suite = {
+      ...mockScenarioSuites[0],
+      steps: [
+        { ...mockScenarioSuites[0].steps[0], id: 'step-a', label: 'Create cart' },
+        { ...mockScenarioSuites[0].steps[0], id: 'step-b', label: 'Add item', thread_count: 50 },
+      ],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    const plan = screen.getByRole('list', { name: 'Step plan' })
+    expect(within(plan).getAllByRole('listitem')).toHaveLength(2)
+    expect(within(plan).getByText('Create cart')).toBeInTheDocument()
+    expect(within(plan).getByText('Add item')).toBeInTheDocument()
+  })
+
+  it("marks a step's own thread/delay override apart from values it inherits from the workflow", () => {
     const suite = {
       ...mockScenarioSuites[0],
       thread_count: 1,
       delay_ms: 100,
-      steps: [{ ...mockScenarioSuites[0].steps[0], thread_count: 50, delay_ms: 0 }],
+      steps: [
+        { ...mockScenarioSuites[0].steps[0], id: 'step-a', label: 'Setup' },
+        { ...mockScenarioSuites[0].steps[0], id: 'step-b', label: 'Race', thread_count: 50, delay_ms: 0 },
+      ],
     }
     renderWithProviders(<ScenarioRunView suite={suite} />)
-    expect(screen.getByText('1. Redeem Coupon: 50 threads · 0ms delay')).toBeInTheDocument()
+    expect(screen.getByText('50 threads')).toHaveAttribute('title', "This step's own thread count")
+    expect(screen.getByText('0ms')).toHaveAttribute('title', "This step's own delay")
+    expect(screen.getByText('1 thread')).toHaveAttribute('title', 'Inherits the workflow thread count')
+    expect(screen.getByText('100ms')).toHaveAttribute('title', 'Inherits the workflow delay')
+  })
+
+  it('warns before running when a variable or path param is already unresolved, and fires nothing yet', () => {
+    const suite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], url: `${STEP_URL}/:couponId?base={{raceBaseUrl}}` }],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    expect(screen.getByText(/run will be blocked until these resolve/i)).toBeInTheDocument()
+    expect(screen.getByText(':couponId, {{raceBaseUrl}}')).toBeInTheDocument()
+    expect(screen.queryByText(/click run to fire/i)).not.toBeInTheDocument()
   })
 
   it('prompts to run before the suite has been run in this session, without a false "no runs yet" claim the History section below could contradict', () => {
@@ -354,7 +394,8 @@ describe('ScenarioRunView', () => {
     // The count/pluralization render as separate JSX text nodes within the same badge
     // <span> — match on its aggregate textContent rather than a single node's own text.
     await waitFor(() => {
-      const badge = document.querySelector('span.text-amber-700')
+      // Matched by content, not just class — the "No environment active" header note shares the amber tint.
+      const badge = [...document.querySelectorAll('span.text-amber-700')].find((el) => el.textContent?.startsWith('run error'))
       expect(badge?.textContent).toBe('run error · 1 step assertions also failed')
     })
   })
@@ -424,6 +465,32 @@ describe('ScenarioRunView', () => {
     expect(useUIStore.getState().selectedProjectId).toBe(unresolvedSuite.project_id)
   })
 
+  it('clicking an unresolved path param in the blocking banner opens the Edit tab, where its value is set', async () => {
+    const pathParamSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], url: `${STEP_URL}/:couponId`, path_params: { couponId: '' } }],
+    }
+
+    renderWithProviders(<ScenarioRunView suite={pathParamSuite} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: ':couponId' }))
+
+    expect(useUIStore.getState().activeScenarioTabViewMode[pathParamSuite.id]).toBe('edit')
+  })
+
+  it('hides the step plan once a run is showing results, and announces the finished outcome', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+    renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
+    expect(screen.getByRole('list', { name: 'Step plan' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText('Run finished: no assertions checked')).toBeInTheDocument())
+    expect(screen.queryByRole('list', { name: 'Step plan' })).not.toBeInTheDocument()
+  })
+
   it('Clear button dismisses the blocked banner back to the empty state', async () => {
     const unresolvedSuite = {
       ...mockScenarioSuites[0],
@@ -435,6 +502,6 @@ describe('ScenarioRunView', () => {
     await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: /clear/i }))
-    expect(screen.getByText(/click run to fire this workflow's steps in order/i)).toBeInTheDocument()
+    expect(screen.getByText(/run will be blocked until this resolves/i)).toBeInTheDocument()
   })
 })

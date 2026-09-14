@@ -28,6 +28,7 @@ const suite: ScenarioSuite = {
     {
       id: 'step-1',
       scenario_suite_id: 'suite-1',
+      path_params: null,
       endpoint_id: null,
       sort_order: 0,
       label: 'Step One',
@@ -48,6 +49,7 @@ const suite: ScenarioSuite = {
     {
       id: 'step-2',
       scenario_suite_id: 'suite-1',
+      path_params: null,
       endpoint_id: null,
       sort_order: 1,
       label: 'Step Two',
@@ -431,6 +433,7 @@ describe('useRunScenarioSuite', () => {
       {
         id: 'step-assert',
         scenario_suite_id: 'suite-assertions',
+        path_params: null,
         endpoint_id: null,
         sort_order: 0,
         label: 'Redeem Coupon',
@@ -527,6 +530,7 @@ describe('useRunScenarioSuite', () => {
       {
         id: 'step-extract-1',
         scenario_suite_id: 'suite-extract',
+        path_params: null,
         endpoint_id: null,
         sort_order: 0,
         label: 'Redeem Coupon',
@@ -547,6 +551,7 @@ describe('useRunScenarioSuite', () => {
       {
         id: 'step-extract-2',
         scenario_suite_id: 'suite-extract',
+        path_params: null,
         endpoint_id: null,
         sort_order: 1,
         label: 'Use Coupon Token',
@@ -663,6 +668,52 @@ describe('useRunScenarioSuite', () => {
     expect(dispatchCount).toBe(0)
     expect(result.current.run?.status).toBe('blocked')
     expect(result.current.run?.unresolvedVariables).toEqual(['{id}'])
+  })
+
+  it('blocks the run and fires zero requests when a step url has a :name path param with no value', async () => {
+    let dispatchCount = 0
+    const pathParamSuite: ScenarioSuite = {
+      ...suite,
+      steps: [{ ...suite.steps[0], url: `${STEP_ONE_URL}/:id`, path_params: { id: '' } }, suite.steps[1]],
+    }
+    server.use(
+      http.get(STEP_TWO_URL, () => {
+        dispatchCount++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(pathParamSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(dispatchCount).toBe(0)
+    expect(result.current.run?.status).toBe('blocked')
+    expect(result.current.run?.unresolvedVariables).toEqual([':id'])
+  })
+
+  it("dispatches a step to its url with the :name path param replaced by the step's value", async () => {
+    let substitutedHits = 0
+    const pathParamSuite: ScenarioSuite = {
+      ...suite,
+      steps: [{ ...suite.steps[0], url: `${STEP_ONE_URL}/:id`, path_params: { id: '42' } }, suite.steps[1]],
+    }
+    server.use(
+      http.get(`${STEP_ONE_URL}/42`, () => {
+        substitutedHits++
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(pathParamSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(result.current.run?.status).not.toBe('blocked')
+    expect(substitutedHits).toBeGreaterThan(0)
   })
 
   it('recomputes unresolvedVariables live as global variables change, without requiring another execute() call (Phase 6.2 stale-banner regression)', async () => {

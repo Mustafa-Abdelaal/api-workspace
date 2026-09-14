@@ -17,6 +17,8 @@ trait HasScenarioStepRules
             'steps.*.method' => ['required', 'string', Rule::in(array_column(HttpMethod::cases(), 'value'))],
             'steps.*.url' => ['required', 'string', 'max:2048'],
             'steps.*.headers' => ['sometimes', 'nullable', 'array'],
+            'steps.*.path_params' => ['sometimes', 'nullable', 'array'],
+            'steps.*.path_params.*' => ['nullable', 'string'],
             'steps.*.body' => ['sometimes', 'nullable', 'array'],
             'steps.*.sort_order' => ['sometimes', 'integer', 'min:0'],
             'steps.*.thread_count' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:50'],

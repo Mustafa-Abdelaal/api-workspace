@@ -71,3 +71,48 @@ export function describeUnresolvedUrl(url: string): string | null {
 
   return null
 }
+
+// Postman-style `:name` path params — a whole path segment starting with `:`
+// (`/cart/:cart/items`). Only the path portion is scanned (never the query string or
+// fragment), and the lookbehind requires a preceding `/`, so a port (`host:8080`) or a
+// scheme (`https://`) never matches.
+const PATH_PARAM_REGEX = /(?<=\/):([A-Za-z_][A-Za-z0-9_-]*)(?=[/?#]|$)/g
+
+function splitPath(url: string): [path: string, rest: string] {
+  const idx = url.search(/[?#]/)
+  return idx === -1 ? [url, ''] : [url.slice(0, idx), url.slice(idx)]
+}
+
+/** Unique `:name` path param keys in a URL's path, in order of first appearance. */
+export function extractPathParamKeys(url: string): string[] {
+  const keys: string[] = []
+  for (const match of splitPath(url)[0].matchAll(PATH_PARAM_REGEX)) {
+    if (!keys.includes(match[1])) keys.push(match[1])
+  }
+  return keys
+}
+
+/** Replaces each `:name` segment with its value. A missing or empty value leaves `:name`
+ * in place, so it's still reported as unresolved rather than silently sent. */
+export function applyPathParams(url: string, values: Record<string, string | null> | null | undefined): string {
+  if (!values) return url
+  const [path, rest] = splitPath(url)
+  const replaced = path.replace(PATH_PARAM_REGEX, (token, key: string) => {
+    const value = Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null
+    return typeof value === 'string' && value !== '' ? value : token
+  })
+  return replaced + rest
+}
+
+/** The values for exactly the `:name` keys `url` still contains (a key whose segment was
+ * removed is dropped; a new key starts as ''), or `null` when the URL has none. */
+export function pickPathParams(
+  url: string,
+  values: Record<string, string | null> | null | undefined,
+): Record<string, string> | null {
+  const keys = extractPathParamKeys(url)
+  if (keys.length === 0) return null
+  return Object.fromEntries(
+    keys.map((key) => [key, (values && Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null) ?? '']),
+  )
+}

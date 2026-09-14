@@ -23,6 +23,7 @@ function endpoint(_id: string, folderId: string | null): ImportPlanEndpoint {
     resourceFields: [],
     examples: [],
     headers: null,
+    pathParams: null,
   }
 }
 
