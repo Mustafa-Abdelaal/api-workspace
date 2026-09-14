@@ -7,14 +7,21 @@ import {
   duplicateScenarioSuite,
 } from '@/features/scenarios/api'
 import { toastApiError } from '@/lib/toastError'
-import type { CreateScenarioSuitePayload, UpdateScenarioSuitePayload } from '@/types/scenario'
+import type { CreateScenarioSuitePayload, ScenarioSuite, UpdateScenarioSuitePayload } from '@/types/scenario'
 import { scenarioSuitesQueryKey } from './useScenarioSuiteList'
 
 export function useCreateScenarioSuite(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (payload: CreateScenarioSuitePayload) => createScenarioSuite(projectId, payload),
-    onSuccess: () => {
+    onSuccess: (created) => {
+      // Write the created suite into the cached list before the refetch lands — the
+      // create-mode Workflow tab swaps to `created.id` synchronously right after this
+      // (ScenarioTabView's handleSaved), and a list still missing it would mount that
+      // tab's Edit view in create mode and seed an empty, sticky draft under the real id.
+      queryClient.setQueryData<ScenarioSuite[]>(scenarioSuitesQueryKey(projectId), (old) =>
+        old ? [...old.filter((s) => s.id !== created.id), created] : old,
+      )
       void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
       toast.success('Workflow created')
     },

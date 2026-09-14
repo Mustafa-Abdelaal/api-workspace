@@ -7,7 +7,8 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedProjectId, mockCreatedEndpointId } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedProjectId, mockCreatedEndpointId, mockCreatedScenarioSuiteId } from '@/test/handlers'
+import type { CreateScenarioSuitePayload, ScenarioSuite } from '@/types/scenario'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { WorkspacePage } from './WorkspacePage'
 
@@ -901,5 +902,56 @@ describe('WorkspacePage — Workflow (scenario) tab routing', () => {
     expect(screen.getByRole('tab', { name: /edit/i })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /run/i })).toBeInTheDocument()
     await waitFor(() => expect(screen.getByDisplayValue(suite.name)).toBeInTheDocument())
+  })
+
+  it('after creating a Workflow, its swapped-in tab Edit view shows the saved name and steps, not an empty form', async () => {
+    resetUIStore()
+    const projectId = mockScenarioSuites[0].project_id
+    let createdSuite: ScenarioSuite | null = null
+    // Real server behavior: the list includes the new suite once POST has succeeded.
+    server.use(
+      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
+        const body = (await request.json()) as CreateScenarioSuitePayload
+        createdSuite = {
+          ...mockScenarioSuites[0],
+          id: mockCreatedScenarioSuiteId,
+          name: body.name,
+          steps: (body.steps ?? []).map((step, index) => ({
+            ...mockScenarioSuites[0].steps[0],
+            id: `01JRTEST000000STEP999999${index}`,
+            scenario_suite_id: mockCreatedScenarioSuiteId,
+            label: step.label,
+            method: step.method,
+            url: step.url,
+            body: null,
+          })),
+        }
+        return HttpResponse.json({ data: createdSuite }, { status: 201 })
+      }),
+      http.get(`${API}/projects/:projectId/scenario-suites`, () =>
+        HttpResponse.json({ data: createdSuite ? [...mockScenarioSuites, createdSuite] : mockScenarioSuites }),
+      ),
+    )
+    const tempTabId = 'temp-new-workflow-tab'
+    useUIStore.setState({
+      selectedProjectId: projectId,
+      openTabs: [{ type: 'scenario', id: tempTabId, endpointId: '', projectId }],
+      activeTabId: tempTabId,
+      activeScenarioTabViewMode: { [tempTabId]: 'edit' },
+      commandPaletteTrigger: 0,
+    })
+    renderWithProviders(<WorkspacePage />)
+
+    const nameInput = await screen.findByLabelText('Workflow name')
+    fireEvent.change(nameInput, { target: { value: 'Checkout Flow' } })
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Place Order' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(mockCreatedScenarioSuiteId))
+    await waitFor(() => expect(screen.getByText('Edit Workflow')).toBeInTheDocument())
+    expect(screen.getByDisplayValue('Checkout Flow')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Place Order')).toBeInTheDocument()
+    expect(useUIStore.getState().scenarioDrafts[mockCreatedScenarioSuiteId]?.form.name).toBe('Checkout Flow')
   })
 })
