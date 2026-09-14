@@ -143,7 +143,13 @@ export function EndpointRow({
       className={cn(
         '@container h-7 px-1 flex items-center gap-1 rounded-sm group',
         'hover:bg-accent hover:text-accent-foreground',
-        isActive && 'bg-accent text-accent-foreground',
+        // Illuminated, not filled — a tinted surface plus a soft inset/outer glow reads
+        // as "this object is active" rather than "this row has a background-color"
+        // (ADR-023 §4 / 2026-09-13 colorize pass). No colored left border — a card/row
+        // side-accent is the single most recognizable AI-slop tell (impeccable craft
+        // floor), so the state lives in tint + glow only. Glow is dark-mode only: a light
+        // parchment surface has no headroom for it and the tint alone already reads.
+        isActive && 'bg-accent text-accent-foreground dark:shadow-[inset_0_0_0_1px_rgba(99,230,255,0.18),0_0_12px_-2px_rgba(99,230,255,0.35)]',
         isDragging && 'opacity-50',
       )}
     >

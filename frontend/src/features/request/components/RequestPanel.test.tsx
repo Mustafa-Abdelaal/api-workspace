@@ -49,25 +49,16 @@ describe('RequestPanel', () => {
     expect(screen.getByText('Loading endpoint…')).toBeInTheDocument()
   })
 
-  // ── Endpoint context row ───────────────────────────────────────────────────
+  // ── Draft initialisation from endpoint data ─────────────────────────────────
+  // (The description + save-status row that used to live here moved to
+  // WorkspacePage's view-mode tab row — see WorkspacePage.test.tsx's "Run view header"
+  // describe block for its tests, 2026-09-14 layout pass.)
 
   it('initializes the URL bar input with the endpoint path after data loads', async () => {
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
     await waitForEndpointLoaded()
     // initDraft populates the URL bar with the endpoint path
     expect(screen.getByDisplayValue('/users')).toBeInTheDocument()
-  })
-
-  it('shows the description when one is present', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
-    await waitForEndpointLoaded()
-    expect(screen.getByText('List all users')).toBeInTheDocument()
-  })
-
-  it('does not render description text when description is null', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
-    await waitForEndpointLoaded()
-    expect(screen.queryByText('List all users')).not.toBeInTheDocument()
   })
 
   // ── Method selector ────────────────────────────────────────────────────────
@@ -258,7 +249,9 @@ describe('RequestPanel', () => {
   //
   // Method/path used to save only via Cmd+S with a manual dirty dot; it now debounce-
   // autosaves like Params/Headers/Auth and reports into the same shared saveStatus
-  // store, surfaced via SaveStatusIndicator in the endpoint context row.
+  // store. (SaveStatusIndicator itself now renders in WorkspacePage's view-mode tab
+  // row, not here — see WorkspacePage.test.tsx's "Run view header" describe block —
+  // but the store write this triggers is still RequestPanel's own responsibility.)
 
   it('reports unsaved to the shared save-status store after changing the method', async () => {
     const user = userEvent.setup()
@@ -272,20 +265,6 @@ describe('RequestPanel', () => {
     await user.click(postOption)
 
     await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved'))
-  })
-
-  it('shows the SaveStatusIndicator once a method edit is made', async () => {
-    const user = userEvent.setup()
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
-    await waitForEndpointLoaded()
-
-    expect(screen.queryByLabelText('Unsaved changes')).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
-    const postOption = await screen.findByRole('option', { name: 'POST' })
-    await user.click(postOption)
-
-    expect(await screen.findByLabelText('Unsaved changes')).toBeInTheDocument()
   })
 
   // ── Malformed persisted headers/params don't crash the tab (found live-testing) ──
@@ -354,7 +333,7 @@ describe('RequestPanel', () => {
     // Make a local, unsaved edit to the URL.
     const urlInput = screen.getByRole('textbox', { name: 'Request URL' })
     await user.type(urlInput, '/mine')
-    await screen.findByLabelText('Unsaved changes')
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved'))
 
     const externallyUpdatedEndpoint = { ...ep1, path: '/theirs', updated_at: '2026-01-02T00:00:00.000000Z' }
     server.use(
@@ -384,32 +363,17 @@ describe('RequestPanel', () => {
     await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
     await user.click(await screen.findByRole('option', { name: 'POST' }))
 
-    await screen.findByLabelText('Unsaved changes')
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved'))
     // Long enough to have caught the old 500ms debounce, had one still fired.
     await new Promise((r) => setTimeout(r, 700))
     expect(patchCount).toBe(0)
     expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved')
   })
 
-  it('shows a Save button once there are unsaved changes, and persists on click', async () => {
-    server.use(
-      http.patch(`${API}/endpoints/:id`, () => HttpResponse.json({ data: { ...ep1, method: 'POST' } })),
-    )
-    const user = userEvent.setup()
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
-    await waitForEndpointLoaded()
-
-    expect(screen.queryByRole('button', { name: /^Save$/ })).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
-    await user.click(await screen.findByRole('option', { name: 'POST' }))
-
-    const saveButton = await screen.findByRole('button', { name: /^Save$/ })
-    await user.click(saveButton)
-
-    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved'))
-    expect(screen.queryByRole('button', { name: /^Save$/ })).not.toBeInTheDocument()
-  })
+  // (The Save button itself now renders in WorkspacePage's view-mode tab row, not
+  // here — see WorkspacePage.test.tsx's "Run view header" describe block for the
+  // "shows a Save button once there are unsaved changes, and persists on click" case.
+  // Ctrl+S below still exercises RequestPanel's own keyboard handler directly.)
 
   it('persists unsaved changes via Ctrl+S', async () => {
     let patchedBody: Record<string, unknown> | null = null
@@ -425,7 +389,7 @@ describe('RequestPanel', () => {
 
     await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
     await user.click(await screen.findByRole('option', { name: 'POST' }))
-    await screen.findByLabelText('Unsaved changes')
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved'))
 
     await user.keyboard('{Control>}s{/Control}')
 
@@ -478,7 +442,7 @@ describe('RequestPanel', () => {
     // Edit the URL (Headers/Params sub-tab is the default) — never visit Body.
     const urlInput = screen.getByRole('textbox', { name: 'Request URL' })
     await user.type(urlInput, '/updated')
-    await screen.findByLabelText('Unsaved changes')
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('unsaved'))
 
     await user.keyboard('{Control>}s{/Control}')
     await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('saved'))
@@ -507,7 +471,7 @@ describe('RequestPanel', () => {
     const valueInputs = screen.getAllByRole('textbox', { name: 'Row value' })
     await user.type(keyInputs[keyInputs.length - 1], 'email')
     await user.type(valueInputs[valueInputs.length - 1], 'ada@example.com')
-    await screen.findByLabelText('Unsaved changes')
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('unsaved'))
 
     await user.keyboard('{Control>}s{/Control}')
     await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('saved'))
@@ -573,7 +537,7 @@ describe('RequestPanel', () => {
   it('shows the idle response placeholder before any request is sent', async () => {
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
     await waitForEndpointLoaded()
-    expect(screen.getByText('Send a request to see the response.')).toBeInTheDocument()
+    expect(screen.getByText('No response yet')).toBeInTheDocument()
   })
 
   it('shows the response status after Send is clicked', async () => {
@@ -604,23 +568,6 @@ describe('RequestPanel', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Response status code')).toHaveTextContent('200'),
     )
-  })
-
-  // ── Reactivity guard ───────────────────────────────────────────────────────
-  //
-  // If the endpoint description changes in the TanStack cache, the context row
-  // must update live (live subscription via useEndpointList, not a stale snapshot).
-
-  it('updates the context row description when the endpoint data changes in the cache', async () => {
-    const rendered = renderWithProviders(<RequestPanel tab={tab(ep1)} />)
-    await waitForEndpointLoaded()
-    expect(screen.getByText('List all users')).toBeInTheDocument()
-
-    rendered.queryClient.setQueryData(endpointListQueryKey(projectId), [
-      { ...ep1, description: 'Updated description' },
-    ])
-
-    await waitFor(() => expect(screen.getByText('Updated description')).toBeInTheDocument())
   })
 
   // ── MSW handler override ────────────────────────────────────────────────────

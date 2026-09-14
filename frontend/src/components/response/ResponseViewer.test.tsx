@@ -44,7 +44,7 @@ describe('ResponseViewer', () => {
 
   it('shows the idle placeholder when no execution exists', () => {
     render()
-    expect(screen.getByText('Send a request to see the response.')).toBeInTheDocument()
+    expect(screen.getByText('No response yet')).toBeInTheDocument()
   })
 
   // ── Status display ─────────────────────────────────────────────────────────
@@ -236,7 +236,7 @@ describe('ResponseViewer', () => {
 
   it('updates reactively when the executionStore response changes', async () => {
     render()
-    expect(screen.getByText('Send a request to see the response.')).toBeInTheDocument()
+    expect(screen.getByText('No response yet')).toBeInTheDocument()
 
     act(() => {
       useExecutionStore.getState().setSuccess(TAB_ID, ok({ status: 201, statusText: 'Created' }))
@@ -245,7 +245,7 @@ describe('ResponseViewer', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Response status code')).toHaveTextContent('201 Created'),
     )
-    expect(screen.queryByText('Send a request to see the response.')).not.toBeInTheDocument()
+    expect(screen.queryByText('No response yet')).not.toBeInTheDocument()
   })
 
   // ── Drift detection ────────────────────────────────────────────────────────

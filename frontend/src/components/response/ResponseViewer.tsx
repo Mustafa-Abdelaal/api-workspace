@@ -33,6 +33,19 @@ function statusColorClass(status: number): string {
   return 'text-red-700 dark:text-red-400'
 }
 
+/** Dark-mode-only chamfered "banner" tint for the status badge — the second of ADR-023
+ *  §4's sanctioned "one or two high-emphasis dark-mode surfaces" (the Send button was
+ *  the first). A result landing is exactly the "this matters" moment the reviews asked
+ *  for (a Signal chamfer, not decoration); kept restrained per the design go-ahead —
+ *  same geometry as SendButton's chamfer, low-opacity semantic tint, no glow. */
+function statusBannerClass(status: number): string {
+  if (status === 0) return 'dark:bg-muted-foreground/10'
+  if (status < 300) return 'dark:bg-green-400/10'
+  if (status < 400) return 'dark:bg-blue-400/10'
+  if (status < 500) return 'dark:bg-yellow-400/10'
+  return 'dark:bg-red-400/10'
+}
+
 function latencyColorClass(ms: number): string {
   if (ms < 200) return 'text-green-700 dark:text-green-400'
   if (ms < 800) return 'text-yellow-700 dark:text-yellow-400'
@@ -101,9 +114,16 @@ export function ResponseViewer({ tabId, resourceId, projectId = null, onNavigate
 
   if (!response) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 py-12 text-muted-foreground">
-        <SendHorizonal size={28} strokeWidth={1.5} />
-        <span className="text-xs">Send a request to see the response.</span>
+      <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+        <div className="relative flex items-center justify-center w-11 h-11 rounded-full border border-border bg-muted/40 dark:shadow-[0_0_16px_-4px_rgba(99,230,255,0.4)]">
+          <SendHorizonal size={16} strokeWidth={1.75} className="text-muted-foreground" />
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-xs font-medium text-foreground">No response yet</span>
+          <span className="text-[11px] text-muted-foreground max-w-56">
+            Send this request to inspect its status, body, headers and timing here.
+          </span>
+        </div>
       </div>
     )
   }
@@ -115,7 +135,14 @@ export function ResponseViewer({ tabId, resourceId, projectId = null, onNavigate
     <div className="flex flex-col gap-2 p-2">
       <div className="flex items-center gap-3 text-xs">
         <span
-          className={cn('font-mono font-medium', statusColorClass(response.status))}
+          className={cn(
+            // whitespace-nowrap: a long/unusual server-supplied statusText wrapping to a
+            // second line would clash with the chamfer clip-path below (only cuts the
+            // element's own box, not each wrapped line) — hardening pass, 2026-09-14.
+            'font-mono font-medium whitespace-nowrap shrink-0 dark:px-2 dark:py-0.5 dark:rounded-none dark:[clip-path:polygon(6px_0,100%_0,100%_calc(100%-6px),calc(100%-6px)_100%,0_100%,0_6px)]',
+            statusColorClass(response.status),
+            statusBannerClass(response.status),
+          )}
           aria-label="Response status code"
         >
           {response.status === 0 ? 'Error' : response.status} {response.statusText}

@@ -26,6 +26,8 @@ import { ExampleManager } from '@/features/examples/components/ExampleManager'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import { GlobalVariablesPanel } from '@/features/variables/components/GlobalVariablesPanel'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
+import { SaveStatusIndicator } from '@/features/request/components/SaveStatusIndicator'
+import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useUIStore, useActiveTab, type RecentEndpoint, type FavoriteEndpoint } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
@@ -370,6 +372,20 @@ export function WorkspacePage() {
   const activeEndpoint = activeTab?.type === 'endpoint'
     ? endpoints?.find((e) => e.id === activeTab.endpointId)
     : undefined
+
+  // Save status + the manual Save action live at this level (not just inside RequestPanel)
+  // so the Run/Contract/Examples/History tab row below can show them directly — folding
+  // what used to be RequestPanel's own separate "endpoint context row" into the view-mode
+  // tab row, removing one full stacked band from the Run view (2026-09-14 layout pass).
+  // `saveStatus` is global Zustand state (not RequestPanel-local), and `useSaveEndpointDraft`
+  // is cheap/idempotent to call a second time here — the same "duplicate hook, shared cache"
+  // pattern EndpointSummaryCard already uses for its own DTO/resource queries.
+  const activeTabSaveStatus = useUIStore((s) => (activeTab ? s.saveStatus[activeTab.id] : undefined))
+  const { save: saveActiveEndpointDraft } = useSaveEndpointDraft(
+    activeTab?.id ?? '',
+    activeTab?.type === 'endpoint' ? (activeTab.projectId ?? '') : '',
+    activeEndpoint,
+  )
 
   // Resolve base URL for the active endpoint's project.
   //
@@ -811,9 +827,19 @@ export function WorkspacePage() {
                       role="tab"
                       aria-selected={viewMode === id}
                       className={cn(
-                        'flex items-center gap-1.5 px-2.5 h-6 rounded text-xs font-medium transition-colors',
+                        // shrink-0: these 4 tabs must never compress to make room for the
+                        // description/save cluster on the right — that cluster (min-w-0 +
+                        // its own truncate) is the one designed to give way on a narrow tab
+                        // (hardening pass, 2026-09-14).
+                        'shrink-0 flex items-center gap-1.5 px-2.5 h-6 rounded text-xs font-medium transition-colors',
+                        // Brand-colored, not just a gray pill a shade off the background —
+                        // a neutral bg-muted/text-foreground pair reads as "barely there" at
+                        // this size (both design reviews flagged this exact tab strip: "you
+                        // have to infer the active state from a subtle brightness
+                        // difference"). The accent is spent here deliberately: this is the
+                        // one row-of-4 choice that reframes the whole workspace underneath it.
                         viewMode === id
-                          ? 'bg-muted text-foreground'
+                          ? 'bg-primary/10 text-primary'
                           : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
                       )}
                       onClick={() => setViewMode(id)}
@@ -822,6 +848,29 @@ export function WorkspacePage() {
                       {label}
                     </button>
                   ))}
+
+                  {/* Endpoint description + save status/action — folded in from what used
+                      to be RequestPanel's own separate row (2026-09-14 layout pass). Run
+                      mode only: Contract/Examples/History have no request draft to save. */}
+                  {viewMode === 'run' && activeEndpoint && (
+                    <div className="ml-auto flex items-center gap-2 min-w-0 pl-3">
+                      {activeEndpoint.description && (
+                        <span className="text-xs text-muted-foreground truncate max-w-72">
+                          {activeEndpoint.description}
+                        </span>
+                      )}
+                      {activeTab && <SaveStatusIndicator tabId={activeTab.id} />}
+                      {activeTabSaveStatus === 'unsaved' && (
+                        <button
+                          className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/10 hover:bg-primary/15 transition-colors shrink-0"
+                          onClick={() => saveActiveEndpointDraft()}
+                          title="Save changes (Ctrl+S)"
+                        >
+                          Save
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Contract summary card — visible in Run mode only */}

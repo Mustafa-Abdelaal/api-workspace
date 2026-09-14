@@ -169,23 +169,34 @@
 }
 
 .dark {
+    /* Duelist (dark) world — void-black/ice/gold, ADR-023 §2.5/§4. Retinted 2026-09-13
+       (impeccable colorize pass, mirroring the 2026-08-31 light-mode pass this dark side
+       never received): every neutral below moves from 0-chroma gray/pure-white-alpha to
+       the same cool blue-black hue family already anchoring --background/--card/--sidebar
+       (~247°) or the cyan brand hue (~212°, matching --primary/--ring below) — lightness
+       values are untouched, so existing WCAG AA contrast findings (CLAUDE.md §9) still
+       hold. --accent/--sidebar-accent pick up real cyan chroma (the "current item" signal,
+       same role/rationale as the light-mode pass's own comment) instead of staying neutral
+       gray, which is what made every dark-mode surface read as "the same material." */
     --background: oklch(0.145 0.012 247);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0.014 247);
     --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
+    /* Elevated above --card (dropdowns/menus/dialogs/select) — a deliberate lift, not a
+       hue mismatch: previously pure neutral gray while --card carried the cool-blue tint. */
+    --popover: oklch(0.24 0.016 247);
     --popover-foreground: oklch(0.985 0 0);
     --primary: oklch(0.922 0 0);
     --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
+    --secondary: oklch(0.269 0.014 247);
     --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0.014 247);
+    --muted-foreground: oklch(0.708 0.012 230);
+    --accent: oklch(0.32 0.045 212);
+    --accent-foreground: oklch(0.93 0.045 200);
     --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
+    --border: oklch(0.78 0.045 212 / 14%);
+    --input: oklch(0.78 0.045 212 / 16%);
     --ring: oklch(0.556 0 0);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
@@ -196,9 +207,9 @@
     --sidebar-foreground: oklch(0.985 0 0);
     --sidebar-primary: oklch(0.488 0.243 264.376);
     --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-accent: oklch(0.30 0.05 212);
+    --sidebar-accent-foreground: oklch(0.94 0.04 200);
+    --sidebar-border: oklch(0.78 0.045 212 / 14%);
     --sidebar-ring: oklch(0.556 0 0);
 
     /* ADR-023 §4 — app-wide brand accent, Duelist (dark) world: cyan #63E6FF. See the :root

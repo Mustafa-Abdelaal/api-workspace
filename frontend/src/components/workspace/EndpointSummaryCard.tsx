@@ -211,18 +211,20 @@ export function EndpointSummaryCard({
   onNavigateToAuth,
 }: EndpointSummaryCardProps) {
   return (
-    <div className="shrink-0 border-b border-border bg-muted/10 px-3 py-2 flex flex-col gap-2">
+    <div className="shrink-0 border-b border-border/60 bg-muted/10 px-3 py-1.5 flex flex-col gap-1.5">
       {/* Three pillars row — wraps to a stacked layout, and truncates with an
           ellipsis instead of breaking mid-word, once a column no longer fits
-          (Phase 6.2 P2-3). */}
-      <div className="flex flex-wrap gap-x-6 gap-y-2">
+          (Phase 6.2 P2-3). Metadata, not a primary interaction — kept quiet
+          (softer dividers, tighter padding) so it reads as context beneath the
+          endpoint's identity rather than a fourth competing toolbar row. */}
+      <div className="flex flex-wrap gap-x-6 gap-y-1.5">
         <div className="min-w-0 flex-1 basis-40">
           <DTOSummary
             endpointId={endpoint.id}
             onNavigateToContract={onNavigateToContract}
           />
         </div>
-        <div className="w-px self-stretch bg-border/60 shrink-0" />
+        <div className="w-px self-stretch bg-border/30 shrink-0" />
         <div className="min-w-0 flex-1 basis-40">
           <ResourceSummary
             resourceId={endpoint.resource_id}
@@ -230,7 +232,7 @@ export function EndpointSummaryCard({
             onNavigateToContract={onNavigateToContract}
           />
         </div>
-        <div className="w-px self-stretch bg-border/60 shrink-0" />
+        <div className="w-px self-stretch bg-border/30 shrink-0" />
         <div className="min-w-0 flex-1 basis-40">
           <AuthSummary authType={endpoint.auth_type} onNavigateToAuth={onNavigateToAuth} />
         </div>

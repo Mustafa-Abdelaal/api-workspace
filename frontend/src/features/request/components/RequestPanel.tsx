@@ -24,7 +24,6 @@ import { ResponseViewer } from '@/components/response/ResponseViewer'
 import { ArrowRight, X, AlertTriangle } from 'lucide-react'
 import { buildCurl } from '@/lib/buildCurl'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
-import { SaveStatusIndicator } from './SaveStatusIndicator'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
 import { CurlPreviewPanel } from './CurlPreviewPanel'
 import { CurlEditMode } from './CurlEditMode'
@@ -353,30 +352,21 @@ export function RequestPanel({
         className="flex flex-col overflow-y-auto shrink-0"
         style={{ height: requestResponseSplit }}
       >
-        {/* ── Endpoint context row ────────────────────────────────────────── */}
-        <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px] shrink-0">
-          {endpoint.description && (
-            <span className="text-xs text-muted-foreground truncate flex-1">
-              {endpoint.description}
-            </span>
-          )}
-          {!endpoint.description && <div className="flex-1" />}
-          <SaveStatusIndicator tabId={tab.id} />
-          {saveStatus === 'unsaved' && (
-            <button
-              className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/10 hover:bg-primary/15 transition-colors shrink-0"
-              onClick={() => saveEndpointDraft()}
-              title="Save changes (Ctrl+S)"
-            >
-              Save
-            </button>
-          )}
-        </div>
+        {/* The description + save-status/Save button that used to live in a dedicated row
+            here now render in WorkspacePage's Run/Contract/Examples/History tab row instead
+            — folding one full stacked band out of the Run view (2026-09-14 layout pass).
+            `saveStatus`/`saveEndpointDraft` below are still used by the Ctrl+S handler. */}
 
         {/* ── Execution row ───────────────────────────────────────────────── */}
+        {/* The request composer is the one thing this whole workspace exists to let you
+            edit — it should outrank the metadata strip above and the sub-tabs below, not
+            blend into them at the same bg-muted/10 weight everyone else uses (both design
+            reviews' single most repeated point: "make the URL bar the star"). A real
+            --background surface + a full-strength border + a soft lift give it more
+            visual weight than its neighbors without touching any control's own size. */}
         {!curlEditMode && (
-          <div className="flex items-center gap-2 px-3 py-2 border-b border-border shrink-0">
-            <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
+          <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border shrink-0 bg-muted/[0.03]">
+            <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border bg-background overflow-hidden shadow-sm focus-within:border-ring/60 focus-within:shadow-md transition-[border-color,box-shadow] dark:shadow-[0_0_0_1px_rgba(99,230,255,0.08),0_4px_16px_-6px_rgba(99,230,255,0.3)] dark:focus-within:shadow-[0_0_0_1px_rgba(99,230,255,0.3),0_4px_20px_-4px_rgba(99,230,255,0.4)]">
               <MethodSelector tabId={tab.id} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
               <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} />

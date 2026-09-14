@@ -6,8 +6,9 @@ import { useSearchParams } from 'react-router-dom'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedProjectId, mockCreatedEndpointId } from '@/test/handlers'
+import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { WorkspacePage } from './WorkspacePage'
 
 const API = 'http://localhost:8000/api'
@@ -546,6 +547,105 @@ describe('WorkspacePage — Contract view mode', () => {
       expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true'),
     )
     expect(screen.getByRole('tab', { name: 'Contract' })).toHaveAttribute('aria-selected', 'false')
+  })
+})
+
+// ── Run view header — description + save status/action ─────────────────────
+//
+// Moved here from RequestPanel.test.tsx (2026-09-14 layout pass): this content used
+// to render in RequestPanel's own separate "endpoint context row," now folded into
+// the Run/Contract/Examples/History tab row one level up, in WorkspacePage.
+
+describe('WorkspacePage — Run view header', () => {
+  const projectId = mockProjects[0].id
+  const ep1 = mockEndpoints[0] // GET /users — description: 'List all users'
+  const ep2 = mockEndpoints[1] // POST /users — description: null
+
+  beforeEach(() => {
+    // saveStatus is module-scoped Zustand state that otherwise leaks across tests in
+    // this file (CLAUDE.md §9's "useUIStore is module-scoped" tooling quirk) — this
+    // describe block is the one place in this file that reads it, so it's the one
+    // place that needs the explicit reset.
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({
+      selectedProjectId: projectId,
+      openTabs: [{ type: 'endpoint' as const, id: ep1.id, endpointId: ep1.id, projectId }],
+      activeTabId: ep1.id,
+      requestDrafts: {},
+      isCreatingProject: false,
+    })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  async function waitForEndpointLoaded() {
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+  }
+
+  it('shows the description when one is present', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    expect(screen.getByText('List all users')).toBeInTheDocument()
+  })
+
+  it('does not render description text when description is null', async () => {
+    useUIStore.setState({
+      openTabs: [{ type: 'endpoint' as const, id: ep2.id, endpointId: ep2.id, projectId }],
+      activeTabId: ep2.id,
+    })
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    expect(screen.queryByText('List all users')).not.toBeInTheDocument()
+  })
+
+  it('updates the description when the endpoint data changes in the cache', async () => {
+    const rendered = renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    expect(screen.getByText('List all users')).toBeInTheDocument()
+
+    rendered.queryClient.setQueryData(endpointListQueryKey(projectId), [
+      { ...ep1, description: 'Updated description' },
+    ])
+
+    await waitFor(() => expect(screen.getByText('Updated description')).toBeInTheDocument())
+  })
+
+  it('shows the SaveStatusIndicator once a method edit is made, with a Save action', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+
+    expect(screen.queryByLabelText('Unsaved changes')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
+    const postOption = await screen.findByRole('option', { name: 'POST' })
+    await user.click(postOption)
+
+    expect(await screen.findByLabelText('Unsaved changes')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+  })
+
+  it('shows a Save button once there are unsaved changes, and persists on click', async () => {
+    server.use(
+      http.patch(`${API}/endpoints/:id`, () => HttpResponse.json({ data: { ...ep1, method: 'POST' } })),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
+    await user.click(await screen.findByRole('option', { name: 'POST' }))
+
+    const saveButton = await screen.findByRole('button', { name: 'Save' })
+    await user.click(saveButton)
+
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved'))
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
   })
 })
 

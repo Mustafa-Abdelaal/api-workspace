@@ -358,8 +358,22 @@ export function HeadersEditor({
         </div>
       ) : (
         <>
+          {headers.length > 0 && (
+            <div className="flex items-center gap-2 min-w-0 px-0.5 select-none" aria-hidden="true">
+              <span className="w-4 shrink-0" />
+              <span className="flex-1 min-w-0 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Key</span>
+              <span className="flex-1 min-w-0 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Value</span>
+              <span className="w-7 shrink-0" />
+            </div>
+          )}
           {headers.map((header) => (
-            <div key={header.id} className="group flex items-center gap-2 min-w-0">
+            <div
+              key={header.id}
+              className={cn(
+                'group flex items-center gap-2 min-w-0 transition-opacity',
+                !header.enabled && 'opacity-50',
+              )}
+            >
               <Checkbox
                 id={`header-enabled-${header.id}`}
                 checked={header.enabled}
