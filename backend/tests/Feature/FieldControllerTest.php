@@ -926,6 +926,99 @@ class FieldControllerTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // POST /api/dtos/{dto}/fields/batch
+    // -------------------------------------------------------------------------
+
+    public function test_store_batch_for_dto_creates_all_fields_and_returns_201(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/dtos/{$dto->id}/fields/batch", [
+            'fields' => [
+                ['name' => 'id', 'type' => 'string', 'required' => true, 'nullable' => false],
+                ['name' => 'email', 'type' => 'string', 'required' => true, 'example' => 'user@example.com'],
+                ['name' => 'age', 'type' => 'integer', 'required' => false, 'nullable' => true],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonCount(3, 'data')
+            ->assertJsonPath('data.0.name', 'id')
+            ->assertJsonPath('data.0.fieldable_id', $dto->id)
+            ->assertJsonPath('data.0.fieldable_type', 'dto')
+            ->assertJsonPath('data.1.name', 'email')
+            ->assertJsonPath('data.1.example', 'user@example.com')
+            ->assertJsonPath('data.2.type', 'integer')
+            ->assertJsonPath('data.2.nullable', true);
+
+        $this->assertDatabaseCount('fields', 3);
+        $this->assertDatabaseHas('fields', ['name' => 'id', 'fieldable_id' => $dto->id]);
+        $this->assertDatabaseHas('fields', ['name' => 'email', 'fieldable_id' => $dto->id]);
+        $this->assertDatabaseHas('fields', ['name' => 'age', 'fieldable_id' => $dto->id]);
+    }
+
+    public function test_store_batch_for_dto_returns_404_for_another_users_dto(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/dtos/{$dto->id}/fields/batch", [
+                'fields' => [['name' => 'hijack', 'type' => 'string']],
+            ])
+            ->assertStatus(404);
+
+        $this->assertDatabaseCount('fields', 0);
+    }
+
+    public function test_store_batch_for_dto_returns_404_for_qa_role(): void
+    {
+        $owner = User::factory()->create();
+        $qa = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($qa)
+            ->postJson("/api/dtos/{$dto->id}/fields/batch", [
+                'fields' => [['name' => 'hack', 'type' => 'string']],
+            ])
+            ->assertStatus(404);
+
+        $this->assertDatabaseCount('fields', 0);
+    }
+
+    public function test_store_batch_for_dto_requires_authentication(): void
+    {
+        $endpoint = Endpoint::factory()->create();
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->postJson("/api/dtos/{$dto->id}/fields/batch", [
+            'fields' => [['name' => 'foo', 'type' => 'string']],
+        ])->assertStatus(401);
+    }
+
+    public function test_store_batch_for_dto_rejects_missing_fields_key(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/dtos/{$dto->id}/fields/batch", [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['fields']);
+    }
+
+    // -------------------------------------------------------------------------
     // POST /api/resources/{resource}/fields/batch
     // -------------------------------------------------------------------------
 

@@ -5,13 +5,23 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FieldRow } from './FieldRow'
 import { NewFieldRow } from './NewFieldRow'
+import { defaultForm, type FieldForm } from './fieldFormUtils'
 import type { Field, CreateFieldPayload, UpdateFieldPayload } from '@/types/field'
+
+interface PendingRow {
+  id: string
+  form: FieldForm
+}
 
 interface FieldTableProps {
   fields: Field[] | undefined
   isLoading: boolean
   canEdit: boolean
-  onCreate: (payload: CreateFieldPayload) => void
+  /** Submits every currently-valid pending row (non-empty name) in one batch call —
+   *  fire-and-forget, matching the previous single-add flow's own behavior (the form
+   *  cleared immediately on submit, before the mutation settled; a failure surfaces
+   *  via the mutation's own error toast rather than restoring the rows here). */
+  onCreateBatch: (payloads: CreateFieldPayload[]) => void
   onUpdate: (id: string, payload: UpdateFieldPayload) => void
   /** `onSuccess` is forwarded to the underlying mutate() call so the Undo toast below only
    *  fires once the delete actually confirms — not optimistically before the request settles. */
@@ -26,11 +36,25 @@ interface FieldTableProps {
   highlightFieldName?: string | null
 }
 
+function toCreatePayload(form: FieldForm): CreateFieldPayload {
+  return {
+    name: form.name.trim(),
+    type: form.type,
+    required: form.required,
+    nullable: form.nullable,
+    default_value: form.default_value.trim() || null,
+    example: form.example.trim() || null,
+    enum_values: form.type === 'enum'
+      ? form.enum_values_text.split(',').map((v) => v.trim()).filter(Boolean)
+      : null,
+  }
+}
+
 export function FieldTable({
   fields,
   isLoading,
   canEdit,
-  onCreate,
+  onCreateBatch,
   onUpdate,
   onDelete,
   isCreating,
@@ -38,16 +62,36 @@ export function FieldTable({
   shadowedNames,
   highlightFieldName,
 }: FieldTableProps) {
-  const [isAddingNew, setIsAddingNew] = useState(false)
+  // Every pending row stays visible and independently editable until "Save Fields"
+  // submits all of them together — replaces the old one-row-at-a-time flow where
+  // "Add field" collapsed after each field, forcing a full network round trip and a
+  // re-click on a relocated "Add field" button before the next one could be typed.
+  const [pendingRows, setPendingRows] = useState<PendingRow[]>([])
 
-  function handleCreate(payload: CreateFieldPayload) {
-    onCreate(payload)
-    setIsAddingNew(false)
+  function addPendingRow() {
+    setPendingRows((rows) => [...rows, { id: crypto.randomUUID(), form: defaultForm() }])
+  }
+
+  function updatePendingRow(id: string, patch: Partial<FieldForm>) {
+    setPendingRows((rows) => rows.map((r) => (r.id === id ? { ...r, form: { ...r.form, ...patch } } : r)))
+  }
+
+  function removePendingRow(id: string) {
+    setPendingRows((rows) => rows.filter((r) => r.id !== id))
+  }
+
+  const validPendingCount = pendingRows.filter((r) => r.form.name.trim()).length
+
+  function handleSaveAll() {
+    const payloads = pendingRows.filter((r) => r.form.name.trim()).map((r) => toCreatePayload(r.form))
+    if (payloads.length === 0) return
+    onCreateBatch(payloads)
+    setPendingRows([])
   }
 
   // Fields are shared across endpoints/workflows with no undo on deletion, so this gets
   // the same Undo-toast pattern as FolderRow's move-undo (2026-08-20 UX audit P1-5
-  // remainder). `onCreate`/`onDelete` are the same mutations the Add-field button and
+  // remainder). `onCreateBatch`/`onDelete` are the same mutations Save Fields and the
   // delete confirm already call — recreate uses the deleted field's own values. The toast
   // fires from `onDelete`'s success callback, not optimistically, so a failed delete never
   // shows a false "Deleted" toast with an Undo that would recreate a field never removed.
@@ -57,7 +101,7 @@ export function FieldTable({
         action: {
           label: 'Undo',
           onClick: () =>
-            onCreate({
+            onCreateBatch([{
               name: field.name,
               type: field.type,
               required: field.required,
@@ -66,7 +110,7 @@ export function FieldTable({
               example: field.example,
               enum_values: field.enum_values,
               resource_id: field.resource_id,
-            }),
+            }]),
         },
       })
     })
@@ -93,7 +137,7 @@ export function FieldTable({
       )}
 
       {/* Empty state */}
-      {!isLoading && (!fields || fields.length === 0) && !isAddingNew && (
+      {!isLoading && (!fields || fields.length === 0) && pendingRows.length === 0 && (
         <p className="px-2 py-2 text-xs text-muted-foreground">No fields defined yet.</p>
       )}
 
@@ -112,28 +156,55 @@ export function FieldTable({
           />
         ))}
 
-      {/* New-field row */}
-      {canEdit && isAddingNew && (
+      {/* Pending new-field rows — as many as the user has added, all still editable */}
+      {canEdit && pendingRows.map((row, index) => (
         <NewFieldRow
-          onCreate={handleCreate}
-          onCancel={() => setIsAddingNew(false)}
+          key={row.id}
+          rowId={row.id}
+          form={row.form}
+          onChange={(patch) => updatePendingRow(row.id, patch)}
+          onRemove={() => removePendingRow(row.id)}
           isPending={isCreating}
+          autoFocus={index === pendingRows.length - 1}
         />
-      )}
+      ))}
 
-      {/* Add button */}
-      {canEdit && !isAddingNew && (
-        <div className="px-2 pt-1">
+      {/* Add / Save controls */}
+      {canEdit && (
+        <div className="px-2 pt-1 flex items-center gap-2">
           <Button
             variant="ghost"
             size="sm"
             className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
-            onClick={() => setIsAddingNew(true)}
-            disabled={isLoading || isPending}
+            onClick={addPendingRow}
+            disabled={isLoading || isPending || isCreating}
           >
             <Plus size={11} />
             Add field
           </Button>
+          {pendingRows.length > 0 && (
+            <>
+              <Button
+                size="sm"
+                className="h-7 px-3 text-xs"
+                onClick={handleSaveAll}
+                disabled={isCreating || validPendingCount === 0}
+              >
+                {isCreating
+                  ? 'Saving…'
+                  : `Save ${validPendingCount} Field${validPendingCount === 1 ? '' : 's'}`}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                onClick={() => setPendingRows([])}
+                disabled={isCreating}
+              >
+                Cancel all
+              </Button>
+            </>
+          )}
         </div>
       )}
     </div>

@@ -52,6 +52,25 @@ class FieldService extends BaseService
         return $dto->fields()->create($fieldDTO->toArray());
     }
 
+    /**
+     * @param array<FieldDTO> $dtos
+     * @throws \Throwable
+     */
+    public function createBatchForDTO(User $user, string $dtoId, array $dtos): SupportCollection
+    {
+        $dto = $this->requestDTOService->findForUser($user, $dtoId);
+        $this->projectMemberService->assertRole($dto->endpoint->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+
+        return DB::transaction(function () use ($dto, $dtos): SupportCollection {
+            $fields = collect();
+            foreach ($dtos as $fieldDTO) {
+                $fields->push($dto->fields()->create($fieldDTO->toArray()));
+            }
+
+            return $fields;
+        });
+    }
+
     public function createForResource(User $user, string $resourceId, FieldDTO $fieldDTO): Field
     {
         $resource = $this->resourceService->findForUser($user, $resourceId);

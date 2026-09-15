@@ -43,6 +43,24 @@ class FieldController extends BaseController
         return $fieldResource->response()->setStatusCode(201);
     }
 
+    public function storeBatchForDTO(StoreBatchFieldRequest $request, string $dto): JsonResponse
+    {
+        $dtos = array_map(
+            fn (array $row) => FieldDTO::fromArray($row),
+            $request->validated('fields')
+        );
+
+        $fields = $this->fieldService->createBatchForDTO(
+            $request->user(),
+            $dto,
+            $dtos
+        );
+
+        $collection = FieldResource::collection($fields);
+
+        return $collection->response()->setStatusCode(201);
+    }
+
     public function storeForResource(StoreFieldRequest $request, string $resource): JsonResponse
     {
         $field = $this->fieldService->createForResource(

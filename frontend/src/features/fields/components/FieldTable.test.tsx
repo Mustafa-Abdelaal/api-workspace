@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { FieldTable } from './FieldTable'
 import type { Field } from '@/types/field'
@@ -29,7 +30,7 @@ describe('FieldTable', () => {
         fields={undefined}
         isLoading
         canEdit
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
@@ -46,7 +47,7 @@ describe('FieldTable', () => {
         fields={undefined}
         isLoading
         canEdit
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
@@ -62,7 +63,7 @@ describe('FieldTable', () => {
         fields={[]}
         isLoading={false}
         canEdit
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
@@ -76,7 +77,7 @@ describe('FieldTable', () => {
         fields={fields}
         isLoading={false}
         canEdit
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
@@ -91,7 +92,7 @@ describe('FieldTable', () => {
         fields={fields}
         isLoading={false}
         canEdit
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
@@ -99,59 +100,133 @@ describe('FieldTable', () => {
     expect(screen.getByRole('button', { name: /add field/i })).toBeInTheDocument()
   })
 
-  it('clicking + Add field shows NewFieldRow', () => {
+  it('clicking + Add field appends a pending row and keeps the Add field button visible for adding another', async () => {
+    const user = userEvent.setup()
     render(
       <FieldTable
         fields={fields}
         isLoading={false}
         canEdit
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: /add field/i }))
-    expect(screen.getByTestId('new-field-row')).toBeInTheDocument()
-    // Add button is hidden while the new-field row is open
-    expect(screen.queryByRole('button', { name: /add field/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+    expect(screen.getAllByTestId('new-field-row')).toHaveLength(1)
+    // Add field stays put — clicking it again appends a second row instead of
+    // requiring the first to be submitted first (the friction this redesign fixes).
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+    expect(screen.getAllByTestId('new-field-row')).toHaveLength(2)
   })
 
-  it('cancel on NewFieldRow hides it and restores + Add field', () => {
+  it('removing one pending row via its own remove button leaves the others intact', async () => {
+    const user = userEvent.setup()
     render(
       <FieldTable
         fields={fields}
         isLoading={false}
         canEdit
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: /add field/i }))
-    fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
-    expect(screen.queryByTestId('new-field-row')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /add field/i })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+    await user.type(screen.getAllByLabelText('New field name')[0], 'phone')
+
+    await user.click(screen.getAllByRole('button', { name: 'Remove this pending field' })[1])
+
+    expect(screen.getAllByTestId('new-field-row')).toHaveLength(1)
+    expect(screen.getByLabelText('New field name')).toHaveValue('phone')
   })
 
-  it('onCreate is forwarded from NewFieldRow and row is closed on submit', () => {
-    const onCreate = vi.fn()
+  it('"Cancel all" discards every pending row', async () => {
+    const user = userEvent.setup()
     render(
       <FieldTable
         fields={fields}
         isLoading={false}
         canEdit
-        onCreate={onCreate}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: /add field/i }))
-    fireEvent.change(screen.getByLabelText('New field name'), {
-      target: { value: 'phone' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /^add$/i }))
-    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'phone' }))
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+
+    await user.click(screen.getByRole('button', { name: 'Cancel all' }))
+
     expect(screen.queryByTestId('new-field-row')).not.toBeInTheDocument()
+  })
+
+  it('Save Fields submits every filled-in pending row together, in one call, and clears them', async () => {
+    const user = userEvent.setup()
+    const onCreateBatch = vi.fn()
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        canEdit
+        onCreateBatch={onCreateBatch}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+    const nameInputs = screen.getAllByLabelText('New field name')
+    await user.type(nameInputs[0], 'phone')
+    await user.type(nameInputs[1], 'age')
+
+    await user.click(screen.getByRole('button', { name: 'Save 2 Fields' }))
+
+    expect(onCreateBatch).toHaveBeenCalledTimes(1)
+    expect(onCreateBatch).toHaveBeenCalledWith([
+      expect.objectContaining({ name: 'phone' }),
+      expect.objectContaining({ name: 'age' }),
+    ])
+    expect(screen.queryByTestId('new-field-row')).not.toBeInTheDocument()
+  })
+
+  it('Save Fields ignores a pending row left with an empty name', async () => {
+    const user = userEvent.setup()
+    const onCreateBatch = vi.fn()
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        canEdit
+        onCreateBatch={onCreateBatch}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+    await user.type(screen.getAllByLabelText('New field name')[0], 'phone')
+
+    await user.click(screen.getByRole('button', { name: 'Save 1 Field' }))
+
+    expect(onCreateBatch).toHaveBeenCalledWith([expect.objectContaining({ name: 'phone' })])
+  })
+
+  it('Save Fields is disabled when every pending row is still empty', async () => {
+    const user = userEvent.setup()
+    render(
+      <FieldTable
+        fields={fields}
+        isLoading={false}
+        canEdit
+        onCreateBatch={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+    expect(screen.getByRole('button', { name: 'Save 0 Fields' })).toBeDisabled()
   })
 
   it('onUpdate and onDelete are forwarded to FieldRow', async () => {
@@ -162,7 +237,7 @@ describe('FieldTable', () => {
         fields={fields}
         isLoading={false}
         canEdit
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={onUpdate}
         onDelete={onDelete}
       />,
@@ -178,7 +253,7 @@ describe('FieldTable', () => {
   })
 
   it('shows a success toast with an Undo action that re-creates the deleted field (2026-08-20 UX audit P1-5 remainder)', async () => {
-    const onCreate = vi.fn()
+    const onCreateBatch = vi.fn()
     // Simulates the real onDelete wiring (DTOManager/ResourceFieldManager forward the
     // mutate()-level onSuccess) — the toast only fires once this resolves.
     const onDelete = vi.fn((_id: string, onSuccess?: () => void) => onSuccess?.())
@@ -188,7 +263,7 @@ describe('FieldTable', () => {
         fields={fields}
         isLoading={false}
         canEdit
-        onCreate={onCreate}
+        onCreateBatch={onCreateBatch}
         onUpdate={vi.fn()}
         onDelete={onDelete}
       />,
@@ -204,7 +279,7 @@ describe('FieldTable', () => {
     const [, options] = toastSuccessSpy.mock.calls[0] as Parameters<typeof toast.success>
     const action = options?.action as unknown as { onClick: (e: unknown) => void }
     action.onClick(undefined)
-    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'email', type: 'string' }))
+    expect(onCreateBatch).toHaveBeenCalledWith([expect.objectContaining({ name: 'email', type: 'string' })])
     toastSuccessSpy.mockRestore()
   })
 
@@ -215,7 +290,7 @@ describe('FieldTable', () => {
         fields={fields}
         isLoading={false}
         canEdit
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
@@ -226,7 +301,7 @@ describe('FieldTable', () => {
         fields={newFields}
         isLoading={false}
         canEdit
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
@@ -240,7 +315,7 @@ describe('FieldTable', () => {
         fields={fields}
         isLoading={false}
         canEdit={false}
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
@@ -257,7 +332,7 @@ describe('FieldTable', () => {
         fields={fields}
         isLoading={false}
         canEdit
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
         shadowedNames={new Set(['email'])}
@@ -274,7 +349,7 @@ describe('FieldTable', () => {
         fields={fields}
         isLoading={false}
         canEdit
-        onCreate={vi.fn()}
+        onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
         highlightFieldName="role"

@@ -2,11 +2,12 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { NewFieldRow } from './NewFieldRow'
+import { defaultForm } from './fieldFormUtils'
 
 describe('NewFieldRow — array/object not yet implemented', () => {
   it('does not list array or object as selectable types', async () => {
     const user = userEvent.setup()
-    render(<NewFieldRow onCreate={vi.fn()} onCancel={vi.fn()} />)
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} />)
 
     await user.click(screen.getByRole('combobox', { name: 'New field type' }))
 
@@ -16,7 +17,7 @@ describe('NewFieldRow — array/object not yet implemented', () => {
 
   it('never renders internal roadmap labels like "Phase 3" in the type dropdown', async () => {
     const user = userEvent.setup()
-    render(<NewFieldRow onCreate={vi.fn()} onCancel={vi.fn()} />)
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} />)
 
     await user.click(screen.getByRole('combobox', { name: 'New field type' }))
 
@@ -25,50 +26,81 @@ describe('NewFieldRow — array/object not yet implemented', () => {
 })
 
 describe('NewFieldRow — required/nullable checkboxes', () => {
-  it('toggles "required" via a direct click on the checkbox itself (not just the label)', async () => {
+  it('reports a "required" toggle via a direct click on the checkbox itself (not just the label)', async () => {
     const user = userEvent.setup()
-    render(<NewFieldRow onCreate={vi.fn()} onCancel={vi.fn()} />)
+    const onChange = vi.fn()
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={onChange} onRemove={vi.fn()} />)
 
-    const reqCheckbox = screen.getByRole('checkbox', { name: 'Required' })
-    expect(reqCheckbox).toHaveAttribute('aria-checked', 'false')
+    await user.click(screen.getByRole('checkbox', { name: 'Required' }))
 
-    await user.click(reqCheckbox)
-
-    expect(reqCheckbox).toHaveAttribute('aria-checked', 'true')
+    expect(onChange).toHaveBeenCalledWith({ required: true })
   })
 
-  it('toggles "nullable" via a direct click on the checkbox itself', async () => {
+  it('reports a "nullable" toggle via a direct click on the checkbox itself', async () => {
     const user = userEvent.setup()
-    render(<NewFieldRow onCreate={vi.fn()} onCancel={vi.fn()} />)
+    const onChange = vi.fn()
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={onChange} onRemove={vi.fn()} />)
 
-    const nullCheckbox = screen.getByRole('checkbox', { name: 'Nullable' })
-    expect(nullCheckbox).toHaveAttribute('aria-checked', 'false')
+    await user.click(screen.getByRole('checkbox', { name: 'Nullable' }))
 
-    await user.click(nullCheckbox)
-
-    expect(nullCheckbox).toHaveAttribute('aria-checked', 'true')
+    expect(onChange).toHaveBeenCalledWith({ nullable: true })
   })
 
-  it('toggles "required" via a click on its text label (existing UX preserved)', async () => {
+  it('reports a "required" toggle via a click on its text label (existing UX preserved)', async () => {
     const user = userEvent.setup()
-    render(<NewFieldRow onCreate={vi.fn()} onCancel={vi.fn()} />)
+    const onChange = vi.fn()
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={onChange} onRemove={vi.fn()} />)
 
-    const reqCheckbox = screen.getByRole('checkbox', { name: 'Required' })
     await user.click(screen.getByText('Required'))
 
-    expect(reqCheckbox).toHaveAttribute('aria-checked', 'true')
+    expect(onChange).toHaveBeenCalledWith({ required: true })
+  })
+
+  it('gives each row a unique Required/Nullable label id, scoped by rowId', () => {
+    render(
+      <>
+        <NewFieldRow rowId="row-a" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} />
+        <NewFieldRow rowId="row-b" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} />
+      </>,
+    )
+
+    const checkboxes = screen.getAllByRole('checkbox', { name: 'Required' })
+    expect(checkboxes).toHaveLength(2)
   })
 })
 
-describe('NewFieldRow — create', () => {
-  it('calls onCreate with the current form values when Add is clicked', async () => {
+describe('NewFieldRow — reports field edits via onChange', () => {
+  it('reports the typed name', async () => {
     const user = userEvent.setup()
-    const onCreate = vi.fn()
-    render(<NewFieldRow onCreate={onCreate} onCancel={vi.fn()} />)
+    const onChange = vi.fn()
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={onChange} onRemove={vi.fn()} />)
 
-    await user.type(screen.getByLabelText('New field name'), 'phone')
-    await user.click(screen.getByRole('button', { name: /^add$/i }))
+    await user.type(screen.getByLabelText('New field name'), 'p')
 
-    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'phone', type: 'string' }))
+    expect(onChange).toHaveBeenCalledWith({ name: 'p' })
+  })
+
+  it('shows the enum values input only once type is set to enum', () => {
+    const { rerender } = render(
+      <NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} />,
+    )
+    expect(screen.queryByLabelText('New field enum values (comma-separated)')).not.toBeInTheDocument()
+
+    rerender(
+      <NewFieldRow rowId="r1" form={{ ...defaultForm(), type: 'enum' }} onChange={vi.fn()} onRemove={vi.fn()} />,
+    )
+    expect(screen.getByLabelText('New field enum values (comma-separated)')).toBeInTheDocument()
+  })
+})
+
+describe('NewFieldRow — remove', () => {
+  it('calls onRemove when the row\'s remove button is clicked', async () => {
+    const user = userEvent.setup()
+    const onRemove = vi.fn()
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={onRemove} />)
+
+    await user.click(screen.getByRole('button', { name: 'Remove this pending field' }))
+
+    expect(onRemove).toHaveBeenCalled()
   })
 })

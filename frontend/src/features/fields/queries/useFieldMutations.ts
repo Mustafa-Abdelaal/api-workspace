@@ -3,6 +3,8 @@ import { toast } from 'sonner'
 import {
   createFieldForDTO,
   createFieldForResource,
+  createBatchFieldsForDTO,
+  createBatchFieldsForResource,
   updateField,
   deleteField,
 } from '@/features/fields/api'
@@ -29,6 +31,30 @@ export function useCreateFieldForResource(resourceId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: fieldListForResourceQueryKey(resourceId) })
       toast.success('Field added')
+    },
+    onError: (error) => { toastApiError(error) },
+  })
+}
+
+export function useCreateBatchFieldsForDTO(dtoId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (fields: CreateFieldPayload[]) => createBatchFieldsForDTO(dtoId, fields),
+    onSuccess: (created) => {
+      void queryClient.invalidateQueries({ queryKey: fieldListForDTOQueryKey(dtoId) })
+      toast.success(created.length === 1 ? 'Field added' : `${created.length} fields added`)
+    },
+    onError: (error) => { toastApiError(error) },
+  })
+}
+
+export function useCreateBatchFieldsForResource(resourceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (fields: CreateFieldPayload[]) => createBatchFieldsForResource(resourceId, fields),
+    onSuccess: (created) => {
+      void queryClient.invalidateQueries({ queryKey: fieldListForResourceQueryKey(resourceId) })
+      toast.success(created.length === 1 ? 'Field added' : `${created.length} fields added`)
     },
     onError: (error) => { toastApiError(error) },
   })

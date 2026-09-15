@@ -125,6 +125,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('dtos/{dto}/fields', [FieldController::class, 'indexForDTO']);
     Route::post('dtos/{dto}/fields', [FieldController::class, 'storeForDTO']);
+    Route::post('dtos/{dto}/fields/batch', [FieldController::class, 'storeBatchForDTO']);
     Route::get('resources/{resource}/fields', [FieldController::class, 'indexForResource']);
     Route::post('resources/{resource}/fields', [FieldController::class, 'storeForResource']);
     Route::post('resources/{resource}/fields/batch', [FieldController::class, 'storeBatchForResource']);

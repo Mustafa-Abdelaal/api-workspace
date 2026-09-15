@@ -24,7 +24,7 @@ import {
   fieldListForDTOQueryKey,
 } from '@/features/fields/queries/useFieldList'
 import {
-  useCreateFieldForDTO,
+  useCreateBatchFieldsForDTO,
   useUpdateField,
   useDeleteField,
 } from '@/features/fields/queries/useFieldMutations'
@@ -173,7 +173,7 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedBy
 
   const { data: fields, isLoading: fieldsLoading } = useFieldListForDTO(dtoId)
   const invalidateKey = fieldListForDTOQueryKey(dtoId)
-  const createField = useCreateFieldForDTO(dtoId)
+  const createBatchFields = useCreateBatchFieldsForDTO(dtoId)
   const updateField = useUpdateField(invalidateKey)
   const deleteField = useDeleteField(invalidateKey)
 
@@ -311,10 +311,10 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedBy
           fields={fields}
           isLoading={fieldsLoading}
           canEdit={canEdit}
-          onCreate={(payload) => confirmIfShared(() => createField.mutate(payload))}
+          onCreateBatch={(payloads) => confirmIfShared(() => createBatchFields.mutate(payloads))}
           onUpdate={(id, payload) => confirmIfShared(() => updateField.mutate({ id, payload }))}
           onDelete={(id, onSuccess) => confirmIfShared(() => deleteField.mutate(id, { onSuccess }))}
-          isCreating={createField.isPending}
+          isCreating={createBatchFields.isPending}
           isPending={updateField.isPending || deleteField.isPending}
         />
       </div>

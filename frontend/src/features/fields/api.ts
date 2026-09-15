@@ -56,6 +56,17 @@ export async function createBatchFieldsForResource(
   return res.data
 }
 
+export async function createBatchFieldsForDTO(
+  dtoId: string,
+  fields: CreateFieldPayload[],
+): Promise<Field[]> {
+  const res = await apiFetch<BatchFieldListResponse>(`/dtos/${dtoId}/fields/batch`, {
+    method: 'POST',
+    body: JSON.stringify({ fields }),
+  })
+  return res.data
+}
+
 export async function updateField(id: string, payload: UpdateFieldPayload): Promise<Field> {
   const res = await apiFetch<FieldResponse>(`/fields/${id}`, {
     method: 'PUT',

@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FieldRow } from './FieldRow'
-import { NewFieldRow } from './NewFieldRow'
 import type { Field } from '@/types/field'
 
 const mockField: Field = {
@@ -224,51 +223,4 @@ describe('FieldRow — array/object not yet implemented', () => {
   })
 })
 
-describe('NewFieldRow', () => {
-  it('renders the form in add-new mode', () => {
-    render(<NewFieldRow onCreate={vi.fn()} onCancel={vi.fn()} />)
-    expect(screen.getByLabelText('New field name')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /add/i })).toBeInTheDocument()
-  })
-
-  it('Add button is disabled when name is empty', () => {
-    render(<NewFieldRow onCreate={vi.fn()} onCancel={vi.fn()} />)
-    expect(screen.getByRole('button', { name: /add/i })).toBeDisabled()
-  })
-
-  it('calls onCreate with correct payload on Add click', () => {
-    const onCreate = vi.fn()
-    render(<NewFieldRow onCreate={onCreate} onCancel={vi.fn()} />)
-
-    fireEvent.change(screen.getByLabelText('New field name'), {
-      target: { value: 'username' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /add/i }))
-
-    expect(onCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'username', type: 'string' }),
-    )
-  })
-
-  it('Cancel calls onCancel', () => {
-    const onCancel = vi.fn()
-    render(<NewFieldRow onCreate={vi.fn()} onCancel={onCancel} />)
-    fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
-    expect(onCancel).toHaveBeenCalled()
-  })
-
-  it('enum values input appears when type is set to enum', () => {
-    // This is a whitespace/empty edge case: switching type controls visibility
-    render(<NewFieldRow onCreate={vi.fn()} onCancel={vi.fn()} />)
-    // Initially not present
-    expect(screen.queryByLabelText('New field enum values (comma-separated)')).not.toBeInTheDocument()
-  })
-
-  it('trims whitespace-only name — Add stays disabled', () => {
-    render(<NewFieldRow onCreate={vi.fn()} onCancel={vi.fn()} />)
-    fireEvent.change(screen.getByLabelText('New field name'), {
-      target: { value: '   ' },
-    })
-    expect(screen.getByRole('button', { name: /add/i })).toBeDisabled()
-  })
-})
+// NewFieldRow's own tests live in NewFieldRow.test.tsx.

@@ -35,7 +35,7 @@ import {
   fieldListForResourceQueryKey,
 } from '@/features/fields/queries/useFieldList'
 import {
-  useCreateFieldForResource,
+  useCreateBatchFieldsForResource,
   useUpdateField,
   useDeleteField,
 } from '@/features/fields/queries/useFieldMutations'
@@ -93,7 +93,7 @@ export function ResourceFieldManager({
 
   const { data: fields, isLoading: fieldsLoading } = useFieldListForResource(resource.id)
   const invalidateKey = fieldListForResourceQueryKey(resource.id)
-  const createField = useCreateFieldForResource(resource.id)
+  const createBatchFields = useCreateBatchFieldsForResource(resource.id)
   const updateField = useUpdateField(invalidateKey)
   const deleteField = useDeleteField(invalidateKey)
 
@@ -249,10 +249,10 @@ export function ResourceFieldManager({
               fields={fields}
               isLoading={fieldsLoading}
               canEdit={canEdit}
-              onCreate={(payload) => createField.mutate(payload)}
+              onCreateBatch={(payloads) => createBatchFields.mutate(payloads)}
               onUpdate={(id, payload) => updateField.mutate({ id, payload })}
               onDelete={(id, onSuccess) => deleteField.mutate(id, { onSuccess })}
-              isCreating={createField.isPending}
+              isCreating={createBatchFields.isPending}
               isPending={updateField.isPending || deleteField.isPending}
               shadowedNames={inheritedFieldNames}
               highlightFieldName={highlightFieldName}

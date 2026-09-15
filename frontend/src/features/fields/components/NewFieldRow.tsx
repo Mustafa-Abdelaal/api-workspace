@@ -1,6 +1,5 @@
-import { useState } from 'react'
+import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -12,33 +11,26 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FIELD_TYPES, NESTED_FIELD_TYPES } from '@/lib/constants'
-import { TYPE_COLORS, defaultForm, type FieldForm } from './fieldFormUtils'
-import type { FieldType, CreateFieldPayload } from '@/types/field'
+import { TYPE_COLORS, type FieldForm } from './fieldFormUtils'
+import type { FieldType } from '@/types/field'
 
 interface NewFieldRowProps {
-  onCreate: (payload: CreateFieldPayload) => void
-  onCancel: () => void
+  /** Stable per-row id (independent of the row's editable `name`) — used only to
+   *  build unique aria-labelledby targets across multiple simultaneous pending rows. */
+  rowId: string
+  form: FieldForm
+  onChange: (patch: Partial<FieldForm>) => void
+  /** Discards this one pending row without affecting any others — FieldTable owns
+   *  the actual list and submits every pending row together via one "Save Fields"
+   *  action, so a single row never has its own individual save/cancel anymore. */
+  onRemove: () => void
   isPending?: boolean
+  autoFocus?: boolean
 }
 
-export function NewFieldRow({ onCreate, onCancel, isPending }: NewFieldRowProps) {
-  const [form, setForm] = useState<FieldForm>(() => defaultForm())
-
-  function handleSave() {
-    if (!form.name.trim()) return
-    const payload: CreateFieldPayload = {
-      name:          form.name.trim(),
-      type:          form.type,
-      required:      form.required,
-      nullable:      form.nullable,
-      default_value: form.default_value.trim() || null,
-      example:       form.example.trim() || null,
-      enum_values:   form.type === 'enum'
-        ? form.enum_values_text.split(',').map((v) => v.trim()).filter(Boolean)
-        : null,
-    }
-    onCreate(payload)
-  }
+export function NewFieldRow({ rowId, form, onChange, onRemove, isPending, autoFocus }: NewFieldRowProps) {
+  const reqLabelId = `new-field-req-label-${rowId}`
+  const nullLabelId = `new-field-null-label-${rowId}`
 
   return (
     <div
@@ -49,15 +41,15 @@ export function NewFieldRow({ onCreate, onCancel, isPending }: NewFieldRowProps)
         <Input
           className="h-7 text-xs font-mono w-32"
           value={form.name}
-          onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
+          onChange={(e) => onChange({ name: e.target.value })}
           placeholder="field_name"
           aria-label="New field name"
           disabled={isPending}
-          autoFocus
+          autoFocus={autoFocus}
         />
         <Select
           value={form.type}
-          onValueChange={(v) => setForm((s) => ({ ...s, type: v as FieldType }))}
+          onValueChange={(v) => onChange({ type: v as FieldType })}
         >
           <SelectTrigger size="sm" className="h-7 w-28 text-xs font-mono" aria-label="New field type">
             <SelectValue />
@@ -76,47 +68,50 @@ export function NewFieldRow({ onCreate, onCancel, isPending }: NewFieldRowProps)
         </Select>
         <div className="flex items-center gap-1">
           <Checkbox
-            aria-labelledby="new-field-req-label"
+            aria-labelledby={reqLabelId}
             checked={form.required}
-            onCheckedChange={(v) => setForm((s) => ({ ...s, required: v as boolean }))}
+            onCheckedChange={(v) => onChange({ required: v as boolean })}
             disabled={isPending}
           />
           <Label
-            id="new-field-req-label"
+            id={reqLabelId}
             className="text-xs cursor-pointer"
-            onClick={() => setForm((s) => ({ ...s, required: !s.required }))}
+            onClick={() => onChange({ required: !form.required })}
           >
             Required
           </Label>
         </div>
         <div className="flex items-center gap-1">
           <Checkbox
-            aria-labelledby="new-field-null-label"
+            aria-labelledby={nullLabelId}
             checked={form.nullable}
-            onCheckedChange={(v) => setForm((s) => ({ ...s, nullable: v as boolean }))}
+            onCheckedChange={(v) => onChange({ nullable: v as boolean })}
             disabled={isPending}
           />
           <Label
-            id="new-field-null-label"
+            id={nullLabelId}
             className="text-xs cursor-pointer"
-            onClick={() => setForm((s) => ({ ...s, nullable: !s.nullable }))}
+            onClick={() => onChange({ nullable: !form.nullable })}
           >
             Nullable
           </Label>
         </div>
         <span className="flex-1" />
-        <Button size="sm" className="h-7 px-3 text-xs" onClick={handleSave} disabled={isPending || !form.name.trim()}>
-          Add
-        </Button>
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={onCancel} disabled={isPending}>
-          Cancel
-        </Button>
+        <button
+          type="button"
+          className="w-6 h-6 flex items-center justify-center shrink-0 text-muted-foreground hover:text-destructive transition-colors"
+          onClick={onRemove}
+          disabled={isPending}
+          aria-label="Remove this pending field"
+        >
+          <X size={12} />
+        </button>
       </div>
       <div className="flex items-center gap-2 flex-wrap">
         <Input
           className="h-7 text-xs w-32"
           value={form.default_value}
-          onChange={(e) => setForm((s) => ({ ...s, default_value: e.target.value }))}
+          onChange={(e) => onChange({ default_value: e.target.value })}
           placeholder="default"
           aria-label="New field default value"
           disabled={isPending}
@@ -124,7 +119,7 @@ export function NewFieldRow({ onCreate, onCancel, isPending }: NewFieldRowProps)
         <Input
           className="h-7 text-xs w-32"
           value={form.example}
-          onChange={(e) => setForm((s) => ({ ...s, example: e.target.value }))}
+          onChange={(e) => onChange({ example: e.target.value })}
           placeholder="example"
           aria-label="New field example"
           disabled={isPending}
@@ -133,7 +128,7 @@ export function NewFieldRow({ onCreate, onCancel, isPending }: NewFieldRowProps)
           <Input
             className="h-7 text-xs flex-1 min-w-40 font-mono"
             value={form.enum_values_text}
-            onChange={(e) => setForm((s) => ({ ...s, enum_values_text: e.target.value }))}
+            onChange={(e) => onChange({ enum_values_text: e.target.value })}
             placeholder="admin, user, moderator"
             aria-label="New field enum values (comma-separated)"
             disabled={isPending}
