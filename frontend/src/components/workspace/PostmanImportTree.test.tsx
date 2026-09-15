@@ -111,4 +111,98 @@ describe('PostmanImportTree', () => {
     render(<PostmanImportTree folders={[]} endpoints={[]} selectedIds={new Set()} onChange={() => {}} />)
     expect(screen.getByText('No endpoints found in this collection.')).toBeInTheDocument()
   })
+
+  it('search filters to endpoints matching the query by fuzzy name/path, hiding non-matching siblings', async () => {
+    const user = userEvent.setup()
+    render(<StatefulTree initial={new Set(['e1', 'e2', 'e3'])} />)
+
+    await user.type(screen.getByRole('textbox', { name: /search endpoints/i }), 'login')
+
+    expect(screen.getByText('/login')).toBeInTheDocument()
+    expect(screen.queryByText('/refresh')).not.toBeInTheDocument()
+    expect(screen.queryByText('/health')).not.toBeInTheDocument()
+    // "Tokens" (the nested folder holding only /refresh) has no match, so it's hidden too —
+    // "Auth" (which does have a match) stays visible.
+    expect(screen.getByText('Auth')).toBeInTheDocument()
+    expect(screen.queryByText('Tokens')).not.toBeInTheDocument()
+    expect(screen.getByText('1 of 1 matching endpoint selected')).toBeInTheDocument()
+  })
+
+  it('shows a no-match message, clearable from the search box, when nothing matches', async () => {
+    const user = userEvent.setup()
+    render(<StatefulTree initial={new Set(['e1', 'e2', 'e3'])} />)
+
+    await user.type(screen.getByRole('textbox', { name: /search endpoints/i }), 'zzznomatch')
+    expect(screen.getByText(/No endpoints match/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(screen.getByText('/login')).toBeInTheDocument()
+  })
+
+  it('a search that matches nothing does not touch the underlying selection', async () => {
+    const user = userEvent.setup()
+    render(<StatefulTree initial={new Set(['e1', 'e2', 'e3'])} />)
+
+    await user.type(screen.getByRole('textbox', { name: /search endpoints/i }), 'zzznomatch')
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+
+    expect(screen.getByText('3 of 3 endpoints selected')).toBeInTheDocument()
+  })
+
+  it('clearing the search restores the full tree, preserving selections made while filtered', async () => {
+    const user = userEvent.setup()
+    render(<StatefulTree initial={new Set(['e1', 'e3'])} />)
+
+    await user.type(screen.getByRole('textbox', { name: /search endpoints/i }), 'refresh')
+    await user.click(screen.getByRole('checkbox', { name: 'GET /refresh' }))
+
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+
+    expect(screen.getByText('3 of 3 endpoints selected')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'GET /login' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET /refresh' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET /health' })).toBeChecked()
+  })
+
+  it('the top checkbox while searching only toggles the matching endpoints, leaving the rest of the selection untouched', async () => {
+    const user = userEvent.setup()
+    render(<StatefulTree initial={new Set(['e1', 'e2', 'e3'])} />)
+
+    await user.type(screen.getByRole('textbox', { name: /search endpoints/i }), 'login')
+    await user.click(screen.getByRole('checkbox', { name: 'Deselect all endpoints' }))
+    expect(screen.getByText('0 of 1 matching endpoint selected')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(screen.getByRole('checkbox', { name: 'GET /login' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET /refresh' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET /health' })).toBeChecked()
+  })
+
+  it('Collapse all hides every folder’s contents and Expand all restores them, without touching selection', async () => {
+    const user = userEvent.setup()
+    render(<StatefulTree initial={new Set(['e1', 'e2', 'e3'])} />)
+
+    await user.click(screen.getByRole('button', { name: 'Collapse all folders' }))
+    expect(screen.queryByText('/login')).not.toBeInTheDocument()
+    expect(screen.queryByText('/refresh')).not.toBeInTheDocument()
+    expect(screen.getByText('3 of 3 endpoints selected')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Expand all folders' }))
+    expect(screen.getByText('/login')).toBeInTheDocument()
+    expect(screen.getByText('/refresh')).toBeInTheDocument()
+  })
+
+  it('Collapse all followed by manually re-expanding one folder does not re-expand its siblings', async () => {
+    const user = userEvent.setup()
+    render(<StatefulTree initial={new Set(['e1', 'e2', 'e3'])} />)
+
+    await user.click(screen.getByRole('button', { name: 'Collapse all folders' }))
+    await user.click(screen.getByRole('button', { name: 'Expand Auth' }))
+
+    // Auth is back open (down to its nested Tokens folder), but Tokens itself is still
+    // collapsed from the Collapse-all click — expanding a parent doesn't force its own
+    // children back open too.
+    expect(screen.getByText('Tokens')).toBeInTheDocument()
+    expect(screen.queryByText('/refresh')).not.toBeInTheDocument()
+  })
 })

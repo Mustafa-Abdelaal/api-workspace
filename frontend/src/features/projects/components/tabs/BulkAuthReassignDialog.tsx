@@ -37,6 +37,14 @@ const TARGET_LABELS: Record<'inherit' | 'none', string> = {
   none: 'No Auth',
 }
 
+// Restates what each target actually does — the only place this dialog explains it, since
+// the Auth tab's own copy (which says the same thing about "Inherit") sits behind the dialog,
+// invisible once it's open (worse still once maximized).
+const TARGET_HINTS: Record<'inherit' | 'none', string> = {
+  inherit: 'Endpoints will follow this project’s Default Auth Type and Token, set on this tab.',
+  none: 'Endpoints will send no Authorization header at all.',
+}
+
 /**
  * "Select endpoints, reassign their auth" — reuses the Postman-import picker
  * (tri-state folder tree, select-all-then-deselect) against the project's real
@@ -83,7 +91,7 @@ export function BulkAuthReassignDialog({ open, onOpenChange, projectId }: BulkAu
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md" resizable maximizable>
+      <DialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto" resizable maximizable>
         <DialogHeader>
           <DialogTitle>Reassign Endpoint Auth</DialogTitle>
         </DialogHeader>
@@ -92,15 +100,16 @@ export function BulkAuthReassignDialog({ open, onOpenChange, projectId }: BulkAu
           <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Set selected endpoints to</Label>
             <Select value={target} onValueChange={(v) => setTarget(v as 'inherit' | 'none')}>
-              <SelectTrigger className="h-8 text-xs max-w-xs">
+              <SelectTrigger className="h-8 text-xs w-56">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent alignItemWithTrigger={false}>
                 {(Object.entries(TARGET_LABELS) as ['inherit' | 'none', string][]).map(([value, label]) => (
                   <SelectItem key={value} value={value} className="text-xs">{label}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-[11px] text-muted-foreground">{TARGET_HINTS[target]}</p>
           </div>
 
           <PostmanImportTree

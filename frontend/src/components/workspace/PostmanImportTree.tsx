@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
-import { ChevronRight, Folder as FolderIcon } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ChevronRight, FoldVertical, Folder as FolderIcon, Search, UnfoldVertical, X } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
+import { matchesEndpointQuery } from '@/lib/endpointSearch'
 import {
   buildFolderTree,
   allDescendantEndpointIds,
@@ -28,9 +29,51 @@ interface PostmanImportTreeProps {
 // FolderTreePanel's full role="tree" roving-tabindex/arrow-key model (`role="tree"`
 // below is descriptive only) — this is a one-shot import preview, not a persistent
 // nav surface, so plain sequential Tab through each row's chevron/checkbox is enough.
+//
+// Also reused, unmodified, as the picker behind Project Auth's "Reassign endpoint
+// auth…" bulk action (BulkAuthReassignDialog.tsx) — a real project can run to
+// 200-300 endpoints there, so the search box and Expand/Collapse-all controls below
+// exist for that case as much as for a large imported collection. Search and
+// expand/collapse only ever change what's *rendered* — `selectedIds`/`onChange` are
+// never touched by either, so neither can lose a selection the user already made.
 export function PostmanImportTree({ folders, endpoints, selectedIds, onChange }: PostmanImportTreeProps) {
   const { roots, rootEndpoints } = useMemo(() => buildFolderTree(folders, endpoints), [folders, endpoints])
   const allIds = useMemo(() => endpoints.map((e) => e._id), [endpoints])
+
+  const [query, setQuery] = useState('')
+  const trimmedQuery = query.trim()
+  const isFiltering = trimmedQuery.length > 0
+
+  // Same fuzzy name/path rule as the sidebar's own endpoint filter (`FolderTreePanel.tsx`)
+  // and global search — a folder renders while filtering iff at least one of its
+  // descendants matches, matching that convention's "filter endpoints, folders just
+  // follow" behavior rather than also matching on folder name.
+  const matchedIds = useMemo(() => {
+    if (!isFiltering) return null
+    const set = new Set<string>()
+    for (const ep of endpoints) {
+      if (matchesEndpointQuery(ep, trimmedQuery)) set.add(ep._id)
+    }
+    return set
+  }, [endpoints, trimmedQuery, isFiltering])
+
+  const visibleIds = matchedIds ? allIds.filter((id) => matchedIds.has(id)) : allIds
+
+  // undefined until the first Expand/Collapse-all click — FolderNode falls back to its
+  // own "expanded by default" behavior while this stays undefined (mirrors
+  // ResponseViewer.tsx's JsonTreeNode expandToken/expandTarget pattern).
+  const [expandToken, setExpandToken] = useState<number | undefined>(undefined)
+  const [expandTarget, setExpandTarget] = useState(true)
+
+  function handleExpandAll() {
+    setExpandTarget(true)
+    setExpandToken((t) => (t ?? 0) + 1)
+  }
+
+  function handleCollapseAll() {
+    setExpandTarget(false)
+    setExpandToken((t) => (t ?? 0) + 1)
+  }
 
   function toggleIds(ids: string[], checked: boolean) {
     const next = new Set(selectedIds)
@@ -41,31 +84,99 @@ export function PostmanImportTree({ folders, endpoints, selectedIds, onChange }:
     onChange(next)
   }
 
-  const allSelected = allIds.length > 0 && allIds.every((id) => selectedIds.has(id))
-  const someSelected = allIds.some((id) => selectedIds.has(id))
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id))
+  const someVisibleSelected = visibleIds.some((id) => selectedIds.has(id))
+  const selectedVisibleCount = visibleIds.filter((id) => selectedIds.has(id)).length
+
+  const isEmpty = roots.length === 0 && rootEndpoints.length === 0
+  const noMatches = isFiltering && !isEmpty && visibleIds.length === 0
 
   return (
     <div className="flex flex-col rounded-md border border-border overflow-hidden">
+      <div className="flex items-center gap-1 border-b border-border bg-muted/30 px-2 py-1.5">
+        <div className="relative flex-1 min-w-0">
+          <Search size={11} className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }}
+            placeholder="Search endpoints by name or URL…"
+            className="w-full h-6 text-xs bg-background border border-border rounded-sm pl-5 pr-6 outline-none focus:border-muted-foreground"
+            aria-label="Search endpoints by name or URL"
+          />
+          {query && (
+            <button
+              type="button"
+              className="absolute right-0.5 top-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              title="Clear search"
+            >
+              <X size={11} />
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+          onClick={handleExpandAll}
+          aria-label="Expand all folders"
+          title="Expand all folders"
+        >
+          <UnfoldVertical size={12} />
+        </button>
+        <button
+          type="button"
+          className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+          onClick={handleCollapseAll}
+          aria-label="Collapse all folders"
+          title="Collapse all folders"
+        >
+          <FoldVertical size={12} />
+        </button>
+      </div>
       <div className="flex items-center gap-2 border-b border-border bg-muted/30 px-2 py-1.5">
         <Checkbox
-          aria-label={allSelected ? 'Deselect all endpoints' : 'Select all endpoints'}
-          checked={allSelected}
-          indeterminate={!allSelected && someSelected}
-          onCheckedChange={(v) => toggleIds(allIds, v === true)}
+          aria-label={allVisibleSelected ? 'Deselect all endpoints' : 'Select all endpoints'}
+          checked={allVisibleSelected}
+          indeterminate={!allVisibleSelected && someVisibleSelected}
+          onCheckedChange={(v) => toggleIds(visibleIds, v === true)}
+          disabled={visibleIds.length === 0}
         />
         <span className="text-[11px] font-medium text-muted-foreground">
-          {selectedIds.size} of {allIds.length} endpoint{allIds.length === 1 ? '' : 's'} selected
+          {isFiltering
+            ? `${selectedVisibleCount} of ${visibleIds.length} matching endpoint${visibleIds.length === 1 ? '' : 's'} selected`
+            : `${selectedIds.size} of ${allIds.length} endpoint${allIds.length === 1 ? '' : 's'} selected`}
         </span>
       </div>
-      <div className="max-h-64 overflow-y-auto p-1" role="tree" aria-label="Collection contents">
+      <div className="max-h-64 sm:max-h-[50vh] overflow-y-auto p-1" role="tree" aria-label="Collection contents">
         {roots.map((node) => (
-          <FolderNode key={node.folder._id} node={node} depth={0} selectedIds={selectedIds} onToggle={toggleIds} />
+          <FolderNode
+            key={node.folder._id}
+            node={node}
+            depth={0}
+            selectedIds={selectedIds}
+            onToggle={toggleIds}
+            matchedIds={matchedIds}
+            expandToken={expandToken}
+            expandTarget={expandTarget}
+          />
         ))}
-        {rootEndpoints.map((ep) => (
-          <EndpointNode key={ep._id} endpoint={ep} selectedIds={selectedIds} onToggle={toggleIds} />
-        ))}
-        {roots.length === 0 && rootEndpoints.length === 0 && (
+        {rootEndpoints
+          .filter((ep) => !matchedIds || matchedIds.has(ep._id))
+          .map((ep) => (
+            <EndpointNode key={ep._id} endpoint={ep} selectedIds={selectedIds} onToggle={toggleIds} />
+          ))}
+        {isEmpty && (
           <p className="px-2 py-3 text-xs text-muted-foreground">No endpoints found in this collection.</p>
+        )}
+        {noMatches && (
+          // The search box's own "Clear search" button (above) already clears the query —
+          // no second control here, unlike FolderTreePanel's sidebar filter, whose search
+          // box can be toggled closed entirely and so needs its own independent affordance.
+          <p className="px-2 py-3 text-xs text-muted-foreground">
+            No endpoints match &ldquo;{trimmedQuery}&rdquo;.
+          </p>
         )}
       </div>
     </div>
@@ -77,38 +188,63 @@ interface FolderNodeProps {
   depth: number
   selectedIds: Set<string>
   onToggle: (ids: string[], checked: boolean) => void
+  matchedIds: Set<string> | null
+  expandToken: number | undefined
+  expandTarget: boolean
 }
 
-function FolderNode({ node, depth, selectedIds, onToggle }: FolderNodeProps) {
-  const [expanded, setExpanded] = useState(true)
+function FolderNode({ node, depth, selectedIds, onToggle, matchedIds, expandToken, expandTarget }: FolderNodeProps) {
+  const [expanded, setExpanded] = useState(() => (expandToken !== undefined ? expandTarget : true))
+
+  // Reacts only when expandToken itself changes (an Expand/Collapse-all click) on an
+  // already-mounted node — mirrors JsonTreeNode.tsx's own expandToken/expandTarget effect.
+  useEffect(() => {
+    if (expandToken !== undefined) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- driven by an explicit Expand/Collapse-all click, not a render-triggered cascade
+      setExpanded(expandTarget)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- expandTarget is only meaningful alongside a new expandToken
+  }, [expandToken])
+
   const descendantIds = useMemo(() => allDescendantEndpointIds(node), [node])
-  const state = folderCheckState(descendantIds, selectedIds)
-  const selectedCount = descendantIds.filter((id) => selectedIds.has(id)).length
+  const visibleDescendantIds = matchedIds ? descendantIds.filter((id) => matchedIds.has(id)) : descendantIds
+
+  // Hide folders with nothing matching the current search — same "filter endpoints,
+  // folders just follow" rule as FolderTreePanel.tsx's sidebar filter.
+  if (matchedIds && visibleDescendantIds.length === 0) return null
+
+  const state = folderCheckState(visibleDescendantIds, selectedIds)
+  const selectedCount = visibleDescendantIds.filter((id) => selectedIds.has(id)).length
+
+  // Force-expand while filtering so a match below is actually visible, regardless of
+  // this folder's own collapsed/expanded state.
+  const isExpanded = matchedIds ? true : expanded
 
   return (
     <div>
       <div className="h-7 px-2 flex items-center gap-1.5 rounded-sm hover:bg-accent hover:text-accent-foreground">
         <button
           type="button"
-          className="shrink-0 w-4 h-4 flex items-center justify-center text-muted-foreground hover:text-foreground"
+          className="shrink-0 w-4 h-4 flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-50"
           onClick={() => setExpanded((v) => !v)}
-          aria-label={expanded ? `Collapse ${node.folder.name}` : `Expand ${node.folder.name}`}
+          disabled={!!matchedIds}
+          aria-label={isExpanded ? `Collapse ${node.folder.name}` : `Expand ${node.folder.name}`}
         >
-          <ChevronRight size={11} className={cn('transition-transform', expanded && 'rotate-90')} />
+          <ChevronRight size={11} className={cn('transition-transform', isExpanded && 'rotate-90')} />
         </button>
         <Checkbox
           aria-label={`${node.folder.name} folder`}
           checked={state === 'checked'}
           indeterminate={state === 'indeterminate'}
-          onCheckedChange={(v) => onToggle(descendantIds, v === true)}
+          onCheckedChange={(v) => onToggle(visibleDescendantIds, v === true)}
         />
         <FolderIcon size={12} className="shrink-0 text-muted-foreground" />
         <span className="flex-1 min-w-0 truncate text-xs">{node.folder.name}</span>
         <span className="shrink-0 pr-2 text-[10px] text-muted-foreground font-mono">
-          {selectedCount}/{descendantIds.length}
+          {selectedCount}/{visibleDescendantIds.length}
         </span>
       </div>
-      {expanded && (
+      {isExpanded && (
         <div
           className={cn('border-l border-border/50 pl-1', depth < 3 && 'ml-3')}
           role="group"
@@ -121,11 +257,16 @@ function FolderNode({ node, depth, selectedIds, onToggle }: FolderNodeProps) {
               depth={depth + 1}
               selectedIds={selectedIds}
               onToggle={onToggle}
+              matchedIds={matchedIds}
+              expandToken={expandToken}
+              expandTarget={expandTarget}
             />
           ))}
-          {node.endpoints.map((ep) => (
-            <EndpointNode key={ep._id} endpoint={ep} selectedIds={selectedIds} onToggle={onToggle} />
-          ))}
+          {node.endpoints
+            .filter((ep) => !matchedIds || matchedIds.has(ep._id))
+            .map((ep) => (
+              <EndpointNode key={ep._id} endpoint={ep} selectedIds={selectedIds} onToggle={onToggle} />
+            ))}
         </div>
       )}
     </div>
