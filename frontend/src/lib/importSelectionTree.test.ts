@@ -24,6 +24,8 @@ function endpoint(_id: string, folderId: string | null): ImportPlanEndpoint {
     examples: [],
     headers: null,
     pathParams: null,
+    body: null,
+    bodyMode: null,
   }
 }
 

@@ -334,6 +334,7 @@ describe('buildImportPlan', () => {
     expect(endpoints[0].headers).toEqual([
       { key: 'X-Tenant-Id', value: 'acme', enabled: true },
       { key: 'Accept', value: 'application/vnd.myapi.v2+json', enabled: true },
+      { key: 'X-Disabled', value: 'skip', enabled: false },
     ])
   })
 
@@ -605,7 +606,48 @@ describe('buildImportPlan', () => {
     expect(endpoints[0].dtoFields).toEqual([
       { name: 'file', type: 'string' },
       { name: 'label', type: 'string' },
+      { name: 'skip', type: 'string' },
     ])
+  })
+
+  it('carries formdata values onto the endpoint body, keeping a disabled row enabled so its value is not lost', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Upload', request: {
+          method: 'POST', url: { raw: '/upload' },
+          body: {
+            mode: 'formdata',
+            formdata: [
+              { key: 'user_code', value: '445' },
+              { key: 'pharmacy_id', value: '01hs5xc3f5z66pzybyyjj39atx' },
+              { key: 'pharmacy_id', value: '01hs8fwtr8gnkaev3b79824k52', disabled: true },
+            ],
+          },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].bodyMode).toBe('form')
+    expect(JSON.parse(endpoints[0].body ?? '{}')).toEqual({
+      user_code: '445',
+      // Later rows win on a duplicate key, matching serializeFormRowsToJson's
+      // Object.fromEntries behavior — same as the in-app Form body editor.
+      pharmacy_id: '01hs8fwtr8gnkaev3b79824k52',
+    })
+  })
+
+  it('carries urlencoded values onto the endpoint body', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Form', request: {
+          method: 'POST', url: { raw: '/form' },
+          body: { mode: 'urlencoded', urlencoded: [{ key: 'email', value: 'a@b.com' }] },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].bodyMode).toBe('urlencoded')
+    expect(endpoints[0].body).toBe('email=a%40b.com')
   })
 
   it('infers string DTO fields from urlencoded body', () => {
@@ -1291,6 +1333,25 @@ describe('executeImport', () => {
       auth_type: 'bearer',
       auth_config: { type: 'bearer', token: '{{token}}' },
       headers: [{ key: 'X-Tenant-Id', value: 'acme', enabled: true }],
+    }))
+  })
+
+  it('passes the imported form body and body_mode through to createEndpoint', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Upload',
+        request: {
+          method: 'POST',
+          url: { raw: '/upload' },
+          body: { mode: 'formdata', formdata: [{ key: 'label', value: 'photo' }] },
+        },
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createEndpoint).toHaveBeenCalledWith(PROJ_ID, expect.objectContaining({
+      body_mode: 'form',
+      body: JSON.stringify({ label: 'photo' }, null, 2),
     }))
   })
 

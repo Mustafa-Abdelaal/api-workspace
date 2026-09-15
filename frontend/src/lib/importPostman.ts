@@ -11,9 +11,11 @@ import {
   createEnvironmentVariable,
 } from '@/features/variables/api'
 import { createProjectVariable } from '@/features/variables/api'
-import type { EndpointHeaderRow, HttpMethod } from '@/types/endpoint'
+import type { EndpointBodyMode, EndpointHeaderRow, HttpMethod } from '@/types/endpoint'
 import type { FieldType } from '@/types/field'
 import type { AuthConfig } from '@/lib/authInjector'
+import type { FormBodyRow } from '@/types/request'
+import { serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
 
 // ── Postman raw shapes (parsed from unknown JSON) ─────────────────────────────
 
@@ -161,6 +163,13 @@ export interface ImportPlanEndpoint {
   /** Postman's per-request Path Variables, mapped onto the endpoint's own `path_params` —
    *  `null` when the path has no `:name` segments. */
   pathParams: Record<string, string> | null
+  /** Serialized form/urlencoded body, mapped onto the endpoint's own persisted `body` —
+   *  previously only fed into `dtoFields` (schema only, no values), so an imported
+   *  formdata/urlencoded body always landed with zero values, requiring a manual
+   *  Postman-to-app copy-paste round trip (audit follow-up, 2026-09-14). `null` when
+   *  the request has no formdata/urlencoded/raw body. */
+  body: string | null
+  bodyMode: EndpointBodyMode | null
 }
 
 export interface ImportPlanVariable {
@@ -466,9 +475,44 @@ function extractDTOFields(body: PostmanBody | null | undefined): ImportPlanField
     body.mode === 'urlencoded' ? (body.urlencoded ?? []) :
     []
 
+  // A field disabled on one particular Postman example is still part of the request's
+  // contract — the DTO schema should include it either way (fixed alongside the
+  // formdata/urlencoded value-loss bug below, 2026-09-14).
   return rows
-    .filter((r) => !r.disabled && r.key)
+    .filter((r) => r.key)
     .map((r) => ({ name: r.key, type: 'string' as FieldType }))
+}
+
+// Maps a Postman formdata/urlencoded body into the endpoint's own persisted `body`/
+// `body_mode`, reusing the same row shape and serializers the in-app Form/Urlencoded
+// body editors use — previously nothing populated these at all (see `dtoFields`'
+// doc comment above), so an imported form body always landed empty with zero values.
+//
+// `endpoint.body` is a flattened JSON/urlencoded *string* with no per-row `enabled`
+// slot (unlike `headers`, which persists as a structured array) — a disabled row
+// serialized as disabled would simply vanish from the string, not import as
+// "disabled." Importing a disabled Postman row as enabled trades perfect fidelity
+// for not silently losing the user's data; they can disable/remove it by hand
+// post-import if they want to match the original toggle state exactly.
+function extractBody(body: PostmanBody | null | undefined): { body: string | null; bodyMode: EndpointBodyMode | null } {
+  if (!body) return { body: null, bodyMode: null }
+
+  if (body.mode === 'formdata' || body.mode === 'urlencoded') {
+    const source = body.mode === 'formdata' ? (body.formdata ?? []) : (body.urlencoded ?? [])
+    const rows: FormBodyRow[] = source
+      .filter((r) => r.key)
+      .map((r) => ({ id: crypto.randomUUID(), key: r.key, value: r.value ?? '', enabled: true }))
+    if (rows.length === 0) return { body: null, bodyMode: null }
+    return body.mode === 'formdata'
+      ? { body: serializeFormRowsToJson(rows), bodyMode: 'form' }
+      : { body: serializeUrlencodedRowsToBody(rows), bodyMode: 'urlencoded' }
+  }
+
+  if (body.mode === 'raw' && body.raw) {
+    return { body: body.raw, bodyMode: 'raw' }
+  }
+
+  return { body: null, bodyMode: null }
 }
 
 function parseJsonBody(raw: string | null | undefined): Record<string, unknown> | null {
@@ -492,10 +536,13 @@ function extractHeaderMap(headers: PostmanHeader[] | undefined): Record<string, 
 
 // Same source data as extractHeaderMap, shaped for the endpoint's own persisted
 // `headers` field (EndpointHeaderRow[]) instead of the flat map examples use.
+// Unlike the flat map, EndpointHeaderRow[] persists a real per-row `enabled` flag —
+// so a header disabled in Postman is kept and imported as disabled, not dropped
+// (previously it vanished entirely rather than importing toggled off).
 function extractHeaderRows(headers: PostmanHeader[] | undefined): EndpointHeaderRow[] | null {
-  const enabled = (headers ?? []).filter((h) => !h.disabled && h.key)
-  if (enabled.length === 0) return null
-  return enabled.map((h) => ({ key: h.key, value: h.value ?? '', enabled: true }))
+  const rows = (headers ?? []).filter((h) => h.key)
+  if (rows.length === 0) return null
+  return rows.map((h) => ({ key: h.key, value: h.value ?? '', enabled: !h.disabled }))
 }
 
 // Postman's bearer auth block carries its token as `bearer: [{ key: 'token', value }]`
@@ -610,6 +657,7 @@ function traverseItems(
         effectiveAuth?.type === 'bearer' && bearerToken ? 'bearer'
         : effectiveAuth?.type === 'noauth' ? 'none'
         : 'inherit'
+      const { body: bodyValue, bodyMode } = extractBody(req.body)
       endpoints.push({
         _id: nextEndpointId(),
         name,
@@ -623,6 +671,8 @@ function traverseItems(
         examples,
         headers: extractHeaderRows(req.header),
         pathParams: extractPathParams(req.url),
+        body: bodyValue,
+        bodyMode,
       })
       // A non-bearer, non-empty auth type falls back to 'inherit' above without
       // preserving its original config (Basic/API Key/OAuth/etc. aren't representable
@@ -859,6 +909,8 @@ export async function executeImport(
       folder_id: folderApiId,
       headers: ep.headers,
       path_params: ep.pathParams,
+      body: ep.body,
+      body_mode: ep.bodyMode,
     })
     result.endpointCount++
     if (result.firstEndpointId === null) result.firstEndpointId = created.id

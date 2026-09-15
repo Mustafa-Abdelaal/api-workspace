@@ -24,6 +24,8 @@ function ep(_id: string, name: string, folderId: string | null): ImportPlanEndpo
     examples: [],
     headers: null,
     pathParams: null,
+    body: null,
+    bodyMode: null,
   }
 }
 
