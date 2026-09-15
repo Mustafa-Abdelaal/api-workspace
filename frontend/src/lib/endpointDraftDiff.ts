@@ -1,0 +1,204 @@
+import { serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
+import { getParamsBasePath } from '@/lib/urlUtils'
+import { pickPathParams } from '@/lib/urlTokens'
+import type {
+  Endpoint,
+  EndpointAuthType,
+  EndpointBodyMode,
+  EndpointHeaderRow,
+  HttpMethod,
+  QueryParamRow,
+} from '@/types/endpoint'
+import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
+import type { FormBodyRow, RequestDraft } from '@/types/request'
+
+/**
+ * The full set of endpoint-owned fields a manual Save persists in one shot — the
+ * same shape `useSaveEndpointDraft`'s mutation payload is built from. Used as the
+ * comparison unit for both the tab's dirty state and its unsaved-changes tooltip.
+ */
+export interface EndpointFormState {
+  method: HttpMethod
+  path: string
+  pathParams: Record<string, string>
+  queryParams: QueryParamRow[]
+  headers: EndpointHeaderRow[]
+  authType: EndpointAuthType
+  authConfig: AuthConfig | null
+  body: string
+  bodyMode: EndpointBodyMode
+}
+
+export interface EndpointDraftPieces {
+  draft?: RequestDraft
+  queryParamDraft?: QueryParamRow[]
+  pathParamDraft?: Record<string, string>
+  authDraft?: { authType: EndpointAuthType; config: AuthConfig }
+  bodyMode?: EndpointBodyMode
+  formRows?: FormBodyRow[]
+  urlencodedRows?: FormBodyRow[]
+}
+
+// `none`/`inherit` never carry a config. Otherwise routes through the same
+// `migrateAuthConfig` the AuthPanel draft is always seeded with (it fills legacy
+// `tokenVariable`-style fields into their modern `token`-style equivalents) — run on
+// *both* the current and saved side here, so a freshly-seeded, untouched draft's
+// migrated-but-otherwise-empty config (`{type:'bearer'}`) compares equal to the
+// endpoint's own raw, unmigrated `auth_config` (often literally `null`) instead of
+// registering as a spurious diff the moment a tab opens.
+function normalizeAuthConfig(authType: EndpointAuthType, config: AuthConfig | null): AuthConfig | null {
+  if (authType === 'none' || authType === 'inherit') return null
+  const withType = config ? { ...config, type: authType as AuthConfig['type'] } : null
+  return migrateAuthConfig(withType, authType as AuthConfig['type'])
+}
+
+/**
+ * "What Save would actually submit right now" — the single source of truth for the
+ * mutation payload (see `useSaveEndpointDraft`) and for the current side of the
+ * dirty diff below, so the two can never silently disagree. Mirrors
+ * `useSaveEndpointDraft`'s payload construction exactly: each draft piece left
+ * `undefined` falls back to the endpoint's own persisted value, and Form/Urlencoded
+ * mode always re-derives `body` from its live rows (never from the endpoint's
+ * possibly-stale persisted body string) once a draft has been seeded.
+ */
+export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftPieces): EndpointFormState {
+  const { draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows } = pieces
+
+  const authType = authDraft?.authType ?? endpoint.auth_type
+  const authConfig = normalizeAuthConfig(authType, authDraft?.config ?? endpoint.auth_config)
+
+  const effectiveMode: EndpointBodyMode = bodyMode ?? endpoint.body_mode ?? 'form'
+  const body = effectiveMode === 'urlencoded'
+    ? serializeUrlencodedRowsToBody(urlencodedRows ?? [])
+    : effectiveMode === 'form'
+      ? serializeFormRowsToJson(formRows ?? [])
+      : (draft?.body ?? endpoint.body ?? '')
+
+  const path = getParamsBasePath(draft?.url ?? endpoint.path)
+
+  return {
+    method: draft?.method ?? endpoint.method,
+    path,
+    pathParams: pickPathParams(path, pathParamDraft ?? endpoint.path_params) ?? {},
+    queryParams: (queryParamDraft ?? endpoint.query_params ?? []).map(({ key, value, enabled }) => ({ key: key ?? '', value: value ?? '', enabled: enabled ?? true })),
+    headers: (draft?.headers ?? endpoint.headers ?? []).map(({ key, value, enabled }) => ({ key: key ?? '', value: value ?? '', enabled: enabled ?? true })),
+    authType,
+    authConfig,
+    body,
+    bodyMode: effectiveMode,
+  }
+}
+
+/** "What's currently persisted on the server," read directly off the endpoint —
+ *  the reference/baseline side of the dirty diff. Deliberately does *not* pass
+ *  through any row serialization; it reflects the endpoint's own columns verbatim. */
+export function savedFormStateFromEndpoint(endpoint: Endpoint): EndpointFormState {
+  const authConfig = normalizeAuthConfig(endpoint.auth_type, endpoint.auth_config)
+  return {
+    method: endpoint.method,
+    path: endpoint.path,
+    pathParams: pickPathParams(endpoint.path, endpoint.path_params) ?? {},
+    queryParams: (endpoint.query_params ?? []).map(({ key, value, enabled }) => ({ key: key ?? '', value: value ?? '', enabled: enabled ?? true })),
+    headers: (endpoint.headers ?? []).map(({ key, value, enabled }) => ({ key: key ?? '', value: value ?? '', enabled: enabled ?? true })),
+    authType: endpoint.auth_type,
+    authConfig,
+    body: endpoint.body ?? '',
+    bodyMode: endpoint.body_mode ?? 'form',
+  }
+}
+
+export interface DraftFieldChange {
+  field: string
+  label: string
+  before: string
+  after: string
+}
+
+function describeHeaders(rows: EndpointHeaderRow[]): string {
+  const active = rows.filter((r) => r.key.trim())
+  if (active.length === 0) return '(none)'
+  return active.map((r) => `${r.enabled ? '' : '(off) '}${r.key}: ${r.value}`).join(', ')
+}
+
+function describeQueryParams(rows: QueryParamRow[]): string {
+  const active = rows.filter((r) => r.key.trim())
+  if (active.length === 0) return '(none)'
+  return active.map((r) => `${r.enabled ? '' : '(off) '}${r.key}=${r.value}`).join('&')
+}
+
+function describePathParams(values: Record<string, string>): string {
+  const entries = Object.entries(values)
+  if (entries.length === 0) return '(none)'
+  return entries.map(([k, v]) => `${k}=${v}`).join(', ')
+}
+
+function describeAuth(type: EndpointAuthType, config: AuthConfig | null): string {
+  if (type === 'inherit') return 'Inherit from Project'
+  if (type === 'none') return 'No Auth'
+  const label = type === 'bearer' ? 'Bearer Token' : type === 'basic' ? 'Basic Auth' : 'API Key'
+  const detail = config?.token ? ` (${config.token})` : config?.username ? ` (${config.username})` : ''
+  return `${label}${detail}`
+}
+
+function describeBody(body: string, mode: EndpointBodyMode): string {
+  if (!body.trim()) return '(empty)'
+  const oneLine = body.replace(/\s+/g, ' ').trim()
+  const truncated = oneLine.length > 80 ? `${oneLine.slice(0, 80)}…` : oneLine
+  return `[${mode}] ${truncated}`
+}
+
+/** Diffs two `EndpointFormState`s field-by-field, in Save-payload order — the single
+ *  engine behind both the unsaved-changes dot (`changes.length > 0`) and its hover
+ *  tooltip (the returned list, rendered as-is). */
+export function diffEndpointFormState(current: EndpointFormState, saved: EndpointFormState): DraftFieldChange[] {
+  const changes: DraftFieldChange[] = []
+
+  if (current.method !== saved.method) {
+    changes.push({ field: 'method', label: 'Method', before: saved.method, after: current.method })
+  }
+  if (current.path !== saved.path) {
+    changes.push({ field: 'path', label: 'Path', before: saved.path, after: current.path })
+  }
+  if (JSON.stringify(current.pathParams) !== JSON.stringify(saved.pathParams)) {
+    changes.push({
+      field: 'pathParams',
+      label: 'Path Params',
+      before: describePathParams(saved.pathParams),
+      after: describePathParams(current.pathParams),
+    })
+  }
+  if (JSON.stringify(current.queryParams) !== JSON.stringify(saved.queryParams)) {
+    changes.push({
+      field: 'queryParams',
+      label: 'Query Params',
+      before: describeQueryParams(saved.queryParams),
+      after: describeQueryParams(current.queryParams),
+    })
+  }
+  if (JSON.stringify(current.headers) !== JSON.stringify(saved.headers)) {
+    changes.push({
+      field: 'headers',
+      label: 'Headers',
+      before: describeHeaders(saved.headers),
+      after: describeHeaders(current.headers),
+    })
+  }
+  if (current.authType !== saved.authType || JSON.stringify(current.authConfig) !== JSON.stringify(saved.authConfig)) {
+    changes.push({
+      field: 'auth',
+      label: 'Auth',
+      before: describeAuth(saved.authType, saved.authConfig),
+      after: describeAuth(current.authType, current.authConfig),
+    })
+  }
+  if (current.bodyMode !== saved.bodyMode || current.body !== saved.body) {
+    changes.push({
+      field: 'body',
+      label: 'Body',
+      before: describeBody(saved.body, saved.bodyMode),
+      after: describeBody(current.body, current.bodyMode),
+    })
+  }
+
+  return changes
+}

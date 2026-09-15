@@ -8,6 +8,7 @@ import { useEndpointList, endpointListQueryKey } from '@/features/endpoints/quer
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useScenarioSuiteList, scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -31,6 +32,7 @@ import type { WorkspaceTab } from '@/lib/store'
 import type { HttpMethod } from '@/types/endpoint'
 import type { Endpoint } from '@/types/endpoint'
 import type { ScenarioSuite } from '@/types/scenario'
+import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 
 const METHOD_BOTTOM_BORDER: Record<HttpMethod, string> = {
   GET: 'border-b-blue-700 dark:border-b-blue-400',
@@ -51,6 +53,8 @@ interface TabItemProps {
   onClose: (id: string) => void
 }
 
+const EMPTY_DRAFT_CHANGES: DraftFieldChange[] = []
+
 // Auto-save was removed (2026-08-30) in favor of an explicit Save action — this is the
 // tab strip's own visibility-of-system-status signal (the standard "dirty tab" dot
 // convention every IDE/editor uses), independent of the in-panel SaveStatusIndicator
@@ -58,15 +62,39 @@ interface TabItemProps {
 // an orthogonal concern). aria-label is distinct from SaveStatusIndicator's "Unsaved
 // changes" so both can be in the DOM at once (this tab's dot + its own active panel)
 // without an ambiguous accessible-name collision.
+//
+// The hover tooltip surfaces exactly what a Save would submit (`draftChanges`, from
+// the same diff engine that drives `isUnsaved` — see `lib/endpointDraftDiff.ts`) so a
+// user isn't stuck guessing whether an edit was significant before deciding to Save
+// or discard it.
 function UnsavedDot({ tabId }: { tabId: string }) {
   const isUnsaved = useUIStore((s) => s.saveStatus[tabId] === 'unsaved')
+  const changes = useUIStore((s) => s.draftChanges[tabId] ?? EMPTY_DRAFT_CHANGES)
   if (!isUnsaved) return null
   return (
-    <span
-      className="w-1.5 h-1.5 rounded-full bg-amber-700 dark:bg-amber-400 shrink-0"
-      title="Unsaved changes"
-      aria-label="Tab has unsaved changes"
-    />
+    <Tooltip>
+      <TooltipTrigger
+        className="w-1.5 h-1.5 rounded-full bg-amber-700 dark:bg-amber-400 shrink-0 border-0 p-0 cursor-default"
+        aria-label="Tab has unsaved changes"
+      />
+      <TooltipContent side="bottom" align="start" className="max-w-sm">
+        {changes.length === 0 ? (
+          <p>Unsaved changes</p>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <p className="font-medium text-foreground">Changes to save:</p>
+            <ul className="flex flex-col gap-0.5">
+              {changes.map((c) => (
+                <li key={c.field} className="text-muted-foreground">
+                  <span className="text-foreground font-medium">{c.label}:</span>{' '}
+                  <span className="line-through opacity-70">{c.before}</span> → {c.after}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

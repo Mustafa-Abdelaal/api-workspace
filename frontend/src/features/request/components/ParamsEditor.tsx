@@ -50,7 +50,6 @@ function serializeRows(rows: ParamsEditorRow[]): string {
 export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: ParamsEditorProps) {
   const draftUrl = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
-  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const setQueryParamDraft = useUIStore((s) => s.setQueryParamDraft)
   // Seeded by RequestPanel's initDraft at tab-open and updated on every edit below —
   // preferred over `endpoint.query_params` so a remount (switching sub-tabs away from
@@ -70,7 +69,6 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
 
   function updatePathParam(key: string, value: string) {
     setPathParamDraft(tabId, { ...pathParamDraft, [key]: value })
-    if (endpoint) setSaveStatus(tabId, 'unsaved')
   }
 
   const [rows, setRows] = useState<ParamsEditorRow[]>(() =>
@@ -98,14 +96,12 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRows(nextRows)
     if (endpoint) {
-      setSaveStatus(tabId, 'unsaved')
       setQueryParamDraft(tabId, nextRows.map(({ key, value, enabled }) => ({ key, value, enabled })))
     }
-    // Deliberately depends on `draftUrl` alone, matching the pre-existing sync effect —
-    // `endpoint` is omitted because its reference changes on every endpoint-list refetch
-    // (including the one a manual Save triggers), which would otherwise re-run this
-    // effect against an unchanged `draftUrl` and immediately flip a just-saved tab back
-    // to 'unsaved'.
+    // Deliberately depends on `draftUrl` alone — `endpoint` is only read for a truthy
+    // check below, so a stale closure reference across renders is harmless, and
+    // including it would re-run this effect on every endpoint-list refetch (including
+    // the one a manual Save triggers) against an unchanged `draftUrl`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftUrl])
 
@@ -119,7 +115,6 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
     const path = getParamsBasePath(draftUrl)
     setDraftUrl(tabId, qs ? `${path}?${qs}` : path)
     if (endpoint) {
-      setSaveStatus(tabId, 'unsaved')
       setQueryParamDraft(tabId, nextRows.map(({ key, value, enabled }) => ({ key, value, enabled })))
     }
   }

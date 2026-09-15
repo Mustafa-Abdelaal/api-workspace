@@ -159,6 +159,27 @@ describe('TabBar', () => {
     await waitFor(() => expect(screen.queryByLabelText('Tab has unsaved changes')).not.toBeInTheDocument())
   })
 
+  it('shows what changed in a hover/focus tooltip on the unsaved dot', async () => {
+    useUIStore.setState({
+      saveStatus: { [ep1.id]: 'unsaved' },
+      draftChanges: {
+        [ep1.id]: [{ field: 'method', label: 'Method', before: 'GET', after: 'POST' }],
+      },
+    })
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+
+    const dot = screen.getByLabelText('Tab has unsaved changes')
+    fireEvent.focus(dot)
+
+    const heading = await screen.findByText('Changes to save:')
+    expect(heading).toBeInTheDocument()
+    expect(screen.getByText('Method:')).toBeInTheDocument()
+    const listText = heading.parentElement?.textContent ?? ''
+    expect(listText).toContain('GET')
+    expect(listText).toContain('POST')
+    expect(listText).toContain('→')
+  })
+
   // ── Unsaved-changes close confirmation (2026-08-30 auto-save removal) ──────
 
   it('closes an endpoint tab with no unsaved changes immediately, without a confirmation dialog', async () => {

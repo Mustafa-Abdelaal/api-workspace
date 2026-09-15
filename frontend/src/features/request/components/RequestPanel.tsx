@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -19,7 +19,8 @@ import { BodyEditor } from './BodyEditor'
 import { ScriptsEditor } from './ScriptsEditor'
 import { ParamsEditor } from './ParamsEditor'
 import { pickPathParams } from '@/lib/urlTokens'
-import { getParamsBasePath } from '@/lib/urlUtils'
+import { buildCurrentFormState, savedFormStateFromEndpoint, diffEndpointFormState } from '@/lib/endpointDraftDiff'
+import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import { AuthPanel } from './AuthPanel'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
 import { ArrowRight, X, AlertTriangle } from 'lucide-react'
@@ -55,6 +56,7 @@ interface RequestPanelProps {
 
 const MIN_REQUEST_HEIGHT = 100
 const MIN_RESPONSE_HEIGHT = 200
+const EMPTY_FORM_CHANGES: DraftFieldChange[] = []
 
 export function RequestPanel({
   tab,
@@ -76,6 +78,16 @@ export function RequestPanel({
   const replaceDraft = useUIStore((s) => s.replaceDraft)
   const draftMethod = useUIStore((s) => s.requestDrafts[tab.id]?.method)
   const draftUrl = useUIStore((s) => s.requestDrafts[tab.id]?.url)
+  // Full draft pieces, for the unsaved-changes diff below — each is reference-stable
+  // across renders until the store actually updates it, so this is safe to read
+  // directly (matches the pattern useSaveEndpointDraft already uses).
+  const draft = useUIStore((s) => s.requestDrafts[tab.id])
+  const queryParamDraft = useUIStore((s) => s.queryParamDrafts[tab.id])
+  const pathParamDraft = useUIStore((s) => s.pathParamDrafts[tab.id])
+  const authDraft = useUIStore((s) => s.authDrafts[tab.id])
+  const bodyModeDraft = useUIStore((s) => s.bodyModes[tab.id])
+  const formRowsDraft = useUIStore((s) => s.formRows[tab.id])
+  const urlencodedRowsDraft = useUIStore((s) => s.urlencodedRows[tab.id])
   const requestResponseSplit = useUIStore((s) => s.requestResponseSplit)
   const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
   const contractNudgeDismissed = useUIStore((s) => s.dismissedContractNudges[tab.id] ?? false)
@@ -84,6 +96,7 @@ export function RequestPanel({
   const setSubTab = useUIStore((s) => s.setActiveSubTab)
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const saveStatus = useUIStore((s) => s.saveStatus[tab.id])
+  const setDraftChanges = useUIStore((s) => s.setDraftChanges)
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
   const baseUrlDisabled = useUIStore((s) => s.baseUrlDisabled[tab.id] ?? false)
   const toggleBaseUrlDisabled = useUIStore((s) => s.toggleBaseUrlDisabled)
@@ -104,9 +117,27 @@ export function RequestPanel({
     resource: linkedResource ? (resourceFields ?? []).map((f) => ({ name: f.name, type: f.type })) : null,
   }
 
-  // Compare base path only — draftUrl may include ?params from ParamsEditor sync.
-  const isDirty = !!endpoint && !!draftMethod && !!draftUrl &&
-    (getParamsBasePath(draftUrl) !== endpoint.path || draftMethod !== endpoint.method)
+  // Draft-vs-saved diff — the single source of truth for the unsaved-changes dot
+  // (`formChanges.length > 0`) and its hover tooltip (the change list itself), fixing
+  // the old "6 independent flags, 1 shared reset" design where a stale-cache refetch
+  // could silently re-trip one flag right after a real save (see `endpointDraftDiff.ts`).
+  // `draft` gates on the tab actually having been seeded (RequestPanel's initDraft
+  // effect below) — before that, there's nothing meaningful to diff yet.
+  const formChanges = useMemo(() => {
+    if (!endpoint || !draft) return EMPTY_FORM_CHANGES
+    return diffEndpointFormState(
+      buildCurrentFormState(endpoint, {
+        draft,
+        queryParamDraft,
+        pathParamDraft,
+        authDraft,
+        bodyMode: bodyModeDraft,
+        formRows: formRowsDraft,
+        urlencodedRows: urlencodedRowsDraft,
+      }),
+      savedFormStateFromEndpoint(endpoint),
+    )
+  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft])
 
   const { execute, isLoading, buildRequestPreview, unresolvedVariables } = useExecuteRequest(tab.id, {
     authType: endpoint?.auth_type,
@@ -270,15 +301,17 @@ export function RequestPanel({
     syncDraftFromServer(tab.id, { ...seedDefaults, updatedAt: endpoint.updated_at })
   }, [tab.id, endpoint, initDraft, syncDraftFromServer])
 
-  // No more autosave (2026-08-30) — an edit only marks the tab unsaved; persistence now
-  // requires the explicit Save button/Ctrl+S below (`saveEndpointDraft`), which sends
-  // every endpoint-owned field at once. Guarded by isDirty (false right after initDraft
-  // seeds the draft from the endpoint) so this never fires on tab mount/switch, only on
-  // an actual method/path edit.
+  // No more autosave (2026-08-30) — persistence requires the explicit Save button/
+  // Ctrl+S below (`saveEndpointDraft`), which sends every endpoint-owned field at
+  // once. `saveStatus` itself stays synced to the computed diff here rather than
+  // being flagged by each editor individually — skipped mid-save so this doesn't
+  // fight the in-flight 'saving' status `useSaveEndpointDraft` sets.
   useEffect(() => {
-    if (!isDirty) return
-    setSaveStatus(tab.id, 'unsaved')
-  }, [isDirty, tab.id, setSaveStatus])
+    if (!endpoint || saveStatus === 'saving') return
+    const next = formChanges.length > 0 ? 'unsaved' : 'saved'
+    if (saveStatus !== next) setSaveStatus(tab.id, next)
+    setDraftChanges(tab.id, formChanges)
+  }, [endpoint, formChanges, saveStatus, tab.id, setSaveStatus, setDraftChanges])
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -522,7 +555,7 @@ export function RequestPanel({
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
         {!curlEditMode && subTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} onCountChange={setDraftParamCount} />}
-        {!curlEditMode && subTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} endpointId={endpoint.id} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
+        {!curlEditMode && subTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
         {!curlEditMode && subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
         {!curlEditMode && subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} />}
         {!curlEditMode && subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}

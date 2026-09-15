@@ -630,8 +630,17 @@ describe('WorkspacePage — Run view header', () => {
   })
 
   it('shows a Save button once there are unsaved changes, and persists on click', async () => {
+    // A real backend's list endpoint reflects a PATCH immediately — the async
+    // invalidate-then-refetch useUpdateEndpoint fires alongside its synchronous
+    // cache patch would otherwise land back on this static fixture and revert the
+    // method, re-tripping the draft-vs-saved diff (lib/endpointDraftDiff.ts).
+    let currentEndpoint = ep1
     server.use(
-      http.patch(`${API}/endpoints/:id`, () => HttpResponse.json({ data: { ...ep1, method: 'POST' } })),
+      http.patch(`${API}/endpoints/:id`, () => {
+        currentEndpoint = { ...ep1, method: 'POST' }
+        return HttpResponse.json({ data: currentEndpoint })
+      }),
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [currentEndpoint] })),
     )
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)

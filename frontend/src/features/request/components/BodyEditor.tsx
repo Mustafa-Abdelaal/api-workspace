@@ -46,15 +46,6 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
   const bodyMode     = useUIStore((s) => s.bodyModes[tabId] ?? 'form')
   const setBodyMode  = useUIStore((s) => s.setBodyMode)
   const draftHeaders = useUIStore((s) => s.requestDrafts[tabId]?.headers ?? EMPTY_HEADERS)
-  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
-
-  // Marks the tab unsaved on a mode switch or a Raw-mode edit — persistence happens
-  // only via RequestPanel's manual Save action, matching HeadersEditor/ParamsEditor
-  // and Form/UrlencodedBodyEditor's own row-level handlers.
-  function markBodyUnsaved() {
-    if (!endpointId) return
-    setSaveStatus(tabId, 'unsaved')
-  }
 
   const dtoQuery = useDTOQuery(endpointId ?? '')
   const dto = dtoQuery.data
@@ -86,17 +77,14 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
 
   function handleSwitchToForm() {
     setBodyMode(tabId, 'form', dtoFields)
-    markBodyUnsaved()
   }
 
   function handleSwitchToUrlencoded() {
     setBodyMode(tabId, 'urlencoded', dtoFields)
-    markBodyUnsaved()
   }
 
   function handleSwitchToRaw() {
     setBodyMode(tabId, 'raw')
-    markBodyUnsaved()
   }
 
   const effectiveContentType = draftHeaders
@@ -188,7 +176,7 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
 
       {/* Urlencoded mode */}
       {bodyMode === 'urlencoded' && (
-        <UrlencodedBodyEditor tabId={tabId} projectId={projectId} endpointId={endpointId} />
+        <UrlencodedBodyEditor tabId={tabId} projectId={projectId} />
       )}
 
       {/* Raw mode */}
@@ -196,7 +184,7 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
         <div className="flex flex-col gap-1.5 px-2 pb-2">
           <JsonBodyEditor
             value={body}
-            onChange={(value) => { setDraftBody(tabId, value); markBodyUnsaved() }}
+            onChange={(value) => setDraftBody(tabId, value)}
             isInvalid={!isValidJson}
             placeholder={'{\n  "key": "value"\n}'}
           />

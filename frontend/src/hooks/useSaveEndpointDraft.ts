@@ -2,13 +2,10 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useUIStore } from '@/lib/store'
 import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
-import { getParamsBasePath } from '@/lib/urlUtils'
-import { pickPathParams } from '@/lib/urlTokens'
 import { toastApiError } from '@/lib/toastError'
 import { ApiError } from '@/lib/api'
-import { serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
+import { buildCurrentFormState } from '@/lib/endpointDraftDiff'
 import type { Endpoint } from '@/types/endpoint'
-import type { AuthConfig } from '@/lib/authInjector'
 
 /** `toastApiError` deliberately stays silent on a 422 — every other caller shows
  *  inline per-field errors instead. This save action has no such field-level UI (Save
@@ -46,44 +43,26 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
 
   const save = useCallback((onSettled?: (ok: boolean) => void) => {
     if (!endpoint) return
-    const authType = authDraft?.authType ?? endpoint.auth_type
-    const authConfig = authType === 'none' || authType === 'inherit'
-      ? null
-      : (authDraft?.config ? { ...authDraft.config, type: authType as AuthConfig['type'] } : endpoint.auth_config)
-
-    // Form/Urlencoded rows only serialize into `draft.body` on an explicit switch to
-    // Raw (see `setBodyMode`) — reading `draft.body` directly here would persist a
-    // stale body whenever the user edited rows without ever toggling to Raw first,
-    // which is exactly how a typed-in body used to silently vanish on reopen (the
-    // endpoint had no `body` column at all until now — see docs/phase-6.md audit).
-    // Serialize the *currently active* mode's rows the same way Raw-toggle does.
-    const effectiveMode = bodyMode ?? 'form'
-    const body = effectiveMode === 'urlencoded'
-      ? serializeUrlencodedRowsToBody(urlencodedRows ?? [])
-      : effectiveMode === 'form'
-        ? serializeFormRowsToJson(formRows ?? [])
-        : (draft?.body ?? '')
-
-    const path = getParamsBasePath(draft?.url ?? endpoint.path)
+    // The single source of truth for "what Save submits" — also used by the
+    // unsaved-changes diff (lib/endpointDraftDiff.ts) so the two can never disagree.
+    const formState = buildCurrentFormState(endpoint, {
+      draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows,
+    })
 
     setSaveStatus(tabId, 'saving')
     updateEndpoint.mutate(
       {
         id: endpoint.id,
         payload: {
-          method: draft?.method ?? endpoint.method,
-          path,
-          path_params: pickPathParams(path, pathParamDraft ?? endpoint.path_params),
-          query_params: (queryParamDraft ?? endpoint.query_params ?? []).map(
-            ({ key, value, enabled }) => ({ key, value, enabled }),
-          ),
-          headers: (draft?.headers ?? endpoint.headers ?? []).map(
-            ({ key, value, enabled }) => ({ key, value, enabled }),
-          ),
-          auth_type: authType,
-          auth_config: authConfig,
-          body: body || null,
-          body_mode: effectiveMode,
+          method: formState.method,
+          path: formState.path,
+          path_params: Object.keys(formState.pathParams).length > 0 ? formState.pathParams : null,
+          query_params: formState.queryParams,
+          headers: formState.headers,
+          auth_type: formState.authType,
+          auth_config: formState.authConfig,
+          body: formState.body || null,
+          body_mode: formState.bodyMode,
         },
       },
       {

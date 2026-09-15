@@ -1,0 +1,133 @@
+import { describe, it, expect } from 'vitest'
+import { buildCurrentFormState, savedFormStateFromEndpoint, diffEndpointFormState } from './endpointDraftDiff'
+import type { Endpoint } from '@/types/endpoint'
+
+function makeEndpoint(overrides: Partial<Endpoint> = {}): Endpoint {
+  return {
+    id: 'ep-1',
+    project_id: 'proj-1',
+    folder_id: null,
+    resource_id: null,
+    request_schema_id: null,
+    order: 0,
+    method: 'GET',
+    path: '/users',
+    name: null,
+    description: null,
+    auth_type: 'bearer',
+    auth_config: null,
+    query_params: null,
+    headers: null,
+    body: null,
+    body_mode: null,
+    path_params: null,
+    created_at: '2026-01-01T00:00:00.000000Z',
+    updated_at: '2026-01-01T00:00:00.000000Z',
+    ...overrides,
+  }
+}
+
+describe('endpointDraftDiff', () => {
+  // The exact false-positive this module was built to fix: a tab that has just been
+  // opened (draft freshly seeded, nothing edited) must never show as dirty, even when
+  // the endpoint's auth_config is `null` and the draft's own auth config has already
+  // been run through `migrateAuthConfig` (which fills in `undefined` fields).
+  it('shows no diff for an untouched, freshly-seeded draft', () => {
+    const endpoint = makeEndpoint({ auth_type: 'bearer', auth_config: null })
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'GET', url: '/users', headers: [], body: '' },
+      queryParamDraft: [],
+      pathParamDraft: {},
+      authDraft: { authType: 'bearer', config: { type: 'bearer' } },
+      bodyMode: undefined,
+      formRows: undefined,
+      urlencodedRows: undefined,
+    })
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    expect(diffEndpointFormState(current, saved)).toEqual([])
+  })
+
+  it('shows no diff when nothing at all has been drafted yet (pure fallback to the endpoint)', () => {
+    const endpoint = makeEndpoint({ method: 'POST', path: '/orders', auth_type: 'none' })
+    const current = buildCurrentFormState(endpoint, {})
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    expect(diffEndpointFormState(current, saved)).toEqual([])
+  })
+
+  it('reports a method change', () => {
+    const endpoint = makeEndpoint({ method: 'GET' })
+    const current = buildCurrentFormState(endpoint, { draft: { method: 'POST', url: '/users', headers: [], body: '' } })
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    const changes = diffEndpointFormState(current, saved)
+    expect(changes).toEqual([{ field: 'method', label: 'Method', before: 'GET', after: 'POST' }])
+  })
+
+  it('reports a path change, ignoring an appended query string', () => {
+    const endpoint = makeEndpoint({ path: '/users' })
+    const current = buildCurrentFormState(endpoint, { draft: { method: 'GET', url: '/users/mine?x=1', headers: [], body: '' } })
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    const changes = diffEndpointFormState(current, saved)
+    expect(changes).toEqual([{ field: 'path', label: 'Path', before: '/users', after: '/users/mine' }])
+  })
+
+  it('reports a header change', () => {
+    const endpoint = makeEndpoint({ headers: [{ key: 'X-A', value: '1', enabled: true }] })
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'GET', url: '/users', headers: [{ id: 'h1', key: 'X-A', value: '2', enabled: true }], body: '' },
+    })
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    const changes = diffEndpointFormState(current, saved)
+    expect(changes.map((c) => c.field)).toEqual(['headers'])
+  })
+
+  it('reports an auth change when the auth type itself is switched', () => {
+    const endpoint = makeEndpoint({ auth_type: 'none', auth_config: null })
+    const current = buildCurrentFormState(endpoint, {
+      authDraft: { authType: 'bearer', config: { type: 'bearer', token: '{{token}}' } },
+    })
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    const changes = diffEndpointFormState(current, saved)
+    expect(changes).toEqual([{ field: 'auth', label: 'Auth', before: 'No Auth', after: 'Bearer Token ({{token}})' }])
+  })
+
+  it('reports a body change for Form-mode rows', () => {
+    const endpoint = makeEndpoint({ body: null, body_mode: 'form' })
+    const current = buildCurrentFormState(endpoint, {
+      bodyMode: 'form',
+      formRows: [{ id: 'r1', key: 'email', value: 'ada@example.com', enabled: true }],
+    })
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    const changes = diffEndpointFormState(current, saved)
+    expect(changes.map((c) => c.field)).toEqual(['body'])
+  })
+
+  it('does not report a body change when the re-serialized rows match the persisted body byte-for-byte', () => {
+    const endpoint = makeEndpoint({ body: JSON.stringify({ name: 'Ada' }, null, 2), body_mode: 'form' })
+    const current = buildCurrentFormState(endpoint, {
+      bodyMode: 'form',
+      formRows: [{ id: 'r1', key: 'name', value: 'Ada', enabled: true }],
+    })
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    expect(diffEndpointFormState(current, saved)).toEqual([])
+  })
+
+  it('tolerates a null header/query-param key or value instead of crashing', () => {
+    const endpoint = makeEndpoint({
+      headers: [{ key: null as unknown as string, value: null as unknown as string, enabled: true }],
+      query_params: [{ key: null as unknown as string, value: null as unknown as string, enabled: true }],
+    })
+    const current = buildCurrentFormState(endpoint, {})
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    expect(() => diffEndpointFormState(current, saved)).not.toThrow()
+    expect(diffEndpointFormState(current, saved)).toEqual([])
+  })
+})

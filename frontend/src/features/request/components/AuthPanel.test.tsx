@@ -23,9 +23,10 @@ function makeEndpoint(overrides: Partial<Endpoint> = {}): Endpoint {
 describe('AuthPanel', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    // saveStatus is module-scoped across this file's whole run (CLAUDE.md §9) — reset
-    // per test so an earlier test's autosave doesn't leak into this one's assertion.
-    useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, [TAB_ID]: undefined as never } }))
+    // authDrafts is module-scoped across this file's whole run (CLAUDE.md §9) — reset
+    // per test so an earlier test's auth-type switch doesn't leak into this one's
+    // assertion.
+    useUIStore.setState((s) => ({ authDrafts: { ...s.authDrafts, [TAB_ID]: undefined as never } }))
   })
 
   // ── Auth type display ──────────────────────────────────────────────────────
@@ -144,19 +145,22 @@ describe('AuthPanel', () => {
     expect(screen.getByRole('textbox', { name: 'Basic auth password' })).toBeInTheDocument()
   })
 
-  // ── Shared save status reporting ────────────────────────────────────────────
+  // ── Auth draft reporting ─────────────────────────────────────────────────────
+  // The unsaved-changes dot is now derived centrally by RequestPanel from a
+  // draft-vs-saved diff (lib/endpointDraftDiff.ts) rather than flagged here — this
+  // only verifies AuthPanel still writes its own slice of that draft.
 
-  it('reports unsaved to the shared save-status store immediately after switching auth type', async () => {
+  it('writes the switched auth type into the shared auth draft immediately', async () => {
     const user = userEvent.setup()
     renderWithProviders(
       <AuthPanel endpoint={makeEndpoint({ auth_type: 'none' })} projectId={PROJECT_ID} tabId={TAB_ID} />,
     )
 
-    expect(useUIStore.getState().saveStatus[TAB_ID]).toBeUndefined()
+    expect(useUIStore.getState().authDrafts[TAB_ID]).toBeUndefined()
 
     await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
 
-    expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('unsaved')
+    expect(useUIStore.getState().authDrafts[TAB_ID]?.authType).toBe('bearer')
   })
 
   // ── Draft survives unmount (2026-08-30 auto-save removal) ───────────────────

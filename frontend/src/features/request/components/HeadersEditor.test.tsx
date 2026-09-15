@@ -633,18 +633,6 @@ describe('HeadersEditor', () => {
     ])
   })
 
-  it('marks the tab unsaved when bulk-editing headers on a saved endpoint', async () => {
-    const user = userEvent.setup()
-    seedDraft()
-    useUIStore.setState({ saveStatus: { [TAB_ID]: 'saved' } })
-    renderEditor({ endpointId: 'ep-1' })
-
-    await user.click(within(screen.getByRole('tablist', { name: 'Header input mode' })).getByRole('tab', { name: 'Bulk Edit' }))
-    await user.type(screen.getByRole('textbox', { name: 'Bulk edit headers' }), 'a: 1')
-
-    expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('unsaved')
-  })
-
   it('switches back to Table mode showing the bulk-edited rows', async () => {
     const user = userEvent.setup()
     seedDraft()

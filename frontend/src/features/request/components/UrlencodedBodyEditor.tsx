@@ -10,7 +10,6 @@ const EMPTY_ROWS: FormBodyRow[] = []
 interface UrlencodedBodyEditorProps {
   tabId: string
   projectId?: string
-  endpointId?: string
 }
 
 /**
@@ -19,42 +18,33 @@ interface UrlencodedBodyEditorProps {
  * "Load from Form" copies the Form tab's current rows here so switching
  * encoders on the same fields doesn't require retyping them.
  */
-export function UrlencodedBodyEditor({ tabId, projectId, endpointId }: UrlencodedBodyEditorProps) {
+export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorProps) {
   const rows                    = useUIStore((s) => s.urlencodedRows[tabId] ?? EMPTY_ROWS)
   const formRows                = useUIStore((s) => s.formRows[tabId] ?? EMPTY_ROWS)
   const addUrlencodedRow        = useUIStore((s) => s.addUrlencodedRow)
   const updateUrlencodedRow     = useUIStore((s) => s.updateUrlencodedRow)
   const removeUrlencodedRow     = useUIStore((s) => s.removeUrlencodedRow)
   const loadUrlencodedRowsFromForm = useUIStore((s) => s.loadUrlencodedRowsFromForm)
-  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const variableSuggestions = useAllVariableSuggestions(projectId)
 
   const hasFormRows = formRows.some((r) => r.key.trim())
 
-  // Marks the tab unsaved on every row edit — see FormBodyEditor's matching comment.
-  function markBodyUnsaved() {
-    if (!endpointId) return
-    setSaveStatus(tabId, 'unsaved')
-  }
-
+  // The unsaved-changes dot is derived from a draft-vs-saved diff (see
+  // `lib/endpointDraftDiff.ts`), so row edits no longer need to flag it themselves.
   function handleAddUrlencodedRow() {
     addUrlencodedRow(tabId)
-    markBodyUnsaved()
   }
 
   function handleUpdateUrlencodedRow(rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>) {
     updateUrlencodedRow(tabId, rowId, patch)
-    markBodyUnsaved()
   }
 
   function handleRemoveUrlencodedRow(rowId: string) {
     removeUrlencodedRow(tabId, rowId)
-    markBodyUnsaved()
   }
 
   function handleLoadFromForm() {
     loadUrlencodedRowsFromForm(tabId)
-    markBodyUnsaved()
   }
 
   return (

@@ -18,11 +18,6 @@ import type { AuthConfig } from '@/lib/authInjector'
 interface HeadersEditorProps {
   tabId: string
   projectId?: string
-  /** When set, edits mark the tab unsaved so a manual Save (RequestPanel) persists
-   * them to the endpoint's `headers` column — headers otherwise lived only in the
-   * ephemeral per-tab draft and vanished on refresh/reopen (audit F-H3). Omitted in
-   * contexts with no real endpoint (e.g. ScratchpadPanel), where edits stay draft-only. */
-  endpointId?: string
   projectDefaultHeaders?: ProjectDefaultHeader[]
   authType?: EndpointAuthType
   authConfig?: AuthConfig | null
@@ -106,7 +101,6 @@ function ForbiddenHeaderWarning({ headerKey }: { headerKey: string }) {
 export function HeadersEditor({
   tabId,
   projectId,
-  endpointId,
   projectDefaultHeaders,
   authType,
   authConfig,
@@ -121,28 +115,20 @@ export function HeadersEditor({
   const disabledProjectHeaders = useUIStore((s) => s.disabledProjectHeaders[tabId] ?? EMPTY_DISABLED)
   const toggleDisabledProjectHeader = useUIStore((s) => s.toggleDisabledProjectHeader)
 
-  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
-
-  // Marks the tab unsaved on every store mutation below — actual persistence now
-  // happens only via RequestPanel's manual Save action (2026-08-30 auto-save removal).
-  function markHeadersUnsaved() {
-    if (!endpointId) return
-    setSaveStatus(tabId, 'unsaved')
-  }
-
+  // Persistence happens only via RequestPanel's manual Save action (2026-08-30
+  // auto-save removal); the unsaved-changes dot is now derived directly from a
+  // draft-vs-saved diff (see `lib/endpointDraftDiff.ts`), so store mutations below no
+  // longer need to flag the tab unsaved themselves.
   function handleAddHeader() {
     addHeader(tabId)
-    markHeadersUnsaved()
   }
 
   function handleRemoveHeader(headerId: string) {
     removeHeader(tabId, headerId)
-    markHeadersUnsaved()
   }
 
   function handleUpdateHeader(headerId: string, patch: Partial<Omit<RequestHeader, 'id'>>) {
     updateHeader(tabId, headerId, patch)
-    markHeadersUnsaved()
   }
 
   // Bulk mode ("Table" | "Bulk Edit") is local, component-scoped state, matching the
@@ -171,7 +157,6 @@ export function HeadersEditor({
       tabId,
       parseBulkKeyValue(text).map((row) => ({ ...row, id: crypto.randomUUID() })),
     )
-    markHeadersUnsaved()
   }
 
   // Fetched once at this level and passed down — avoids redundant hook calls per row.

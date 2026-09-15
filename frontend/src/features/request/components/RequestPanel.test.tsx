@@ -258,7 +258,10 @@ describe('RequestPanel', () => {
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
-    expect(useUIStore.getState().saveStatus[ep1.id]).toBeUndefined()
+    // saveStatus is now derived from a draft-vs-saved diff (endpointDraftDiff.ts) and
+    // is written explicitly as 'saved' once the draft settles after load, rather than
+    // staying implicitly undefined until the first edit.
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved'))
 
     await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
     const postOption = await screen.findByRole('option', { name: 'POST' })
@@ -377,11 +380,18 @@ describe('RequestPanel', () => {
 
   it('persists unsaved changes via Ctrl+S', async () => {
     let patchedBody: Record<string, unknown> | null = null
+    // A real backend's list endpoint reflects a PATCH immediately — the async
+    // invalidate-then-refetch `useUpdateEndpoint` fires alongside its synchronous
+    // cache patch (see useEndpointMutations.ts) would otherwise land on this static
+    // fixture and revert `endpoint.method` back to 'GET', re-tripping the dirty diff.
+    let currentEndpoint = ep1
     server.use(
       http.patch(`${API}/endpoints/:id`, async ({ request }) => {
         patchedBody = (await request.json()) as Record<string, unknown>
-        return HttpResponse.json({ data: { ...ep1, method: 'POST' } })
+        currentEndpoint = { ...ep1, method: 'POST' }
+        return HttpResponse.json({ data: currentEndpoint })
       }),
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [currentEndpoint] })),
     )
     const user = userEvent.setup()
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
@@ -423,15 +433,20 @@ describe('RequestPanel', () => {
   })
 
   it('does not wipe an existing persisted body when saving from another sub-tab', async () => {
-    const endpointWithBody = { ...ep2, body: '{"name":"Ada"}', body_mode: 'form' as const }
+    // Body is stored pretty-printed (serializeFormRowsToJson's own format) — matching
+    // that here means a re-save that doesn't touch Body recomputes an identical string
+    // from the seeded rows, rather than looking like a body change purely from format.
+    const endpointWithBody = { ...ep2, body: JSON.stringify({ name: 'Ada' }, null, 2), body_mode: 'form' as const }
+    let currentEndpoint = endpointWithBody
     server.use(
-      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [endpointWithBody] })),
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [currentEndpoint] })),
     )
     let patchedBody: Record<string, unknown> | null = null
     server.use(
       http.patch(`${API}/endpoints/:id`, async ({ request }) => {
         patchedBody = (await request.json()) as Record<string, unknown>
-        return HttpResponse.json({ data: { ...endpointWithBody, path: '/users/updated' } })
+        currentEndpoint = { ...endpointWithBody, path: '/users/updated' }
+        return HttpResponse.json({ data: currentEndpoint })
       }),
     )
 
@@ -454,11 +469,21 @@ describe('RequestPanel', () => {
 
   it('persists edited Form-mode rows as the endpoint body on Save', async () => {
     let patchedBody: Record<string, unknown> | null = null
+    let currentEndpoint = ep2
     server.use(
       http.patch(`${API}/endpoints/:id`, async ({ request }) => {
         patchedBody = (await request.json()) as Record<string, unknown>
-        return HttpResponse.json({ data: ep2 })
+        // Echo the submitted fields back, like a real backend would — a response
+        // that silently diverges from what was submitted should (correctly) leave
+        // the tab looking unsaved, per the draft-vs-saved diff in endpointDraftDiff.ts.
+        currentEndpoint = { ...ep2, ...patchedBody } as typeof ep2
+        return HttpResponse.json({ data: currentEndpoint })
       }),
+      // A real backend's list endpoint reflects a PATCH immediately — the async
+      // invalidate-then-refetch `useUpdateEndpoint` fires alongside its synchronous
+      // cache patch would otherwise land on this static fixture and revert the body,
+      // re-tripping the dirty diff (see the matching Ctrl+S test above).
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [currentEndpoint] })),
     )
 
     const user = userEvent.setup()

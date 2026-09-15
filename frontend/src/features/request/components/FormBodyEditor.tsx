@@ -34,7 +34,6 @@ export function FormBodyEditor({
   const addFormRow    = useUIStore((s) => s.addFormRow)
   const updateFormRow = useUIStore((s) => s.updateFormRow)
   const removeFormRow = useUIStore((s) => s.removeFormRow)
-  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const variableSuggestions = useAllVariableSuggestions(projectId)
 
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -43,29 +42,19 @@ export function FormBodyEditor({
   const filledRows = rows.filter((r) => r.enabled && r.key.trim() !== '')
   const showSaveButton = filledRows.length > 0 && !hasDTO && !!endpointId && !!projectId
 
-  // Marks the tab unsaved on every row edit — persistence happens only via
-  // RequestPanel's manual Save action, matching HeadersEditor/ParamsEditor
-  // (2026-08-31: the endpoint's `body` column didn't exist until now, so this never
-  // had anywhere to report to — the Save button/Ctrl+S never appeared for a body-only
-  // edit, which is why a typed-in body silently never persisted).
-  function markBodyUnsaved() {
-    if (!endpointId) return
-    setSaveStatus(tabId, 'unsaved')
-  }
-
+  // Persistence happens only via RequestPanel's manual Save action; the
+  // unsaved-changes dot is derived from a draft-vs-saved diff (see
+  // `lib/endpointDraftDiff.ts`), so row edits no longer need to flag it themselves.
   function handleAddFormRow() {
     addFormRow(tabId)
-    markBodyUnsaved()
   }
 
   function handleUpdateFormRow(rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>) {
     updateFormRow(tabId, rowId, patch)
-    markBodyUnsaved()
   }
 
   function handleRemoveFormRow(rowId: string) {
     removeFormRow(tabId, rowId)
-    markBodyUnsaved()
   }
 
   return (

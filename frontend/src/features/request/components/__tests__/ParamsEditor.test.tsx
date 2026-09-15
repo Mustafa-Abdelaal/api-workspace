@@ -128,14 +128,13 @@ describe('ParamsEditor', () => {
     expect(await screen.findByLabelText('Path param id value')).toBeInTheDocument()
   })
 
-  it('stores an edited path param value and marks the endpoint tab unsaved', () => {
+  it('stores an edited path param value', () => {
     seedDraft('/cart/:cart')
     renderWithProviders(<ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} />)
 
     fireEvent.change(screen.getByLabelText('Path param cart value'), { target: { value: '{{cartId}}' } })
 
     expect(useUIStore.getState().pathParamDrafts[tabId]).toEqual({ cart: '{{cartId}}' })
-    expect(useUIStore.getState().saveStatus[tabId]).toBe('unsaved')
   })
 
   it('counts path params toward onCountChange', () => {

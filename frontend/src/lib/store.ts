@@ -10,6 +10,7 @@ import { serializeFormRowsToJson, serializeUrlencodedRowsToBody, parseJsonBodyTo
 import { useExecutionStore } from '@/stores/executionStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
+import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 
 // ── Draft seeding (shared by initDraft and syncDraftFromServer) ───────────────
 
@@ -689,6 +690,13 @@ interface RequestState {
   saveStatus: Record<string, SaveStatus>
   setSaveStatus: (tabId: string, status: SaveStatus) => void
 
+  /** The last-computed draft-vs-saved diff for each endpoint tab (see
+   *  `lib/endpointDraftDiff.ts`) — mirrors `saveStatus` in being written only while
+   *  that tab's RequestPanel is mounted, so TabBar's unsaved-dot hover tooltip can
+   *  read it for any tab without RequestPanel needing to be currently rendered. */
+  draftChanges: Record<string, DraftFieldChange[]>
+  setDraftChanges: (tabId: string, changes: DraftFieldChange[]) => void
+
   // ── Resource field manager (cross-component "open resource X for editing") ──
 
   /** Resource id currently open in ResourceFieldManager, or null when closed.
@@ -1037,6 +1045,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextPathParamDrafts = { ...get().pathParamDrafts }
     const nextAuthDrafts = { ...get().authDrafts }
     const nextSaveStatus = { ...get().saveStatus }
+    const nextDraftChanges = { ...get().draftChanges }
     for (const id of removedIds) {
       delete nextDrafts[id]
       delete nextChainRules[id]
@@ -1053,6 +1062,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       delete nextPathParamDrafts[id]
       delete nextAuthDrafts[id]
       delete nextSaveStatus[id]
+      delete nextDraftChanges[id]
       useExecutionStore.getState().clearTab(id)
     }
 
@@ -1078,6 +1088,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       pathParamDrafts: nextPathParamDrafts,
       authDrafts: nextAuthDrafts,
       saveStatus: nextSaveStatus,
+      draftChanges: nextDraftChanges,
     })
   },
 
@@ -1171,7 +1182,6 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   setAuthDraft: (tabId, authType, config) => {
     set((s) => ({
       authDrafts: { ...s.authDrafts, [tabId]: { authType, config } },
-      saveStatus: { ...s.saveStatus, [tabId]: 'unsaved' },
     }))
   },
 
@@ -1357,7 +1367,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   clearDraft: (tabId) => {
-    const { requestDrafts, chainRules, bodyModes, formRows, urlencodedRows, queryParamDrafts, pathParamDrafts, authDrafts, saveStatus } = get()
+    const { requestDrafts, chainRules, bodyModes, formRows, urlencodedRows, queryParamDrafts, pathParamDrafts, authDrafts, saveStatus, draftChanges } = get()
     const nextDrafts = { ...requestDrafts }
     delete nextDrafts[tabId]
     const nextChainRules = { ...chainRules }
@@ -1376,6 +1386,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     delete nextAuthDrafts[tabId]
     const nextSaveStatus = { ...saveStatus }
     delete nextSaveStatus[tabId]
+    const nextDraftChanges = { ...draftChanges }
+    delete nextDraftChanges[tabId]
     useExecutionStore.getState().clearTab(tabId)
     set({
       requestDrafts: nextDrafts,
@@ -1387,6 +1399,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       pathParamDrafts: nextPathParamDrafts,
       authDrafts: nextAuthDrafts,
       saveStatus: nextSaveStatus,
+      draftChanges: nextDraftChanges,
     })
   },
 
@@ -1628,6 +1641,11 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   setSaveStatus: (tabId, status) => {
     set((s) => ({ saveStatus: { ...s.saveStatus, [tabId]: status } }))
+  },
+
+  draftChanges: {},
+  setDraftChanges: (tabId, changes) => {
+    set((s) => ({ draftChanges: { ...s.draftChanges, [tabId]: changes } }))
   },
 
   // ── Resource field manager ────────────────────────────────────────────────
@@ -1913,6 +1931,7 @@ export function resetUIStore() {
     dismissedContractNudges: {},
     activeSubTab: {},
     saveStatus: {},
+    draftChanges: {},
     queryParamDrafts: {},
     pathParamDrafts: {},
     authDrafts: {},
