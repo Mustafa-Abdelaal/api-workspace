@@ -23,9 +23,11 @@ interface PostmanImportTreeProps {
 // shown with the same tri-state checkbox behavior users already expect from a file
 // tree (checking a folder selects everything inside it; unchecking one of its
 // descendants pulls the folder's own checkbox back to the dashed/indeterminate state).
-// Nesting visuals (border-l guide + ml-3 capped at depth 3) mirror FolderTreePanel's
+// Nesting visuals (border-l guide + ml-3 capped at depth 6) mirror FolderTreePanel's
 // own FolderRow so a collection nested near the 20-level import cap doesn't run its
-// indentation off the edge of this narrower dialog. Deliberately skips
+// indentation off the edge of this narrower dialog — 6 comfortably covers real
+// collections (a 4-level-deep Api/V2/User/Attendance-style API is common) while still
+// guarding the pathological case. Deliberately skips
 // FolderTreePanel's full role="tree" roving-tabindex/arrow-key model (`role="tree"`
 // below is descriptive only) — this is a one-shot import preview, not a persistent
 // nav surface, so plain sequential Tab through each row's chevron/checkbox is enough.
@@ -84,9 +86,15 @@ export function PostmanImportTree({ folders, endpoints, selectedIds, onChange }:
     onChange(next)
   }
 
-  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id))
-  const someVisibleSelected = visibleIds.some((id) => selectedIds.has(id))
-  const selectedVisibleCount = visibleIds.filter((id) => selectedIds.has(id)).length
+  // The master checkbox and the "X of Y" summary always reflect and act on *every*
+  // endpoint, never just the currently-matching/visible subset — search is purely a
+  // display filter. An earlier version scoped both to the matching subset while
+  // filtering (e.g. showing "2 of 2 selected" for a search that matched 2 of 90
+  // already-selected endpoints), which silently hid the true 90-of-100 selection
+  // state and was reported as actively misleading (2026-09-15 user report). The
+  // `{n} shown` qualifier below is the only filter-aware part of this line now.
+  const allSelected = allIds.length > 0 && allIds.every((id) => selectedIds.has(id))
+  const someSelected = allIds.some((id) => selectedIds.has(id))
 
   const isEmpty = roots.length === 0 && rootEndpoints.length === 0
   const noMatches = isFiltering && !isEmpty && visibleIds.length === 0
@@ -137,16 +145,19 @@ export function PostmanImportTree({ folders, endpoints, selectedIds, onChange }:
       </div>
       <div className="flex items-center gap-2 border-b border-border bg-muted/30 px-2 py-1.5">
         <Checkbox
-          aria-label={allVisibleSelected ? 'Deselect all endpoints' : 'Select all endpoints'}
-          checked={allVisibleSelected}
-          indeterminate={!allVisibleSelected && someVisibleSelected}
-          onCheckedChange={(v) => toggleIds(visibleIds, v === true)}
-          disabled={visibleIds.length === 0}
+          aria-label={allSelected ? 'Deselect all endpoints' : 'Select all endpoints'}
+          checked={allSelected}
+          indeterminate={!allSelected && someSelected}
+          onCheckedChange={(v) => toggleIds(allIds, v === true)}
+          disabled={allIds.length === 0}
         />
-        <span className="text-[11px] font-medium text-muted-foreground">
-          {isFiltering
-            ? `${selectedVisibleCount} of ${visibleIds.length} matching endpoint${visibleIds.length === 1 ? '' : 's'} selected`
-            : `${selectedIds.size} of ${allIds.length} endpoint${allIds.length === 1 ? '' : 's'} selected`}
+        <span className="text-[11px] font-medium text-muted-foreground" aria-live="polite" aria-atomic="true">
+          {selectedIds.size} of {allIds.length} endpoint{allIds.length === 1 ? '' : 's'} selected
+          {/* Not dimmed further via opacity — text-muted-foreground already reads as
+              secondary against the row's own bold count, and a lower-opacity variant of it
+              measured 4.23:1 against the light-theme background (WCAG AA needs 4.5:1 for
+              normal text), found auditing this exact line, 2026-09-15. */}
+          {isFiltering && <span> · {visibleIds.length} shown</span>}
         </span>
       </div>
       <div className="max-h-64 sm:max-h-[50vh] overflow-y-auto p-1" role="tree" aria-label="Collection contents">
@@ -207,14 +218,17 @@ function FolderNode({ node, depth, selectedIds, onToggle, matchedIds, expandToke
   }, [expandToken])
 
   const descendantIds = useMemo(() => allDescendantEndpointIds(node), [node])
-  const visibleDescendantIds = matchedIds ? descendantIds.filter((id) => matchedIds.has(id)) : descendantIds
 
   // Hide folders with nothing matching the current search — same "filter endpoints,
-  // folders just follow" rule as FolderTreePanel.tsx's sidebar filter.
-  if (matchedIds && visibleDescendantIds.length === 0) return null
+  // folders just follow" rule as FolderTreePanel.tsx's sidebar filter. The checkbox
+  // and count below still cover this folder's *full* descendant set, not just the
+  // matching ones — same reasoning as the top-level summary above: a search result
+  // count masquerading as the real selection count is what got reported as
+  // misleading, not the act of hiding non-matching rows.
+  if (matchedIds && !descendantIds.some((id) => matchedIds.has(id))) return null
 
-  const state = folderCheckState(visibleDescendantIds, selectedIds)
-  const selectedCount = visibleDescendantIds.filter((id) => selectedIds.has(id)).length
+  const state = folderCheckState(descendantIds, selectedIds)
+  const selectedCount = descendantIds.filter((id) => selectedIds.has(id)).length
 
   // Force-expand while filtering so a match below is actually visible, regardless of
   // this folder's own collapsed/expanded state.
@@ -236,17 +250,17 @@ function FolderNode({ node, depth, selectedIds, onToggle, matchedIds, expandToke
           aria-label={`${node.folder.name} folder`}
           checked={state === 'checked'}
           indeterminate={state === 'indeterminate'}
-          onCheckedChange={(v) => onToggle(visibleDescendantIds, v === true)}
+          onCheckedChange={(v) => onToggle(descendantIds, v === true)}
         />
         <FolderIcon size={12} className="shrink-0 text-muted-foreground" />
         <span className="flex-1 min-w-0 truncate text-xs">{node.folder.name}</span>
         <span className="shrink-0 pr-2 text-[10px] text-muted-foreground font-mono">
-          {selectedCount}/{visibleDescendantIds.length}
+          {selectedCount}/{descendantIds.length}
         </span>
       </div>
       {isExpanded && (
         <div
-          className={cn('border-l border-border/50 pl-1', depth < 3 && 'ml-3')}
+          className={cn('border-l border-border/50 pl-1', depth < 6 && 'ml-3')}
           role="group"
           aria-label={`${node.folder.name} contents`}
         >
@@ -284,10 +298,16 @@ function EndpointNode({ endpoint, selectedIds, onToggle }: EndpointNodeProps) {
   return (
     <div
       className={cn(
-        'h-7 px-1 flex items-center gap-1 rounded-sm hover:bg-accent hover:text-accent-foreground',
+        'h-7 px-2 flex items-center gap-1.5 rounded-sm hover:bg-accent hover:text-accent-foreground',
         !checked && 'opacity-60',
       )}
     >
+      {/* Invisible spacer matching FolderNode's leading chevron button (w-4, same gap-1.5
+          rhythm) — without it an endpoint's checkbox lands ~26px left of a sibling folder's
+          own checkbox at the same nesting depth (this row has no chevron of its own), making
+          endpoints look like they spill outside their parent folder rather than nest under
+          it (reported as "positioned left of/outside the folder", 2026-09-15). */}
+      <span className="shrink-0 w-4 h-4" aria-hidden="true" />
       <Checkbox
         aria-label={`${endpoint.method} ${endpoint.path || endpoint.name}`}
         checked={checked}

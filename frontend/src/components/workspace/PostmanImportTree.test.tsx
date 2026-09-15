@@ -125,7 +125,25 @@ describe('PostmanImportTree', () => {
     // "Auth" (which does have a match) stays visible.
     expect(screen.getByText('Auth')).toBeInTheDocument()
     expect(screen.queryByText('Tokens')).not.toBeInTheDocument()
-    expect(screen.getByText('1 of 1 matching endpoint selected')).toBeInTheDocument()
+    // The header keeps reporting the true, full-set count (3 of 3) — filtering to 1 match
+    // must never make it read "1 of 1 selected" (reported as actively misleading when a
+    // 90-of-100 selection filtered down to 2 matches suddenly read "2 of 2 selected",
+    // 2026-09-15). The match count is a separate, clearly-secondary "shown" qualifier.
+    expect(screen.getByText('3 of 3 endpoints selected')).toBeInTheDocument()
+    expect(screen.getByText('· 1 shown')).toBeInTheDocument()
+  })
+
+  it('a folder’s own count stays truthful (full descendant set) while filtering hides some of its children', async () => {
+    const user = userEvent.setup()
+    // Auth (f1) has 2 real descendants: its own "login" endpoint plus "refresh" nested
+    // under its "Tokens" child folder. Both are selected.
+    render(<StatefulTree initial={new Set(['e1', 'e2', 'e3'])} />)
+
+    await user.type(screen.getByRole('textbox', { name: /search endpoints/i }), 'login')
+
+    // Only "login" matches and is shown, but Auth's badge must still read "2/2" (its real,
+    // full selected/total count) — not "1/1", which would misreport "refresh" as gone.
+    expect(screen.getByText('2/2')).toBeInTheDocument()
   })
 
   it('shows a no-match message, clearable from the search box, when nothing matches', async () => {
@@ -164,18 +182,20 @@ describe('PostmanImportTree', () => {
     expect(screen.getByRole('checkbox', { name: 'GET /health' })).toBeChecked()
   })
 
-  it('the top checkbox while searching only toggles the matching endpoints, leaving the rest of the selection untouched', async () => {
+  it('the top checkbox always toggles every endpoint, even while a search is narrowing what’s shown', async () => {
     const user = userEvent.setup()
     render(<StatefulTree initial={new Set(['e1', 'e2', 'e3'])} />)
 
     await user.type(screen.getByRole('textbox', { name: /search endpoints/i }), 'login')
     await user.click(screen.getByRole('checkbox', { name: 'Deselect all endpoints' }))
-    expect(screen.getByText('0 of 1 matching endpoint selected')).toBeInTheDocument()
+    // Unchecking the top box while only "login" is visible still deselects everything —
+    // the master checkbox's scope never changes with the filter.
+    expect(screen.getByText('0 of 3 endpoints selected')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Clear search' }))
     expect(screen.getByRole('checkbox', { name: 'GET /login' })).not.toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'GET /refresh' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'GET /health' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET /refresh' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET /health' })).not.toBeChecked()
   })
 
   it('Collapse all hides every folder’s contents and Expand all restores them, without touching selection', async () => {

@@ -6,6 +6,16 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -45,6 +55,14 @@ const TARGET_HINTS: Record<'inherit' | 'none', string> = {
   none: 'Endpoints will send no Authorization header at all.',
 }
 
+// This mutates live auth config on every selected endpoint in one shot — for a handful of
+// endpoints that's an easy-to-undo, low-stakes edit (just reopen the dialog), but for a large
+// fraction of a real 100-300-endpoint project it's the kind of change worth a second look
+// before it fires. 20 is small enough that the default "select all, deselect the login
+// endpoint" flow on a typical small project still submits in one click (2026-09-15 design
+// review, P1).
+const CONFIRM_THRESHOLD = 20
+
 /**
  * "Select endpoints, reassign their auth" — reuses the Postman-import picker
  * (tri-state folder tree, select-all-then-deselect) against the project's real
@@ -63,6 +81,7 @@ export function BulkAuthReassignDialog({ open, onOpenChange, projectId }: BulkAu
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(endpoints.map((e) => e.id)))
   const [target, setTarget] = useState<'inherit' | 'none'>('inherit')
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
   // Reseed selection to "everything" once per dialog open — matches the import
   // picker's own default (select all, then deselect a couple). Waits for the
@@ -80,7 +99,7 @@ export function BulkAuthReassignDialog({ open, onOpenChange, projectId }: BulkAu
     }
   }, [open, endpoints, hasSeeded])
 
-  function handleSubmit() {
+  function performUpdate() {
     if (selectedIds.size === 0) return
     const authType: EndpointAuthType = target
     bulkUpdateAuth.mutate(
@@ -89,14 +108,45 @@ export function BulkAuthReassignDialog({ open, onOpenChange, projectId }: BulkAu
     )
   }
 
+  function handleSubmitClick() {
+    if (selectedIds.size === 0) return
+    if (selectedIds.size > CONFIRM_THRESHOLD) { setConfirmOpen(true); return }
+    performUpdate()
+  }
+
+  function handleConfirm() {
+    setConfirmOpen(false)
+    performUpdate()
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto" resizable maximizable>
+      {/* `inert` while the confirm below is open: Base UI's Dialog backdrop only ever dims
+          the *page* behind the first dialog it opens for — a second (nested) dialog stacks
+          its own card on top but does not re-cover or block the first dialog's still-mounted
+          content underneath, so without this, a real click still lands on this dialog's own
+          Cancel/Update buttons (and its still-live Select/search/tree) right through the
+          confirmation (found via a real, non-programmatic click during the 2026-09-15 polish
+          pass — this app's own `Checkbox`/`Select` hidden-input suppression already
+          establishes `inert` as the fix for exactly this "block interaction with what's
+          visually covered" class of bug). */}
+      <DialogContent
+        className="sm:max-w-md max-h-[85vh] overflow-y-auto overflow-x-hidden"
+        resizable
+        maximizable
+        inert={confirmOpen}
+      >
         <DialogHeader>
           <DialogTitle>Reassign Endpoint Auth</DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3">
+        {/* `min-w-0` is load-bearing: this is a grid item of DialogContent, whose default
+            "automatic minimum size" is its content's min-content width — without it, a long
+            endpoint URL deep in the tree (nothing here wraps) refuses to shrink and forces
+            the whole dialog into a horizontal scroll (visible once DialogContent itself
+            became a scroll container above; found testing against a 5-level-deep, long-URL
+            fixture project, 2026-09-15). */}
+        <div className="flex flex-col gap-3 min-w-0">
           <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Set selected endpoints to</Label>
             <Select value={target} onValueChange={(v) => setTarget(v as 'inherit' | 'none')}>
@@ -127,7 +177,7 @@ export function BulkAuthReassignDialog({ open, onOpenChange, projectId }: BulkAu
           <Button
             size="sm"
             className="h-8 text-xs"
-            onClick={handleSubmit}
+            onClick={handleSubmitClick}
             disabled={selectedIds.size === 0 || bulkUpdateAuth.isPending}
           >
             {bulkUpdateAuth.isPending
@@ -136,6 +186,24 @@ export function BulkAuthReassignDialog({ open, onOpenChange, projectId }: BulkAu
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Update {selectedIds.size} endpoints?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This sets auth to &ldquo;{TARGET_LABELS[target]}&rdquo; on {selectedIds.size} endpoints right away —
+              there&rsquo;s no bulk undo, though each endpoint can still be changed back individually.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setConfirmOpen(false)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirm}>
+              Update {selectedIds.size} endpoints
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   )
 }

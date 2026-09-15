@@ -6,10 +6,44 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { mockUser, mockEndpoints, mockProjects } from '@/test/handlers'
+import type { Endpoint } from '@/types/endpoint'
 import { BulkAuthReassignDialog } from './BulkAuthReassignDialog'
 
 const API = 'http://localhost:8000/api'
 const projectId = mockProjects[0].id
+
+// One over CONFIRM_THRESHOLD (20) — scoped to this file via a GET override rather than
+// added to the shared `mockEndpoints` fixture, so no other test's endpoint-count
+// assertions on this project shift underneath them.
+function manyEndpoints(count: number): Endpoint[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `01JRTEST000000BULK${String(i).padStart(4, '0')}`,
+    project_id: projectId,
+    folder_id: null,
+    resource_id: null,
+    request_schema_id: null,
+    order: i,
+    method: 'GET',
+    path: `/bulk-${i}`,
+    name: null,
+    description: null,
+    auth_type: 'bearer',
+    auth_config: null,
+    query_params: null,
+    headers: null,
+    body: null,
+    body_mode: null,
+    path_params: null,
+    created_at: '2026-01-01T00:00:00.000000Z',
+    updated_at: '2026-01-01T00:00:00.000000Z',
+  }))
+}
+
+function useManyEndpoints(count: number) {
+  server.use(
+    http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: manyEndpoints(count) })),
+  )
+}
 
 describe('BulkAuthReassignDialog', () => {
   beforeEach(() => {
@@ -60,5 +94,77 @@ describe('BulkAuthReassignDialog', () => {
     await waitFor(() => expect(submitted).not.toBeNull())
     expect(submitted!.auth_type).toBe('inherit')
     expect(new Set(submitted!.endpoint_ids)).toEqual(new Set(projectEndpointIds))
+  })
+
+  it('asks for confirmation instead of submitting immediately when more than 20 endpoints are selected', async () => {
+    useManyEndpoints(25)
+    let submitted = false
+    server.use(
+      http.patch(`${API}/projects/:projectId/endpoints/bulk-auth`, () => {
+        submitted = true
+        return HttpResponse.json({ data: [] })
+      }),
+    )
+
+    const user = userEvent.setup()
+    renderWithProviders(<BulkAuthReassignDialog open onOpenChange={() => {}} projectId={projectId} />)
+
+    await screen.findByRole('tree')
+    await waitFor(() => expect(document.body.textContent).toContain('25 of 25 endpoint'))
+
+    await user.click(screen.getByRole('button', { name: 'Update 25 endpoints' }))
+
+    expect(await screen.findByRole('heading', { name: 'Update 25 endpoints?' })).toBeInTheDocument()
+    expect(submitted).toBe(false)
+  })
+
+  it('submits after confirming a large bulk update', async () => {
+    useManyEndpoints(25)
+    let submitted: { endpoint_ids: string[]; auth_type: string } | null = null
+    server.use(
+      http.patch(`${API}/projects/:projectId/endpoints/bulk-auth`, async ({ request }) => {
+        submitted = (await request.json()) as typeof submitted
+        return HttpResponse.json({ data: [] })
+      }),
+    )
+
+    const user = userEvent.setup()
+    renderWithProviders(<BulkAuthReassignDialog open onOpenChange={() => {}} projectId={projectId} />)
+
+    await screen.findByRole('tree')
+    await waitFor(() => expect(document.body.textContent).toContain('25 of 25 endpoint'))
+    await user.click(screen.getByRole('button', { name: 'Update 25 endpoints' }))
+    await screen.findByRole('heading', { name: 'Update 25 endpoints?' })
+
+    await user.click(screen.getByRole('button', { name: 'Update 25 endpoints' }))
+
+    await waitFor(() => expect(submitted).not.toBeNull())
+    expect(submitted!.endpoint_ids).toHaveLength(25)
+  })
+
+  it('cancelling the confirmation submits nothing and leaves the dialog usable', async () => {
+    useManyEndpoints(25)
+    let submitted = false
+    server.use(
+      http.patch(`${API}/projects/:projectId/endpoints/bulk-auth`, () => {
+        submitted = true
+        return HttpResponse.json({ data: [] })
+      }),
+    )
+
+    const user = userEvent.setup()
+    renderWithProviders(<BulkAuthReassignDialog open onOpenChange={() => {}} projectId={projectId} />)
+
+    await screen.findByRole('tree')
+    await waitFor(() => expect(document.body.textContent).toContain('25 of 25 endpoint'))
+    await user.click(screen.getByRole('button', { name: 'Update 25 endpoints' }))
+    await screen.findByRole('heading', { name: 'Update 25 endpoints?' })
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Update 25 endpoints?' })).not.toBeInTheDocument())
+    expect(submitted).toBe(false)
+    // The underlying dialog is still there, ready to try again — not silently discarded.
+    expect(screen.getByRole('button', { name: 'Update 25 endpoints' })).toBeEnabled()
   })
 })
