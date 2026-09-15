@@ -114,16 +114,20 @@ export interface DraftFieldChange {
   after: string
 }
 
+// Deliberately does *not* filter out a blank-key row — an added-but-not-yet-typed
+// row is exactly what makes `headers`/`queryParams` differ from the saved side in
+// the first place (an empty row still isn't in `endpoint.headers`), so dropping it
+// here made "before"/"after" collapse to the same "(none)" string on both sides —
+// the tooltip looked like nothing had changed for the one case that made the dot
+// light up to begin with (found live-testing the hover tooltip).
 function describeHeaders(rows: EndpointHeaderRow[]): string {
-  const active = rows.filter((r) => r.key.trim())
-  if (active.length === 0) return '(none)'
-  return active.map((r) => `${r.enabled ? '' : '(off) '}${r.key}: ${r.value}`).join(', ')
+  if (rows.length === 0) return '(none)'
+  return rows.map((r) => `${r.enabled ? '' : '(off) '}${r.key.trim() || '(unnamed)'}: ${r.value}`).join(', ')
 }
 
 function describeQueryParams(rows: QueryParamRow[]): string {
-  const active = rows.filter((r) => r.key.trim())
-  if (active.length === 0) return '(none)'
-  return active.map((r) => `${r.enabled ? '' : '(off) '}${r.key}=${r.value}`).join('&')
+  if (rows.length === 0) return '(none)'
+  return rows.map((r) => `${r.enabled ? '' : '(off) '}${r.key.trim() || '(unnamed)'}=${r.value}`).join('&')
 }
 
 function describePathParams(values: Record<string, string>): string {

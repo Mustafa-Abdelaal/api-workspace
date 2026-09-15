@@ -85,6 +85,20 @@ describe('endpointDraftDiff', () => {
     expect(changes.map((c) => c.field)).toEqual(['headers'])
   })
 
+  it('describes a newly-added, not-yet-named header row rather than showing "(none) -> (none)"', () => {
+    const endpoint = makeEndpoint({ headers: [] })
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'GET', url: '/users', headers: [{ id: 'h1', key: '', value: '', enabled: true }], body: '' },
+    })
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    const [change] = diffEndpointFormState(current, saved)
+    expect(change.field).toBe('headers')
+    expect(change.before).toBe('(none)')
+    expect(change.after).not.toBe('(none)')
+    expect(change.after).toContain('(unnamed)')
+  })
+
   it('reports an auth change when the auth type itself is switched', () => {
     const endpoint = makeEndpoint({ auth_type: 'none', auth_config: null })
     const current = buildCurrentFormState(endpoint, {
