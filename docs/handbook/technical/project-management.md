@@ -61,6 +61,9 @@ If a request already has an explicit `Authorization` header set by hand, none of
 
 Worth flagging precisely, since it's an exception to the rule in the section below: updating the Project's own type/config here goes through the same general-purpose "update this project" operation that Name/Description/Base URL use, and that operation performs **no role check at all** — only "is this user a member of the project, at all." The interface hides the editing controls from anyone who isn't Owner/Backend, but the update request itself doesn't re-verify that if called directly.
 
+#### Bulk endpoint auth reassignment
+A separate, one-shot server operation retargets many endpoints' auth at once instead of requiring one edit per endpoint: given a project, a list of endpoint ids, and a target auth type/config, it writes every named endpoint's own `auth_type`/`auth_config` in a single transaction. It's the same plain field-level update "editing an Endpoint" already performs, just looped server-side across a batch instead of one endpoint per client request — no new validation or auth-resolution concept, just fewer round trips. This is genuinely restricted to Owner/Backend, the same as any other endpoint-authoring operation (see Roles below).
+
 ### Login Token Automation
 This is a small, self-contained request/response cycle that reuses the exact same request-dispatch mechanism as any manually-sent request (see the Endpoints technical guide for what "dispatch" means and the direct-vs-proxy split — it applies here identically). Concretely, clicking "Refresh Token":
 
@@ -68,6 +71,8 @@ This is a small, self-contained request/response cycle that reuses the exact sam
 2. Sends it.
 3. Reads the JSON response body and walks down the configured path (a dot-separated pointer like `data.access_token`) to find the token value. The path has to land on a primitive — a path that stops on an object or an array counts as "not found," rather than saving a stringified object as if it were a token.
 4. Writes that value into the *Environment* scope's variable store, under whatever key you configured (default `token`, which is also the variable Bearer auth falls back to for an endpoint carrying no token of its own — the two defaults are deliberately the same name so the features compose) — a normal update-or-create, so it either creates a new environment variable or overwrites the existing one. The configured key is treated as a variable *name*: a `{{token}}`-style value left over from the field's autocomplete is unwrapped to `token` before the write.
+
+Two things besides a manual click trigger this exact same cycle: the single-request Run view (see the Endpoints technical guide's frontend-architecture section) calls it before sending, if the auth about to be used needs a token variable that's currently empty — and once more, after a response comes back `401`, retrying the original request exactly once with the freshly-written token before giving up and surfacing the error. Both are scoped to the Run view only; a Workflow step never triggers this on its own, since a Workflow can fire many requests concurrently and racing several simultaneous refreshes against the same environment variable was judged not worth the added complexity for what Workflows are for.
 
 Unlike Project Default Auth above, this one genuinely is restricted server-side to Owner/Backend — see the Roles section below.
 

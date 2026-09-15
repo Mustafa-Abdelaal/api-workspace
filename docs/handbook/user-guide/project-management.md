@@ -53,6 +53,8 @@ Pick one of four types:
 | **Basic Auth** | Username + Password, each accepting a literal value or a `{{variable}}`. |
 | **API Key** | Which variable holds the key (defaults to `api_key`), and which header to send it in (defaults to `X-API-Key`). The key field accepts either a bare variable name (`api_key`) or a `{{variable}}` reference — including one picked from its own autocomplete. |
 
+Every endpoint already defaults to "Inherit from Project" the moment it's created — imported endpoints too — so Project Default Auth is usually already what most of your endpoints resolve to for free. For the rest (existing endpoints set to something else, or a batch you want to consolidate after the fact), **Reassign endpoint auth…** on this tab opens a picker listing every endpoint and folder in the project, everything selected by default — uncheck the ones you want left alone (a login endpoint that genuinely needs its own credentials, say) — and applies your chosen auth type/config to every endpoint you leave checked, in one batch.
+
 ### 3b. Login Token Automation — "log into the API you're testing"
 
 This is unrelated to logging into Postboy itself. It's a convenience for APIs that require you to log in and get back a session token before you can call anything else.
@@ -65,6 +67,8 @@ Set it up once per Environment:
 4. Optionally rename the variable the token gets saved into (defaults to `token` — the same name Bearer auth looks for when an endpoint has no token of its own, so the two features line up out of the box). This is a variable *name*; if you pick it from the autocomplete and it comes out as `{{token}}`, Postboy saves the bare name.
 
 Click **Refresh Token**, and Postboy fires that login request for you, pulls the token out of the response, and writes it straight into the active environment's variables — so any request referencing `{{token}}` immediately picks up the fresh value. Handy for OAuth-protected or session-token-protected APIs where tokens expire and you don't want to copy-paste a new one by hand every time.
+
+You don't always have to click it yourself, either: sending a request from the single-request Run view (not a Workflow) that needs this token, while the token variable is currently empty, triggers the same login flow automatically first. And if a request comes back `401` with Login Token Automation configured, Run does one automatic refresh-and-retry before showing you the error — so a token that's merely expired usually recovers on its own without you noticing.
 
 > Both Auth features are editable only by the **Owner** or a **Backend**-role member — Frontend/QA members see a read-only summary. For Login Token Automation this is genuinely locked down: a Frontend/QA member cannot change it no matter how they try. Project Default Auth's own type/config is a softer case — see the [technical guide](../technical/project-management.md#roles-whats-genuinely-enforced-precisely) if you need the exact detail.
 
