@@ -322,7 +322,7 @@ describe('useRefreshAuthToken', () => {
 
     const { result } = await renderReadyHook(makeAuthConfig())
 
-    let pendingRefresh!: Promise<void>
+    let pendingRefresh!: Promise<boolean>
     act(() => { pendingRefresh = result.current.refresh() })
     await waitFor(() => expect(result.current.isPending).toBe(true))
 

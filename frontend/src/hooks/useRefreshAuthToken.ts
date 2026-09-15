@@ -47,14 +47,17 @@ export function useRefreshAuthToken({
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(projectId ?? '')
   const upsertEnvVariable = useUpsertEnvironmentVariable(environmentId, projectId)
 
-  const refresh = useCallback(async () => {
+  // Returns whether the refresh actually landed a fresh token — lets a caller like
+  // useExecuteRequest's auto-refresh-and-retry compose this programmatically instead
+  // of only polling `error`/`isPending` from a button click.
+  const refresh = useCallback(async (): Promise<boolean> => {
     if (!authConfig?.login_endpoint_id || !loginEndpoint) {
       setError('Select a login endpoint first')
-      return
+      return false
     }
     if (!authConfig.token_path?.trim()) {
       setError('Set a response token path first')
-      return
+      return false
     }
 
     setIsPending(true)
@@ -91,7 +94,7 @@ export function useRefreshAuthToken({
 
       if (result.response.status === 0 || result.response.status >= 400) {
         setError(`Login request failed (${result.response.status || 'network error'})`)
-        return
+        return false
       }
 
       let parsedBody: unknown = null
@@ -99,18 +102,22 @@ export function useRefreshAuthToken({
         parsedBody = JSON.parse(result.response.body)
       } catch {
         setError('Login response is not valid JSON')
-        return
+        return false
       }
 
       const token = resolveJsonPath(parsedBody, authConfig.token_path)
       if (token === null) {
         setError(`Path "${authConfig.token_path}" not found in response`)
-        return
+        return false
       }
 
       // `token_variable_key` is a variable *name*, but its editor is a `VariableInput` with
       // suggestions, so an already-saved config may hold `{{token}}` (audit F-A2/F-A5).
       await upsertEnvVariable.mutateAsync({ key: unwrapVariableKey(authConfig.token_variable_key), value: token })
+      return true
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Token refresh failed')
+      return false
     } finally {
       setIsPending(false)
     }

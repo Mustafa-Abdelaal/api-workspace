@@ -1,7 +1,8 @@
 import { useCallback, useMemo } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
-import { interpolate, buildVariableMap } from '@/lib/interpolation'
+import { interpolate, buildVariableMap, unwrapVariableKey } from '@/lib/interpolation'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
@@ -14,11 +15,29 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore } from '@/stores/journalStore'
 import { useCreateRequestHistoryEntry } from '@/features/history/queries/useRequestHistory'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
-import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
+import {
+  useEnvironmentVariableList,
+  useUpsertEnvironmentVariable,
+  useEnvironmentAuthConfig,
+  environmentVariableQueryKey,
+} from '@/features/variables/queries/useEnvironments'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
 import type { ChainRule } from '@/types/chain'
 import type { FormBodyRow } from '@/types/request'
+import type { EnvironmentVariable } from '@/types/variable'
+
+// First scope in the array wins — mirrors buildRequest's own [session, env, project,
+// global] precedence, used to check whether the Login-Token-Automation-managed
+// variable currently has a real value before sending (see execute()'s pre-flight
+// refresh below).
+function resolveFromScopes(key: string, scopes: Record<string, string>[]): string {
+  for (const scope of scopes) {
+    if (key in scope) return scope[key]
+  }
+  return ''
+}
 
 const EMPTY_CHAIN_RULES: ChainRule[] = []
 const EMPTY_FORM_ROWS: FormBodyRow[] = []
@@ -86,6 +105,22 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const upsertProjectVariable = useUpsertProjectVariable(selectedProjectId)
   const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId, selectedProjectId)
 
+  const queryClient = useQueryClient()
+  // Login Token Automation, reused here (not just its own manual "Refresh" button in
+  // Project Settings) to auto-refresh a token that's empty before the first send, and
+  // to retry exactly once after a 401 — client-side only, matching Phase 6 Guardrail 2
+  // ("client stays the only dispatcher"). Scoped to this single-request Send path;
+  // the Scenario Suite runner's N-thread fan-out would need its own dedup guard to
+  // avoid firing the login request N times on a shared 401 and is out of scope here.
+  const { data: envAuthConfig } = useEnvironmentAuthConfig(activeEnvironmentId)
+  const hasLoginAutomation = !!(envAuthConfig?.login_endpoint_id && envAuthConfig?.token_path?.trim())
+  const { refresh: refreshAuthToken } = useRefreshAuthToken({
+    projectId: selectedProjectId,
+    environmentId: activeEnvironmentId,
+    projectBaseUrl,
+    authConfig: envAuthConfig,
+  })
+
   const setLoading = useExecutionStore((s) => s.setLoading)
   const setSuccess = useExecutionStore((s) => s.setSuccess)
   const setError = useExecutionStore((s) => s.setError)
@@ -104,12 +139,15 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // divergent reimplementation (audit F-B4: the old inline fallback did naive string
   // concatenation for the base URL, never interpolated `{{baseUrl}}`, and carried no
   // project defaults or auth). Returns `null` before the draft initializes.
-  const buildRequest = useCallback((): BuiltExecutionRequest | null => {
+  const buildRequest = useCallback((overrides?: { envVarRows?: EnvironmentVariable[] }): BuiltExecutionRequest | null => {
     if (!draft) return null
 
-    // Scope resolution order: Session → Active Environment → Project → Global
+    // Scope resolution order: Session → Active Environment → Project → Global.
+    // `overrides.envVarRows` lets execute()'s auto-refresh-and-retry rebuild the
+    // request with a just-refreshed token read straight from the query cache,
+    // without waiting for this hook's own `envVarRows` to reflect it on next render.
     const sessionScope = sessionOverrides
-    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const envScope = buildVariableMap((overrides?.envVarRows ?? envVarRows).map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const globalScope = buildVariableMap(globalVariables)
     const scopes = [sessionScope, envScope, projectScope, globalScope]
@@ -199,9 +237,38 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
   const execute = useCallback(async () => {
     if (isLoading) return
-    const built = buildRequest()
+    let built = buildRequest()
     if (!built) return
-    const { request, unresolvedKeys } = built
+
+    // Auto-refresh before the first send when Login Token Automation is configured
+    // and its managed token variable is currently empty — missing from every scope
+    // entirely (never fetched yet) or present with an empty value (cleared/expired) —
+    // same effect as clicking "Refresh" in Project Settings' Auth tab, just automatic.
+    // Runs *before* the unresolved-keys block below: a variable that doesn't exist at
+    // all yet is exactly the "unresolved" case that block would otherwise reject the
+    // send for, so refreshing first is what lets a first-ever send succeed unattended.
+    if (hasLoginAutomation && envAuthConfig) {
+      const tokenKey = unwrapVariableKey(envAuthConfig.token_variable_key)
+      const currentScopes = [
+        sessionOverrides,
+        buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
+        buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
+        buildVariableMap(globalVariables),
+      ]
+      if (!resolveFromScopes(tokenKey, currentScopes).trim()) {
+        const refreshed = await refreshAuthToken()
+        if (refreshed) {
+          const freshEnvRows = activeEnvironmentId
+            ? queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey(activeEnvironmentId))
+            : undefined
+          const rebuilt = buildRequest({ envVarRows: freshEnvRows })
+          if (rebuilt) built = rebuilt
+        }
+      }
+    }
+
+    let request = built.request
+    const { unresolvedKeys } = built
 
     // Block entirely — zero dispatch — when any `{{variable}}`/`{pathParam}` is still
     // unresolved, mirroring the Workflow runner's pre-flight block (`useRunScenarioSuite.ts`)
@@ -225,7 +292,27 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     setLoading(tabId)
 
     setLastExecutedRequest(tabId, request)
-    const result = await dispatch(request)
+    let result = await dispatch(request)
+
+    // A 401 might just mean the token expired since it was last fetched — refresh
+    // once and retry the exact same request once before surfacing it, instead of
+    // interrupting the user for what's often just a short-lived-token hiccup. If the
+    // retry also fails (or the refresh itself fails), the 401 is shown as normal —
+    // exactly one retry, never a loop.
+    if (result.response.status === 401 && hasLoginAutomation) {
+      const refreshed = await refreshAuthToken()
+      if (refreshed) {
+        const freshEnvRows = activeEnvironmentId
+          ? queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey(activeEnvironmentId))
+          : undefined
+        const retryBuilt = buildRequest({ envVarRows: freshEnvRows })
+        if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
+          request = retryBuilt.request
+          setLastExecutedRequest(tabId, request)
+          result = await dispatch(request)
+        }
+      }
+    }
 
     if (result.response.status === 0) {
       setError(tabId, result.response.statusText)
@@ -318,6 +405,14 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     upsertGlobalVariable,
     upsertProjectVariable,
     upsertEnvVariable,
+    hasLoginAutomation,
+    envAuthConfig,
+    refreshAuthToken,
+    queryClient,
+    sessionOverrides,
+    envVarRows,
+    projectVarRows,
+    globalVariables,
   ])
 
   return { execute, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables }

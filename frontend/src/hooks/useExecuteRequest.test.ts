@@ -1666,4 +1666,172 @@ describe('useExecuteRequest', () => {
       expect(preview?.request.headers['Content-Type']).toBe('application/json')
     })
   })
+
+  // ── Login Token Automation: auto-refresh-if-empty, retry-once-on-401 ────────
+
+  describe('Login Token Automation integration', () => {
+    const LOGIN_URL = 'https://api.example.com/login'
+    const loginEndpoint = {
+      id: 'endpoint-login',
+      project_id: 'proj-1',
+      folder_id: null,
+      order: 0,
+      resource_id: null,
+      request_schema_id: null,
+      method: 'POST' as const,
+      path: LOGIN_URL,
+      name: 'Login',
+      description: null,
+      auth_type: 'none' as const,
+      auth_config: null,
+      query_params: null,
+      headers: null,
+      body: null,
+      body_mode: null,
+      path_params: null,
+      created_at: '',
+      updated_at: '',
+    }
+
+    function mockLoginAutomation(options: { envVars?: EnvironmentVariable[] } = {}) {
+      server.use(
+        http.get(`${API}/projects/proj-1/endpoints`, () => HttpResponse.json({ data: [loginEndpoint] })),
+        http.get(`${API}/environments/env-1/auth-config`, () => HttpResponse.json({
+          data: {
+            id: 'auth-cfg-1',
+            environment_id: 'env-1',
+            login_endpoint_id: loginEndpoint.id,
+            token_path: 'token',
+            username: 'alice',
+            password: 'secret',
+            username_field: 'username',
+            password_field: 'password',
+            token_variable_key: 'access_token',
+            created_at: '',
+            updated_at: '',
+          },
+        })),
+        http.get(`${API}/environments/env-1/variables`, () => HttpResponse.json({ data: options.envVars ?? [] })),
+        http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
+          const body = (await request.json()) as { key: string; value: string }
+          return HttpResponse.json({ data: makeEnvVar(body.key, body.value) }, { status: 201 })
+        }),
+        http.put(`${API}/environment-variables/:id`, async ({ params, request }) => {
+          const body = (await request.json()) as { value: string }
+          const existing = options.envVars?.find((v) => v.id === params.id)
+          return HttpResponse.json({ data: makeEnvVar(existing?.key ?? 'access_token', body.value) })
+        }),
+        http.get(`${API}/projects/proj-1/default-headers`, () => HttpResponse.json({ data: [] })),
+      )
+    }
+
+    function renderReady() {
+      const rendered = renderHookWithProviders(() =>
+        useExecuteRequest(TAB_ID, { authType: 'bearer', authConfig: { type: 'bearer', token: '{{access_token}}' } as never, projectId: 'proj-1' }),
+      )
+      return rendered
+    }
+
+    it('refreshes the token before the first send when it is currently empty, then sends with it', async () => {
+      let capturedAuth: string | null = null
+      server.use(
+        http.post(LOGIN_URL, () => HttpResponse.json({ token: 'fresh-token' })),
+        http.get(TEST_URL, ({ request }) => {
+          capturedAuth = request.headers.get('Authorization')
+          return HttpResponse.json({ ok: true })
+        }),
+      )
+      mockLoginAutomation({ envVars: [] })
+      seedDraft()
+      activateEnvironment('env-1')
+
+      const { queryClient, result } = renderReady()
+      await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+
+      await act(async () => { await result.current.execute() })
+
+      expect(capturedAuth).toBe('Bearer fresh-token')
+      expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
+    })
+
+    it('does not refresh before sending when the token variable already has a value', async () => {
+      let loginCalls = 0
+      server.use(
+        http.post(LOGIN_URL, () => { loginCalls++; return HttpResponse.json({ token: 'fresh-token' }) }),
+        http.get(TEST_URL, () => HttpResponse.json({ ok: true })),
+      )
+      mockLoginAutomation({ envVars: [makeEnvVar('access_token', 'already-set')] })
+      seedDraft()
+      activateEnvironment('env-1')
+
+      const { queryClient, result } = renderReady()
+      await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+
+      await act(async () => { await result.current.execute() })
+
+      expect(loginCalls).toBe(0)
+    })
+
+    it('retries exactly once after a 401, refreshing the token in between, and succeeds', async () => {
+      let requestCount = 0
+      server.use(
+        http.post(LOGIN_URL, () => HttpResponse.json({ token: 'fresh-token' })),
+        http.get(TEST_URL, ({ request }) => {
+          requestCount++
+          const auth = request.headers.get('Authorization')
+          if (auth === 'Bearer fresh-token') return HttpResponse.json({ ok: true })
+          return HttpResponse.json({ message: 'Unauthenticated' }, { status: 401 })
+        }),
+      )
+      mockLoginAutomation({ envVars: [makeEnvVar('access_token', 'stale-token')] })
+      seedDraft()
+      activateEnvironment('env-1')
+
+      const { queryClient, result } = renderReady()
+      await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+
+      await act(async () => { await result.current.execute() })
+
+      expect(requestCount).toBe(2)
+      expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
+    })
+
+    it('surfaces the 401 as normal after a retry that still fails, without looping further', async () => {
+      let requestCount = 0
+      server.use(
+        http.post(LOGIN_URL, () => HttpResponse.json({ token: 'still-bad-token' })),
+        http.get(TEST_URL, () => {
+          requestCount++
+          return HttpResponse.json({ message: 'Unauthenticated' }, { status: 401 })
+        }),
+      )
+      mockLoginAutomation({ envVars: [makeEnvVar('access_token', 'stale-token')] })
+      seedDraft()
+      activateEnvironment('env-1')
+
+      const { queryClient, result } = renderReady()
+      await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+
+      await act(async () => { await result.current.execute() })
+
+      expect(requestCount).toBe(2)
+      expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(401)
+    })
+
+    it('does not attempt a refresh on 401 when no Login Token Automation is configured', async () => {
+      let requestCount = 0
+      server.use(
+        http.get(`${API}/environments/env-1/auth-config`, () => HttpResponse.json({ data: null })),
+        http.get(`${API}/projects/proj-1/default-headers`, () => HttpResponse.json({ data: [] })),
+        http.get(TEST_URL, () => { requestCount++; return HttpResponse.json({ message: 'no' }, { status: 401 }) }),
+      )
+      seedDraft()
+      activateEnvironment('env-1')
+
+      const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID, { projectId: 'proj-1' }))
+      await act(async () => { await result.current.execute() })
+
+      expect(requestCount).toBe(1)
+    })
+  })
 })

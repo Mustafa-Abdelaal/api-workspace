@@ -181,12 +181,24 @@ export function useUpsertEnvironmentVariable(envId: string | null, projectId: st
       }
       return createEnvironmentVariable(envId, { key, value })
     },
-    onSuccess: (_data, { key }) => {
+    onSuccess: (updated, { key }) => {
       if (isReservedBaseUrlKey(key)) {
         if (projectId) void queryClient.invalidateQueries({ queryKey: projectsQueryKey })
         return
       }
       if (envId) {
+        // Patch the cache synchronously with the mutation's own response (mirrors
+        // useUpdateEndpoint's fix in useEndpointMutations.ts) — a caller that reads
+        // this variable again immediately after awaiting the mutation (e.g.
+        // useExecuteRequest's auto-refresh-and-retry-on-401) would otherwise see the
+        // pre-update value until the async invalidate below resolves.
+        if (updated && 'environment_id' in updated) {
+          queryClient.setQueryData<EnvironmentVariable[]>(environmentVariableQueryKey(envId), (old) => {
+            if (!old) return old
+            const exists = old.some((v) => v.id === updated.id)
+            return exists ? old.map((v) => (v.id === updated.id ? updated : v)) : [...old, updated]
+          })
+        }
         void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
       }
     },
