@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api'
-import type { Endpoint, CreateEndpointPayload, UpdateEndpointPayload } from '@/types/endpoint'
+import type { Endpoint, EndpointAuthType, CreateEndpointPayload, UpdateEndpointPayload } from '@/types/endpoint'
+import type { AuthConfig } from '@/lib/authInjector'
 
 interface EndpointResponse {
   data: Endpoint
@@ -42,5 +43,16 @@ export async function deleteEndpoint(id: string): Promise<void> {
 
 export async function duplicateEndpoint(id: string): Promise<Endpoint> {
   const res = await apiFetch<EndpointResponse>(`/endpoints/${id}/duplicate`, { method: 'POST' })
+  return res.data
+}
+
+export async function bulkUpdateEndpointAuth(
+  projectId: string,
+  payload: { endpoint_ids: string[]; auth_type: EndpointAuthType; auth_config?: AuthConfig | null },
+): Promise<Endpoint[]> {
+  const res = await apiFetch<EndpointListResponse>(`/projects/${projectId}/endpoints/bulk-auth`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
   return res.data
 }

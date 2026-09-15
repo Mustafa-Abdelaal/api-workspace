@@ -7,7 +7,7 @@ import { server } from '@/test/server'
 import { useAuthStore } from '@/lib/authStore'
 import { mockUser, mockEndpoints, mockProjects, mockCreatedEndpointId } from '@/test/handlers'
 import { useEndpointList } from './useEndpointList'
-import { useCreateEndpoint, useUpdateEndpoint, useDeleteEndpoint, useRemoveStringFromEndpoints } from './useEndpointMutations'
+import { useCreateEndpoint, useUpdateEndpoint, useDeleteEndpoint, useRemoveStringFromEndpoints, useBulkUpdateEndpointAuth } from './useEndpointMutations'
 import type { Endpoint } from '@/types/endpoint'
 
 const API = 'http://localhost:8000/api'
@@ -226,6 +226,40 @@ describe('useRemoveStringFromEndpoints', () => {
     await waitFor(() => expect(result.current.remove.isError).toBe(true))
 
     expect(result.current.remove.isSuccess).toBe(false)
+  })
+})
+
+describe('useBulkUpdateEndpointAuth', () => {
+  it('sends the selected endpoint ids and target auth type, and patches the cached list from the response', async () => {
+    let fetchCount = 0
+    let submitted: Record<string, unknown> | null = null
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => {
+        fetchCount++
+        return HttpResponse.json({ data: mockEndpoints })
+      }),
+      http.patch(`${API}/projects/:projectId/endpoints/bulk-auth`, async ({ request }) => {
+        submitted = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({
+          data: [{ ...mockEndpoints[0], auth_type: 'inherit', auth_config: null }],
+        })
+      }),
+    )
+
+    const Wrapper = makeSharedWrapper()
+    const { result } = renderHook(
+      () => ({ list: useEndpointList(projectId), bulk: useBulkUpdateEndpointAuth(projectId) }),
+      { wrapper: Wrapper },
+    )
+
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true))
+    const countBefore = fetchCount
+
+    result.current.bulk.mutate({ endpointIds: [mockEndpoints[0].id], authType: 'inherit' })
+    await waitFor(() => expect(result.current.bulk.isSuccess).toBe(true))
+
+    expect(submitted).toEqual({ endpoint_ids: [mockEndpoints[0].id], auth_type: 'inherit', auth_config: null })
+    expect(fetchCount).toBeGreaterThan(countBefore)
   })
 })
 

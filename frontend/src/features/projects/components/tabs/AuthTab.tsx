@@ -13,6 +13,7 @@ import { useUpdateProject } from '@/features/projects/queries/useProjectMutation
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { LoginTokenAutomationSection } from '@/features/variables/components/LoginTokenAutomationSection'
+import { BulkAuthReassignDialog } from './BulkAuthReassignDialog'
 import { migrateAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { Project } from '@/types/project'
@@ -40,6 +41,7 @@ export function AuthTab({ project }: AuthTabProps) {
   const [config, setConfig] = useState<AuthConfig>(() =>
     migrateAuthConfig(project.default_auth_config as AuthConfig | null, currentType),
   )
+  const [bulkReassignOpen, setBulkReassignOpen] = useState(false)
 
   const updateProject = useUpdateProject()
   const suggestions = useAllVariableSuggestions()
@@ -188,6 +190,25 @@ export function AuthTab({ project }: AuthTabProps) {
           {updateProject.isPending ? 'Saving…' : 'Save'}
         </Button>
       </div>
+
+      <div className="flex flex-col gap-1.5 pt-1 border-t border-border">
+        <Label className="text-xs text-muted-foreground pt-3">Existing Endpoints</Label>
+        <p className="text-[11px] text-muted-foreground">
+          Select endpoints to switch their own auth to Inherit from Project (or No Auth) in one batch —
+          e.g. select all, then deselect a login endpoint that needs its own auth.
+        </p>
+        <div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 px-3 text-xs"
+            onClick={() => setBulkReassignOpen(true)}
+          >
+            Reassign endpoint auth…
+          </Button>
+        </div>
+      </div>
+      <BulkAuthReassignDialog open={bulkReassignOpen} onOpenChange={setBulkReassignOpen} projectId={project.id} />
 
       <LoginTokenAutomationSection project={project} canEdit={canEdit} />
     </div>

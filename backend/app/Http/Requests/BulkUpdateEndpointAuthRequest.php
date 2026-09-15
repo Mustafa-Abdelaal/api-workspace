@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Http\Requests;
+
+use App\Enums\AuthType;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class BulkUpdateEndpointAuthRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        return [
+            'endpoint_ids' => ['required', 'array', 'min:1', 'max:500'],
+            'endpoint_ids.*' => ['string'],
+            'auth_type' => ['required', Rule::enum(AuthType::class)],
+            'auth_config' => ['sometimes', 'nullable', 'array'],
+        ];
+    }
+}

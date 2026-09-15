@@ -2,11 +2,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { toastApiError } from '@/lib/toastError'
 import { ApiError } from '@/lib/api'
-import { createEndpoint, updateEndpoint, deleteEndpoint, duplicateEndpoint, listEndpoints } from '@/features/endpoints/api'
+import { createEndpoint, updateEndpoint, deleteEndpoint, duplicateEndpoint, listEndpoints, bulkUpdateEndpointAuth } from '@/features/endpoints/api'
 import { stripStringFromEndpoint } from '@/features/endpoints/lib/stripEndpointString'
 import { endpointListQueryKey } from './useEndpointList'
 import { useUIStore } from '@/lib/store'
-import type { CreateEndpointPayload, UpdateEndpointPayload, Endpoint } from '@/types/endpoint'
+import type { CreateEndpointPayload, UpdateEndpointPayload, Endpoint, EndpointAuthType } from '@/types/endpoint'
+import type { AuthConfig } from '@/lib/authInjector'
 
 export function useCreateEndpoint(projectId: string) {
   const queryClient = useQueryClient()
@@ -29,7 +30,15 @@ export function useUpdateEndpoint(projectId: string) {
   return useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: UpdateEndpointPayload }) =>
       updateEndpoint(id, payload),
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      // Patch the cached list synchronously with the mutation's own response, the
+      // same pattern useCreateEndpoint already uses above — without this, callers
+      // reading `endpoint` via useEndpointList (RequestPanel's dirty-diff included)
+      // see stale pre-save values until the async invalidate below resolves, which
+      // used to be able to re-trip the unsaved-changes dot right after a real save.
+      queryClient.setQueryData<Endpoint[]>(endpointListQueryKey(projectId), (old) =>
+        old ? old.map((e) => (e.id === updated.id ? updated : e)) : old,
+      )
       void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
     },
   })
@@ -118,6 +127,29 @@ export function useRemoveStringFromEndpoints(projectId: string) {
       }
       toastApiError(error)
     },
+  })
+}
+
+export function useBulkUpdateEndpointAuth(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { endpointIds: string[]; authType: EndpointAuthType; authConfig?: AuthConfig | null }) =>
+      bulkUpdateEndpointAuth(projectId, {
+        endpoint_ids: payload.endpointIds,
+        auth_type: payload.authType,
+        auth_config: payload.authConfig ?? null,
+      }),
+    onSuccess: (updated) => {
+      const byId = new Map(updated.map((e) => [e.id, e]))
+      queryClient.setQueryData<Endpoint[]>(endpointListQueryKey(projectId), (old) =>
+        old ? old.map((e) => byId.get(e.id) ?? e) : old,
+      )
+      void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
+      toast.success(
+        updated.length === 1 ? 'Updated auth on 1 endpoint' : `Updated auth on ${updated.length} endpoints`,
+      )
+    },
+    onError: (error) => toastApiError(error),
   })
 }
 

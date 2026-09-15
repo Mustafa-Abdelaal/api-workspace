@@ -77,6 +77,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('projects.endpoints', EndpointController::class)
         ->shallow();
     Route::post('endpoints/{endpoint}/duplicate', [EndpointController::class, 'duplicate']);
+    Route::patch('projects/{project}/endpoints/bulk-auth', [EndpointController::class, 'bulkUpdateAuth']);
 
     Route::get('projects/{project}/dtos', [RequestDTOController::class, 'indexForProject']);
     Route::get('endpoints/{endpoint}/dto', [RequestDTOController::class, 'show']);

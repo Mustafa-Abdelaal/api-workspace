@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -59,6 +60,28 @@ class EndpointService extends BaseService
         $endpoint->update($dto->toArray());
 
         return $endpoint;
+    }
+
+    /**
+     * Reassigns auth_type/auth_config on every given endpoint, scoped strictly to
+     * $project — an id for another project is silently dropped rather than 404ing
+     * the whole batch, matching the picker's own selection being built only from
+     * that project's own endpoint tree. Used by the "bulk reassign endpoint auth"
+     * tool in Project Settings' Auth tab, whose primary use case is selecting most/
+     * all of a project's endpoints and switching them to 'inherit'.
+     */
+    public function bulkUpdateAuth(Project $project, User $user, array $endpointIds, string $authType, ?array $authConfig): Collection
+    {
+        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+
+        return DB::transaction(function () use ($project, $endpointIds, $authType, $authConfig) {
+            $endpoints = $project->endpoints()->whereIn('id', $endpointIds)->get();
+            foreach ($endpoints as $endpoint) {
+                $endpoint->update(['auth_type' => $authType, 'auth_config' => $authConfig]);
+            }
+
+            return $endpoints;
+        });
     }
 
     public function delete(Endpoint $endpoint, User $user): void

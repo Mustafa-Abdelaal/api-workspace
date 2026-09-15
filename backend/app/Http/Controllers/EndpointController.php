@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\DataTransferObjects\EndpointDTO;
+use App\Http\Requests\BulkUpdateEndpointAuthRequest;
 use App\Http\Requests\StoreEndpointRequest;
 use App\Http\Requests\UpdateEndpointRequest;
 use App\Http\Resources\EndpointResource;
@@ -77,5 +78,19 @@ class EndpointController extends BaseController
         $resource = new EndpointResource($copy);
 
         return $resource->response()->setStatusCode(201);
+    }
+
+    public function bulkUpdateAuth(BulkUpdateEndpointAuthRequest $request, string $project): AnonymousResourceCollection
+    {
+        $project = $this->projectService->findForUser($request->user(), $project);
+        $updated = $this->endpointService->bulkUpdateAuth(
+            $project,
+            $request->user(),
+            $request->validated('endpoint_ids'),
+            $request->validated('auth_type'),
+            $request->validated('auth_config') ?? null,
+        );
+
+        return EndpointResource::collection($updated);
     }
 }
