@@ -40,7 +40,7 @@ interface ExtractResourceDialogProps {
 type PathKey = string
 
 interface BranchState {
-  status: 'extracted' | 'skipped'
+  status: 'extracted' | 'linked' | 'skipped'
   resourceId?: string
   resourceName?: string
 }
@@ -212,7 +212,7 @@ export function ExtractResourceDialog({
       const childPath = joinPath(path, b.key)
       const state = branchState[childPath]
       const type = b.kind === 'array' ? 'array' : 'object'
-      if (state?.status === 'extracted' && state.resourceId) {
+      if ((state?.status === 'extracted' || state?.status === 'linked') && state.resourceId) {
         return [{
           name: b.key,
           type,
@@ -261,6 +261,27 @@ export function ExtractResourceDialog({
   }
 
   function handleUndoSkip(path: PathKey) {
+    setBranchState((prev) => {
+      const next = { ...prev }
+      delete next[path]
+      return next
+    })
+  }
+
+  // Points this branch at an already-existing project Resource (e.g. the same
+  // UnitResource nested 3× under large_unit/avg_unit/small_unit) instead of forcing
+  // either a brand-new extraction or an opaque plain field — the field-level
+  // `resource_id` reference this writes is exactly what "Extract as Resource" and
+  // manual field editing already use, so no new data model was needed here.
+  function handleLinkExisting(path: PathKey, resourceId: string) {
+    const resource = resources.find((r) => r.id === resourceId)
+    if (!resource) return
+    setBranchState((prev) => ({ ...prev, [path]: { status: 'linked', resourceId, resourceName: resource.name } }))
+  }
+
+  // Unlike Undo on an extraction, this never deletes anything — the resource
+  // existed before this dialog touched it and is very likely used elsewhere too.
+  function handleUndoLinked(path: PathKey) {
     setBranchState((prev) => {
       const next = { ...prev }
       delete next[path]
@@ -431,6 +452,20 @@ export function ExtractResourceDialog({
                         </button>
                       </>
                     )}
+                    {state?.status === 'linked' && (
+                      <>
+                        <span className="text-[10px] font-mono text-sky-600 dark:text-sky-400 shrink-0">
+                          = {state.resourceName}
+                        </span>
+                        <button
+                          type="button"
+                          className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline shrink-0"
+                          onClick={() => handleUndoLinked(childPath)}
+                        >
+                          Undo
+                        </button>
+                      </>
+                    )}
                     {state?.status === 'skipped' && (
                       <>
                         <span
@@ -473,6 +508,24 @@ export function ExtractResourceDialog({
                         >
                           Extract as Resource →
                         </Button>
+                        {resources.length > 0 && (
+                          <Select onValueChange={(v) => { if (typeof v === 'string') handleLinkExisting(childPath, v) }}>
+                            <SelectTrigger
+                              size="sm"
+                              className="h-6 w-32 text-[10px]"
+                              aria-label={`Use existing resource for ${branch.key}`}
+                            >
+                              <SelectValue placeholder="Use existing…" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {resources.map((r) => (
+                                <SelectItem key={r.id} value={r.id} className="text-xs font-mono">
+                                  {r.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
                         <button
                           type="button"
                           className="text-[10px] text-muted-foreground hover:text-foreground underline-offset-2 hover:underline shrink-0"
@@ -523,7 +576,12 @@ export function ExtractResourceDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto" initialFocus={nameInputRef}>
+      <DialogContent
+        className="sm:max-w-lg max-h-[85vh] overflow-y-auto"
+        initialFocus={nameInputRef}
+        resizable
+        maximizable
+      >
         <DialogHeader>
           <DialogTitle className="text-sm">Extract Response Resource</DialogTitle>
         </DialogHeader>

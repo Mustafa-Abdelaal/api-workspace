@@ -19,3 +19,28 @@ export interface UpdateResourcePayload {
   description?: string | null
   parent_id?: string | null
 }
+
+export interface ResourceUsageEndpoint {
+  id: string
+  name: string | null
+  method: string
+  path: string
+}
+
+export interface ResourceUsageChild {
+  id: string
+  name: string
+}
+
+export interface ResourceUsageNestedField {
+  field_name: string
+  parent_type: 'dto' | 'resource'
+  parent_id: string
+  parent_name: string
+}
+
+export interface ResourceUsages {
+  children: ResourceUsageChild[]
+  endpoints: ResourceUsageEndpoint[]
+  nested_in_fields: ResourceUsageNestedField[]
+}

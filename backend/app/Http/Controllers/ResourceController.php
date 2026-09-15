@@ -69,4 +69,11 @@ class ResourceController extends BaseController
 
         return response()->noContent();
     }
+
+    public function usages(Request $request, string $resource): JsonResponse
+    {
+        $resource = $this->resourceService->findForUser($request->user(), $resource);
+
+        return response()->json(['data' => $this->resourceService->getUsages($resource)]);
+    }
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Layers, Plus, ChevronRight, Trash2 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
-import { useResourceList } from '@/features/resources/queries/useResourceList'
+import { useResourceList, useResourceUsages } from '@/features/resources/queries/useResourceList'
 import { useDeleteResource } from '@/features/resources/queries/useResourceMutations'
 import { ResourceFormModal } from './ResourceFormModal'
 import { ResourceFieldManager } from './ResourceFieldManager'
@@ -83,6 +83,7 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
               return (
                 <ResourceDeleteConfirm
                   key={resource.id}
+                  resourceId={resource.id}
                   resourceName={resource.name}
                   isPending={deleteResource.isPending}
                   onConfirm={() => handleDeleteConfirm(resource.id)}
@@ -182,6 +183,7 @@ function ResourceRow({ resource, allResources, canEdit, onOpen, onDelete }: Reso
 // ── ResourceDeleteConfirm ─────────────────────────────────────────────────────
 
 interface ResourceDeleteConfirmProps {
+  resourceId: string
   resourceName: string
   isPending: boolean
   onConfirm: () => void
@@ -189,34 +191,64 @@ interface ResourceDeleteConfirmProps {
 }
 
 function ResourceDeleteConfirm({
+  resourceId,
   resourceName,
   isPending,
   onConfirm,
   onCancel,
 }: ResourceDeleteConfirmProps) {
+  // Fetched the moment this confirm row appears — surfaces exactly which endpoints,
+  // child resources, and nested fields would block the delete up front, instead of
+  // only after a blocked attempt's generic "cannot be deleted" sentence (found via
+  // UX audit: "doesn't say which").
+  const { data: usages, isLoading: usagesLoading } = useResourceUsages(resourceId, true)
+  const hasUsages = !!usages && (usages.children.length + usages.endpoints.length + usages.nested_in_fields.length > 0)
+
   return (
-    <div className="px-2 py-1 flex items-center gap-2 text-xs rounded-sm bg-destructive/10">
-      <span className="flex-1 text-muted-foreground truncate">
-        Delete <span className="text-foreground font-mono">{resourceName}</span>?
-      </span>
-      <Button
-        variant="destructive"
-        size="sm"
-        className="h-6 px-2 text-[10px]"
-        onClick={onConfirm}
-        disabled={isPending}
-      >
-        {isPending ? '…' : 'Delete'}
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-6 px-2 text-[10px]"
-        onClick={onCancel}
-        disabled={isPending}
-      >
-        Cancel
-      </Button>
+    <div className="px-2 py-1.5 flex flex-col gap-1.5 text-xs rounded-sm bg-destructive/10">
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-muted-foreground truncate">
+          Delete <span className="text-foreground font-mono">{resourceName}</span>?
+        </span>
+        <Button
+          variant="destructive"
+          size="sm"
+          className="h-6 px-2 text-[10px]"
+          onClick={onConfirm}
+          disabled={isPending || hasUsages}
+          title={hasUsages ? 'Remove the references below first' : undefined}
+        >
+          {isPending ? '…' : 'Delete'}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-6 px-2 text-[10px]"
+          onClick={onCancel}
+          disabled={isPending}
+        >
+          Cancel
+        </Button>
+      </div>
+      {usagesLoading && (
+        <p className="text-[10px] text-muted-foreground">Checking what uses this resource…</p>
+      )}
+      {hasUsages && (
+        <div className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+          <span className="text-foreground font-medium">Can't delete — still in use by:</span>
+          {usages.endpoints.map((e) => (
+            <span key={e.id} className="truncate">• Endpoint: {e.method} {e.path}{e.name ? ` (${e.name})` : ''}</span>
+          ))}
+          {usages.children.map((c) => (
+            <span key={c.id} className="truncate">• Resource "{c.name}" extends this one</span>
+          ))}
+          {usages.nested_in_fields.map((f, i) => (
+            <span key={i} className="truncate">
+              • Field "{f.field_name}" on {f.parent_type === 'dto' ? 'DTO' : 'Resource'} "{f.parent_name}"
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

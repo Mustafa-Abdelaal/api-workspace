@@ -81,6 +81,42 @@ describe('ResourcePanel', () => {
     expect(screen.getByText('UserResource')).toBeInTheDocument()
   })
 
+  it('shows what uses the resource and disables Delete when it is in use', async () => {
+    server.use(
+      http.get(`${API}/resources/:id/usages`, () =>
+        HttpResponse.json({
+          data: {
+            children: [],
+            endpoints: [{ id: 'ep-1', name: 'List Users', method: 'GET', path: '/users' }],
+            nested_in_fields: [],
+          },
+        }),
+      ),
+    )
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('UserResource'))
+
+    fireEvent.click(screen.getAllByRole('button', { name: /delete resource/i })[0])
+
+    await waitFor(() => expect(screen.getByText(/GET \/users/)).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /^delete$/i })).toBeDisabled()
+  })
+
+  it('leaves Delete enabled when the resource has no usages', async () => {
+    server.use(
+      http.get(`${API}/resources/:id/usages`, () =>
+        HttpResponse.json({ data: { children: [], endpoints: [], nested_in_fields: [] } }),
+      ),
+    )
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('UserResource'))
+
+    fireEvent.click(screen.getAllByRole('button', { name: /delete resource/i })[0])
+
+    await waitFor(() => expect(screen.queryByText(/checking what uses this resource/i)).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /^delete$/i })).not.toBeDisabled()
+  })
+
   it('cancel on delete confirm restores list', async () => {
     renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('UserResource'))

@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\DataTransferObjects\ResourceDTO;
 use App\Enums\ProjectRole;
+use App\Models\Endpoint;
 use App\Models\Field;
 use App\Models\Project;
+use App\Models\RequestDTO;
 use App\Models\Resource;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
@@ -54,6 +56,38 @@ class ResourceService extends BaseService
         $resource->update($dto->toArray());
 
         return $resource;
+    }
+
+    /**
+     * Everything currently referencing this resource, surfaced up front so a user
+     * deciding whether to delete it isn't stuck guessing which of the three delete
+     * guards below (child resources / endpoints / nested fields) would actually
+     * fire, or what specifically it's blocked on — previously the generic 422
+     * message named none of it (found via UX audit: "doesn't say which").
+     */
+    public function getUsages(Resource $resource): array
+    {
+        $nestedFields = Field::where('resource_id', $resource->id)->with('fieldable')->get();
+
+        return [
+            'children' => $resource->children()->get(['id', 'name'])
+                ->map(fn (Resource $r) => ['id' => $r->id, 'name' => $r->name])->values()->all(),
+            'endpoints' => $resource->endpoints()->get(['id', 'name', 'method', 'path'])
+                ->map(fn (Endpoint $e) => ['id' => $e->id, 'name' => $e->name, 'method' => $e->method, 'path' => $e->path])
+                ->values()->all(),
+            'nested_in_fields' => $nestedFields->map(function (Field $field) {
+                $isDto = $field->fieldable_type === RequestDTO::class;
+
+                return [
+                    'field_name' => $field->name,
+                    'parent_type' => $isDto ? 'dto' : 'resource',
+                    'parent_id' => $field->fieldable_id,
+                    'parent_name' => $isDto
+                        ? ($field->fieldable?->endpoint?->name ?: $field->fieldable?->endpoint?->path ?? 'Unknown endpoint')
+                        : ($field->fieldable?->name ?? 'Unknown resource'),
+                ];
+            })->values()->all(),
+        ];
     }
 
     public function delete(Resource $resource, User $user): void

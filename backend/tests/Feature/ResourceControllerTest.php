@@ -6,6 +6,7 @@ use App\Models\Endpoint;
 use App\Models\Field;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Models\RequestDTO;
 use App\Models\Resource;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -462,5 +463,116 @@ class ResourceControllerTest extends TestCase
         $project->delete();
 
         $this->assertDatabaseCount('resources', 0);
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/resources/{resource}/usages
+    // -------------------------------------------------------------------------
+
+    public function test_usages_returns_empty_lists_for_an_unused_resource(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/resources/{$resource->id}/usages")
+            ->assertStatus(200)
+            ->assertJson(['data' => ['children' => [], 'endpoints' => [], 'nested_in_fields' => []]]);
+    }
+
+    public function test_usages_lists_child_resources(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $parent = Resource::factory()->create(['project_id' => $project->id]);
+        $child = Resource::factory()->create(['project_id' => $project->id, 'parent_id' => $parent->id, 'name' => 'ChildResource']);
+
+        $response = $this->actingAs($user)->getJson("/api/resources/{$parent->id}/usages");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.children.0.id', $child->id)
+            ->assertJsonPath('data.children.0.name', 'ChildResource');
+    }
+
+    public function test_usages_lists_referencing_endpoints(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $endpoint = Endpoint::factory()->create([
+            'project_id' => $project->id, 'resource_id' => $resource->id, 'method' => 'GET', 'path' => '/users',
+        ]);
+
+        $response = $this->actingAs($user)->getJson("/api/resources/{$resource->id}/usages");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.endpoints.0.id', $endpoint->id)
+            ->assertJsonPath('data.endpoints.0.method', 'GET')
+            ->assertJsonPath('data.endpoints.0.path', '/users');
+    }
+
+    public function test_usages_lists_the_resource_field_that_nests_it(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $nested = Resource::factory()->create(['project_id' => $project->id]);
+        $parent = Resource::factory()->create(['project_id' => $project->id, 'name' => 'Product']);
+        Field::factory()->create([
+            'fieldable_id' => $parent->id,
+            'fieldable_type' => Resource::class,
+            'name' => 'units',
+            'type' => 'array',
+            'resource_id' => $nested->id,
+        ]);
+
+        $response = $this->actingAs($user)->getJson("/api/resources/{$nested->id}/usages");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.nested_in_fields.0.field_name', 'units')
+            ->assertJsonPath('data.nested_in_fields.0.parent_type', 'resource')
+            ->assertJsonPath('data.nested_in_fields.0.parent_name', 'Product');
+    }
+
+    public function test_usages_lists_the_dto_field_that_nests_it(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $nested = Resource::factory()->create(['project_id' => $project->id]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id, 'name' => 'Create Order']);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+        Field::factory()->create([
+            'fieldable_id' => $dto->id,
+            'fieldable_type' => RequestDTO::class,
+            'name' => 'items',
+            'type' => 'array',
+            'resource_id' => $nested->id,
+        ]);
+
+        $response = $this->actingAs($user)->getJson("/api/resources/{$nested->id}/usages");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.nested_in_fields.0.field_name', 'items')
+            ->assertJsonPath('data.nested_in_fields.0.parent_type', 'dto')
+            ->assertJsonPath('data.nested_in_fields.0.parent_name', 'Create Order');
+    }
+
+    public function test_usages_returns_404_for_another_users_resource(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/resources/{$resource->id}/usages")
+            ->assertStatus(404);
+    }
+
+    public function test_usages_requires_authentication(): void
+    {
+        $resource = Resource::factory()->create();
+
+        $this->getJson("/api/resources/{$resource->id}/usages")->assertStatus(401);
     }
 }

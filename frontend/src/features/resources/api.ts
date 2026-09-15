@@ -1,5 +1,5 @@
 import { apiFetch } from '@/lib/api'
-import type { Resource, CreateResourcePayload, UpdateResourcePayload } from '@/types/resource'
+import type { Resource, CreateResourcePayload, UpdateResourcePayload, ResourceUsages } from '@/types/resource'
 
 interface ResourceResponse {
   data: Resource
@@ -7,6 +7,10 @@ interface ResourceResponse {
 
 interface ResourceListResponse {
   data: Resource[]
+}
+
+interface ResourceUsagesResponse {
+  data: ResourceUsages
 }
 
 export async function listResources(projectId: string): Promise<Resource[]> {
@@ -38,4 +42,9 @@ export async function updateResource(
 
 export async function deleteResource(id: string): Promise<void> {
   await apiFetch<void>(`/resources/${id}`, { method: 'DELETE' })
+}
+
+export async function getResourceUsages(id: string): Promise<ResourceUsages> {
+  const res = await apiFetch<ResourceUsagesResponse>(`/resources/${id}/usages`)
+  return res.data
 }

@@ -1,12 +1,13 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockProjects, mockEndpoints, mockCreatedResourceId } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockCreatedResourceId, mockResources } from '@/test/handlers'
 import { ExtractResourceDialog } from './ExtractResourceDialog'
 
 const API = 'http://localhost:8000/api'
@@ -404,6 +405,68 @@ describe('ExtractResourceDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: /undo/i }))
     expect(screen.queryByText('kept as plain field')).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /extract as resource/i })).toHaveLength(3)
+  })
+
+  it('offers a "Use existing…" picker per branch, listing the project\'s own resources', async () => {
+    seedResponse(NESTED_RESPONSE_BODY)
+    renderDialog()
+
+    const pickers = await screen.findAllByRole('combobox', { name: /use existing resource for/i })
+    expect(pickers.length).toBeGreaterThan(0)
+  })
+
+  it('links a branch to an existing resource instead of creating a new one, and wires resource_id through to submission', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    const rootBatches: Array<{ fields?: Array<{ name?: string; resource_id?: string | null }> }> = []
+    server.use(
+      http.post(`${API}/resources/:resourceId/fields/batch`, async ({ request }) => {
+        const body = (await request.json()) as { fields?: Array<{ name?: string; resource_id?: string | null }> }
+        rootBatches.push(body)
+        return HttpResponse.json({ data: [] }, { status: 201 })
+      }),
+    )
+    seedResponse(NESTED_RESPONSE_BODY)
+    renderDialog({ onClose })
+
+    // 'permissions' has no nested branches of its own, so it's extractable/linkable
+    // immediately without resolving anything else first.
+    await user.click(await screen.findByRole('combobox', { name: /use existing resource for permissions/i }))
+    await user.click(await screen.findByRole('option', { name: mockResources[0].name }))
+
+    expect(screen.getByText(`= ${mockResources[0].name}`)).toBeInTheDocument()
+    // No new resource was created for the linked branch — Extract as Resource/Leave
+    // opaque are gone there, replaced by the linked state. The other two branches
+    // ('user' and its nested 'role') are still unresolved.
+    expect(screen.queryAllByRole('button', { name: /extract as resource/i })).toHaveLength(2)
+
+    // Resolve the remaining branches bottom-up: 'role' (nested inside 'user', index 1 —
+    // 'user' itself at index 0 isn't extractable yet) then 'user'.
+    fireEvent.click(screen.getAllByRole('button', { name: /extract as resource/i })[1])
+    await waitFor(() => expect(screen.getByText('→ Role')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /extract as resource/i }))
+    await waitFor(() => expect(screen.getByText('→ User')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /^create resource$/i }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+
+    const rootBatch = rootBatches.find((b) => b.fields?.some((f) => f.name === 'permissions'))
+    expect(rootBatch?.fields?.find((f) => f.name === 'permissions')?.resource_id).toBe(mockResources[0].id)
+  })
+
+  it('Undo on a linked branch clears the link without deleting the existing resource', async () => {
+    const user = userEvent.setup()
+    seedResponse(NESTED_RESPONSE_BODY)
+    renderDialog()
+
+    await user.click(await screen.findByRole('combobox', { name: /use existing resource for permissions/i }))
+    await user.click(await screen.findByRole('option', { name: mockResources[0].name }))
+    expect(screen.getByText(`= ${mockResources[0].name}`)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /undo/i }))
+
+    expect(screen.queryByText(`= ${mockResources[0].name}`)).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: /use existing resource for permissions/i })).toBeInTheDocument()
   })
 
   it('performs a full bottom-up nested extraction session and wires resource_id through to submission', async () => {

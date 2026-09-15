@@ -94,6 +94,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::apiResource('projects.resources', ResourceController::class)
         ->shallow();
+    Route::get('resources/{resource}/usages', [ResourceController::class, 'usages']);
 
     Route::apiResource('projects.environments', EnvironmentController::class)
         ->shallow();
