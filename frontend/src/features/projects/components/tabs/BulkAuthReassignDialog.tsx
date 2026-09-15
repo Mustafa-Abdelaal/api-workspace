@@ -64,6 +64,7 @@ export function BulkAuthReassignDialog({ open, onOpenChange, projectId }: BulkAu
   // deselections.
   const [hasSeeded, setHasSeeded] = useState(false)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot seed on dialog open (or once endpoints finish loading), guarded by hasSeeded: no cascading-render risk
     if (!open) { setHasSeeded(false); return }
     if (!hasSeeded && endpoints.length > 0) {
       setSelectedIds(new Set(endpoints.map((e) => e.id)))

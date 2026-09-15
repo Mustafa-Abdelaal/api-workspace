@@ -53,7 +53,8 @@ class FieldService extends BaseService
     }
 
     /**
-     * @param array<FieldDTO> $dtos
+     * @param  array<FieldDTO>  $dtos
+     *
      * @throws \Throwable
      */
     public function createBatchForDTO(User $user, string $dtoId, array $dtos): SupportCollection
@@ -81,7 +82,8 @@ class FieldService extends BaseService
     }
 
     /**
-     * @param array<FieldDTO> $dtos
+     * @param  array<FieldDTO>  $dtos
+     *
      * @throws \Throwable
      */
     public function createBatchForResource(User $user, string $resourceId, array $dtos): SupportCollection

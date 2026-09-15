@@ -93,7 +93,6 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
     }
     const parsed = parseQueryString(draftUrl)
     const nextRows = parsed.map((p) => ({ ...p, id: crypto.randomUUID() }))
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setRows(nextRows)
     if (endpoint) {
       setQueryParamDraft(tabId, nextRows.map(({ key, value, enabled }) => ({ key, value, enabled })))
