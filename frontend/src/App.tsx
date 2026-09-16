@@ -41,8 +41,15 @@ function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AppRoutes />
+      {/* Rendered before AppRoutes so its mount effect (subscribing to sonner's toast
+          store) runs before any nested route's own first-effect toast call — on a
+          genuine hard page load, a toast fired from a route's very first render (e.g.
+          AdminUsersPage's non-admin redirect notice) would otherwise be silently
+          dropped, since passive effects fire in tree order and AppRoutes' subtree used
+          to come first. `position: fixed` means this reorder doesn't move where it
+          renders on screen. */}
       <Toaster position="bottom-right" theme="system" richColors />
+      <AppRoutes />
     </BrowserRouter>
   )
 }

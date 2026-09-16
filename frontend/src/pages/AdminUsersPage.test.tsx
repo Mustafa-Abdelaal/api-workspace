@@ -3,6 +3,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
+import { Toaster } from 'sonner'
 import { AdminUsersPage } from './AdminUsersPage'
 import { server } from '@/test/server'
 import { mockUser, mockToken } from '@/test/handlers'
@@ -48,6 +49,28 @@ describe('AdminUsersPage', () => {
     renderAdminPage()
     expect(screen.getByText('Workspace')).toBeInTheDocument()
     expect(screen.queryByText('Admin — Users')).not.toBeInTheDocument()
+  })
+
+  // <Toaster/> must be mounted before the routed page for this to reproduce: passive
+  // effects fire in tree order, so on a genuine first mount (matching App.tsx's actual
+  // sibling order — see App.tsx) the redirect notice fired from AdminUsersPage's own
+  // first-render effect must still reach a Toaster that mounts alongside it in the same
+  // commit, not just one mounted well before the test (found live on a hard page reload;
+  // Toaster used to be declared *after* AppRoutes in App.tsx, so its listener subscribed
+  // too late to catch a toast fired from a route's very first effect).
+  it('still shows the access-denied toast when Toaster mounts in the same commit as the redirect', async () => {
+    useAuthStore.setState({ token: mockToken, user: { ...mockUser, is_admin: false } })
+    renderWithProviders(
+      <>
+        <Toaster />
+        <Routes>
+          <Route path="/admin/users" element={<AdminUsersPage />} />
+          <Route path="/workspace" element={<div>Workspace</div>} />
+        </Routes>
+      </>,
+      { routerProps: { initialEntries: ['/admin/users'] } },
+    )
+    expect(await screen.findByText("You don't have access to this page")).toBeInTheDocument()
   })
 
   // ── Happy path ─────────────────────────────────────────────────────────────
