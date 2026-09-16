@@ -1,5 +1,7 @@
 # Folders — User Guide
 
+> Prefer pictures? [Folders — A Visual Walkthrough](visual-guide-folders.md)
+
 Folders are purely organizational — a way to keep a project's sidebar tidy as it grows past a handful of endpoints. They don't affect how a request behaves, what auth it uses, or anything else; they're just grouping.
 
 - **Create a folder** from a project's sidebar, alongside creating endpoints.

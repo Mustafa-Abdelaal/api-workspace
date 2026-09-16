@@ -24,6 +24,7 @@
 | `docs/handbook/user-guide/visual-guide-*.md` + `images/**/*.png` | A screenshotted screen's layout, labels, or steps changed — retake the affected screenshot(s), don't just edit prose |
 | `docs/handbook/technical/*.md`    | Same module's underlying mechanism changed (what's enforced server- vs. client-side, state ownership, a documented algorithm/decision rule) — including correcting a doc whose claim the change falsifies |
 | `docs/handbook/README.md`         | A module gains/loses handbook coverage, or its one-line summary goes stale |
+| `docs/handbook/changelog/*.md` + `docs/handbook/changelog/README.md` | A new tag is cut — add a new `vX.Y.Z.md` patch-notes doc (What's New / Fixes & Improvements, `⚙ Technical note` where warranted, Previous/Next footer nav) and a row in the index table |
 
 ## ADR Detection — Create `docs/decisions/` entry when:
 1. MySQL schema definition changes (new table, index, isolation change)

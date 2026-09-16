@@ -1,5 +1,7 @@
 # History — User Guide
 
+> Prefer pictures? [History — A Visual Walkthrough](visual-guide-history.md)
+
 Every time you send a request, Postboy keeps a record of it — so you (and your teammates) can look back at what was actually sent and received, without re-running anything.
 
 - **Where to find it** — open a saved Endpoint's tab, then its **History** view. You'll see the most recent requests sent against that endpoint, newest first.
@@ -11,3 +13,5 @@ Every time you send a request, Postboy keeps a record of it — so you (and your
 ## Scratchpad requests
 
 If you send a request from a blank tab that isn't tied to any saved Endpoint, it only gets logged **locally, in your own browser** — there's no endpoint on the server to attach it to, so nobody else will see it, and it won't survive clearing your browser's local data.
+
+- **Where to find it** — below the Response panel in a Scratchpad tab, there's a collapsible **All Requests** strip. Open it to see your locally-journaled ad-hoc requests, newest first — click one to expand it, and use **Load into Run** to bring it back into the request builder.

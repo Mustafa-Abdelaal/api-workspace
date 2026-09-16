@@ -1,0 +1,359 @@
+# Projects & Project Settings — A Visual Walkthrough
+
+A screenshot-by-screenshot tour of the **Projects & Project Settings** module — creating a project,
+its five settings tabs (Overview, Auth, Headers, Members, Contract Health), and the Environments &
+Variables panel that lives alongside it. This is the *picture book* version — for the complete
+written reference (every field, every edge case, exactly what's enforced where), see the
+[Project Settings guide](project-management.md) and its [technical deep-dive](../technical/project-management.md).
+
+> **How to read this page:** Every screenshot is followed by a plain-language explanation of what to
+> click and why. Some steps also have a collapsed **⚙ Technical note** right under them — that's for
+> engineers who want to know what's happening under the hood. If you're not that person, just skip past
+> the little arrow and keep reading normally; nothing after it is required to finish the walkthrough.
+
+---
+
+## 1. Creating a project
+
+From the sidebar, click **+ New project** next to the **Projects** heading:
+
+![The workspace sidebar: a Projects section with a + New project button, above the existing Northwind Logistics API project's collapsed endpoint tree](images/project-management/01-workspace-sidebar.png)
+
+An inline **"Project name…"** input opens right in the sidebar — no dialog:
+
+![An empty "Project name…" text input open in the sidebar, above the Northwind Logistics API project row](images/project-management/02-new-project-empty.png)
+
+Type a name and press **Enter** to create it:
+
+![The same input filled in with "Fleet Telemetry API"](images/project-management/03-new-project-filled.png)
+
+The new project appears immediately, expanded and selected, with an empty endpoint tree and its own
+**New folder** / **New endpoint** buttons — it's a fully working project from the first second, just
+with nothing in it yet:
+
+![The sidebar with two projects: the new, empty Fleet Telemetry API (expanded, "No endpoints yet") above the existing Northwind Logistics API](images/project-management/04-project-created-sidebar.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+Creating a project is one atomic server operation that also seeds two other things in the same
+transaction: your ownership membership, and two starter environments (see [§6](#6-environments--variables)) — so a
+brand-new project is never in a totally empty, unusable state. It also seeds a couple of default
+headers (`Content-Type`/`Accept`, see [§4](#4-headers-tab)). The prose guide describes this as "a starter
+Environment" (singular); in the current implementation it's actually two — `development` and
+`production` — both created inactive.
+</details>
+
+---
+
+## 2. Opening Project Settings
+
+Hover a project row to reveal a gear icon — **Open settings for `<project name>`** — next to the
+delete icon:
+
+Click it to open **Project Settings**, which replaces the endpoint-detail view in the main panel with
+its own five-tab strip: **Overview**, **Auth**, **Headers**, **Members**, **Contract Health**:
+
+![The full workspace with Project Settings open for Fleet Telemetry API: the five-tab strip (Overview, Auth, Headers, Members, Contract Health) with the Overview tab active, showing empty Name/Description/Base URL fields](images/project-management/05-settings-tabs-full.png)
+
+---
+
+## 3. Overview tab — name, description, Base URL
+
+Fill in a **Description** and a **Base URL**. The Base URL field accepts `{{variable}}` segments the
+same way every other field in the app does:
+
+![The Overview tab filled in: Name "Fleet Telemetry API", a description about ingesting GPS/telemetry pings, and Base URL "https://api.fleet-telemetry.example.com"](images/project-management/06-overview-filled.png)
+
+Click **Save**, and the project's Base URL is now live — every request tab in this project shows it as
+a **Base URL** chip in the URL bar:
+
+![Close-up of a request tab's URL bar: a "Base URL" chip (pressed/on state) to the left of the path input reading "/auth/login"](images/project-management/07-urlbar-baseurl-on.png)
+
+Hovering the chip shows the resolved value and where it comes from:
+
+![The Base URL chip's hover popover: the resolved URL "https://api.fleet-telemetry.example.com" with a copy button, the text "From this project's Base URL field," and a "Click to edit in Project Settings" link](images/project-management/08-baseurl-chip-tooltip.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+Only the project **Owner** can edit Name, Description, and Base URL — everyone else sees a read-only
+view. Base URL resolution is entirely client-side: the app just stores whatever string you typed on the
+Project row (`base_url` column), and combines it with each endpoint's path at request-build time,
+collapsing an accidental duplicated path segment instead of doubling it. `baseUrl` is a reserved
+variable name at Project and Environment scope for exactly this reason — see [§6](#6-environments--variables).
+</details>
+
+### Turning Base URL off for one request
+
+Click the chip itself (not the hover popover) to toggle it **off** for that one request tab. The
+request URL is then sent exactly as typed, with no host prefix — and no auth is injected either:
+
+![The same URL bar with the Base URL chip now in its "off" state, plus a hover popover reading "Off for this request — the URL above is sent exactly as typed, and no auth is sent either"](images/project-management/09-baseurl-off.png)
+
+This is a per-tab toggle, not a project setting — reopening the endpoint (or opening it in a fresh tab)
+starts with the Base URL back on.
+
+---
+
+## 4. Auth tab — Project Default Auth
+
+The **Default Auth Type** dropdown starts on **No Auth**:
+
+![The Auth tab with Default Auth Type set to "No Auth" and a note that endpoints set to "Inherit from Project" use this configuration](images/project-management/10-auth-tab-no-auth.png)
+
+Switch it to **Bearer Token** and fill in a `{{token}}` reference (or a literal token), then **Save**:
+
+![The Auth tab with Bearer Token selected and the Token field filled with "{{token}}"](images/project-management/11-auth-bearer-filled.png)
+
+**API Key** is the other common shape — a Key Variable (the variable that holds the key) and a Header
+Name (which header to send it under):
+
+![The Auth tab with API Key selected: Key Variable "fleet_api_key" and Header Name "X-API-Key"](images/project-management/12-auth-apikey-filled.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+Both Auth features are editable only by the **Owner** or a **Backend**-role member in the UI — but
+Project Default Auth's own type/config update is, precisely, the one place in the whole system with a
+genuine server-side gap: the general "update this project" operation performs no role check at all,
+only "is this user a member of the project." Login Token Automation (below) does not share this gap —
+it's genuinely restricted to Owner/Backend on the server.
+</details>
+
+### Reassigning existing endpoints in one batch
+
+Every endpoint already defaults to **"Inherit from Project"** when created, so Project Default Auth is
+usually already what most endpoints resolve to for free. For a batch of existing endpoints, click
+**Reassign endpoint auth…**. Everything is checked by default — uncheck any endpoint that needs its
+own credentials (here, the **Login** endpoint, since it's about to get its own Login Token Automation
+setup below):
+
+![The "Reassign Endpoint Auth" dialog: "Set selected endpoints to Inherit from Project," a search box, and a list of two endpoints — GET /fleet/vehicles checked, POST /auth/login unchecked — reading "1 of 2 endpoints selected"](images/project-management/15-reassign-auth-dialog.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+This is a single server-side transaction that writes every selected endpoint's own `auth_type`/
+`auth_config` field directly — the same plain update "editing an Endpoint" already performs, just
+looped across a batch. It's genuinely restricted to Owner/Backend, unlike the general project-update
+gap above.
+</details>
+
+### Login Token Automation
+
+This section is unrelated to logging into Postboy itself — it's for APIs that require a login call to
+get a session token. It's configured **per Environment**, so it only appears once one is active (pick
+one from the environment dropdown in the top bar; here, **Local**). Before that, it shows a placeholder:
+
+![The Login Token Automation section reading "No Environment selected — activate an environment to configure token automation."](images/project-management/16-login-token-empty.png)
+
+Fill in the **Login Endpoint** (picked from this project's own saved endpoints — here, **Login**), a
+**Response Token Path** (where in the JSON response the token lives), and a Username/Password — each
+with its own field-name box, since this login endpoint expects `email` rather than the `username`
+default:
+
+![The Login Token Automation section filled in: Login Endpoint "Login," Response Token Path "data.access_token," Username "dispatcher@fleet-telemetry.example.com" with its field name overridden to "email," a masked Password, and Token Variable "token"](images/project-management/17-login-token-filled.png)
+
+Click **Save**, and **Refresh Token** becomes clickable — it fires the login request, extracts the
+token, and writes it into the active environment's `token` variable, which is what Bearer auth falls
+back to by default (the same `{{token}}` set on the Auth tab above).
+
+<details>
+<summary>⚙ Technical note</summary>
+
+The Username/Password sent here are independent of whatever body the Login endpoint would normally
+send — they're built fresh from this form. The project's default headers (see [§5](#5-headers-tab)) are still
+attached to this request the same way they are on any other. Two things besides a manual click trigger
+this exact same cycle: the single-request Run view firing it automatically before a request that needs
+an empty token variable, and once more after a `401` response (a single automatic retry). Neither of
+these triggers ever fires for a Workflow step.
+</details>
+
+---
+
+## 5. Headers tab
+
+Every project starts with two seeded default headers, `Content-Type` and `Accept`, both
+`application/json` — attached automatically to every request in the project:
+
+![The Headers tab showing two rows: Content-Type / application/json, and Accept / application/json](images/project-management/13-headers-starter.png)
+
+Add a new one by filling the blank row at the bottom and clicking the **+** button:
+
+![The Headers tab with a new row filled in: Key "X-Fleet-Client," Value "dispatch-console," above the empty Key/Value inputs](images/project-management/14-headers-new-filled.png)
+
+Back on an endpoint's Run view, both the inherited **Authorization** (from Project Default Auth) and
+the new **X-Fleet-Client** default header show up automatically, each labeled where they came from:
+
+![The Headers panel of a request tab: a masked "Authorization: Bearer ••••" row labeled "Project-inherited auth header," and an "X-Fleet-Client: dispatch-console" row labeled "Inherited from project," above the endpoint's own Content-Type/Accept headers](images/project-management/34-default-headers-applied.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+If a request sets its own header with the same name, the request-specific one silently wins — matched
+case-insensitively (`Content-Type` and `content-type` are the same header, a side effect of the
+database's default case-insensitive collation, not a special normalization step).
+</details>
+
+---
+
+## 6. Members & Roles
+
+Fresh, with no one else added, the **Members** tab shows just the Owner:
+
+![The Members tab showing only Mostafa Ahmed as Owner, with an empty "Invite member" search box below](images/project-management/18-members-owner-only.png)
+
+Type a name into the invite box — existing accounts show up as a live search result (here, an
+already-registered QA teammate):
+
+![Typing "priya" into the invite box, with a matching result "Priya Nair — priya.nair@example.com" shown below it](images/project-management/19-members-invite-search.png)
+
+> Prefer a step-by-step on the other invite path — provisioning a brand-new account for someone who
+> doesn't have one yet — and what a pending invite's temporary password looks like? See the
+> [Getting Started visual guide's §3](visual-guide-getting-started.md#3-getting-invited-to-a-project),
+> which covers that case in full with screenshots.
+
+Pick Priya from the results, set her role to **QA**, and click **Add**:
+
+![The invite box with Priya Nair selected, the role dropdown set to QA, and an enabled Add button](images/project-management/20-members-invite-role-selected.png)
+
+She now appears in the Members list, colored by role:
+
+![The Members list showing Owner Mostafa Ahmed (yellow) and QA member Priya Nair (green)](images/project-management/21-members-added.png)
+
+Change her role at any time from the same row's dropdown — here, switching her from QA to Backend:
+
+![Priya Nair's role dropdown open, showing Backend, Frontend, and QA options with QA currently selected](images/project-management/22-members-role-dropdown.png)
+
+Click the trash icon on a member's row to remove them — a confirmation dialog spells out the
+consequence before anything happens:
+
+![A "Remove member?" confirmation dialog reading "Remove Priya Nair from this project? They will lose access immediately." with Cancel and Remove buttons](images/project-management/23-members-remove-confirm.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+Adding, removing, or re-roling a member is checked server-side against "is the acting user this
+project's Owner" — not just a hidden button. The Owner role itself can never be reassigned or
+transferred; a project has exactly one Owner for its whole lifetime, its creator. Roles are domain
+labels, not a permission ladder: **Backend** can author project content (Endpoints, Folders,
+Environments, Auth/Headers settings, and more); **Frontend** and **QA** have identical access — both
+can view everything and freely use Workflows/Examples, but can't create or edit most project content.
+That Owner-vs-everyone and Backend-vs-Frontend/QA split is genuinely enforced server-side across the
+authoring surface — with Workflows and Examples as a deliberate exception (no role restriction at all).
+</details>
+
+---
+
+## 7. Environments & Variables
+
+Open the **Variables panel** via the braces icon in the top bar. It opens on the **Global** tab —
+empty at first, with a note that this scope is browser-local, never synced or shared:
+
+![The Variables panel's Global tab: an info note that global variables are stored in this browser only, and an empty "No global variables yet" message with an Add Variable button](images/project-management/24-variables-panel-global-empty.png)
+
+Add a variable here — a personal default, like a shorter request timeout while iterating:
+
+![The Global tab with one row filled in: variable name "timeout," value "30"](images/project-management/25-variables-global-filled.png)
+
+Switch to the **Project** tab. This is where the same Base URL field from the Overview tab is pinned
+at the top (editing it here updates that same field), followed by every environment in the project —
+here, after renaming the two starter environments and adding a third, **Local**, **Production**, and
+**Staging**, with Local currently active (the filled green dot):
+
+![The Variables panel's Project tab: a pinned Base URL row, an Add Variable / Compare button row, and three environments — Local (active), Production, and Staging](images/project-management/27-environments-list.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+Click the dot next to an environment's name to activate it — only one environment can be active at a
+time per project. Renaming, adding, and deleting environments works the same way as variables: click
+into the name field to rename, or **Add Environment** for a new one seeded with an incrementing default
+name (`Environment 3`, etc.) that you're expected to rename immediately.
+</details>
+
+Expand an environment to manage its own variables. Adding `timeout = 5` to **Local** overrides the
+global `timeout = 30` set above, without touching or deleting it — exactly the "global default,
+per-environment override" pattern the prose guide describes:
+
+![The Local environment expanded, showing one variable: "timeout" = "5"](images/project-management/28-env-variable-local.png)
+
+### Secret masking
+
+Add a variable whose name looks like it holds a secret — `token`, `password`, `key`, etc. — and it
+displays masked by default, with a reveal toggle:
+
+![The same Local environment now also showing a "token" row, its value masked as a row of dots with a Reveal (eye) icon](images/project-management/29-secret-masked.png)
+
+Click the eye icon to reveal it:
+
+![The "token" row with its value revealed as a readable JWT-looking string, with a "Hide" icon in its place](images/project-management/30-secret-revealed.png)
+
+Expanding **Production** and setting `timeout = 60` there shows the same variable diverging per
+environment — while its `token` row stays empty (masked as "(empty)") until something writes a value
+into it there too:
+
+![The Production environment expanded, showing "timeout" = "60" and an empty, masked "token" row](images/project-management/31-env-variable-production.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+Adding a variable **key** to one environment quietly adds that same key to every sibling environment
+in the project too — with an empty value, never the value you just typed. This keeps every
+environment's key *set* identical (so the Compare view below always has a full grid to show), while
+each environment's own *value* stays independent. The same mirroring applies to renaming a key (every
+sibling's matching row is renamed too) and deleting one (removed everywhere at once) — not documented
+elsewhere, found by inspecting the live network requests while writing this guide. This is a deliberate
+mechanism (see `EnvironmentVariableService::propagateKeyToSiblings` and its neighbors), not a bug.
+</details>
+
+### Comparing environments
+
+With two or more environments, click **Compare** for a read-only table — one column per environment,
+one row per variable key, with a dot marking any key whose value differs:
+
+![The "Compare Environments" dialog: a table with columns Key / Local / Production / Staging, a "timeout" row showing 5 / 60 / — with a "values differ" dot, and a "token" row showing a masked value / — / —](images/project-management/32-compare-dialog.png)
+
+Click **Reveal secret values** to unmask every secret-like row in the table at once:
+
+![The same Compare dialog with the token row's value now shown in plain text instead of masked dots](images/project-management/33-compare-revealed.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+A key that's simply missing a value in one environment (shown as "—") doesn't count as "differing" —
+only a genuine value mismatch does. Given the key-propagation behavior above, a key can be *present*
+everywhere but still empty in some environments, which is exactly what the `token` row shows here.
+</details>
+
+### Session overrides
+
+Anywhere a `{{variable}}` is rendered as a colored chip — in the URL bar, a header value, anywhere
+`VariableInput` is used with chip highlighting — hovering it shows the resolved value and a **session
+override** input:
+
+![Hovering over a "{{timeout}}" chip in a header value field: a popover showing "timeout = 5" and an empty "Session override…" text input](images/project-management/35-session-override-hover.png)
+
+Typing a value there overrides that variable for this browser tab only, without touching the underlying
+variable at any scope — a small "clear" link appears once one is set:
+
+![The same popover now showing "timeout = 2" after typing an override, with a "clear" link below the input](images/project-management/36-session-override-set.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+Session is the most specific of the four scope layers (Session → Environment → Project → Global, first
+match wins) and the only one with no dedicated settings screen — it's held in client-side, in-memory
+UI state, cleared on reload, and edited only through a chip's own hover popover wherever one happens to
+be typed. It doubles as the mechanism a Workflow run uses to pass a value from one step to the next
+mid-run.
+</details>
+
+---
+
+## 8. Contract Health tab
+
+Not pictured here — it's a read-only, whole-project rollup of contract coverage (Request Schema,
+Response Resource, Examples, Last Modified) across every endpoint at once, with no fields to fill in.
+See the [prose guide's §7](project-management.md#7-contract-health-tab--one-screen-every-endpoints-contract-coverage) for the full column reference.

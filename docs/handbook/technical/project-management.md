@@ -2,6 +2,8 @@
 
 This is the "how it actually works" companion to the [Project Settings user guide](../user-guide/project-management.md). Concepts only — no function or class names — but precise about what's enforced where, and what's just UI convention.
 
+> Prefer pictures? [Project Management — A Visual Walkthrough](../user-guide/visual-guide-project-management.md) covers the same flows with actual screenshots.
+
 ---
 
 ## The container model

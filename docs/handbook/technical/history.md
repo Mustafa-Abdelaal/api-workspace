@@ -1,6 +1,6 @@
 # History — Technical Deep-Dive
 
-Companion to the [History user guide](../user-guide/history.md).
+Companion to the [History user guide](../user-guide/history.md). Prefer pictures? [History — A Visual Walkthrough](../user-guide/visual-guide-history.md).
 
 ---
 

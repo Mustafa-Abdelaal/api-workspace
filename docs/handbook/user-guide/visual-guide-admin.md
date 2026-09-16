@@ -1,0 +1,250 @@
+# Admin — A Visual Walkthrough
+
+A screenshot-by-screenshot tour of **Admin**: the site-wide user/project management console
+reserved for accounts flagged as admins — a permission axis entirely separate from any project's
+own Owner/Backend/Frontend/QA roles. This is the *picture book* version — for the complete written
+reference (what "admin" means, what you can and can't do here), see the [Admin guide](admin.md)
+and its [technical deep-dive](../technical/admin.md).
+
+> **How to read this page:** Every screenshot is followed by a plain-language explanation of what to
+> click and why. Some steps also have a collapsed **⚙ Technical note** right under them — that's for
+> engineers who want to know what's happening under the hood. If you're not that person, just skip past
+> the little arrow and keep reading normally; nothing after it is required to finish the walkthrough.
+
+---
+
+## 1. Admin status doesn't show up unless you have it
+
+Here's the top bar for a perfectly normal, logged-in project Owner — no shield icon anywhere near
+their email/Log out:
+
+![The Postboy top bar for a logged-in non-admin user: logo, environment selector, refresh/import/theme/variables/shortcuts icons, a green online indicator, then straight to the user's email and Log out — no admin icon in between](images/admin/01-topbar-non-admin.png)
+
+Admin is a flag on the account, not something you can turn on for yourself. If this account isn't
+flagged, there is nothing in the UI to click your way into it.
+
+<details>
+<summary>⚙ Technical note</summary>
+
+`is_admin` is a plain boolean column on the `users` table, checked by a dedicated `admin`
+middleware in front of every `/api/admin/*` route — completely independent of the per-project
+`Owner`/`Backend`/`Frontend`/`QA` role system. A user can be a site admin with zero project
+memberships, or Owner on ten projects and not be a site admin at all. There is no code path
+anywhere in the app that grants this flag — no self-service promotion, nothing in registration or
+invite flows touches it. It's set directly at the database layer by whoever operates the install.
+</details>
+
+---
+
+## 2. Trying to reach it anyway
+
+If a non-admin account browses straight to `/admin/users` — a bookmarked link, a typo, curiosity —
+it doesn't get in. It lands back on the workspace, with a toast explaining why:
+
+![The workspace, with a red toast in the bottom-right corner reading "You don't have access to this page"](images/admin/02-non-admin-redirect-toast.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+The frontend route redirects with `<Navigate to="/workspace" replace />` the moment it sees
+`!currentUser?.is_admin`, and fires a `toast.error("You don't have access to this page")` in the
+same effect so the redirect doesn't look like a broken link. The API-level gate (`EnsureAdmin`
+middleware) is what actually matters for security — it responds with a plain, direct `403
+Forbidden` to a non-admin caller, unlike this codebase's usual hide-existence `404` pattern for
+cross-tenant project resources. That difference is deliberate: hide-existence makes sense for a
+project you might or might not belong to, but "is this account an admin" isn't the kind of thing
+that needs concealing the same way.
+
+One real quirk found while capturing this screenshot: the toast reliably appears when the redirect
+happens via in-app client-side navigation (e.g. React Router `history.pushState`), but on a
+genuine hard page load — typing `/admin/users` into the address bar and hitting Enter, or a
+browser bookmark — the toast never rendered in repeated tests, even waiting 1.5+ seconds. The
+redirect itself always fires correctly either way; only the explanatory toast is unreliable on a
+full page reload. Worth a follow-up, since a bookmarked-URL visit is arguably the *more* likely
+real-world path to this screen than an in-app link.
+</details>
+
+---
+
+## 3. What an admin account sees instead
+
+Logged in as an account with `is_admin` set, a shield icon appears in the top bar, right before
+the profile email:
+
+![Close-up of the top bar's account zone: a shield icon labeled "Site Admin", then the email jordan.ellis@example.com, then Log out](images/admin/03-shield-icon-admin.png)
+
+Its tooltip reads "Site Admin — manages all user accounts, separate from project roles." Click it
+to open the Admin console.
+
+---
+
+## 4. The site-wide user list
+
+Admin — Users lists **every account on the install**, not just people on your projects — name,
+email, an `admin` badge for other admin accounts, how many projects each user belongs to, and when
+the account was created:
+
+![The Admin — Users table: columns for Name, Email, Admin, Projects, Created, with one row showing a yellow "admin" badge and several rows showing project counts as blue links](images/admin/04-admin-users-unfiltered.png)
+
+This install has a few hundred accounts (mostly test/demo data), so the **Filter by name or
+email…** box in the top-right narrows it down fast. Filtering to `example.com` brings it down to a
+manageable handful, and now every row also shows a delete icon:
+
+![The same table filtered to "example.com", showing ~16 matching rows each with a trash-can delete icon in the last column](images/admin/05-admin-users-filtered.png)
+
+---
+
+## 5. Seeing which projects a user is on
+
+Click a user's project count to see exactly which projects they belong to and what role they hold
+on each, without needing to open any of those projects yourself:
+
+![The "Projects — Nadia Farouk" dialog: three rows, "Task Tracker API" (Owner), "Task Tracker API" (Owner) — same name, two different projects — and "Concurrency Practice API" (Owner)](images/admin/06-user-projects-dialog.png)
+
+Notice the two identically-named "Task Tracker API" rows — this is the exact "multiple people
+created a project called the same thing" scenario the **Verified** feature (§9 below) exists to
+untangle.
+
+---
+
+## 6. Creating a user directly
+
+The **Create User** panel at the bottom of Admin — Users is a more direct path than the normal
+project-invite flow — you set the person's real password yourself, right now, no temporary
+password or forced first-login change:
+
+![The empty Create User form: Name, Email, Password, Confirm Password fields, a "Grant admin privileges" checkbox, an "Assign to project (optional)" dropdown defaulted to "No project", a Role dropdown defaulted to "Backend", and a Create User button](images/admin/07-create-user-form-empty.png)
+
+Fill in the fields and click **Create User**. The new account appears in the table immediately,
+and the form resets with a confirmation:
+
+![The Users table with a new row "Morgan Yu / morgan.yu@example.com / No projects / 9/15/2026" added at the bottom, and the Create User form below it reset to empty with a green "User created successfully." message](images/admin/08-create-user-success.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+Checking **Grant admin privileges** here is the one exception to "there's no in-app way to grant
+the admin flag" — an existing admin can hand it to a brand-new account at creation time, but still
+can't retroactively flag an *existing* user through the UI. The **Assign to project (optional)**
+dropdown (not pictured mid-selection here — see below) lists every project on the install, not
+just ones you belong to, and internally reuses the exact same "add this user to this project with
+this role" operation the project Members tab itself calls — just triggered from this entry point
+instead of the search/invite UI. Leaving it on "No project" creates a standalone account with no
+memberships, as shown above.
+
+This session's automation hit a real, separate limitation trying to screenshot the project picker
+open: this install's dev database has ~280 seeded projects, and the dropdown's option list didn't
+reliably respond to scripted keyboard/mouse interaction at that size (a known quirk with this
+codebase's Base UI `Select` component under automated testing, not something end users would
+normally hit with a realistic project count) — so that specific moment isn't pictured, only its
+before/after state.
+</details>
+
+---
+
+## 7. Deleting a user
+
+Click the trash icon on any row (except your own — see §8) to remove that account. A confirmation
+guards against fat-fingering it:
+
+![The "Delete user" confirmation dialog: "Are you sure you want to delete Temp Contractor? This action cannot be undone." with Cancel and a red Delete button](images/admin/09-delete-user-confirm.png)
+
+Click **Delete** to confirm, or **Cancel** to back out. This is a hard, permanent delete — there's
+no undo and no soft-delete/trash period.
+
+---
+
+## 8. You can't delete yourself this way
+
+Filtering down to your own account shows no trash icon at all in its row — the one safety rail on
+this feature:
+
+![The Users table filtered to "ellis", showing the Jordan Ellis row with an "admin" badge and no delete icon in the last column](images/admin/10-self-delete-guard.png)
+
+---
+
+## 9. The site-wide project list
+
+Click **Projects** in the header (or the shield icon takes you to Users first — they cross-link
+each other) to see **every project on the install**, regardless of whether you're a member:
+creator, endpoint/folder/DTO/environment counts, member count, and creation date, sorted by name so
+same-named projects land next to each other:
+
+![The Admin — Projects table: columns Name, Creator, Endpoints, Folders, DTOs, Envs, Members, Created. Several rows share names — "Backend Cannot Delete Project" appears three times, "Frontend Member Project" three times — each a genuinely separate project by a different creator](images/admin/11-admin-projects-unfiltered.png)
+
+This is read-only — nothing here lets you open and edit a project's own endpoints or settings
+unless you're actually a member of it.
+
+<details>
+<summary>⚙ Technical note</summary>
+
+`GET /api/admin/projects` eager-loads `createdBy` and `withCount`s `endpoints`, `members`,
+`folders`, `environments`, and `dtos` in one query. `Project::dtos()` is a `hasManyThrough`
+relation added specifically for this count, since a DTO belongs to an Endpoint, not directly to a
+Project. The members endpoint (`GET /api/admin/projects/{project}/members`) reuses the same
+`ProjectMemberService::list()` the project's own Members tab uses, but resolved through
+`ProjectService::findAnyForAdmin()` — a plain `findOrFail` with no membership check — making this
+the one place in the codebase a project's member list is legitimately readable by a non-member,
+safe only because it's gated behind the `admin` middleware.
+</details>
+
+---
+
+## 10. Duplicate project names in the wild
+
+Filtering to "Task Tracker" surfaces exactly the scenario from §5 — two separate projects, same
+name, same creator, neither marked as the canonical one yet:
+
+![The Projects table filtered to "Task Tracker", showing two "Task Tracker API" rows with an unfilled circular badge icon next to each name, and endpoint/folder/DTO/env/member counts of 1/0/0/2/1 and 5/3/1/2/1 respectively](images/admin/12-duplicate-names-unverified.png)
+
+Click a project's member count here too — it opens the exact same members dialog as the Users
+page's project-count link:
+
+![The "Members — Task Tracker API" dialog showing one row: Nadia Farouk, nadia.farouk@example.com, Owner](images/admin/13-project-members-dialog.png)
+
+---
+
+## 11. Marking one project Verified
+
+Click the badge icon next to a project's name to mark it **Verified** — the canonical copy your
+team should actually use when duplicate names like this exist:
+
+![The same filtered Projects table, now with the second "Task Tracker API" row's badge icon filled in solid blue, while the first row's badge remains an unfilled outline](images/admin/14-verified-toggle-on.png)
+
+It's a plain on/off flag with no uniqueness constraint by name — marking one verified does **not**
+automatically un-verify any other project sharing that name. That judgment call is yours to make
+and revisit.
+
+<details>
+<summary>⚙ Technical note</summary>
+
+`projects.is_verified` is deliberately **not** in `Project::$fillable` — `ProjectService::setVerified()`
+writes it via `forceFill(['is_verified' => $verified])->save()`, so the only way to flip it is
+`PATCH /api/admin/projects/{project}/verify`, gated behind the `admin` middleware. A project
+Owner's own `PATCH /api/projects/{project}` update endpoint cannot touch this field, even for their
+own project.
+</details>
+
+---
+
+## 12. The badge isn't admin-only — regular users see it too
+
+Marking a project verified isn't just cosmetic for the Admin console — it surfaces to every member
+of that project, everywhere the project name appears. Logging back in as a regular project Owner
+(not an admin), the sidebar now shows a verified checkmark next to the project they were told to
+treat as canonical:
+
+![The workspace sidebar, project "Fleet Telemetry API" now showing a small blue checkmark badge immediately after its name, sibling project "Northwind Logistics API" showing no badge](images/admin/15-verified-badge-sidebar.png)
+
+The same badge also appears on that project's own Settings → Overview tab — see the [Project
+Management visual guide](visual-guide-project-management.md) for that screen.
+
+---
+
+## What Admin doesn't do
+
+Nothing here is a backdoor into a project's actual content. Seeing a project (or peeking at its
+member list) on this console doesn't let you open, edit, or send requests against its endpoints,
+folders, or contracts — every other project-scoped operation still requires an actual membership,
+the same as it would for anyone else. If an admin genuinely needs to work inside a project they're
+not a member of, someone has to add them the normal way.

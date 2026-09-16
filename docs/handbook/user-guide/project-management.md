@@ -4,6 +4,8 @@ Everything you build in Postboy — endpoints, workflows, saved examples — liv
 
 This guide covers the five Project Settings tabs (**Overview**, **Auth**, **Headers**, **Members**, **Contract Health**), plus Environments & Variables, which live in their own panel but are really an extension of project settings.
 
+> Prefer pictures? [Project Management — A Visual Walkthrough](visual-guide-project-management.md) covers project creation, all five tabs, and the Environments & Variables panel with actual screenshots.
+
 ---
 
 ## 1. Creating a project
@@ -13,7 +15,7 @@ From the sidebar, click **+ New project** (or `Cmd/Ctrl+Shift+N`). Give it a nam
 The moment a project exists, three things are already true, for free:
 
 - **You're the Owner.** The person who creates a project is permanently its owner (more on what that means in [§5](#5-members--roles)).
-- **You have a starter Environment.** So you can immediately start saving `{{variables}}` without a setup step.
+- **You have two starter Environments** (Development and Production, both inactive by default). So you can immediately start saving `{{variables}}` without a setup step.
 - **You have some starter default headers.** Common headers get pre-seeded so you're not starting from a totally blank slate.
 
 ---

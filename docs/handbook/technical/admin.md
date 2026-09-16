@@ -1,6 +1,7 @@
 # Admin — Technical Deep-Dive
 
-Companion to the [Admin user guide](../user-guide/admin.md).
+Companion to the [Admin user guide](../user-guide/admin.md). Prefer pictures? [Admin — A Visual
+Walkthrough](../user-guide/visual-guide-admin.md).
 
 ---
 
