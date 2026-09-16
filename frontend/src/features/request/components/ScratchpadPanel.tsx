@@ -10,6 +10,8 @@ import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ParamsEditor } from './ParamsEditor'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
+import { RequestJournal } from '@/components/journal/RequestJournal'
+import type { JournalEntry } from '@/types/execution'
 
 const TAB_ID = 'scratchpad'
 const MIN_REQUEST_HEIGHT = 100
@@ -19,6 +21,7 @@ type SubTab = 'params' | 'headers' | 'body'
 
 export function ScratchpadPanel() {
   const initDraft = useUIStore((s) => s.initDraft)
+  const loadFromHistory = useUIStore((s) => s.loadFromHistory)
   const draftMethod = useUIStore((s) => s.requestDrafts[TAB_ID]?.method)
   const draftUrl = useUIStore((s) => s.requestDrafts[TAB_ID]?.url)
   const draftHeaders = useUIStore((s) => s.requestDrafts[TAB_ID]?.headers ?? [])
@@ -52,6 +55,10 @@ export function ScratchpadPanel() {
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [execute])
+
+  function handleLoadFromHistory(entry: JournalEntry) {
+    loadFromHistory(TAB_ID, entry)
+  }
 
   function handleSaveAsEndpoint() {
     const headersRecord: Record<string, string> = {}
@@ -192,6 +199,10 @@ export function ScratchpadPanel() {
         <div className="flex-1 overflow-auto">
           <ResponseViewer tabId={TAB_ID} resourceId={null} />
         </div>
+        {/* No endpointId — the client-only local journal (Phase 6.2 P1-9), the only
+            place ad-hoc requests get recorded since there's no server-side scope to
+            log them against. */}
+        <RequestJournal onLoadIntoRun={handleLoadFromHistory} />
       </div>
     </div>
   )
