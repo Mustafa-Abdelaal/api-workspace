@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { useUIStore } from '@/lib/store'
 import { SaveStatusIndicator } from './SaveStatusIndicator'
 
@@ -31,6 +31,28 @@ describe('SaveStatusIndicator', () => {
     useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, [TAB_ID]: 'saved' } }))
     render(<SaveStatusIndicator tabId={TAB_ID} />)
     expect(screen.getByLabelText('All changes saved')).toHaveTextContent('Saved')
+  })
+
+  it('shows what changed in a hover/focus tooltip on the Unsaved label', async () => {
+    useUIStore.setState((s) => ({
+      saveStatus: { ...s.saveStatus, [TAB_ID]: 'unsaved' },
+      draftChanges: {
+        ...s.draftChanges,
+        [TAB_ID]: [{ field: 'method', label: 'Method', before: 'GET', after: 'POST' }],
+      },
+    }))
+    render(<SaveStatusIndicator tabId={TAB_ID} />)
+
+    const label = screen.getByLabelText('Unsaved changes')
+    fireEvent.focus(label)
+
+    const heading = await screen.findByText('Changes to save:')
+    expect(heading).toBeInTheDocument()
+    const listText = heading.parentElement?.textContent ?? ''
+    expect(listText).toContain('Method:')
+    expect(listText).toContain('GET')
+    expect(listText).toContain('POST')
+    expect(listText).toContain('→')
   })
 
   it('is scoped per tab — another tab\'s status does not leak in', () => {

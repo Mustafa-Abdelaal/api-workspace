@@ -1,9 +1,13 @@
 import { Check, Loader2 } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 
 interface SaveStatusIndicatorProps {
   tabId: string
 }
+
+const EMPTY_DRAFT_CHANGES: DraftFieldChange[] = []
 
 /** One persistent per-tab saved/saving/unsaved signal, replacing the separate
  *  dirty-dot (method/path) and explicit Save button (Auth) that previously
@@ -11,6 +15,7 @@ interface SaveStatusIndicatorProps {
  *  Renders nothing until the first edit reports a status. */
 export function SaveStatusIndicator({ tabId }: SaveStatusIndicatorProps) {
   const status = useUIStore((s) => s.saveStatus[tabId])
+  const changes = useUIStore((s) => s.draftChanges[tabId] ?? EMPTY_DRAFT_CHANGES)
 
   if (!status) return null
 
@@ -28,13 +33,32 @@ export function SaveStatusIndicator({ tabId }: SaveStatusIndicatorProps) {
 
   if (status === 'unsaved') {
     return (
-      <span
-        className="flex items-center gap-1 text-[10px] text-amber-700 dark:text-amber-400 shrink-0"
-        aria-label="Unsaved changes"
-      >
-        <span className="w-1.5 h-1.5 rounded-full bg-amber-700 dark:bg-amber-400" />
-        Unsaved
-      </span>
+      <Tooltip>
+        <TooltipTrigger
+          className="flex items-center gap-1 text-[10px] text-amber-700 dark:text-amber-400 shrink-0 border-0 bg-transparent p-0 cursor-default"
+          aria-label="Unsaved changes"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-700 dark:bg-amber-400" />
+          Unsaved
+        </TooltipTrigger>
+        <TooltipContent side="bottom" align="end" className="max-w-sm">
+          {changes.length === 0 ? (
+            <p>Unsaved changes</p>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <p className="font-medium text-foreground">Changes to save:</p>
+              <ul className="flex flex-col gap-0.5">
+                {changes.map((c) => (
+                  <li key={c.field} className="text-muted-foreground">
+                    <span className="text-foreground font-medium">{c.label}:</span>{' '}
+                    <span className="line-through opacity-70">{c.before}</span> → {c.after}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </TooltipContent>
+      </Tooltip>
     )
   }
 
