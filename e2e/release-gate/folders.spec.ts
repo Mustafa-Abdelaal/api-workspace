@@ -1,8 +1,8 @@
 /**
- * Release-gate: Folder CRUD, endpoint assignment, and unlimited nesting.
+ * Release-gate: Folder CRUD, endpoint assignment, and depth-limited nesting (20 levels).
  *
  * DOD coverage:
- *   - Folder Tree Renders (unlimited-depth hierarchy in sidebar)
+ *   - Folder Tree Renders (hierarchy in sidebar, up to 20 levels deep)
  *   - Cycle Guard Enforced (folder as its own ancestor → 422, UI blocks the drop)
  *   - Folder Cascade Safe (delete folder → endpoints move to root, not deleted)
  *   - Endpoint assignment to folder
@@ -42,7 +42,7 @@ test.describe('Folder creation', () => {
     // Parent folder is visible at root level
     await expect(page.getByText(parentName)).toBeVisible();
     // Focus and press Enter — avoids hover-revealing action buttons in the click path
-    await page.getByRole('button', { name: `Toggle folder ${parentName}` }).focus();
+    await page.getByRole('treeitem', { name: parentName, exact: true }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByText(childName)).toBeVisible();
   });
@@ -59,11 +59,11 @@ test.describe('Folder rename', () => {
 
     await expandProject(page, project.name);
 
-    // Rename is triggered by double-clicking the folder row (no hover-reveal rename button)
-    await page.getByRole('button', { name: `Toggle folder ${folderName}` }).dblclick();
+    // Double-clicking the folder row turns it into an inline rename input
+    await page.getByRole('treeitem', { name: folderName, exact: true }).dblclick();
 
     const newName = uniqueName('RenamedFolder');
-    await page.getByRole('textbox').fill(newName);
+    await page.getByRole('textbox', { name: 'Rename folder' }).fill(newName);
     await page.keyboard.press('Enter');
 
     await expect(page.getByText(newName)).toBeVisible();
@@ -97,17 +97,17 @@ test.describe('Folder deletion', () => {
     await expect(page.getByText(folderName)).toBeVisible();
 
     // Delete via right-click context menu (no hover-reveal delete button)
-    await page.getByRole('button', { name: `Toggle folder ${folderName}` }).click({ button: 'right' });
+    await page.getByRole('treeitem', { name: folderName, exact: true }).click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Delete' }).click();
-    // AlertDialog confirm button says "Delete"
-    await page.getByRole('button', { name: 'Delete' }).click();
+    // Confirm in the "Delete folder" dialog
+    await page.getByRole('dialog', { name: 'Delete folder' }).getByRole('button', { name: 'Delete' }).click();
 
     // Folder is gone
     await expect(page.getByText(folderName)).toHaveCount(0);
 
     // Endpoint is NOT gone — it should be visible at root (folder_id set to null)
     await expect(
-      page.getByRole('button', { name: `Open GET ${ep.path}` }),
+      page.getByRole('treeitem', { name: `Open GET ${ep.path}` }),
     ).toBeVisible();
   });
 });
@@ -135,20 +135,23 @@ test.describe('Endpoint assignment to folder', () => {
     await expect(page.getByText(folderName)).toBeVisible();
 
     // Focus and press Enter — avoids hover-revealing action buttons in the click path
-    await page.getByRole('button', { name: `Toggle folder ${folderName}` }).focus();
+    await page.getByRole('treeitem', { name: folderName, exact: true }).focus();
     await page.keyboard.press('Enter');
     await expect(
-      page.getByRole('button', { name: 'Open GET https://httpbin.org/get' }),
+      page.getByRole('treeitem', { name: 'Open GET https://httpbin.org/get' }),
     ).toBeVisible();
   });
 });
 
 test.describe('Depth-limit enforcement', () => {
-  test('API rejects creating a sub-folder inside a sub-folder (422)', async ({ user, project }) => {
-    const root = await createFolder(user.token, project.id, { name: 'Root' });
-    const sub = await createFolder(user.token, project.id, { name: 'Sub', parentId: root.id });
+  test('API accepts 20 levels of nesting and rejects a 21st (422)', async ({ user, project }) => {
+    // FolderService::MAX_DEPTH — levels 1..20 are allowed.
+    let deepest = await createFolder(user.token, project.id, { name: 'Level 1' });
+    for (let level = 2; level <= 20; level++) {
+      deepest = await createFolder(user.token, project.id, { name: `Level ${level}`, parentId: deepest.id });
+    }
 
-    // Attempt to create a third level — must fail
+    // Attempt to create a 21st level — must fail
     const apiBase = process.env.API_BASE_URL ?? 'http://localhost:8010/api';
     const res = await fetch(`${apiBase}/projects/${project.id}/folders`, {
       method: 'POST',
@@ -157,10 +160,12 @@ test.describe('Depth-limit enforcement', () => {
         Accept: 'application/json',
         Authorization: `Bearer ${user.token}`,
       },
-      body: JSON.stringify({ name: 'TooDeep', parent_id: sub.id, order: 0 }),
+      body: JSON.stringify({ name: 'Level 21', parent_id: deepest.id, order: 0 }),
     });
 
     expect(res.status).toBe(422);
+    const body = (await res.json()) as { errors?: { parent_id?: string[] } };
+    expect(body.errors?.parent_id?.[0]).toContain('nested more than 20 levels');
   });
 });
 
