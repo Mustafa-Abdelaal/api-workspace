@@ -9,3 +9,7 @@ last_synced_commit: b82df5851994f7dc87861bf1afb3937cebd510b1
      Known stale screenshots deferred (incidental to their guide, no false claim in text):
      getting-started/19-jordan-workspace-landed.png, folders/01-workspace-full.png,
      admin/02-non-admin-redirect-toast.png — pre-date the quick-request action and the rebrand. -->
+<!-- 2026-09-24: the deferred screenshots above are resolved — getting-started, folders and admin
+     visual guides fully recaptured; admin §2's hard-reload toast "quirk" (fixed in e14e7b9)
+     corrected, plus caption/text corrections in folders §2 §6 §7 §8 §13 and admin §4. No code commits
+     reviewed, so last_synced_commit not advanced. -->

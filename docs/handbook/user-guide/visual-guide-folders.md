@@ -31,7 +31,7 @@ HTTP method badge instead:
 Click the **folder-plus icon** next to Endpoints' **+** button to create a new folder at the
 project's root:
 
-![The Endpoints panel with an empty "Folder name…" input open at the top of the tree, above the existing folders](images/folders/03-new-folder-empty.png)
+![The Endpoints panel with an empty "Folder name…" input open below the existing folders, above the ungrouped endpoints](images/folders/03-new-folder-empty.png)
 
 Type a name and press **Enter** (or click away) to commit it:
 
@@ -79,7 +79,7 @@ that it collapses to a single compact **⋯ More actions** dropdown trigger inst
 wouldn't fit next to the folder name at that width without crowding it out. The right-click
 context menu is unaffected by width and always shows all four actions. All four actions here (and
 the context menu) only appear at all if you have the **Owner** or **Backend** role on the project —
-see [§9](#9-what-a-readonly-role-sees) below.
+see [§13](#13-what-a-read-only-role-sees) below.
 </details>
 
 ---
@@ -100,7 +100,7 @@ Press **Enter** to commit, or **Escape** to cancel without changing anything.
 Click **New Subfolder** on an existing folder (here, Carriers) to open an inline input nested one
 level deeper:
 
-![The Carriers folder expanded showing a "New subfolder name…" input reading "International", above the folder's own GET List Carriers endpoint](images/folders/09-new-subfolder-inline.png)
+![The Carriers folder expanded showing a "Subfolder name…" input reading "International", above the folder's own GET List Carriers endpoint](images/folders/09-new-subfolder-inline.png)
 
 Press **Enter** and the new folder appears as a child, indented under its parent.
 
@@ -117,10 +117,10 @@ the middle, regardless of where you clicked from.
 ## 7. Drag-and-drop: moving an endpoint into a folder
 
 Grab an endpoint's drag handle (the six-dot grip that appears on hover, to the left of its method
-badge) and drag it onto a folder row. While hovering, the target folder gets a highlighted ring and
-a floating badge follows your cursor:
+badge) and drag it onto a folder row. A floating badge with the endpoint's method and name follows
+your cursor while the original row fades in place:
 
-![Mid-drag: the POST Login endpoint's floating drag badge hovering over the highlighted Carriers folder row](images/folders/10-drag-endpoint-into-folder.png)
+![Mid-drag: the GET List Warehouses endpoint's floating drag badge hovering over the Warehousing folder row, with the original row faded at its old position](images/folders/10-drag-endpoint-into-folder.png)
 
 Drop it, and — because this actually changed which folder the endpoint lives in — a confirmation
 toast appears with an **Undo** button:
@@ -143,14 +143,14 @@ surface.
 ## 8. Drag-and-drop: nesting one folder inside another
 
 The same drag also works folder-onto-folder. Drop a folder onto the middle of another folder's row
-to re-nest it as that folder's child — the target gets the same ring highlight:
+to re-nest it as that folder's child — the target row gets a blue ring highlight:
 
 ![Mid-drag: the Returns folder's floating badge hovering over the highlighted Warehousing folder row](images/folders/12-drag-folder-nest-inside.png)
 
 After the drop, expanding the target shows the moved folder now nested inside it, alongside
 whatever was already there:
 
-![Warehousing expanded, showing two children: the pre-existing Inventory folder and the newly-nested Returns folder](images/folders/13-folder-nested-result.png)
+![Warehousing expanded, showing the pre-existing Inventory folder, the newly-nested Returns folder, and the List Warehouses endpoint moved in there in §7](images/folders/13-folder-nested-result.png)
 
 <details>
 <summary>⚙ Technical note</summary>
@@ -160,8 +160,13 @@ flight: the top and bottom thirds insert the dragged folder as a **sibling** imm
 before/after the hovered row (shown as a thin blue line at the row's edge, not the full ring), while
 the middle third — what both screenshots above land on — re-parents it as a **child**, appended
 after the target's existing children. Dragging a folder onto itself or onto one of its own
-descendants is blocked before the drop even lands (the row's drop zone is disabled for exactly
-those ids), with the server's own cycle check as defense in depth. Dropping onto the thin strip at
+descendants is blocked when you let go: the hovered row shows a red "blocked" ring instead of the
+blue one, and the drop handler refuses the move, with the server's own cycle check as defense in
+depth. One quirk: the band indicator
+is only recalculated when the drag *enters* a different row, not as you move within the same row —
+so moving up into a row from below shows the "after" line even once you're over its middle. The
+drop itself re-reads the real position at release, so the result is still decided by where you let
+go; only the preview can lag. Dropping onto the thin strip at
 the very bottom of the whole list (the **root drop zone**) always moves a folder back to the top
 level — see [§12](#12-moving-an-endpoint-back-out-of-a-folder) for the endpoint equivalent.
 </details>
@@ -247,7 +252,7 @@ the project's ungrouped root level:
 Drop it, and the endpoint moves out of Carriers to sit as an ungrouped root-level endpoint, same as
 any other:
 
-![The sidebar after the drop: List Carriers now sits at the root, alongside List Warehouses, Get Shelf Contents, and List Invoices — no longer nested under Carriers](images/folders/20-endpoint-moved-to-root.png)
+![The sidebar after the drop: List Carriers now sits at the root, alongside Get Shelf Contents, Login, List Warehouses, and List Invoices — Carriers now reads "Empty folder"](images/folders/20-endpoint-moved-to-root.png)
 
 ---
 
@@ -256,9 +261,10 @@ any other:
 Folders are visible to every project member, but only an **Owner** or **Backend** member can
 reorganize them. Signed in as a **QA** member on the same project, the sidebar shows the identical
 tree — but with no New Folder/New Endpoint buttons in the header, no drag handles, and no
-hover-action cluster on any row:
+rename/move/delete actions on any row. The only thing a hover reveals is the personal **favorites**
+star on an endpoint row:
 
-![The same Endpoints tree seen by a QA-role member: folders and endpoints are all visible and clickable, but there are no drag handles, no folder-plus/new-endpoint buttons in the header, and no hover action icons on any row](images/folders/21-qa-readonly.png)
+![The same Endpoints tree seen by a QA-role member: folders and endpoints are all visible and clickable, but there are no drag handles and no folder-plus/new-endpoint buttons in the header — hovering List Warehouses shows only the favorites star](images/folders/21-qa-readonly.png)
 
 <details>
 <summary>⚙ Technical note</summary>

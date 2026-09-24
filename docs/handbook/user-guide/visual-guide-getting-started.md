@@ -89,9 +89,18 @@ email-verification flow anywhere in the system, so a successful `POST /register`
 same response.
 </details>
 
-Once you land in the workspace, notice your email now appears top-right, next to **Log out**:
+A brand-new account has no projects yet, so the workspace opens on its empty screen:
 
-![The top bar after logging in, showing the Postboy wordmark, environment selector, and the signed-in user's email with a Log out button](images/getting-started/06-topbar-loggedin.png)
+![The empty workspace right after registering: "No projects yet" in the sidebar, three cards describing Request Schemas, Drift Detection and Examples, and two actions — "Create your first project" and "Or send a quick request"](images/getting-started/06-workspace-first-landing.png)
+
+Click **Create your first project** to set one up (you'll need one before you can invite anyone — see
+[§3](#3-getting-invited-to-a-project)). If you only want to fire off a single request right now, click
+**Or send a quick request** instead — it opens a blank, unsaved request tab that needs no project at
+all.
+
+Either way, notice your email now appears top-right, next to **Log out**:
+
+![The top bar after logging in, showing the Postboy wordmark, environment selector, and the signed-in user's email with a Log out button](images/getting-started/07-topbar-loggedin.png)
 
 ---
 
@@ -109,7 +118,7 @@ the first time you sign in afterward.
 Every project has a **Members** tab (Project → **⚙ settings icon** → **Members**). Fresh, with no one
 else added yet, it looks like this:
 
-![The Members tab showing only the Owner (Alex Morgan) and an empty "Invite member" search box](images/getting-started/07-members-tab-empty.png)
+![The Members tab showing only the Owner (Alex Morgan) and an empty "Invite member" search box](images/getting-started/08-members-tab-empty.png)
 
 There are two ways to invite someone, depending on whether they already use Postboy.
 
@@ -118,43 +127,43 @@ There are two ways to invite someone, depending on whether they already use Post
 Start typing their name or email in the **Invite member** box. Existing accounts show up as a
 dropdown:
 
-![Typing "Sam" into the invite box, with a matching search result "Sam Rivera — sam.rivera@example.com" shown below it](images/getting-started/08-invite-search-results.png)
+![Typing "Sam" into the invite box, with a matching search result "Sam Rivera — sam.rivera@example.com" shown below it](images/getting-started/09-invite-search-results.png)
 
 Click their name, pick a **role** (Backend, Frontend, or QA — see the
 [roles table](project-management.md#roles) for what each can do), and click **Add**:
 
-![Sam Rivera selected in the invite box, with the role dropdown set to Backend and an enabled Add button](images/getting-started/09-invite-selected-role.png)
+![Sam Rivera selected in the invite box, with the role dropdown set to Backend and an enabled Add button](images/getting-started/10-invite-selected-role.png)
 
 They're now a member — no further action needed on their end, they'll see the project the next time
 they load Postboy:
 
-![The Members list now showing Sam Rivera as a Backend member, below the Owner](images/getting-started/10-members-existing-added.png)
+![The Members list now showing Sam Rivera as a Backend member, below the Owner](images/getting-started/11-members-existing-added.png)
 
 #### Case B — they don't have an account yet
 
 If what you type looks like an email and no account matches it, Postboy offers to create one for them
 right there:
 
-![The invite box showing "No existing account for jordan.lee@example.com — provision one with a generated temporary password", with a Name field below it](images/getting-started/11-invite-new-email.png)
+![The invite box showing "No existing account for jordan.lee+guide@example.com — provision one with a generated temporary password", with a Name field below it](images/getting-started/12-invite-new-email.png)
 
 Type their display name and click **Invite** — Postboy creates a brand-new account for them with a
 random temporary password:
 
-![The provision panel with "Jordan Lee" typed into the Name field and an enabled "Invite jordan.lee@example.com" button](images/getting-started/12-invite-new-name-filled.png)
+![The provision panel with "Jordan Lee" typed into the Name field and an enabled "Invite jordan.lee+guide@example.com" button](images/getting-started/13-invite-new-name-filled.png)
 
 They now show up under **"Pending — not yet signed in,"** with their password masked by default:
 
-![The Pending section showing Jordan Lee with a masked, dot-filled password field](images/getting-started/13-pending-member-masked.png)
+![The Pending section showing Jordan Lee with a masked, dot-filled password field](images/getting-started/14-pending-member-masked.png)
 
 Click the eye icon to reveal it (or the copy icon to copy it), then hand it to them however your team
 normally shares things — Slack, in person, whatever's normal for you:
 
-![The same row with the password revealed as a readable, space-chunked string](images/getting-started/14-pending-member-revealed.png)
+![The same row with the password revealed as a readable, space-chunked string](images/getting-started/15-pending-member-revealed.png)
 
 Here's the Members tab with everything in it at once — the Owner, an active member, and one pending
 invite — as a quick reference for what the finished picture looks like:
 
-![The full Members tab: Owner Alex Morgan, active member Sam Rivera (Backend), and pending invite Jordan Lee with a revealed password](images/getting-started/15-members-full-overview.png)
+![The full Members tab: Owner Alex Morgan, active member Sam Rivera (Backend), and pending invite Jordan Lee with a revealed password](images/getting-started/16-members-full-overview.png)
 
 <details>
 <summary>⚙ Technical note</summary>
@@ -175,20 +184,20 @@ If you were the person just provisioned (like Jordan, above), here's what you'll
 
 Log in normally with your email and the temporary password you were given:
 
-![The Sign In screen with an email and a temporary password already typed into the fields](images/getting-started/16-login-with-temp-password.png)
+![The Sign In screen with an email and a temporary password already typed into the fields](images/getting-started/17-login-with-temp-password.png)
 
 Instead of landing in the workspace, Postboy stops you here first:
 
-![The "Set your password" screen: Confirm Temporary Password, New Password, and Confirm Password fields, all empty](images/getting-started/17-set-password-empty.png)
+![The "Set your password" screen: Confirm Temporary Password, New Password, and Confirm Password fields, all empty](images/getting-started/18-set-password-empty.png)
 
 Re-type the temporary password to confirm it, then choose — and confirm — your own real password:
 
-![The same screen filled in with the temporary password confirmed and a new password entered twice](images/getting-started/18-set-password-filled.png)
+![The same screen filled in with the temporary password confirmed and a new password entered twice](images/getting-started/19-set-password-filled.png)
 
 Click **Set password**. You won't be able to use the rest of the app until you do this — but once it's
 done, you land straight in the workspace, already able to see the project you were invited to:
 
-![The workspace after finishing password setup, with the invited project already visible in the sidebar](images/getting-started/19-jordan-workspace-landed.png)
+![The workspace after finishing password setup, with the invited project already visible in the sidebar](images/getting-started/20-jordan-workspace-landed.png)
 
 <details>
 <summary>⚙ Technical note</summary>
@@ -205,7 +214,7 @@ provisioning step.
 
 **Log out** lives in the top-right corner of the workspace header, right next to your email:
 
-![Close-up of the top bar's user area, showing an email address and a Log out button](images/getting-started/20-topbar-logout-button.png)
+![Close-up of the top bar's user area, showing an email address and a Log out button](images/getting-started/21-topbar-logout-button.png)
 
 Clicking it takes you straight back to the Sign In screen. It only ends *this* browser session — if
 you're logged in elsewhere (another device, another browser), that stays active.

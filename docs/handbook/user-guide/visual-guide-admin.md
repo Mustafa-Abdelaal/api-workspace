@@ -55,13 +55,13 @@ cross-tenant project resources. That difference is deliberate: hide-existence ma
 project you might or might not belong to, but "is this account an admin" isn't the kind of thing
 that needs concealing the same way.
 
-One real quirk found while capturing this screenshot: the toast reliably appears when the redirect
-happens via in-app client-side navigation (e.g. React Router `history.pushState`), but on a
-genuine hard page load — typing `/admin/users` into the address bar and hitting Enter, or a
-browser bookmark — the toast never rendered in repeated tests, even waiting 1.5+ seconds. The
-redirect itself always fires correctly either way; only the explanatory toast is unreliable on a
-full page reload. Worth a follow-up, since a bookmarked-URL visit is arguably the *more* likely
-real-world path to this screen than an in-app link.
+This screenshot was taken on a genuine hard page load (typing `/admin/users` into the address
+bar). That path used to drop the toast entirely, because `<Toaster/>` was mounted after the routed
+page and subscribed too late to catch a toast fired from the page's very first effect. It now
+mounts before the routes, so the toast shows on a hard load, a bookmark, and in-app navigation
+alike. In the local dev server the toast appears twice, stacked (visible as a thin sliver behind
+it above), because React's StrictMode runs mount effects twice in development. A production build
+shows it once.
 </details>
 
 ---
@@ -71,7 +71,7 @@ real-world path to this screen than an in-app link.
 Logged in as an account with `is_admin` set, a shield icon appears in the top bar, right before
 the profile email:
 
-![Close-up of the top bar's account zone: a shield icon labeled "Site Admin", then the email jordan.ellis@example.com, then Log out](images/admin/03-shield-icon-admin.png)
+![Close-up of the top bar's account zone: a shield icon labeled "Site Admin", then the signed-in email (truncated to fit), then Log out](images/admin/03-shield-icon-admin.png)
 
 Its tooltip reads "Site Admin — manages all user accounts, separate from project roles." Click it
 to open the Admin console.
@@ -88,9 +88,19 @@ the account was created:
 
 This install has a few hundred accounts (mostly test/demo data), so the **Filter by name or
 email…** box in the top-right narrows it down fast. Filtering to `example.com` brings it down to a
-manageable handful, and now every row also shows a delete icon:
+manageable handful, each row ending in a trash-can delete icon:
 
-![The same table filtered to "example.com", showing ~16 matching rows each with a trash-can delete icon in the last column](images/admin/05-admin-users-filtered.png)
+![The same table filtered to "example.com", showing the first of ~25 matching rows, each with a trash-can delete icon at the right edge of the card](images/admin/05-admin-users-filtered.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+Known layout issue: the table has no horizontal scroll, and its card clips anything that overflows
+it. The delete column is the last one, so a long email address anywhere in the current list (like
+the `e2e.…@test.local` accounts in the unfiltered view above) pushes it partly or fully out of
+sight. The icons are still there. Filtering the list down to shorter rows brings them back into
+view.
+</details>
 
 ---
 
@@ -99,9 +109,9 @@ manageable handful, and now every row also shows a delete icon:
 Click a user's project count to see exactly which projects they belong to and what role they hold
 on each, without needing to open any of those projects yourself:
 
-![The "Projects — Nadia Farouk" dialog: three rows, "Task Tracker API" (Owner), "Task Tracker API" (Owner) — same name, two different projects — and "Concurrency Practice API" (Owner)](images/admin/06-user-projects-dialog.png)
+![The "Projects — Alex Morgan" dialog: three rows, "Northwind Logistics API" (Owner), then "Route Planner API" (Owner) twice — same name, two different projects](images/admin/06-user-projects-dialog.png)
 
-Notice the two identically-named "Task Tracker API" rows — this is the exact "multiple people
+Notice the two identically-named "Route Planner API" rows — this is the exact "multiple people
 created a project called the same thing" scenario the **Verified** feature (§9 below) exists to
 untangle.
 
@@ -118,7 +128,7 @@ password or forced first-login change:
 Fill in the fields and click **Create User**. The new account appears in the table immediately,
 and the form resets with a confirmation:
 
-![The Users table with a new row "Morgan Yu / morgan.yu@example.com / No projects / 9/15/2026" added at the bottom, and the Create User form below it reset to empty with a green "User created successfully." message](images/admin/08-create-user-success.png)
+![The Users table filtered to "robin", showing the new row "Robin Okafor / robin.okafor@example.com / No projects / 9/24/2026", and the Create User form below it reset to empty with a green "User created successfully." message](images/admin/08-create-user-success.png)
 
 <details>
 <summary>⚙ Technical note</summary>
@@ -147,7 +157,7 @@ before/after state.
 Click the trash icon on any row (except your own — see §8) to remove that account. A confirmation
 guards against fat-fingering it:
 
-![The "Delete user" confirmation dialog: "Are you sure you want to delete Temp Contractor? This action cannot be undone. Any Workflows Temp Contractor created and Workflow runs they triggered, in any project, are deleted too. Request history they sent is kept." with Cancel and a red Delete button](images/admin/09-delete-user-confirm.png)
+![The "Delete user" confirmation dialog: "Are you sure you want to delete Taylor Quinn? This action cannot be undone. Any Workflows Taylor Quinn created and Workflow runs they triggered, in any project, are deleted too. Request history they sent is kept." with Cancel and a red Delete button](images/admin/09-delete-user-confirm.png)
 
 Click **Delete** to confirm, or **Cancel** to back out. This is a hard, permanent delete — there's
 no undo and no soft-delete/trash period. If the user **owns** any projects, the dialog adds a red line
@@ -163,7 +173,7 @@ don't own. When the user does own projects, its last sentence becomes "…is kep
 Filtering down to your own account shows no trash icon at all in its row — the one safety rail on
 this feature:
 
-![The Users table filtered to "ellis", showing the Jordan Ellis row with an "admin" badge and no delete icon in the last column](images/admin/10-self-delete-guard.png)
+![The Users table filtered to "brooks", showing the signed-in admin's own Casey Brooks row with an "admin" badge and no delete icon in the last column](images/admin/10-self-delete-guard.png)
 
 ---
 
@@ -174,7 +184,7 @@ each other) to see **every project on the install**, regardless of whether you'r
 creator, endpoint/folder/DTO/environment counts, member count, and creation date, sorted by name so
 same-named projects land next to each other:
 
-![The Admin — Projects table: columns Name, Creator, Endpoints, Folders, DTOs, Envs, Members, Created. Several rows share names — "Backend Cannot Delete Project" appears three times, "Frontend Member Project" three times — each a genuinely separate project by a different creator](images/admin/11-admin-projects-unfiltered.png)
+![The top of the Admin — Projects table: columns Name, Creator, Endpoints, Folders, DTOs, Envs, Members, Created. Several rows share names — "Backend Cannot Delete Project" appears three times, "Backend Member Project" three times — each a genuinely separate project by a different creator](images/admin/11-admin-projects-unfiltered.png)
 
 This is read-only — nothing here lets you open and edit a project's own endpoints or settings
 unless you're actually a member of it.
@@ -196,15 +206,15 @@ safe only because it's gated behind the `admin` middleware.
 
 ## 10. Duplicate project names in the wild
 
-Filtering to "Task Tracker" surfaces exactly the scenario from §5 — two separate projects, same
+Filtering to "Route Planner" surfaces exactly the scenario from §5 — two separate projects, same
 name, same creator, neither marked as the canonical one yet:
 
-![The Projects table filtered to "Task Tracker", showing two "Task Tracker API" rows with an unfilled circular badge icon next to each name, and endpoint/folder/DTO/env/member counts of 1/0/0/2/1 and 5/3/1/2/1 respectively](images/admin/12-duplicate-names-unverified.png)
+![The Projects table filtered to "Route Planner", showing two "Route Planner API" rows with an unfilled circular badge icon next to each name, and endpoint/folder/DTO/env/member counts of 0/0/0/2/1 and 4/2/0/2/1 respectively](images/admin/12-duplicate-names-unverified.png)
 
 Click a project's member count here too — it opens the exact same members dialog as the Users
 page's project-count link:
 
-![The "Members — Task Tracker API" dialog showing one row: Nadia Farouk, nadia.farouk@example.com, Owner](images/admin/13-project-members-dialog.png)
+![The "Members — Route Planner API" dialog showing one row: Alex Morgan, alex.morgan+guide@example.com, Owner](images/admin/13-project-members-dialog.png)
 
 ---
 
@@ -213,7 +223,7 @@ page's project-count link:
 Click the badge icon next to a project's name to mark it **Verified** — the canonical copy your
 team should actually use when duplicate names like this exist:
 
-![The same filtered Projects table, now with the second "Task Tracker API" row's badge icon filled in solid blue, while the first row's badge remains an unfilled outline](images/admin/14-verified-toggle-on.png)
+![The same filtered Projects table, now with the second "Route Planner API" row (the one with 4 endpoints) showing its badge icon filled in blue, while the first row's badge remains an unfilled outline](images/admin/14-verified-toggle-on.png)
 
 It's a plain on/off flag with no uniqueness constraint by name — marking one verified does **not**
 automatically un-verify any other project sharing that name. That judgment call is yours to make
@@ -238,7 +248,7 @@ of that project, everywhere the project name appears. Logging back in as a regul
 (not an admin), the sidebar now shows a verified checkmark next to the project they were told to
 treat as canonical:
 
-![The workspace sidebar, project "Fleet Telemetry API" now showing a small blue checkmark badge immediately after its name, sibling project "Northwind Logistics API" showing no badge](images/admin/15-verified-badge-sidebar.png)
+![The workspace sidebar: one "Route Planner API" now shows a small blue checkmark badge right after its name, while its same-named sibling and "Northwind Logistics API" show none](images/admin/15-verified-badge-sidebar.png)
 
 The same badge also appears on that project's own Settings → Overview tab — see the [Project
 Management visual guide](visual-guide-project-management.md) for that screen.
