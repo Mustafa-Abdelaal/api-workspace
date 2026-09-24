@@ -150,7 +150,11 @@ guards against fat-fingering it:
 ![The "Delete user" confirmation dialog: "Are you sure you want to delete Temp Contractor? This action cannot be undone." with Cancel and a red Delete button](images/admin/09-delete-user-confirm.png)
 
 Click **Delete** to confirm, or **Cancel** to back out. This is a hard, permanent delete — there's
-no undo and no soft-delete/trash period.
+no undo and no soft-delete/trash period. If the user **owns** any projects, the dialog adds a red line
+naming them — "This will also permanently delete N project(s) … owns: …" — because those projects are
+deleted along with the account. For a user who owns nothing, the dialog looks exactly as shown above.
+The dialog doesn't mention it, but any Workflows the user created (in any project) and the Workflow
+runs they triggered are deleted too — see the [Admin guide](admin.md).
 
 ---
 

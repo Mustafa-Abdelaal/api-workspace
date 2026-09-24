@@ -18,7 +18,11 @@ and Examples). For signing in, registering, or being invited to a project, see
 
 Right after login you land on an empty workspace — no project selected yet:
 
-![The empty workspace after login: top bar with environment selector and toolbar icons, an empty sidebar reading "No projects yet," and a centered panel describing Postboy's three pillars (Request Schemas, Drift Detection, Examples)](images/endpoints-and-contract/01-workspace-empty.png)
+![The empty workspace after login: top bar with environment selector and toolbar icons, an empty sidebar reading "No projects yet," a centered panel describing Postboy's three pillars (Request Schemas, Drift Detection, Examples), and two actions — "Create your first project" and "Or send a quick request"](images/endpoints-and-contract/01-workspace-empty.png)
+
+If you just want to fire off one request without setting anything up, **Or send a quick request**
+opens a blank Scratchpad tab — no project needed (see
+[History — ad-hoc requests](visual-guide-history.md#9-ad-hoc-requests-the-local-private-journal)).
 
 Click **Create your first project** (or the **+** next to "Projects" in the sidebar any time after
 that) to open the new-project dialog:
@@ -28,7 +32,7 @@ that) to open the new-project dialog:
 Once a project exists, the sidebar fills in with three sections — **Endpoints**, **Resources**, and
 **Workflows** — and the main panel shows a "Select an endpoint" prompt with its own explanatory cards:
 
-![The workspace with one project selected: sidebar showing empty Endpoints/Resources/Workflows sections, main panel prompting to create an endpoint](images/endpoints-and-contract/03-workspace-with-project.png)
+![The workspace with one project selected: sidebar showing empty Endpoints/Resources/Workflows sections (Workflows offering starter templates), main panel prompting to create an endpoint with "New Endpoint" and "Or send a quick request" actions](images/endpoints-and-contract/03-workspace-with-project.png)
 
 This is home base for everything below.
 
@@ -38,11 +42,18 @@ This is home base for everything below.
 
 Click the **+** next to "Endpoints" in the sidebar to open the new-endpoint form:
 
-![The empty New Endpoint dialog: Name, Method, Path, Description, Authentication, Response Resource, Request Schema (DTO), and Folder fields](images/endpoints-and-contract/04-new-endpoint-empty.png)
+![The empty New Endpoint dialog: Name, Method, Path, Description, Authentication, Response Resource, Request Schema (DTO) with a one-line explanation under it, and Folder fields](images/endpoints-and-contract/04-new-endpoint-empty.png)
+
+The line under **Request Schema (DTO)** explains the jargon in place: it's the expected shape of this
+endpoint's request body — pick one another endpoint already uses to keep both in sync, or leave it unset.
 
 Fill in a name, pick a method, and type a path. Everything else is optional:
 
-![The New Endpoint dialog filled in with name "List Users", method GET, path "/users", and a description](images/endpoints-and-contract/05-new-endpoint-filled.png)
+![The New Endpoint dialog filled in with name "List Users", method GET, path "/users", and a description; an amber note under Path warns that no Base URL is configured for this project](images/endpoints-and-contract/05-new-endpoint-filled.png)
+
+A relative path like `/users` gets an amber note while the project has no **Base URL** yet — the
+request would have nowhere to go when sent. It's a heads-up, not a blocker: set the Base URL later in
+Project Settings and the note disappears.
 
 <details>
 <summary>⚙ Technical note</summary>

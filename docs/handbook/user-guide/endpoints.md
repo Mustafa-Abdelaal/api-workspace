@@ -7,7 +7,7 @@ This is the heart of Postboy: building requests, sending them, and keeping a doc
 Two words that sound similar but mean different things here:
 
 - An **Endpoint** is something you *save* — a method, a URL, some default headers/auth, sitting in your project's sidebar, permanent until you delete it.
-- A **Request** is the act of actually *sending* something, right now, to a live server. You can send a request against a saved Endpoint, or open a blank "scratchpad" tab and send something that was never saved anywhere.
+- A **Request** is the act of actually *sending* something, right now, to a live server. You can send a request against a saved Endpoint, or open a blank "scratchpad" tab and send something that was never saved anywhere — **Or send a quick request** on the workspace's empty screens opens one, no project needed.
 
 ---
 

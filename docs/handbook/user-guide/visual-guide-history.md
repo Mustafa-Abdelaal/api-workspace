@@ -156,10 +156,15 @@ member" rule from §2 applies here too, so use it thoughtfully on a shared proje
 
 The **History** tab described above only exists for a saved Endpoint — it needs an Endpoint ID to
 scope the server-side record to. A request sent from a blank **Scratchpad** tab (no saved Endpoint
-behind it — reached via **Import from cURL** → **Run Only** when no endpoint tab is active, or
-"Save as Endpoint…"'s counterpart flow) has nothing to attach a server record to, so it's written
-instead to a small journal kept entirely in your own browser's local storage — never synced to the
-server, never visible to teammates, and gone if you clear your browser's site data.
+behind it — opened with **Or send a quick request** on the workspace's empty screens, or via
+**Import from cURL** → **Run Only** when no endpoint tab is active) has nothing to attach a server
+record to, so it's written instead to a small journal kept entirely in your own browser's local
+storage — never synced to the server, never visible to teammates, and gone if you clear your
+browser's site data.
+
+To see it, open the collapsible **All Requests** strip below the Response panel in a Scratchpad tab:
+your ad-hoc requests, newest first, each expandable, with **Load into Run** to bring one back into the
+request builder.
 
 <details>
 <summary>⚙ Technical note</summary>
@@ -174,13 +179,8 @@ mechanism is real and already wired up in code — `useExecuteRequest`'s `execut
 this local journal — with the same "Load into Run", expand/collapse, and Clear-with-confirmation
 behavior as the server-backed endpoint History above — and is exercised by its own test suite.
 
-**As of this writing, though, there is no in-app way to actually see it.** `RequestJournal` is
-only ever mounted from `WorkspacePage.tsx`'s Run/Contract/Examples/**History** tab strip, and that
-tab strip is only rendered for an open Endpoint tab — a Scratchpad tab renders `ScratchpadPanel`
-instead, which has no History tab and never embeds `RequestJournal`. Sending a request from
-Scratchpad is confirmed (by inspecting `localStorage.getItem('request-journal')` directly) to
-still record the entry correctly — method, URL, headers, body, response, status, timing — it's
-just not reachable from anywhere in the current UI. This looks like an unfinished wiring gap
-rather than an intentional omission, since the component this feature needs already exists and is
-tested; worth a follow-up to mount `RequestJournal standalone` somewhere in the Scratchpad panel.
+`ScratchpadPanel` mounts that same `RequestJournal` below its Response panel (the **All Requests**
+strip), wired to its own "Load into Run" handler — so a Scratchpad request's full record (method,
+URL, headers, body, response, status, timing) is visible in-app, not just in
+`localStorage.getItem('request-journal')`.
 </details>

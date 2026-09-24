@@ -254,6 +254,8 @@ npm run electron:build:win    # Windows: nsis installer + portable exe
 
 Each of these runs `vite build --mode electron` in `frontend/` (base path `./`, per `vite.config.ts`) and then `electron-builder` in `electron/`. Build artifacts land in `electron/dist/` (installers, `.deb`, `.dmg`, `.exe`, etc., per `electron/package.json`'s `build.mac`/`build.win`/`build.linux` targets). Linux builds via `cd electron && npm run dist:linux`, producing a `.deb` package — `dpkg -i` (or double-clicking it in a GUI installer) installs it under `/opt/Postboy`, registers the app icon/menu entry, and adds a `postboy` command to the terminal; installing a newer `.deb` with the same package name upgrades the existing install in place rather than creating a second one.
 
+Local builds are **unsigned** unless a Developer ID Application certificate is in your keychain (electron-builder discovers it automatically, and notarizes if the `APPLE_*` variables below are set): an unsigned `.dmg` is refused by Gatekeeper on another Mac ("app is damaged"). The release pipeline (`azure-pipelines-release.yml`, `build_mac` job) signs with a Developer ID Application certificate and notarizes automatically — its header comment lists the one-time setup (the `.p12` secure file plus `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` secrets).
+
 App icons live in `electron/resources/` (`icon.icns`/`.ico`/`.png`); `electron/generate_icons.py` regenerates them from the Bolt Dart glyph (ADR-023 §2.2) if you need to update branding. `icon.png` is force-added to git (see `.gitignore`'s blanket `*.png` rule) since CI needs it checked in to build the Linux package.
 
 ---
@@ -266,7 +268,7 @@ The desktop/web workspace (branded **Postboy**) is organized as: **Projects → 
 - **Register** — from the login screen, click "Register" (only shown if self-registration is enabled). Otherwise, an admin creates your account under **Admin → Users**.
 - **Log in / out** — login screen posts to `/api/auth/login`; **Log out** is in the top-right of the workspace header, and also in the header of the standalone **Profile** and **Admin Users** pages, so logging out never requires navigating back to the workspace first.
 - **Edit your profile / change password / regenerate your API token** — go to your email in the top-right header → **Profile**.
-- **Manage users (admin only)** — click the shield icon in the top-right header → **Admin Users** page (visible only to admins). Create or delete users here since registration is invite-only by default.
+- **Manage users (admin only)** — click the shield icon in the top-right header → **Admin Users** page (visible only to admins). Create or delete users here since registration is invite-only by default. Deleting a user also deletes every project they own (the confirmation dialog names them) and every Workflow and Workflow run they created anywhere.
 - **Manage projects (admin only)** — from the Admin Users page header, click **Projects** → **Admin Projects** page. Lists every project on the install with its creator, endpoint/folder/DTO/environment/member counts, and a **Verified** toggle next to the name for flagging the canonical project when duplicate-named copies exist (see `docs/handbook/user-guide/admin.md`). The verified badge also shows to regular users in the workspace sidebar and a project's Overview tab.
 
 ### Projects, Folders & Endpoints
