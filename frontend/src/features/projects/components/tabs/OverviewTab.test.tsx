@@ -5,7 +5,9 @@ import { http, HttpResponse } from 'msw'
 import { OverviewTab } from './OverviewTab'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { useUIStore, resetUIStore } from '@/lib/store'
+import { resetUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
+import { mockToken, mockUser, setMockGlobalVariables } from '@/test/handlers'
 import type { Project } from '@/types/project'
 
 const API = 'http://localhost:8000/api'
@@ -94,7 +96,8 @@ describe('OverviewTab', () => {
 
   it('opens the variable autocomplete dropdown when typing {{ into the Base URL field', async () => {
     const user = userEvent.setup()
-    useUIStore.setState({ globalVariables: [{ id: 'gv1', key: 'env', value: 'staging' }] })
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+    setMockGlobalVariables([{ key: 'env', value: 'staging' }])
     renderWithProviders(<OverviewTab project={makeProject({ base_url: '' })} />)
     const baseUrlInput = screen.getByLabelText('Base URL')
     await user.type(baseUrlInput, '{{{{') // userEvent escaping: {{ → {, so {{{{ → {{

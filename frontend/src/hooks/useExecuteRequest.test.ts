@@ -4,6 +4,10 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import type { QueryClient } from '@tanstack/react-query'
+import { useAuthStore } from '@/lib/authStore'
+import { mockToken, mockUser, mockGlobalVariables, setMockGlobalVariables } from '@/test/handlers'
+import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
@@ -47,6 +51,18 @@ function activateEnvironment(envId: string, projectId = 'proj-1') {
     ),
   )
   useUIStore.setState({ selectedProjectId: projectId, activeEnvironmentId: envId })
+}
+
+
+/** Global variables are account-stored (server state) — seed the MSW mock (and the auth
+ *  token its handler requires) before rendering, then wait for the list to load. */
+function seedGlobals(rows: Array<{ key: string; value: string | null }>) {
+  useAuthStore.setState({ token: mockToken, user: mockUser })
+  setMockGlobalVariables(rows)
+}
+
+async function waitForGlobals(queryClient: QueryClient) {
+  await waitFor(() => expect(queryClient.getQueryData(globalVariableQueryKey)).toBeDefined())
 }
 
 describe('useExecuteRequest', () => {
@@ -276,16 +292,17 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'token', value: 'my-secret-token' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
       },
-      globalVariables: [{ id: 'v1', key: 'token', value: 'my-secret-token' }],
     })
 
-    const { result } = renderHookWithProviders(() =>
+    const { result, queryClient } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { authType: 'bearer' }),
     )
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBe('Bearer my-secret-token')
@@ -327,16 +344,17 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'token', value: 'unrelated-token' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
       },
-      globalVariables: [{ id: 'v1', key: 'token', value: 'unrelated-token' }],
     })
 
-    const { result } = renderHookWithProviders(() =>
+    const { result, queryClient } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { authType: 'inherit' }),
     )
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBeNull()
@@ -351,19 +369,20 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'access_token', value: 'custom-tok' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
       },
-      globalVariables: [{ id: 'v1', key: 'access_token', value: 'custom-tok' }],
     })
 
-    const { result } = renderHookWithProviders(() =>
+    const { result, queryClient } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, {
         authType: 'bearer',
         authConfig: { type: 'bearer', tokenVariable: 'access_token' },
       }),
     )
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBe('Bearer custom-tok')
@@ -386,16 +405,17 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'token', value: 'my-token' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
       },
-      globalVariables: [{ id: 'v1', key: 'token', value: 'my-token' }],
     })
 
-    const { result } = renderHookWithProviders(() =>
+    const { result, queryClient } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { authType: 'bearer', authConfig: { token: 'my-token' } as never }),
     )
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBe('Bearer my-token')
@@ -412,19 +432,20 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'api_key', value: 'secret-key' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
       },
-      globalVariables: [{ id: 'v1', key: 'api_key', value: 'secret-key' }],
     })
 
-    const { result } = renderHookWithProviders(() =>
+    const { result, queryClient } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, {
         authType: 'api_key',
         authConfig: { type: 'api_key', keyLocation: 'query' },
       }),
     )
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedUrl).toBe(`${TEST_URL}?api_key=secret-key`)
@@ -439,16 +460,17 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'token', value: 'should-not-appear' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' },
       },
-      globalVariables: [{ id: 'v1', key: 'token', value: 'should-not-appear' }],
     })
 
-    const { result } = renderHookWithProviders(() =>
+    const { result, queryClient } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { authType: 'none' }),
     )
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBeNull()
@@ -463,6 +485,7 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'token', value: 'injected-token' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: {
@@ -472,12 +495,12 @@ describe('useExecuteRequest', () => {
           body: '',
         },
       },
-      globalVariables: [{ id: 'v1', key: 'token', value: 'injected-token' }],
     })
 
-    const { result } = renderHookWithProviders(() =>
+    const { result, queryClient } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { authType: 'bearer' }),
     )
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBe('Bearer draft-token')
@@ -761,13 +784,14 @@ describe('useExecuteRequest', () => {
       }),
     )
     seedDraft({ method: 'POST', url: '/api/v1/auth/login' })
+    seedGlobals([{ key: 'baseUrl', value: 'rx-stg.isupply.tech' }])
     useUIStore.setState({
-      globalVariables: [{ id: 'gv1', key: 'baseUrl', value: 'rx-stg.isupply.tech' }],
     })
 
-    const { result } = renderHookWithProviders(() =>
+    const { result, queryClient } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://{{baseUrl}}/isupply-staging/' }),
     )
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedUrl).toBe('https://rx-stg.isupply.tech/isupply-staging/api/v1/auth/login')
@@ -855,15 +879,16 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'base_url', value: 'https://global.example.com' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
       },
-      globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
     })
     activateEnvironment('env-1')
 
     const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitForGlobals(queryClient)
     await waitFor(() => {
       const d = queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey('env-1'))
       expect(d?.length).toBeGreaterThan(0)
@@ -886,16 +911,17 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'base_url', value: 'https://global.example.com' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
       },
       selectedProjectId: 'proj-1',
-      globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
       activeEnvironmentId: 'env-1',
     })
 
     const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitForGlobals(queryClient)
     await waitFor(() => {
       const d = queryClient.getQueryData<ProjectVariable[]>(projectVariableQueryKey('proj-1'))
       expect(d?.length).toBeGreaterThan(0)
@@ -915,18 +941,19 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'base_url', value: 'https://global.example.com' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
       },
       selectedProjectId: 'proj-1',
-      globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
       activeEnvironmentId: 'env-1',
     })
 
     // Both env-1 and proj-1 variable lists are empty (default MSW handlers serve [])
     // so the hook falls through to the global scope
-    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    const { result, queryClient } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedUrl).toBe('https://global.example.com/items')
@@ -947,6 +974,7 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'region', value: 'global-us' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: {
@@ -956,11 +984,11 @@ describe('useExecuteRequest', () => {
           body: '',
         },
       },
-      globalVariables: [{ id: 'gv1', key: 'region', value: 'global-us' }],
     })
     activateEnvironment('env-1')
 
     const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitForGlobals(queryClient)
     await waitFor(() => {
       const d = queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey('env-1'))
       expect(d?.length).toBeGreaterThan(0)
@@ -980,15 +1008,16 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'base_url', value: 'https://global.example.com' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: '{{base_url}}/items', headers: [], body: '' },
       },
-      globalVariables: [{ id: 'gv1', key: 'base_url', value: 'https://global.example.com' }],
       activeEnvironmentId: null,
     })
 
-    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    const { result, queryClient } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedUrl).toBe('https://global.example.com/items')
@@ -998,6 +1027,7 @@ describe('useExecuteRequest', () => {
 
   it('writes an extracted value to the global scope after execution', async () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ data: { token: 'abc123' } })))
+    seedGlobals([])
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
       chainRules: {
@@ -1005,30 +1035,31 @@ describe('useExecuteRequest', () => {
       },
     })
 
-    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    const { result, queryClient } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
-    const global = useUIStore.getState().globalVariables
-    const written = global.find((v) => v.key === 'auth_token')
-    expect(written?.value).toBe('abc123')
+    await waitFor(() =>
+      expect(mockGlobalVariables.find((v) => v.key === 'auth_token')?.value).toBe('abc123'),
+    )
   })
 
   it('updates an existing global variable rather than creating a duplicate', async () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ token: 'new-value' })))
+    seedGlobals([{ key: 'auth_token', value: 'old-value' }])
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-      globalVariables: [{ id: 'existing', key: 'auth_token', value: 'old-value' }],
       chainRules: {
         [TAB_ID]: [{ id: 'r1', jsonPath: 'token', variableKey: 'auth_token', scope: 'global' }],
       },
     })
 
-    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    const { result, queryClient } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
-    const globals = useUIStore.getState().globalVariables
-    expect(globals).toHaveLength(1)
-    expect(globals[0].value).toBe('new-value')
+    await waitFor(() => expect(mockGlobalVariables[0]?.value).toBe('new-value'))
+    expect(mockGlobalVariables).toHaveLength(1)
   })
 
   it('writes an extracted value to the active environment scope', async () => {
@@ -1090,6 +1121,7 @@ describe('useExecuteRequest', () => {
 
   it('skips a rule when the JSON path does not resolve', async () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ other: 'value' })))
+    seedGlobals([])
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
       chainRules: {
@@ -1097,14 +1129,17 @@ describe('useExecuteRequest', () => {
       },
     })
 
-    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    const { result, queryClient } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
-    expect(useUIStore.getState().globalVariables).toHaveLength(0)
+    expect(queryClient.isMutating()).toBe(0)
+    expect(mockGlobalVariables).toHaveLength(0)
   })
 
   it('skips all rules when the response body is not valid JSON', async () => {
     server.use(http.get(TEST_URL, () => new HttpResponse('not json', { status: 200 })))
+    seedGlobals([])
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
       chainRules: {
@@ -1112,14 +1147,17 @@ describe('useExecuteRequest', () => {
       },
     })
 
-    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    const { result, queryClient } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
-    expect(useUIStore.getState().globalVariables).toHaveLength(0)
+    expect(queryClient.isMutating()).toBe(0)
+    expect(mockGlobalVariables).toHaveLength(0)
   })
 
   it('skips a rule with a blank JSON path', async () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ a: 'v' })))
+    seedGlobals([])
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
       chainRules: {
@@ -1127,14 +1165,17 @@ describe('useExecuteRequest', () => {
       },
     })
 
-    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    const { result, queryClient } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
-    expect(useUIStore.getState().globalVariables).toHaveLength(0)
+    expect(queryClient.isMutating()).toBe(0)
+    expect(mockGlobalVariables).toHaveLength(0)
   })
 
   it('skips a rule with a blank variable key', async () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({ a: 'v' })))
+    seedGlobals([])
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
       chainRules: {
@@ -1142,10 +1183,12 @@ describe('useExecuteRequest', () => {
       },
     })
 
-    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    const { result, queryClient } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
-    expect(useUIStore.getState().globalVariables).toHaveLength(0)
+    expect(queryClient.isMutating()).toBe(0)
+    expect(mockGlobalVariables).toHaveLength(0)
   })
 
   it('skips project-scoped rule when no selectedProjectId is set', async () => {
@@ -1569,15 +1612,16 @@ describe('useExecuteRequest', () => {
       }),
     )
 
+    seedGlobals([{ key: 'token', value: 'ENDPOINTBEARER' }])
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
       selectedProjectId: 'proj-1',
-      globalVariables: [{ id: 'v1', key: 'token', value: 'ENDPOINTBEARER' }],
     })
 
     const { queryClient, result } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, { authType: 'bearer' }),
     )
+    await waitForGlobals(queryClient)
     await waitFor(() =>
       expect(queryClient.getQueryData(['projects', 'proj-1', 'default-headers'])).toBeDefined(),
     )
@@ -1616,15 +1660,16 @@ describe('useExecuteRequest', () => {
       expect(dispatched).toBe(false)
     })
 
-    it('includes the resolved Authorization header, same as execute() would send', () => {
+    it('includes the resolved Authorization header, same as execute() would send', async () => {
+      seedGlobals([{ key: 'token', value: 'preview-token' }])
       useUIStore.setState({
         requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [], body: '' } },
-        globalVariables: [{ id: 'v1', key: 'token', value: 'preview-token' }],
       })
 
-      const { result } = renderHookWithProviders(() =>
+      const { result, queryClient } = renderHookWithProviders(() =>
         useExecuteRequest(TAB_ID, { authType: 'bearer' }),
       )
+      await waitForGlobals(queryClient)
 
       const preview = result.current.buildRequestPreview()
       expect(preview?.request.headers.Authorization).toBe('Bearer preview-token')

@@ -68,7 +68,7 @@ Set it up once per Environment:
 3. Give a **Response Token Path** — where in the JSON response the token lives (e.g. `data.access_token`).
 4. Optionally rename the variable the token gets saved into (defaults to `token` — the same name Bearer auth looks for when an endpoint has no token of its own, so the two features line up out of the box). This is a variable *name*; if you pick it from the autocomplete and it comes out as `{{token}}`, Postboy saves the bare name.
 
-Click **Refresh Token**, and Postboy fires that login request for you, pulls the token out of the response, and writes it straight into the active environment's variables — so any request referencing `{{token}}` immediately picks up the fresh value. Handy for OAuth-protected or session-token-protected APIs where tokens expire and you don't want to copy-paste a new one by hand every time.
+Click **Refresh Token**, and Postboy fires that login request for you, pulls the token out of the response, and writes it straight into the active environment's variables — so any request referencing `{{token}}` immediately picks up the fresh value. There's one exception: if the Username or Password references a variable you've [overridden for yourself](#overriding-a-shared-variable-just-for-you) (e.g. `{{username}}`), the login is made as *you*. The token then goes into your own override for the token variable, so a token for your personal account is never published to the shared environment variable everyone else sends with. Handy for OAuth-protected or session-token-protected APIs where tokens expire and you don't want to copy-paste a new one by hand every time.
 
 You don't always have to click it yourself, either: sending a request from the single-request Run view (not a Workflow) that needs this token, while the token variable is currently empty, triggers the same login flow automatically first. And if a request comes back `401` with Login Token Automation configured, Run does one automatic refresh-and-retry before showing you the error — so a token that's merely expired usually recovers on its own without you noticing.
 
@@ -130,14 +130,16 @@ If you cancel a pending invite before they've ever logged in, the whole placehol
 
 Open the **Variables panel** (braces icon in the top bar, or `Cmd/Ctrl+Shift+V`) to manage this. Switch which environment is active from the dropdown in the top bar, or cycle through them with `Cmd/Ctrl+Shift+E`. The braces icon itself badges with a count whenever the endpoint tab you're currently on still has an unresolved `{{variable}}` in its URL, body, or headers — a quick signal to check before you hit Send.
 
-There are four layers a `{{variable}}` can come from, and when the same name exists in more than one, the most specific one wins:
+There are five layers a `{{variable}}` can come from, and when the same name exists in more than one, the most specific one wins:
 
 ```mermaid
 flowchart LR
-    S["Session\n(this tab, right now)"] --> E["Active Environment\n(Local / Staging / ...)"]
+    S["Session\n(this tab, right now)"] --> O["Your overrides\n(you only, this project)"]
+    O --> E["Active Environment\n(Local / Staging / ...)"]
     E --> P["Project\n(shared by every environment)"]
-    P --> G["Global\n(this browser/install only)"]
+    P --> G["Global\n(you only, every project)"]
     style S fill:#fde68a
+    style O fill:#fbcfe8
     style E fill:#bfdbfe
     style P fill:#bbf7d0
     style G fill:#e5e7eb
@@ -146,11 +148,24 @@ flowchart LR
 | Scope | Where it lives | Good for |
 |---|---|---|
 | **Session** | This browser tab only, cleared when you close it | A quick one-off override you don't want to commit anywhere |
-| **Environment** | Server-side, tied to whichever environment is active | Things that differ per stage — per-stage tokens, feature flags. `baseUrl` is reserved here — it's the project's own Base URL field (see §2), not a per-environment value. |
+| **Your overrides** | Your own account, per project — only you can see or use them | Swapping a shared value for your own, e.g. logging in as yourself instead of the team's shared test user (see below) |
+| **Environment** | Server-side, tied to whichever environment is active, shared with the team | Things that differ per stage — per-stage tokens, feature flags. `baseUrl` is reserved here — it's the project's own Base URL field (see §2), not a per-environment value. |
 | **Project** | Server-side, shared across every environment in the project | Things that don't change between Local/Staging/Production but are specific to this API |
-| **Global** | This browser/install only, never synced to the server | Personal defaults you want everywhere, in every project |
+| **Global** | Your own account — only you can see or use them | Personal defaults you want everywhere, in every project |
+
+Global variables and your overrides are stored on your account, not in the browser: they follow you between the web app and the desktop app, survive logging out, and are never visible to anyone else on the project — whatever their role. (Globals from before this change, which lived only in one browser, are copied into your account automatically the first time you open the workspace in that browser.)
 
 Practical example: set a global default like `timeout = 30`, then override it to `timeout = 5` in just your Local environment for faster iteration — no need to touch or delete the global one.
+
+### Overriding a shared variable just for you
+
+Say the team's environments hold a shared `username`/`password` that every request logs in with, but you want to test as your own account without handing your credentials to everyone else. On the Variables panel's **Global** tab, click **Add Variable** and type `{{` in the new row's name. A list of the current project's shared variables opens. Pick one (or type the whole `{{username}}` and press Enter) and the row becomes an override in the **Your overrides · \<project\>** section below, instead of a new global variable. Type your own value there.
+
+- An override applies to you only, in **every** environment of that project. It wins over the environment and project values everywhere a variable is resolved: Send, Workflow runs and dry runs, Login Token Automation, the URL bar's Base URL preview, and the unresolved-variable checks. Only a Session value is more specific.
+- Leave an override blank and it falls back to the shared value until you fill it in. Remove it with its **×** button.
+- On the Project tab, a shared variable you've overridden shows a small person-with-pencil icon, so editing that shared value and seeing no change for yourself isn't a mystery.
+- An override whose key is no longer a shared variable (renamed or deleted) shows a warning icon. It still applies wherever `{{thatKey}}` is used.
+- A value written back into a key you've overridden goes to your override, not the shared row: an extraction rule, **Use as variable**, or a Workflow **Extract Variables** rule. Otherwise the shared row would get your personal value while you kept reading your own.
 
 A variable whose name looks like it holds a secret (`token`, `secret`, `password`, `key`, `auth`, `credential`) displays masked by default in the Variables panel, with a click-to-reveal toggle — the same pattern the Headers tab already uses for `Authorization`.
 

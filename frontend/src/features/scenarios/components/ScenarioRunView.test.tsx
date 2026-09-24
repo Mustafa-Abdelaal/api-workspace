@@ -1,12 +1,13 @@
 import { beforeEach, describe, it, expect } from 'vitest'
-import { screen, waitFor, fireEvent, within } from '@testing-library/react'
+import { act, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
-import { mockUser, mockScenarioSuites } from '@/test/handlers'
+import { mockUser, mockScenarioSuites, setMockGlobalVariables } from '@/test/handlers'
+import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { ScenarioRunView } from './ScenarioRunView'
 
 const API = 'http://localhost:8000/api'
@@ -431,11 +432,13 @@ describe('ScenarioRunView', () => {
       steps: [{ ...mockScenarioSuites[0].steps[0], url: `${STEP_URL}?base={{raceBaseUrl}}` }],
     }
 
-    renderWithProviders(<ScenarioRunView suite={unresolvedSuite} />)
+    const { queryClient } = renderWithProviders(<ScenarioRunView suite={unresolvedSuite} />)
     fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
     await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
 
-    useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'raceBaseUrl', value: 'https://api.example.com' }] })
+    // Saved from elsewhere (e.g. the Variables panel) — the global list refetches.
+    setMockGlobalVariables([{ key: 'raceBaseUrl', value: 'https://api.example.com' }])
+    await act(() => queryClient.invalidateQueries({ queryKey: globalVariableQueryKey }))
 
     // No second Run click needed — the stale-banner bug this regression guards against
     // required re-clicking Run to see the fix reflected at all.

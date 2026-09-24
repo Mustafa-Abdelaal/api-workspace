@@ -16,7 +16,9 @@ import {
   mockExamples,
   mockDTO,
   mockDTOFields,
+  setMockGlobalVariables,
 } from '@/test/handlers'
+import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { ScenarioSuiteEditView } from './ScenarioSuiteEditView'
 
 const API = 'http://localhost:8000/api'
@@ -767,8 +769,9 @@ describe('ScenarioSuiteEditView — step dry run', () => {
         return HttpResponse.json({}, { status: 200 })
       }),
     )
-    useUIStore.setState({ globalVariables: [{ id: 'v1', key: 'api_key', value: 'secret-key' }] })
-    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    setMockGlobalVariables([{ key: 'api_key', value: 'secret-key' }])
+    const { queryClient } = renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    await waitFor(() => expect(queryClient.getQueryData(globalVariableQueryKey)).toHaveLength(1))
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: /more auth types/i }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'API Key' }))

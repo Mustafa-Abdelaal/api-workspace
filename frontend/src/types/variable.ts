@@ -7,6 +7,27 @@ export interface ProjectVariable {
   updated_at: string
 }
 
+/** A variable private to the signed-in user — stored on their account, so it follows
+ *  them across the web and desktop builds, and never visible to anyone else. */
+export interface GlobalVariable {
+  id: string
+  key: string
+  value: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** The signed-in user's own replacement value for a shared (environment/project)
+ *  variable key within one project — private to them, like `GlobalVariable`. */
+export interface VariableOverride {
+  id: string
+  project_id: string
+  key: string
+  value: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface Environment {
   id: string
   project_id: string

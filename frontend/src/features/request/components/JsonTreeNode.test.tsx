@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { useUIStore, resetUIStore } from '@/lib/store'
+import { resetUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
+import { mockToken, mockUser, mockGlobalVariables } from '@/test/handlers'
 import { JsonTreeNode } from './JsonTreeNode'
 
 const DEEP_VALUE = { a: { b: { c: { deep: 'value' } } } }
@@ -121,6 +123,7 @@ describe('JsonTreeNode', () => {
   describe('use as variable', () => {
     beforeEach(() => {
       resetUIStore()
+      useAuthStore.setState({ token: mockToken, user: mockUser })
     })
 
     it('saves a leaf value as a global variable, defaulting the key from the path', async () => {
@@ -134,9 +137,11 @@ describe('JsonTreeNode', () => {
 
       await user.click(screen.getByRole('button', { name: 'Save' }))
 
-      expect(useUIStore.getState().globalVariables).toEqual([
-        expect.objectContaining({ key: 'token', value: 'abc123' }),
-      ])
+      await waitFor(() =>
+        expect(mockGlobalVariables).toEqual([
+          expect.objectContaining({ key: 'token', value: 'abc123' }),
+        ]),
+      )
     })
 
     it('offers only the Global scope when no project/environment is given', async () => {

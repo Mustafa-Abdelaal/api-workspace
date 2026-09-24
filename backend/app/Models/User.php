@@ -48,6 +48,11 @@ class User extends Authenticatable
         return $this->hasMany(ConcurrencyFixture::class, 'created_by');
     }
 
+    public function globalVariables(): HasMany
+    {
+        return $this->hasMany(GlobalVariable::class);
+    }
+
     public function projectMemberships(): HasMany
     {
         return $this->hasMany(ProjectMember::class);

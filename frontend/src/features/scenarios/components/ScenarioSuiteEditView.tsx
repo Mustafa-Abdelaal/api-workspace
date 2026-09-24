@@ -27,7 +27,9 @@ import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
 import type { AuthConfig } from '@/lib/authInjector'
 import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
+import { useUpsertGlobalVariable } from '@/features/variables/queries/usePersonalVariables'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { extractVariables } from '@/lib/scenarioVariables'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
@@ -116,8 +118,8 @@ export function ScenarioSuiteEditView({
   // raw store value, so it could resolve variables against whatever project happened
   // to be focused in the sidebar rather than the suite's own project.
   const { environmentId: activeEnvironmentId } = useGoverningEnvironment(projectId)
-  const globalVariables = useUIStore((s) => s.globalVariables)
-  const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
+  const { globalRows: globalVariables, overrideRows, globalScope, overrideScope } = usePersonalVariableScopes(projectId)
+  const upsertGlobalVariable = useUpsertGlobalVariable()
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
   const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId, projectId)
@@ -131,6 +133,12 @@ export function ScenarioSuiteEditView({
   const headerSuggestions = useMemo<VariableSuggestion[]>(() => {
     const seen = new Set<string>()
     const suggestions: VariableSuggestion[] = []
+    for (const v of overrideRows) {
+      const key = v.key.trim()
+      if (!key || !v.value || seen.has(key)) continue
+      seen.add(key)
+      suggestions.push({ key, value: v.value, scope: 'override' })
+    }
     for (const v of envVarRows) {
       const key = v.key.trim()
       if (!key || seen.has(key)) continue
@@ -147,10 +155,10 @@ export function ScenarioSuiteEditView({
       const key = v.key.trim()
       if (!key || seen.has(key)) continue
       seen.add(key)
-      suggestions.push({ key, value: v.value, scope: 'global' })
+      suggestions.push({ key, value: v.value ?? '', scope: 'global' })
     }
     return suggestions
-  }, [envVarRows, projectVarRows, globalVariables])
+  }, [overrideRows, envVarRows, projectVarRows, globalVariables])
 
   // Base URL resolution mirrors useExecuteRequest.ts — project.base_url is interpolated
   // like any other template, so an active environment's `baseUrl` variable fills in its
@@ -160,9 +168,8 @@ export function ScenarioSuiteEditView({
   const effectiveBase = useMemo(() => {
     const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const globalScope = buildVariableMap(globalVariables)
-    return resolveEffectiveBaseUrl(project?.base_url ?? '', [envScope, projectScope, globalScope])
-  }, [envVarRows, projectVarRows, globalVariables, project])
+    return resolveEffectiveBaseUrl(project?.base_url ?? '', [overrideScope, envScope, projectScope, globalScope])
+  }, [overrideScope, envVarRows, projectVarRows, globalScope, project])
 
   // One-time initial form, computed synchronously on first mount only — folds in edit-mode
   // seeding (defaultForm(suite)) and create-mode template seeding (both synchronous). The
@@ -362,8 +369,7 @@ export function ScenarioSuiteEditView({
     // pool here, since nothing in this suite has run yet.
     const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const globalScope = buildVariableMap(globalVariables)
-    const scopes = [envScope, projectScope, globalScope]
+    const scopes = [overrideScope, envScope, projectScope, globalScope]
 
     const rawBody = BODY_METHODS.has(step.method) && body ? JSON.stringify(body) : null
     const explicitHeaders = Object.entries(headers).map(([key, value]) => ({ key, value }))
@@ -404,7 +410,7 @@ export function ScenarioSuiteEditView({
           if (value === undefined) continue
           const scope = rule.scope ?? 'env'
           if (scope === 'global') {
-            upsertGlobalVariable(varKey, value)
+            upsertGlobalVariable.mutate({ key: varKey, value })
           } else if (scope === 'project') {
             upsertProjectVariable.mutate({ key: varKey, value })
           } else {

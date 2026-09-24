@@ -248,14 +248,28 @@ authoring surface — with Workflows and Examples as a deliberate exception (no 
 
 ## 7. Environments & Variables
 
-Open the **Variables panel** via the braces icon in the top bar. It opens on the **Global** tab —
-empty at first, with a note that this scope is browser-local, never synced or shared:
+Open the **Variables panel** via the braces icon in the top bar. It opens on the **Global** tab. That's
+empty at first, apart from a note that everything on this tab is private to your account, plus an
+empty **Your overrides** section for the selected project (more on that
+[below](#your-own-overrides)):
 
-![The Variables panel's Global tab: an info note that global variables are stored in this browser only, and an empty "No global variables yet" message with an Add Variable button](images/project-management/24-variables-panel-global-empty.png)
+![The Variables panel's Global tab: a lock-icon note reading "Private to your account and synced across the web and desktop apps. Teammates never see these," an empty "No global variables yet" message with an Add Variable button, and below it an empty "Your overrides · Fleet Telemetry API" section explaining that typing {{ in a new variable's name swaps a shared value for your own](images/project-management/24-variables-panel-global-empty.png)
 
-Add a variable here — a personal default, like a shorter request timeout while iterating:
+Add a variable here — a personal default, like a shorter request timeout while iterating. Type a name
+and a value, then press **Enter** (or click away) to save it:
 
-![The Global tab with one row filled in: variable name "timeout," value "30"](images/project-management/25-variables-global-filled.png)
+![The Global tab with one saved row: variable name "timeout," value "30," above the still-empty Your overrides section](images/project-management/25-variables-global-filled.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+Global variables are rows on your account (`global_variables`, one per user and key), not browser
+storage. The same list shows up in the web app and the desktop app, it survives logging out, and no
+other user can read it, whatever their project role. A new row is only a local draft until it's
+committed on Enter or blur, the same as an environment variable row. Globals left over in a browser from
+before they moved to the account are imported into your account once, the next time you open the
+workspace there. If a key already exists, your account's copy wins.
+</details>
 
 Switch to the **Project** tab. This is where the same Base URL field from the Overview tab is pinned
 at the top (editing it here updates that same field), followed by every environment in the project —
@@ -327,6 +341,54 @@ only a genuine value mismatch does. Given the key-propagation behavior above, a 
 everywhere but still empty in some environments, which is exactly what the `token` row shows here.
 </details>
 
+### Your own overrides
+
+The `token` in **Local** is the team's shared one: everyone on the project sends requests with it. To
+use your own without handing it to anyone else, go back to the **Global** tab, click **Add Variable**,
+and type `{{` in the new row's name. Instead of a normal variable name, you get a list of this
+project's shared variables:
+
+![The Global tab with a new row whose name field contains "{{", and a dropdown under it headed "Environment" listing "timeout 5" and "token" with its shared value](images/project-management/37-override-picker.png)
+
+Pick **token**. The row moves down into **Your overrides · Fleet Telemetry API**, and its value field is
+focused so you can paste your own token. It saves when you click away, masked like any other
+secret-looking value:
+
+![The "Your overrides · Fleet Telemetry API" section with one row: key "token" and a masked value with a reveal (eye) icon, below the unchanged "timeout = 30" global variable](images/project-management/38-override-saved.png)
+
+From now on, anywhere `{{token}}` is used in this project, **you** get your own value: in every
+environment (Local, Production and Staging alike), on Send, in Workflow runs, and in Login Token
+Automation. Your teammates keep getting the shared one. Back on the **Project** tab, the shared
+`token` row now carries a small person-with-pencil icon. That's a reminder that editing this shared
+value won't change anything for you while your override exists:
+
+![The Project tab with Local expanded: "timeout = 5," and a "token" row whose masked value has a small person-with-pencil icon beside it, marking it as overridden by you](images/project-management/39-overridden-marker.png)
+
+<details>
+<summary>⚙ Technical note</summary>
+
+Overrides are rows on your account too (`variable_overrides`, one per project, user and key).
+Resolution order everywhere is **Session → Your overrides → Environment → Project → Global**. A few
+details the pictures don't show:
+
+- **Blank overrides:** an override with an empty value is skipped, so it falls back to the shared
+  value until you type something in.
+- **Stale keys:** an override whose key is no longer a shared variable in the project (renamed or
+  deleted) shows an amber warning icon. It still applies wherever that `{{key}}` is used.
+- **Typed names:** typing a whole `{{token}}` and pressing Enter works the same as picking it from the
+  list. A name that still contains braces but doesn't match a shared variable is rejected with a
+  message, not saved as a global.
+- **Write-backs:** values written into a key you've overridden go to your override, not the shared
+  row. That covers extraction rules, **Use as variable**, and a Workflow's **Extract Variables**.
+- **Login Token Automation:** if its Username or Password references a variable you've overridden,
+  the refreshed token also goes into your own override. A token for your personal account never
+  lands in the shared environment variable.
+- **Access:** any project member can keep overrides, read-only roles included. Nobody else can see
+  them, and they get a 404 for yours.
+- **Plain-text values:** the picker itself lists each shared variable's value in plain text, like
+  every other `{{` autocomplete in the app.
+</details>
+
 ### Session overrides
 
 Anywhere a `{{variable}}` is rendered as a colored chip — in the URL bar, a header value, anywhere
@@ -343,7 +405,7 @@ variable at any scope — a small "clear" link appears once one is set:
 <details>
 <summary>⚙ Technical note</summary>
 
-Session is the most specific of the four scope layers (Session → Environment → Project → Global, first
+Session is the most specific of the five scope layers (Session → Your overrides → Environment → Project → Global, first
 match wins) and the only one with no dedicated settings screen — it's held in client-side, in-memory
 UI state, cleared on reload, and edited only through a chip's own hover popover wherever one happens to
 be typed. It doubles as the mechanism a Workflow run uses to pass a value from one step to the next

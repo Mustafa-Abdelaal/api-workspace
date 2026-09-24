@@ -17,6 +17,7 @@ import {
 import { updateProject } from '@/features/projects/api'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
+import { findCachedOverride, upsertVariableOverride } from '@/features/variables/queries/usePersonalVariables'
 import type { Environment, EnvironmentVariable } from '@/types/variable'
 
 export function environmentListQueryKey(projectId: string) {
@@ -162,6 +163,9 @@ export function useDeleteEnvironmentVariable(envId: string) {
  * scope (`useUpsertProjectVariable`). Requires `projectId` for exactly that redirect —
  * pass `null` only when the caller genuinely cannot resolve one (the reserved key then
  * silently no-ops, matching the `!envId` guard's existing behavior).
+ *
+ * A key the user has a Variable Override for (in `projectId`) is written to that
+ * override instead of the shared row — see `upsertVariableOverride`.
  */
 export function useUpsertEnvironmentVariable(envId: string | null, projectId: string | null = null) {
   const queryClient = useQueryClient()
@@ -170,6 +174,11 @@ export function useUpsertEnvironmentVariable(envId: string | null, projectId: st
       if (isReservedBaseUrlKey(key)) {
         if (!projectId) return
         return updateProject(projectId, { base_url: value })
+      }
+      // Overridden by this user → their override is what every resolver reads for this
+      // key, so write there instead of publishing the value to the shared row.
+      if (projectId && findCachedOverride(queryClient, projectId, key)) {
+        return upsertVariableOverride(queryClient, projectId, key, value)
       }
       if (!envId) return
       const cached = queryClient.getQueryData<EnvironmentVariable[]>(

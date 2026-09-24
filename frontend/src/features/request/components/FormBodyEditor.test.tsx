@@ -3,6 +3,8 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
+import { mockToken, mockUser, setMockGlobalVariables } from '@/test/handlers'
 import { FormBodyEditor } from './FormBodyEditor'
 import type { Field } from '@/types/field'
 
@@ -213,7 +215,8 @@ describe('FormBodyEditor', () => {
   it('opens the variable autocomplete dropdown when typing {{ into a row value', async () => {
     const user = userEvent.setup()
     seedRows()
-    useUIStore.setState({ globalVariables: [{ id: 'gv1', key: 'apiKey', value: 'secret' }] })
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+    setMockGlobalVariables([{ key: 'apiKey', value: 'secret' }])
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     const valInput = screen.getAllByLabelText('Row value')[0]
     await user.type(valInput, '{{{{') // userEvent escaping: {{ → {, so {{{{ → {{
@@ -223,7 +226,8 @@ describe('FormBodyEditor', () => {
   it('opens the variable autocomplete dropdown when typing {{ into a row key', async () => {
     const user = userEvent.setup()
     seedRows()
-    useUIStore.setState({ globalVariables: [{ id: 'gv1', key: 'apiKey', value: 'secret' }] })
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+    setMockGlobalVariables([{ key: 'apiKey', value: 'secret' }])
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     const keyInput = screen.getAllByLabelText('Row key')[0]
     await user.type(keyInput, '{{{{')

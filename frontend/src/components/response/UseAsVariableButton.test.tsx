@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { useUIStore, resetUIStore } from '@/lib/store'
+import { resetUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
+import { mockToken, mockUser, mockGlobalVariables } from '@/test/handlers'
 import { UseAsVariableButton } from './UseAsVariableButton'
 
 describe('UseAsVariableButton', () => {
   beforeEach(() => {
     resetUIStore()
+    useAuthStore.setState({ token: mockToken, user: mockUser })
   })
 
   it('defaults to Global scope and saves a value to the global variable store', async () => {
@@ -20,9 +23,11 @@ describe('UseAsVariableButton', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
-    expect(useUIStore.getState().globalVariables).toEqual([
-      expect.objectContaining({ key: 'token', value: 'abc123' }),
-    ])
+    await waitFor(() =>
+      expect(mockGlobalVariables).toEqual([
+        expect.objectContaining({ key: 'token', value: 'abc123' }),
+      ]),
+    )
   })
 
   it('sanitizes a non-identifier suggested key into a valid variable name', async () => {
@@ -61,9 +66,11 @@ describe('UseAsVariableButton', () => {
     await user.type(keyInput, 'authToken')
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
-    expect(useUIStore.getState().globalVariables).toEqual([
-      expect.objectContaining({ key: 'authToken', value: 'abc123' }),
-    ])
+    await waitFor(() =>
+      expect(mockGlobalVariables).toEqual([
+        expect.objectContaining({ key: 'authToken', value: 'abc123' }),
+      ]),
+    )
   })
 
   // ── Reserved key: Project scope + "baseUrl" is a shortcut onto project.base_url,

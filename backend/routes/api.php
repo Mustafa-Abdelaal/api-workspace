@@ -12,6 +12,7 @@ use App\Http\Controllers\EnvironmentController;
 use App\Http\Controllers\EnvironmentVariableController;
 use App\Http\Controllers\FieldController;
 use App\Http\Controllers\FolderController;
+use App\Http\Controllers\GlobalVariableController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\ScenarioRunController;
 use App\Http\Controllers\ScenarioSuiteController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\VariableOverrideController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('health', HealthController::class);
@@ -123,6 +125,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('project-variables/{variable}', [ProjectVariableController::class, 'show']);
     Route::put('project-variables/{variable}', [ProjectVariableController::class, 'update']);
     Route::delete('project-variables/{variable}', [ProjectVariableController::class, 'destroy']);
+
+    Route::apiResource('global-variables', GlobalVariableController::class)
+        ->except(['show'])
+        ->parameters(['global-variables' => 'globalVariable']);
+
+    Route::apiResource('projects.variable-overrides', VariableOverrideController::class)
+        ->shallow()
+        ->except(['show'])
+        ->parameters(['variable-overrides' => 'variableOverride']);
 
     Route::get('dtos/{dto}/fields', [FieldController::class, 'indexForDTO']);
     Route::post('dtos/{dto}/fields', [FieldController::class, 'storeForDTO']);

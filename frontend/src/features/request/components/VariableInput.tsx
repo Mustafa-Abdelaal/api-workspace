@@ -9,12 +9,13 @@ import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 
 const SCOPE_LABELS: Record<VariableSuggestion['scope'], string> = {
   session: 'Session',
+  override: 'Your overrides',
   env: 'Environment',
   project: 'Project',
   global: 'Global',
 }
 
-const SCOPE_ORDER: VariableSuggestion['scope'][] = ['session', 'env', 'project', 'global']
+const SCOPE_ORDER: VariableSuggestion['scope'][] = ['session', 'override', 'env', 'project', 'global']
 
 // ── Autocomplete helpers ──────────────────────────────────────────────────────
 
@@ -70,11 +71,18 @@ export interface VariableInputProps {
    * text. Defaults to `false` so existing call sites keep today's plain-text rendering.
    */
   chips?: boolean
+  /**
+   * Replaces the default "insert `{{key}}` at the caret" behavior when a suggestion is
+   * picked — for a field whose `{{` autocomplete means something other than templating
+   * (e.g. the Global tab's variable-name field, where picking a shared variable turns
+   * the row into a personal override of it).
+   */
+  onSelectSuggestion?: (suggestion: VariableSuggestion) => void
 }
 
 export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
   function VariableInput(
-    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel, chips = false },
+    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel, chips = false, onSelectSuggestion },
     ref,
   ) {
     const internalRef = useRef<HTMLInputElement>(null)
@@ -154,7 +162,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
         setHighlightedIndex((i) => Math.max(i - 1, 0))
       } else if (e.key === 'Enter' && flatItems[highlightedIndex]) {
         e.preventDefault()
-        selectItem(flatItems[highlightedIndex].key)
+        selectItem(flatItems[highlightedIndex])
       } else if (e.key === 'Escape') {
         e.preventDefault()
         setDropdownOpen(false)
@@ -162,10 +170,15 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
     }
 
     const selectItem = useCallback(
-      (varKey: string) => {
+      (item: VariableSuggestion) => {
+        if (onSelectSuggestion) {
+          setDropdownOpen(false)
+          onSelectSuggestion(item)
+          return
+        }
         const input = inputRef.current
         const cursor = input?.selectionStart ?? value.length
-        const result = insertVariable(value, cursor, varKey)
+        const result = insertVariable(value, cursor, item.key)
         onChange(result.value)
         setDropdownOpen(false)
         requestAnimationFrame(() => {
@@ -175,7 +188,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
           }
         })
       },
-      [value, onChange, inputRef],
+      [value, onChange, inputRef, onSelectSuggestion],
     )
 
     // Close dropdown on outside click
@@ -235,7 +248,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
                         )}
                         onPointerDown={(e) => {
                           e.preventDefault()
-                          selectItem(item.key)
+                          selectItem(item)
                         }}
                         onPointerEnter={() => setHighlightedIndex(flatIdx)}
                       >
@@ -291,7 +304,13 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
           onChange={handleChange}
           onKeyDown={handleKeyDown}
           onFocus={onFocus}
-          onBlur={onBlur}
+          onBlur={() => {
+            // Picking an option never blurs (its pointerdown is preventDefault'd), so a
+            // real blur means focus moved on (Tab, click elsewhere) — don't leave the
+            // dropdown floating over whatever took focus.
+            setDropdownOpen(false)
+            onBlur?.()
+          }}
           onScroll={syncScroll}
           onClick={syncScroll}
           onKeyUp={syncScroll}

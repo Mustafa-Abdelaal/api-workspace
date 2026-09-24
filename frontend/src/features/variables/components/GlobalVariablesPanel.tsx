@@ -1,12 +1,13 @@
-import { useState, useEffect } from 'react'
-import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle } from 'lucide-react'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle, Lock, UserRoundPen } from 'lucide-react'
 import { toast } from 'sonner'
 import { useUIStore } from '@/lib/store'
-import { isBaseUrlNearMiss, isReservedBaseUrlKey } from '@/lib/interpolation'
+import { isBaseUrlNearMiss, isReservedBaseUrlKey, unwrapVariableKey } from '@/lib/interpolation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import { EnvironmentComparisonDialog } from './EnvironmentComparisonDialog'
 import {
@@ -17,11 +18,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import type { VariableRow } from '@/lib/store'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
 import { canEditProject } from '@/lib/permissions'
-import type { Environment } from '@/types/variable'
+import type { Environment, VariableOverride } from '@/types/variable'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import {
   useEnvironmentList,
@@ -35,79 +35,316 @@ import {
   useDeleteEnvironmentVariable,
   useCreateVariableInAllEnvironments,
 } from '@/features/variables/queries/useEnvironments'
+import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
+import {
+  useGlobalVariableList,
+  useCreateGlobalVariable,
+  useUpdateGlobalVariable,
+  useDeleteGlobalVariable,
+  useVariableOverrideList,
+  useCreateVariableOverride,
+  useUpdateVariableOverride,
+  useDeleteVariableOverride,
+} from '@/features/variables/queries/usePersonalVariables'
 
 type PanelTab = 'global' | 'project'
 
-// ── Shared row list (global tab — session-only, no backend) ───────────────────
+// ── Global tab ────────────────────────────────────────────────────────────────
+// Everything on this tab is private to the signed-in user and stored on their account
+// (`/api/global-variables`, `/api/projects/:id/variable-overrides`), so it follows them
+// between the web and desktop builds and is never visible to teammates.
 
-interface LocalVariableListProps {
-  rows: VariableRow[]
-  onAdd: () => void
-  onUpdate: (id: string, patch: Partial<Omit<VariableRow, 'id'>>) => void
-  onRemove: (id: string) => void
-  emptyMessage: string
+/** Shared (environment + project) variable keys of `projectId` — what a personal
+ *  override can target. Environment keys come from the governing environment, falling
+ *  back to the first one: the backend keeps every environment of a project on the same
+ *  key set, so any one of them lists them all. */
+function useOverridableVariables(projectId: string | null): VariableSuggestion[] {
+  const { environmentId } = useGoverningEnvironment(projectId)
+  const { data: environments = [] } = useEnvironmentList(projectId)
+  const { data: envVars = [] } = useEnvironmentVariableList(environmentId ?? environments[0]?.id ?? null)
+  const { data: projectVars = [] } = useProjectVariableList(projectId)
+
+  return useMemo(() => {
+    const seen = new Set<string>()
+    const out: VariableSuggestion[] = []
+    for (const v of envVars) {
+      const k = v.key.trim()
+      if (!k || seen.has(k)) continue
+      seen.add(k)
+      out.push({ key: k, value: v.value ?? '', scope: 'env' })
+    }
+    for (const v of projectVars) {
+      const k = v.key.trim()
+      if (!k || seen.has(k)) continue
+      seen.add(k)
+      out.push({ key: k, value: v.value ?? '', scope: 'project' })
+    }
+    return out
+  }, [envVars, projectVars])
 }
 
-function LocalVariableList({ rows, onAdd, onUpdate, onRemove, emptyMessage }: LocalVariableListProps) {
+function GlobalTab() {
+  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const { data: projects } = useProjectList()
+  const project = projects?.find((p) => p.id === selectedProjectId)
+
+  const [pending, setPending] = useState<PendingVar[]>([])
+  // Pending rows already turned into an override via the `{{` picker — their row
+  // unmounts right after, and a trailing blur must not also save them as a global.
+  const convertedPendingIds = useRef(new Set<string>())
+  const [focusOverrideKey, setFocusOverrideKey] = useState<string | null>(null)
+
+  const { data: globals = [], isLoading } = useGlobalVariableList()
+  const { data: overrides = [] } = useVariableOverrideList(selectedProjectId)
+  const variableSuggestions = useAllVariableSuggestions()
+  const overridable = useOverridableVariables(selectedProjectId)
+  const overrideTargets = useMemo(
+    () => overridable.filter((v) => !overrides.some((o) => o.key === v.key)),
+    [overridable, overrides],
+  )
+
+  const create = useCreateGlobalVariable()
+  const update = useUpdateGlobalVariable()
+  const remove = useDeleteGlobalVariable()
+  const createOverride = useCreateVariableOverride(selectedProjectId ?? '')
+
+  function addPending() { setPending((p) => [...p, { id: crypto.randomUUID(), key: '', value: '' }]) }
+  function removePending(id: string) { setPending((p) => p.filter((r) => r.id !== id)) }
+  function updatePending(id: string, patch: Partial<Omit<PendingVar, 'id'>>) {
+    setPending((p) => p.map((r) => r.id === id ? { ...r, ...patch } : r))
+  }
+
+  function convertToOverride(row: PendingVar, key: string) {
+    if (!selectedProjectId) return
+    convertedPendingIds.current.add(row.id)
+    removePending(row.id)
+    createOverride.mutate(
+      { key, value: row.value || null },
+      {
+        onSuccess: () => {
+          setFocusOverrideKey(key)
+          toast.success(`Overriding {{${key}}} for you only`)
+        },
+      },
+    )
+  }
+
+  function commitPending(id: string) {
+    if (convertedPendingIds.current.has(id)) return
+    const row = pending.find((r) => r.id === id)
+    if (!row || !row.key.trim()) { removePending(id); return }
+    const trimmed = row.key.trim()
+    const key = unwrapVariableKey(trimmed)
+    // A fully typed `{{sharedKey}}` means the same as picking it from the dropdown.
+    if (key !== trimmed) {
+      if (overrideTargets.some((v) => v.key === key)) {
+        convertToOverride(row, key)
+      } else {
+        toast.error(
+          overrides.some((o) => o.key === key)
+            ? `You already override {{${key}}} — edit it below.`
+            : `${project?.name ?? 'This project'} has no shared variable named "${key}". Pick one from the list, or remove the braces to add a global variable.`,
+        )
+      }
+      return
+    }
+    // Anything else still carrying braces is a half-typed override, not a name.
+    if (key.includes('{') || key.includes('}')) {
+      toast.error('Pick a shared variable from the list to override it, or remove the braces to add a global variable.')
+      return
+    }
+    create.mutate(
+      { key, value: row.value || null },
+      { onSuccess: () => removePending(id) },
+    )
+  }
+
+  const overrideHint = project && overrideTargets.length > 0
+
   return (
-    <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
-      {rows.length === 0 && (
-        <p className="text-xs text-muted-foreground px-1 py-2">{emptyMessage}</p>
-      )}
-      {rows.map((row) => (
-        <div key={row.id} className="flex items-center gap-1">
-          <Input className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground" placeholder="variable_name" title={row.key}
-            value={row.key} onChange={(e) => onUpdate(row.id, { key: e.target.value })} aria-label="Variable name" />
-          <Input
-            className="flex-1 h-7 font-mono text-xs truncate"
-            placeholder="value"
-            title={row.value}
-            value={row.value}
-            onChange={(e) => onUpdate(row.id, { value: e.target.value })}
-            aria-label="Variable value"
-          />
-          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-            onClick={() => onRemove(row.id)} aria-label="Remove variable">
-            <X className="w-3 h-3" />
+    <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex items-start gap-1.5 px-3 pt-2 pb-1 shrink-0">
+        <Lock className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
+        <p className="text-[10px] text-muted-foreground leading-snug">
+          Private to your account and synced across the web and desktop apps. Teammates never
+          see these — use Project variables for anything the team should share.
+        </p>
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        <div className="p-2 flex flex-col gap-1">
+          {isLoading && <p className="text-xs text-muted-foreground px-1 py-2">Loading…</p>}
+          {!isLoading && globals.length === 0 && pending.length === 0 && (
+            <p className="text-xs text-muted-foreground px-1 py-2">No global variables yet. Add one below.</p>
+          )}
+          {globals.map((v) => (
+            <div key={v.id} className="flex items-center gap-1">
+              <Input
+                className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground"
+                placeholder="variable_name"
+                defaultValue={v.key}
+                title={v.key}
+                onBlur={(e) => {
+                  const next = e.target.value.trim()
+                  if (!next) { e.target.value = v.key; return }
+                  if (next !== v.key) update.mutate({ id: v.id, payload: { key: next } })
+                }}
+                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                aria-label="Variable name"
+              />
+              <EditableVariableValue
+                initialValue={v.value ?? ''}
+                onCommit={(value) => update.mutate({ id: v.id, payload: { value: value || null } })}
+                suggestions={variableSuggestions}
+                secretLike={looksSecretLike(v.key)}
+              />
+              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+                onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
+                <X className="w-3 h-3" />
+              </Button>
+            </div>
+          ))}
+          {pending.map((pr) => (
+            <div
+              key={pr.id}
+              className="flex items-center gap-1"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitPending(pr.id)
+              }}
+            >
+              <div className="w-32 shrink-0">
+                <VariableInput
+                  value={pr.key}
+                  onChange={(key) => updatePending(pr.id, { key })}
+                  suggestions={overrideTargets}
+                  onSelectSuggestion={(s) => convertToOverride(pr, s.key)}
+                  placeholder="variable_name"
+                  autoFocus
+                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                  aria-label="Variable name"
+                  className="h-7 px-2 text-[13px] font-medium"
+                />
+              </div>
+              <Input
+                className="flex-1 h-7 font-mono text-xs truncate"
+                placeholder="value"
+                value={pr.value}
+                title={pr.value}
+                onChange={(e) => updatePending(pr.id, { value: e.target.value })}
+                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                aria-label="Variable value"
+              />
+              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+                onClick={() => removePending(pr.id)} aria-label="Remove variable">
+                <X className="w-3 h-3" />
+              </Button>
+            </div>
+          ))}
+          {pending.length > 0 && overrideHint && (
+            <p className="text-[10px] text-muted-foreground px-1 leading-snug">
+              Start the name with <span className="font-mono text-foreground">{'{{'}</span> to override one of{' '}
+              {project.name}&apos;s shared variables with your own value instead.
+            </p>
+          )}
+          {/* Add button inline after last row — never separated by empty space */}
+          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground self-start flex items-center gap-1 mt-0.5" onClick={addPending}>
+            <Plus size={11} />
+            Add Variable
           </Button>
         </div>
-      ))}
-      {/* Add button inline after last row — never separated by empty space */}
-      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground self-start flex items-center gap-1 mt-0.5" onClick={onAdd}>
-        <Plus size={11} />
-        Add Variable
-      </Button>
+
+        {selectedProjectId && project && (
+          <VariableOverridesSection
+            projectId={selectedProjectId}
+            projectName={project.name}
+            overrides={overrides}
+            overridable={overridable}
+            focusKey={focusOverrideKey}
+            onFocused={() => setFocusOverrideKey(null)}
+          />
+        )}
+      </div>
     </div>
   )
 }
 
-// ── Global tab ────────────────────────────────────────────────────────────────
+// ── Personal overrides of the selected project's shared variables ─────────────
 
-function GlobalTab() {
-  const globalVariables = useUIStore((s) => s.globalVariables)
-  const addGlobalVariable = useUIStore((s) => s.addGlobalVariable)
-  const updateGlobalVariable = useUIStore((s) => s.updateGlobalVariable)
-  const removeGlobalVariable = useUIStore((s) => s.removeGlobalVariable)
+function VariableOverridesSection({
+  projectId,
+  projectName,
+  overrides,
+  overridable,
+  focusKey,
+  onFocused,
+}: {
+  projectId: string
+  projectName: string
+  overrides: VariableOverride[]
+  overridable: VariableSuggestion[]
+  /** Key of an override just created from the `{{` picker — its value field takes focus. */
+  focusKey: string | null
+  onFocused: () => void
+}) {
+  const variableSuggestions = useAllVariableSuggestions()
+  const update = useUpdateVariableOverride(projectId)
+  const remove = useDeleteVariableOverride(projectId)
+
+  useEffect(() => {
+    if (focusKey && overrides.some((o) => o.key === focusKey)) onFocused()
+  }, [focusKey, overrides, onFocused])
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      {/* Disclosure: unlike Project/Environment variables (backend-persisted, shared with
-          every teammate on the project), Global variables live only in this browser's own
-          storage — no API call is ever made for them. Surfacing this up front, rather than
-          letting it be discovered via silent data loss on a cleared profile or a new machine,
-          matches the care already given this phase's other idle/informational states
-          (Phase 6.2 impeccable critique, "Global scope durability" finding). */}
-      <div className="flex items-start gap-1.5 px-3 pt-2 pb-1 shrink-0">
-        <Info className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
-        <p className="text-[10px] text-muted-foreground leading-snug">
-          Stored in this browser only — not shared with teammates or synced across devices.
-          Use Project variables for anything the team should share.
-        </p>
+    <section className="border-t border-border/50 p-2 flex flex-col gap-1" aria-label={`Your overrides for ${projectName}`}>
+      <div className="flex items-center gap-1 px-1 h-6">
+        <UserRoundPen className="h-3 w-3 text-muted-foreground shrink-0" />
+        <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide truncate" title={projectName}>
+          Your overrides · {projectName}
+        </span>
+        <span
+          className="ml-auto"
+          title="Replaces a shared variable's value for you only, in every environment of this project. Checked before environment and project variables everywhere a variable is resolved. Teammates keep using the shared value. Leave an override blank to fall back to the shared value."
+        >
+          <Info className="h-3 w-3 text-muted-foreground cursor-default shrink-0" />
+        </span>
       </div>
-      <LocalVariableList rows={globalVariables} onAdd={addGlobalVariable}
-        onUpdate={updateGlobalVariable} onRemove={removeGlobalVariable}
-        emptyMessage="No global variables yet. Add one below." />
-    </div>
+      {overrides.length === 0 && (
+        <p className="text-xs text-muted-foreground px-1 py-1 leading-snug">
+          None yet. Add a variable above and type <span className="font-mono text-foreground">{'{{'}</span> in its
+          name to swap one of this project&apos;s shared values — say, a login — for your own.
+        </p>
+      )}
+      {overrides.map((o) => {
+        const shared = overridable.find((v) => v.key === o.key)
+        return (
+          <div key={o.id} className="flex items-center gap-1">
+            <span
+              className="w-32 shrink-0 h-7 px-3 flex items-center font-mono text-[13px] font-medium text-foreground truncate"
+              title={shared ? `Overrides the shared {{${o.key}}}` : `{{${o.key}}} is not currently a shared variable in ${projectName} — this override still applies wherever {{${o.key}}} is used`}
+            >
+              {o.key}
+            </span>
+            {!shared && (
+              <span className="shrink-0 text-amber-700 dark:text-amber-400" title={`No shared variable named "${o.key}" in ${projectName} right now — it may have been renamed or removed.`}>
+                <AlertTriangle className="w-3 h-3" />
+              </span>
+            )}
+            <EditableVariableValue
+              initialValue={o.value ?? ''}
+              onCommit={(value) => update.mutate({ id: o.id, payload: { value: value || null } })}
+              suggestions={variableSuggestions}
+              secretLike={looksSecretLike(o.key)}
+              placeholder="blank = use shared value"
+              autoFocus={focusKey === o.key}
+            />
+            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+              onClick={() => remove.mutate(o.id)} aria-label={`Remove override of ${o.key}`}>
+              <X className="w-3 h-3" />
+            </Button>
+          </div>
+        )
+      })}
+    </section>
   )
 }
 
@@ -272,17 +509,22 @@ function EditableVariableValue({
   onCommit,
   suggestions,
   secretLike,
+  placeholder = 'value',
+  autoFocus = false,
 }: {
   initialValue: string
   onCommit: (value: string) => void
   suggestions: VariableSuggestion[]
+  placeholder?: string
+  /** Focus the field on mount (revealed, even when `secretLike`). */
+  autoFocus?: boolean
   /** Mask this row behind a reveal toggle by default (2026-08-20 UX audit P2-11) —
    *  matches the Headers tab's Authorization mask/reveal pattern. Still editable
    *  once revealed; this only gates the at-rest display. */
   secretLike?: boolean
 }) {
   const [value, setValue] = useState(initialValue)
-  const [revealed, setRevealed] = useState(false)
+  const [revealed, setRevealed] = useState(autoFocus)
 
   if (secretLike && !revealed) {
     const masked = value ? '•'.repeat(Math.min(value.length, 24)) : ''
@@ -309,9 +551,10 @@ function EditableVariableValue({
         onChange={setValue}
         onBlur={() => { if (value !== initialValue) onCommit(value) }}
         suggestions={suggestions}
-        placeholder="value"
+        placeholder={placeholder}
         aria-label="Variable value"
         className="flex-1 h-7 font-mono text-xs truncate"
+        autoFocus={autoFocus}
         chips
       />
       {secretLike && (
@@ -342,9 +585,26 @@ function BaseUrlNearMissWarning({ variableKey }: { variableKey: string }) {
   )
 }
 
+/** Marks a shared variable the signed-in user has personally overridden — without it,
+ *  editing this shared value would look like it has no effect for them. */
+function OverriddenByYouMarker({ variableKey }: { variableKey: string }) {
+  return (
+    <span
+      className="shrink-0 text-primary"
+      title={`You've overridden {{${variableKey}}} — your own value (Global tab → Your overrides) is used instead of this one, for you only.`}
+      aria-label={`Overridden by you`}
+    >
+      <UserRoundPen className="w-3 h-3" />
+    </span>
+  )
+}
+
 function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: boolean; prefillKey?: string }) {
   const [pending, setPending] = useState<PendingVar[]>([])
   const { data: vars = [], isLoading } = useEnvironmentVariableList(envId)
+  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const { data: overrides = [] } = useVariableOverrideList(selectedProjectId)
+  const isOverridden = (key: string) => overrides.some((o) => o.key === key && !!o.value)
   const variableSuggestions = useAllVariableSuggestions()
   const create = useCreateEnvironmentVariable(envId)
   const update = useUpdateEnvironmentVariable(envId)
@@ -401,6 +661,7 @@ function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: 
         <div key={v.id} className="flex items-center gap-1">
           <span className="w-32 shrink-0 h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate" title={v.key}>{v.key}</span>
           {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
+          {isOverridden(v.key) && <OverriddenByYouMarker variableKey={v.key} />}
           <MaskedVariableValue value={v.value ?? ''} />
         </div>
       ))}
@@ -422,6 +683,7 @@ function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: 
             }}
             aria-label="Variable name" />
           {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
+          {isOverridden(v.key) && <OverriddenByYouMarker variableKey={v.key} />}
           <EditableVariableValue
             initialValue={v.value ?? ''}
             onCommit={(value) => update.mutate({ id: v.id, payload: { value: value || null } })}

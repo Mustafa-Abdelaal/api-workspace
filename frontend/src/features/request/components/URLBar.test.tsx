@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, act } from '@testing-library/react'
+import { screen, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
+import { mockToken, mockUser, setMockGlobalVariables } from '@/test/handlers'
 import { URLBar } from './URLBar'
 
 const TAB_ID = 'url-bar-test-tab'
@@ -114,10 +116,10 @@ describe('URLBar', () => {
 
   it('renders a green chip when the URL contains a resolved {{varName}}', async () => {
     seedDraft('{{baseUrl}}/v1/users')
-    useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'baseUrl', value: 'https://api.example.com' }] })
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+    setMockGlobalVariables([{ key: 'baseUrl', value: 'https://api.example.com' }])
     renderBar()
-    const chip = screen.getByText('{{baseUrl}}')
-    expect(chip).toHaveClass('text-emerald-600')
+    await waitFor(() => expect(screen.getByText('{{baseUrl}}')).toHaveClass('text-emerald-600'))
     expect(document.querySelector('.text-red-700')).not.toBeInTheDocument()
   })
 
@@ -162,11 +164,12 @@ describe('URLBar', () => {
     expect(screen.queryByText('{baseUrl}')).not.toBeInTheDocument()
   })
 
-  it('flags only the bare segment in a URL mixing a resolved {{var}} and a bare {token}', () => {
+  it('flags only the bare segment in a URL mixing a resolved {{var}} and a bare {token}', async () => {
     seedDraft('{{baseUrl}}/tasks/{id}')
-    useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'baseUrl', value: 'https://api.example.com' }] })
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+    setMockGlobalVariables([{ key: 'baseUrl', value: 'https://api.example.com' }])
     renderBar()
-    expect(screen.getByText('{{baseUrl}}')).toHaveClass('text-emerald-600')
+    await waitFor(() => expect(screen.getByText('{{baseUrl}}')).toHaveClass('text-emerald-600'))
     expect(screen.getByText('{id}')).toHaveClass('text-red-700')
   })
 

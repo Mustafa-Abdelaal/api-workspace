@@ -7,7 +7,8 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockEndpoints, mockProjects } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockProjects, setMockGlobalVariables } from '@/test/handlers'
+import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { RequestPanel } from './RequestPanel'
 import type { WorkspaceTab } from '@/lib/store'
@@ -656,11 +657,9 @@ describe('RequestPanel', () => {
         HttpResponse.json({ ok: true }),
       ),
     )
-    useUIStore.setState({
-      globalVariables: [{ id: 'gv1', key: 'baseUrl', value: 'rx-stg.isupply.tech' }],
-    })
+    setMockGlobalVariables([{ key: 'baseUrl', value: 'rx-stg.isupply.tech' }])
 
-    renderWithProviders(
+    const { queryClient } = renderWithProviders(
       <RequestPanel
         tab={tab(ep1)}
         resolvedBaseUrl="https://{{baseUrl}}/isupply-staging/"
@@ -669,6 +668,7 @@ describe('RequestPanel', () => {
       />,
     )
     await waitForEndpointLoaded()
+    await waitFor(() => expect(queryClient.getQueryData(globalVariableQueryKey)).toHaveLength(1))
 
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 

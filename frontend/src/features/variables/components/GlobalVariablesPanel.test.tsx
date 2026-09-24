@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { mockUser } from '@/test/handlers'
+import {
+  mockUser,
+  mockGlobalVariables,
+  mockVariableOverrides,
+  setMockGlobalVariables,
+  setMockVariableOverrides,
+} from '@/test/handlers'
 import type { Environment, EnvironmentVariable } from '@/types/variable'
 import type { Project, ProjectRole } from '@/types/project'
 import { GlobalVariablesPanel } from './GlobalVariablesPanel'
@@ -92,21 +98,22 @@ describe('GlobalVariablesPanel', () => {
 
   // ── Global tab ────────────────────────────────────────────────────────────
 
-  it('shows empty state message on the Global tab when no variables exist', () => {
+  it('shows empty state message on the Global tab when no variables exist', async () => {
     renderPanel()
-    expect(screen.getByText('No global variables yet. Add one below.')).toBeInTheDocument()
+    expect(await screen.findByText('No global variables yet. Add one below.')).toBeInTheDocument()
   })
 
-  it('discloses that Global variables are browser-only, not shared with teammates (Phase 6.2 impeccable critique)', () => {
+  it('discloses that Global variables are private to the account and synced across apps', () => {
     renderPanel()
     expect(
-      screen.getByText(/stored in this browser only.*not shared with teammates/i),
+      screen.getByText(/private to your account and synced across the web and desktop apps.*teammates never/i),
     ).toBeInTheDocument()
   })
 
-  it('adds a global variable row when Add Variable is clicked', async () => {
+  it('adds a pending global variable row when Add Variable is clicked', async () => {
     const user = userEvent.setup()
     renderPanel()
+    await screen.findByText('No global variables yet. Add one below.')
 
     await user.click(screen.getByRole('button', { name: /add variable/i }))
 
@@ -114,51 +121,180 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.getAllByLabelText('Variable name')).toHaveLength(1)
   })
 
-  it('updates the global variable key in the store when typed', async () => {
+  it('saves a new global variable to the account when the row is committed', async () => {
     const user = userEvent.setup()
     renderPanel()
+    await screen.findByText('No global variables yet. Add one below.')
 
     await user.click(screen.getByRole('button', { name: /add variable/i }))
     await user.type(screen.getByLabelText('Variable name'), 'api_url')
+    await user.type(screen.getByLabelText('Variable value'), 'https://api.example.com{Enter}')
 
-    expect(useUIStore.getState().globalVariables[0].key).toBe('api_url')
+    await waitFor(() =>
+      expect(mockGlobalVariables.map(({ key, value }) => ({ key, value }))).toEqual([
+        { key: 'api_url', value: 'https://api.example.com' },
+      ]),
+    )
+    // Re-rendered from the account's copy, not the pending draft.
+    expect(await screen.findByDisplayValue('api_url')).toBeInTheDocument()
   })
 
-  it('removes a global variable row', async () => {
+  it('removes a global variable from the account', async () => {
     const user = userEvent.setup()
-    useUIStore.setState({
-      globalVariables: [{ id: 'v1', key: 'base_url', value: 'https://api.example.com' }],
-    })
+    setMockGlobalVariables([{ key: 'base_url', value: 'https://api.example.com' }])
     renderPanel()
 
-    await user.click(screen.getByRole('button', { name: 'Remove variable' }))
+    await user.click(await screen.findByRole('button', { name: 'Remove variable' }))
 
-    expect(screen.queryAllByLabelText('Variable name')).toHaveLength(0)
-    expect(useUIStore.getState().globalVariables).toHaveLength(0)
+    await waitFor(() => expect(mockGlobalVariables).toHaveLength(0))
+    await waitFor(() => expect(screen.queryAllByLabelText('Variable name')).toHaveLength(0))
   })
 
-  it('persists global variables to localStorage so they survive a page reload', async () => {
-    const user = userEvent.setup()
+  it('renders the account\'s global variables on mount', async () => {
+    setMockGlobalVariables([
+      { key: 'base_url', value: 'https://api.example.com' },
+      { key: 'timeout', value: '30' },
+    ])
     renderPanel()
 
-    await user.click(screen.getByRole('button', { name: /add variable/i }))
-    await user.type(screen.getByLabelText('Variable name'), 'api_url')
-
-    const persisted = JSON.parse(localStorage.getItem('postboy:global-variables') ?? '[]')
-    expect(persisted).toEqual([{ id: expect.any(String), key: 'api_url', value: '' }])
-  })
-
-  it('renders seeded global variables from the store on mount', () => {
-    useUIStore.setState({
-      globalVariables: [
-        { id: 'v1', key: 'base_url', value: 'https://api.example.com' },
-        { id: 'v2', key: 'token', value: 'abc123' },
-      ],
-    })
-    renderPanel()
-
+    expect(await screen.findByDisplayValue('base_url')).toBeInTheDocument()
     expect(screen.getAllByLabelText('Variable name')).toHaveLength(2)
-    expect(screen.getByDisplayValue('base_url')).toBeInTheDocument()
+  })
+
+  // ── Global tab — personal overrides of shared variables ───────────────────
+
+  describe('personal overrides', () => {
+    function useSharedVariables() {
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () =>
+          HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+        ),
+        http.get(`${API}/environments/env-1/variables`, () =>
+          HttpResponse.json({
+            data: [makeEnvVar('ev1', 'username', 'shared@example.com'), makeEnvVar('ev2', 'password', 'shared-pass')],
+          }),
+        ),
+      )
+      useUIStore.setState({ selectedProjectId: 'proj-1' })
+    }
+
+    it('shows an empty overrides section for the selected project explaining the {{ trigger', async () => {
+      useSharedVariables()
+      renderPanel()
+
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      expect(within(section).getByText(/None yet/)).toBeInTheDocument()
+    })
+
+    it('does not show an overrides section when no project is selected', async () => {
+      renderPanel()
+      await screen.findByText('No global variables yet. Add one below.')
+      expect(screen.queryByRole('region', { name: /Your overrides/ })).not.toBeInTheDocument()
+    })
+
+    it('typing {{ in a new variable name lists the project\'s shared variables, and picking one creates a private override', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      renderPanel()
+      await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+
+      await user.click(screen.getByRole('button', { name: /add variable/i }))
+      await user.type(screen.getByLabelText('Variable name'), '{{{{')
+
+      const listbox = await screen.findByRole('listbox', { name: 'Variable suggestions' })
+      expect(within(listbox).getByText('username')).toBeInTheDocument()
+      expect(within(listbox).getByText('password')).toBeInTheDocument()
+
+      await user.click(within(listbox).getByText('username'))
+
+      await waitFor(() =>
+        expect(mockVariableOverrides.map(({ project_id, key, value }) => ({ project_id, key, value }))).toEqual([
+          { project_id: 'proj-1', key: 'username', value: null },
+        ]),
+      )
+      // Became an override row, not a global variable.
+      const section = screen.getByRole('region', { name: 'Your overrides for Test Project' })
+      expect(await within(section).findByText('username')).toBeInTheDocument()
+      expect(mockGlobalVariables).toHaveLength(0)
+      expect(screen.queryByText('No global variables yet. Add one below.')).toBeInTheDocument()
+    })
+
+    it('a fully typed {{sharedKey}} name also becomes an override on commit', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      renderPanel()
+      await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+
+      await user.click(screen.getByRole('button', { name: /add variable/i }))
+      const name = screen.getByLabelText('Variable name')
+      await user.type(name, '{{{{password}}')
+      await user.keyboard('{Escape}')
+      await user.type(screen.getByLabelText('Variable value'), 'my-own-pass{Enter}')
+
+      await waitFor(() =>
+        expect(mockVariableOverrides.map(({ key, value }) => ({ key, value }))).toEqual([
+          { key: 'password', value: 'my-own-pass' },
+        ]),
+      )
+      expect(mockGlobalVariables).toHaveLength(0)
+    })
+
+    it('does not offer a shared variable that is already overridden', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      setMockVariableOverrides('proj-1', [{ key: 'username', value: 'me@example.com' }])
+      renderPanel()
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      await within(section).findByText('username')
+
+      await user.click(screen.getByRole('button', { name: /add variable/i }))
+      await user.type(screen.getByLabelText('Variable name'), '{{{{')
+
+      const listbox = await screen.findByRole('listbox', { name: 'Variable suggestions' })
+      expect(within(listbox).queryByText('username')).not.toBeInTheDocument()
+      expect(within(listbox).getByText('password')).toBeInTheDocument()
+    })
+
+    it('edits and removes an existing override', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      setMockVariableOverrides('proj-1', [{ key: 'region', value: 'eu-1' }])
+      renderPanel()
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const valueInput = await within(section).findByDisplayValue('eu-1')
+
+      await user.clear(valueInput)
+      await user.type(valueInput, 'us-2')
+      await user.tab()
+      await waitFor(() => expect(mockVariableOverrides[0]?.value).toBe('us-2'))
+
+      await user.click(within(section).getByRole('button', { name: 'Remove override of region' }))
+      await waitFor(() => expect(mockVariableOverrides).toHaveLength(0))
+    })
+
+    it('flags an override whose key is no longer a shared variable of the project', async () => {
+      useSharedVariables()
+      setMockVariableOverrides('proj-1', [{ key: 'legacy_key', value: 'x' }])
+      renderPanel()
+
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      await within(section).findByText('legacy_key')
+      expect(within(section).getByTitle(/No shared variable named "legacy_key"/)).toBeInTheDocument()
+    })
+
+    it('marks shared variables you have overridden on the Project tab', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      setMockVariableOverrides('proj-1', [{ key: 'username', value: 'me@example.com' }])
+      renderPanel()
+
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+      await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+      await waitFor(() => expect(screen.getByDisplayValue('username')).toBeInTheDocument())
+      expect(screen.getAllByLabelText('Overridden by you')).toHaveLength(1)
+    })
   })
 
   // ── Project tab — guidance / loading ──────────────────────────────────────
@@ -830,22 +966,6 @@ describe('GlobalVariablesPanel', () => {
     await waitFor(() => expect(screen.queryByText('No variables yet.')).not.toBeInTheDocument())
   })
 
-  // ── Zustand reactivity guard ──────────────────────────────────────────────
-
-  it('updates the Global tab reactively when the store changes after mount', async () => {
-    renderPanel()
-    expect(screen.getByText('No global variables yet. Add one below.')).toBeInTheDocument()
-
-    useUIStore.setState({
-      globalVariables: [{ id: 'v1', key: 'host', value: 'api.example.com' }],
-    })
-
-    await waitFor(() =>
-      expect(screen.queryByText('No global variables yet. Add one below.')).not.toBeInTheDocument(),
-    )
-    expect(screen.getByDisplayValue('host')).toBeInTheDocument()
-  })
-
   it('does not cross-contaminate global variables and an environment variable list', async () => {
     const user = userEvent.setup()
     server.use(
@@ -856,14 +976,12 @@ describe('GlobalVariablesPanel', () => {
         HttpResponse.json({ data: [makeEnvVar('ev1', 'env_key', 'env_val')] }),
       ),
     )
-    useUIStore.setState({
-      selectedProjectId: 'proj-1',
-      globalVariables: [{ id: 'gv1', key: 'global_key', value: 'global_val' }],
-    })
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    setMockGlobalVariables([{ key: 'global_key', value: 'global_val' }])
     renderPanel()
 
     // Global tab shows global_key only
-    expect(screen.getByDisplayValue('global_key')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('global_key')).toBeInTheDocument()
     expect(screen.queryByDisplayValue('env_key')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))

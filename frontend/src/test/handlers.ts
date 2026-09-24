@@ -8,7 +8,7 @@ import type { Resource } from '@/types/resource'
 import type { Field } from '@/types/field'
 import type { EndpointExample } from '@/types/example'
 import type { ScenarioSuite, ScenarioRun } from '@/types/scenario'
-import type { EnvironmentAuthConfig } from '@/types/variable'
+import type { EnvironmentAuthConfig, GlobalVariable, VariableOverride } from '@/types/variable'
 
 export const mockUser: User = {
   id: '01JRTEST000000USER00000001',
@@ -105,6 +105,45 @@ export let mockScenarioRuns: ScenarioRun[] = []
 
 export function resetMockScenarioRuns() {
   mockScenarioRuns = []
+}
+
+/** Account-stored Global variables and Variable Overrides — mutated by their
+ *  POST/PUT/DELETE handlers, seeded per test via setMockGlobalVariables()/
+ *  setMockVariableOverrides(), and reset after every test (see test/setup.ts). */
+export let mockGlobalVariables: GlobalVariable[] = []
+export let mockVariableOverrides: VariableOverride[] = []
+
+function mockTimestamps() {
+  return { created_at: '2026-09-24T00:00:00.000000Z', updated_at: '2026-09-24T00:00:00.000000Z' }
+}
+
+/** Seeds the signed-in user's Global variables from plain key/value pairs. */
+export function setMockGlobalVariables(rows: Array<{ key: string; value: string | null }>) {
+  mockGlobalVariables = rows.map((r, i) => ({
+    id: `01JRTEST000000GVAR${String(i + 1).padStart(7, '0')}`,
+    key: r.key,
+    value: r.value,
+    ...mockTimestamps(),
+  }))
+}
+
+/** Seeds the signed-in user's Variable Overrides for one project. */
+export function setMockVariableOverrides(projectId: string, rows: Array<{ key: string; value: string | null }>) {
+  mockVariableOverrides = [
+    ...mockVariableOverrides.filter((o) => o.project_id !== projectId),
+    ...rows.map((r, i) => ({
+      id: `01JRTEST000000VOVR${projectId.slice(-3)}${String(i + 1).padStart(4, '0')}`,
+      project_id: projectId,
+      key: r.key,
+      value: r.value,
+      ...mockTimestamps(),
+    })),
+  ]
+}
+
+export function resetMockPersonalVariables() {
+  mockGlobalVariables = []
+  mockVariableOverrides = []
 }
 
 export const mockScenarioSuites: ScenarioSuite[] = [
@@ -1094,6 +1133,87 @@ export const handlers = [
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
     return HttpResponse.json({ data: [] })
+  }),
+
+  // ── Global Variables / Variable Overrides (stateful — see mockGlobalVariables) ──
+
+  http.get(`${API}/global-variables`, ({ request }) => {
+    if (!request.headers.get('Authorization')?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: mockGlobalVariables })
+  }),
+
+  http.post(`${API}/global-variables`, async ({ request }) => {
+    if (!request.headers.get('Authorization')?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as { key: string; value: string | null }
+    if (mockGlobalVariables.some((v) => v.key === body.key)) {
+      return HttpResponse.json(
+        { message: 'The key has already been taken.', errors: { key: ['The key has already been taken.'] } },
+        { status: 422 },
+      )
+    }
+    const created: GlobalVariable = {
+      id: `01JRTEST000000GVARNEW${String(mockGlobalVariables.length + 1).padStart(4, '0')}`,
+      key: body.key,
+      value: body.value ?? null,
+      ...mockTimestamps(),
+    }
+    mockGlobalVariables = [...mockGlobalVariables, created]
+    return HttpResponse.json({ data: created }, { status: 201 })
+  }),
+
+  http.put(`${API}/global-variables/:id`, async ({ params, request }) => {
+    const existing = mockGlobalVariables.find((v) => v.id === params.id)
+    if (!existing) return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    const body = (await request.json()) as { key?: string; value?: string | null }
+    const updated: GlobalVariable = { ...existing, ...body }
+    mockGlobalVariables = mockGlobalVariables.map((v) => (v.id === updated.id ? updated : v))
+    return HttpResponse.json({ data: updated })
+  }),
+
+  http.delete(`${API}/global-variables/:id`, ({ params }) => {
+    mockGlobalVariables = mockGlobalVariables.filter((v) => v.id !== params.id)
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  http.get(`${API}/projects/:projectId/variable-overrides`, ({ params, request }) => {
+    if (!request.headers.get('Authorization')?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: mockVariableOverrides.filter((o) => o.project_id === params.projectId) })
+  }),
+
+  http.post(`${API}/projects/:projectId/variable-overrides`, async ({ params, request }) => {
+    if (!request.headers.get('Authorization')?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const body = (await request.json()) as { key: string; value: string | null }
+    const created: VariableOverride = {
+      id: `01JRTEST000000VOVRNEW${String(mockVariableOverrides.length + 1).padStart(4, '0')}`,
+      project_id: params.projectId as string,
+      key: body.key,
+      value: body.value ?? null,
+      ...mockTimestamps(),
+    }
+    mockVariableOverrides = [...mockVariableOverrides, created]
+    return HttpResponse.json({ data: created }, { status: 201 })
+  }),
+
+  http.put(`${API}/variable-overrides/:id`, async ({ params, request }) => {
+    const existing = mockVariableOverrides.find((o) => o.id === params.id)
+    if (!existing) return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    const body = (await request.json()) as { value?: string | null }
+    const updated: VariableOverride = { ...existing, ...body }
+    mockVariableOverrides = mockVariableOverrides.map((o) => (o.id === updated.id ? updated : o))
+    return HttpResponse.json({ data: updated })
+  }),
+
+  http.delete(`${API}/variable-overrides/:id`, ({ params }) => {
+    mockVariableOverrides = mockVariableOverrides.filter((o) => o.id !== params.id)
+    return new HttpResponse(null, { status: 204 })
   }),
 
   // ── Environments (fallback — returns empty list) ──────────────────────────────

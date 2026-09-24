@@ -5,6 +5,8 @@ import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useWindowWidth } from '@/hooks/useWindowWidth'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
+import { useImportLegacyGlobalVariables } from '@/hooks/useImportLegacyGlobalVariables'
 import { useUnsavedTabCloseGuard } from '@/hooks/useUnsavedTabCloseGuard'
 import { computeShellCollapse } from '@/lib/workspaceShellLayout'
 import { Button } from '@/components/ui/button'
@@ -235,6 +237,7 @@ function FeatureCard({
 
 export function WorkspacePage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  useImportLegacyGlobalVariables()
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen)
@@ -407,7 +410,8 @@ export function WorkspacePage() {
   // foreign project's environment variable while Send resolves the tab's own (F-V3).
   const { environmentId: displayGoverningEnvironmentId } = useGoverningEnvironment(activeTab?.projectId ?? null)
   const { data: displayBaseUrlEnvVars = [] } = useEnvironmentVariableList(displayGoverningEnvironmentId)
-  const globalVariables = useUIStore((s) => s.globalVariables)
+  const { globalScope: displayGlobalScope, overrideScope: displayOverrideScope } =
+    usePersonalVariableScopes(activeTab?.projectId || null)
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   // `envScope`/`projectScope` still feed general `{{var}}` interpolation inside the
   // Base URL template (e.g. a genuinely different, non-`baseUrl`-named variable) — kept
@@ -416,15 +420,15 @@ export function WorkspacePage() {
   // `useEnvironmentVariableList`/`useProjectVariableList` filter it out at the source
   // (see `isReservedBaseUrlKey`), which is why `NamedVariableScopes`/`resolveBaseUrlSource`
   // (attribution only, not general interpolation) no longer names either scope at all.
-  const baseUrlScopes = useMemo(() => {
-    const globalScope = buildVariableMap(globalVariables)
-    return { session: sessionOverrides, global: globalScope }
-  }, [sessionOverrides, globalVariables])
+  const baseUrlScopes = useMemo(
+    () => ({ session: sessionOverrides, global: displayGlobalScope }),
+    [sessionOverrides, displayGlobalScope],
+  )
   const baseUrlScopeList = useMemo(() => {
     const envScope = buildVariableMap(displayBaseUrlEnvVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(displayBaseUrlProjectVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    return [baseUrlScopes.session, envScope, projectScope, baseUrlScopes.global]
-  }, [baseUrlScopes, displayBaseUrlEnvVars, displayBaseUrlProjectVars])
+    return [baseUrlScopes.session, displayOverrideScope, envScope, projectScope, baseUrlScopes.global]
+  }, [baseUrlScopes, displayOverrideScope, displayBaseUrlEnvVars, displayBaseUrlProjectVars])
   const displayBaseUrl = useMemo(
     () => resolveEffectiveBaseUrl(resolvedBaseUrl, baseUrlScopeList),
     [resolvedBaseUrl, baseUrlScopeList],

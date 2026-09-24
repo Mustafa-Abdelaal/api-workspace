@@ -4,6 +4,9 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
+import { mockToken, mockUser, setMockGlobalVariables } from '@/test/handlers'
+import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { useAllVariableSuggestions } from './useAllVariableSuggestions'
 import { environmentVariableQueryKey } from '@/features/variables/queries/useEnvironments'
 
@@ -22,6 +25,7 @@ function seedEnv(envId = ENV_ID) {
 describe('useAllVariableSuggestions', () => {
   beforeEach(() => {
     resetUIStore()
+    useAuthStore.setState({ token: mockToken, user: mockUser })
   })
 
   // ── Empty state ────────────────────────────────────────────────────────────
@@ -33,30 +37,28 @@ describe('useAllVariableSuggestions', () => {
 
   // ── Global variables ───────────────────────────────────────────────────────
 
-  it('includes global variables with scope "global"', () => {
-    useUIStore.setState({
-      globalVariables: [{ id: '1', key: 'apiKey', value: 'secret' }],
-    })
+  it('includes global variables with scope "global"', async () => {
+    setMockGlobalVariables([{ key: 'apiKey', value: 'secret' }])
     const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
-    expect(result.current).toContainEqual({ key: 'apiKey', value: 'secret', scope: 'global' })
+    await waitFor(() =>
+      expect(result.current).toContainEqual({ key: 'apiKey', value: 'secret', scope: 'global' }),
+    )
   })
 
-  it('skips global variables with blank keys', () => {
-    useUIStore.setState({
-      globalVariables: [{ id: '1', key: '  ', value: 'ignored' }],
-    })
-    const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
+  it('skips global variables with blank keys', async () => {
+    setMockGlobalVariables([{ key: '  ', value: 'ignored' }])
+    const { result, queryClient } = renderHookWithProviders(() => useAllVariableSuggestions())
+    await waitFor(() => expect(queryClient.getQueryData(globalVariableQueryKey)).toBeDefined())
     expect(result.current).toHaveLength(0)
   })
 
   // ── Session overrides ──────────────────────────────────────────────────────
 
-  it('includes session overrides with scope "session" at highest priority', () => {
-    useUIStore.setState({
-      sessionOverrides: { token: 'session-value' },
-      globalVariables: [{ id: '1', key: 'token', value: 'global-value' }],
-    })
-    const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
+  it('includes session overrides with scope "session" at highest priority', async () => {
+    useUIStore.setState({ sessionOverrides: { token: 'session-value' } })
+    setMockGlobalVariables([{ key: 'token', value: 'global-value' }])
+    const { result, queryClient } = renderHookWithProviders(() => useAllVariableSuggestions())
+    await waitFor(() => expect(queryClient.getQueryData(globalVariableQueryKey)).toBeDefined())
     const tokenEntry = result.current.find((s) => s.key === 'token')
     expect(tokenEntry?.scope).toBe('session')
     expect(tokenEntry?.value).toBe('session-value')
@@ -142,9 +144,7 @@ describe('useAllVariableSuggestions', () => {
   it('deduplicates keys — env wins over global for same key', () => {
     seedProject()
     seedEnv()
-    useUIStore.setState({
-      globalVariables: [{ id: '1', key: 'host', value: 'global-host' }],
-    })
+    setMockGlobalVariables([{ key: 'host', value: 'global-host' }])
     const { result, queryClient } = renderHookWithProviders(() => {
       useUIStore.setState({ selectedProjectId: PROJECT_ID, activeEnvironmentId: ENV_ID })
       return useAllVariableSuggestions()
@@ -163,12 +163,11 @@ describe('useAllVariableSuggestions', () => {
 
   // ── Scope order ────────────────────────────────────────────────────────────
 
-  it('returns session scope before global in the result list', () => {
-    useUIStore.setState({
-      sessionOverrides: { a: '1' },
-      globalVariables: [{ id: '1', key: 'b', value: '2' }],
-    })
+  it('returns session scope before global in the result list', async () => {
+    useUIStore.setState({ sessionOverrides: { a: '1' } })
+    setMockGlobalVariables([{ key: 'b', value: '2' }])
     const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
+    await waitFor(() => expect(result.current.some((s) => s.scope === 'global')).toBe(true))
     const scopes = result.current.map((s) => s.scope)
     const sessionIdx = scopes.indexOf('session')
     const globalIdx = scopes.indexOf('global')

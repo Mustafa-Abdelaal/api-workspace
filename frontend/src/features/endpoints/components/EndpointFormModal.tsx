@@ -27,7 +27,8 @@ import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker
 import { METHOD_COLORS } from '@/components/MethodBadge'
 import { useUIStore } from '@/lib/store'
 import { VariableInput } from '@/features/request/components/VariableInput'
-import { buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
+import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
+import { resolveEffectiveBaseUrl } from '@/lib/interpolation'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { Endpoint, HttpMethod, EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -124,7 +125,7 @@ export function EndpointFormModal({
   const { data: projectDTOs } = useDTOList(projectId)
   const { data: folders } = useFolderList(projectId)
   const { data: projects } = useProjectList()
-  const globalVariables = useUIStore((s) => s.globalVariables)
+  const { globalScope } = usePersonalVariableScopes(projectId)
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const variableSuggestions = useAllVariableSuggestions()
 
@@ -166,7 +167,7 @@ export function EndpointFormModal({
   // fill/replace it here.
   const resolvedBaseUrl = resolveEffectiveBaseUrl(project?.base_url ?? '', [
     sessionOverrides,
-    buildVariableMap(globalVariables),
+    globalScope,
   ])
   const showBaseUrlWarning = isRelativePath && !resolvedBaseUrl
 

@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
-import { interpolate, buildVariableMap, unwrapVariableKey } from '@/lib/interpolation'
+import { interpolate, buildVariableMap, buildOverrideMap, unwrapVariableKey } from '@/lib/interpolation'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
@@ -21,15 +21,17 @@ import {
   useEnvironmentAuthConfig,
   environmentVariableQueryKey,
 } from '@/features/variables/queries/useEnvironments'
+import { useUpsertGlobalVariable, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
 import type { ChainRule } from '@/types/chain'
 import type { FormBodyRow } from '@/types/request'
-import type { EnvironmentVariable } from '@/types/variable'
+import type { EnvironmentVariable, VariableOverride } from '@/types/variable'
 
-// First scope in the array wins — mirrors buildRequest's own [session, env, project,
-// global] precedence, used to check whether the Login-Token-Automation-managed
+// First scope in the array wins — mirrors buildRequest's own [session, overrides, env,
+// project, global] precedence, used to check whether the Login-Token-Automation-managed
 // variable currently has a real value before sending (see execute()'s pre-flight
 // refresh below).
 function resolveFromScopes(key: string, scopes: Record<string, string>[]): string {
@@ -37,6 +39,11 @@ function resolveFromScopes(key: string, scopes: Record<string, string>[]): strin
     if (key in scope) return scope[key]
   }
   return ''
+}
+
+interface FreshVariableRows {
+  envVarRows?: EnvironmentVariable[]
+  overrideRows?: VariableOverride[]
 }
 
 const EMPTY_CHAIN_RULES: ChainRule[] = []
@@ -83,10 +90,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const formRows = useUIStore((s) => s.formRows[tabId] ?? EMPTY_FORM_ROWS)
   const urlencodedRows = useUIStore((s) => s.urlencodedRows[tabId] ?? EMPTY_FORM_ROWS)
   const pathParams = useUIStore((s) => s.pathParamDrafts[tabId])
-  const globalVariables = useUIStore((s) => s.globalVariables)
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const chainRules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_CHAIN_RULES)
-  const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
 
   const globalSelectedProjectId = useUIStore((s) => s.selectedProjectId)
   const selectedProjectId = projectId ?? globalSelectedProjectId
@@ -100,10 +105,12 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const { data: projectVarRows = [] } = useProjectVariableList(selectedProjectId)
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(selectedProjectId ?? '')
+  const { globalScope, overrideScope } = usePersonalVariableScopes(selectedProjectId)
 
   // Chain-rule upsert mutations (write back to the API)
   const upsertProjectVariable = useUpsertProjectVariable(selectedProjectId)
   const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId, selectedProjectId)
+  const upsertGlobalVariable = useUpsertGlobalVariable()
 
   const queryClient = useQueryClient()
   // Login Token Automation, reused here (not just its own manual "Refresh" button in
@@ -139,18 +146,19 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // divergent reimplementation (audit F-B4: the old inline fallback did naive string
   // concatenation for the base URL, never interpolated `{{baseUrl}}`, and carried no
   // project defaults or auth). Returns `null` before the draft initializes.
-  const buildRequest = useCallback((overrides?: { envVarRows?: EnvironmentVariable[] }): BuiltExecutionRequest | null => {
+  const buildRequest = useCallback((fresh?: FreshVariableRows): BuiltExecutionRequest | null => {
     if (!draft) return null
 
-    // Scope resolution order: Session → Active Environment → Project → Global.
-    // `overrides.envVarRows` lets execute()'s auto-refresh-and-retry rebuild the
-    // request with a just-refreshed token read straight from the query cache,
-    // without waiting for this hook's own `envVarRows` to reflect it on next render.
+    // Scope resolution order: Session → Your overrides → Active Environment → Project → Global.
+    // `fresh` lets execute()'s auto-refresh-and-retry rebuild the request with a
+    // just-refreshed token read straight from the query cache (it lands in the env
+    // variable, or in the user's own override when that key is overridden), without
+    // waiting for this hook's own rows to reflect it on next render.
     const sessionScope = sessionOverrides
-    const envScope = buildVariableMap((overrides?.envVarRows ?? envVarRows).map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const userOverrideScope = fresh?.overrideRows ? buildOverrideMap(fresh.overrideRows) : overrideScope
+    const envScope = buildVariableMap((fresh?.envVarRows ?? envVarRows).map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const globalScope = buildVariableMap(globalVariables)
-    const scopes = [sessionScope, envScope, projectScope, globalScope]
+    const scopes = [sessionScope, userOverrideScope, envScope, projectScope, globalScope]
 
     // Determine effective body string: form/urlencoded rows take precedence over raw draft body
     const rawBody: string | null = (() => {
@@ -213,9 +221,10 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     formRows,
     urlencodedRows,
     sessionOverrides,
+    overrideScope,
     envVarRows,
     projectVarRows,
-    globalVariables,
+    globalScope,
     disabledProjectHeaders,
     projectDefaultHeaders,
     authType,
@@ -235,6 +244,17 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // audit §19-4: "apply the same pre-flight to single-request Send").
   const unresolvedVariables = useMemo(() => buildRequest()?.unresolvedKeys ?? [], [buildRequest])
 
+  // Reads the env-variable and override rows straight from the query cache — a token
+  // refresh patches whichever one it wrote synchronously, before this hook re-renders.
+  const readFreshVariableRows = useCallback((): FreshVariableRows => ({
+    envVarRows: activeEnvironmentId
+      ? queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey(activeEnvironmentId))
+      : undefined,
+    overrideRows: selectedProjectId
+      ? queryClient.getQueryData<VariableOverride[]>(variableOverrideQueryKey(selectedProjectId))
+      : undefined,
+  }), [activeEnvironmentId, selectedProjectId, queryClient])
+
   const execute = useCallback(async () => {
     if (isLoading) return
     let built = buildRequest()
@@ -251,17 +271,15 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       const tokenKey = unwrapVariableKey(envAuthConfig.token_variable_key)
       const currentScopes = [
         sessionOverrides,
+        overrideScope,
         buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
         buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
-        buildVariableMap(globalVariables),
+        globalScope,
       ]
       if (!resolveFromScopes(tokenKey, currentScopes).trim()) {
         const refreshed = await refreshAuthToken()
         if (refreshed) {
-          const freshEnvRows = activeEnvironmentId
-            ? queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey(activeEnvironmentId))
-            : undefined
-          const rebuilt = buildRequest({ envVarRows: freshEnvRows })
+          const rebuilt = buildRequest(readFreshVariableRows())
           if (rebuilt) built = rebuilt
         }
       }
@@ -302,10 +320,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     if (result.response.status === 401 && hasLoginAutomation) {
       const refreshed = await refreshAuthToken()
       if (refreshed) {
-        const freshEnvRows = activeEnvironmentId
-          ? queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey(activeEnvironmentId))
-          : undefined
-        const retryBuilt = buildRequest({ envVarRows: freshEnvRows })
+        const retryBuilt = buildRequest(readFreshVariableRows())
         if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
           request = retryBuilt.request
           setLastExecutedRequest(tabId, request)
@@ -370,7 +385,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
           const key = rule.variableKey.trim()
           if (rule.scope === 'global') {
-            upsertGlobalVariable(key, extracted)
+            upsertGlobalVariable.mutate({ key, value: extracted })
           } else if (rule.scope === 'project') {
             if (selectedProjectId) {
               upsertProjectVariable.mutate({ key, value: extracted })
@@ -408,11 +423,12 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     hasLoginAutomation,
     envAuthConfig,
     refreshAuthToken,
-    queryClient,
     sessionOverrides,
+    overrideScope,
     envVarRows,
     projectVarRows,
-    globalVariables,
+    globalScope,
+    readFreshVariableRows,
   ])
 
   return { execute, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables }

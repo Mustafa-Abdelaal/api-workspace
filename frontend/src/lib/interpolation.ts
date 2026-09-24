@@ -158,3 +158,17 @@ export function buildVariableMap(
   }
   return map
 }
+
+/** Converts the user's Variable Overrides into a lookup map. An override with no value
+ *  yet is skipped rather than resolving to an empty string, so a freshly-created (still
+ *  blank) override keeps falling through to the shared value until one is typed in. */
+export function buildOverrideMap(
+  rows: Array<{ key: string; value: string | null }>,
+): Record<string, string> {
+  const map: Record<string, string> = {}
+  for (const row of rows) {
+    const k = row.key.trim()
+    if (k && row.value) map[k] = row.value
+  }
+  return map
+}

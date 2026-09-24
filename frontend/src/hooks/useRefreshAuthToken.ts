@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import { interpolate, buildVariableMap, resolveEffectiveBaseUrl, unwrapVariableKey } from '@/lib/interpolation'
 import { combineBaseAndPath } from '@/lib/urlUtils'
@@ -9,6 +10,8 @@ import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
+import { upsertVariableOverride } from '@/features/variables/queries/usePersonalVariables'
+import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import type { EnvironmentAuthConfig } from '@/types/variable'
 
 interface UseRefreshAuthTokenOptions {
@@ -25,8 +28,22 @@ interface UseRefreshAuthTokenOptions {
  * keyed by the config's own `username_field`/`password_field` (some login
  * endpoints expect `email`/`identifier`/etc. instead of `username`), extracts
  * the token at `token_path`, and writes it into the active environment's
- * `token_variable_key` variable.
+ * `token_variable_key` variable — or into the user's own override for that key when
+ * the login was made with the user's own (overridden) credentials, so a token issued
+ * for their personal account is never published to the shared environment variable
+ * every other project member sends with.
  */
+
+const VARIABLE_REF_RE = /\{\{\s*([^{}]+?)\s*\}\}/g
+
+/** Whether `template` references any key present in `scope`. */
+function referencesAny(template: string | null | undefined, scope: Record<string, string>): boolean {
+  if (!template) return false
+  for (const match of template.matchAll(VARIABLE_REF_RE)) {
+    if (match[1] in scope) return true
+  }
+  return false
+}
 export function useRefreshAuthToken({
   projectId,
   environmentId,
@@ -36,8 +53,9 @@ export function useRefreshAuthToken({
   const [isPending, setIsPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const globalVariables = useUIStore((s) => s.globalVariables)
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
+  const queryClient = useQueryClient()
+  const { globalScope, overrideScope } = usePersonalVariableScopes(projectId)
 
   const { data: endpoints } = useEndpointList(projectId ?? '')
   const loginEndpoint = endpoints?.find((e) => e.id === authConfig?.login_endpoint_id) ?? null
@@ -66,8 +84,7 @@ export function useRefreshAuthToken({
     try {
       const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
       const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-      const globalScope = buildVariableMap(globalVariables)
-      const scopes = [sessionOverrides, envScope, projectScope, globalScope]
+      const scopes = [sessionOverrides, overrideScope, envScope, projectScope, globalScope]
 
       const method = loginEndpoint.method
       const rawUrl = interpolate(loginEndpoint.path, scopes)
@@ -113,7 +130,16 @@ export function useRefreshAuthToken({
 
       // `token_variable_key` is a variable *name*, but its editor is a `VariableInput` with
       // suggestions, so an already-saved config may hold `{{token}}` (audit F-A2/F-A5).
-      await upsertEnvVariable.mutateAsync({ key: unwrapVariableKey(authConfig.token_variable_key), value: token })
+      const tokenKey = unwrapVariableKey(authConfig.token_variable_key)
+      const loggedInWithOwnCredentials =
+        referencesAny(authConfig.username, overrideScope) || referencesAny(authConfig.password, overrideScope)
+      if (loggedInWithOwnCredentials && projectId) {
+        await upsertVariableOverride(queryClient, projectId, tokenKey, token)
+      } else {
+        // Still lands in the user's override if they've already overridden the token
+        // key itself — see useUpsertEnvironmentVariable.
+        await upsertEnvVariable.mutateAsync({ key: tokenKey, value: token })
+      }
       return true
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Token refresh failed')
@@ -127,9 +153,12 @@ export function useRefreshAuthToken({
     envVarRows,
     projectVarRows,
     projectDefaultHeaders,
-    globalVariables,
+    globalScope,
+    overrideScope,
     sessionOverrides,
     projectBaseUrl,
+    projectId,
+    queryClient,
     upsertEnvVariable,
   ])
 

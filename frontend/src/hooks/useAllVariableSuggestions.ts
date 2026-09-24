@@ -1,18 +1,19 @@
 import { useMemo } from 'react'
 import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 
 export interface VariableSuggestion {
   key: string
   value: string
-  scope: 'session' | 'env' | 'project' | 'global'
+  scope: 'session' | 'override' | 'env' | 'project' | 'global'
 }
 
 /**
  * Returns all defined variables across every scope, deduplicated by key.
- * Resolution order (highest priority first): session → env → project → global.
+ * Resolution order (highest priority first): session → your overrides → env → project → global.
  * Each key appears only once — the entry from the winning scope.
  *
  * `projectId` should be passed explicitly by any surface tied to a specific open request tab
@@ -25,7 +26,6 @@ export interface VariableSuggestion {
  */
 export function useAllVariableSuggestions(projectId?: string): VariableSuggestion[] {
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
-  const globalVariables = useUIStore((s) => s.globalVariables)
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const resolvedProjectId = projectId ?? selectedProjectId
   // Resolved against `resolvedProjectId`, not the raw global `activeEnvironmentId` —
@@ -36,6 +36,7 @@ export function useAllVariableSuggestions(projectId?: string): VariableSuggestio
 
   const { data: projectVars = [] } = useProjectVariableList(resolvedProjectId)
   const { data: envVars = [] } = useEnvironmentVariableList(activeEnvironmentId)
+  const { globalRows: globalVariables, overrideRows } = usePersonalVariableScopes(resolvedProjectId)
 
   return useMemo(() => {
     const seen = new Set<string>()
@@ -46,6 +47,15 @@ export function useAllVariableSuggestions(projectId?: string): VariableSuggestio
       if (!k || seen.has(k)) continue
       seen.add(k)
       suggestions.push({ key: k, value, scope: 'session' })
+    }
+
+    for (const v of overrideRows) {
+      const k = v.key.trim()
+      // A blank override falls through to the shared value (see `buildOverrideMap`), so
+      // it isn't the winning entry for its key yet.
+      if (!k || !v.value || seen.has(k)) continue
+      seen.add(k)
+      suggestions.push({ key: k, value: v.value, scope: 'override' })
     }
 
     for (const v of envVars) {
@@ -66,9 +76,9 @@ export function useAllVariableSuggestions(projectId?: string): VariableSuggestio
       const k = v.key.trim()
       if (!k || seen.has(k)) continue
       seen.add(k)
-      suggestions.push({ key: k, value: v.value, scope: 'global' })
+      suggestions.push({ key: k, value: v.value ?? '', scope: 'global' })
     }
 
     return suggestions
-  }, [sessionOverrides, globalVariables, projectVars, envVars])
+  }, [sessionOverrides, overrideRows, globalVariables, projectVars, envVars])
 }

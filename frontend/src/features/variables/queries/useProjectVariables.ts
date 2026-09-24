@@ -8,6 +8,7 @@ import {
 import { updateProject } from '@/features/projects/api'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
+import { findCachedOverride, upsertVariableOverride } from '@/features/variables/queries/usePersonalVariables'
 import type { ProjectVariable } from '@/types/variable'
 
 export function projectVariableQueryKey(projectId: string) {
@@ -81,6 +82,10 @@ export function useUpsertProjectVariable(projectId: string | null) {
       if (!projectId) return
       if (isReservedBaseUrlKey(key)) {
         return updateProject(projectId, { base_url: value })
+      }
+      // Overridden by this user — see useUpsertEnvironmentVariable.
+      if (findCachedOverride(queryClient, projectId, key)) {
+        return upsertVariableOverride(queryClient, projectId, key, value)
       }
       const cached = queryClient.getQueryData<ProjectVariable[]>(
         projectVariableQueryKey(projectId),

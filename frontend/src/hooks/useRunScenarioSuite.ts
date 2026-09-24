@@ -12,10 +12,12 @@ import { mergeThreadVariables } from '@/lib/scenarioVariables'
 import type { AuthConfig } from '@/lib/authInjector'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
+import { useUpsertGlobalVariable } from '@/features/variables/queries/usePersonalVariables'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
 import type { FieldsByResourceId } from '@/lib/driftValidator'
@@ -61,7 +63,7 @@ function buildStepRequest(
 
 /** Pre-flight dry pass: walks every step in order, simulating (not firing) each step's
  * interpolation the same way the real run will, and accumulates every `{{key}}` that can't
- * be resolved from `sessionScope`/`envScope`/`projectScope`/`globalScope` or any *earlier* step's `extract`
+ * be resolved from `sessionScope`/`overrideScope`/`envScope`/`projectScope`/`globalScope` or any *earlier* step's `extract`
  * rule — matching the real run's actual resolution order, where a later step's extraction
  * can never retroactively satisfy an earlier step's reference. A step referencing a variable
  * only an earlier step's `extract` rule declares is correctly NOT flagged, even though that
@@ -72,6 +74,7 @@ function buildStepRequest(
 function simulateUnresolvedVariables(
   suite: ScenarioSuite,
   sessionScope: Record<string, string>,
+  overrideScope: Record<string, string>,
   envScope: Record<string, string>,
   projectScope: Record<string, string>,
   globalScope: Record<string, string>,
@@ -82,7 +85,7 @@ function simulateUnresolvedVariables(
   const allUnresolved = new Set<string>()
 
   for (const step of suite.steps) {
-    const scopes = [declaredScope, sessionScope, envScope, projectScope, globalScope]
+    const scopes = [declaredScope, sessionScope, overrideScope, envScope, projectScope, globalScope]
     const { unresolvedKeys } = buildStepRequest(step, scopes, project, projectDefaultHeaders)
     for (const key of unresolvedKeys) allUnresolved.add(key)
 
@@ -117,9 +120,9 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === suite.project_id)
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(suite.project_id)
-  const globalVariables = useUIStore((s) => s.globalVariables)
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
-  const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
+  const upsertGlobalVariable = useUpsertGlobalVariable()
+  const { globalScope, overrideScope } = usePersonalVariableScopes(suite.project_id)
   // Scoped to this suite's own project, not the app's global top-bar selection — a suite
   // belonging to a different project than whatever's currently focused must never silently
   // borrow a foreign project's environment variables (Phase 6.2 P0-5/P0-6).
@@ -155,11 +158,10 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     () => buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
     [projectVarRows],
   )
-  const globalScope = useMemo(() => buildVariableMap(globalVariables), [globalVariables])
 
   const unresolvedVariables = useMemo(
-    () => simulateUnresolvedVariables(suite, sessionOverrides, envScope, projectScope, globalScope, project, projectDefaultHeaders),
-    [suite, sessionOverrides, envScope, projectScope, globalScope, project, projectDefaultHeaders],
+    () => simulateUnresolvedVariables(suite, sessionOverrides, overrideScope, envScope, projectScope, globalScope, project, projectDefaultHeaders),
+    [suite, sessionOverrides, overrideScope, envScope, projectScope, globalScope, project, projectDefaultHeaders],
   )
 
   /** Pre-fetches (via the shared TanStack cache) the field list for every distinct
@@ -219,8 +221,9 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       // this same run may have just written into it via `extract`.
       const threadScope = useScenarioRunStore.getState().runs[suite.id]?.threadVariables ?? {}
       // Session overrides sit directly under the run-local thread pool, matching the
-      // session -> environment -> project -> global chain useExecuteRequest.ts dispatches on.
-      const scopes = [threadScope, sessionOverrides, envScope, projectScope, globalScope]
+      // session -> your overrides -> environment -> project -> global chain
+      // useExecuteRequest.ts dispatches on.
+      const scopes = [threadScope, sessionOverrides, overrideScope, envScope, projectScope, globalScope]
 
       const { request } = buildStepRequest(step, scopes, project, projectDefaultHeaders)
 
@@ -284,7 +287,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
           if (value === undefined) continue
           const scope = rule.scope ?? 'env'
           if (scope === 'global') {
-            upsertGlobalVariable(key, value)
+            upsertGlobalVariable.mutate({ key, value })
           } else if (scope === 'project') {
             upsertProjectVariable.mutate({ key, value })
           } else {
@@ -298,6 +301,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       project,
       projectDefaultHeaders,
       sessionOverrides,
+      overrideScope,
       envScope,
       projectScope,
       globalScope,
@@ -400,6 +404,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       const unresolvedForBatch = simulateUnresolvedVariables(
         { ...suite, steps },
         sessionOverrides,
+        overrideScope,
         envScope,
         projectScope,
         globalScope,
@@ -408,7 +413,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       )
       return runSteps(steps, unresolvedForBatch)
     },
-    [runSteps, suite, sessionOverrides, envScope, projectScope, globalScope, project, projectDefaultHeaders],
+    [runSteps, suite, sessionOverrides, overrideScope, envScope, projectScope, globalScope, project, projectDefaultHeaders],
   )
 
   const reset = useCallback(() => clearRun(suite.id), [clearRun, suite.id])

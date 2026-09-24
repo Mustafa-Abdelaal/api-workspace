@@ -4,6 +4,10 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import type { QueryClient } from '@tanstack/react-query'
+import { useAuthStore } from '@/lib/authStore'
+import { mockToken, mockUser, setMockGlobalVariables } from '@/test/handlers'
+import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { useRequestExecution } from './useRequestExecution'
@@ -26,6 +30,18 @@ function seedDraft(overrides: Partial<{ method: string; url: string; body: strin
     },
     bodyModes: { [TAB_ID]: 'raw' },
   })
+}
+
+
+/** Global variables are account-stored (server state) — seed the MSW mock (and the auth
+ *  token its handler requires) before rendering, then wait for the list to load. */
+function seedGlobals(rows: Array<{ key: string; value: string | null }>) {
+  useAuthStore.setState({ token: mockToken, user: mockUser })
+  setMockGlobalVariables(rows)
+}
+
+async function waitForGlobals(queryClient: QueryClient) {
+  await waitFor(() => expect(queryClient.getQueryData(globalVariableQueryKey)).toBeDefined())
 }
 
 describe('useRequestExecution', () => {
@@ -296,14 +312,15 @@ describe('useRequestExecution', () => {
     const RESOLVED_URL = 'https://api.example.com/exec-test'
     server.use(http.get(RESOLVED_URL, () => HttpResponse.json({ resolved: true })))
 
+    seedGlobals([{ key: 'base_url', value: 'https://api.example.com' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: { method: 'GET', url: '{{base_url}}/exec-test', headers: [], body: '' },
       },
-      globalVariables: [{ id: 'v1', key: 'base_url', value: 'https://api.example.com' }],
     })
 
-    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
+    const { result, queryClient } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     const stored = useExecutionStore.getState().tabs[TAB_ID]?.response
@@ -320,6 +337,7 @@ describe('useRequestExecution', () => {
       }),
     )
 
+    seedGlobals([{ key: 'token', value: 'my-secret-token' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: {
@@ -329,10 +347,10 @@ describe('useRequestExecution', () => {
           body: '',
         },
       },
-      globalVariables: [{ id: 'v1', key: 'token', value: 'my-secret-token' }],
     })
 
-    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
+    const { result, queryClient } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBe('Bearer my-secret-token')
@@ -347,6 +365,7 @@ describe('useRequestExecution', () => {
       }),
     )
 
+    seedGlobals([{ key: 'user_id', value: '42' }])
     useUIStore.setState({
       requestDrafts: {
         [TAB_ID]: {
@@ -357,10 +376,10 @@ describe('useRequestExecution', () => {
         },
       },
       bodyModes: { [TAB_ID]: 'raw' },
-      globalVariables: [{ id: 'v1', key: 'user_id', value: '42' }],
     })
 
-    const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
+    const { result, queryClient } = renderHookWithProviders(() => useRequestExecution(TAB_ID))
+    await waitForGlobals(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedBody).toEqual({ userId: '42' })
@@ -390,7 +409,7 @@ describe('useRequestExecution', () => {
           body: '',
         },
       },
-      // globalVariables defaults to [] from resetUIStore — no scope to resolve from
+      // no Global variables seeded (the MSW mock resets after every test) — no scope to resolve from
     })
 
     const { result } = renderHookWithProviders(() => useRequestExecution(TAB_ID))

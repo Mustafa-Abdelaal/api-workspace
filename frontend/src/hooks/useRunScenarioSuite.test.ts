@@ -7,7 +7,8 @@ import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
-import { mockUser, mockProjects } from '@/test/handlers'
+import { mockUser, mockProjects, mockGlobalVariables, setMockGlobalVariables } from '@/test/handlers'
+import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import type { ScenarioSuite } from '@/types/scenario'
 import { useRunScenarioSuite } from './useRunScenarioSuite'
@@ -722,21 +723,20 @@ describe('useRunScenarioSuite', () => {
       steps: [{ ...suite.steps[0], url: `${STEP_ONE_URL}?base={{raceBaseUrl}}` }, suite.steps[1]],
     }
 
-    const { result, rerender } = renderHookWithProviders(() => useRunScenarioSuite(unresolvedSuite))
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(unresolvedSuite))
 
     // Reflects the unresolved variable immediately — even before any execute() call — since
     // this is now a memoized live value, not something only populated by a blocked run.
     expect(result.current.unresolvedVariables).toEqual(['raceBaseUrl'])
 
-    act(() => {
-      useUIStore.setState({ globalVariables: [{ id: 'g1', key: 'raceBaseUrl', value: 'https://api.example.com' }] })
-    })
-    rerender()
+    // Saved from elsewhere (e.g. the Variables panel) — the global list refetches.
+    setMockGlobalVariables([{ key: 'raceBaseUrl', value: 'https://api.example.com' }])
+    await act(() => queryClient.invalidateQueries({ queryKey: globalVariableQueryKey }))
 
     // Fixing the variable and reopening/re-rendering — with no execute() call in between —
     // clears the stale unresolved state, unlike the pre-fix version where the blocked banner
     // only recomputed inside execute() and stayed stale until Run was clicked again.
-    expect(result.current.unresolvedVariables).toEqual([])
+    await waitFor(() => expect(result.current.unresolvedVariables).toEqual([]))
   })
 
   it("blocks a suite referencing a variable that only a LATER step's extract rule declares (used before defined)", async () => {
@@ -1007,8 +1007,7 @@ describe('useRunScenarioSuite', () => {
     })
 
     await waitFor(() => {
-      const globals = useUIStore.getState().globalVariables
-      expect(globals.some((v) => v.key === 'couponToken' && v.value === 'global-val')).toBe(true)
+      expect(mockGlobalVariables.some((v) => v.key === 'couponToken' && v.value === 'global-val')).toBe(true)
     })
   })
 
@@ -1186,9 +1185,10 @@ describe('useRunScenarioSuite', () => {
       }),
       http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
     )
-    useUIStore.setState({ globalVariables: [{ id: 'v1', key: 'apiKey', value: 'secret-key' }] })
+    setMockGlobalVariables([{ key: 'apiKey', value: 'secret-key' }])
 
-    const { result } = renderHookWithProviders(() => useRunScenarioSuite(authSuite))
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(authSuite))
+    await waitFor(() => expect(queryClient.getQueryData(globalVariableQueryKey)).toHaveLength(1))
     await act(async () => {
       await result.current.execute()
     })

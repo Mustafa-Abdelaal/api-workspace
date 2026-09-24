@@ -306,27 +306,31 @@ function _persistContractHealthLastViewed(byProject: Record<string, string>): vo
 
 const _restoredContractHealthLastViewed = _readPersistedContractHealthLastViewed(_activeUserId)
 
-// ── Global variable persistence ────────────────────────────────────────────────
-// Session-scoped in the UI (no backend), but must survive a page reload —
-// otherwise every global variable a user adds "disappears" the moment they
-// refresh or reopen the app, making the feature unusable in practice.
+// ── Legacy global variables ────────────────────────────────────────────────────
+// Global variables used to live only in this browser's localStorage (and were wiped
+// on logout). They're now stored on the user's account (`/api/global-variables`); this
+// key is only read once, to import whatever a browser still holds from before that
+// move — see `useImportLegacyGlobalVariables`.
 
 const GLOBAL_VARS_KEY = 'postboy:global-variables'
 
-function _readPersistedGlobalVariables(): VariableRow[] {
+export function readLegacyGlobalVariables(): Array<{ key: string; value: string }> {
   try {
     const raw = localStorage.getItem(GLOBAL_VARS_KEY)
-    return raw ? (JSON.parse(raw) as VariableRow[]) : []
+    const rows = raw ? (JSON.parse(raw) as unknown) : []
+    if (!Array.isArray(rows)) return []
+    return rows.filter(
+      (r): r is { key: string; value: string } =>
+        typeof r?.key === 'string' && typeof r?.value === 'string',
+    )
   } catch {
     return []
   }
 }
 
-function _persistGlobalVariables(rows: VariableRow[]): void {
-  localStorage.setItem(GLOBAL_VARS_KEY, JSON.stringify(rows))
+export function clearLegacyGlobalVariables(): void {
+  localStorage.removeItem(GLOBAL_VARS_KEY)
 }
-
-const _storedGlobalVariables = _readPersistedGlobalVariables()
 
 /** projectId of the tab with the given id, or null if not found / tab has no fixed project (e.g. scratchpad). */
 function _projectIdForTab(tabs: WorkspaceTab[], id: string | null): string | null {
@@ -769,22 +773,9 @@ interface ScenarioDraftState {
 
 // ── Variable State ────────────────────────────────────────────────────────────
 
-export interface VariableRow {
-  id: string
-  key: string
-  value: string
-}
-
-/** @deprecated Use VariableRow */
-export type GlobalVariableRow = VariableRow
-
 type PanelTab = 'global' | 'project'
 
 interface VariableState {
-  globalVariables: VariableRow[]
-  addGlobalVariable: () => void
-  updateGlobalVariable: (id: string, patch: Partial<Omit<VariableRow, 'id'>>) => void
-  removeGlobalVariable: (id: string) => void
   globalVariablesPanelOpen: boolean
   toggleGlobalVariablesPanel: () => void
   globalVariablesPanelTab: PanelTab
@@ -820,9 +811,6 @@ interface ChainRuleState {
   addChainRuleFromTemplate: (tabId: string, template: Omit<ChainRule, 'id'>) => void
   updateChainRule: (tabId: string, id: string, patch: Partial<Omit<ChainRule, 'id'>>) => void
   removeChainRule: (tabId: string, id: string) => void
-
-  /** Upsert a global variable by key; creates a new row if the key does not exist. */
-  upsertGlobalVariable: (key: string, value: string) => void
 }
 
 // ── Combined store ────────────────────────────────────────────────────────────
@@ -1659,35 +1647,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   closeResourceFieldManager: () => set({ fieldManagerResourceId: null, fieldManagerHighlightFieldName: null }),
 
   // ── Variable State ──────────────────────────────────────────────────────────
-  globalVariables: _storedGlobalVariables,
   globalVariablesPanelOpen: false,
-
-  addGlobalVariable: () => {
-    const row: GlobalVariableRow = { id: crypto.randomUUID(), key: '', value: '' }
-    set((s) => {
-      const globalVariables = [...s.globalVariables, row]
-      _persistGlobalVariables(globalVariables)
-      return { globalVariables }
-    })
-  },
-
-  updateGlobalVariable: (id, patch) => {
-    set((s) => {
-      const globalVariables = s.globalVariables.map((r) =>
-        r.id === id ? { ...r, ...patch } : r,
-      )
-      _persistGlobalVariables(globalVariables)
-      return { globalVariables }
-    })
-  },
-
-  removeGlobalVariable: (id) => {
-    set((s) => {
-      const globalVariables = s.globalVariables.filter((r) => r.id !== id)
-      _persistGlobalVariables(globalVariables)
-      return { globalVariables }
-    })
-  },
 
   toggleGlobalVariablesPanel: () => {
     set((s) => ({ globalVariablesPanelOpen: !s.globalVariablesPanelOpen }))
@@ -1761,17 +1721,6 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         [tabId]: (s.chainRules[tabId] ?? []).filter((r) => r.id !== id),
       },
     }))
-  },
-
-  upsertGlobalVariable: (key, value) => {
-    set((s) => {
-      const existing = s.globalVariables.find((v) => v.key === key)
-      const globalVariables = existing
-        ? s.globalVariables.map((v) => (v.key === key ? { ...v, value } : v))
-        : [...s.globalVariables, { id: crypto.randomUUID(), key, value }]
-      _persistGlobalVariables(globalVariables)
-      return { globalVariables }
-    })
   },
 
   // ── Scenario (Workflow) tab drafts ────────────────────────────────────────────
@@ -1858,7 +1807,8 @@ export function loadUIStoreForUser(userId: string): void {
 
 /** Call on logout. Clears this browser's in-memory working set (so the next
  *  person on a shared machine doesn't see it) and the account-scoped data that
- *  has no per-user namespace (active environment, global variables) — but
+ *  has no per-user namespace (active environment, any not-yet-imported legacy
+ *  global variables) — but
  *  leaves the just-logged-out user's own `postboy:open-tabs:<id>` entry alone,
  *  so it's there again next time they log in, and never touches device prefs. */
 export function clearSessionOnLogout(): void {
@@ -1870,7 +1820,6 @@ export function clearSessionOnLogout(): void {
     activeTabId: null,
     selectedProjectId: null,
     activeEnvironmentId: null,
-    globalVariables: [],
     recentEndpoints: [],
     favoriteEndpoints: [],
     recentSearchQueries: [],
@@ -1904,7 +1853,6 @@ export function resetUIStore() {
     requestDrafts: {},
     disabledProjectHeaders: {},
     baseUrlDisabled: {},
-    globalVariables: [],
     globalVariablesPanelOpen: false,
     globalVariablesPanelTab: 'global',
     pendingVariableKeyToFocus: null,

@@ -6,7 +6,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { mockUser, mockEndpoints, mockProjects, mockCreatedEndpointId } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockProjects, mockCreatedEndpointId, setMockGlobalVariables } from '@/test/handlers'
 import { EndpointFormModal } from './EndpointFormModal'
 
 const API = 'http://localhost:8000/api'
@@ -439,10 +439,8 @@ describe('EndpointFormModal — relative path Base URL warning', () => {
   // can, matching `resolveEffectiveBaseUrl`'s own remaining sources.
   it('does not warn when a Global baseUrl variable is set, but still warns for an environment one of the same name', async () => {
     const user = userEvent.setup()
-    useUIStore.setState({
-      activeEnvironmentId: 'env-1',
-      globalVariables: [{ id: 'gv-1', key: 'baseUrl', value: 'https://api.example.com' }],
-    })
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    setMockGlobalVariables([{ key: 'baseUrl', value: 'https://api.example.com' }])
     server.use(
       http.get(`${API}/environments/:envId/variables`, () =>
         HttpResponse.json({
@@ -463,7 +461,9 @@ describe('EndpointFormModal — relative path Base URL warning', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/users')
 
-    expect(screen.queryByText(/no base url is configured for this project/i)).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByText(/no base url is configured for this project/i)).not.toBeInTheDocument(),
+    )
   })
 
   it('still warns when only an environment baseUrl variable is set (no Project or Global one)', async () => {

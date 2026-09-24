@@ -59,7 +59,7 @@ export function useLogout() {
       // Clear auth and all cached server state regardless of logout success/failure.
       // A failed logout (e.g., already-expired token) should still sign the user out locally.
       // clearSessionOnLogout() clears this browser's in-memory working set and
-      // account-scoped data (active environment, global variables) for multi-user
+      // account-scoped data (active environment, legacy browser-only globals) for multi-user
       // hygiene, but — unlike the old resetUIStore() call — leaves this user's own
       // tabs and device preferences (theme, panel widths) alone, so logging back in
       // restores them instead of dropping a returning user onto a first-run empty

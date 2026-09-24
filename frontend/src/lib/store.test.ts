@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useUIStore, resetUIStore } from './store'
+import {
+  useUIStore,
+  resetUIStore,
+  readLegacyGlobalVariables,
+  clearLegacyGlobalVariables,
+  clearSessionOnLogout,
+} from './store'
 import type { JournalEntry } from '@/types/execution'
 import type { Field } from '@/types/field'
 import type { FavoriteEndpoint, RecentEndpoint } from './store'
@@ -676,39 +682,52 @@ describe('useUIStore.formatDraftBody', () => {
   })
 })
 
-// Global variables must survive a page reload — previously session-only (in-memory
-// Zustand state, no localStorage), so every variable a user added vanished on refresh.
-describe('global variable persistence', () => {
+// Global variables now live on the user's account (/api/global-variables). The old
+// browser-only localStorage copy is only read once, to import it — see
+// useImportLegacyGlobalVariables.
+describe('legacy global variables', () => {
   beforeEach(() => {
     resetUIStore()
   })
 
-  it('persists add/update/remove to localStorage under postboy:global-variables', () => {
-    useUIStore.getState().addGlobalVariable()
-    const id = useUIStore.getState().globalVariables[0].id
-    expect(JSON.parse(localStorage.getItem('postboy:global-variables') ?? '[]')).toHaveLength(1)
-
-    useUIStore.getState().updateGlobalVariable(id, { key: 'apiKey', value: 'secret' })
-    expect(JSON.parse(localStorage.getItem('postboy:global-variables') ?? '[]')).toEqual([
-      { id, key: 'apiKey', value: 'secret' },
-    ])
-
-    useUIStore.getState().removeGlobalVariable(id)
-    expect(JSON.parse(localStorage.getItem('postboy:global-variables') ?? '[]')).toEqual([])
-  })
-
-  it('restores previously-persisted global variables when the store module is (re-)loaded', async () => {
+  it('reads well-formed rows from postboy:global-variables and drops malformed ones', () => {
     localStorage.setItem(
       'postboy:global-variables',
-      JSON.stringify([{ id: 'v1', key: 'apiKey', value: 'secret' }]),
+      JSON.stringify([
+        { id: 'v1', key: 'apiKey', value: 'secret' },
+        { id: 'v2', key: 42, value: 'bad-key' },
+        { id: 'v3', key: 'noValue' },
+        null,
+      ]),
     )
 
-    vi.resetModules()
-    const { useUIStore: reloadedStore } = await import('./store')
+    expect(readLegacyGlobalVariables()).toEqual([{ id: 'v1', key: 'apiKey', value: 'secret' }])
+  })
 
-    expect(reloadedStore.getState().globalVariables).toEqual([
-      { id: 'v1', key: 'apiKey', value: 'secret' },
-    ])
+  it('returns an empty list when nothing (or invalid JSON / a non-array) is stored', () => {
+    expect(readLegacyGlobalVariables()).toEqual([])
+
+    localStorage.setItem('postboy:global-variables', '{not json')
+    expect(readLegacyGlobalVariables()).toEqual([])
+
+    localStorage.setItem('postboy:global-variables', JSON.stringify({ key: 'a', value: 'b' }))
+    expect(readLegacyGlobalVariables()).toEqual([])
+  })
+
+  it('clearLegacyGlobalVariables removes the stored entry', () => {
+    localStorage.setItem('postboy:global-variables', JSON.stringify([{ id: 'v1', key: 'a', value: 'b' }]))
+
+    clearLegacyGlobalVariables()
+
+    expect(localStorage.getItem('postboy:global-variables')).toBeNull()
+  })
+
+  it('clearSessionOnLogout still removes any not-yet-imported legacy entry', () => {
+    localStorage.setItem('postboy:global-variables', JSON.stringify([{ id: 'v1', key: 'a', value: 'b' }]))
+
+    clearSessionOnLogout()
+
+    expect(localStorage.getItem('postboy:global-variables')).toBeNull()
   })
 })
 

@@ -1,5 +1,12 @@
 import { apiFetch } from '@/lib/api'
-import type { ProjectVariable, Environment, EnvironmentVariable, EnvironmentAuthConfig } from '@/types/variable'
+import type {
+  ProjectVariable,
+  Environment,
+  EnvironmentVariable,
+  EnvironmentAuthConfig,
+  GlobalVariable,
+  VariableOverride,
+} from '@/types/variable'
 
 // ── Project Variables ─────────────────────────────────────────────────────────
 
@@ -35,6 +42,77 @@ export async function updateProjectVariable(
 
 export async function deleteProjectVariable(id: string): Promise<void> {
   await apiFetch<void>(`/project-variables/${id}`, { method: 'DELETE' })
+}
+
+// ── Global Variables (private to the signed-in user) ─────────────────────────
+
+interface GVResponse { data: GlobalVariable }
+interface GVListResponse { data: GlobalVariable[] }
+
+export async function listGlobalVariables(): Promise<GlobalVariable[]> {
+  const res = await apiFetch<GVListResponse>('/global-variables')
+  return res.data
+}
+
+export async function createGlobalVariable(
+  payload: { key: string; value: string | null },
+): Promise<GlobalVariable> {
+  const res = await apiFetch<GVResponse>('/global-variables', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function updateGlobalVariable(
+  id: string,
+  payload: { key?: string; value?: string | null },
+): Promise<GlobalVariable> {
+  const res = await apiFetch<GVResponse>(`/global-variables/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function deleteGlobalVariable(id: string): Promise<void> {
+  await apiFetch<void>(`/global-variables/${id}`, { method: 'DELETE' })
+}
+
+// ── Variable Overrides (private to the signed-in user, per project) ──────────
+
+interface VOResponse { data: VariableOverride }
+interface VOListResponse { data: VariableOverride[] }
+
+export async function listVariableOverrides(projectId: string): Promise<VariableOverride[]> {
+  const res = await apiFetch<VOListResponse>(`/projects/${projectId}/variable-overrides`)
+  return res.data
+}
+
+export async function createVariableOverride(
+  projectId: string,
+  payload: { key: string; value: string | null },
+): Promise<VariableOverride> {
+  const res = await apiFetch<VOResponse>(`/projects/${projectId}/variable-overrides`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function updateVariableOverride(
+  id: string,
+  payload: { key?: string; value?: string | null },
+): Promise<VariableOverride> {
+  const res = await apiFetch<VOResponse>(`/variable-overrides/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function deleteVariableOverride(id: string): Promise<void> {
+  await apiFetch<void>(`/variable-overrides/${id}`, { method: 'DELETE' })
 }
 
 // ── Environments ──────────────────────────────────────────────────────────────

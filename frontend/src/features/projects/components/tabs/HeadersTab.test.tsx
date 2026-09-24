@@ -5,7 +5,9 @@ import { http, HttpResponse } from 'msw'
 import { HeadersTab } from './HeadersTab'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { useUIStore, resetUIStore } from '@/lib/store'
+import { resetUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
+import { mockToken, mockUser, setMockGlobalVariables } from '@/test/handlers'
 import type { Project, ProjectDefaultHeader } from '@/types/project'
 
 const API = 'http://localhost:8000/api'
@@ -155,7 +157,8 @@ describe('HeadersTab', () => {
     server.use(
       http.get(`${API}/projects/${header.project_id}/default-headers`, () => HttpResponse.json({ data: [] })),
     )
-    useUIStore.setState({ globalVariables: [{ id: 'gv1', key: 'traceId', value: 'abc-123' }] })
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+    setMockGlobalVariables([{ key: 'traceId', value: 'abc-123' }])
     const user = userEvent.setup()
     renderWithProviders(<HeadersTab project={makeProject()} />)
     await waitFor(() => expect(screen.getByLabelText('New header value')).toBeInTheDocument())

@@ -2,9 +2,10 @@ import { useRef, useState } from 'react'
 import { Braces, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { useUIStore } from '@/lib/store'
+import { useQueryClient } from '@tanstack/react-query'
 import { useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
+import { findCachedOverride, useUpsertGlobalVariable } from '@/features/variables/queries/usePersonalVariables'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -52,7 +53,8 @@ export function UseAsVariableButton({
 
   const upsertProjectVariable = useUpsertProjectVariable(projectId ?? null)
   const upsertEnvVariable = useUpsertEnvironmentVariable(environmentId ?? null, projectId ?? null)
-  const upsertGlobalVariable = useUIStore((s) => s.upsertGlobalVariable)
+  const upsertGlobalVariable = useUpsertGlobalVariable()
+  const queryClient = useQueryClient()
 
   function handleOpenChange(next: boolean) {
     setOpen(next)
@@ -70,9 +72,12 @@ export function UseAsVariableButton({
     // one key to updating it directly (a different host per environment via this key is
     // not a supported concept — see `isReservedBaseUrlKey`).
     const savingProjectBaseUrl = scope !== 'global' && isReservedBaseUrlKey(trimmedKey)
+    // A key this user has overridden is saved to their override instead of the shared
+    // row (see `useUpsertEnvironmentVariable`) — say so, rather than claiming a shared save.
+    const savingToOverride = scope !== 'global' && !savingProjectBaseUrl && !!findCachedOverride(queryClient, projectId ?? null, trimmedKey)
 
     if (scope === 'global') {
-      upsertGlobalVariable(trimmedKey, value)
+      upsertGlobalVariable.mutate({ key: trimmedKey, value })
     } else if (scope === 'project') {
       if (!projectId) return
       upsertProjectVariable.mutate({ key: trimmedKey, value })
@@ -81,7 +86,13 @@ export function UseAsVariableButton({
       upsertEnvVariable.mutate({ key: trimmedKey, value })
     }
 
-    toast.success(savingProjectBaseUrl ? "Updated the project's Base URL" : `Saved {{${trimmedKey}}}`)
+    toast.success(
+      savingProjectBaseUrl
+        ? "Updated the project's Base URL"
+        : savingToOverride
+          ? `Saved {{${trimmedKey}}} to your override`
+          : `Saved {{${trimmedKey}}}`,
+    )
     setOpen(false)
   }
 
