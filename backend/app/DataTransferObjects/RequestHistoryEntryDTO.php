@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class RequestHistoryEntryDTO extends BaseDTO
+final class RequestHistoryEntryDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $method = null,

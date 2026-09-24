@@ -32,11 +32,13 @@ class EnvironmentAuthConfig extends BaseULIDModel
         'token_variable_key',
     ];
 
+    /** @return BelongsTo<Environment, $this> */
     public function environment(): BelongsTo
     {
         return $this->belongsTo(Environment::class);
     }
 
+    /** @return BelongsTo<Endpoint, $this> */
     public function loginEndpoint(): BelongsTo
     {
         return $this->belongsTo(Endpoint::class, 'login_endpoint_id');

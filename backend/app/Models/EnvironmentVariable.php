@@ -17,6 +17,7 @@ class EnvironmentVariable extends BaseULIDModel
         'value',
     ];
 
+    /** @return BelongsTo<Environment, $this> */
     public function environment(): BelongsTo
     {
         return $this->belongsTo(Environment::class);

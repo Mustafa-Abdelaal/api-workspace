@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class ConcurrencyFixtureDTO extends BaseDTO
+final class ConcurrencyFixtureDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?int $slotsRemaining = null,

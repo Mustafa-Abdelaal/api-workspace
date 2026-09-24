@@ -16,11 +16,13 @@ class Team extends BaseULIDModel
         'name',
     ];
 
+    /** @return HasMany<TeamMember, $this> */
     public function members(): HasMany
     {
         return $this->hasMany(TeamMember::class);
     }
 
+    /** @return BelongsToMany<User, $this> */
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'team_members');

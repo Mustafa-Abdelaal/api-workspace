@@ -30,16 +30,19 @@ class Environment extends BaseULIDModel
         ];
     }
 
+    /** @return BelongsTo<Project, $this> */
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
     }
 
+    /** @return HasMany<EnvironmentVariable, $this> */
     public function variables(): HasMany
     {
         return $this->hasMany(EnvironmentVariable::class);
     }
 
+    /** @return HasOne<EnvironmentAuthConfig, $this> */
     public function authConfig(): HasOne
     {
         return $this->hasOne(EnvironmentAuthConfig::class);

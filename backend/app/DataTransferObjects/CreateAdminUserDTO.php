@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class CreateAdminUserDTO extends BaseDTO
+final class CreateAdminUserDTO extends BaseDTO
 {
     public function __construct(
         public readonly string $name,

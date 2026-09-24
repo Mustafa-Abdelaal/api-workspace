@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class ScenarioRunDTO extends BaseDTO
+final class ScenarioRunDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?array $steps = null,

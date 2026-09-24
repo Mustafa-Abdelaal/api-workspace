@@ -47,36 +47,43 @@ class Endpoint extends BaseULIDModel
         ];
     }
 
+    /** @return BelongsTo<Project, $this> */
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
     }
 
+    /** @return HasOne<RequestDTO, $this> */
     public function requestDTO(): HasOne
     {
         return $this->hasOne(RequestDTO::class);
     }
 
+    /** @return BelongsTo<RequestDTO, $this> */
     public function requestSchema(): BelongsTo
     {
         return $this->belongsTo(RequestDTO::class, 'request_schema_id');
     }
 
+    /** @return BelongsTo<\App\Models\Resource, $this> */
     public function resource(): BelongsTo
     {
         return $this->belongsTo(Resource::class);
     }
 
+    /** @return BelongsTo<Folder, $this> */
     public function folder(): BelongsTo
     {
         return $this->belongsTo(Folder::class);
     }
 
+    /** @return HasMany<EndpointExample, $this> */
     public function examples(): HasMany
     {
         return $this->hasMany(EndpointExample::class);
     }
 
+    /** @return HasMany<RequestHistoryEntry, $this> */
     public function historyEntries(): HasMany
     {
         return $this->hasMany(RequestHistoryEntry::class);

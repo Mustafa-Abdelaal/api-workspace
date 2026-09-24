@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class EnvironmentAuthConfigDTO extends BaseDTO
+final class EnvironmentAuthConfigDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $login_endpoint_id = null,

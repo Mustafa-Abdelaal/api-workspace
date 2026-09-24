@@ -27,17 +27,23 @@ class RequestDTO extends BaseULIDModel
         });
     }
 
+    /** @return BelongsTo<Endpoint, $this> */
     public function endpoint(): BelongsTo
     {
         return $this->belongsTo(Endpoint::class);
     }
 
-    /** Endpoints that reuse this DTO as their request schema via request_schema_id, distinct from the owning endpoint above. */
+    /**
+     * Endpoints that reuse this DTO as their request schema via request_schema_id, distinct from the owning endpoint above.
+     *
+     * @return HasMany<Endpoint, $this>
+     */
     public function referencingEndpoints(): HasMany
     {
         return $this->hasMany(Endpoint::class, 'request_schema_id');
     }
 
+    /** @return MorphMany<Field, $this> */
     public function fields(): MorphMany
     {
         return $this->morphMany(Field::class, 'fieldable');

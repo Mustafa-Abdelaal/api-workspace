@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class EndpointExampleDTO extends BaseDTO
+final class EndpointExampleDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $name = null,

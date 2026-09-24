@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class LoginDTO extends BaseDTO
+final class LoginDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $email,

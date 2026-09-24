@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class ResourceDTO extends BaseDTO
+final class ResourceDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $name = null,

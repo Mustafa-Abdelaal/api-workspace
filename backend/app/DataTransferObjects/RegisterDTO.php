@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class RegisterDTO extends BaseDTO
+final class RegisterDTO extends BaseDTO
 {
     public function __construct(
         public readonly string $name,

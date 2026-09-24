@@ -5,7 +5,7 @@ namespace App\DataTransferObjects;
 use App\Enums\FieldType;
 use Illuminate\Validation\Rule;
 
-class FieldDTO extends BaseDTO
+final class FieldDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $name = null,

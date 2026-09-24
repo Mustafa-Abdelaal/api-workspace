@@ -6,7 +6,7 @@ use App\Enums\AuthType;
 use App\Enums\HttpMethod;
 use Illuminate\Validation\Rule;
 
-class EndpointDTO extends BaseDTO
+final class EndpointDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $method = null,

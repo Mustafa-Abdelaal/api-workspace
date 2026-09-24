@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class ChangePasswordDTO extends BaseDTO
+final class ChangePasswordDTO extends BaseDTO
 {
     public function __construct(
         public readonly string $currentPassword,

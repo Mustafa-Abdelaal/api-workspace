@@ -47,11 +47,13 @@ class ScenarioStep extends BaseULIDModel
         'blocking' => 'boolean',
     ];
 
+    /** @return BelongsTo<ScenarioSuite, $this> */
     public function suite(): BelongsTo
     {
         return $this->belongsTo(ScenarioSuite::class, 'scenario_suite_id');
     }
 
+    /** @return BelongsTo<Endpoint, $this> */
     public function endpoint(): BelongsTo
     {
         return $this->belongsTo(Endpoint::class);

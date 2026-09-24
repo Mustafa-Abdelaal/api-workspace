@@ -40,6 +40,7 @@ class EndpointExample extends BaseULIDModel
         ];
     }
 
+    /** @return BelongsTo<Endpoint, $this> */
     public function endpoint(): BelongsTo
     {
         return $this->belongsTo(Endpoint::class);

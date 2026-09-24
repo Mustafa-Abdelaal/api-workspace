@@ -18,6 +18,7 @@ class ProjectDefaultHeader extends BaseULIDModel
         'order',
     ];
 
+    /** @return BelongsTo<Project, $this> */
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);

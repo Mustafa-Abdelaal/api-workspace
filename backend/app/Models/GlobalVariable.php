@@ -17,6 +17,7 @@ class GlobalVariable extends BaseULIDModel
         'value',
     ];
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

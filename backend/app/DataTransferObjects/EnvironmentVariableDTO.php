@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class EnvironmentVariableDTO extends BaseDTO
+final class EnvironmentVariableDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $key = null,

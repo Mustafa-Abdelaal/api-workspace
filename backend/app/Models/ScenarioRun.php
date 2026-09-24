@@ -29,11 +29,13 @@ class ScenarioRun extends BaseULIDModel
         'thread_variables' => 'array',
     ];
 
+    /** @return BelongsTo<ScenarioSuite, $this> */
     public function suite(): BelongsTo
     {
         return $this->belongsTo(ScenarioSuite::class, 'scenario_suite_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

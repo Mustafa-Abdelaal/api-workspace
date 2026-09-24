@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class ScenarioSuiteDTO extends BaseDTO
+final class ScenarioSuiteDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $name = null,

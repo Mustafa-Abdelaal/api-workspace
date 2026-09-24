@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class GlobalVariableDTO extends BaseDTO
+final class GlobalVariableDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $key = null,

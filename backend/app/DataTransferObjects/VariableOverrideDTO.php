@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class VariableOverrideDTO extends BaseDTO
+final class VariableOverrideDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $key = null,

@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class ProjectVariableDTO extends BaseDTO
+final class ProjectVariableDTO extends BaseDTO
 {
     public function __construct(
         public readonly ?string $key = null,

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\FieldType;
 use Database\Factories\FieldFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
@@ -34,11 +35,13 @@ class Field extends BaseULIDModel
         ];
     }
 
+    /** @return MorphTo<Model, $this> */
     public function fieldable(): MorphTo
     {
         return $this->morphTo();
     }
 
+    /** @return BelongsTo<\App\Models\Resource, $this> */
     public function resource(): BelongsTo
     {
         return $this->belongsTo(Resource::class);

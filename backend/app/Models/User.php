@@ -38,26 +38,31 @@ class User extends Authenticatable
         ];
     }
 
+    /** @return HasMany<Project, $this> */
     public function projects(): HasMany
     {
         return $this->hasMany(Project::class, 'created_by');
     }
 
+    /** @return HasMany<ConcurrencyFixture, $this> */
     public function concurrencyFixtures(): HasMany
     {
         return $this->hasMany(ConcurrencyFixture::class, 'created_by');
     }
 
+    /** @return HasMany<GlobalVariable, $this> */
     public function globalVariables(): HasMany
     {
         return $this->hasMany(GlobalVariable::class);
     }
 
+    /** @return HasMany<ProjectMember, $this> */
     public function projectMemberships(): HasMany
     {
         return $this->hasMany(ProjectMember::class);
     }
 
+    /** @return BelongsToMany<Team, $this> */
     public function teams(): BelongsToMany
     {
         return $this->belongsToMany(Team::class, 'team_members');

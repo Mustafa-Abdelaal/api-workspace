@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class UpdateProfileDTO extends BaseDTO
+final class UpdateProfileDTO extends BaseDTO
 {
     public function __construct(
         public readonly string $name,

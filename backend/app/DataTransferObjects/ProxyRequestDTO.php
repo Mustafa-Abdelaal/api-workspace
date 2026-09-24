@@ -2,7 +2,7 @@
 
 namespace App\DataTransferObjects;
 
-class ProxyRequestDTO extends BaseDTO
+final class ProxyRequestDTO extends BaseDTO
 {
     public function __construct(
         public readonly string $method,
