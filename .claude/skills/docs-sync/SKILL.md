@@ -1,3 +1,8 @@
+---
+name: docs-sync
+description: Keep user-facing and technical docs in sync with code (CLAUDE.md Rule 11) — diffs from the last synced commit recorded in docs/sync-state.md, updates README Feature Guide, docs/handbook, phase DOD checkboxes, ADRs. Use after any user-visible or behavioral change, and before every agent commit that has one.
+---
+
 # Skill: docs-sync
 
 ## When to Use
@@ -16,7 +21,9 @@
 
 | File                          | Update Condition                                                        |
 |:------------------------------|:------------------------------------------------------------------------|
-| `CLAUDE.md`                   | Append permanent global directives or workspace quirks only             |
+| `CLAUDE.md`                   | Append permanent global directives only. Tooling quirks go in `frontend/CLAUDE.md` / `backend/CLAUDE.md` (root only if cross-cutting) |
+| `docs/sync-state.md`          | Advance `last_synced_commit` after every sync pass (see below)          |
+| `docs/rules/review-checklist.md` | A new defect class was found in review/audit — add a rule ID (never renumber) |
 | `docs/phase-6.md`             | Toggle DOD checkboxes `[ ]` → `[x]`; update route inventory if modified |
 | `docs/decisions/NNN-title.md` | Create when an architecture decision is detected (see below)            |
 | `README.md` (Feature Guide / user-manual section) | A user-visible flow, option, keyboard shortcut, or default changed, was added, or was removed |
@@ -35,11 +42,17 @@
 6. Theme system changes (light/dark mode implementation strategy)
 7. New Zustand store shape or state ownership decisions
 
+## Sync Bookmark — `docs/sync-state.md`
+
+`last_synced_commit` records the newest commit whose docs impact has been checked. It is what makes Rule 11 hold across sessions instead of depending on whether one session remembered.
+
 ## Execution Steps
-1. List every file touched in the implementation.
-2. Identify the minimum characters/checkboxes needed to reflect new state.
-3. Check ADR eligibility and CLAUDE.md ledger eligibility.
-4. Apply targeted patch only.
+1. **Collect the change set:** `git log --oneline <last_synced_commit>..HEAD` plus the uncommitted working tree (`git status --short`). Commits in the range whose message carries a `Docs:` line that names files were already synced in-tree — only re-check those that say `Docs: none` while touching user-visible code, and commits with no `Docs:` line at all.
+2. For each change, map touched files to the docs that own them (Active Documents table; `docs/handbook/README.md` lists module coverage).
+3. Identify the minimum characters/checkboxes needed to reflect new state — including correcting any doc claim the change made false.
+4. Check ADR eligibility and CLAUDE.md ledger eligibility.
+5. Apply targeted patches only.
+6. **Advance the bookmark** to the current `HEAD` (`git rev-parse HEAD`) only after every needed edit is written, and stage `docs/sync-state.md` in the same commit as the doc edits.
 
 ## Output Format
 
@@ -48,3 +61,4 @@
 - Doc Updates: [file → what changed]
 - ADR: [path or "None"]
 - Skipped: [files unchanged + reason]
+- Bookmark: [old → new `last_synced_commit`]

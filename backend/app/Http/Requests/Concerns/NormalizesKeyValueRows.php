@@ -18,7 +18,7 @@ trait NormalizesKeyValueRows
     {
         foreach (['headers', 'query_params'] as $field) {
             $rows = $this->input($field);
-            if (!is_array($rows)) {
+            if (! is_array($rows)) {
                 continue;
             }
 

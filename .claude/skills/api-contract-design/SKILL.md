@@ -1,3 +1,8 @@
+---
+name: api-contract-design
+description: Design or audit a request DTO / response Resource contract in this repo — field tables, nullability, single-level Resource inheritance, additive-only stability. Use before adding or changing any public API field or endpoint shape.
+---
+
 # Skill: api-contract-design
 
 ## When to Use

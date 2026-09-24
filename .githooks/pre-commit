@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Commit gate: lint, types and tests for every stack touched by the staged files.
+# Enabled by `git config core.hooksPath .githooks` (root `npm install` runs it via "prepare").
+# Checks run against the working tree, so stage whole files rather than partial hunks.
+exec "$(git rev-parse --show-toplevel)/scripts/verify.sh" --staged

@@ -1,3 +1,8 @@
+---
+name: project-planning
+description: Autonomous next-work picker and blueprint — when no task is given ("next", "plan", "go"), finds the first unblocked DOD item in the active phase file, validates scope, and produces a bottom-up blueprint, then proceeds into feature-development.
+---
+
 # Skill: project-planning
 
 ## When to Use
@@ -41,12 +46,13 @@ Alternative: [smallest valid in-scope slice, or "none at this time"]
 6. Controllers — thin orchestration only
 7. Routing — `routes/api.php`
 8. Tests — 2xx, 401, 404 cross-tenant, 422 + contract field assertions
-9. Doc Sync — DOD checkboxes, ADR if applicable
+9. Frontend — types → hooks → UI → tests (see `frontend-scaffold`)
+10. Verify → review → docs-sync → commit (see `feature-development`)
 
 ## Output Format
 
 ### Blueprint: [Feature]
-**Phase:** Phase 4 | **Scope:** APPROVED / APPROVED WITH RESTRICTIONS
+**Phase:** [active phase from CLAUDE.md §1] | **Scope:** APPROVED / APPROVED WITH RESTRICTIONS
 **DOD Items Advanced:** [which items this satisfies]
 **Deferred:** [items intentionally excluded + reason]
 
@@ -62,4 +68,4 @@ Alternative: [smallest valid in-scope slice, or "none at this time"]
 | 8    | Tests       | `tests/Feature/...`        | [2xx, 401, 404, 422]       |
 | 9    | Docs        | [phase file]               | [DOD item + ADR if needed] |
 
-*Reply "Approved" or with modifications to begin.*
+Proceed straight into the `feature-development` loop with this blueprint — no approval wait, unless a step is on CLAUDE.md's *Escalate Only When* list.

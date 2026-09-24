@@ -428,6 +428,20 @@ The full reference is always available in-app via `?` or the keyboard icon in th
 - **Backend:** PHPUnit only (no Pest), `RefreshDatabase`, never mock services. Every endpoint needs 4-tier coverage: 2xx happy path, 401 unauthenticated, 404 cross-tenant (hide-existence, not 403), 422 invalid input.
 - **Frontend:** Vitest + Testing Library for unit tests, MSW for network mocking (never hit the real API in unit tests), Playwright for E2E. See `docs/rules/testing.md` for the full 5-state frontend coverage model.
 
+### Verification & Git Hooks
+
+`scripts/verify.sh` is the single verification entry point — the same script backs the git hooks, the AI agent's Stop hook, and the `quality-gate` skill; CI runs the same checks:
+
+```bash
+scripts/verify.sh            # only what you changed (vs HEAD + untracked): lint, types, related tests
+scripts/verify.sh --staged   # what's staged (this is what pre-commit runs)
+scripts/verify.sh --full     # everything: Pint, Larastan, PHPUnit, ESLint, tsc -b, full vitest, e2e tsc
+```
+
+- Backend checks need the containers up (`docker compose up -d`); Larastan runs at level 5 against `backend/phpstan-baseline.neon` — fix new errors at source rather than regenerating the baseline.
+- `npm install` at the repo root enables the hooks (`git config core.hooksPath .githooks`). `pre-commit` runs `verify.sh --staged`; `commit-msg` requires a `Verification:` / `Decisions:` / `Docs:` report on commits co-authored by Claude (human commits are not checked).
+- AI agents work under the autonomous operating mode in `CLAUDE.md` §1a — see `.claude/hooks/` for the Stop-hook verification and the guard that blocks hook bypasses and destructive commands.
+
 ---
 
 ## Further Reading
@@ -436,4 +450,4 @@ The full reference is always available in-app via `?` or the keyboard icon in th
 - [`docs/product-vision.md`](docs/product-vision.md) — product rationale and long-term direction.
 - [`docs/rules/`](docs/rules) — canonical engineering rules (architecture, backend, frontend, testing, naming, UI).
 - [`docs/decisions/`](docs/decisions) — architecture decision records (ADRs).
-- [`docs/phase-5.7.md`](docs/archive/phase-5.7.md) — current phase's definition of done.
+- [`docs/phase-6.md`](docs/phase-6.md) — current phase's definition of done.

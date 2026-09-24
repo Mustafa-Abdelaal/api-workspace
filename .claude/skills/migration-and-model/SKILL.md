@@ -1,3 +1,8 @@
+---
+name: migration-and-model
+description: Migration and Eloquent model rules for this repo — ULID PK/FKs, after() before constrained(), string-backed enums, explicit $fillable, symmetric down(). Use when creating or modifying any migration or model.
+---
+
 # Skill: migration-and-model
 
 ## When to Use

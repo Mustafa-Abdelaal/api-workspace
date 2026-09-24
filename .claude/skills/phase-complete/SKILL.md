@@ -1,3 +1,8 @@
+---
+name: phase-complete
+description: End-of-phase audit — every DOD item with evidence, full backend/frontend/release-gate suites, open findings, contract drift, docs completeness; then the phase-transition checklist. Use once, when the current phase's DOD looks done.
+---
+
 # Skill: phase-complete
 
 ## When to Use
@@ -45,3 +50,23 @@ Run once at the end of a phase — not per feature.
 
 **Verdict:** PHASE CLOSED / PHASE INCOMPLETE
 * [If INCOMPLETE: prioritized blocker list]
+
+## Phase Transition Checklist (run after PHASE CLOSED)
+
+All locations that must be updated when the active phase closes and the next begins (moved here from CLAUDE.md so it doesn't load on every turn):
+
+| File | What to Change |
+|:-----|:---------------|
+| `CLAUDE.md` §1 Phase / Phase DOD / Scope Boundary rows | New phase number, name, DOD file, and out-of-scope entities |
+| `CLAUDE.md` §3 Task Matrix | Phase-file path in the "Phase or DOD alignment" row |
+| `CLAUDE.md` §4 Workflow ALIGN step | Phase number |
+| `CLAUDE.md` §6 Do Not Load table | Add the closed phase's `docs/archive/phase-N.md` row |
+| `.claude/skills/project-planning/SKILL.md` | Load section + Phase Validation: phase number and hard-stop entity list |
+| `.claude/skills/quality-gate/SKILL.md` | Phase file path, if referenced |
+| `.claude/skills/phase-gate/SKILL.md` | Load section + Minimum Rules: phase number and entity list |
+| `.claude/skills/phase-complete/SKILL.md` | Load section: phase reference |
+| `.claude/skills/docs-sync/SKILL.md` | Active Documents table: phase file path |
+| `docs/archive/README.md` | Contents table: add the closed phase row; move the phase file into `docs/archive/` |
+
+Verify with `grep -rn "phase-<old>" CLAUDE.md .claude/skills` — zero hits outside history.
+

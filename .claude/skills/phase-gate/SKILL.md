@@ -1,3 +1,8 @@
+---
+name: phase-gate
+description: Scope check of a task against the active phase's DOD and hard stops (CLAUDE.md §1) — classifies in/out of scope and the minimal slice. Use when scope is unclear or a task may belong to a future phase; feature-development runs it inline.
+---
+
 # Skill: phase-gate
 
 ## When to Use
@@ -13,7 +18,7 @@ Before implementing any feature, introducing a new model/pattern, or when scope 
 - Current phase is Phase 6 — QA & Concurrency Tooling (post-release), see `docs/phase-6.md`. Phase 7+ entities are out of scope.
 - Hard stops for Phase 6: distributed cloud worker fleets/remote cluster coordination, enterprise performance benchmarking or DDoS-style volume generation, real-time multi-user collaborative execution sync loops, backend-side request orchestration (client stays the only dispatcher), programmable assertion DSLs/scripting/plugin engines, WebSocket/realtime sync, offline-first sync, speculative abstractions (repositories, CQRS, event sourcing).
 - No speculative abstractions. Implement the smallest viable slice that satisfies the DOD item.
-- Irreversible decisions (schema drops, public contract changes) require explicit confirmation.
+- Irreversible decisions (schema drops, public contract changes) are on CLAUDE.md's *Escalate Only When* list — ask for those, nothing else.
 - Do not partially implement deferred systems.
 
 ## Execution Steps
@@ -24,7 +29,7 @@ Before implementing any feature, introducing a new model/pattern, or when scope 
 5. **File list** — List only files likely to change.
 6. **Risk flags** — Architectural risks, unclear domain assumptions, irreversible decisions requiring confirmation.
 7. **DOD mapping** — Which DOD items does this advance? Which are intentionally untouched?
-8. **Verdict** — State one: APPROVED / APPROVED WITH RESTRICTIONS / NEEDS CLARIFICATION / REJECTED. Wait for approval before coding.
+8. **Verdict** — State one: APPROVED / APPROVED WITH RESTRICTIONS / NEEDS CLARIFICATION / REJECTED. APPROVED or APPROVED WITH RESTRICTIONS → proceed immediately (no approval wait). NEEDS CLARIFICATION only when an *Escalate Only When* item applies. REJECTED → report it as deferred and move on.
 
 ## Output Format
 

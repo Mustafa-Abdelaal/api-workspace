@@ -1,3 +1,8 @@
+---
+name: frontend-scaffold
+description: Directory blueprint, state-ownership boundaries and bottom-up order for a new frontend surface in this repo (types, TanStack Query hooks, Zustand UI state, atoms, panel, route, tests). Use when a slice adds a new panel, page or domain to the frontend.
+---
+
 # Skill: frontend-scaffold
 
 ## When to Use
@@ -33,13 +38,8 @@ src/
 5. **Composite panel** — assemble atoms; shadcn `Skeleton` for loading; inline warnings for errors
 6. **Route wiring** — mount in `[Domain]Page.tsx`, register path in `App.tsx`
 
-## Validation:
-1. Run TypeScript static validation.
-2. Run only tests directly covering modified files.
-3. Report warnings from test runs.
-4. Never run the entire test suite unless the user explicitly requests it.
-5. Never run lint unless the user explicitly requests it.
-6. After validation passes, stop and summarize.
+## Validation
+Run `scripts/verify.sh` (ESLint, `tsc -b`, related vitest). For user-visible surfaces, do the live UI check in `feature-development` §5 (light + dark screenshots). Then continue with review → docs → commit.
 
 ## Output Format
 
@@ -62,4 +62,4 @@ src/
 | Active tab / selection ID | Zustand | Survives panel unmounts |
 | Modal / form draft | `useState` | Transient, component-local |
 
-*Await approval before coding unless user explicitly requests implementation, then skip approval and implement directly.*
+State this plan in your reply, then implement it — no approval wait (CLAUDE.md *Operating Mode*).

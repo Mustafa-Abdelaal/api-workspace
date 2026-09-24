@@ -1,3 +1,8 @@
+---
+name: contract-drift-check
+description: Diff every backend Laravel Resource (backend/app/Http/Resources) against its TypeScript interface (frontend/src/types) for missing, orphaned, nullability and type mismatches. Use after any Resource change and before frontend work that reads a changed Resource.
+---
+
 # Skill: contract-drift-check
 
 ## When to Use
@@ -12,7 +17,7 @@
 None required — this skill reads files directly.
 
 ## What It Checks
-Compares every TypeScript interface in `frontend/src/types/` against its corresponding Laravel Resource in `app/Http/Resources/`. Detects:
+Compares every TypeScript interface in `frontend/src/types/` against its corresponding Laravel Resource in `backend/app/Http/Resources/`. Detects:
 - Fields present in Resource but missing from TypeScript interface (backend added, frontend not updated)
 - Fields in TypeScript interface but absent from Resource `toArray()` (frontend expects field that no longer exists)
 - Nullability mismatches (`string` vs `string | null`)
@@ -21,7 +26,7 @@ Compares every TypeScript interface in `frontend/src/types/` against its corresp
 
 ## Execution Steps
 
-1. **Inventory backend Resources** — List all files in `app/Http/Resources/`. For each, read the `toArray()` return array and extract: field name, value source, nullable indicator.
+1. **Inventory backend Resources** — List all files in `backend/app/Http/Resources/`. For each, read the `toArray()` return array and extract: field name, value source, nullable indicator.
 
 2. **Inventory frontend types** — List all files in `frontend/src/types/`. For each interface, extract: field name, TypeScript type, nullable indicator (`| null` or `?`).
 

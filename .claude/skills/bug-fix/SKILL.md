@@ -1,3 +1,8 @@
+---
+name: bug-fix
+description: Reproduce-first bug fixing in this repo — reproduce, isolate, state the root cause in one sentence, minimal fix, regression test, contract-drift check. Use for any failing test, wrong API behavior, broken UI behavior, or reported bug.
+---
+
 # Skill: bug-fix
 
 ## When to Use
@@ -16,7 +21,7 @@ Failing test · wrong API behavior · migration/model misbehavior · contract dr
 - State the root cause in one sentence before patching
 - Fix only the root cause — no scope creep, no refactoring
 - Verify no contract drift (field names, nullability, types, enum values)
-- Run full test suite after applying fix
+- Run `scripts/verify.sh` after applying the fix
 
 ## Execution Steps
 1. **Reproduce** — Run the exact failing test or reproduce manually. Confirm deterministic.
@@ -26,13 +31,14 @@ Failing test · wrong API behavior · migration/model misbehavior · contract dr
 5. **Contract drift check** — Confirm fix does NOT alter: response structure · nullability · field names · enum values · resource inheritance.
 6. **Scope guard** — Do NOT refactor unrelated code, rename unrelated files, or introduce abstractions.
 7. **Apply fix**
-8. **Verify** — Rerun failing tests. Run `docker compose exec app php artisan test`. Confirm no regressions.
-9. **Regression test** — If no existing test caught this bug, add one.
+8. **Verify** — Rerun the failing test, then `scripts/verify.sh`. Confirm no regressions. User-visible bug → reproduce the original report in the live app and confirm it's gone (test against the user's exact example, not a stand-in).
+9. **Regression test** — If no existing test caught this bug, add one — written before the fix and seen failing.
+10. **Ship** — independent review, docs-sync and commit per `feature-development` §6–§8.
 
 ## Output Format
 
 **Bug Fix: [Description]**
-- Reproduction: `php artisan test --filter [test_name]`
+- Reproduction: `[exact command or UI steps]`
 - Failure: [expected vs actual]
 - Root Cause: [one sentence: "caused by X in Y because Z"]
 - Contract Drift: [None / description]

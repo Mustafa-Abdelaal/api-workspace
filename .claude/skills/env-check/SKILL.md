@@ -1,20 +1,25 @@
+---
+name: env-check
+description: Session-start diagnostic for this repo — confirms Docker containers, dev-DB migrations, dependencies, git hooks, Claude hooks and the verification baseline are healthy before any implementation starts. Use at the start of an autonomous session, or when checks fail for reasons that look environmental.
+---
+
 # Skill: env-check
 
 ## When to Use
-At the start of a session before implementing anything.
-Confirms the environment is operational so no time is wasted debugging config mid-task.
+At the start of a session before implementing anything, or when a failure looks environmental rather than code-related.
 
 ## Load
 None required — diagnostic only.
 
 ## Execution Steps
-Run all commands sequentially. Report status for each.
+Run sequentially. Report status for each.
 
-1. **Docker** — `docker compose ps` — is the `app` container running?
-2. **Migrations** — `docker compose exec app php artisan migrate:status` — are all migrations up? Any pending?
-3. **Test baseline** — `docker compose exec app php artisan test` — does the current suite pass clean?
-4. **Frontend deps** — `ls frontend/node_modules/.vite 2>/dev/null || echo MISSING` — are dependencies installed?
-5. **TypeScript** — `cd frontend && npx tsc --noEmit 2>&1 | tail -5` — any type errors?
+1. **Docker** — `docker compose ps` — are `app` and `mysql` running?
+2. **Dev DB migrations** — `docker compose exec app php artisan migrate:status` — any pending? (Tests use a separate connection; a green test run does not prove the dev DB is migrated.)
+3. **Dependencies** — `frontend/node_modules`, root `node_modules` (e2e), `backend/vendor/bin/phpstan` present?
+4. **Git hooks** — `git config core.hooksPath` must print `.githooks`. If not: `git config core.hooksPath .githooks` (root `npm install` does this via `prepare`).
+5. **Claude hooks** — `.claude/settings.json` registers `.claude/hooks/stop-verify.sh` (Stop) and `.claude/hooks/guard.sh` (PreToolUse), and both are executable.
+6. **Verification baseline** — `scripts/verify.sh --full`. Record every failure as **pre-existing** before starting work, so it is never mistaken for (or blamed on) this session's changes.
 
 ## Output Format
 
@@ -22,11 +27,11 @@ Run all commands sequentially. Report status for each.
 
 | Check | Status | Action If Failing |
 |:------|:-------|:------------------|
-| Docker app container | RUNNING / STOPPED | `docker compose up -d` |
-| Database migrations | UP TO DATE / N pending | `docker compose exec app php artisan migrate` |
-| Test suite baseline | PASS (N tests) / FAIL | [list failing test names] |
-| Frontend dependencies | INSTALLED / MISSING | `cd frontend && npm install` |
-| TypeScript | CLEAN / N errors | [list errors] |
+| Docker app + mysql | RUNNING / STOPPED | `docker compose up -d` |
+| Dev DB migrations | UP TO DATE / N pending | `docker compose exec app php artisan migrate` |
+| Dependencies | INSTALLED / MISSING | `npm install` (root, frontend) · `docker compose exec app composer install` |
+| Git hooks | ACTIVE / INACTIVE | `git config core.hooksPath .githooks` |
+| Claude hooks | REGISTERED / MISSING | see `.claude/settings.json` |
+| Baseline (`verify.sh --full`) | GREEN / N failing | list failures — pre-existing |
 
-**Overall: READY / NOT READY**
-- [If NOT READY: prioritized fix list before starting work]
+**Overall: READY / READY WITH PRE-EXISTING FAILURES / NOT READY**

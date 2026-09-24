@@ -1,152 +1,60 @@
+---
+name: quality-gate
+description: Pre-merge / pre-DOD-tick gate for a change in this repo — runs the full mechanical verification (scripts/verify.sh --full), then an independent reviewer subagent against the review-checklist rule IDs, and returns APPROVED or CHANGES REQUESTED. Use after implementing, before marking a DOD item complete, before a release, or when asked to "review", "gate", or "check" work.
+---
+
 # Skill: quality-gate
 
-## When to Use
-Run after implementation and before marking a DOD item complete or merging.
+The author of a change does not grade it. This gate is two independent halves: tooling (mechanical, deterministic) and a fresh `reviewer` subagent (judgment). You orchestrate and fix; you don't self-certify.
 
-## Load — Read These Files Before Proceeding
-> Use the Read tool on every file below before running any checks. Rules in these files are authoritative.
+## Scope protection
 
-* `docs/rules/testing.md`
-* `docs/rules/backend.md`
-* `docs/rules/architecture.md`
-* `docs/phase-6.md` — active phase DOD (update path when phase advances)
+If a check fails in code unrelated to the change under review: confirm it is pre-existing (`git stash push -u` → run the exact failing command, not `verify.sh` → `git stash pop`; skip the stash if the tree holds work you didn't create and report it as unverified), report it, and do not fix it inside this change.
 
-## Scope Protection:
-If lint, tests, or type checks fail in code unrelated to the current change:
-- Report the failure.
-- Do not fix it.
-- Do not modify unrelated files.
-- Only fix failures introduced by the requested implementation.
-
----
-
-## Pass 1 — Test Quality
-
-### Happy Path
-
-* Request → response contract → DB persistence fully verified?
-* Assertions cover field names, types, nullability, enums, nested resources?
-
-### Access Control
-
-* `[ ]` 401 unauthenticated
-* `[ ]` cross-tenant isolation
-* `[ ]` owner success path
-
-### Validation
-
-* `[ ]` required field → 422
-* `[ ]` invalid type → 422
-* `[ ]` invalid enum/state → 422
-
-### Regression Risk
-
-* Untested branches/null paths?
-* Flaky ordering assumptions?
-* Hidden listeners/events/side effects?
-
-### Test Smells
-
-* `[ ]` `RefreshDatabase` used
-* `[ ]` no DB mocking
-* `[ ]` assertions verify values, not status/shape only
-
----
-
-## Pass 2 — Architecture & Contracts
-
-### Security & Correctness
-
-* Auth middleware enforced?
-* Ownership checks enforced?
-* All input validated?
-
-### Contract Integrity
-
-* Explicit resource keys only
-* No undocumented field/type/nullability changes
-
-### Architecture
-
-* Controllers: authorize → validate → DTO → service → response only
-* No business logic in controllers
-* No speculative abstractions/repositories
-
-### Frontend (when applicable)
-
-* Server state in TanStack Query only (no Zustand/useState for server data)?
-* UI state in Zustand (no server calls in Zustand)?
-* Icons use `lucide-react` only (no UTF-8 character buttons)?
-* Dark/light theme: `dark:` variants present on all new color classes?
-* Body mode (form/raw): PUT requests send correct verb (no `_method` override)?
-
----
-
-## Pass 3 — Lint & Static Checks
+## Pass 1 — Mechanical (tooling)
 
 ```bash
-# Backend
-docker compose exec app ./vendor/bin/pint --test
-
-# Frontend — ESLint (covers react-hooks/exhaustive-deps, unused vars, etc.)
-cd frontend && npm run lint
-
-# TypeScript — frontend source AND test files (must be run from frontend/)
-cd frontend && npx -p typescript tsc --noEmit --ignoreDeprecations 6.0
-
-# TypeScript — e2e release-gate suite (must be run from project root)
-npx -p typescript tsc --noEmit --ignoreDeprecations 6.0
+scripts/verify.sh --full
 ```
 
-* ESLint/Pint errors = `[IMPORTANT]`
-* TypeScript errors = `[IMPORTANT]` (type safety is enforced for both source and tests — `.test.ts(x)` files are included)
-* Warnings = `[SUGGESTION]` unless correctness-related
+Runs, and fails on any of: Pint · Larastan (level 5 + baseline) · PHPUnit · ESLint · `tsc -b` (frontend) · vitest (full) · `tsc` (e2e release-gate). Never substitute bare `tsc --noEmit` in `frontend/` — it is a composite root and checks nothing (CLAUDE.md §9).
 
-> Both tsc commands must exit with code 0. If either reports errors, the gate fails — do not approve until clean.
+For a quick gate on just the current change, `scripts/verify.sh` (changed files only) is acceptable; a DOD tick or release requires `--full`.
 
-### Common Patterns That Must Not Pass the Gate
+## Pass 2 — Independent review
 
-| Error | Source | Example |
-|---|---|---|
-| Property does not exist on type | tsc | Test asserts `f.description` but `CreateFieldPayload` has no `description` field |
-| Required property missing in object literal | tsc | Test seeds store state without `lastExecutedRequest` but `TabExecution` requires it |
-| `react-hooks/exhaustive-deps` | ESLint | `useEffect` closes over state value (`curlImportOpen`) not listed in its dep array — causes stale-closure bugs |
+Launch the `reviewer` subagent (`subagent_type: "reviewer"`) with the task statement, the scope (uncommitted diff, or a commit range such as `<base>..HEAD`), and the touched areas. It walks `docs/rules/review-checklist.md` and CLAUDE.md §2 and returns verified findings with rule IDs.
 
----
+Fix Critical/Important findings, re-run Pass 1, re-review if fixes were non-trivial (max 2 rounds).
+
+## Pass 3 — Contract & docs (when applicable)
+
+- A backend Resource changed → run `contract-drift-check`.
+- User-visible behavior changed → `docs-sync` must have run; the reviewer's DOC block covers whether it did.
 
 ## Severity
 
-* `[CRITICAL]` security issue, data leak, auth failure, contract break
-* `[IMPORTANT]` architecture violation, missing coverage, failing lint
-* `[SUGGESTION]` non-blocking structure/style improvement
-
----
+- `[CRITICAL]` security issue, data leak, auth failure, contract break, feature doesn't work
+- `[IMPORTANT]` architecture violation, missing coverage, failing check, docs now false
+- `[SUGGESTION]` non-blocking
 
 ## Output
 
 ### Quality Gate: [Feature]
 
-| Check                   | Status            |
-|-------------------------|-------------------|
-| Auth coverage           | present / missing |
-| Cross-tenant isolation  | present / missing |
-| Validation coverage     | present / missing |
-| Contract assertions     | yes / no          |
-| DB persistence verified | yes / no          |
-| Lint clean              | yes / no          |
-| TypeScript (frontend)   | clean / errors    |
-| TypeScript (e2e)        | clean / errors    |
+| Check | Status |
+|---|---|
+| Pint · Larastan · PHPUnit | pass / fail (counts) |
+| ESLint · tsc (frontend) · vitest | pass / fail (counts) |
+| tsc (e2e) | pass / fail |
+| Reviewer verdict | APPROVE / CHANGES REQUESTED (N findings, N fixed) |
+| Contract drift | clean / drift / n/a |
+| Docs sync | done / missing / n/a |
 
-### Findings
+**Findings** — Critical / Important / Suggestions, each with rule ID and `file:line`.
 
-* Critical:
-* Important:
-* Suggestions:
+**Pre-existing failures (not introduced here):** list or "none".
 
-### DOD Status
+**DOD Status:** Satisfies / Partial / Fails — reason
 
-Satisfies / Partial / Fails — reason
-
-### Verdict
-
-APPROVED / CHANGES REQUESTED
+**Verdict:** APPROVED / CHANGES REQUESTED

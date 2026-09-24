@@ -1,0 +1,1903 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Method App\\DataTransferObjects\\ChangePasswordDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\ChangePasswordDTO\) but returns App\\DataTransferObjects\\ChangePasswordDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/ChangePasswordDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\ConcurrencyFixtureDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\ConcurrencyFixtureDTO\) but returns App\\DataTransferObjects\\ConcurrencyFixtureDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/ConcurrencyFixtureDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\CreateAdminUserDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\CreateAdminUserDTO\) but returns App\\DataTransferObjects\\CreateAdminUserDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/CreateAdminUserDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\EndpointDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\EndpointDTO\) but returns App\\DataTransferObjects\\EndpointDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/EndpointDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\EndpointExampleDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\EndpointExampleDTO\) but returns App\\DataTransferObjects\\EndpointExampleDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/EndpointExampleDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\EndpointSchemaDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\EndpointSchemaDTO\) but returns App\\DataTransferObjects\\EndpointSchemaDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/EndpointSchemaDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\EnvironmentAuthConfigDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\EnvironmentAuthConfigDTO\) but returns App\\DataTransferObjects\\EnvironmentAuthConfigDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/EnvironmentAuthConfigDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\EnvironmentDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\EnvironmentDTO\) but returns App\\DataTransferObjects\\EnvironmentDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/EnvironmentDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\EnvironmentVariableDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\EnvironmentVariableDTO\) but returns App\\DataTransferObjects\\EnvironmentVariableDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/EnvironmentVariableDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\FieldDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\FieldDTO\) but returns App\\DataTransferObjects\\FieldDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/FieldDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\FolderDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\FolderDTO\) but returns App\\DataTransferObjects\\FolderDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/FolderDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\GlobalVariableDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\GlobalVariableDTO\) but returns App\\DataTransferObjects\\GlobalVariableDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/GlobalVariableDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\LoginDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\LoginDTO\) but returns App\\DataTransferObjects\\LoginDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/LoginDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\ProjectDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\ProjectDTO\) but returns App\\DataTransferObjects\\ProjectDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/ProjectDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\ProjectDefaultHeaderDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\ProjectDefaultHeaderDTO\) but returns App\\DataTransferObjects\\ProjectDefaultHeaderDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/ProjectDefaultHeaderDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\ProjectMemberDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\ProjectMemberDTO\) but returns App\\DataTransferObjects\\ProjectMemberDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/ProjectMemberDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\ProjectVariableDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\ProjectVariableDTO\) but returns App\\DataTransferObjects\\ProjectVariableDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/ProjectVariableDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\ProxyRequestDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\ProxyRequestDTO\) but returns App\\DataTransferObjects\\ProxyRequestDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/ProxyRequestDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\RegisterDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\RegisterDTO\) but returns App\\DataTransferObjects\\RegisterDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/RegisterDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\RequestHistoryEntryDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\RequestHistoryEntryDTO\) but returns App\\DataTransferObjects\\RequestHistoryEntryDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/RequestHistoryEntryDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\ResourceDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\ResourceDTO\) but returns App\\DataTransferObjects\\ResourceDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/ResourceDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\ScenarioRunDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\ScenarioRunDTO\) but returns App\\DataTransferObjects\\ScenarioRunDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/ScenarioRunDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\ScenarioSuiteDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\ScenarioSuiteDTO\) but returns App\\DataTransferObjects\\ScenarioSuiteDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/ScenarioSuiteDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\UpdateProfileDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\UpdateProfileDTO\) but returns App\\DataTransferObjects\\UpdateProfileDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/UpdateProfileDTO.php
+
+		-
+			message: '#^Method App\\DataTransferObjects\\VariableOverrideDTO\:\:fromArray\(\) should return static\(App\\DataTransferObjects\\VariableOverrideDTO\) but returns App\\DataTransferObjects\\VariableOverrideDTO\.$#'
+			identifier: return.type
+			count: 1
+			path: app/DataTransferObjects/VariableOverrideDTO.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminProjectResource\:\:\$createdBy\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminProjectResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminProjectResource\:\:\$dtos_count\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminProjectResource\:\:\$endpoints_count\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminProjectResource\:\:\$environments_count\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminProjectResource\:\:\$folders_count\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminProjectResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminProjectResource\:\:\$is_verified\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminProjectResource\:\:\$members_count\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminProjectResource\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminUserResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminUserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminUserResource\:\:\$email\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminUserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminUserResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminUserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminUserResource\:\:\$is_admin\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminUserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminUserResource\:\:\$must_change_password\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminUserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminUserResource\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminUserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\AdminUserResource\:\:\$projectMemberships\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/AdminUserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ConcurrencyFixtureResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ConcurrencyFixtureResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ConcurrencyFixtureResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ConcurrencyFixtureResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ConcurrencyFixtureResource\:\:\$slots_remaining\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ConcurrencyFixtureResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ConcurrencyFixtureResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ConcurrencyFixtureResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$contract_snapshot\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$endpoint_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$order\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$request_body\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$request_headers\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$request_method\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$request_query_params\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$request_url\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$response_body\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$response_status_code\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointExampleResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointExampleResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$auth_config\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$auth_type\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$body\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$body_mode\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$folder_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$headers\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$method\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$order\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$path\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$path_params\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$project_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$query_params\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$request_schema_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$resource_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EndpointResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EndpointResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentAuthConfigResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentAuthConfigResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentAuthConfigResource\:\:\$environment_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentAuthConfigResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentAuthConfigResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentAuthConfigResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentAuthConfigResource\:\:\$login_endpoint_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentAuthConfigResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentAuthConfigResource\:\:\$password\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentAuthConfigResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentAuthConfigResource\:\:\$password_field\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentAuthConfigResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentAuthConfigResource\:\:\$token_path\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentAuthConfigResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentAuthConfigResource\:\:\$token_variable_key\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentAuthConfigResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentAuthConfigResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentAuthConfigResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentAuthConfigResource\:\:\$username\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentAuthConfigResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentAuthConfigResource\:\:\$username_field\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentAuthConfigResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentResource\:\:\$is_active\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentResource\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentResource\:\:\$project_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentVariableResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentVariableResource\:\:\$environment_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentVariableResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentVariableResource\:\:\$key\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentVariableResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\EnvironmentVariableResource\:\:\$value\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/EnvironmentVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$default_value\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$enum_values\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$example\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$fieldable_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$fieldable_type\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$nullable\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$required\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$resource_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$type\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FieldResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FieldResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FolderResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FolderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FolderResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FolderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FolderResource\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FolderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FolderResource\:\:\$order\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FolderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FolderResource\:\:\$parent_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FolderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FolderResource\:\:\$project_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FolderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\FolderResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/FolderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\GlobalVariableResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/GlobalVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\GlobalVariableResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/GlobalVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\GlobalVariableResource\:\:\$key\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/GlobalVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\GlobalVariableResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/GlobalVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\GlobalVariableResource\:\:\$value\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/GlobalVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectDefaultHeaderResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectDefaultHeaderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectDefaultHeaderResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectDefaultHeaderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectDefaultHeaderResource\:\:\$key\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectDefaultHeaderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectDefaultHeaderResource\:\:\$order\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectDefaultHeaderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectDefaultHeaderResource\:\:\$project_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectDefaultHeaderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectDefaultHeaderResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectDefaultHeaderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectDefaultHeaderResource\:\:\$value\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectDefaultHeaderResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectMemberResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectMemberResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectMemberResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectMemberResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectMemberResource\:\:\$project\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectMemberResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectMemberResource\:\:\$project_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectMemberResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectMemberResource\:\:\$role\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectMemberResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectMemberResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectMemberResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectMemberResource\:\:\$user\.$#'
+			identifier: property.notFound
+			count: 5
+			path: app/Http/Resources/ProjectMemberResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectMemberResource\:\:\$user_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectMemberResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectResource\:\:\$base_url\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectResource\:\:\$default_auth_config\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectResource\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectResource\:\:\$is_verified\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectResource\:\:\$members\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectResource\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectResource.php
+
+		-
+			message: '#^Call to an undefined method App\\Http\\Resources\\ProjectResource\:\:relationLoaded\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Resources/ProjectResource.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>value" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Resources/ProjectResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectVariableResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectVariableResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectVariableResource\:\:\$key\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectVariableResource\:\:\$project_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectVariableResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ProjectVariableResource\:\:\$value\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ProjectVariableResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestDTOResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestDTOResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestDTOResource\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestDTOResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestDTOResource\:\:\$endpoint\.$#'
+			identifier: property.notFound
+			count: 4
+			path: app/Http/Resources/RequestDTOResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestDTOResource\:\:\$endpoint_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestDTOResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestDTOResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestDTOResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestDTOResource\:\:\$referencingEndpoints\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestDTOResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestDTOResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestDTOResource.php
+
+		-
+			message: '#^Call to an undefined method App\\Http\\Resources\\RequestDTOResource\:\:relationLoaded\(\)\.$#'
+			identifier: method.notFound
+			count: 2
+			path: app/Http/Resources/RequestDTOResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestHistoryEntryResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestHistoryEntryResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestHistoryEntryResource\:\:\$duration_ms\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestHistoryEntryResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestHistoryEntryResource\:\:\$endpoint_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestHistoryEntryResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestHistoryEntryResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestHistoryEntryResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestHistoryEntryResource\:\:\$method\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestHistoryEntryResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestHistoryEntryResource\:\:\$request_body\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestHistoryEntryResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestHistoryEntryResource\:\:\$request_headers\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestHistoryEntryResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestHistoryEntryResource\:\:\$response_body\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestHistoryEntryResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestHistoryEntryResource\:\:\$response_headers\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestHistoryEntryResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestHistoryEntryResource\:\:\$response_status_code\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestHistoryEntryResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\RequestHistoryEntryResource\:\:\$url\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/RequestHistoryEntryResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ResourceResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ResourceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ResourceResource\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ResourceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ResourceResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ResourceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ResourceResource\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ResourceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ResourceResource\:\:\$parent_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ResourceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ResourceResource\:\:\$project_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ResourceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ResourceResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ResourceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioRunResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioRunResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioRunResource\:\:\$created_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioRunResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioRunResource\:\:\$finished_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioRunResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioRunResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioRunResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioRunResource\:\:\$passed\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioRunResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioRunResource\:\:\$scenario_suite_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioRunResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioRunResource\:\:\$started_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioRunResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioRunResource\:\:\$steps\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioRunResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioRunResource\:\:\$thread_variables\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioRunResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$assertions\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$auth_config\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$auth_type\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$blocking\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$body\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$delay_ms\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$endpoint_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$extract\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$headers\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$label\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$method\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$path_params\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$scenario_suite_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$sort_order\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$thread_count\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioStepResource\:\:\$url\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioStepResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioSuiteResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioSuiteResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioSuiteResource\:\:\$created_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioSuiteResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioSuiteResource\:\:\$delay_ms\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioSuiteResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioSuiteResource\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioSuiteResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioSuiteResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioSuiteResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioSuiteResource\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioSuiteResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioSuiteResource\:\:\$project_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioSuiteResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioSuiteResource\:\:\$thread_count\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioSuiteResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ScenarioSuiteResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ScenarioSuiteResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\TeamResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/TeamResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\TeamResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/TeamResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\TeamResource\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/TeamResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\TeamResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/TeamResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\UserResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/UserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\UserResource\:\:\$email\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/UserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\UserResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/UserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\UserResource\:\:\$is_admin\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/UserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\UserResource\:\:\$must_change_password\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/UserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\UserResource\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/UserResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\VariableOverrideResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/VariableOverrideResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\VariableOverrideResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/VariableOverrideResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\VariableOverrideResource\:\:\$key\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/VariableOverrideResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\VariableOverrideResource\:\:\$project_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/VariableOverrideResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\VariableOverrideResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/VariableOverrideResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\VariableOverrideResource\:\:\$value\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/VariableOverrideResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$slots_remaining\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ConcurrencyFixtureService.php
+
+		-
+			message: '#^Method App\\Services\\ConcurrencyFixtureService\:\:create\(\) should return App\\Models\\ConcurrencyFixture but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/ConcurrencyFixtureService.php
+
+		-
+			message: '#^Method App\\Services\\EndpointExampleService\:\:create\(\) should return App\\Models\\EndpointExample but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/EndpointExampleService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:endpoints\(\)\.$#'
+			identifier: method.notFound
+			count: 2
+			path: app/Services/EndpointService.php
+
+		-
+			message: '#^Method App\\Services\\EndpointService\:\:create\(\) should return App\\Models\\Endpoint but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/EndpointService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectMemberService\:\:assertRole\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 3
+			path: app/Services/EndpointService.php
+
+		-
+			message: '#^Method App\\Services\\EnvironmentAuthConfigService\:\:findForEnvironment\(\) should return App\\Models\\EnvironmentAuthConfig but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/EnvironmentAuthConfigService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectMemberService\:\:assertRole\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/EnvironmentAuthConfigService.php
+
+		-
+			message: '#^Method App\\Services\\EnvironmentService\:\:create\(\) should return App\\Models\\Environment but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectMemberService\:\:assertRole\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Parameter \#2 \$environment of method App\\Services\\EnvironmentService\:\:seedVariableKeysFromSiblings\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/EnvironmentService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$project\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/EnvironmentVariableService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:environments\(\)\.$#'
+			identifier: method.notFound
+			count: 3
+			path: app/Services/EnvironmentVariableService.php
+
+		-
+			message: '#^Method App\\Services\\EnvironmentVariableService\:\:create\(\) should return App\\Models\\EnvironmentVariable but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/EnvironmentVariableService.php
+
+		-
+			message: '#^Parameter \#1 \$environment of method App\\Services\\EnvironmentVariableService\:\:deleteKeyOnSiblings\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/EnvironmentVariableService.php
+
+		-
+			message: '#^Parameter \#1 \$environment of method App\\Services\\EnvironmentVariableService\:\:renameKeyOnSiblings\(\) expects App\\Models\\Environment, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/EnvironmentVariableService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectMemberService\:\:assertRole\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/EnvironmentVariableService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Field\:\:\$fieldable_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/FieldService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Field\:\:\$fieldable_type\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Services/FieldService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$project\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/FieldService.php
+
+		-
+			message: '#^Method App\\Services\\FieldService\:\:createForDTO\(\) should return App\\Models\\Field but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/FieldService.php
+
+		-
+			message: '#^Method App\\Services\\FieldService\:\:createForResource\(\) should return App\\Models\\Field but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/FieldService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectMemberService\:\:assertRole\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/FieldService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Collection\<\(int\|string\), Illuminate\\Database\\Eloquent\\Model\>\|Illuminate\\Database\\Eloquent\\Model\:\:\$parent_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/FolderService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Services/FolderService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$parent_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/FolderService.php
+
+		-
+			message: '#^Method App\\Services\\FolderService\:\:create\(\) should return App\\Models\\Folder but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/FolderService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectMemberService\:\:assertRole\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/FolderService.php
+
+		-
+			message: '#^Method App\\Services\\GlobalVariableService\:\:create\(\) should return App\\Models\\GlobalVariable but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/GlobalVariableService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectDefaultHeaderService\:\:enforceEditAccess\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/ProjectDefaultHeaderService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$created_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ProjectMemberService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$must_change_password\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ProjectMemberService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:projectMemberships\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/ProjectMemberService.php
+
+		-
+			message: '#^Call to function in_array\(\) with string and array\<App\\Enums\\ProjectRole\> will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Services/ProjectMemberService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectMemberService\:\:enforceOwner\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/ProjectMemberService.php
+
+		-
+			message: '#^Result of \|\| is always true\.$#'
+			identifier: booleanOr.alwaysTrue
+			count: 1
+			path: app/Services/ProjectMemberService.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\ProjectRole\:\:Owner will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 2
+			path: app/Services/ProjectMemberService.php
+
+		-
+			message: '#^Method App\\Services\\ProjectService\:\:create\(\) should return App\\Models\\Project but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/ProjectService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\EnvironmentService\:\:seedDefaults\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/ProjectService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectDefaultHeaderService\:\:seedDefaults\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/ProjectService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectMemberService\:\:createOwner\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/ProjectService.php
+
+		-
+			message: '#^Method App\\Services\\ProjectVariableService\:\:create\(\) should return App\\Models\\ProjectVariable but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/ProjectVariableService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectMemberService\:\:assertRole\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/ProjectVariableService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$project\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/RequestDTOService.php
+
+		-
+			message: '#^Method App\\Services\\RequestDTOService\:\:create\(\) should return App\\Models\\RequestDTO but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/RequestDTOService.php
+
+		-
+			message: '#^Method App\\Services\\RequestDTOService\:\:findForEndpoint\(\) should return App\\Models\\RequestDTO\|null but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/RequestDTOService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectMemberService\:\:assertRole\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/RequestDTOService.php
+
+		-
+			message: '#^Called ''slice'' on Laravel collection, but could have been retrieved as a query\.$#'
+			identifier: larastan.noUnnecessaryCollectionCall
+			count: 1
+			path: app/Services/RequestHistoryEntryService.php
+
+		-
+			message: '#^Method App\\Services\\RequestHistoryEntryService\:\:create\(\) should return App\\Models\\RequestHistoryEntry but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/RequestHistoryEntryService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Field\:\:\$fieldable_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ResourceService.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Field\:\:\$fieldable_type\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ResourceService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$parent_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Services/ResourceService.php
+
+		-
+			message: '#^Method App\\Services\\ResourceService\:\:create\(\) should return App\\Models\\Resource but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/ResourceService.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\Field\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Services/ResourceService.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:map\(\) expects callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: array\{id\: string, name\: string\|null, method\: string, path\: string\}, Closure\(App\\Models\\Endpoint\)\: array\{id\: string, name\: string\|null, method\: string, path\: string\} given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/ResourceService.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:map\(\) expects callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: array\{id\: string, name\: string\}, Closure\(App\\Models\\Resource\)\: array\{id\: string, name\: string\} given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/ResourceService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ProjectMemberService\:\:assertRole\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/ResourceService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/ResourceService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>path" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/ResourceService.php
+
+		-
+			message: '#^Method App\\Services\\ScenarioRunService\:\:create\(\) should return App\\Models\\ScenarioRun but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/ScenarioRunService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$assertions\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$auth_config\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$auth_type\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$blocking\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$body\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$delay_ms\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$endpoint_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$extract\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$headers\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$label\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$method\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$path_params\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$sort_order\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$thread_count\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$url\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:scenarioSuites\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Method App\\Services\\ScenarioSuiteService\:\:create\(\) should return App\\Models\\ScenarioSuite but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Parameter \#1 \$project of method App\\Services\\ScenarioSuiteService\:\:validateStepEndpoints\(\) expects App\\Models\\Project, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/ScenarioSuiteService.php
+
+		-
+			message: '#^Parameter \#1 \$suite of method App\\Services\\ScenarioSuiteService\:\:syncSteps\(\) expects App\\Models\\ScenarioSuite, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/ScenarioSuiteService.php

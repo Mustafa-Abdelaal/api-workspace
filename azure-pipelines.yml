@@ -1,7 +1,8 @@
 # CI build validation.
 # Runs on every push to main and on every PR targeting main (i.e. gates PR completion
 # via branch policy "Build validation"). Mirrors the checks a dev would run locally
-# per CLAUDE.md: frontend typecheck/build/lint/tests, backend PHPUnit via Docker.
+# per CLAUDE.md (scripts/verify.sh --full): frontend lint/typecheck/build/tests,
+# e2e typecheck, backend Pint + Larastan + PHPUnit via Docker.
 trigger:
   branches:
     include:
@@ -39,8 +40,11 @@ jobs:
         workingDirectory: frontend
         displayName: 'Unit tests (vitest run)'
 
+      - script: npm ci && npx tsc --noEmit -p tsconfig.json
+        displayName: 'Typecheck e2e release-gate suite'
+
   - job: Backend
-    displayName: 'Backend: PHPUnit (via Docker, matches local dev)'
+    displayName: 'Backend: Pint, Larastan, PHPUnit (via Docker, matches local dev)'
     pool:
       vmImage: ubuntu-latest
     steps:
@@ -57,6 +61,12 @@ jobs:
 
       - script: docker compose up -d
         displayName: 'Start containers (app, mysql)'
+
+      - script: docker compose exec -T app ./vendor/bin/pint --test
+        displayName: 'Code style (Pint)'
+
+      - script: docker compose exec -T app ./vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+        displayName: 'Static analysis (Larastan level 5, baseline)'
 
       - script: |
           echo "Waiting for MySQL to accept connections..."

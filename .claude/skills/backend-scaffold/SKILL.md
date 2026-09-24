@@ -1,3 +1,8 @@
+---
+name: backend-scaffold
+description: Layer rules and bottom-up order for introducing a new backend domain in this repo (migration, BaseULIDModel, DTO, form requests, Resource, service, controller, routes, 4-tier feature tests). Use when a slice adds a new model/controller/service.
+---
+
 # Skill: backend-scaffold
 
 ## When to Use
@@ -33,15 +38,10 @@ Tests must verify beyond HTTP status codes:
 5. API Resource (explicit hardcoded array keys — no `toArray()`)
 6. Service (all DB access here)
 7. Controller + Route registration (Sanctum middleware group)
-8. Feature tests (2xx, 401, 403, 422)
+8. Feature tests (2xx, 401, 404 cross-tenant, 422)
 
-## Validation:
-1. Run PHP static validation.
-2. Run only tests directly covering modified files.
-3. Report warnings from test runs.
-4. Never run the entire test suite unless the user explicitly requests it.
-5. Never run lint unless the user explicitly requests it.
-6. After validation passes, stop and summarize.
+## Validation
+Run `scripts/verify.sh` (Pint, Larastan, PHPUnit for backend changes). Iterate until green, then continue with the `feature-development` loop (review → docs → commit).
 
 ## Output Format
 
@@ -57,11 +57,11 @@ Tests must verify beyond HTTP status codes:
 | Service    | `app/Services/[Name]Service.php`            | All DB access here                                  |
 | Controller | `app/Http/Controllers/[Name]Controller.php` | Authorize → Validate → DTO → Service → Response     |
 | Routes     | `routes/api.php`                            | Sanctum middleware group                            |
-| Tests      | `tests/Feature/[Name]ControllerTest.php`    | 4-tier: 2xx, 401, 403, 422                          |
+| Tests      | `tests/Feature/[Name]ControllerTest.php`    | 4-tier: 2xx, 401, 404, 422                          |
 
-**Deferred:** [Phase 3+ items intentionally excluded]
+**Deferred:** [out-of-phase items intentionally excluded]
 
-*Await approval before coding unless user explicitly requests implementation, then skip approval and implement directly.*
+State this plan in your reply, then implement it — no approval wait (CLAUDE.md *Operating Mode*).
 
 ## Pre-Flight Checklist
 - `[ ]` Active phase DOD verified

@@ -1,260 +1,92 @@
 ---
 name: feature-development
-description: Autonomous, Graphify-first workflow for building something net-new (entity, workflow/status transition, listing, endpoint) in the iSupply Wms app. Classify the shape (catalog edit-only / CRUD / workflow), find the analogue via the graph, then implement enum→migration→model→DTO→service→controller→pages→tests against the isupply rule IDs. Composes with new-feature and project-simple-crud.
+description: The autonomous end-to-end loop for shipping one slice of work in this repo — a feature, UX fix, audit finding, or phase DOD item. Scope check, plan, implement bottom-up, verify, live UI check, independent review, docs sync, commit with session report. Use for anything beyond a one-line fix, and whenever the user says "next", "go", "build X", "fix these findings", or hands over a list of work.
 ---
 
-# Skill: Feature Development Workflow
+# Skill: feature-development
 
-Optimized for autonomous agents. Graphify-first. Minimal reads. No exploration beyond what the task needs.
+The user owns the product outcome and UI/UX; you own every implementation decision. Do not ask for confirmation of routine choices — decide, record the decision for the commit report, and keep going. Stop and ask **only** for the items on CLAUDE.md's *Escalate Only When* list.
 
-> iSupply **Wms** — single-database Laravel 13 + Inertia/React + Filament modular monolith.
-> **No multi-tenancy, no Landlord/Tenant split, no Kafka.** One `app/`, one DB connection.
->
-> This skill is the autonomous, Graphify-first variant. For an interactive, branch-kickoff walkthrough
-> use the **`new-feature`** skill; for a step-by-step CRUD scaffold use **`project-simple-crud`**. They
-> compose — start here when you already know the feature and want to move fast.
+Work in slices: one coherent, independently shippable change → one commit. For a list of findings or DOD items, loop this skill once per slice.
 
----
+## 0. Scope
 
-## When To Use
+- Active phase and hard stops: CLAUDE.md §1 (Scope Boundary). Anything primarily out of phase → do not build it; report it as deferred (add to `docs/backlog.md` if the user asked for it).
+- Anything on the Escalate list → ask before that step, continue everything else.
+- Bug with an unclear cause → use the `bug-fix` skill for the diagnosis portion, then return here.
 
-You're building something net-new: a new domain entity, a new workflow / status transition, a new
-listing, or a new endpoint. The code does not exist yet or is only partially scaffolded.
+## 1. Understand
 
-Do not use this skill for:
-- Fixing broken behaviour in existing code → `bugfix` (or `diagnose` for hard bugs)
-- Restructuring without behaviour change → `refactor`
-- Scoping/estimating a story before sprint → `refinement`
+1. `graphify query "<the feature or flow>"` to find the affected modules and an **analogue** — the closest existing feature of the same shape (CRUD entity, panel with a list, run-result view, settings tab…). Match its structure, naming, hook layout and test layout. Consistency beats novelty (CLAUDE.md §4a.3).
+2. Read the files you will change and their direct consumers. Load rule files per CLAUDE.md §3.
+3. If the change is user-visible, read the relevant `docs/handbook/user-guide/` page and `DESIGN.md` so the result matches what users were told and the visual system.
 
----
+## 2. Plan (stated, not asked)
 
-## Required Context
+Write a short plan in your reply: files in dependency order, risks, and the decisions you are making (e.g. "server-enforce, not UI-only, because…"). Keep a running **Decisions** list — it goes in the commit message.
 
-Load only what matches your feature. Do not pre-load everything.
+New domain → follow `backend-scaffold` / `frontend-scaffold` / `migration-and-model` / `api-contract-design` for the layer rules. Architecture-level decision → an ADR in `docs/decisions/` (see `docs-sync` for triggers).
 
-| Feature touches | Load first |
-|-----------------|-----------|
-| Any new code | `.claude/skills/isupply-coding-style-and-structure/SKILL.md` — layer rules + examples |
-| Avoiding previously-flagged mistakes | `.claude/skills/isupply-pr-review-rules/SKILL.md` — rule IDs |
-| Where files live, namespaces | `docs/architecture.md` |
-| A recorded decision | `docs/adr/` |
-| A full CRUD scaffold (controller → resource → JSX → tests) | `.claude/skills/project-simple-crud/SKILL.md` |
-| Inertia/React pages, forms, navigation | `inertia-react-development` skill |
-| Catalog/masterfile entities (Product, Manufacturer, Unit) | masterfile rules **M1–M3** (catalog is **edit-only locally**) |
+## 3. Implement (bottom-up)
 
-**Never load all docs upfront.** Classify the feature, then load only the matching authority.
+- Backend: migration → model → DTO → service → form request → resource → controller → route → feature tests (4-tier: 2xx, 401, 404 cross-tenant, 422; assert values and persistence, not just status).
+- Frontend: types → query/mutation hooks → store fields (UI state only) → atoms → panel → route wiring → tests (5-state coverage per `docs/rules/testing.md`).
+- A resource shape change updates, in the same slice: Resource → TS type → MSW handler/fixtures → every consumer.
+- Write the regression test for a bug *before* the fix and watch it fail.
 
----
+## 4. Verify
 
-## Discovery Workflow
-
-### Orientation Phase
-
-**Step 1 — Classify the feature:**
-- Is it a catalog/masterfile entity? Then it is **edit-only locally** — no Create page, no `store()`,
-  `Route::resource(...)->except(['create','store'])`, editable surface usually just `is_active` (M2).
-  Never `Str::ulid()` a `masterfile_id` locally (M1).
-- Is it a workflow / status transition (accept, cancel, return)? That's a **Business Service** with a
-  single public `handle()` — one Business Service per transition (L7).
-- Is it plain CRUD on an app-owned entity? Controller → FormRequest → DTO → CrudService → Model.
-
-**Step 2 — Name it with the project's vocabulary.** Match existing entity names exactly:
-```
-PurchaseOrder · PurchaseOrderItem · PurchaseInvoice · PurchaseInvoiceItem
-PurchaseInvoiceReturn · PurchaseInvoiceReturnItem · StockMovement
-Product · ProductForm · Manufacturer · Unit · Warehouse
-```
-
-**Stop here.** Do not read source files yet.
-
----
-
-### Graphify Phase
-
-Before reading any source file.
-
-> **No `graphify-out/`?** Build it once with `/graphify app --no-viz`, or skip and use targeted grep below.
-
-**Step 1 — Query the feature domain to find the analogue (your reference implementation):**
 ```bash
-graphify query "purchase invoice return"
-graphify query "purchase order workflow"
-graphify query "product catalog edit"
+scripts/verify.sh            # lint, types and tests for everything you changed
 ```
 
-**Step 2 — Find the nearest existing service:**
-```bash
-graphify query "PurchaseInvoiceReturnService"
-graphify query "CatalogCrudService"
+- New migration → also `docker compose exec app php artisan migrate` (the dev DB is separate from the test DB — CLAUDE.md §9).
+- Iterate until green. A failure in code you did not touch: confirm it is pre-existing, then leave it and report it — don't fix unrelated code inside this slice. To confirm: `git stash push -u`, run the **exact failing command** (e.g. `docker compose exec -T app php artisan test --filter=X`, `cd frontend && npx vitest run <file>`) — never `verify.sh`, which would see an empty change set and report nothing — then `git stash pop`. If the working tree holds changes you didn't make this session, don't stash at all; report the failure as *pre-existing (unverified)* with the failing output.
+- The Stop hook and pre-commit hook run the same script; passing it here means they won't block you.
+
+## 5. Live UI check (any user-visible change)
+
+Tests prove behavior; they don't prove it looks and feels right, which is what the user actually judges.
+
+1. Make sure the app is running (`docker compose ps`; frontend `cd frontend && npm run dev` in the background if needed).
+2. With the Playwright MCP: walk the changed flow as a user would, including the empty, error and loading states you built. Check `browser_console_messages` for errors.
+3. Screenshot the changed surface in **light and dark** themes, and at a narrow width (≈1100px) if layout changed. Look at them — overflow, clipped text, contrast (`-700`, not `-600`, for small status text on light), density per `docs/rules/postman-ui.md`.
+4. For a new or redesigned surface, run the `impeccable` skill's critique on it and fix what it flags that is in scope.
+
+Keep screenshots in the scratchpad unless a visual guide needs retaking (`docs-sync` says when).
+
+## 6. Independent review
+
+Launch the `reviewer` subagent (Agent tool, `subagent_type: "reviewer"`) with: the task statement as the user gave it, the slice's scope, and the list of changed files. Then:
+
+- Fix every **Critical** and **Important** finding, re-run `scripts/verify.sh`.
+- Re-launch the reviewer only if the fixes were non-trivial — at most 2 rounds; anything still open after that goes in the report as an open issue.
+- Apply cheap Suggestions; list the rest under Decisions ("did not do X because…").
+- A finding you disagree with: verify it against the code; if it's wrong, note why in Decisions — don't silently ignore it.
+
+## 7. Docs
+
+Run the `docs-sync` skill (CLAUDE.md Rule 11): README Feature Guide, `docs/handbook/`, phase DOD checkboxes, ADR if triggered. If nothing user-visible changed, the commit says `Docs: none — <reason>`.
+
+## 8. Commit
+
+One commit per slice. Stage whole files. Message format (enforced by `.githooks/commit-msg` for agent commits):
+
+```
+<imperative summary, ≤72 chars>
+
+<what changed and why, 1–4 lines>
+
+Verification: verify.sh ✓ (<checks that ran>); live UI: <flows checked, themes> | n/a; review: <reviewer verdict, N findings fixed>
+Decisions:
+- <each non-obvious choice you made without asking, with the reason>  (or "- none")
+Docs: <files updated> | none — <reason>
+
+Co-Authored-By: …
 ```
 
-**Step 3 — Trace the analogue's call chain to see where CRUD ends and business logic begins:**
-```bash
-graphify path "PurchaseInvoiceController" "PurchaseInvoice"
-graphify path "CreatePurchaseInvoiceService" "PurchaseInvoiceItem"
-```
+Never `--no-verify` (the guard hook denies it) — if the hook fails, fix the cause. pre-commit checks the working tree, so if it fails **only** because of unstaged changes you didn't make (the user's in-progress work), don't touch or stash that work: stop and report it (Escalate #8). The guard ignores quoted strings and heredoc bodies, so a normal `git commit -m "$(cat <<'EOF' … EOF)"` may describe guarded commands; if it is ever still denied, write the message with the **Write tool** (not a Bash heredoc) and `git commit -F <file>`. Then `graphify update .`. Do not push, tag or bump versions unless the user asked for it in this session.
 
-**When Graphify is insufficient:** targeted grep, specific symbol — not a directory sweep:
-```bash
-grep -rln "class.*CrudService" app/Services/CrudServices --include="*.php" | head
-grep -rln "function handle" app/Services/BusinessServices --include="*.php" | head
-```
+## 9. Report
 
----
-
-### Code Investigation Phase
-
-After Graphify gives a shortlist (3–5 files max):
-
-**1. Pick the analogue** — the closest existing feature in the same shape. Building `PurchaseInvoiceReturn`?
-The analogue is `PurchaseInvoice`. Read the analogue's Model, CrudService, BusinessService, DTO, Controller,
-FormRequests, API Resource, and Inertia pages — that quartet is your template.
-
-**2. Confirm the service split** (`isupply-coding-style-and-structure`):
-
-| What it does | Where it goes |
-|---|---|
-| Create/update/delete a single model + DB-integrity validation (`$dto->validate()`) | `app/Services/CrudServices/{Entity}Service.php` |
-| Multi-entity workflow / status transition / side effects (stock, totals) | `app/Services/BusinessServices/{Entity}/{Transition}Service.php` (single public `handle()`) |
-
-A CRUD service touches **only its own model** — to read/validate another entity, call that entity's
-service (L4, L6). State transitions are their own Business Service, not methods on the CRUD service (L7).
-
-**Stop here.** Once you can state the exact file list to create and the analogue you'll follow, start writing.
-
----
-
-### Change Phase
-
-Implement in this order; finish each file before the next.
-
-#### Step 1 — Enum (if the feature has a finite status set)
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\Enums;
-
-enum PurchaseInvoiceReturnStatus: string
-{
-    case Draft = 'draft';
-    case Posted = 'posted';
-    case Cancelled = 'cancelled';
-}
-```
-TitleCase keys, snake_case string values matching the DB. Provide a `map()` /`options()` helper with the
-idiomatic `array_column(self::cases(), 'value', 'name')` rather than a hand-rolled loop (G2). Enums live in `app/Enums`.
-
-#### Step 2 — Migration
-```bash
-vendor/bin/sail artisan make:migration create_purchase_invoice_returns_table
-```
-- Single connection — no `Schema::connection(...)`.
-- Store enum values as strings.
-- Add `$table->index(...)` on every FK and frequently-filtered column — `foreignId()` does not always
-  give the index your queries need (DB1).
-- `created_by`: `$table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete()` (S3).
-- `masterfile_id` (catalog only): `$table->ulid('masterfile_id')->nullable()->unique()` (M3).
-- `softDeletes()` for entities that own restricted FKs (S1).
-
-#### Step 3 — Model
-```php
-class PurchaseInvoiceReturn extends Model
-{
-    use SoftDeletes;
-
-    protected $fillable = ['purchase_invoice_id', 'status', 'notes', 'created_by'];
-
-    protected $casts = [
-        'status' => PurchaseInvoiceReturnStatus::class,
-        'created_at' => 'datetime',
-        'created_by' => 'integer',
-    ];
-
-    public function purchaseInvoice(): BelongsTo { return $this->belongsTo(PurchaseInvoice::class); }
-    public function items(): HasMany { return $this->hasMany(PurchaseInvoiceReturnItem::class); }
-    public function creator(): BelongsTo { return $this->belongsTo(User::class, 'created_by'); }
-}
-```
-Relationships, scopes, casts only — no business logic. Explicit return type on every relation method.
-Translatable columns use Spatie `HasTranslations` directly — no custom wrapper (T1).
-
-#### Step 4 — DTO
-Constructor property promotion, typed props, `fromRequest`/`fromArray(): self`, `toArray()`, `rules()`.
-A DTO is the single source of truth for the **full** domain shape (D4). The update path fills only the
-editable subset explicitly — never `$model->fill($dto->toArray())` for a partial DTO, it null-stomps
-masterfile columns. `created_by` is create-only — keep it out of the update DTO/path (D5). No DB access in DTO methods (D1).
-
-#### Step 5 — CrudService
-The **only** place for DB-integrity validation, via `$dto->validate()` then private
-`validateBeforeCreate/Update/Delete` (L3). Query through `$this->getQuery()` — including bulk writes
-(`->insert()`/`->upsert()`), never `Model::` statically (Q10, Q11). Stays inside its own model (L4, L6).
-
-#### Step 6 — BusinessService (for workflows)
-Single public `handle()`. Inject the per-entity CRUD services; orchestrate them + Filters. Throw domain
-exceptions, not `abort()`. Reconcile child collections in place (update/insert/delete) — never
-delete-all-then-reinsert (Q8). Batch any per-row check with one `whereIn` (Q9).
-
-#### Step 7 — Controller + FormRequest + API Resource
-- Controller is a bridge only: request → service → response. No filter assembly or array-shaping (L1).
-- FormRequest does authorization (`$this->user()->can(PermissionEnum::FOO->value)`) + basic input
-  validation only — no `exists`/`unique` (L2).
-- Service returns the model/paginator; the Controller wraps in an Eloquent API Resource (L5, A1).
-  Inertia singleton uses `(new FooResource($model))->resolve()`; lists use `FooResource::collection($paginator)`.
-- Route: `Route::resource(...)->except('show')` (or `->except(['create','store'])` for catalog) (R1);
-  redirect after destroy with an explicit `route('foos.index')` (R3).
-- New `PermissionEnum` cases auto-seed via `PermissionService::seedPermissions()` (AZ2).
-
-#### Step 8 — Inertia/React pages
-Follow `inertia-react-development` + `metronic-module`. Every string through `t()` (I2); permission checks
-through `usePermissions()` (FA1); in-app nav via Inertia `<Link>` (FN1); enum dropdowns via a shared
-options array + dedicated component (FC1); index tables show `record.id` + `created_at` (UX1). Add Arabic
-alongside English lang keys in the **same** change (I1).
-
-#### Step 9 — Tests
-Feature tests with factories. The 4-actor permission matrix per route (superadmin / admin-with-perm /
-admin-without-perm / unauthenticated) using the `SetupAdmins` trait (TS2, TS3). Don't add
-`Gate::before(fn () => true)` — test real authz (TS1). Translatable JSON via
-`assertDatabaseHas('foos', ['name->en' => '…'])` (TS5).
-
----
-
-### Validation Phase
-
-**You do not run tests, linters, or the formatter — the user does.** Review your diff:
-```bash
-git diff --stat && git diff
-```
-Run the final-audit table from `isupply-pr-review-rules` and mark each touched ID. Then tell the user:
-```bash
-vendor/bin/sail artisan test --compact --filter=<FeatureTest>
-vendor/bin/sail artisan migrate            # if migrations were added
-vendor/bin/sail bin pint --dirty
-```
-
----
-
-## Common Failure Modes
-
-**Reading source files before Graphify.** Token waste — query the scoped subgraph first.
-
-**Domain logic in the CrudService.** A `calculateTotal()` or state-machine check inside a CrudService is
-invisible to tests and the BusinessService. Move it to a Business Service (L7).
-
-**Creating a Create page for a catalog entity.** Masterfile entities are edit-only locally (M2). No Create UI, no `store()`.
-
-**Inventing a `masterfile_id`.** Never `Str::ulid()` it locally — that's masterfile-sync's job (M1).
-
----
-
-## Stop Conditions
-
-Start writing when you can answer all four:
-
-1. **Shape**: "This is a catalog edit-only entity / a CRUD entity / a workflow transition."
-2. **File list**: exact paths for enum, migration, model, DTO, CrudService, BusinessService, Controller, FormRequest(s), API Resource, Inertia pages, tests.
-3. **Analogue**: "The nearest existing feature is `<Name>`; I'll mirror its structure."
-4. **Vocabulary confirmed**: all class names use the project's canonical entity names.
-
-If you can't answer all four after Graphify + 3–4 files, state what's missing and ask. No broad directory sweeps.
+Final reply per CLAUDE.md §4a.10 — per slice: what shipped (user-visible terms first), commit hash, verification + review outcome, decisions made, anything deferred or still failing.

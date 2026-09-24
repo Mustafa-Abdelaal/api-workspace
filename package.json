@@ -4,6 +4,9 @@
   "private": true,
   "description": "Root package — release-gate E2E test runner only.",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
+    "verify": "scripts/verify.sh",
+    "verify:full": "scripts/verify.sh --full",
     "test:release-gate": "playwright test",
     "test:release-gate:brave": "playwright test --project=brave",
     "test:release-gate:firefox": "playwright test --project=firefox",
@@ -16,6 +19,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
-    "@types/node": "^25.9.1"
+    "@types/node": "^25.9.1",
+    "typescript": "~6.0.3"
   }
 }

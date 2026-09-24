@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# PreToolUse guard for autonomous sessions. Encodes the mechanical half of the CLAUDE.md
+# "Escalate Only When" list: things the agent must never do on its own.
+#   deny → never allowed (bypassing verification, discarding uncommitted work, wiping the dev DB)
+#   ask  → allowed only with the user's explicit OK (secrets, rollbacks/drops, weakening the gates)
+# A guardrail for a good-faith agent, not a security boundary.
+
+set -uo pipefail
+
+INPUT="$(cat)"
+TOOL="$(printf '%s' "$INPUT" | jq -r '.tool_name // ""')"
+
+decide() {
+  # decide <deny|ask> <reason>
+  jq -n --arg d "$1" --arg r "$2" \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: $d, permissionDecisionReason: $r}}'
+  exit 0
+}
+
+GATE_PATHS='scripts/verify\.sh|\.githooks/|\.claude/hooks/|\.claude/settings(\.local)?\.json|backend/phpstan(-baseline)?\.neon|azure-pipelines[^[:space:]]*\.yml'
+
+if [ "$TOOL" = "Bash" ]; then
+  RAW="$(printf '%s' "$INPUT" | jq -r '.tool_input.command // ""')"
+  # 1. Join backslash-continued lines so a flag on the next line is still seen.
+  # 2. Drop heredoc bodies (keep the opener line): a commit message or file written via
+  #    <<'EOF' … EOF is data, not commands, and routinely mentions the very commands guarded here.
+  TEXT="$(printf '%s\n' "$RAW" | sed -z 's/\\\n/ /g' | awk '
+    inbody { if ($0 == tag || $0 ~ "^[[:space:]]*" tag "$") inbody = 0; next }
+    { print }
+    match($0, /<<-?[[:space:]]*['"'"'"]?[A-Za-z_][A-Za-z0-9_]*['"'"'"]?/) {
+      t = substr($0, RSTART, RLENGTH); sub(/^<<-?[[:space:]]*/, "", t); gsub(/['"'"'"]/, "", t)
+      tag = t; inbody = 1
+    }')"
+  # 3. Remove quoted strings in one left-to-right pass (whichever quote opens first wins), so a
+  #    message that merely mentions a flag ("docs: explain --no-verify") isn't mistaken for using it.
+  #    Slurped first, so a multi-line quoted -m message is removed as a whole.
+  CMD="$(printf '%s' "$TEXT" | sed -Ez "s/'[^']*'|\"([^\"\\\\]|\\\\.)*\"//g")"
+  # 4. Evaluate each command segment on its own (split on && || ; | and newlines).
+  SEGMENTS="$(printf '%s\n' "$CMD" | sed -E 's/(&&|\|\||;|\|)/\n/g')"
+
+  # `git` followed by any global options (-C <dir>, -c <k=v>, --git-dir=…) before the subcommand.
+  G='(^|[[:space:](])git([[:space:]]+(-[cC][[:space:]]*[^[:space:]]+|-[a-zA-Z]|--[a-z-]+(=[^[:space:]]+)?))*[[:space:]]+'
+
+  while IFS= read -r SEG; do
+    [ -z "${SEG//[[:space:]]/}" ] && continue
+    m() { printf '%s' "$SEG" | grep -Eq "$1"; }
+
+    # --- verification bypasses (deny)
+    m "${G}(commit|push|merge|rebase|am|cherry-pick|revert)\b.*--no-verify" \
+      && decide deny "Bypassing git hooks (--no-verify) is forbidden — the pre-commit/commit-msg hooks are the verification gate. Fix the failure instead, or report it to the user."
+    m "${G}commit\b.*[[:space:]]-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|$)" \
+      && decide deny "\`git commit -n\` is --no-verify — bypassing the commit hooks is forbidden. Fix the failure instead, or report it to the user."
+    m "(^|[[:space:](])git[[:space:]].*-c[[:space:]]*core\.hooksPath|${G}config\b.*--unset.*core\.hooksPath" \
+      && decide deny "Overriding or unsetting core.hooksPath disables the verification hooks — forbidden."
+    if m "${G}config\b.*core\.hooksPath"; then
+      # Value from the unstripped text (quotes removed), skipping redirects like 2>/dev/null.
+      HP="$(printf '%s\n' "$TEXT" | tr -d "'\"" | grep -Eo 'core\.hooksPath([[:space:]]+[^[:space:]|;&]+)*' | head -1 \
+        | tr ' ' '\n' | sed '1d' | grep -Ev '^([0-9]*>|<|--)' | head -1)"
+      HP="${HP#./}"; HP="${HP%/}"
+      [ -n "$HP" ] && [ "$HP" != ".githooks" ] \
+        && decide deny "core.hooksPath must stay .githooks — changing it disables the verification hooks."
+    fi
+
+    # --- rewriting shared history (deny)
+    m "${G}push\b.*([[:space:]]-[a-zA-Z]*f[a-zA-Z]*([[:space:]]|$)|--force)" \
+      && decide deny "Force-pushing rewrites shared history — escalate to the user instead."
+
+    # --- discarding uncommitted work (deny whole-tree / forced switches, ask for named paths)
+    STAGED_ONLY=0
+    m "${G}restore\b.*([[:space:]]--staged|[[:space:]]-S)([[:space:]]|$)" && ! m '(--worktree|[[:space:]]-W)([[:space:]]|$)' && STAGED_ONLY=1
+    m "${G}(reset\b.*--hard|clean\b.*([[:space:]]-[a-zA-Z]*f|--force)|stash[[:space:]]+(drop|clear)|checkout\b.*[[:space:]](--[[:space:]]+)?\.([[:space:]]|$)|checkout\b.*[[:space:]](-f|--force)([[:space:]]|$)|switch\b.*(--discard-changes|[[:space:]]-f([[:space:]]|$)|--force))" \
+      && decide deny "This discards uncommitted work that may not be yours — escalate to the user instead."
+    [ $STAGED_ONLY = 0 ] && m "${G}restore\b.*[[:space:]]\.([[:space:]]|$)" \
+      && decide deny "This discards uncommitted work that may not be yours — escalate to the user instead."
+    [ $STAGED_ONLY = 0 ] && m "${G}(checkout\b.*[[:space:]]--[[:space:]]|restore\b)" \
+      && decide ask "This discards working-tree changes to the named paths — confirm none of it is the user's in-progress work."
+
+    # --- dev database (deny wipes, ask for rollbacks)
+    m 'artisan[[:space:]]+(migrate:fresh|migrate:reset|db:wipe)' \
+      && decide deny "This wipes the persistent dev database the user tests against. Tests use RefreshDatabase on a separate connection and never need this — escalate if you really do."
+    m 'artisan[[:space:]]+migrate:(rollback|refresh)' \
+      && decide ask "Rolling back migrations on the dev database can drop data the user relies on — confirm first."
+
+    # --- gates (ask)
+    m 'phpstan.*--generate-baseline' \
+      && decide ask "Regenerating the PHPStan baseline hides new errors. Fix new errors at source; only the user may approve a baseline refresh."
+  done <<< "$SEGMENTS"
+
+  # Destructive SQL: the SQL itself is usually quoted, so match the unstripped text — but only when
+  # a SQL client is actually being invoked (outside quotes), not when the text is merely mentioned.
+  printf '%s' "$CMD" | grep -Eq '(^|[[:space:]/])(mysql|mariadb|psql|sqlite3)([[:space:]]|$)|artisan[[:space:]]+(tinker|db)\b' \
+    && printf '%s' "$TEXT" | grep -Eiq '\b(drop[[:space:]]+(table|database|schema)|truncate([[:space:]]+table)?[[:space:]]+[a-z_`])|->truncate\(|Schema::drop' \
+    && decide ask "Destructive SQL against a database — confirm first."
+
+  # Shell writes to secrets files (Edit/Write are covered below).
+  printf '%s' "$TEXT" | grep -Eq '(>|>>|tee([[:space:]]+-a)?|sed[[:space:]]+-i[^|;&]*)[[:space:]]*[^[:space:]|;&]*\.env(\.[a-z]+)?([[:space:]]|$)' \
+    && ! printf '%s' "$TEXT" | grep -Eq '\.env(\.testing)?\.example' \
+    && decide ask "Writing to an environment/secrets file — needs the user's explicit OK."
+
+  # Writes to gate files via the shell (redirects, sed -i, tee, cp/mv/rm/…).
+  printf '%s' "$TEXT" | grep -Eq "(sed[[:space:]]+-i[^|;&]*|(>|>>|tee([[:space:]]+-a)?)[[:space:]]*[^[:space:]|;&]*|(^|[[:space:];&|(])(cp|mv|rm|chmod|ln|truncate)[[:space:]][^|;&]*)(${GATE_PATHS})" \
+    && decide ask "This writes to a verification-gate file. Changing it can weaken what the user relies on to trust autonomous work — needs the user's explicit OK."
+  exit 0
+fi
+
+if [ "$TOOL" = "Edit" ] || [ "$TOOL" = "Write" ] || [ "$TOOL" = "MultiEdit" ] || [ "$TOOL" = "NotebookEdit" ]; then
+  FILE="$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // .tool_input.notebook_path // ""')"
+  REL="${FILE#"${CLAUDE_PROJECT_DIR:-}"/}"
+
+  case "$REL" in
+    *.env.example|*.env.testing.example) ;;
+    .env|*/.env|*.env|*.env.*|.env.*)
+      decide ask "Editing an environment/secrets file — needs the user's explicit OK." ;;
+  esac
+  printf '%s' "$REL" | grep -Eq "^(${GATE_PATHS})" \
+    && decide ask "This file is part of the verification gate. Changing it can weaken what the user relies on to trust autonomous work — needs the user's explicit OK."
+  exit 0
+fi
+
+exit 0
