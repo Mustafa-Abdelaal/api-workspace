@@ -464,14 +464,8 @@ export function WorkspacePage() {
     const projectScope = buildVariableMap(displayBaseUrlProjectVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
     return [baseUrlScopes.session, displayOverrideScope, envScope, projectScope, baseUrlScopes.global]
   }, [baseUrlScopes, displayOverrideScope, displayBaseUrlEnvVars, displayBaseUrlProjectVars])
-  const displayBaseUrl = useMemo(
-    () => resolveEffectiveBaseUrl(resolvedBaseUrl, baseUrlScopeList),
-    [resolvedBaseUrl, baseUrlScopeList],
-  )
-  const displayBaseUrlSource = useMemo(
-    () => resolveBaseUrlSource(resolvedBaseUrl, baseUrlScopes),
-    [resolvedBaseUrl, baseUrlScopes],
-  )
+  const displayBaseUrl = resolveEffectiveBaseUrl(resolvedBaseUrl, baseUrlScopeList)
+  const displayBaseUrlSource = resolveBaseUrlSource(resolvedBaseUrl, baseUrlScopes)
   const canEditActiveProject = canEditProject(activeProject?.my_role)
   const selectedProject = projects?.find((p) => p.id === selectedProjectId)
   const canEditSelectedProject = canEditProject(selectedProject?.my_role)

@@ -131,14 +131,15 @@ export function ScenarioStepCard({
   // A dry run's response defaults to the same truncated single-line preview it always
   // had; this only tracks whether the user asked to see the full body below it.
   const [dryRunBodyExpanded, setDryRunBodyExpanded] = useState(false)
+  const dryRunResponseBody = dryRun?.responseBody
   const parsedDryRunBody = useMemo(() => {
-    if (!dryRun?.responseBody) return null
+    if (!dryRunResponseBody) return null
     try {
-      return { ok: true as const, value: JSON.parse(dryRun.responseBody) }
+      return { ok: true as const, value: JSON.parse(dryRunResponseBody) }
     } catch {
       return { ok: false as const }
     }
-  }, [dryRun?.responseBody])
+  }, [dryRunResponseBody])
 
   // Shared with `HeadersEditor.tsx` — dedupes duplicate project-default rows and
   // suppresses any whose key the step's own headers already override, same

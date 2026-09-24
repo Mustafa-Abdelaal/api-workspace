@@ -12,6 +12,16 @@ interface TunnelStar {
   speed: number
 }
 
+// Generated once per page load, at module scope — random values can't be produced during
+// render (React purity), and a stable field across remounts is indistinguishable to the eye.
+const STARS = Array.from({ length: STAR_COUNT }, () => ({
+  size: 1 + Math.random() * 1.8,
+  left: Math.random() * 100,
+  top: Math.random() * 100,
+  duration: 0.9 + Math.random() * 1.6,
+  delay: Math.random() * 3,
+}))
+
 interface Comet {
   x: number
   y: number
@@ -43,15 +53,6 @@ function setupCanvas(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D
 export function DuelistBackdrop() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const prefersReducedMotion = usePrefersReducedMotion()
-  const starsRef = useRef(
-    Array.from({ length: STAR_COUNT }, () => ({
-      size: 1 + Math.random() * 1.8,
-      left: Math.random() * 100,
-      top: Math.random() * 100,
-      duration: 0.9 + Math.random() * 1.6,
-      delay: Math.random() * 3,
-    })),
-  )
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -77,10 +78,10 @@ export function DuelistBackdrop() {
     function spawnComet() {
       const edge = Math.floor(Math.random() * 4)
       const speed = 9 + Math.random() * 7
-      let x = 0
-      let y = 0
-      let vx = 0
-      let vy = 0
+      let x: number
+      let y: number
+      let vx: number
+      let vy: number
       if (edge === 0) {
         x = Math.random() * width
         y = -20
@@ -233,7 +234,7 @@ export function DuelistBackdrop() {
 
       {/* Deep starfield — deliberately dense/fast twinkle per explicit request (ADR-023 §3.5). */}
       <div aria-hidden data-testid="duelist-starfield" className="absolute inset-0 z-[1]">
-        {starsRef.current.map((star, i) => (
+        {STARS.map((star, i) => (
           <div
             key={i}
             className="absolute rounded-full bg-[#63E6FF]"

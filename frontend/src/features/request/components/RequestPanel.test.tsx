@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -954,5 +954,29 @@ describe('RequestPanel', () => {
       const authHeader = headers.find((h) => h.key.toLowerCase() === 'authorization')
       expect(authHeader?.value).toBe(`Basic ${btoa('alice:secret')}`)
     })
+  })
+})
+
+describe('RequestPanel — Copy as cURL shortcut', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+    resetExecutionStore()
+  })
+
+  it('Ctrl+Shift+C copies the edited draft as cURL', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    const urlInput = screen.getByDisplayValue('/users')
+    await user.clear(urlInput)
+    await user.type(urlInput, '/users/42')
+    await user.keyboard('{Control>}{Shift>}C{/Shift}{/Control}')
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    expect(writeText.mock.calls[0][0]).toContain('/users/42')
+    writeText.mockRestore()
   })
 })

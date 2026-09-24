@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { ChevronRight, ChevronDown, Check, Folder as FolderIcon, FolderOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
@@ -43,13 +43,19 @@ interface FlatRow {
 // navigation and `aria-activedescendant` possible over a nested structure.
 function buildVisibleRows(folders: Folder[], expandedIds: Set<string>): FlatRow[] {
   const rows: FlatRow[] = [{ id: null, name: 'None (root)', depth: 0, hasChildren: false, expanded: false }]
+  // Grouped once per call so the walk stays linear — this runs on every render (arrow keys,
+  // row hover), not behind a memo.
+  const childrenByParent = new Map<string | null, Folder[]>()
+  for (const folder of folders) {
+    const siblings = childrenByParent.get(folder.parent_id) ?? []
+    siblings.push(folder)
+    childrenByParent.set(folder.parent_id, siblings)
+  }
 
   function walk(parentId: string | null, depth: number) {
-    const children = folders
-      .filter((f) => f.parent_id === parentId)
-      .sort((a, b) => a.order - b.order)
+    const children = [...(childrenByParent.get(parentId) ?? [])].sort((a, b) => a.order - b.order)
     for (const folder of children) {
-      const hasChildren = folders.some((f) => f.parent_id === folder.id)
+      const hasChildren = childrenByParent.has(folder.id)
       const expanded = hasChildren && expandedIds.has(folder.id)
       rows.push({ id: folder.id, name: folder.name, depth, hasChildren, expanded })
       if (expanded) walk(folder.id, depth + 1)
@@ -107,10 +113,7 @@ export function FolderTreePicker({ folders, value, onChange, disabled }: FolderT
     }
   }
 
-  const rows = useMemo(
-    () => buildVisibleRows(folders, expandedIdsForRender),
-    [folders, expandedIdsForRender],
-  )
+  const rows = buildVisibleRows(folders, expandedIdsForRender)
 
   function handleSelect(folderId: string | null) {
     onChange(folderId)

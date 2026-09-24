@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useState, useEffect, useEffectEvent, useMemo, useRef, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -243,6 +243,10 @@ export function RequestPanel({
     setCurlCopied(true)
     curlTimerRef.current = setTimeout(() => setCurlCopied(false), 1500)
   }
+  // handleCopyCurl is rebuilt every render; wrapping it keeps it out of the keydown effect's
+  // deps (so it no longer forces a re-subscribe each render) while the shortcut still always
+  // reads the latest request.
+  const onCopyCurlShortcut = useEffectEvent(() => handleCopyCurl())
 
   useEffect(() => {
     return () => { if (curlTimerRef.current) clearTimeout(curlTimerRef.current) }
@@ -332,7 +336,7 @@ export function RequestPanel({
       // never actually wired to a key handler until now (2026-08-24 launch-readiness audit).
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'c' || e.key === 'C')) {
         e.preventDefault()
-        handleCopyCurl()
+        onCopyCurlShortcut()
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         // Always prevent the browser's own Save Page dialog in this workspace, even
@@ -343,7 +347,7 @@ export function RequestPanel({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [handleSend, draftUrl, saveStatus, saveEndpointDraft, handleCopyCurl])
+  }, [handleSend, draftUrl, saveStatus, saveEndpointDraft])
 
   function handleDragStart(e: React.MouseEvent) {
     isDraggingRef.current = true
