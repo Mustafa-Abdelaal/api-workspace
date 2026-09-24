@@ -52,23 +52,3 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 **Why deferred:** Track C's owner-provisioned-account flow (project owner enters a name + email, gets a system-generated temp password to hand off out-of-band) deliberately avoids needing outbound email — this codebase has no `Mail::` usage or mail-transport configuration anywhere in `backend/app`. Building that infrastructure (transactional mail provider, templates, queued sending, delivery-failure handling) is a larger, separate lift than the provisioning problem itself.
 
 **Design intent when implemented:** Once mail infrastructure exists, `ProjectMemberService::create()`'s new-account-provisioning path (see `UserService::createPending`) is the natural hook point — after creating the pending `User` and `temp_password_encrypted`, dispatch a queued `Mailable` with the plaintext password (already computed at that point, before it's discarded) and a link back to the app. This would let the "owner views/copies the password" UI in `MembersTab.tsx`'s pending-member rows become optional rather than the only distribution channel.
-
----
-
-## Folder Drop-Band Indicator Lags Inside a Row
-
-**Deferred from:** Visual guide refresh (2026-09-25)
-
-**Why deferred:** Found while recapturing the Folders visual guide; the drop result is correct, only the preview is wrong, so it was documented and parked rather than fixed inside a docs-only change.
-
-**Design intent when implemented:** `FolderTreePanel.tsx` recomputes `dragOverPosition` only in `handleDragOver`, which dnd-kit fires when the hovered droppable changes, not on every pointer move. Entering a folder row from below therefore shows the "after" line even while the pointer is over the row's middle band ("inside"), though `handleDragEnd` re-resolves the real band at release. Add an `onDragMove` handler that re-runs `resolveHoveredFolder` for the current `over`, and correct the comment above `resolveHoveredFolder` that claims the preview and the drop can never disagree. Then drop the quirk note from `docs/handbook/user-guide/visual-guide-folders.md` §8.
-
----
-
-## Admin Users Table Clips Its Delete Column
-
-**Deferred from:** Visual guide refresh (2026-09-25)
-
-**Why deferred:** Found while recapturing the Admin visual guide; out of scope for a docs-only change.
-
-**Design intent when implemented:** `AdminUsersPage.tsx` wraps a `w-full` table in an `overflow-hidden` card with no horizontal scroll. A long email anywhere in the current list (the seeded `e2e.…@test.local` accounts are enough) widens the Email column and pushes the trailing delete column partly or fully out of view, so an admin can't reach Delete without first filtering to shorter rows. Truncate the email cell (`truncate` + `title`) or make the card scroll horizontally. Then drop the known-issue note from `docs/handbook/user-guide/visual-guide-admin.md` §4.

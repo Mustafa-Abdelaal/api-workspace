@@ -84,7 +84,7 @@ Admin — Users lists **every account on the install**, not just people on your 
 email, an `admin` badge for other admin accounts, how many projects each user belongs to, and when
 the account was created:
 
-![The Admin — Users table: columns for Name, Email, Admin, Projects, Created, with one row showing a yellow "admin" badge and several rows showing project counts as blue links](images/admin/04-admin-users-unfiltered.png)
+![The Admin — Users table: columns for Name, Email, Admin, Projects, Created and a trash-can delete icon on each row, with one row showing a yellow "admin" badge, long test-account emails wrapped onto two lines, and several rows showing project counts as blue links](images/admin/04-admin-users-unfiltered.png)
 
 This install has a few hundred accounts (mostly test/demo data), so the **Filter by name or
 email…** box in the top-right narrows it down fast. Filtering to `example.com` brings it down to a
@@ -92,15 +92,8 @@ manageable handful, each row ending in a trash-can delete icon:
 
 ![The same table filtered to "example.com", showing the first of ~25 matching rows, each with a trash-can delete icon at the right edge of the card](images/admin/05-admin-users-filtered.png)
 
-<details>
-<summary>⚙ Technical note</summary>
-
-Known layout issue: the table has no horizontal scroll, and its card clips anything that overflows
-it. The delete column is the last one, so a long email address anywhere in the current list (like
-the `e2e.…@test.local` accounts in the unfiltered view above) pushes it partly or fully out of
-sight. The icons are still there. Filtering the list down to shorter rows brings them back into
-view.
-</details>
+Long email addresses (like the `e2e.…@test.local` test accounts above) wrap inside their cell
+rather than widening the table, so the delete icon stays in view on every row.
 
 ---
 
