@@ -12,6 +12,10 @@ class ProxyControllerTest extends TestCase
 {
     use RefreshDatabase;
 
+    // Faked targets use a public IP literal, not a hostname: the guard resolves every name
+    // for real and fails closed on one that doesn't resolve, so a made-up hostname would
+    // never reach the fake (and a real one would make the suite depend on live DNS).
+
     // -------------------------------------------------------------------------
     // POST /api/proxy/dispatch
     // -------------------------------------------------------------------------
@@ -21,7 +25,7 @@ class ProxyControllerTest extends TestCase
         $user = User::factory()->create();
 
         Http::fake([
-            'https://api.example.com/*' => Http::response(
+            'https://93.184.215.14/*' => Http::response(
                 ['ok' => true],
                 200,
                 ['X-Custom' => 'yes'],
@@ -30,7 +34,7 @@ class ProxyControllerTest extends TestCase
 
         $response = $this->actingAs($user)->postJson('/api/proxy/dispatch', [
             'method' => 'GET',
-            'url' => 'https://api.example.com/widgets',
+            'url' => 'https://93.184.215.14/widgets',
             'headers' => ['Accept' => 'application/json'],
             'body' => null,
         ]);
@@ -43,7 +47,7 @@ class ProxyControllerTest extends TestCase
         $this->assertIsInt($response->json('durationMs'));
 
         Http::assertSent(function (HttpClientRequest $request) {
-            return $request->url() === 'https://api.example.com/widgets'
+            return $request->url() === 'https://93.184.215.14/widgets'
                 && $request->method() === 'GET';
         });
     }
@@ -52,11 +56,11 @@ class ProxyControllerTest extends TestCase
     {
         $user = User::factory()->create();
 
-        Http::fake(['https://api.example.com/*' => Http::response(['created' => true], 201)]);
+        Http::fake(['https://93.184.215.14/*' => Http::response(['created' => true], 201)]);
 
         $this->actingAs($user)->postJson('/api/proxy/dispatch', [
             'method' => 'POST',
-            'url' => 'https://api.example.com/widgets',
+            'url' => 'https://93.184.215.14/widgets',
             'headers' => ['Content-Type' => 'application/json', 'X-Trace' => 'abc123'],
             'body' => '{"name":"gadget"}',
         ])->assertStatus(200)->assertJsonPath('status', 201);
@@ -72,7 +76,7 @@ class ProxyControllerTest extends TestCase
     {
         $this->postJson('/api/proxy/dispatch', [
             'method' => 'GET',
-            'url' => 'https://api.example.com/widgets',
+            'url' => 'https://93.184.215.14/widgets',
             'headers' => [],
             'body' => null,
         ])->assertStatus(401);
@@ -114,6 +118,291 @@ class ProxyControllerTest extends TestCase
         ])->assertStatus(403);
     }
 
+    // parse_url() keeps the brackets on an IPv6 host ('[::1]'), which used to fail the IP check, fail
+    // DNS, and skip the guard entirely — Guzzle then connected to the literal address directly.
+    public function test_dispatch_rejects_bracketed_ipv6_loopback_literal(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'http://[::1]:8000/api/health',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+    }
+
+    // Reached the backend's own loopback (200) before the bracket fix.
+    public function test_dispatch_rejects_ipv4_mapped_ipv6_loopback_literal(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'http://[::ffff:127.0.0.1]:8000/api/health',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+    }
+
+    // Cloud metadata endpoint via an IPv4-mapped IPv6 literal.
+    public function test_dispatch_rejects_ipv4_mapped_ipv6_cloud_metadata_literal(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'http://[::ffff:169.254.169.254]/latest/meta-data/',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+    }
+
+    // NAT64 (64:ff9b::/96) embeds an IPv4 address — 169.254.169.254 here. filter_var() treats the
+    // IPv6 form as public, but a NAT64 gateway would route it to the private IPv4 target.
+    public function test_dispatch_rejects_nat64_address_embedding_a_private_ipv4(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'http://[64:ff9b::a9fe:a9fe]/latest/meta-data/',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+    }
+
+    // 6to4 (2002::/16) embeds an IPv4 address in bits 16-48 — 127.0.0.1 here.
+    public function test_dispatch_rejects_6to4_address_embedding_a_private_ipv4(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'http://[2002:7f00:1::]/admin',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+    }
+
+    // Teredo (2001::/32) tunnels to an obfuscated IPv4 endpoint; blocked as a whole prefix.
+    public function test_dispatch_rejects_teredo_address(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'http://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+    }
+
+    public function test_dispatch_allows_a_public_ipv6_literal(): void
+    {
+        Http::fake(['*' => Http::response('{"ok":true}', 200)]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'http://[2606:4700:4700::1111]/status',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(200)->assertJsonPath('status', 200);
+    }
+
+    // Not a valid IP to filter_var and not in DNS — this used to skip the guard, then the client's
+    // own resolver (inet_aton) connected to 127.0.0.1.
+    public function test_dispatch_rejects_decimal_ipv4_shorthand_for_loopback(): void
+    {
+        Http::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'http://2130706433:8000/api/health',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+        Http::assertNothingSent();
+    }
+
+    // `127.1` is inet_aton shorthand for 127.0.0.1.
+    public function test_dispatch_rejects_short_form_ipv4_for_loopback(): void
+    {
+        Http::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'http://127.1:8000/api/health',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+        Http::assertNothingSent();
+    }
+
+    // Octal form of 127.0.0.1.
+    public function test_dispatch_rejects_octal_ipv4_for_loopback(): void
+    {
+        Http::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'http://017700000001:8000/api/health',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+        Http::assertNothingSent();
+    }
+
+    // Resolved through the system resolver (/etc/hosts), the same one the client would use.
+    public function test_dispatch_rejects_hostname_resolving_to_loopback(): void
+    {
+        Http::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'http://localhost:8000/api/health',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+        Http::assertNothingSent();
+    }
+
+    // A name nothing resolves is never handed to a client that might resolve it differently
+    // (e.g. hex shorthand `0x7f000001`, which curl accepts as 127.0.0.1): it fails closed as a
+    // network failure without sending anything.
+    public function test_dispatch_fails_closed_on_an_unresolvable_host_without_sending(): void
+    {
+        Http::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'http://0x7f000001:8000/api/health',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(200)
+            ->assertJsonPath('status', 0)
+            ->assertJsonPath('statusText', 'Could not resolve host: 0x7f000001');
+        Http::assertNothingSent();
+    }
+
+    // Guzzle used to follow redirects itself without re-running the guard — a public URL
+    // answering 302 → http://127.0.0.1/… reached loopback.
+    public function test_dispatch_rejects_a_redirect_to_a_private_address(): void
+    {
+        Http::fake([
+            'https://93.184.215.14/*' => Http::response('', 302, ['Location' => 'http://127.0.0.1:8000/api/health']),
+        ]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'https://93.184.215.14/redirect',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+        Http::assertSentCount(1);
+    }
+
+    public function test_dispatch_follows_a_redirect_to_a_public_address_and_returns_the_final_response(): void
+    {
+        Http::fake([
+            'https://93.184.215.14/start' => Http::response('', 302, ['Location' => '/final']),
+            'https://93.184.215.14/final' => Http::response('{"arrived":true}', 200),
+        ]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'https://93.184.215.14/start',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(200)
+            ->assertJsonPath('status', 200)
+            ->assertJsonPath('body', '{"arrived":true}');
+        Http::assertSentCount(2);
+    }
+
+    // Matches the Guzzle behavior it replaces: 303 turns a POST into a body-less GET, and
+    // credentials are not carried to a different origin.
+    public function test_dispatch_redirect_downgrades_post_on_303_and_drops_credentials_cross_origin(): void
+    {
+        Http::fake([
+            'https://93.184.215.14/*' => Http::response('', 303, ['Location' => 'https://1.1.1.1/landing']),
+            'https://1.1.1.1/*' => Http::response('ok', 200),
+        ]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'POST',
+            'url' => 'https://93.184.215.14/submit',
+            'headers' => ['Authorization' => 'Bearer secret', 'Content-Type' => 'application/json'],
+            'body' => '{"a":1}',
+        ])->assertStatus(200)->assertJsonPath('status', 200);
+
+        Http::assertSent(fn (HttpClientRequest $request) => $request->url() === 'https://1.1.1.1/landing'
+            && $request->method() === 'GET'
+            && $request->body() === ''
+            && ! $request->hasHeader('Authorization'));
+    }
+
+    public function test_dispatch_rejects_a_redirect_to_a_non_http_scheme(): void
+    {
+        Http::fake([
+            'https://93.184.215.14/*' => Http::response('', 302, ['Location' => 'file:///etc/passwd']),
+        ]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'https://93.184.215.14/redirect',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+    }
+
+    // Hosts are limited to plain DNS-style names or bracketed IPv6, so nothing between the
+    // guard and curl (e.g. Laravel's URL templating, which strips `{…}`) can change the host.
+    public function test_dispatch_rejects_a_redirect_to_a_host_with_disallowed_characters(): void
+    {
+        Http::fake([
+            'https://93.184.215.14/*' => Http::response('', 307, ['Location' => 'http://{a}example.com/next']),
+        ]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'https://93.184.215.14/redirect',
+            'headers' => [],
+            'body' => null,
+        ])->assertStatus(403);
+        Http::assertSentCount(1);
+    }
+
+    // An oversized error response keeps its real status instead of becoming a 500.
+    public function test_dispatch_truncates_an_oversized_error_response_and_keeps_its_status(): void
+    {
+        Http::fake([
+            'https://93.184.215.14/*' => Http::response(str_repeat('e', 11 * 1024 * 1024), 500),
+        ]);
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'https://93.184.215.14/boom',
+            'headers' => [],
+            'body' => null,
+        ]);
+
+        $response->assertStatus(200)->assertJsonPath('status', 500);
+        $this->assertStringContainsString('truncated', $response->json('body'));
+    }
+
     public function test_dispatch_rejects_non_http_scheme(): void
     {
         $user = User::factory()->create();
@@ -142,7 +431,7 @@ class ProxyControllerTest extends TestCase
 
         $this->actingAs($user)->postJson('/api/proxy/dispatch', [
             'method' => 'TRACE',
-            'url' => 'https://api.example.com/widgets',
+            'url' => 'https://93.184.215.14/widgets',
             'headers' => [],
             'body' => null,
         ])->assertStatus(422)
@@ -154,12 +443,12 @@ class ProxyControllerTest extends TestCase
         $user = User::factory()->create();
 
         Http::fake([
-            'https://api.example.com/*' => Http::response(str_repeat('a', 11 * 1024 * 1024), 200),
+            'https://93.184.215.14/*' => Http::response(str_repeat('a', 11 * 1024 * 1024), 200),
         ]);
 
         $response = $this->actingAs($user)->postJson('/api/proxy/dispatch', [
             'method' => 'GET',
-            'url' => 'https://api.example.com/huge',
+            'url' => 'https://93.184.215.14/huge',
             'headers' => [],
             'body' => null,
         ]);
@@ -179,7 +468,7 @@ class ProxyControllerTest extends TestCase
         $user = User::factory()->create();
 
         Http::fake([
-            'https://api.example.com/*' => Http::response('{}', 200, [
+            'https://93.184.215.14/*' => Http::response('{}', 200, [
                 'Set-Cookie' => [
                     'session=abc; Expires=Wed, 21 Oct 2026 07:28:00 GMT',
                     'theme=dark; Path=/',
@@ -189,7 +478,7 @@ class ProxyControllerTest extends TestCase
 
         $response = $this->actingAs($user)->postJson('/api/proxy/dispatch', [
             'method' => 'GET',
-            'url' => 'https://api.example.com/login',
+            'url' => 'https://93.184.215.14/login',
             'headers' => [],
             'body' => null,
         ]);
