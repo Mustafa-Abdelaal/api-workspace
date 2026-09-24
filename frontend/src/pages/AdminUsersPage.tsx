@@ -127,6 +127,8 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
     })
   }
 
+  const ownedProjects = deleteTarget?.projects.filter((p) => p.role === 'owner') ?? []
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="border-b border-border px-4 h-9 flex items-center gap-3 bg-sidebar">
@@ -391,6 +393,21 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
             <AlertDialogDescription>
               Are you sure you want to delete <strong>{deleteTarget?.name}</strong>? This action
               cannot be undone.
+              {/* The user's `owner` membership is the project's `created_by` row, which
+                  cascade-deletes the whole project (`projects.created_by` FK,
+                  `cascadeOnDelete`) — the plain "cannot be undone" wording didn't say
+                  deleting a user can also silently destroy every project they created, not
+                  just their account (2026-09-16 friction audit; owner role is immutable
+                  per-project, so this list is exact, not a heuristic —
+                  `ProjectMemberService::validateBeforeUpdate`/`delete` both reject changing
+                  or removing it). */}
+              {ownedProjects.length > 0 && (
+                <span className="block mt-2 text-destructive">
+                  This will also permanently delete {ownedProjects.length} project
+                  {ownedProjects.length === 1 ? '' : 's'} {deleteTarget?.name} owns:{' '}
+                  {ownedProjects.map((p) => p.name).join(', ')}.
+                </span>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

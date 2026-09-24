@@ -407,6 +407,13 @@ export function EndpointFormModal({
                 ))}
               </SelectContent>
             </Select>
+            {/* "DTO" is unexplained jargon to anyone who hasn't read the contract-first
+                docs — a QA/first-time persona hits this control with no idea what picking
+                one does (2026-08-24 launch-readiness audit P2). */}
+            <p className="text-[11px] text-muted-foreground">
+              The expected shape of this endpoint&apos;s request body — reuse one from another
+              endpoint to keep both in sync, or leave unset.
+            </p>
           </div>
 
           {/* Folder */}

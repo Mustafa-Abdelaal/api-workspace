@@ -320,6 +320,25 @@ describe('WorkspacePage', () => {
     expect(screen.getByRole('button', { name: 'New Endpoint' })).toBeInTheDocument()
   })
 
+  // Scratchpad's only entry point used to be an incidental side effect of the cURL
+  // import dialog — no direct, discoverable trigger anywhere in the UI (2026-09-16
+  // friction audit). This locks in the empty-state shortcut added as its fix.
+  it('clicking the empty-state "Or send a quick request" button opens a Scratchpad tab', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      selectedProjectId: mockProjects[0].id,
+      openTabs: [],
+      activeTabId: null,
+    })
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Select an endpoint')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: /Or send a quick request/i }))
+
+    expect(useUIStore.getState().activeTabId).toBe('scratchpad')
+    expect(screen.getByRole('tab', { name: /Scratchpad/i })).toBeInTheDocument()
+  })
+
   it('clicking the empty-state "New Endpoint" button opens the create-endpoint modal', async () => {
     const user = userEvent.setup()
     useUIStore.setState({
@@ -689,6 +708,16 @@ describe('WorkspacePage — zero-project empty-state CTA', () => {
   it('shows a primary "Create your first project" button in the zero-project empty state', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create your first project' })).toBeInTheDocument())
+  })
+
+  it('also offers "Or send a quick request" in the true zero-project empty state', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => screen.getByRole('button', { name: /Or send a quick request/i }))
+
+    await user.click(screen.getByRole('button', { name: /Or send a quick request/i }))
+
+    expect(useUIStore.getState().activeTabId).toBe('scratchpad')
   })
 
   it('clicking the empty-state "Create your first project" button opens a create-project modal (Phase 5.12 Track 1)', async () => {

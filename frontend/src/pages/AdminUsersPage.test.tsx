@@ -128,7 +128,7 @@ describe('AdminUsersPage', () => {
   it('opens a confirmation dialog when the delete button is clicked', async () => {
     server.use(
       http.get(`${API}/admin/users`, () =>
-        HttpResponse.json({ data: [adminUser, otherUser] }),
+        HttpResponse.json({ data: [{ ...adminUser, projects: [] }, { ...otherUser, projects: [] }] }),
       ),
     )
     const user = userEvent.setup()
@@ -145,7 +145,7 @@ describe('AdminUsersPage', () => {
   it('calls DELETE and closes the dialog on confirm', async () => {
     server.use(
       http.get(`${API}/admin/users`, () =>
-        HttpResponse.json({ data: [adminUser, otherUser] }),
+        HttpResponse.json({ data: [{ ...adminUser, projects: [] }, { ...otherUser, projects: [] }] }),
       ),
       http.delete(`${API}/admin/users/:id`, () => new HttpResponse(null, { status: 204 })),
     )
@@ -165,7 +165,7 @@ describe('AdminUsersPage', () => {
   it('dismisses the dialog without deleting when Cancel is clicked', async () => {
     server.use(
       http.get(`${API}/admin/users`, () =>
-        HttpResponse.json({ data: [adminUser, otherUser] }),
+        HttpResponse.json({ data: [{ ...adminUser, projects: [] }, { ...otherUser, projects: [] }] }),
       ),
     )
     const user = userEvent.setup()
@@ -179,6 +179,38 @@ describe('AdminUsersPage', () => {
     await waitFor(() =>
       expect(screen.queryByText(/Are you sure you want to delete/i)).not.toBeInTheDocument(),
     )
+  })
+
+  // Deleting a user cascades to every project they own (`projects.created_by`,
+  // `cascadeOnDelete`) — the confirmation used to say only "cannot be undone" with no
+  // hint that whole projects, not just the account, would be destroyed (2026-09-16
+  // friction audit).
+  it('warns that owned projects will also be deleted, listing them by name', async () => {
+    server.use(
+      http.get(`${API}/admin/users`, () =>
+        HttpResponse.json({
+          data: [
+            { ...adminUser, projects: [] },
+            {
+              ...otherUser,
+              projects: [
+                { id: 'p1', name: 'RX', role: 'owner', is_verified: true },
+                { id: 'p2', name: 'Sandbox', role: 'qa', is_verified: false },
+              ],
+            },
+          ],
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText(otherUser.email)).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: `Delete ${otherUser.name}` }))
+    await waitFor(() =>
+      expect(screen.getByText(/will also permanently delete 1 project/i)).toBeInTheDocument(),
+    )
+    expect(screen.getByText(/RX/)).toBeInTheDocument()
+    expect(screen.queryByText(/Sandbox/)).not.toBeInTheDocument()
   })
 
   // ── Filter ─────────────────────────────────────────────────────────────────

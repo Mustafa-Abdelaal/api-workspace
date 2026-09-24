@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Play, FileCode2, BookOpen, Clock, ShieldCheck, Plus, PanelLeft } from 'lucide-react'
+import { Play, FileCode2, BookOpen, Clock, ShieldCheck, Plus, PanelLeft, Terminal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useWindowWidth } from '@/hooks/useWindowWidth'
@@ -58,6 +58,7 @@ function EmptyState({
   hasAnyProjects,
   onNewProject,
   onNewEndpoint,
+  onOpenScratchpad,
   recentEndpoints,
   favoriteEndpoints,
   projects,
@@ -72,6 +73,13 @@ function EmptyState({
   hasAnyProjects: boolean
   onNewProject: () => void
   onNewEndpoint: () => void
+  /** Opens the singleton, project-agnostic Scratchpad tab — previously reachable only
+   *  as an incidental side effect of Import-from-cURL while no endpoint tab was active,
+   *  with no direct, discoverable entry point anywhere in the UI (2026-09-16 friction
+   *  audit). Surfaced here as a lower-commitment alternative to "New Endpoint" for
+   *  the "I just need to hit this URL" persona (CLAUDE.md §20's core tension) — no
+   *  project or saved endpoint required first. */
+  onOpenScratchpad: () => void
   /** Recently opened endpoints (any project) — fills the returning-user empty state
    *  with somewhere to go instead of a dead hero (2026-08-20 UX audit §21). */
   recentEndpoints: RecentEndpoint[]
@@ -140,6 +148,13 @@ function EmptyState({
             })}
           </div>
         )}
+        {/* Scratchpad doesn't require a project — offered here too so picking a
+            project is never a precondition for sending one quick request (2026-09-16
+            friction audit; matches the other two empty-state branches below). */}
+        <Button size="sm" variant="ghost" className="relative h-8 px-3 text-xs" onClick={onOpenScratchpad}>
+          <Terminal size={12} className="mr-1.5" />
+          Or send a quick request
+        </Button>
       </div>
     )
   }
@@ -172,10 +187,16 @@ function EmptyState({
             body="Save request/response pairs per endpoint as documented, replayable scenarios."
           />
         </div>
-        <Button size="sm" className="relative h-8 px-3 text-xs" onClick={onNewEndpoint}>
-          <Plus size={12} className="mr-1.5" />
-          New Endpoint
-        </Button>
+        <div className="relative flex items-center gap-3">
+          <Button size="sm" className="h-8 px-3 text-xs" onClick={onNewEndpoint}>
+            <Plus size={12} className="mr-1.5" />
+            New Endpoint
+          </Button>
+          <Button size="sm" variant="ghost" className="h-8 px-3 text-xs" onClick={onOpenScratchpad}>
+            <Terminal size={12} className="mr-1.5" />
+            Or send a quick request
+          </Button>
+        </div>
       </div>
     )
   }
@@ -207,10 +228,16 @@ function EmptyState({
           body="Save and replay documented request/response pairs for every endpoint scenario."
         />
       </div>
-      <Button size="sm" className="relative h-8 px-3 text-xs" onClick={onNewProject}>
-        <Plus size={12} className="mr-1.5" />
-        Create your first project
-      </Button>
+      <div className="relative flex items-center gap-3">
+        <Button size="sm" className="h-8 px-3 text-xs" onClick={onNewProject}>
+          <Plus size={12} className="mr-1.5" />
+          Create your first project
+        </Button>
+        <Button size="sm" variant="ghost" className="h-8 px-3 text-xs" onClick={onOpenScratchpad}>
+          <Terminal size={12} className="mr-1.5" />
+          Or send a quick request
+        </Button>
+      </div>
     </div>
   )
 }
@@ -282,6 +309,7 @@ export function WorkspacePage() {
   const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
   const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
   const setActiveTab = useUIStore((s) => s.setActiveTab)
+  const openScratchpad = useUIStore((s) => s.openScratchpad)
   const triggerUrlBarFocus = useUIStore((s) => s.triggerUrlBarFocus)
   const triggerScenarioPanel = useUIStore((s) => s.triggerScenarioPanel)
   const triggerRunActiveScenarioSuite = useUIStore((s) => s.triggerRunActiveScenarioSuite)
@@ -403,12 +431,19 @@ export function WorkspacePage() {
   const { data: projects } = useProjectList()
   const activeProject = projects?.find((p) => p.id === activeTab?.projectId)
   const resolvedBaseUrl = activeProject?.base_url ?? ''
-  const { data: displayBaseUrlProjectVars = [] } = useProjectVariableList(activeTab?.projectId ?? null)
+  // `|| null`, not `?? null` — a scratchpad tab's `projectId` is `''` (not `null`/
+  // `undefined`), which `??` doesn't catch. `useProjectVariableList`/`useEnvironmentList`
+  // (via `useGoverningEnvironment`) gate their query on `projectId != null`, so `''` slipped
+  // through as a truthy-looking string and fired `/api/projects//variables` and
+  // `/api/projects//environments` (double-slash, 404) every time a Scratchpad tab was
+  // active — previously unnoticed because Scratchpad had no direct, discoverable entry
+  // point (2026-09-16 friction audit; found immediately after adding one).
+  const { data: displayBaseUrlProjectVars = [] } = useProjectVariableList(activeTab?.projectId || null)
   // Resolved against the active tab's own project, not the raw global
   // `activeEnvironmentId` (used below for the top-bar cycling shortcut, which is
   // legitimately about the raw global value) — otherwise the chip could resolve a
   // foreign project's environment variable while Send resolves the tab's own (F-V3).
-  const { environmentId: displayGoverningEnvironmentId } = useGoverningEnvironment(activeTab?.projectId ?? null)
+  const { environmentId: displayGoverningEnvironmentId } = useGoverningEnvironment(activeTab?.projectId || null)
   const { data: displayBaseUrlEnvVars = [] } = useEnvironmentVariableList(displayGoverningEnvironmentId)
   const { globalScope: displayGlobalScope, overrideScope: displayOverrideScope } =
     usePersonalVariableScopes(activeTab?.projectId || null)
@@ -940,6 +975,7 @@ export function WorkspacePage() {
                 hasAnyProjects={!!projects && projects.length > 0}
                 onNewProject={() => setIsProjectModalOpen(true)}
                 onNewEndpoint={() => setIsEndpointModalOpen(true)}
+                onOpenScratchpad={openScratchpad}
                 recentEndpoints={recentEndpoints}
                 favoriteEndpoints={favoriteEndpoints}
                 projects={projects}
