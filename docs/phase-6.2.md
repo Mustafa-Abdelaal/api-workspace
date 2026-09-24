@@ -706,6 +706,8 @@ This roadmap deliberately does not introduce any new feature area outside what `
 
 **Files:** `frontend/src/features/scenarios/components/EndpointPicker.tsx`, `frontend/src/features/scenarios/components/ScenarioStepCard.tsx`, `frontend/src/features/scenarios/components/EndpointPicker.test.tsx` (+2 cases: testid present with `stepKey`, absent without), `frontend/src/features/scenarios/components/ScenarioSuiteFormModal.test.tsx` (+1 case: 3 steps' pickers get 3 distinct testids, and firing selections across all 3 without sequentially awaiting one to settle before starting the next still lands each pick on its own step).
 
+*(2026-09-24: the cross-step test now lives in `ScenarioSuiteEditView.test.tsx` and runs its three selections back-to-back rather than via `Promise.all` — concurrent click sequences let one picker's 150 ms blur-close race the next, a full-suite-load flake unrelated to cross-wiring.)*
+
 **Deferred:** none — bounded to the one component pair the DOD named; no change to `ScenarioStepCard.tsx`'s own list-level `key` scheme (already correct) or to P1-12's ARIA/keyboard-nav wiring (untouched).
 
 ---

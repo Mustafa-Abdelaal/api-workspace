@@ -1242,10 +1242,10 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
   // Each step's EndpointPicker now carries a stepKey-scoped data-testid (rather than
   // the identical aria-label/placeholder every instance shares) — this proves 3
   // simultaneously-rendered pickers get genuinely distinct identifiers, and that
-  // firing selections across all 3 without sequentially awaiting one to fully settle
-  // before starting the next still lands each pick on its own step.
+  // back-to-back selections across all 3 (no artificial delay between them) each land
+  // on their own step.
 
-  it('rapid, concurrent selections across 3 steps each land on their own step, not a neighboring one', async () => {
+  it('rapid back-to-back selections across 3 steps each land on their own step, not a neighboring one', async () => {
     const thirdEndpoint = { ...mockEndpoints[0], id: '01JRTEST000000ENDP0000003', method: 'GET', path: '/orders' }
     server.use(
       http.get(`${API}/projects/:projectId/endpoints`, () =>
@@ -1278,8 +1278,13 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       await user.click(option)
     }
 
-    // Fire all three selections without sequentially awaiting each to fully settle first.
-    await Promise.all(testIds.map((id, i) => selectInStep(id!, targets[i])))
+    // Back-to-back, with no wait for re-renders/refetches to settle between steps (P2-10's
+    // cross-wiring regression). Not Promise.all: three simultaneous click sequences can't come
+    // from one real user, and interleaving them let picker 2's click blur-close picker 1 before
+    // its option was clicked — a scheduling-dependent flake under full-suite load, not the bug.
+    for (const [i, id] of testIds.entries()) {
+      await selectInStep(id!, targets[i])
+    }
 
     await waitFor(() => {
       testIds.forEach((id, i) => {

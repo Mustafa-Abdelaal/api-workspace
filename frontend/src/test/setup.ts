@@ -1,6 +1,12 @@
 import '@testing-library/jest-dom'
+import { configure } from '@testing-library/react'
 import { server } from './server'
 import { resetMockScenarioRuns, resetMockPersonalVariables } from './handlers'
+
+// findBy*/waitFor default to 1s — enough for a file run alone, not for page-level tests (full
+// WorkspacePage/ScenarioSuiteEditView trees) while 7 jsdom workers share the CPU in a full-suite
+// run. Those failed only under load, never alone. Raised here so no single test needs its own.
+configure({ asyncUtilTimeout: 3000 })
 
 // JSDOM does not implement scrollIntoView — stubbed so EndpointRow's isActive effect doesn't throw
 window.HTMLElement.prototype.scrollIntoView = () => {}
