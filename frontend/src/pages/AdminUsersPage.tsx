@@ -408,6 +408,16 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
                   {ownedProjects.map((p) => p.name).join(', ')}.
                 </span>
               )}
+              {/* Not just projects: `scenario_suites.created_by` and `scenario_runs.created_by`
+                  also cascade, so Workflows they created and runs they triggered go with the
+                  account even in projects they don't own. Always true, so always shown —
+                  counting them would need new API data for a warning that reads the same. */}
+              <span className="block mt-2">
+                Any Workflows {deleteTarget?.name} created and Workflow runs they triggered, in any
+                project, are deleted too. Request history they sent is kept
+                {/* History hangs off endpoints, so it goes with an owned project's cascade. */}
+                {ownedProjects.length > 0 && ', except in the projects above'}.
+              </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

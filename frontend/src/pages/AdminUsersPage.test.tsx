@@ -211,6 +211,34 @@ describe('AdminUsersPage', () => {
     )
     expect(screen.getByText(/RX/)).toBeInTheDocument()
     expect(screen.queryByText(/Sandbox/)).not.toBeInTheDocument()
+    // Request history hangs off endpoints, so it is deleted inside the owned projects.
+    expect(screen.getByText(/Request history they sent is kept, except in the projects above\./i)).toBeInTheDocument()
+  })
+
+  // Workflows (`scenario_suites.created_by`) and runs (`scenario_runs.created_by`) also
+  // cascade on user delete — in every project, not only owned ones — so the dialog says so
+  // even for a user who owns nothing.
+  it('warns that the user\'s Workflows and runs are deleted too, even when they own no projects', async () => {
+    server.use(
+      http.get(`${API}/admin/users`, () =>
+        HttpResponse.json({
+          data: [
+            { ...adminUser, projects: [] },
+            { ...otherUser, projects: [{ id: 'p2', name: 'Sandbox', role: 'qa', is_verified: false }] },
+          ],
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAdminPage()
+    await waitFor(() => expect(screen.getByText(otherUser.email)).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: `Delete ${otherUser.name}` }))
+    await waitFor(() =>
+      expect(screen.getByText(/Workflow runs they triggered, in any project, are deleted too/i)).toBeInTheDocument(),
+    )
+    expect(screen.getByText(/Request history they sent is kept\./i)).toBeInTheDocument()
+    expect(screen.queryByText(/except in the projects above/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/will also permanently delete/i)).not.toBeInTheDocument()
   })
 
   // ── Filter ─────────────────────────────────────────────────────────────────

@@ -147,14 +147,14 @@ before/after state.
 Click the trash icon on any row (except your own — see §8) to remove that account. A confirmation
 guards against fat-fingering it:
 
-![The "Delete user" confirmation dialog: "Are you sure you want to delete Temp Contractor? This action cannot be undone." with Cancel and a red Delete button](images/admin/09-delete-user-confirm.png)
+![The "Delete user" confirmation dialog: "Are you sure you want to delete Temp Contractor? This action cannot be undone. Any Workflows Temp Contractor created and Workflow runs they triggered, in any project, are deleted too. Request history they sent is kept." with Cancel and a red Delete button](images/admin/09-delete-user-confirm.png)
 
 Click **Delete** to confirm, or **Cancel** to back out. This is a hard, permanent delete — there's
 no undo and no soft-delete/trash period. If the user **owns** any projects, the dialog adds a red line
 naming them — "This will also permanently delete N project(s) … owns: …" — because those projects are
-deleted along with the account. For a user who owns nothing, the dialog looks exactly as shown above.
-The dialog doesn't mention it, but any Workflows the user created (in any project) and the Workflow
-runs they triggered are deleted too — see the [Admin guide](admin.md).
+deleted along with the account. The line about Workflows is always there: Workflows the user
+created and runs they triggered go with the account in *every* project, including ones they
+don't own. When the user does own projects, its last sentence becomes "…is kept, except in the projects above", since History goes with those projects — see the [Admin guide](admin.md).
 
 ---
 
