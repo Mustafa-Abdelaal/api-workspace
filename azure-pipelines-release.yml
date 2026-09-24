@@ -17,6 +17,35 @@ pr: none
 # VITE_API_BASE_URL must be defined as a secret pipeline variable (Pipeline > Edit >
 # Variables) or via a linked variable group in the Azure DevOps UI — secret values
 # can't be declared in YAML. It's then available to steps below as $(VITE_API_BASE_URL).
+#
+# ─── macOS CODE SIGNING & NOTARIZATION SETUP (build_mac job) ─────────────────
+# Without this, the DMG/ZIP builds are unsigned and every Mac that opens them
+# shows "app is damaged and can't be opened" / Gatekeeper blocks it outright.
+# See the walkthrough this was introduced with for the full step-by-step.
+#
+#  1. Export your Developer ID Application certificate as a .p12:
+#     Keychain Access > My Certificates > right-click the "Developer ID
+#     Application: <Your Name> (<TEAMID>)" cert > Export > File Format: p12.
+#     Set an export password — you'll need it for CSC_KEY_PASSWORD below.
+#  2. Azure DevOps > Pipelines > Library > Secure files > + Secure file.
+#     Upload the .p12 as "developerID_application.p12" (name must match the
+#     `secureFile:` value in the build_mac job below). Under its
+#     "Pipeline permissions", authorize this pipeline to use it.
+#  3. Pipelines > Library > Variable groups (or Pipeline > Edit > Variables) —
+#     add these as SECRET values:
+#       CSC_KEY_PASSWORD              The .p12 export password from step 1
+#       APPLE_ID                      Your Apple ID email (developer account)
+#       APPLE_APP_SPECIFIC_PASSWORD   App-specific password — generate at
+#                                      appleid.apple.com > Sign-In and Security
+#                                      > App-Specific Passwords (NOT your
+#                                      normal Apple ID password)
+#       APPLE_TEAM_ID                 Your 10-char Team ID, found at
+#                                      developer.apple.com/account under
+#                                      Membership details
+#     electron-builder auto-detects these env vars and notarizes automatically
+#     once the app is signed (no extra "notarize" config needed).
+#  4. Requires an active paid Apple Developer Program membership ($99/yr) —
+#     the Developer ID Application certificate type doesn't exist without one.
 
 jobs:
   - job: build_linux
@@ -90,7 +119,7 @@ jobs:
         displayName: 'Publish Windows artifact'
 
   - job: build_mac
-    displayName: 'Build macOS (DMG + ZIP, Intel & Apple Silicon)'
+    displayName: 'Build, sign & notarize macOS (DMG + ZIP, Intel & Apple Silicon)'
     pool:
       vmImage: macOS-latest
     steps:
@@ -113,9 +142,21 @@ jobs:
         workingDirectory: electron
         displayName: 'Install electron deps'
 
+      - task: DownloadSecureFile@1
+        name: developerCert
+        inputs:
+          secureFile: 'developerID_application.p12'
+        displayName: 'Download Developer ID Application certificate'
+
       - script: npm run dist:mac
         workingDirectory: electron
-        displayName: 'Build macOS (DMG + ZIP for Intel and Apple Silicon)'
+        env:
+          CSC_LINK: $(developerCert.secureFilePath)
+          CSC_KEY_PASSWORD: $(CSC_KEY_PASSWORD)
+          APPLE_ID: $(APPLE_ID)
+          APPLE_APP_SPECIFIC_PASSWORD: $(APPLE_APP_SPECIFIC_PASSWORD)
+          APPLE_TEAM_ID: $(APPLE_TEAM_ID)
+        displayName: 'Build, sign & notarize macOS (DMG + ZIP for Intel and Apple Silicon)'
 
       - task: PublishPipelineArtifact@1
         inputs:

@@ -19,6 +19,11 @@ node_modules/
 # Ignore Electron build output
 electron/dist/
 
+# Code signing material — never commit, use Azure Pipelines Secure Files instead
+*.p12
+*.cer
+*.mobileprovision
+
 graphify-out/
 .graphify_analysis.json
 
