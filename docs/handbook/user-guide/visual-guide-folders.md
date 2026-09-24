@@ -162,11 +162,9 @@ the middle third — what both screenshots above land on — re-parents it as a 
 after the target's existing children. Dragging a folder onto itself or onto one of its own
 descendants is blocked when you let go: the hovered row shows a red "blocked" ring instead of the
 blue one, and the drop handler refuses the move, with the server's own cycle check as defense in
-depth. One quirk: the band indicator
-is only recalculated when the drag *enters* a different row, not as you move within the same row —
-so moving up into a row from below shows the "after" line even once you're over its middle. The
-drop itself re-reads the real position at release, so the result is still decided by where you let
-go; only the preview can lag. Dropping onto the thin strip at
+depth. The band indicator follows the pointer
+continuously, so moving within a row switches the preview between line and ring as you cross the
+band boundaries, and the drop lands exactly where the preview shows. Dropping onto the thin strip at
 the very bottom of the whole list (the **root drop zone**) always moves a folder back to the top
 level — see [§12](#12-moving-an-endpoint-back-out-of-a-folder) for the endpoint equivalent.
 </details>

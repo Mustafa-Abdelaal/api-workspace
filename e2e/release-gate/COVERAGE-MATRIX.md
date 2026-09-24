@@ -52,6 +52,7 @@ in this table **blocks phase completion**.
 | deleting folder moves endpoints to root      | **Folder Cascade Safe** (DOD §3)              |
 | endpoint assigned to folder appears under it | **Folder Tree Renders** — grouped endpoints   |
 | API rejects sub-subfolder (422)              | **Depth Guard Enforced** (DOD §2) 🔬          |
+| drop-band indicator follows the pointer      | Folder drag — preview matches the drop band   |
 
 ---
 

@@ -163,3 +163,42 @@ test.describe('Depth-limit enforcement', () => {
     expect(res.status).toBe(422);
   });
 });
+
+test.describe('Folder drag drop-band indicator', () => {
+  // Regression: the before/inside/after band used to be computed only when the drag entered
+  // a new row (dnd-kit's onDragOver), so a folder dragged up into the row above kept showing
+  // the "after" line even once the pointer sat over that row's middle ("inside") band.
+  test('indicator follows the pointer within a hovered row', async ({ authedPage: page, user, project }) => {
+    const targetName = uniqueName('Target');
+    const draggedName = uniqueName('Dragged');
+    await createFolder(user.token, project.id, { name: targetName, order: 0 });
+    await createFolder(user.token, project.id, { name: draggedName, order: 1 });
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+    await expandProject(page, project.name);
+
+    const targetItem = page.getByRole('treeitem', { name: targetName, exact: true });
+    const targetRow = page.getByTestId('folder-row').filter({ has: targetItem });
+    const draggedRow = page.getByTestId('folder-row').filter({ has: page.getByRole('treeitem', { name: draggedName, exact: true }) });
+    await draggedRow.hover();
+    const handle = await page.getByRole('button', { name: `Drag folder ${draggedName}` }).boundingBox();
+    const target = await targetRow.boundingBox();
+    if (!handle || !target) throw new Error('folder rows not laid out');
+
+    // Grab the handle and move straight up, entering the target row through its bottom band.
+    const x = handle.x + handle.width / 2;
+    const startY = handle.y + handle.height / 2;
+    await page.mouse.move(x, startY);
+    await page.mouse.down();
+    const targetMiddle = target.y + target.height / 2;
+    for (let y = startY - 2; y >= targetMiddle; y -= 2) await page.mouse.move(x, y);
+
+    await expect(targetRow).toHaveClass(/ring-blue-500/);
+
+    await page.mouse.up();
+    await targetItem.click();
+    await expect(page.getByRole('treeitem', { name: draggedName, exact: true })).toHaveAttribute('aria-level', '2');
+  });
+});

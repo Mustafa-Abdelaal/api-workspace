@@ -11,6 +11,7 @@ import {
   useDroppable,
   type Announcements,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragOverEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
@@ -385,7 +386,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   // the two can never disagree about which band the pointer is in. Returns `null` when
   // `over` isn't a folder row at all (an endpoint row, or nothing).
   function resolveHoveredFolder(
-    event: DragOverEvent | DragEndEvent,
+    event: DragMoveEvent | DragOverEvent | DragEndEvent,
   ): { folder: Folder; position: FolderDropPosition } | null {
     const overId = event.over?.id as string | undefined
     const overFolder = overId ? (folders ?? []).find((f) => f.id === overId) : undefined
@@ -414,7 +415,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     setActiveEndpoint(dragged ?? null)
   }
 
-  function handleDragOver(event: DragOverEvent) {
+  function handleDragOver(event: DragMoveEvent | DragOverEvent) {
     if (!draggedFolderId) { setOverInvalid(false); return }
     const overId = event.over?.id as string | undefined
     const hovered = resolveHoveredFolder(event)
@@ -589,6 +590,9 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
       sensors={sensors}
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
+      // dnd-kit fires onDragOver only when the hovered droppable changes, so without this the
+      // band indicator froze at whichever band the pointer entered the row through.
+      onDragMove={handleDragOver}
       onDragEnd={handleDragEnd}
       accessibility={{ announcements }}
     >
