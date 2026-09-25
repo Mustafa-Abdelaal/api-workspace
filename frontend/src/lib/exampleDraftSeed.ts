@@ -1,0 +1,102 @@
+import { HTTP_METHODS } from '@/lib/constants'
+import { parseFormBody } from '@/lib/parseCurl'
+import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
+import type { DraftSeedDefaults } from '@/lib/store'
+import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
+import type { EndpointExample } from '@/types/example'
+
+/** Tab id for an Example's own tab — distinct from its endpoint's tab (whose id is the
+ *  endpoint id), so opening an Example never touches the endpoint tab's draft. */
+export function exampleTabId(exampleId: string): string {
+  return `example:${exampleId}`
+}
+
+function stringifyValue(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+}
+
+/** Query params from the example's own `request_query_params`, else the query string
+ *  of its `request_url` (a Postman-imported example keeps its query only there). */
+function exampleQueryParams(example: EndpointExample): QueryParamRow[] | null {
+  if (example.request_query_params) {
+    return Object.entries(example.request_query_params).map(([key, value]) => ({
+      key,
+      value: stringifyValue(value),
+      enabled: true,
+    }))
+  }
+  const qIndex = example.request_url?.indexOf('?') ?? -1
+  if (example.request_url && qIndex !== -1) {
+    const qs = example.request_url.slice(qIndex + 1)
+    return parseFormBody(qs).filter((p) => p.key).map((p) => ({ key: p.key, value: p.value, enabled: true }))
+  }
+  return null
+}
+
+/** The example's body in the text shape the endpoint's body mode stores: a JSON object
+ *  for Form (buildDraftSeedPatch parses it into rows), `a=b` pairs for urlencoded, pretty
+ *  JSON for raw. */
+function exampleBody(body: Record<string, unknown>, bodyMode: DraftSeedDefaults['bodyMode']): string {
+  if (bodyMode === 'urlencoded') {
+    return Object.entries(body)
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(stringifyValue(value))}`)
+      .join('&')
+  }
+  return JSON.stringify(body, null, 2)
+}
+
+/**
+ * The draft an Example's tab opens with: the endpoint's own seed (its path, path params,
+ * auth and body mode — so base URL, variables and auth resolve exactly as on the endpoint
+ * tab) with the example's method, query params, headers and body laid over it.
+ *
+ * Example tabs never go "unsaved", so editing the example itself (Edit Example) reseeds an
+ * open tab and replaces any scratch edits made in it.
+ *
+ * The example's stored `request_url` is deliberately not used as the URL: depending on
+ * where the example came from it is a fully resolved absolute URL (Save as Example from
+ * History) or a raw Postman template, and either would bypass the project's Base URL.
+ */
+export function buildExampleDraftSeed(endpointSeed: DraftSeedDefaults, example: EndpointExample): DraftSeedDefaults {
+  const method = example.request_method?.toUpperCase()
+  const queryParams = exampleQueryParams(example) ?? endpointSeed.queryParams ?? []
+  const path = endpointSeed.url.split('?')[0]
+  // The example body must pin a body mode that sends it unchanged. Send reads Form/
+  // urlencoded rows, which only hold flat string values — an array, a nested object or a
+  // number/boolean would be dropped or stringified there — so anything else goes out as
+  // Raw (exact JSON). An endpoint that never saved a body has no mode at all, and Send
+  // would then read empty Form rows and drop the body entirely.
+  const exampleBodyValue: unknown = example.request_body
+  const fitsRows = exampleBodyValue != null && typeof exampleBodyValue === 'object' && !Array.isArray(exampleBodyValue) &&
+    Object.values(exampleBodyValue).every((v) => typeof v === 'string')
+  const bodyMode = exampleBodyValue == null
+    ? endpointSeed.bodyMode
+    : fitsRows && endpointSeed.bodyMode !== 'raw' ? (endpointSeed.bodyMode ?? 'form') : 'raw'
+  const qs = queryParams
+    .filter((p) => p.enabled && p.key.trim())
+    .map((p) => `${p.key.trim()}=${p.value}`)
+    .join('&')
+
+  return {
+    ...endpointSeed,
+    method: method && HTTP_METHODS.includes(method as HttpMethod) ? (method as HttpMethod) : endpointSeed.method,
+    url: qs ? `${path}?${qs}` : path,
+    queryParams,
+    // A header masked by History's redaction (an example saved from History) is a
+    // placeholder, not a credential — the endpoint's own auth config supplies the real one.
+    headers: example.request_headers
+      ? Object.entries(example.request_headers).filter(([, value]) => value !== REDACTED_HEADER_VALUE).map(([key, value]) => ({
+          id: crypto.randomUUID(),
+          key,
+          value: stringifyValue(value),
+          enabled: true,
+        }))
+      : endpointSeed.headers,
+    body: example.request_body != null ? exampleBody(example.request_body, bodyMode) : '',
+    bodyMode,
+    // The example's own version, not the endpoint's — lets syncDraftFromServer reseed this
+    // tab when the example itself is edited, and never on an endpoint change.
+    updatedAt: example.updated_at,
+  }
+}

@@ -158,7 +158,12 @@ function _readPersistedTabs(userId: string | null): { openTabs: WorkspaceTab[]; 
     const keys = _tabsStorageKeys(userId)
     const raw = localStorage.getItem(keys.tabs)
     const openTabs: WorkspaceTab[] = raw ? (JSON.parse(raw) as WorkspaceTab[]) : []
-    const activeTabId = localStorage.getItem(keys.activeTab) ?? null
+    const storedActiveTabId = localStorage.getItem(keys.activeTab) ?? null
+    // The active tab may be one that is never persisted (Scratchpad, Workflow, Example) —
+    // fall back to the last restored tab rather than restoring to "no tab selected".
+    const activeTabId = openTabs.some((t) => t.id === storedActiveTabId)
+      ? storedActiveTabId
+      : (openTabs[openTabs.length - 1]?.id ?? null)
     return { openTabs, activeTabId }
   } catch {
     return { openTabs: [], activeTabId: null }
@@ -172,7 +177,9 @@ function _persistTabs(openTabs: WorkspaceTab[], activeTabId: string | null): voi
   // its draft (scenarioDrafts) is in-memory-only too, so there is nothing meaningful to
   // restore across a reload either way. This sidesteps stale-suite-reference handling
   // entirely rather than needing a "was this real suite deleted since" reconciliation pass.
-  localStorage.setItem(keys.tabs, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad' && t.type !== 'scenario')))
+  // Example tabs are excluded too: a throwaway request seeded from the example, whose
+  // draft is in-memory only — reopening the example re-seeds it fresh.
+  localStorage.setItem(keys.tabs, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad' && t.type !== 'scenario' && t.type !== 'example')))
   if (activeTabId != null) {
     localStorage.setItem(keys.activeTab, activeTabId)
   } else {
@@ -431,12 +438,17 @@ interface UIState {
 export type ProjectSettingsSubTab = 'overview' | 'auth' | 'headers' | 'members' | 'contract-health'
 
 export interface WorkspaceTab {
-  /** Discriminates endpoint tabs from project-settings/scratchpad/scenario (Workflow) tabs. */
-  type: 'endpoint' | 'project' | 'scratchpad' | 'scenario'
-  /** For endpoint tabs: endpointId. For project tabs: projectId. */
+  /** Discriminates endpoint tabs from project-settings/scratchpad/scenario (Workflow) tabs,
+   *  and from an Example's own tab (`example`) — a request tab against its endpoint, seeded
+   *  from the example, whose edits are never saved back to the endpoint. */
+  type: 'endpoint' | 'project' | 'scratchpad' | 'scenario' | 'example'
+  /** For endpoint tabs: endpointId. For project tabs: projectId. For example tabs:
+   *  `exampleTabId(exampleId)` (`lib/exampleDraftSeed.ts`). */
   id: string
-  /** Only meaningful for endpoint tabs; empty string for project tabs. */
+  /** For endpoint and example tabs: the endpoint's id. Empty string for project tabs. */
   endpointId: string
+  /** Example tabs only: the example this tab was opened from. */
+  exampleId?: string
   /** Needed to invalidate / resolve the correct endpoint list query. */
   projectId: string
   /** Display label for project tabs (project name). */
@@ -465,6 +477,9 @@ interface TabState {
 
   /** Remove all tabs belonging to the given project. Called on project delete. */
   clearProjectTabs: (projectId: string) => void
+
+  /** Close a deleted endpoint's own tab and every Example tab opened from it. */
+  closeEndpointTabs: (endpointId: string) => void
 
   /**
    * Drop any persisted tab whose projectId isn't in the given list of the
@@ -1007,6 +1022,13 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextActiveId = remaining.find((t) => t.id === activeTabId)?.id ?? remaining[0]?.id ?? null
     _persistTabs(remaining, nextActiveId)
     set({ openTabs: remaining, activeTabId: nextActiveId })
+  },
+
+  closeEndpointTabs: (endpointId) => {
+    const ids = get().openTabs
+      .filter((t) => t.id === endpointId || (t.type === 'example' && t.endpointId === endpointId))
+      .map((t) => t.id)
+    for (const id of ids) get().closeTab(id)
   },
 
   reconcileTabsWithProjects: (validProjectIds) => {

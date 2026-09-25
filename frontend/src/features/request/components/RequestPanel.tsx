@@ -5,6 +5,8 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { BODY_METHODS } from '@/lib/constants'
 import type { WorkspaceTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useExampleList } from '@/features/examples/queries/useExampleList'
+import { buildExampleDraftSeed } from '@/lib/exampleDraftSeed'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -72,6 +74,11 @@ export function RequestPanel({
 }: RequestPanelProps) {
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
+  // An Example's own tab: a request against `endpoint`, seeded from the example instead of
+  // the endpoint's saved draft, and never diffed against / saved back to the endpoint.
+  const isExampleTab = tab.type === 'example'
+  const { data: examples } = useExampleList(isExampleTab ? tab.endpointId : null)
+  const example = isExampleTab ? examples?.find((e) => e.id === tab.exampleId) : undefined
 
   const initDraft = useUIStore((s) => s.initDraft)
   const syncDraftFromServer = useUIStore((s) => s.syncDraftFromServer)
@@ -102,7 +109,7 @@ export function RequestPanel({
   const toggleBaseUrlDisabled = useUIStore((s) => s.toggleBaseUrlDisabled)
 
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
-  const { save: saveEndpointDraft } = useSaveEndpointDraft(tab.id, tab.projectId, endpoint)
+  const { save: saveEndpointDraft } = useSaveEndpointDraft(tab.id, tab.projectId, isExampleTab ? undefined : endpoint)
 
   // Phase 6.2 P2-7 — same data sources EndpointSummaryCard/ContractView already warm for
   // this tab (docs/rules/frontend.md "EndpointSummaryCard Rules") — a cache hit in the
@@ -296,6 +303,15 @@ export function RequestPanel({
       body: endpoint.body ?? '',
       bodyMode: endpoint.body_mode ?? undefined,
     }
+    if (isExampleTab) {
+      // Waits for the example itself, and syncs against the example's version (not the
+      // endpoint's) — editing the example reseeds this tab; endpoint edits never do.
+      if (!example) return
+      const exampleSeed = buildExampleDraftSeed(seedDefaults, example)
+      initDraft(tab.id, exampleSeed)
+      syncDraftFromServer(tab.id, { ...exampleSeed, updatedAt: example.updated_at })
+      return
+    }
     initDraft(tab.id, seedDefaults)
     // Reconciles this open tab with a change made elsewhere (e.g. Project Settings'
     // "remove string from all endpoints" bulk action) — previously the tab silently
@@ -303,7 +319,7 @@ export function RequestPanel({
     // No-ops on its own when the tab has unsaved local edits or the endpoint's
     // `updated_at` hasn't actually moved since this tab's draft was last seeded.
     syncDraftFromServer(tab.id, { ...seedDefaults, updatedAt: endpoint.updated_at })
-  }, [tab.id, endpoint, initDraft, syncDraftFromServer])
+  }, [tab.id, endpoint, isExampleTab, example, initDraft, syncDraftFromServer])
 
   // No more autosave (2026-08-30) — persistence requires the explicit Save button/
   // Ctrl+S below (`saveEndpointDraft`), which sends every endpoint-owned field at
@@ -311,11 +327,11 @@ export function RequestPanel({
   // being flagged by each editor individually — skipped mid-save so this doesn't
   // fight the in-flight 'saving' status `useSaveEndpointDraft` sets.
   useEffect(() => {
-    if (!endpoint || saveStatus === 'saving') return
+    if (!endpoint || isExampleTab || saveStatus === 'saving') return
     const next = formChanges.length > 0 ? 'unsaved' : 'saved'
     if (saveStatus !== next) setSaveStatus(tab.id, next)
     setDraftChanges(tab.id, formChanges)
-  }, [endpoint, formChanges, saveStatus, tab.id, setSaveStatus, setDraftChanges])
+  }, [endpoint, isExampleTab, formChanges, saveStatus, tab.id, setSaveStatus, setDraftChanges])
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {

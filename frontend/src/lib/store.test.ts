@@ -142,6 +142,46 @@ describe('useUIStore.loadExampleIntoDraft', () => {
   })
 })
 
+describe('useUIStore — Example tabs', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  const exampleTab = { type: 'example' as const, id: 'example:01EX', endpointId: '01EP', projectId: '01PR', exampleId: '01EX' }
+
+  it('keeps an Example tab\'s edits on close, like every other tab (UI-10)', () => {
+    useUIStore.getState().openTab(exampleTab)
+    useUIStore.getState().initDraft(exampleTab.id, { method: 'GET', url: '/edited' })
+
+    useUIStore.getState().closeTab(exampleTab.id)
+
+    expect(useUIStore.getState().requestDrafts[exampleTab.id]?.url).toBe('/edited')
+  })
+
+  it('closeEndpointTabs closes the endpoint tab and its Example tabs, leaving other tabs open', () => {
+    const endpointTab = { type: 'endpoint' as const, id: '01EP', endpointId: '01EP', projectId: '01PR' }
+    const otherTab = { type: 'endpoint' as const, id: '01OTHER', endpointId: '01OTHER', projectId: '01PR' }
+    useUIStore.getState().openTab(endpointTab)
+    useUIStore.getState().openTab(otherTab)
+    useUIStore.getState().openTab(exampleTab)
+
+    useUIStore.getState().closeEndpointTabs('01EP')
+
+    expect(useUIStore.getState().openTabs.map((t) => t.id)).toEqual(['01OTHER'])
+  })
+
+  it('does not persist Example tabs across reloads', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: '01EP', endpointId: '01EP', projectId: '01PR' })
+    useUIStore.getState().openTab(exampleTab)
+
+    const persisted = Object.keys(localStorage)
+      .filter((k) => k.startsWith('postboy:open-tabs:'))
+      .flatMap((k) => JSON.parse(localStorage.getItem(k) ?? '[]') as { id: string }[])
+    expect(persisted.map((t) => t.id)).toContain('01EP')
+    expect(persisted.map((t) => t.id)).not.toContain(exampleTab.id)
+  })
+})
+
 // Curl import/edit both call replaceDraft to overwrite a tab's whole request. Before this
 // fix, formRows[tabId] survived untouched, so switching back to Form mode either showed
 // stale rows from before the import (if any existed) or, if formRows was previously cleared

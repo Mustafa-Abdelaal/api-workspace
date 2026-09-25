@@ -5,7 +5,8 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, type WorkspaceTab } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockEndpoints, mockProjects, mockScenarioSuites } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockProjects, mockScenarioSuites, mockExamples } from '@/test/handlers'
+import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { TabBar } from './TabBar'
@@ -102,6 +103,24 @@ describe('TabBar', () => {
   })
 
   // ── Interaction ────────────────────────────────────────────────────────────
+
+  // ── Example tabs ───────────────────────────────────────────────────────────
+
+  it("labels an Example tab with the example's name and never shows an unsaved dot", () => {
+    const example = mockExamples[0]
+    const exampleTab: WorkspaceTab = { type: 'example', id: `example:${example.id}`, endpointId: ep1.id, projectId, exampleId: example.id }
+    useUIStore.setState({ openTabs: [tab(ep1), exampleTab], activeTabId: exampleTab.id, saveStatus: { [exampleTab.id]: 'unsaved' } })
+    const rendered = renderWithProviders(<TabBar />)
+    rendered.queryClient.setQueryData(endpointListQueryKey(projectId), mockEndpoints)
+    rendered.queryClient.setQueryData(exampleListQueryKey(ep1.id), mockExamples)
+    rendered.rerender(<TabBar />)
+
+    const exampleTabEl = screen.getByRole('tab', { name: new RegExp(example.name) })
+    expect(exampleTabEl).toHaveAttribute('aria-selected', 'true')
+    expect(exampleTabEl).toHaveAttribute('title', `Example of ${ep1.name || ep1.path}`)
+    expect(within(exampleTabEl).queryByLabelText('Tab has unsaved changes')).not.toBeInTheDocument()
+    expect(within(exampleTabEl).getByRole('button', { name: `Close ${example.name}` })).toBeInTheDocument()
+  })
 
   it('activates a tab when clicked', async () => {
     const user = userEvent.setup()
@@ -404,6 +423,24 @@ describe('TabBar', () => {
     const menu = await screen.findByRole('dialog')
     await user.type(within(menu).getByPlaceholderText('Filter open tabs…'), 'nonexistent-xyz')
     expect(within(menu).getByText('No matching tabs')).toBeInTheDocument()
+  })
+
+  it("finds an Example tab in the overflow filter by the example's name", async () => {
+    const user = userEvent.setup()
+    const example = mockExamples[0]
+    const exampleTab: WorkspaceTab = { type: 'example', id: `example:${example.id}`, endpointId: ep1.id, projectId, exampleId: example.id }
+    const rendered = renderTabBarWithCache([tab(ep1), exampleTab], ep1.id)
+    rendered.queryClient.setQueryData(exampleListQueryKey(ep1.id), mockExamples)
+    rendered.rerender(<TabBar />)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    await user.click(screen.getByLabelText('2 open tabs — show all'))
+    const menu = await screen.findByRole('dialog')
+    await user.type(within(menu).getByPlaceholderText('Filter open tabs…'), example.name)
+    expect(within(menu).getAllByRole('option')).toHaveLength(1)
+    expect(within(menu).getByText(example.name)).toBeInTheDocument()
   })
 
   it('closes every other tab when "Close others" is clicked in the overflow menu', async () => {

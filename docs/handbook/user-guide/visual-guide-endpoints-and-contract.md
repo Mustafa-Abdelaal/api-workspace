@@ -310,9 +310,9 @@ After a successful send, **Save as Example** stores a documented request/respons
 
 ![The "Save as Example" dialog with a name field, "Happy Path" typed in](images/endpoints-and-contract/25-save-as-example-dialog.png)
 
-It shows up in the **Examples** tab, replayable any time:
+It shows up in the **Examples** tab, replayable any time — **Open** on its row opens it in a new tab of its own, so the endpoint's own tab is left untouched:
 
-![The Examples tab listing "Happy Path" — method GET, timestamp, status 200, with Load/Edit/Delete actions](images/endpoints-and-contract/26-examples-list.png)
+![The Examples tab listing "Happy Path" — method GET, timestamp, status 200, with Open/Edit/Delete actions](images/endpoints-and-contract/26-examples-list.png)
 
 Postboy snapshots the linked DTO/Resource's field list at the exact moment you save an Example. Add a
 field to the Resource afterward (`currency`), and the Example is flagged as stale — a heads-up, not a

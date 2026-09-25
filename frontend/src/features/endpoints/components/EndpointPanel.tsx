@@ -17,7 +17,7 @@ export function EndpointPanel({ projectId, canEdit }: EndpointPanelProps) {
   const activeTabId = useUIStore((s) => s.activeTabId)
   const openTab = useUIStore((s) => s.openTab)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
-  const closeTab = useUIStore((s) => s.closeTab)
+  const closeEndpointTabs = useUIStore((s) => s.closeEndpointTabs)
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingEndpoint, setEditingEndpoint] = useState<Endpoint | undefined>(undefined)
@@ -59,8 +59,8 @@ export function EndpointPanel({ projectId, canEdit }: EndpointPanelProps) {
   }
 
   function handleDeleted(id: string) {
-    // If the deleted endpoint has an open tab, close it
-    closeTab(id)
+    // Close the deleted endpoint's tab and any Example tabs opened from it
+    closeEndpointTabs(id)
   }
 
   return (

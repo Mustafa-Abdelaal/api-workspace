@@ -60,6 +60,10 @@ export function setHeader(headers: Record<string, string>, key: string, value: s
   headers[key] = value
 }
 
+/** What `redactAuthorizationHeader` writes in place of a real `Authorization` value — a
+ *  placeholder, never something to send (loading history/examples back skips it). */
+export const REDACTED_HEADER_VALUE = '[redacted]'
+
 /** Masks the resolved `Authorization` header value (case/whitespace-insensitive key
  * match, same scope `HeadersEditor.tsx`'s reveal toggle already uses) before a request
  * is written to shared, per-endpoint request history — that history is readable by any
@@ -68,7 +72,7 @@ export function setHeader(headers: Record<string, string>, key: string, value: s
 export function redactAuthorizationHeader(headers: Record<string, string>): Record<string, string> {
   const redacted: Record<string, string> = {}
   for (const [key, value] of Object.entries(headers)) {
-    redacted[key] = normalizeHeaderKey(key) === 'authorization' ? '[redacted]' : value
+    redacted[key] = normalizeHeaderKey(key) === 'authorization' ? REDACTED_HEADER_VALUE : value
   }
   return redacted
 }

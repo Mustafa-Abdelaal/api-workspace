@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Settings, Terminal, X, Zap } from 'lucide-react'
+import { BookOpen, ChevronDown, Settings, Terminal, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -7,6 +7,9 @@ import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList, endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useScenarioSuiteList, scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
+import { useExampleList } from '@/features/examples/queries/useExampleList'
+import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
+import { HTTP_METHODS } from '@/lib/constants'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -32,6 +35,7 @@ import type { WorkspaceTab } from '@/lib/store'
 import type { HttpMethod } from '@/types/endpoint'
 import type { Endpoint } from '@/types/endpoint'
 import type { ScenarioSuite } from '@/types/scenario'
+import type { EndpointExample } from '@/types/example'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 
 const METHOD_BOTTOM_BORDER: Record<HttpMethod, string> = {
@@ -185,6 +189,75 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
           onClose(tab.id)
         }}
         aria-label={`Close ${endpoint?.name ?? endpoint?.path ?? 'tab'}`}
+      >
+        <X size={10} />
+      </button>
+    </div>
+  )
+}
+
+// An Example's own tab (opened from the Examples view's Open action). No unsaved dot:
+// its edits are a scratch copy that is never saved back to the endpoint.
+function useExampleTabInfo(tab: WorkspaceTab) {
+  const isExample = tab.type === 'example'
+  const { data: endpoints } = useEndpointList(isExample ? tab.projectId : '')
+  const { data: examples } = useExampleList(isExample ? tab.endpointId : null)
+  const endpoint = isExample ? endpoints?.find((e) => e.id === tab.endpointId) : undefined
+  const example = isExample ? examples?.find((e) => e.id === tab.exampleId) : undefined
+  const exampleMethod = example?.request_method?.toUpperCase() as HttpMethod | undefined
+  const method = exampleMethod && HTTP_METHODS.includes(exampleMethod) ? exampleMethod : endpoint?.method
+  return { example, endpoint, method }
+}
+
+function ExampleTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
+  const { example, endpoint, method } = useExampleTabInfo(tab)
+  const title = example && endpoint ? `Example of ${endpoint.name || endpoint.path}` : undefined
+
+  return (
+    <div
+      role="tab"
+      aria-selected={isActive}
+      tabIndex={0}
+      title={title}
+      className={cn(
+        'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
+        'rounded-t-md text-xs select-none group transition-colors',
+        'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+        isActive
+          ? cn(
+              'bg-background text-foreground border border-b-2 -mb-px z-10',
+              method ? METHOD_BOTTOM_BORDER[method] : 'border-b-border',
+              'border-l-border border-r-border border-t-border',
+            )
+          : 'text-muted-foreground border-r border-border/70 hover:bg-muted/40 hover:text-muted-foreground',
+      )}
+      onClick={() => onActivate(tab.id)}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+    >
+      {example ? (
+        <>
+          <BookOpen size={11} className="shrink-0 text-muted-foreground" />
+          <span className="sr-only">Example: </span>
+          {method && <MethodBadge method={method} className="w-auto" />}
+          <span className="max-w-32 truncate">{example.name}</span>
+          <StatusDot tabId={tab.id} />
+        </>
+      ) : (
+        <span className="text-muted-foreground italic">Loading…</span>
+      )}
+      <button
+        className={cn(
+          'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
+          'text-muted-foreground hover:text-foreground hover:bg-muted',
+          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          isActive && 'opacity-100',
+        )}
+        onClick={(e) => {
+          e.stopPropagation()
+          onClose(tab.id)
+        }}
+        aria-label={`Close ${example?.name ?? 'example tab'}`}
       >
         <X size={10} />
       </button>
@@ -347,6 +420,8 @@ function TabItem({
     content = <ScratchpadTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
   } else if (tab.type === 'scenario') {
     content = <ScenarioTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
+  } else if (tab.type === 'example') {
+    content = <ExampleTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
   } else {
     content = <EndpointTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
   }
@@ -397,6 +472,7 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
   const endpoint = tab.type === 'endpoint' ? endpoints?.find((e) => e.id === tab.endpointId) : undefined
   const { data: suites } = useScenarioSuiteList(tab.type === 'scenario' ? tab.projectId : '')
   const suite = tab.type === 'scenario' ? suites?.find((s) => s.id === tab.id) : undefined
+  const exampleInfo = useExampleTabInfo(tab)
 
   let icon: ReactNode = null
   let label = 'Loading…'
@@ -409,6 +485,9 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
   } else if (tab.type === 'scenario') {
     icon = <Zap size={11} className="shrink-0 text-muted-foreground" />
     label = suite?.name || 'Untitled Workflow'
+  } else if (tab.type === 'example') {
+    icon = <BookOpen size={11} className="shrink-0 text-muted-foreground" />
+    if (exampleInfo.example) label = exampleInfo.example.name
   } else if (endpoint) {
     icon = <MethodBadge method={endpoint.method} className="w-auto" />
     label = endpoint.name || endpoint.path
@@ -494,7 +573,11 @@ function TabOverflowMenu({
       const cached = queryClient.getQueryData<Endpoint[]>(endpointListQueryKey(tab.projectId))
       const endpoint = cached?.find((e) => e.id === tab.endpointId)
       const projectName = projectNameById.get(tab.projectId) ?? ''
-      const haystack = `${endpoint?.name ?? ''} ${endpoint?.path ?? ''} ${projectName}`.toLowerCase()
+      // An Example tab matches on the example's own name (its row label) as well as its endpoint's.
+      const exampleName = tab.type === 'example'
+        ? (queryClient.getQueryData<EndpointExample[]>(exampleListQueryKey(tab.endpointId))?.find((e) => e.id === tab.exampleId)?.name ?? '')
+        : ''
+      const haystack = `${exampleName} ${endpoint?.name ?? ''} ${endpoint?.path ?? ''} ${projectName}`.toLowerCase()
       return haystack.includes(q)
     })
   }, [filter, openTabs, queryClient, projectNameById])

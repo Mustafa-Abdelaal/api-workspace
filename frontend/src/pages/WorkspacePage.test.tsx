@@ -7,7 +7,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedProjectId, mockCreatedEndpointId, mockCreatedScenarioSuiteId } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedProjectId, mockCreatedEndpointId, mockCreatedScenarioSuiteId, mockExamples } from '@/test/handlers'
 import type { CreateScenarioSuitePayload, ScenarioSuite } from '@/types/scenario'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { WorkspacePage } from './WorkspacePage'
@@ -991,5 +991,42 @@ describe('WorkspacePage — Workflow (scenario) tab routing', () => {
     expect(screen.getByDisplayValue('Checkout Flow')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Place Order')).toBeInTheDocument()
     expect(useUIStore.getState().scenarioDrafts[mockCreatedScenarioSuiteId]?.form.name).toBe('Checkout Flow')
+  })
+})
+
+// ── Example tabs ─────────────────────────────────────────────────────────────
+
+describe('WorkspacePage — Example tabs', () => {
+  const projectId = mockProjects[0].id
+  const ep1 = mockEndpoints[0]
+  const example = mockExamples[0]
+  const exampleTab = { type: 'example' as const, id: `example:${example.id}`, endpointId: ep1.id, projectId, exampleId: example.id }
+
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({
+      selectedProjectId: projectId,
+      openTabs: [{ type: 'endpoint' as const, id: ep1.id, endpointId: ep1.id, projectId }, exampleTab],
+      activeTabId: exampleTab.id,
+      isCreatingProject: false,
+    })
+    localStorage.setItem('auth-storage', JSON.stringify({ state: { token: 'valid-token', user: mockUser } }))
+  })
+
+  it('renders the example header and request panel instead of the Run/Contract/Examples/History row', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    expect(await screen.findByText('Edits here aren’t saved to the endpoint')).toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: 'Endpoint view mode' })).not.toBeInTheDocument()
+  })
+
+  it('closes an Example tab whose example no longer exists', async () => {
+    server.use(http.get('http://localhost:8000/api/endpoints/:endpointId/examples', () => HttpResponse.json({ data: [] })))
+    renderWithProviders(<WorkspacePage />)
+
+    await waitFor(() => expect(useUIStore.getState().openTabs.some((t) => t.id === exampleTab.id)).toBe(false))
+    expect(useUIStore.getState().openTabs.map((t) => t.id)).toEqual([ep1.id])
   })
 })

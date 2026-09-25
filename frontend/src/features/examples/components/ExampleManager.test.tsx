@@ -16,8 +16,8 @@ const projectId = mockEndpoints[0].project_id
 
 const tab = { type: 'endpoint' as const, id: endpointId, endpointId, projectId }
 
-function renderManager(onExampleLoaded = vi.fn()) {
-  return renderWithProviders(<ExampleManager tab={tab} onExampleLoaded={onExampleLoaded} />)
+function renderManager() {
+  return renderWithProviders(<ExampleManager tab={tab} />)
 }
 
 async function waitForExamples() {
@@ -160,88 +160,58 @@ describe('ExampleManager', () => {
     )
   })
 
-  // ── Load into draft ──────────────────────────────────────────────────────────
+  // ── Open in its own tab ──────────────────────────────────────────────────────
 
-  it('populates request draft and calls onExampleLoaded when Load is clicked', async () => {
-    const user = userEvent.setup()
-    const onExampleLoaded = vi.fn()
-    renderManager(onExampleLoaded)
-    await waitForExamples()
-
-    await user.click(screen.getByRole('button', { name: 'Load Happy Path' }))
-
-    const draft = useUIStore.getState().requestDrafts[endpointId]
-    expect(draft).toBeDefined()
-    expect(draft.headers).toHaveLength(1)
-    expect(draft.headers[0].key).toBe('Authorization')
-    expect(draft.headers[0].value).toBe('Bearer token')
-    expect(draft.headers[0].enabled).toBe(true)
-    expect(onExampleLoaded).toHaveBeenCalledOnce()
-  })
-
-  it('sets empty headers and body when example has no request data', async () => {
+  it('opens the example in its own tab without touching the endpoint tab\'s draft', async () => {
     const user = userEvent.setup()
     renderManager()
     await waitForExamples()
+    const endpointDraftBefore = useUIStore.getState().requestDrafts[endpointId]
 
-    await user.click(screen.getByRole('button', { name: 'Load Unauthenticated' }))
+    await user.click(screen.getByRole('button', { name: 'Open Happy Path' }))
 
-    const draft = useUIStore.getState().requestDrafts[endpointId]
-    expect(draft.headers).toHaveLength(0)
-    expect(draft.body).toBe('')
+    const exampleId = mockExamples[0].id
+    const state = useUIStore.getState()
+    expect(state.openTabs).toContainEqual({
+      type: 'example',
+      id: `example:${exampleId}`,
+      endpointId,
+      projectId,
+      exampleId,
+    })
+    expect(state.activeTabId).toBe(`example:${exampleId}`)
+    expect(state.requestDrafts[endpointId]).toBe(endpointDraftBefore)
+    expect(state.saveStatus[endpointId]).toBeUndefined()
   })
 
-  it('clears formRows when loading an example in raw mode', async () => {
+  it('closes the example\'s tab when the example is deleted', async () => {
     const user = userEvent.setup()
-    useUIStore.setState((s) => ({
-      ...s,
-      bodyModes: { [endpointId]: 'raw' },
-      formRows: {
-        [endpointId]: [{ id: 'stale-row', key: 'old_key', value: 'old_val', enabled: true }],
-      },
-    }))
     renderManager()
     await waitForExamples()
+    await user.click(screen.getByRole('button', { name: 'Open Happy Path' }))
+    const exampleTabIdValue = `example:${mockExamples[0].id}`
+    expect(useUIStore.getState().openTabs.some((t) => t.id === exampleTabIdValue)).toBe(true)
 
-    await user.click(screen.getByRole('button', { name: 'Load Happy Path' }))
+    await user.click(screen.getByRole('button', { name: 'Delete Happy Path' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
 
-    const rows = useUIStore.getState().formRows[endpointId]
-    expect(rows).toHaveLength(0)
-  })
-
-  it('parses body into formRows when loading an example in form mode', async () => {
-    const user = userEvent.setup()
-    server.use(
-      http.get(`${API}/endpoints/:endpointId/examples`, () =>
-        HttpResponse.json({
-          data: [
-            {
-              ...mockExamples[0],
-              request_body: { email: 'test@example.com', password: 'secret' },
-            },
-            mockExamples[1],
-          ],
-        }),
-      ),
+    await waitFor(() =>
+      expect(useUIStore.getState().openTabs.some((t) => t.id === exampleTabIdValue)).toBe(false),
     )
-    useUIStore.setState((s) => ({
-      ...s,
-      bodyModes: { [endpointId]: 'form' },
-      formRows: {
-        [endpointId]: [{ id: 'stale-row', key: 'old_key', value: 'old_val', enabled: true }],
-      },
-    }))
+  })
+
+  it('switches to an already-open example tab instead of opening a duplicate', async () => {
+    const user = userEvent.setup()
     renderManager()
     await waitForExamples()
 
-    await user.click(screen.getByRole('button', { name: 'Load Happy Path' }))
+    await user.click(screen.getByRole('button', { name: 'Open Happy Path' }))
+    useUIStore.getState().setActiveTab(endpointId)
+    await user.click(screen.getByRole('button', { name: 'Open Happy Path' }))
 
-    const rows = useUIStore.getState().formRows[endpointId]
-    expect(rows).toHaveLength(2)
-    expect(rows[0].key).toBe('email')
-    expect(rows[0].value).toBe('test@example.com')
-    expect(rows[1].key).toBe('password')
-    expect(rows[1].value).toBe('secret')
+    const state = useUIStore.getState()
+    expect(state.openTabs.filter((t) => t.type === 'example')).toHaveLength(1)
+    expect(state.activeTabId).toBe(`example:${mockExamples[0].id}`)
   })
 
   // ── Response preview ─────────────────────────────────────────────────────────

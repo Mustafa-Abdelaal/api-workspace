@@ -12,6 +12,7 @@ import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useFieldListForDTO, useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { computeExampleContractDrift } from '@/lib/exampleContractDrift'
+import { exampleTabId } from '@/lib/exampleDraftSeed'
 import { methodColorClass, formatTimestamp } from '@/components/journal/journalUtils'
 import { JsonBlock } from '@/components/ReadableJson'
 import { ExampleFormModal } from './ExampleFormModal'
@@ -20,7 +21,6 @@ import type { EndpointExample } from '@/types/example'
 
 interface ExampleManagerProps {
   tab: WorkspaceTab
-  onExampleLoaded: () => void
 }
 
 function statusCodeColor(code: number): string {
@@ -30,9 +30,10 @@ function statusCodeColor(code: number): string {
   return 'text-green-700 dark:text-green-400'
 }
 
-export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
+export function ExampleManager({ tab }: ExampleManagerProps) {
   const { data: examples, isLoading, isError } = useExampleList(tab.endpointId)
-  const loadExampleIntoDraft = useUIStore((s) => s.loadExampleIntoDraft)
+  const openTab = useUIStore((s) => s.openTab)
+  const closeTab = useUIStore((s) => s.closeTab)
   const deleteExample = useDeleteExample(tab.endpointId)
   const createExample = useCreateExample(tab.endpointId)
 
@@ -66,18 +67,17 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
     ? computeExampleContractDrift(selectedExample.contract_snapshot, currentDtoFields, currentResourceFields)
     : null
 
-  function handleLoad(example: EndpointExample) {
-    const headers = Object.entries(example.request_headers ?? {}).map(([key, value]) => ({
-      id: crypto.randomUUID(),
-      key,
-      value,
-      enabled: true,
-    }))
-    const body = example.request_body != null
-      ? JSON.stringify(example.request_body, null, 2)
-      : ''
-    loadExampleIntoDraft(tab.id, headers, body)
-    onExampleLoaded()
+  // Opens the example in its own tab (like Postman) instead of overwriting this endpoint
+  // tab's draft — so the endpoint never shows the example as unsaved changes. Reopening an
+  // already-open example just switches to its tab.
+  function handleOpen(example: EndpointExample) {
+    openTab({
+      type: 'example',
+      id: exampleTabId(example.id),
+      endpointId: tab.endpointId,
+      projectId: tab.projectId,
+      exampleId: example.id,
+    })
   }
 
   function handleEdit(example: EndpointExample) {
@@ -100,6 +100,8 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
     // (2026-08-20 UX audit P1-5 remainder).
     const example = sorted.find((e) => e.id === id)
     await deleteExample.mutateAsync(id)
+    // Its tab (if open) would otherwise sit in the tab bar on "Loading…" forever.
+    closeTab(exampleTabId(id))
     if (selectedExampleId === id) setSelectedExampleId(null)
     setDeletingId(null)
     if (example) {
@@ -226,11 +228,11 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
               <div className="shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                 <button
                   className="h-6 px-2 text-[10px] font-medium text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 border border-blue-400/30 hover:border-blue-400/60 rounded transition-colors"
-                  onClick={(e) => { e.stopPropagation(); handleLoad(example) }}
-                  aria-label={`Load ${example.name}`}
-                  title="Load into request panel"
+                  onClick={(e) => { e.stopPropagation(); handleOpen(example) }}
+                  aria-label={`Open ${example.name}`}
+                  title="Open in a new tab"
                 >
-                  Load
+                  Open
                 </button>
                 <button
                   className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground border border-border rounded transition-colors"

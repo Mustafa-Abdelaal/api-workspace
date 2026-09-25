@@ -25,6 +25,8 @@ import { RequestPanel } from '@/features/request/components/RequestPanel'
 import { ScratchpadPanel } from '@/features/request/components/ScratchpadPanel'
 import { ContractView } from '@/features/dtos/components/ContractView'
 import { ExampleManager } from '@/features/examples/components/ExampleManager'
+import { ExampleTabHeader } from '@/features/examples/components/ExampleTabHeader'
+import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import { GlobalVariablesPanel } from '@/features/variables/components/GlobalVariablesPanel'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
@@ -399,10 +401,13 @@ export function WorkspacePage() {
   }, [sidebarWidth, setSidebarWidth])
 
   // Fetch the full endpoint object for the active tab (data is cached from TabBar/sidebar)
-  const { data: endpoints } = useEndpointList(activeTab?.type === 'endpoint' ? (activeTab.projectId ?? '') : '')
-  const activeEndpoint = activeTab?.type === 'endpoint'
-    ? endpoints?.find((e) => e.id === activeTab.endpointId)
+  // Example tabs run against their endpoint too (same base URL, auth and variables).
+  const isRequestTab = activeTab?.type === 'endpoint' || activeTab?.type === 'example'
+  const { data: endpoints } = useEndpointList(isRequestTab ? (activeTab?.projectId ?? '') : '')
+  const activeEndpoint = isRequestTab
+    ? endpoints?.find((e) => e.id === activeTab?.endpointId)
     : undefined
+  const { data: activeEndpointExamples } = useExampleList(activeTab?.type === 'example' ? activeTab.endpointId : null)
 
   // Save status + the manual Save action live at this level (not just inside RequestPanel)
   // so the Run/Contract/Examples/History tab row below can show them directly — folding
@@ -415,7 +420,8 @@ export function WorkspacePage() {
   const { save: saveActiveEndpointDraft } = useSaveEndpointDraft(
     activeTab?.id ?? '',
     activeTab?.type === 'endpoint' ? (activeTab.projectId ?? '') : '',
-    activeEndpoint,
+    // Never an Example tab's endpoint — its draft is a scratch copy, not the endpoint's.
+    activeTab?.type === 'endpoint' ? activeEndpoint : undefined,
   )
 
   // Resolve base URL for the active endpoint's project.
@@ -588,12 +594,19 @@ export function WorkspacePage() {
     setViewMode('run')
   }, [activeTab?.id])
 
-  // Prune stale persisted tabs whose endpoint no longer exists
+  // Prune stale persisted tabs whose endpoint no longer exists — and Example tabs whose
+  // example has since been deleted.
   useEffect(() => {
-    if (activeTab?.type === 'endpoint' && endpoints !== undefined && activeEndpoint === undefined) {
+    if (isRequestTab && activeTab && endpoints !== undefined && activeEndpoint === undefined) {
+      closeTab(activeTab.id)
+    } else if (
+      activeTab?.type === 'example' &&
+      activeEndpointExamples !== undefined &&
+      !activeEndpointExamples.some((e) => e.id === activeTab.exampleId)
+    ) {
       closeTab(activeTab.id)
     }
-  }, [activeTab, endpoints, activeEndpoint, closeTab])
+  }, [activeTab, isRequestTab, endpoints, activeEndpoint, activeEndpointExamples, closeTab])
 
   // Ctrl+W / Cmd+W — close active tab (guard: no-op when only one tab open).
   // Web: keydown listener (preventDefault blocks browser tab close).
@@ -781,6 +794,34 @@ export function WorkspacePage() {
     </>
   )
 
+  // Shared by endpoint tabs (Run view) and Example tabs — both are a request against
+  // `activeTab.endpointId`; only the chrome around it differs. An Example tab has no
+  // Contract view of its own, so its contract links open the endpoint's tab instead.
+  const openActiveEndpointTab = () => {
+    if (activeEndpoint) openTab({ type: 'endpoint', id: activeEndpoint.id, endpointId: activeEndpoint.id, projectId: activeEndpoint.project_id })
+  }
+  const requestPanel = activeTab && (
+    <RequestPanel
+      tab={activeTab}
+      resolvedBaseUrl={resolvedBaseUrl}
+      displayBaseUrl={displayBaseUrl}
+      displayBaseUrlSource={displayBaseUrlSource}
+      projectDefaultAuthType={activeProject?.default_auth_type}
+      projectDefaultAuthConfig={activeProject?.default_auth_config as AuthConfig | null | undefined}
+      onNavigateToContract={activeTab.type === 'example' ? openActiveEndpointTab : () => setViewMode('contract')}
+      onNavigateToContractField={(resourceId, fieldName) => {
+        if (activeTab.type === 'example') {
+          openActiveEndpointTab()
+          return
+        }
+        setViewMode('contract')
+        openResourceFieldManager(resourceId, fieldName)
+      }}
+      onOpenBaseUrlSettings={handleOpenBaseUrlSettings}
+      onOpenBaseUrlVariable={handleOpenBaseUrlVariable}
+    />
+  )
+
   return (
     <WorkspaceErrorBoundary>
     <div className="h-screen flex flex-col overflow-hidden bg-background text-foreground">
@@ -846,6 +887,11 @@ export function WorkspacePage() {
                 </div>
               ) : activeTab.type === 'scenario' ? (
                 <ScenarioTabView tabId={activeTab.id} projectId={activeTab.projectId} />
+              ) : activeTab.type === 'example' ? (
+                <>
+                  <ExampleTabHeader tab={activeTab} endpoint={activeEndpoint} />
+                  <div className="flex-1 overflow-hidden flex flex-col">{requestPanel}</div>
+                </>
               ) : (
               <>
                 {/* View mode toggle */}
@@ -923,31 +969,12 @@ export function WorkspacePage() {
                 )}
 
                 <div className="flex-1 overflow-hidden flex flex-col">
-                  {viewMode === 'run' && (
-                    <RequestPanel
-                      tab={activeTab}
-                      resolvedBaseUrl={resolvedBaseUrl}
-                      displayBaseUrl={displayBaseUrl}
-                      displayBaseUrlSource={displayBaseUrlSource}
-                      projectDefaultAuthType={activeProject?.default_auth_type}
-                      projectDefaultAuthConfig={activeProject?.default_auth_config as AuthConfig | null | undefined}
-                      onNavigateToContract={() => setViewMode('contract')}
-                      onNavigateToContractField={(resourceId, fieldName) => {
-                        setViewMode('contract')
-                        openResourceFieldManager(resourceId, fieldName)
-                      }}
-                      onOpenBaseUrlSettings={handleOpenBaseUrlSettings}
-                      onOpenBaseUrlVariable={handleOpenBaseUrlVariable}
-                    />
-                  )}
+                  {viewMode === 'run' && requestPanel}
                   {viewMode === 'contract' && activeEndpoint && (
                     <ContractView endpoint={activeEndpoint} tabId={activeTab.id} canEdit={canEditActiveProject} />
                   )}
                   {viewMode === 'examples' && (
-                    <ExampleManager
-                      tab={activeTab}
-                      onExampleLoaded={() => setViewMode('run')}
-                    />
+                    <ExampleManager tab={activeTab} />
                   )}
                   {viewMode === 'history' && (
                     <RequestJournal

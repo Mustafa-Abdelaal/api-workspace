@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest'
+import { buildExampleDraftSeed, exampleTabId } from './exampleDraftSeed'
+import type { DraftSeedDefaults } from './store'
+import type { EndpointExample } from '@/types/example'
+
+const endpointSeed: DraftSeedDefaults = {
+  method: 'POST',
+  url: '/users/:id?verbose=1',
+  headers: [{ id: 'h1', key: 'X-Endpoint', value: 'yes', enabled: true }],
+  queryParams: [{ key: 'verbose', value: '1', enabled: true }],
+  pathParams: { id: '42' },
+  authType: 'inherit',
+  body: '{"from":"endpoint"}',
+  bodyMode: 'raw',
+  updatedAt: '2026-09-01T00:00:00Z',
+}
+
+function makeExample(overrides: Partial<EndpointExample> = {}): EndpointExample {
+  return {
+    id: '01EXAMPLE',
+    endpoint_id: '01ENDPOINT',
+    name: 'Happy Path',
+    request_method: null,
+    request_url: null,
+    request_headers: null,
+    request_query_params: null,
+    request_body: null,
+    response_status_code: 200,
+    response_body: null,
+    contract_snapshot: null,
+    order: 0,
+    created_at: '2026-09-01T00:00:00Z',
+    updated_at: '2026-09-01T00:00:00Z',
+    ...overrides,
+  }
+}
+
+describe('exampleTabId', () => {
+  it('namespaces the example id so it never collides with an endpoint tab id', () => {
+    expect(exampleTabId('01EXAMPLE')).toBe('example:01EXAMPLE')
+  })
+})
+
+describe('buildExampleDraftSeed', () => {
+  it("keeps the endpoint's path, path params, auth and body mode", () => {
+    const seed = buildExampleDraftSeed(endpointSeed, makeExample())
+    expect(seed.url.split('?')[0]).toBe('/users/:id')
+    expect(seed.pathParams).toEqual({ id: '42' })
+    expect(seed.authType).toBe('inherit')
+    expect(seed.bodyMode).toBe('raw')
+  })
+
+  it("versions the draft by the example's updated_at, not the endpoint's", () => {
+    expect(buildExampleDraftSeed(endpointSeed, makeExample({ updated_at: '2026-09-20T10:00:00Z' })).updatedAt).toBe('2026-09-20T10:00:00Z')
+  })
+
+  it("uses the example's method, headers and body", () => {
+    const seed = buildExampleDraftSeed(endpointSeed, makeExample({
+      request_method: 'put',
+      request_headers: { Accept: 'application/json' },
+      request_body: { name: 'Ada' },
+    }))
+    expect(seed.method).toBe('PUT')
+    expect(seed.headers?.map((h) => [h.key, h.value, h.enabled])).toEqual([['Accept', 'application/json', true]])
+    expect(seed.body).toBe('{\n  "name": "Ada"\n}')
+  })
+
+  it("falls back to the endpoint's method and headers when the example has none, and sends no body", () => {
+    const seed = buildExampleDraftSeed(endpointSeed, makeExample({ request_method: 'TRACE' }))
+    expect(seed.method).toBe('POST')
+    expect(seed.headers).toEqual(endpointSeed.headers)
+    expect(seed.body).toBe('')
+  })
+
+  it('drops an Authorization header that History redacted, leaving auth to the endpoint config', () => {
+    const seed = buildExampleDraftSeed(endpointSeed, makeExample({
+      request_headers: { Authorization: '[redacted]', Accept: 'application/json' },
+    }))
+    expect(seed.headers?.map((h) => h.key)).toEqual(['Accept'])
+  })
+
+  it("uses the example's query params and rebuilds the URL from them", () => {
+    const seed = buildExampleDraftSeed(endpointSeed, makeExample({ request_query_params: { page: '2', q: 'x' } }))
+    expect(seed.queryParams).toEqual([
+      { key: 'page', value: '2', enabled: true },
+      { key: 'q', value: 'x', enabled: true },
+    ])
+    expect(seed.url).toBe('/users/:id?page=2&q=x')
+  })
+
+  it("reads query params from the example's URL when it has no separate list (Postman imports)", () => {
+    const seed = buildExampleDraftSeed(endpointSeed, makeExample({ request_url: '{{base_url}}/users/7?page=3' }))
+    expect(seed.queryParams).toEqual([{ key: 'page', value: '3', enabled: true }])
+    expect(seed.url).toBe('/users/:id?page=3')
+  })
+
+  it("keeps the endpoint's query params when the example has none", () => {
+    expect(buildExampleDraftSeed(endpointSeed, makeExample()).url).toBe('/users/:id?verbose=1')
+  })
+
+  it('pins Form mode for a flat all-string example body when the endpoint has never saved a body mode', () => {
+    const seed = buildExampleDraftSeed({ ...endpointSeed, bodyMode: undefined }, makeExample({ request_body: { email: 'a@b.com' } }))
+    expect(seed.bodyMode).toBe('form')
+    expect(seed.body).toBe('{\n  "email": "a@b.com"\n}')
+  })
+
+  it('pins Raw mode for a nested example body when the endpoint has no body mode', () => {
+    const seed = buildExampleDraftSeed({ ...endpointSeed, bodyMode: undefined }, makeExample({ request_body: { items: [{ sku: 'A' }] } }))
+    expect(seed.bodyMode).toBe('raw')
+  })
+
+  it('sends typed, array and nested bodies as Raw so they replay exactly, even on a Form endpoint', () => {
+    const formEndpoint = { ...endpointSeed, bodyMode: 'form' as const }
+    const typed = buildExampleDraftSeed(formEndpoint, makeExample({ request_body: { qty: 2, active: true } }))
+    expect(typed.bodyMode).toBe('raw')
+    expect(typed.body).toBe('{\n  "qty": 2,\n  "active": true\n}')
+    const array = buildExampleDraftSeed({ ...endpointSeed, bodyMode: undefined }, makeExample({ request_body: ['id1', 'id2'] as unknown as Record<string, unknown> }))
+    expect(array.bodyMode).toBe('raw')
+    expect(array.body).toBe('[\n  "id1",\n  "id2"\n]')
+  })
+
+  it("keeps the endpoint's body mode when the example has no body", () => {
+    expect(buildExampleDraftSeed({ ...endpointSeed, bodyMode: 'urlencoded' }, makeExample()).bodyMode).toBe('urlencoded')
+  })
+
+  it('writes a form example body as JSON for Form mode and as a=b pairs for urlencoded mode', () => {
+    const example = makeExample({ request_body: { email: 'c@d.com', note: '' } })
+    expect(buildExampleDraftSeed({ ...endpointSeed, bodyMode: 'form' }, example).body).toBe('{\n  "email": "c@d.com",\n  "note": ""\n}')
+    expect(buildExampleDraftSeed({ ...endpointSeed, bodyMode: 'urlencoded' }, example).body).toBe('email=c%40d.com&note=')
+  })
+})

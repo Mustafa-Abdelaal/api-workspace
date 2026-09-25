@@ -24,8 +24,9 @@ function collectUnresolved(value: string, scopes: Array<Record<string, string>>,
  * user-authored `{{var}}` token of their own. */
 export function useUnresolvedVariablesForActiveRequest(): string[] {
   const activeTab = useActiveTab()
-  const tabId = activeTab?.type === 'endpoint' || activeTab?.type === 'scratchpad' ? activeTab.id : null
-  const projectId = activeTab?.type === 'endpoint' ? activeTab.projectId : null
+  const isProjectRequestTab = activeTab?.type === 'endpoint' || activeTab?.type === 'example'
+  const tabId = isProjectRequestTab || activeTab?.type === 'scratchpad' ? activeTab.id : null
+  const projectId = isProjectRequestTab ? activeTab.projectId : null
 
   const draft = useUIStore((s) => (tabId ? s.requestDrafts[tabId] : undefined))
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)

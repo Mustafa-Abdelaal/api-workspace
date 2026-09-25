@@ -84,7 +84,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const activeTabId = useUIStore((s) => s.activeTabId)
   const openTab = useUIStore((s) => s.openTab)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
-  const closeTab = useUIStore((s) => s.closeTab)
+  const closeEndpointTabs = useUIStore((s) => s.closeEndpointTabs)
   const initDraft = useUIStore((s) => s.initDraft)
 
   const { data: defaultHeaders } = useProjectDefaultHeaders(projectId)
@@ -316,7 +316,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   }
 
   function handleEndpointDeleted(id: string) {
-    closeTab(id)
+    closeEndpointTabs(id)
   }
 
   function handleAddEndpoint(folderId: string | null = null) {

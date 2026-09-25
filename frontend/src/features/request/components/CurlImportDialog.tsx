@@ -166,8 +166,9 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
       body: parsed.body,
     }
 
-    // If active tab is not an endpoint tab, open scratchpad and populate it
-    const isEndpointTab = activeTabId != null && openTabs.find((t) => t.id === activeTabId)?.type === 'endpoint'
+    // If active tab is not an endpoint (or Example) request tab, open scratchpad and populate it
+    const activeTabType = activeTabId != null ? openTabs.find((t) => t.id === activeTabId)?.type : undefined
+    const isEndpointTab = activeTabType === 'endpoint' || activeTabType === 'example'
     if (!isEndpointTab) openScratchpad()
 
     const tabId = isEndpointTab ? activeTabId! : 'scratchpad'

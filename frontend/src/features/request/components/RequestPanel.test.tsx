@@ -7,7 +7,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockEndpoints, mockProjects, setMockGlobalVariables } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockProjects, mockExamples, setMockGlobalVariables } from '@/test/handlers'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { RequestPanel } from './RequestPanel'
@@ -60,6 +60,65 @@ describe('RequestPanel', () => {
     await waitForEndpointLoaded()
     // initDraft populates the URL bar with the endpoint path
     expect(screen.getByDisplayValue('/users')).toBeInTheDocument()
+  })
+
+  // ── Example tabs ───────────────────────────────────────────────────────────
+
+  it("seeds an Example tab from the example and never marks it as unsaved endpoint changes", async () => {
+    const example = mockExamples[0] // request_headers: { Authorization: 'Bearer token' }
+    const exampleTab: WorkspaceTab = {
+      type: 'example',
+      id: `example:${example.id}`,
+      endpointId: ep1.id,
+      projectId,
+      exampleId: example.id,
+    }
+    renderWithProviders(<RequestPanel tab={exampleTab} />)
+    await waitForEndpointLoaded()
+
+    const state = useUIStore.getState()
+    const draft = state.requestDrafts[exampleTab.id]
+    expect(draft.url).toBe('/users')
+    expect(draft.headers.map((h) => [h.key, h.value])).toEqual([['Authorization', 'Bearer token']])
+    // The example's differing headers are not diffed against the endpoint.
+    expect(state.saveStatus[exampleTab.id]).toBeUndefined()
+    expect(state.draftChanges[exampleTab.id]).toBeUndefined()
+    // The endpoint's own tab draft is untouched.
+    expect(state.requestDrafts[ep1.id]).toBeUndefined()
+  })
+
+  it("seeds an Example tab's method, query and body rows even when the endpoint never saved a body mode", async () => {
+    // ep2 (POST /users) has body_mode: null — Send reads Form rows, so the seed must pin a mode.
+    const example = { ...mockExamples[0], request_method: 'POST', request_body: { email: 'a@b.com', password: 'secret' }, request_query_params: { page: '2' } }
+    server.use(http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [example] })))
+    const exampleTab: WorkspaceTab = { type: 'example', id: `example:${example.id}`, endpointId: ep2.id, projectId, exampleId: example.id }
+    renderWithProviders(<RequestPanel tab={exampleTab} />)
+    await waitForEndpointLoaded()
+
+    const state = useUIStore.getState()
+    expect(state.requestDrafts[exampleTab.id].method).toBe('POST')
+    expect(state.requestDrafts[exampleTab.id].url).toBe('/users?page=2')
+    expect(state.bodyModes[exampleTab.id]).toBe('form')
+    expect(state.formRows[exampleTab.id].map((r) => [r.key, r.value])).toEqual([
+      ['email', 'a@b.com'],
+      ['password', 'secret'],
+    ])
+  })
+
+  it('reseeds an open Example tab when the example itself is edited', async () => {
+    let example = { ...mockExamples[0], request_headers: { 'X-Version': 'one' }, updated_at: '2026-09-01T00:00:00Z' }
+    server.use(http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [example] })))
+    const exampleTab: WorkspaceTab = { type: 'example', id: `example:${example.id}`, endpointId: ep1.id, projectId, exampleId: example.id }
+    const { queryClient } = renderWithProviders(<RequestPanel tab={exampleTab} />)
+    await waitForEndpointLoaded()
+    expect(useUIStore.getState().requestDrafts[exampleTab.id].headers.map((h) => h.value)).toEqual(['one'])
+
+    example = { ...example, request_headers: { 'X-Version': 'two' }, updated_at: '2026-09-02T00:00:00Z' }
+    await queryClient.invalidateQueries()
+
+    await waitFor(() =>
+      expect(useUIStore.getState().requestDrafts[exampleTab.id].headers.map((h) => h.value)).toEqual(['two']),
+    )
   })
 
   // ── Method selector ────────────────────────────────────────────────────────
