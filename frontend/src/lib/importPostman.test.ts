@@ -682,6 +682,59 @@ describe('buildImportPlan', () => {
     expect(endpoints[0].examples[1]).toMatchObject({ name: 'Not Found', statusCode: 404, responseBody: null })
   })
 
+  it('keeps formdata and urlencoded example request body values, excluding disabled rows', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Login',
+        request: { method: 'POST', url: { raw: '/login' } },
+        response: [
+          {
+            name: 'Form OK', code: 200, body: null,
+            originalRequest: {
+              method: 'POST', url: { raw: '/login' },
+              body: {
+                mode: 'formdata',
+                formdata: [
+                  { key: 'email', value: 'a@b.com' },
+                  { key: 'password', value: 'secret' },
+                  { key: 'otp', value: '123', disabled: true },
+                ],
+              },
+            },
+          },
+          {
+            name: 'Urlencoded OK', code: 200, body: null,
+            originalRequest: {
+              method: 'POST', url: { raw: '/login' },
+              body: { mode: 'urlencoded', urlencoded: [{ key: 'email', value: 'c@d.com' }, { key: 'note' }] },
+            },
+          },
+        ],
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].examples[0].requestBody).toEqual({ email: 'a@b.com', password: 'secret' })
+    expect(endpoints[0].examples[1].requestBody).toEqual({ email: 'c@d.com', note: '' })
+  })
+
+  it('imports an example whose form rows are all disabled with no request body', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Login',
+        request: { method: 'POST', url: { raw: '/login' } },
+        response: [{
+          name: 'Nothing sent', code: 200, body: null,
+          originalRequest: {
+            method: 'POST', url: { raw: '/login' },
+            body: { mode: 'formdata', formdata: [{ key: 'email', value: 'a@b.com', disabled: true }] },
+          },
+        }],
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].examples[0].requestBody).toBeNull()
+  })
+
   it('treats non-JSON response body as null', () => {
     const col = makeCollection({
       item: [{

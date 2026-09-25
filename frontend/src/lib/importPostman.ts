@@ -558,6 +558,23 @@ function extractBearerToken(auth: PostmanAuth | null | undefined): string | null
   return auth.bearer?.token ? auth.bearer.token : null
 }
 
+// An Example's `request_body` is a JSON object, so a formdata/urlencoded body maps to a
+// `{ key: value }` object — the same shape the Form body editor serializes to. Before
+// this, only raw JSON bodies were kept and every form-bodied example imported with no
+// body at all. Disabled rows are left out, matching `extractHeaderMap`: an Example is a
+// record of what that request actually sent, not the endpoint's full field list.
+function extractExampleRequestBody(body: PostmanBody | null | undefined): Record<string, unknown> | null {
+  if (!body) return null
+  if (body.mode === 'raw') return parseJsonBody(body.raw)
+  if (body.mode === 'formdata' || body.mode === 'urlencoded') {
+    const rows = (body.mode === 'formdata' ? body.formdata : body.urlencoded) ?? []
+    const enabled = rows.filter((r) => r.key && !r.disabled)
+    if (enabled.length === 0) return null
+    return Object.fromEntries(enabled.map((r) => [r.key, r.value ?? '']))
+  }
+  return null
+}
+
 // Each response's own `originalRequest` (the exact request that produced it) takes
 // precedence; falls back to the item-level request when a response doesn't carry one.
 function extractExamples(
@@ -574,7 +591,7 @@ function extractExamples(
       requestMethod: req?.method ? normalizeMethod(req.method) : null,
       requestUrl: req?.url ? extractPath(req.url) : null,
       requestHeaders: extractHeaderMap(req?.header),
-      requestBody: req?.body?.mode === 'raw' ? parseJsonBody(req.body.raw) : null,
+      requestBody: extractExampleRequestBody(req?.body),
     }
   })
 }

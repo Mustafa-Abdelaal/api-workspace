@@ -1313,9 +1313,25 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         }
       } catch { /* non-JSON body — leave form rows empty */ }
     } else if (currentMode === 'urlencoded' && body.trim()) {
-      newUrlencodedRows = parseFormBody(body)
-        .filter((p) => p.key)
-        .map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value, enabled: true }))
+      // An Example's body is stored as a JSON object even for a urlencoded endpoint
+      // (e.g. a Postman-imported urlencoded example) — map that object onto rows and
+      // write the draft body as the equivalent a=b string. Only a genuine a=b string
+      // goes through parseFormBody, which would otherwise make the whole JSON blob one key.
+      let parsed: unknown = null
+      try { parsed = JSON.parse(body) } catch { /* not JSON — an a=b string */ }
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        newUrlencodedRows = Object.entries(parsed as Record<string, unknown>).map(([key, val]) => ({
+          id: crypto.randomUUID(),
+          key,
+          value: val === null || val === undefined ? '' : String(val),
+          enabled: true,
+        }))
+        body = serializeUrlencodedRowsToBody(newUrlencodedRows)
+      } else {
+        newUrlencodedRows = parseFormBody(body)
+          .filter((p) => p.key)
+          .map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value, enabled: true }))
+      }
     }
 
     set({

@@ -109,6 +109,39 @@ describe('useUIStore.loadFromHistory', () => {
   })
 })
 
+// An Example's request_body is a JSON object even for a form/urlencoded endpoint (a
+// Postman-imported urlencoded example stores `{ key: value }`), so ExampleManager always
+// hands the store JSON text — the urlencoded branch used to feed that straight to
+// parseFormBody, producing one row keyed by the whole JSON blob.
+describe('useUIStore.loadExampleIntoDraft', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('maps a JSON-object example body onto urlencoded rows and an a=b body string', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/login' })
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+
+    useUIStore.getState().loadExampleIntoDraft('tab-1', [], '{\n  "email": "c@d.com",\n  "note": ""\n}')
+
+    const state = useUIStore.getState()
+    expect(state.urlencodedRows['tab-1'].map((r) => [r.key, r.value])).toEqual([
+      ['email', 'c@d.com'],
+      ['note', ''],
+    ])
+    expect(state.requestDrafts['tab-1'].body).toBe('email=c%40d.com&note=')
+  })
+
+  it('still parses an a=b body string in urlencoded mode', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/login' })
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+
+    useUIStore.getState().loadExampleIntoDraft('tab-1', [], 'email=a%40b.com')
+
+    expect(useUIStore.getState().urlencodedRows['tab-1'].map((r) => [r.key, r.value])).toEqual([['email', 'a@b.com']])
+  })
+})
+
 // Curl import/edit both call replaceDraft to overwrite a tab's whole request. Before this
 // fix, formRows[tabId] survived untouched, so switching back to Form mode either showed
 // stale rows from before the import (if any existed) or, if formRows was previously cleared
