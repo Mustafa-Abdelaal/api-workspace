@@ -88,7 +88,7 @@ The workspace itself stays quiet and precise (Operate mode: scanability and nati
 Two palettes sharing one role structure — Primary (brand accent), Highlight (rare, "this is illuminated" signal), Neutral (surfaces/text/borders), and the frozen Destructive/method-color systems that neither palette touches.
 
 ### Wanderer (light) — Primary
-- **Burnt Terracotta** (`#C2410C` / `oklch(0.5534 0.1739 38.4)`): the one brand accent — primary buttons, links, active states, focus rings. Chosen at "-700" depth deliberately, not Tailwind's default "-600," which measured under WCAG AA on this background (`CLAUDE.md` §9).
+- **Burnt Terracotta** (`#C2410C` / `oklch(0.5534 0.1739 38.4)`): the one brand accent — primary buttons, links, active states, focus rings. Chosen at "-700" depth deliberately, not Tailwind's default "-600," which measured under WCAG AA on this background (`frontend/CLAUDE.md`, review rule A11Y-01).
 - **Warm Sand Highlight** (`oklch(0.90 0.05 45)`): the sidebar/list "current item" tint — real chroma, not a hue-shifted gray, so a selected row reads as warm brand color, not generic gray.
 
 ### Wanderer — Neutral
