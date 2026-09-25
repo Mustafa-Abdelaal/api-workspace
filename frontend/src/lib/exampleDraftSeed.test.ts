@@ -42,12 +42,63 @@ describe('exampleTabId', () => {
 })
 
 describe('buildExampleDraftSeed', () => {
-  it("keeps the endpoint's path, path params, auth and body mode", () => {
+  it("keeps the endpoint's path, path params, auth and body mode when the example has no URL", () => {
     const seed = buildExampleDraftSeed(endpointSeed, makeExample())
     expect(seed.url.split('?')[0]).toBe('/users/:id')
     expect(seed.pathParams).toEqual({ id: '42' })
     expect(seed.authType).toBe('inherit')
     expect(seed.bodyMode).toBe('raw')
+  })
+
+  describe('path params from the captured request_url', () => {
+    const cartSeed: DraftSeedDefaults = { ...endpointSeed, url: '/carts/:cart/items/:item', pathParams: { cart: 'c-endpoint', item: 'i-endpoint' } }
+    const pathParamsFor = (request_url: string, seed = cartSeed) => buildExampleDraftSeed(seed, makeExample({ request_url })).pathParams
+
+    it('fills each :name from the matching segment of an absolute URL behind a Base URL path', () => {
+      expect(pathParamsFor('https://api.test/api/carts/77/items/9?x=1#top')).toEqual({ cart: '77', item: '9' })
+    })
+
+    it('reads a {{base_url}} template URL (Postman import) and keeps the path itself unchanged', () => {
+      const seed = buildExampleDraftSeed(cartSeed, makeExample({ request_url: '{{base_url}}/carts/77/items/9' }))
+      expect(seed.pathParams).toEqual({ cart: '77', item: '9' })
+      expect(seed.url).toBe('/carts/:cart/items/:item?verbose=1')
+    })
+
+    it("keeps the endpoint's value for a captured {{variable}}, [redacted] or unresolved :name segment", () => {
+      expect(pathParamsFor('https://h/carts/{{cart_id}}/items/9')).toEqual({ cart: 'c-endpoint', item: '9' })
+      expect(pathParamsFor('https://h/carts/[redacted]/items/9')).toEqual({ cart: 'c-endpoint', item: '9' })
+      expect(pathParamsFor('{{base_url}}/carts/:cart/items/9')).toEqual({ cart: 'c-endpoint', item: '9' })
+    })
+
+    it('lets a whole-segment {{base_url}} in the endpoint path stand for a host with no path', () => {
+      const imported = { ...endpointSeed, url: '{{base_url}}/users/:id' }
+      expect(pathParamsFor('https://host/users/7', imported)).toEqual({ id: '7' })
+    })
+
+    it("keeps every endpoint value when the URL doesn't match the path", () => {
+      expect(pathParamsFor('https://h/orders/77/items/9')).toEqual({ cart: 'c-endpoint', item: 'i-endpoint' })
+      expect(pathParamsFor('https://h/items/9')).toEqual({ cart: 'c-endpoint', item: 'i-endpoint' })
+    })
+
+    it('lets a {{variable}} in an endpoint path segment match any text there', () => {
+      const versioned = { ...cartSeed, url: '/{{version}}/carts/:cart/items/:item' }
+      expect(pathParamsFor('https://h/v2/carts/77/items/9', versioned)).toEqual({ cart: '77', item: '9' })
+      const imported = { ...cartSeed, url: '{{baseUrl}}api/carts/:cart/items/:item' }
+      expect(pathParamsFor('https://h/api/carts/77/items/9', imported)).toEqual({ cart: '77', item: '9' })
+      expect(pathParamsFor('https://h/apx/carts/77/items/9', imported)).toEqual({ cart: 'c-endpoint', item: 'i-endpoint' })
+    })
+
+    it('never adds a path-param row the endpoint path does not have', () => {
+      expect(buildExampleDraftSeed(endpointSeed, makeExample({ request_url: 'https://h/users/7' })).pathParams).toEqual({ id: '7' })
+      const plain = { ...endpointSeed, url: '/users', pathParams: {} }
+      expect(buildExampleDraftSeed(plain, makeExample({ request_url: 'https://h/users' })).pathParams).toEqual({})
+    })
+
+    it('treats a key named like an Object prototype member as a plain key', () => {
+      const seed = { ...endpointSeed, url: '/things/:constructor', pathParams: { constructor: 'endpoint' } }
+      expect(pathParamsFor('https://h/things/abc', seed)).toEqual({ constructor: 'abc' })
+      expect(pathParamsFor('https://h/other/abc', seed)).toEqual({ constructor: 'endpoint' })
+    })
   })
 
   it("versions the draft by the example's updated_at, not the endpoint's", () => {
