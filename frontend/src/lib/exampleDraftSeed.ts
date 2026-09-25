@@ -12,7 +12,8 @@ export function exampleTabId(exampleId: string): string {
   return `example:${exampleId}`
 }
 
-function stringifyValue(value: unknown): string {
+/** A stored map value as row text — `null` → empty, objects/arrays → their JSON. */
+export function stringifyValue(value: unknown): string {
   if (value === null || value === undefined) return ''
   return typeof value === 'object' ? JSON.stringify(value) : String(value)
 }

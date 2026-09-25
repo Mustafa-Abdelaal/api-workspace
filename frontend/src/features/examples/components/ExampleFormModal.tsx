@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
+import { Plus, X } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import {
   Dialog,
@@ -12,6 +13,9 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { JsonViewModeToggle, ReadableJson } from '@/components/ReadableJson'
 import { parseJsonContainer } from '@/lib/readableJson'
+import { headerRowsToRecord } from '@/lib/stepDraft'
+import { stringifyValue } from '@/lib/exampleDraftSeed'
+import type { HeaderRowDraft } from '@/features/scenarios/components/StepHeaderRows'
 import type { JsonViewMode } from '@/components/ReadableJson'
 import { useCreateExample, useUpdateExample } from '@/features/examples/queries/useExampleMutations'
 import type { EndpointExample } from '@/types/example'
@@ -26,8 +30,8 @@ interface ExampleFormModalProps {
 
 interface FormState {
   name: string
-  request_headers: string
-  request_query_params: string
+  request_headers: HeaderRowDraft[]
+  request_query_params: HeaderRowDraft[]
   request_body: string
   response_status_code: string
   response_body: string
@@ -43,10 +47,8 @@ function jsonOrNull(raw: string): Record<string, unknown> | null {
 function defaultForm(example?: EndpointExample): FormState {
   return {
     name: example?.name ?? '',
-    request_headers: example?.request_headers ? JSON.stringify(example.request_headers, null, 2) : '',
-    request_query_params: example?.request_query_params
-      ? JSON.stringify(example.request_query_params, null, 2)
-      : '',
+    request_headers: recordToRows(example?.request_headers),
+    request_query_params: recordToRows(example?.request_query_params),
     request_body: example?.request_body ? JSON.stringify(example.request_body, null, 2) : '',
     response_status_code: example?.response_status_code != null
       ? String(example.response_status_code)
@@ -54,6 +56,97 @@ function defaultForm(example?: EndpointExample): FormState {
     response_body: example?.response_body ? JSON.stringify(example.response_body, null, 2) : '',
     order: example?.order != null ? String(example.order) : '0',
   }
+}
+
+/** Rows for a stored map. Values go through the same `stringifyValue` Open uses, since an
+ *  older example typed as JSON may hold a non-string value. */
+function recordToRows(record: Record<string, unknown> | null | undefined): HeaderRowDraft[] {
+  return Object.entries(record ?? {}).map(([key, value]) => ({ id: crypto.randomUUID(), key, value: stringifyValue(value) }))
+}
+
+/** The first name that more than one non-blank row uses, if any — a map can hold it only once. */
+function duplicateKey(rows: HeaderRowDraft[]): string | null {
+  const seen = new Set<string>()
+  for (const row of rows) {
+    const key = row.key.trim()
+    if (!key) continue
+    if (seen.has(key)) return key
+    seen.add(key)
+  }
+  return null
+}
+
+/** Blank-name rows are dropped; no rows left → `null`, as an empty field always saved — except
+ *  an example stored with `{}` keeps `{}`: Open reads `null` as "fall back to the endpoint's
+ *  headers / the URL's query" but `{}` as "none", so an unrelated edit mustn't flip it. */
+function rowsToRecord(rows: HeaderRowDraft[], stored: Record<string, string> | null | undefined): Record<string, string> | null {
+  const record = headerRowsToRecord(rows)
+  if (Object.keys(record).length) return record
+  return stored && Object.keys(stored).length === 0 ? {} : null
+}
+
+interface KeyValueFieldProps {
+  label: string
+  /** Singular noun for the row, e.g. "header" — names each input and the add/remove buttons. */
+  noun: string
+  rows: HeaderRowDraft[]
+  onChange: (rows: HeaderRowDraft[]) => void
+  keyPlaceholder: string
+  valuePlaceholder: string
+}
+
+/** Name/value rows for a flat string map (Form-First Input Principle, docs/rules/postman-ui.md)
+ *  — nobody has to write or read JSON for headers or query params. */
+function KeyValueField({ label, noun, rows, onChange, keyPlaceholder, valuePlaceholder }: KeyValueFieldProps) {
+  const labelId = useId()
+
+  function updateRow(id: string, patch: Partial<HeaderRowDraft>) {
+    onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)))
+  }
+
+  return (
+    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1">
+      <span id={labelId} className="text-xs leading-none font-medium text-muted-foreground">{label}</span>
+      {rows.map((row) => (
+        <div key={row.id} className="flex items-center gap-1">
+          <Input
+            value={row.key}
+            onChange={(e) => updateRow(row.id, { key: e.target.value })}
+            placeholder={keyPlaceholder}
+            aria-label={`${label}: ${noun} name`}
+            className="h-7 flex-1 min-w-0 text-xs font-mono"
+          />
+          <Input
+            value={row.value}
+            onChange={(e) => updateRow(row.id, { value: e.target.value })}
+            placeholder={valuePlaceholder}
+            aria-label={`${label}: ${noun} value`}
+            className="h-7 flex-1 min-w-0 text-xs font-mono"
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-destructive"
+            onClick={() => onChange(rows.filter((r) => r.id !== row.id))}
+            aria-label={row.key.trim() ? `Remove ${noun} ${row.key.trim()}` : `Remove ${noun}`}
+          >
+            <X size={12} />
+          </Button>
+        </div>
+      ))}
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-6 px-1.5 self-start flex items-center gap-1 text-xs text-muted-foreground"
+        onClick={() => onChange([...rows, { id: crypto.randomUUID(), key: '', value: '' }])}
+      >
+        <Plus size={12} />
+        Add {noun}
+      </Button>
+    </div>
+  )
 }
 
 interface JsonFieldProps {
@@ -115,7 +208,7 @@ export function ExampleFormModal({
   const updateExample = useUpdateExample(endpointId)
   const isPending = createExample.isPending || updateExample.isPending
 
-  function patch(field: keyof FormState, value: string) {
+  function patch<K extends keyof FormState>(field: K, value: FormState[K]) {
     setForm((f) => ({ ...f, [field]: value }))
   }
 
@@ -129,11 +222,19 @@ export function ExampleFormModal({
       return
     }
 
+    for (const [label, rows] of [['Request Headers', form.request_headers], ['Query Params', form.request_query_params]] as const) {
+      const duplicate = duplicateKey(rows)
+      if (duplicate) {
+        setFieldError(`${label} lists "${duplicate}" more than once.`)
+        return
+      }
+    }
+
     const parsed = (() => {
       try {
         return {
-          request_headers: jsonOrNull(form.request_headers) as Record<string, string> | null,
-          request_query_params: jsonOrNull(form.request_query_params) as Record<string, string> | null,
+          request_headers: rowsToRecord(form.request_headers, example?.request_headers),
+          request_query_params: rowsToRecord(form.request_query_params, example?.request_query_params),
           request_body: jsonOrNull(form.request_body),
           response_body: jsonOrNull(form.response_body),
         }
@@ -206,24 +307,22 @@ export function ExampleFormModal({
             />
           </div>
 
-          <JsonField
-            id="example-req-headers"
+          <KeyValueField
             label="Request Headers"
-            hint="JSON object"
-            value={form.request_headers}
-            onChange={(v) => patch('request_headers', v)}
-            placeholder={'{\n  "Authorization": "Bearer token"\n}'}
-            rows={4}
+            noun="header"
+            rows={form.request_headers}
+            onChange={(rows) => patch('request_headers', rows)}
+            keyPlaceholder="Authorization"
+            valuePlaceholder="Bearer token"
           />
 
-          <JsonField
-            id="example-req-params"
+          <KeyValueField
             label="Query Params"
-            hint="JSON object"
-            value={form.request_query_params}
-            onChange={(v) => patch('request_query_params', v)}
-            placeholder={'{\n  "page": "1"\n}'}
-            rows={3}
+            noun="param"
+            rows={form.request_query_params}
+            onChange={(rows) => patch('request_query_params', rows)}
+            keyPlaceholder="page"
+            valuePlaceholder="1"
           />
 
           <JsonField

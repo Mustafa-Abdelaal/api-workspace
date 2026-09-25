@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: fc38f3df8b9ed15d828097826d67ed0f567e1de0
+last_synced_commit: dade9e917da396b5e551978c7f7be6488d9e26a7
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).
@@ -20,3 +20,6 @@ last_synced_commit: fc38f3df8b9ed15d828097826d67ed0f567e1de0
 <!-- 2026-09-25 (Phase 7 A2): advanced 58cc5e8..fc38f3d — eff4617, 1575e1a and fc38f3d each carry
      their own Docs: line. The A2 dialog-focus slice changes no documented behavior (no guide
      describes focus placement); its record lives in docs/phase-7.md § A2 Keyboard Walk. -->
+<!-- 2026-09-25 (Phase 7 A3): advanced fc38f3d..dade9e9 — 372fe46, 072208a and dade9e9 each carry
+     their own Docs: line; 372fe46/072208a change no documented behavior (focus placement only).
+     The A3 Example-form slice after dade9e9 carries its own README/handbook edits. -->

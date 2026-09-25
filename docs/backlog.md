@@ -52,20 +52,3 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 **Why deferred:** Track C's owner-provisioned-account flow (project owner enters a name + email, gets a system-generated temp password to hand off out-of-band) deliberately avoids needing outbound email — this codebase has no `Mail::` usage or mail-transport configuration anywhere in `backend/app`. Building that infrastructure (transactional mail provider, templates, queued sending, delivery-failure handling) is a larger, separate lift than the provisioning problem itself.
 
 **Design intent when implemented:** Once mail infrastructure exists, `ProjectMemberService::create()`'s new-account-provisioning path (see `UserService::createPending`) is the natural hook point — after creating the pending `User` and `temp_password_encrypted`, dispatch a queued `Mailable` with the plaintext password (already computed at that point, before it's discarded) and a link back to the app. This would let the "owner views/copies the password" UI in `MembersTab.tsx`'s pending-member rows become optional rather than the only distribution channel.
-
----
-
-## Readable JSON view — remaining surfaces (CLAUDE.md Rule 13 / UI-11)
-
-**Deferred from:** Phase 6 (2026-09-25) — the user asked for the rule to apply "for now" to History and Examples only.
-
-**Promoted:** into Phase 7 as Track A3 (`docs/phase-7.md`, 2026-09-25). Remove this entry when A3 ships.
-
-**Why deferred:** Rule 13 was introduced and applied to History rows, the Examples preview and the New/Edit Example form. Other surfaces still show only raw JSON and need the same treatment when they're next reworked.
-
-**Known surfaces:**
-
-- ~~`ScenarioStepCard.tsx` dry-run response fallback~~ — no change needed: the `<pre>` only holds a body that failed `JSON.parse`.
-- ~~`CurlPreviewPanel` (a cURL command's `--data` JSON body)~~ — done (Phase 7 A3).
-- ~~`JsonBodyEditor` (Raw body editor)~~ — done (Phase 7 A3): Readable | JSON toggle.
-- The New/Edit Example form's Request Headers and Query Params fields — flat string maps that would read better as key-value row editors (Form-First Input Principle) than as JSON with a Readable preview.
