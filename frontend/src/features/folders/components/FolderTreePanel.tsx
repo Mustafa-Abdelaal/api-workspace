@@ -807,7 +807,11 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
           const draggedFolder = (folders ?? []).find((f) => f.id === draggedFolderId)
           if (!draggedFolder) return null
           return (
-            <div className="flex flex-col gap-1">
+            // The hint is absolutely positioned so it stays out of the overlay's measured
+            // rect: dnd-kit computes the drop band from that rect's center, and a hint in
+            // the flow made it 51px tall (band read "after" over a row's middle) until a
+            // later re-measure that onDragMove (fired only on pointer/scroll deltas) never saw.
+            <div className="relative">
               <div
                 className={cn(
                   'h-7 px-2 flex items-center gap-1.5 rounded-sm shadow-lg opacity-90 cursor-grabbing',
@@ -818,7 +822,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                 <span className="flex-1 truncate text-xs">{draggedFolder.name}</span>
               </div>
               {overInvalid && (
-                <span className="text-[10px] text-red-700 dark:text-red-400 bg-background/90 rounded-sm px-1.5 py-0.5 shadow-sm">
+                <span className="absolute top-full inset-x-0 mt-1 text-[10px] text-red-700 dark:text-red-400 bg-background/90 rounded-sm px-1.5 py-0.5 shadow-sm">
                   Can&rsquo;t drop a folder into itself or a sub-folder
                 </span>
               )}

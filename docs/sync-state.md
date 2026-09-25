@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: dade9e917da396b5e551978c7f7be6488d9e26a7
+last_synced_commit: 613046ea0be5565c0fcb5e9fdf88dc90e27da2bf
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).
@@ -23,3 +23,6 @@ last_synced_commit: dade9e917da396b5e551978c7f7be6488d9e26a7
 <!-- 2026-09-25 (Phase 7 A3): advanced fc38f3d..dade9e9 — 372fe46, 072208a and dade9e9 each carry
      their own Docs: line; 372fe46/072208a change no documented behavior (focus placement only).
      The A3 Example-form slice after dade9e9 carries its own README/handbook edits. -->
+<!-- 2026-09-25 (Phase 7 A4): advanced dade9e9..613046e — 613046e carries its own README/handbook
+     edits. The A4 drop-band fix after it changes no documented behavior: the folders visual guide
+     already says the band follows the pointer and the drop lands where the preview shows. -->

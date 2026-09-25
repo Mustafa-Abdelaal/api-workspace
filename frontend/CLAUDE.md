@@ -42,4 +42,5 @@ Verification: `scripts/verify.sh` from the repo root runs ESLint, `tsc -b` and t
 ## Layout & styling
 
 - **Light-theme status text uses `-700`, not `-600`** (stock `-600` fails AA at 10–12px on this background; `dark:-400` is fine) — review rule A11Y-01.
+- **A `DragOverlay`'s measured box is the collision rect** — dnd-kit computes `over` and `active.rect.current.translated` from it, and a size change after the last pointer or scroll move is never re-reported to `onDragMove`. Keep hints/badges out of its flow (`absolute`) so it stays the dragged row's size — see `FolderTreePanel.tsx`'s folder overlay and `e2e/release-gate/folders.spec.ts` "indicator follows the pointer".
 - **Turning an always-open side panel into an `absolute` overlay doesn't free its space** — the flex-1 row beside it stretches underneath and gets covered (e.g. the Send button under the Variables panel). An overlay only fixes occlusion when the panel can be closed during the scenario being fixed. Verify with a Playwright `elementFromPoint` check.
