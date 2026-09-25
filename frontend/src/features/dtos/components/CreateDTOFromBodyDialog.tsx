@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { FileCode2 } from 'lucide-react'
 import {
   Dialog,
@@ -53,6 +53,7 @@ export function CreateDTOFromBodyDialog({
   onSuccess,
 }: CreateDTOFromBodyDialogProps) {
   const [description, setDescription] = useState(() => defaultDescription(endpointName))
+  const nameInputRef = useRef<HTMLInputElement>(null)
   const { mutate, isPending } = useCreateDTOFromBody(endpointId, projectId)
 
   const fields = inferFromFormRows(rows)
@@ -71,7 +72,7 @@ export function CreateDTOFromBodyDialog({
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose() }}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" initialFocus={nameInputRef}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
             <FileCode2 size={14} className="text-muted-foreground" />
@@ -84,10 +85,10 @@ export function CreateDTOFromBodyDialog({
             <Label className="text-xs text-muted-foreground">Schema name</Label>
             <Input
               value={description}
+              ref={nameInputRef}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="e.g. LoginDTO"
               className="h-8 text-sm font-mono"
-              autoFocus
             />
           </div>
 

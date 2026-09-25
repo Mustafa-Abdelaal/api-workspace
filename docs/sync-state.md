@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 58cc5e809af9b56e91002cfa4834e31806147296
+last_synced_commit: fc38f3df8b9ed15d828097826d67ed0f567e1de0
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).
@@ -17,3 +17,6 @@ last_synced_commit: 58cc5e809af9b56e91002cfa4834e31806147296
      (091d695, b3f8170, 5f73802, 12705d0, a66e9b7, 1f79b89, 01b9f73, 4e6f13c, b3a3f5e, 57d4d7f,
      9d02910, 725dcf8) carries its own Docs: line; the screenshots two of them deferred were
      recaptured in ffa9a4e and docs/stale-screenshots.md is empty. The rest are docs/workflow-only. -->
+<!-- 2026-09-25 (Phase 7 A2): advanced 58cc5e8..fc38f3d — eff4617, 1575e1a and fc38f3d each carry
+     their own Docs: line. The A2 dialog-focus slice changes no documented behavior (no guide
+     describes focus placement); its record lives in docs/phase-7.md § A2 Keyboard Walk. -->

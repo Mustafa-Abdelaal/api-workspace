@@ -140,6 +140,27 @@ describe('EndpointPicker', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
+  it('moves Tab past the open dropdown to the next control instead of into an option', async () => {
+    // Regression (Phase 7 A2): options were Tab stops, so Tab focused one that the input's
+    // blur timer then unmounted, dropping keyboard focus to <body>.
+    const user = userEvent.setup()
+    renderWithProviders(
+      <>
+        <EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} />
+        <button type="button">Next control</button>
+      </>,
+    )
+
+    await user.click(screen.getByLabelText('Search endpoints'))
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: `${getUsers.method} ${getUsers.path}` })).toBeInTheDocument(),
+    )
+
+    await user.tab()
+
+    expect(screen.getByRole('button', { name: 'Next control' })).toHaveFocus()
+  })
+
   it('shows a "no endpoints found" message when the search matches nothing', async () => {
     const user = userEvent.setup()
     renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} />)

@@ -92,6 +92,7 @@ interface CurlImportDialogProps {
 
 export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) {
   const [input, setInput] = useState('')
+  const commandInputRef = useRef<HTMLTextAreaElement>(null)
   const [parsed, setParsed] = useState<ParsedCurl | null>(null)
   const [isRunning, setIsRunning] = useState(false)
   const parseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -302,7 +303,7 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose() }}>
-      <DialogContent className={parsed ? 'sm:max-w-2xl w-full overflow-hidden' : 'sm:max-w-lg w-full overflow-hidden'}>
+      <DialogContent className={parsed ? 'sm:max-w-2xl w-full overflow-hidden' : 'sm:max-w-lg w-full overflow-hidden'} initialFocus={commandInputRef}>
         <DialogHeader>
           <DialogTitle className="text-sm">Import from cURL</DialogTitle>
         </DialogHeader>
@@ -310,10 +311,10 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
         <div className="flex flex-col gap-3 min-w-0">
           <Textarea
             className="font-mono text-xs resize-none h-28"
+            ref={commandInputRef}
             placeholder={'curl -X POST https://api.example.com/users \\\n  -H \'Content-Type: application/json\' \\\n  -d \'{"name":"Alice"}\''}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            autoFocus
             spellCheck={false}
             aria-label="cURL command"
           />

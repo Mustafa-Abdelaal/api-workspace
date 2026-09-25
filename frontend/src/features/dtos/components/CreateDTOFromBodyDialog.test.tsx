@@ -38,6 +38,11 @@ describe('CreateDTOFromBodyDialog', () => {
     expect(screen.getByDisplayValue('LoginDTO')).toBeInTheDocument()
   })
 
+  it('focuses the schema name field when it opens', async () => {
+    renderWithProviders(<CreateDTOFromBodyDialog {...defaultProps} />)
+    await waitFor(() => expect(screen.getByDisplayValue('LoginDTO')).toHaveFocus())
+  })
+
   it('shows the inferred fields in the preview list', () => {
     renderWithProviders(<CreateDTOFromBodyDialog {...defaultProps} />)
     expect(screen.getByText('email')).toBeInTheDocument()

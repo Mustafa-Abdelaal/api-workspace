@@ -22,6 +22,13 @@ describe('ProjectCreateModal', () => {
     expect(screen.getByText('New Project')).toBeInTheDocument()
   })
 
+  it('focuses the project name field when it opens', async () => {
+    renderWithProviders(
+      <ProjectCreateModal open onOpenChange={vi.fn()} onCreated={vi.fn()} />,
+    )
+    await waitFor(() => expect(screen.getByLabelText('Project name')).toHaveFocus())
+  })
+
   it('Create button is disabled when name is empty', () => {
     renderWithProviders(
       <ProjectCreateModal open onOpenChange={vi.fn()} onCreated={vi.fn()} />,

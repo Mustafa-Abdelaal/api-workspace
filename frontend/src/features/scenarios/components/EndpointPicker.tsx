@@ -99,6 +99,9 @@ export function EndpointPicker({ projectId, value, onSelect, disabled, stepKey }
               id={optionId(index)}
               type="button"
               role="option"
+              // Options are reached via aria-activedescendant, not Tab — a tabbable option
+              // takes focus on Tab and is then unmounted by the input's blur timer.
+              tabIndex={-1}
               aria-selected={index === highlightedIndex}
               className={`w-full text-left px-2 py-1.5 text-xs flex flex-col ${
                 index === highlightedIndex ? 'bg-accent' : 'hover:bg-accent'

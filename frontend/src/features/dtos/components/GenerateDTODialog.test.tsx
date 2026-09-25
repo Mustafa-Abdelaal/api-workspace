@@ -40,6 +40,11 @@ describe('GenerateDTODialog', () => {
     expect(screen.getByText('Generate Request Schema from Body')).toBeInTheDocument()
   })
 
+  it('focuses the description field when it opens', async () => {
+    renderDialog()
+    await waitFor(() => expect(screen.getByLabelText('Description (optional)')).toHaveFocus())
+  })
+
   it('renders detected scalar fields as pre-checked checkboxes', () => {
     renderDialog()
     expect(screen.getByText('email')).toBeInTheDocument()

@@ -81,6 +81,12 @@ describe('SaveAsExampleModal', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
   })
 
+  it('focuses the example name field when it opens', async () => {
+    seedState({})
+    renderModal()
+    await waitFor(() => expect(screen.getByLabelText('Example name')).toHaveFocus())
+  })
+
   it('submits with correct payload and calls onClose on success', async () => {
     const user = userEvent.setup()
     let capturedBody: unknown = null

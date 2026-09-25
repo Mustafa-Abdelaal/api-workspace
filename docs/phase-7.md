@@ -62,3 +62,21 @@ The 2026-09-16 audit's deferred P0 (`docs/audits/2026-09-16-autonomous-product-r
 - [ ] B1's ADR exists and records the user's confirmation; every edit-gated backend service reads one shared definition of edit rights.
 - [ ] Full backend and frontend suites, `scripts/verify.sh --full`, and the release gate (Brave + Firefox) pass.
 - [ ] `docs/backlog.md` no longer lists anything this phase shipped; README and handbook describe the new permission model and Example path parameters.
+
+---
+
+## A2 Keyboard Walk — Record
+
+Walked 2026-09-25 in the live app (Chromium, Playwright keyboard events only, a fresh account): log in → create a project → New Endpoint dialog (name, method `Select`, path) → Ctrl+L → Params → path-param value → Ctrl+Enter → Tab through the response (status actions, Body/Headers tabs, search, per-node tree actions) → Save as Example → create a Workflow from the "Race a single endpoint" template (endpoint picker, Create, Save) → Run → Tab through the thread timeline and run history.
+
+**Passes:** every step is reachable and operable by keyboard. Every dialog (Base UI `Dialog`/`AlertDialog`) traps focus and closes on Escape; the New Endpoint and Shortcuts dialogs return focus to their opener. `Select` opens with Enter and picks with arrows + Enter. Hover-revealed JSON-tree actions become visible on focus. The shortcut table (`ShortcutsDialog.tsx`) works as documented.
+
+**Fixed in this slice:**
+- **Five dialogs returned focus to the wrong control on close** — Save as Example, Import cURL, Generate Request Schema, Create Schema from Body, New Project (modal). Each used React `autoFocus`, which moves focus into the popup before Base UI records the opener, so closing it focused whatever opened the *previous* dialog (after New Endpoint → Save as Example, Escape landed on the sidebar's New endpoint button and the next Enter opened the wrong dialog). Now `initialFocus` refs (review rule A11Y-05).
+- **Tab out of an open Workflow step endpoint picker dropped focus to `<body>`** — its options were Tab stops that the input's blur timer then unmounted. Options are now `tabIndex={-1}` (they are reached through `aria-activedescendant`).
+
+**Open (next slice):** Escape out of an inline name editor drops focus to `<body>` — New project (sidebar `+` or Ctrl+Shift+N), project rename, new root folder, new subfolder, folder rename.
+
+**Minor, not fixed:** focus falls to `<body>` after the Workflow editor's Create/Save and while Run is disabled, and after a project is created; the next Tab continues from the same place (the browser keeps its sequential-focus starting point), so nothing becomes unreachable.
+
+**Walk-method notes:** Base UI's focus guards redirect asynchronously, so scripted Tab presses need ~150 ms between them or focus appears to escape the trap. Playwright's `Control+Shift+n` sends `key: 'n'` where a real browser sends `'N'`, so the Ctrl+Shift shortcuts look dead unless the letter is upper-case. The walk's outbound requests to public hosts fail in this dev container (`cURL error 35`), so the Send/Run steps targeted `http://localhost:8010/api/health`.

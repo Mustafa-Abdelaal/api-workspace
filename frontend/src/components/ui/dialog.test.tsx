@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
-import { screen, fireEvent } from '@testing-library/react'
+import { useRef, useState } from 'react'
+import { screen, fireEvent, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './dialog'
 
@@ -188,5 +190,53 @@ describe('DialogContent resizable', () => {
     renderResizableDialog({ maximizable: true })
     fireEvent.click(screen.getByRole('button', { name: /^maximize$/i }))
     expect(screen.getByRole('dialog').querySelectorAll('[data-slot="dialog-resize-handle"]')).toHaveLength(0)
+  })
+})
+
+// Two controlled dialogs, each with its own opener. The second sets its initial focus the way
+// review rule A11Y-05 requires (`initialFocus`); `autoFocus` there moves focus into the popup
+// before Base UI records the opener, so closing it returned focus to the *first* dialog's
+// opener instead (Phase 7 A2 keyboard walk).
+function TwoDialogHarness() {
+  const [firstOpen, setFirstOpen] = useState(false)
+  const [secondOpen, setSecondOpen] = useState(false)
+  const nameInputRef = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <button type="button" onClick={() => setFirstOpen(true)}>Open first</button>
+      <button type="button" onClick={() => setSecondOpen(true)}>Open second</button>
+      <Dialog open={firstOpen} onOpenChange={setFirstOpen}>
+        <DialogContent>
+          <DialogTitle>First</DialogTitle>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={secondOpen} onOpenChange={setSecondOpen}>
+        <DialogContent initialFocus={nameInputRef}>
+          <DialogTitle>Second</DialogTitle>
+          <button type="button">Before the field</button>
+          <input aria-label="Name" ref={nameInputRef} />
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+describe('DialogContent focus management', () => {
+  it('focuses the initialFocus target and returns focus to its own opener after an earlier dialog closed', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<TwoDialogHarness />)
+
+    await user.click(screen.getByRole('button', { name: 'Open first' }))
+    await screen.findByRole('dialog')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    const secondOpener = screen.getByRole('button', { name: 'Open second' })
+    await user.click(secondOpener)
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus())
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(secondOpener).toHaveFocus())
   })
 })

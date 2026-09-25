@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -42,6 +42,7 @@ export function GenerateDTODialog({
   const createField = useCreateFieldForDTO(existingDtoId ?? '')
 
   const [description, setDescription] = useState('')
+  const descriptionInputRef = useRef<HTMLInputElement>(null)
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set())
   const [initialised, setInitialised] = useState(false)
 
@@ -112,7 +113,7 @@ export function GenerateDTODialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" initialFocus={descriptionInputRef}>
         <DialogHeader>
           <DialogTitle className="text-sm">Generate Request Schema from Body</DialogTitle>
         </DialogHeader>
@@ -131,11 +132,11 @@ export function GenerateDTODialog({
               </Label>
               <Input
                 id="dto-gen-description"
+                ref={descriptionInputRef}
                 className="h-8 text-xs"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe the request payload…"
-                autoFocus
               />
             </div>
           )}

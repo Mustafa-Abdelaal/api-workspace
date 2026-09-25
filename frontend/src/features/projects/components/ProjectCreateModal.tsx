@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/lib/api'
 import {
   Dialog,
@@ -21,6 +21,7 @@ interface ProjectCreateModalProps {
 
 export function ProjectCreateModal({ open, onOpenChange, onCreated }: ProjectCreateModalProps) {
   const [name, setName] = useState('')
+  const nameInputRef = useRef<HTMLInputElement>(null)
   const createProject = useCreateProject()
 
   useEffect(() => {
@@ -57,7 +58,7 @@ export function ProjectCreateModal({ open, onOpenChange, onCreated }: ProjectCre
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-sm" initialFocus={nameInputRef}>
         <DialogHeader>
           <DialogTitle className="text-sm font-medium">New Project</DialogTitle>
         </DialogHeader>
@@ -69,12 +70,12 @@ export function ProjectCreateModal({ open, onOpenChange, onCreated }: ProjectCre
             </Label>
             <Input
               id="project-name"
+              ref={nameInputRef}
               className="h-8 text-xs"
               placeholder="Storefront API"
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={createProject.isPending}
-              autoFocus
             />
           </div>
 

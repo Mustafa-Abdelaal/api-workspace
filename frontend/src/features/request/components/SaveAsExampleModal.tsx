@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useCreateExample } from '@/features/examples/queries/useExampleMutations'
 import {
@@ -35,6 +35,7 @@ interface SaveAsExampleModalProps {
 
 export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', prefill, contractSnapshot, credentialKeys }: SaveAsExampleModalProps) {
   const [name, setName] = useState('')
+  const nameInputRef = useRef<HTMLInputElement>(null)
   const lastExecutedRequest = useExecutionStore((s) => s.tabs[tabId]?.lastExecutedRequest ?? null)
   const result = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
   const { mutate: createExample, isPending } = useCreateExample(endpointId)
@@ -109,7 +110,7 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-sm" initialFocus={nameInputRef}>
         <DialogHeader>
           <DialogTitle className="text-sm">Save as Example</DialogTitle>
         </DialogHeader>
@@ -120,11 +121,11 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
             </Label>
             <Input
               id="example-name"
+              ref={nameInputRef}
               className="h-8 text-xs"
               placeholder="e.g. Happy Path, Validation Error"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              autoFocus
             />
           </div>
           <DialogFooter>

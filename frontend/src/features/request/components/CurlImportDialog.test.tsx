@@ -37,6 +37,11 @@ describe('CurlImportDialog', () => {
     expect(screen.getByRole('button', { name: /create endpoint/i })).toBeInTheDocument()
   })
 
+  it('focuses the cURL command field when it opens', async () => {
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'cURL command' })).toHaveFocus())
+  })
+
   it('Run Only button is disabled when textarea is empty', () => {
     renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
     expect(screen.getByRole('button', { name: /run only/i })).toBeDisabled()
