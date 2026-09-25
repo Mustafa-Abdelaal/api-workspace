@@ -202,6 +202,7 @@ describe('ProjectNavItem', () => {
 
     expect(input).not.toBeInTheDocument()
     expect(callCount).toBe(0)
+    expect(screen.getByRole('button', { name: `Select project ${mockProject.name}` })).toHaveFocus()
   })
 
   // ── Rename — blur ─────────────────────────────────────────────────────────
@@ -294,6 +295,22 @@ describe('ProjectNavItem', () => {
     expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument()
   })
 
+  it('keeps keyboard focus on the row through the delete confirmation and its cancellation', async () => {
+    // Regression (Phase 7 A2): the confirmation replaces the row, so the Delete button that
+    // opened it unmounted and focus fell to <body> — both on opening and on cancelling.
+    const user = userEvent.setup()
+    renderItem()
+    screen.getByRole('button', { name: `Delete ${mockProject.name}` }).focus()
+    await user.keyboard('{Enter}')
+
+    expect(screen.getByRole('button', { name: 'Cancel delete' })).toHaveFocus()
+
+    await user.keyboard('{Enter}')
+
+    expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `Select project ${mockProject.name}` })).toHaveFocus()
+  })
+
   // ── Delete — success ─────────────────────────────────────────────────────
 
   it('calls onDeleted with the project id after a successful delete', async () => {
@@ -303,6 +320,19 @@ describe('ProjectNavItem', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(mockProject.id))
+  })
+
+  it('does not move focus onto a row whose project was just deleted', async () => {
+    // The row re-renders until the project list refetch drops it; returning focus there would
+    // let Enter select the deleted project.
+    const user = userEvent.setup()
+    const { onDeleted } = renderItem()
+    await user.click(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(mockProject.id))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: `Select project ${mockProject.name}` })).not.toHaveFocus()
   })
 
   // ── Delete — error recovery ───────────────────────────────────────────────

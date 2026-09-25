@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Settings, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -28,6 +28,7 @@ import type { Project } from '@/types/project'
 import { useUpdateProject, useDeleteProject } from '@/features/projects/queries/useProjectMutations'
 import { useUIStore } from '@/lib/store'
 import { canEditProject } from '@/lib/permissions'
+import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { FolderTreePanel } from '@/features/folders/components/FolderTreePanel'
 import { ProjectNavItemRenameInput } from './ProjectNavItemRenameInput'
 import { ProjectNavItemDeleteConfirm } from './ProjectNavItemDeleteConfirm'
@@ -58,6 +59,13 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
   const openTab = useUIStore((s) => s.openTab)
   const updateProject = useUpdateProject()
   const deleteProject = useDeleteProject()
+  const selectButtonRef = useRef<HTMLButtonElement>(null)
+  // The rename input and the delete confirmation replace this row, so the row's own buttons
+  // unmount while they're open — send focus back to the row when they close. Not to the
+  // Delete button: it is display:none until the row has focus within, so focus() is a no-op.
+  // After a successful delete the row lingers until the list refetch drops it, so it stays
+  // "open" then — focusing it would let Enter select the deleted project.
+  useFocusOnClose(isEditing || isPendingDelete || deleteProject.isSuccess, selectButtonRef)
   const canEdit = canEditProject(project.my_role)
   const queryClient = useQueryClient()
 
@@ -134,6 +142,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
           {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
         </button>
         <button
+          ref={selectButtonRef}
           type="button"
           className="flex-1 min-w-0 flex items-center gap-1.5 text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={handleSelect}

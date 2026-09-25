@@ -21,6 +21,7 @@ Verification: `scripts/verify.sh` from the repo root runs ESLint, `tsc -b` and t
 - **`VariableInput` `chips` mode** (`features/request/components/VariableInput.tsx`) hides the real `<input>` at `opacity-0` while unfocused; `getByText('{{var}}')` only works with chips on and the input blurred. `getByRole('textbox')`/`getByDisplayValue` always work.
 - **`useUIStore` (`lib/store.ts`) persists across tests within a file.** Any Zustand field a component reads to seed its *initial* render needs `resetUIStore()` in every describe block's `beforeEach` in files that exercise it.
 - **Text split by `<mark>` highlighting** (e.g. `JsonTreeNode` search) fails plain `getByText('key:')`. Use a function matcher: `getByText((_, el) => el?.textContent === 'key:')`.
+- **jsdom has no CSS, so `focus()` on a `display:none` control passes in tests and silently no-ops in the browser** — e.g. a row action inside `hidden group-focus-within:flex` (`ProjectNavItem.tsx`). Point focus-return at an always-visible control, and confirm focus changes in the live app (review rule A11Y-09).
 - **`// eslint-disable-next-line` only covers the next line** — a wrapped multi-line rationale between the directive and the target disables the wrong line. Keep the directive on one line directly above the target, or use an `eslint-disable`/`eslint-enable` block.
 
 ## Async state & environments

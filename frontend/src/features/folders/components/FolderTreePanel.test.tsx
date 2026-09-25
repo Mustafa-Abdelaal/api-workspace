@@ -281,6 +281,8 @@ describe('FolderTreePanel', () => {
     await user.click(screen.getByRole('button', { name: /new folder/i }))
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('textbox', { name: /new folder name/i })).not.toBeInTheDocument()
+    // Keyboard focus returns to the button that opened the input instead of <body> (Phase 7 A2).
+    expect(screen.getByRole('button', { name: /new folder/i })).toHaveFocus()
   })
 
   it('does not fire mutation when root folder name is empty', async () => {

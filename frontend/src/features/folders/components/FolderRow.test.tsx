@@ -241,6 +241,8 @@ describe('FolderRow', () => {
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('textbox', { name: /rename folder/i })).not.toBeInTheDocument()
     expect(screen.getByText('Users')).toBeInTheDocument()
+    // The input replaced the row; keyboard focus returns to the row instead of <body> (Phase 7 A2).
+    expect(screen.getByRole('treeitem', { name: /^users$/i })).toHaveFocus()
   })
 
   it('does not fire mutation when rename is submitted with the same name', async () => {
@@ -413,6 +415,19 @@ describe('FolderRow', () => {
     fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
     await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
     expect(screen.getByRole('textbox', { name: /new subfolder name/i })).toBeInTheDocument()
+  })
+
+  it('returns keyboard focus to the folder row when the new-subfolder input is cancelled', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /new subfolder/i }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /new subfolder name/i })).toHaveFocus())
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByRole('textbox', { name: /new subfolder name/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('treeitem', { name: /^users$/i })).toHaveFocus()
   })
 
   it('creates subfolder on Enter', async () => {

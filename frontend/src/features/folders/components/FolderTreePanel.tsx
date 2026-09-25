@@ -41,6 +41,7 @@ import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
+import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { matchesEndpointQuery } from '@/lib/endpointSearch'
 import type { Endpoint } from '@/types/endpoint'
 import type { Folder } from '@/types/folder'
@@ -94,6 +95,8 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const [modalDefaultFolderId, setModalDefaultFolderId] = useState<string | null>(null)
   const [isCreatingRootFolder, setIsCreatingRootFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
+  const newFolderButtonRef = useRef<HTMLButtonElement>(null)
+  useFocusOnClose(isCreatingRootFolder, newFolderButtonRef)
   const [activeEndpoint, setActiveEndpoint] = useState<Endpoint | null>(null)
   const [showSearch, setShowSearch] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
@@ -617,6 +620,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             </button>
             {canEdit && (
               <button
+                ref={newFolderButtonRef}
                 className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
                 onClick={() => { setIsCreatingRootFolder(true) }}
                 aria-label="New folder"

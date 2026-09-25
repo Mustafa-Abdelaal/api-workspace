@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ChevronRight, Folder as FolderIcon, FolderInput, FolderOpen, FolderPlus, GripVertical, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { cn } from '@/lib/utils'
+import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { subtreeHasEndpoint, collectDescendantFolders, type FolderDropPosition } from '@/lib/folderTree'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { useUpdateFolder, useDeleteFolder, useCreateFolder } from '@/features/folders/queries/useFolderMutations'
@@ -107,6 +108,11 @@ export function FolderRow({
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [isCreatingSubFolder, setIsCreatingSubFolder] = useState(false)
   const [newSubFolderName, setNewSubFolderName] = useState('')
+  const treeitemRef = useRef<HTMLButtonElement>(null)
+  // The rename input replaces this row, and the new-subfolder input is opened from a menu
+  // that has closed by then — send focus back to the row when either one closes.
+  useFocusOnClose(isEditing, treeitemRef)
+  useFocusOnClose(isCreatingSubFolder, treeitemRef)
   const [isMoveDialogOpen, setIsMoveDialogOpen] = useState(false)
 
   const updateFolder = useUpdateFolder(projectId)
@@ -304,6 +310,7 @@ export function FolderRow({
                 roving set (unchanged, always tabbable) to avoid touching the already-verified
                 DnD keyboard model in the same pass. */}
             <button
+              ref={treeitemRef}
               type="button"
               role="treeitem"
               aria-level={depth + 1}

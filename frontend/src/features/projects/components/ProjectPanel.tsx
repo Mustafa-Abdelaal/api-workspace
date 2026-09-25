@@ -1,7 +1,9 @@
+import { useRef } from 'react'
 import { FolderKanban, Plus } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useUIStore } from '@/lib/store'
+import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { ProjectNavItem } from './ProjectNavItem'
 import { ProjectCreateInline } from './ProjectCreateInline'
 
@@ -11,6 +13,8 @@ export function ProjectPanel() {
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
   const isCreating = useUIStore((s) => s.isCreatingProject)
   const setIsCreating = useUIStore((s) => s.setIsCreatingProject)
+  const newProjectButtonRef = useRef<HTMLButtonElement>(null)
+  useFocusOnClose(isCreating, newProjectButtonRef)
 
   function handleCreated(id: string) {
     setIsCreating(false)
@@ -32,6 +36,7 @@ export function ProjectPanel() {
           Projects
         </span>
         <button
+          ref={newProjectButtonRef}
           className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
           onClick={() => setIsCreating(true)}
           disabled={isCreating}

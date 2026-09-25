@@ -103,6 +103,8 @@ describe('ProjectPanel', () => {
     const input = screen.getByRole('textbox', { name: 'New project name' })
     await user.keyboard('{Escape}')
     expect(input).not.toBeInTheDocument()
+    // Keyboard focus returns to the button that opened the input instead of <body> (Phase 7 A2).
+    expect(screen.getByRole('button', { name: 'New project' })).toHaveFocus()
   })
 
   // ── Delete ─────────────────────────────────────────────────────────────────

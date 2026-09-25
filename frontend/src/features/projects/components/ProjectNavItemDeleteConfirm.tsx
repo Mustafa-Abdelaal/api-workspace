@@ -36,6 +36,9 @@ export function ProjectNavItemDeleteConfirm({
         onClick={onCancel}
         disabled={isPending}
         aria-label="Cancel delete"
+        // This confirmation replaces the row whose Delete button opened it — focus the safe
+        // choice so a keyboard user isn't left on <body>.
+        autoFocus
       >
         No
       </button>
