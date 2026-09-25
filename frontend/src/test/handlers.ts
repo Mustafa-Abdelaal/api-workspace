@@ -38,7 +38,6 @@ export const mockProjects: Project[] = [
     my_role: 'owner',
     member_count: 1,
     is_verified: false,
-    created_by: '01JRTEST000000USER00000001',
     created_at: '2026-01-01T00:00:00.000000Z',
     updated_at: '2026-01-01T00:00:00.000000Z',
   },
@@ -52,7 +51,6 @@ export const mockProjects: Project[] = [
     my_role: 'owner',
     member_count: 1,
     is_verified: false,
-    created_by: '01JRTEST000000USER00000001',
     created_at: '2026-01-02T00:00:00.000000Z',
     updated_at: '2026-01-02T00:00:00.000000Z',
   },
@@ -464,7 +462,6 @@ export const handlers = [
       my_role: 'owner',
       member_count: 1,
       is_verified: false,
-      created_by: mockUser.id,
       created_at: '2026-05-27T00:00:00.000000Z',
       updated_at: '2026-05-27T00:00:00.000000Z',
     }

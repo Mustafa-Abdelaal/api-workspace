@@ -21,6 +21,7 @@ import {
   openBodyTab,
   isApiRequest,
   isDispatchRequest,
+  isHistoryRecordRequest,
 } from './helpers/workspace';
 
 const HTTPBIN = 'https://httpbin.org';
@@ -59,7 +60,11 @@ function assertProxiedFlight(requests: RequestTrace[], expectedHost: string) {
 
   // No OTHER Laravel endpoint may carry execution traffic — only the relay is sanctioned.
   const otherLaravelExecutionReqs = requests.filter(
-    (r) => isApiRequest(r.url) && !isDispatchRequest(r.url) && r.method !== 'GET',
+    (r) =>
+      isApiRequest(r.url) &&
+      !isDispatchRequest(r.url) &&
+      !isHistoryRecordRequest(r.method, r.url) &&
+      r.method !== 'GET',
   );
   expect(
     otherLaravelExecutionReqs,
@@ -227,10 +232,15 @@ test('execution routes only through the sanctioned proxy relay, never another La
   const otherLaravelExecutionRequests: string[] = [];
 
   // Capture any non-GET Laravel request that ISN'T the sanctioned proxy relay
-  // (data-fetching GETs to /api/ are expected and excluded).
+  // (data-fetching GETs to /api/ and the post-send History write are expected and excluded).
   page.on('request', (req) => {
     const url = req.url();
-    if (isApiRequest(url) && !isDispatchRequest(url) && req.method() !== 'GET') {
+    if (
+      isApiRequest(url) &&
+      !isDispatchRequest(url) &&
+      !isHistoryRecordRequest(req.method(), url) &&
+      req.method() !== 'GET'
+    ) {
       otherLaravelExecutionRequests.push(`${req.method()} ${url}`);
     }
   });

@@ -63,7 +63,7 @@ in this table **blocks phase completion**.
 | creates example and appears in list            | **Examples Persist** (DOD §4)                |
 | pre-seeded example visible after navigation    | **Examples Persist** — TanStack Query reload |
 | deletes example and disappears from list       | **Examples Persist** — delete round-trip     |
-| loading example fills panel, no request fired  | **Example Populates Panel** (DOD §5)         |
+| opening example (own tab) seeds panel, no request fired | **Example Populates Panel** (DOD §5)         |
 | save-as creates new example with response data | **Save as Example Flow** (DOD §6)            |
 
 ---
@@ -73,8 +73,8 @@ in this table **blocks phase completion**.
 | Test                                         | DOD / Requirement                        |
 |----------------------------------------------|------------------------------------------|
 | add/remove global variable via panel         | Global variable management               |
-| project variable seeded via API is visible   | Project variable persistence             |
-| project variable survives page refresh       | **State Layer Sanity** — TanStack Query  |
+| env variable seeded via API visible in Project tab | Project variable persistence             |
+| env variable survives page refresh           | **State Layer Sanity** — TanStack Query  |
 | {{variable}} in URL resolved before dispatch | **Interpolation Reliability** (DOD §9)   |
 | env variable shadows project variable        | **Hierarchical Overrides Pass** (DOD §7) |
 

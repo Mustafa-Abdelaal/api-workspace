@@ -16,6 +16,7 @@ import {
   openExtractionsTab,
   openVariablesPanel,
   switchVariableTab,
+  expandEnvironment,
   selectProject,
   selectEnvironment,
   captureDispatchedUrls,
@@ -107,11 +108,14 @@ test.describe('Extraction after request execution', () => {
 
     // Check that the env variable was written
     await openVariablesPanel(page);
-    await switchVariableTab(page, 'Environments');
+    await switchVariableTab(page, 'Project');
 
     // Expand the ChainEnv environment to see its variables
-    await page.getByRole('button', { name: `Toggle ${env.name} variables` }).click();
-    await expect(page.locator(`input[value="${varKey}"]`)).toBeVisible();
+    await expandEnvironment(page, env.name);
+    // Scoped to the panel: the extraction rule's own "Variable key" input holds the same value.
+    await expect(
+      page.getByRole('complementary', { name: 'Variables' }).locator(`input[value="${varKey}"]`),
+    ).toBeVisible();
   });
 
   test('extracts a value and writes it to the global scope', async ({

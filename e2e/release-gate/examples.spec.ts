@@ -9,7 +9,13 @@
 
 import { test, expect } from './fixtures/test';
 import { createExample, uniqueName } from './helpers/api-client';
-import { expandProject, openEndpoint, switchToExamplesMode, switchToRunMode } from './helpers/workspace';
+import {
+  captureDispatchedUrls,
+  expandProject,
+  openEndpoint,
+  openHeadersTab,
+  switchToExamplesMode,
+} from './helpers/workspace';
 
 test.describe('Example CRUD', () => {
   test('creates an example and it appears in the example list', async ({
@@ -75,7 +81,7 @@ test.describe('Example CRUD', () => {
 });
 
 test.describe('Load example — no request execution', () => {
-  test('loading an example fills the request panel and does NOT fire a request', async ({
+  test('opening an example (own tab) seeds the request panel and does NOT fire a request', async ({
     endpointPage: page,
     user,
     project,
@@ -91,15 +97,9 @@ test.describe('Load example — no request execution', () => {
       requestBody: { key: 'from-example' },
     });
 
-    // Track outgoing requests — loading an example must NOT trigger a network call
-    // to any external URL
-    const firedUrls: string[] = [];
-    page.on('request', (req) => {
-      const url = req.url();
-      if (!url.includes('localhost') && !url.includes('127.0.0.1')) {
-        firedUrls.push(url);
-      }
-    });
+    // Opening an example must not send it. In the browser build every send goes through
+    // the same-origin proxy relay, so watch the relay rather than external hosts.
+    const dispatchedUrls = captureDispatchedUrls(page);
 
     await expandProject(page, project.name);
     await openEndpoint(page, endpoint.method, endpoint.path);
@@ -107,16 +107,18 @@ test.describe('Load example — no request execution', () => {
 
     const row = page.locator('[class*="group"]').filter({ hasText: exName }).first();
     await row.hover();
-    await page.getByRole('button', { name: `Load ${exName}` }).click();
+    // Since 57d4d7f an example opens in its own tab (it no longer loads into the endpoint's).
+    await page.getByRole('button', { name: `Open ${exName}` }).click();
 
-    // Should have switched to Run mode
-    await switchToRunMode(page);
+    // The example tab's request is seeded from the example...
+    await openHeadersTab(page);
+    await expect(page.locator(`input[value="${customHeader}"]`)).toBeVisible();
 
-    // The response section should still say "Send a request to see the response."
-    await expect(page.getByText('Send a request to see the response.')).toBeVisible();
+    // ...but nothing was sent: the response pane is still in its empty state.
+    await expect(page.getByText('No response yet')).toBeVisible();
 
-    // No external requests fired during load
-    expect(firedUrls).toHaveLength(0);
+    // No request was relayed while opening the example
+    expect(dispatchedUrls).toHaveLength(0);
   });
 });
 

@@ -87,7 +87,11 @@ test.describe('Login', () => {
 });
 
 test.describe('Logout', () => {
-  test('clicking Log out clears session and redirects to login', async ({ authedPage: page }) => {
+  // Logs in through the UI, not `authedPage`: that fixture's addInitScript re-seeds the
+  // token on every navigation, so the goto below would be authenticated again.
+  test('clicking Log out clears session and redirects to login', async ({ page }) => {
+    const user = await registerUser();
+    await loginViaUI(page, user.email, PASSWORD);
     await logoutViaUI(page);
     await expect(page).toHaveURL(/\/login/);
     // Navigating to workspace after logout should redirect back to login

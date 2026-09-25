@@ -12,7 +12,6 @@ export interface Project {
   is_verified: boolean
   my_role: ProjectRole | null
   member_count: number
-  created_by?: string
   created_at: string
   updated_at: string
 }

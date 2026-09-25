@@ -13,6 +13,7 @@ import {
   createProjectVariable,
   createEnvironment,
   createEnvironmentVariable,
+  uniqueName,
 } from './helpers/api-client';
 import {
   selectProject,
@@ -20,6 +21,7 @@ import {
   openEndpoint,
   openVariablesPanel,
   switchVariableTab,
+  expandEnvironment,
   selectEnvironment,
   captureDispatchedUrls,
 } from './helpers/workspace';
@@ -52,42 +54,56 @@ test.describe('Global variables', () => {
 });
 
 // ── Project variables (TanStack Query / backend persisted) ────────────────────
+// Since Phase 6.1 the panel's Project tab shows project variables per environment
+// (the flat, environment-independent list is no longer rendered), so these seed an
+// environment variable and look for it under its environment.
 
 test.describe('Project variables', () => {
-  test('project variable seeded via API is visible in the panel', async ({
+  test('environment variable seeded via API is visible in the Project tab', async ({
     projectPage: page,
     user,
     project,
   }) => {
-    await createProjectVariable(user.token, project.id, 'project_key', 'project_value');
+    const env = await createEnvironment(user.token, project.id, uniqueName('VarEnv'));
+    await createEnvironmentVariable(user.token, env.id, 'project_key', 'project_value');
 
+    await page.reload();
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
     await selectProject(page, project.name);
     await openVariablesPanel(page);
     await switchVariableTab(page, 'Project');
+    await expandEnvironment(page, env.name);
 
     // No stray blank row — every rendered name input has a real value.
     // (`.filter({ hasText: '' })` would match every <input> here regardless of its
     // value, since native inputs render their value as an attribute, not text
     // content — `[value=""]` is the correct way to find an actually-empty one.)
     await expect(page.locator('[aria-label="Variable name"][value=""]')).toHaveCount(0);
-    // Look for the seeded value in any input
     await expect(page.locator('input[value="project_key"]')).toBeVisible();
   });
 
-  test('project variable persists after page refresh', async ({
+  test('environment variable persists after page refresh', async ({
     projectPage: page,
     user,
     project,
   }) => {
-    await createProjectVariable(user.token, project.id, 'persist_key', 'persist_value');
+    const env = await createEnvironment(user.token, project.id, uniqueName('PersistEnv'));
+    await createEnvironmentVariable(user.token, env.id, 'persist_key', 'persist_value');
 
     await page.reload();
     await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
-
     await selectProject(page, project.name);
     await openVariablesPanel(page);
     await switchVariableTab(page, 'Project');
+    await expandEnvironment(page, env.name);
+    await expect(page.locator('input[value="persist_key"]')).toBeVisible();
 
+    await page.reload();
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await selectProject(page, project.name);
+    await openVariablesPanel(page);
+    await switchVariableTab(page, 'Project');
+    await expandEnvironment(page, env.name);
     await expect(page.locator('input[value="persist_key"]')).toBeVisible();
   });
 });

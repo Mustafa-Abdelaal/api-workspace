@@ -335,7 +335,9 @@ describe('TopBar', () => {
 
     await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
 
-    expect(screen.getByRole('option', { name: 'No Environment' })).toBeInTheDocument()
+    // The popup opens asynchronously — wait for it, as the test above does, before
+    // asserting that it holds nothing but "No Environment".
+    expect(await screen.findByRole('option', { name: 'No Environment' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /local|staging|production/i })).not.toBeInTheDocument()
   })
 

@@ -58,9 +58,12 @@ test('Base URL chip shows a path segment, not just the hostname, when one exists
   await expandProject(page, project.name);
   await openEndpoint(page, relativeEndpoint.method, relativeEndpoint.path);
 
+  // Since 6695cf6 the chip's visible label is a fixed "Base URL" (the value is never
+  // repeated inline); the full resolved URL, path included, is its accessible name and tooltip.
   const chip = page.getByRole('button', { name: /Base URL:/ });
   await expect(chip).toBeVisible();
-  await expect(chip).toContainText('api.taskflow.dev/v1/internal');
+  await expect(chip).toHaveAccessibleName(/api\.taskflow\.dev\/v1\/internal/);
+  await expect(chip).toHaveAttribute('title', 'https://api.taskflow.dev/v1/internal');
 });
 
 // ── P2-3: 3-pillar strip truncates instead of breaking mid-word ────────────
@@ -79,6 +82,8 @@ for (const width of [900, 1024]) {
     );
     await linkResourceToEndpoint(user.token, endpoint.id, resource.id);
 
+    // The page loaded before the API calls above; reload so the cached endpoint picks up the link.
+    await page.reload();
     await page.setViewportSize({ width, height: 800 });
     await expandProject(page, project.name);
     await openEndpoint(page, endpoint.method, endpoint.path);

@@ -36,7 +36,7 @@ export async function deleteProject(page: Page, projectName: string): Promise<vo
 // ── Endpoints ─────────────────────────────────────────────────────────────────
 
 export async function openEndpoint(page: Page, method: string, path: string): Promise<void> {
-  await page.getByRole('button', { name: `Open ${method} ${path}` }).click();
+  await page.getByRole('treeitem', { name: `Open ${method} ${path}` }).click();
 }
 
 // ── View modes (Run / Schema / Examples) ─────────────────────────────────────
@@ -86,8 +86,19 @@ export async function closeVariablesPanel(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Close variables panel' }).click();
 }
 
-export async function switchVariableTab(page: Page, tab: 'Global' | 'Project' | 'Environments'): Promise<void> {
+// Environments live in the Project tab (Phase 6.1 merged the old Environments tab into it).
+export async function switchVariableTab(page: Page, tab: 'Global' | 'Project'): Promise<void> {
   await page.getByRole('tablist', { name: 'Variable scope' }).getByRole('tab', { name: tab }).click();
+}
+
+/** Expands one environment's variable list in the Variables panel's Project tab. */
+export async function expandEnvironment(page: Page, envName: string): Promise<void> {
+  const activateToggle = page.getByRole('button', { name: new RegExp(`^(Activate|Deactivate) ${escapeRegExp(envName)}$`) });
+  await activateToggle.locator('..').getByRole('button', { name: 'Expand' }).click();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 // ── Environment ───────────────────────────────────────────────────────────────
@@ -133,6 +144,15 @@ export function isApiRequest(url: string): boolean {
 /** True for the single sanctioned execution-relay endpoint. */
 export function isDispatchRequest(url: string): boolean {
   return pathnameOf(url) === DISPATCH_PATH;
+}
+
+/**
+ * True for the per-endpoint History write (Phase 6.2 P1-9): after a send completes, the
+ * client POSTs the finished request/response pair to `/api/endpoints/{id}/history` to be
+ * stored. It carries a result, not a flight, so it is not execution traffic.
+ */
+export function isHistoryRecordRequest(method: string, url: string): boolean {
+  return method === 'POST' && /^\/api\/endpoints\/[^/]+\/history$/.test(pathnameOf(url) ?? '');
 }
 
 /**

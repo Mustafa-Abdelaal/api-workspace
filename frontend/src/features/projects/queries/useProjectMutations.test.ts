@@ -50,7 +50,6 @@ describe('useCreateProject — cache invalidation', () => {
       my_role: 'owner',
       member_count: 1,
       is_verified: false,
-      created_by: '01JRTEST000000USER00000001',
       created_at: '2026-05-27T00:00:00.000000Z',
       updated_at: '2026-05-27T00:00:00.000000Z',
     }
