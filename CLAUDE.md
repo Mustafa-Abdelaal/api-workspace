@@ -20,7 +20,7 @@ This repo runs as a mostly autonomous AI workflow. The user owns the product out
 
 - **Decide, don't ask.** Routine technical choices (naming, structure, library-internal approach, test design, which of two valid fixes) are yours — make them, and record the non-obvious ones in the commit's `Decisions:` section.
 - **Gates are enforced, not optional.** A Stop hook runs `scripts/verify.sh` on your changes before every turn ends; `.githooks/pre-commit` runs it again on every commit; `.githooks/commit-msg` requires the session report on agent commits; `.claude/hooks/guard.sh` blocks bypasses. Work *with* them — fix the cause of a failure, never route around it.
-- **Independent review before every commit.** The `reviewer` subagent reviews the diff; the author never self-certifies (`feature-development` §6).
+- **Independent review before every commit that changes behavior.** The `reviewer` subagent reviews the diff; the author never self-certifies. Only docs-only, test-only and small layout/copy slices may skip it — never when they touch auth/permissions, tenancy, the proxy, credentials/masking, migrations, public contracts, accessibility-bearing markup, the workflow itself (`.claude/`, `scripts/`, `.githooks/`, CI) or a constraint document (`CLAUDE.md` files, `docs/rules/`, phase docs). Full rule: `feature-development` §6.
 - **Default loop:** the `feature-development` skill, one slice → one commit.
 
 ### Escalate Only When
@@ -82,8 +82,8 @@ ALIGN        → Verify the task is in scope for Phase 6 (docs/phase-6.md). Esca
 PLAN         → State affected files, order, risks and decisions in your reply. Do not wait for approval.
 IMPLEMENT    → Bottom-up: migration → model → service → controller → resource → types → hooks → UI → tests.
 VERIFY       → scripts/verify.sh until green (the Stop hook enforces it). New migration → also migrate the dev DB.
-UI CHECK     → User-visible change → walk it in the live app via Playwright, light + dark screenshots.
-REVIEW       → `reviewer` subagent on the diff; fix Critical/Important findings.
+UI CHECK     → User-visible change → walk it in the live app via Playwright; light + dark only when styling/theme changed.
+REVIEW       → `reviewer` subagent on the diff (skip rules: feature-development §6); fix Critical/Important findings.
 DOCS         → docs-sync (Rule 11) — README / docs/handbook / DOD checkboxes / ADR; advance docs/sync-state.md.
 COMMIT       → One commit per slice with the §4a.10 report; the pre-commit + commit-msg hooks enforce it.
 ```
@@ -234,7 +234,7 @@ Never ask for confirmation of routine implementation decisions — make them and
 Every agent commit carries the session report in its message (enforced by `.githooks/commit-msg` when the Claude co-author trailer is present), so `git log` alone tells the user what happened:
 
 ```
-Verification: verify.sh ✓ (<checks that ran>); live UI: <flows, themes> | n/a; review: <verdict, N findings fixed>
+Verification: verify.sh ✓ (<checks that ran>); live UI: <flows, themes> | n/a; review: <verdict, N findings fixed> | n/a — <skip reason>
 Decisions:
 - <each non-obvious choice made without asking, with the reason>   (or "- none")
 Docs: <files updated> | none — <reason>

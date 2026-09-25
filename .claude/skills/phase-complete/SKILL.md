@@ -29,7 +29,7 @@ Run once at the end of a phase — not per feature.
 4. **Release Gate** — Run `npx playwright test e2e/release-gate`. State pass/fail count.
 5. **Open Findings** — Are there any unresolved CRITICAL or IMPORTANT items from recent quality-gate, security, or browser audits?
 6. **Contract Drift** — Do all implemented resources match documented contracts? No field renames, nullability changes, or missing keys?
-7. **Docs Completeness** — All DOD checkboxes ticked? Any implemented architectural decisions missing an ADR?
+7. **Docs Completeness** — All DOD checkboxes ticked? Any implemented architectural decisions missing an ADR? `docs/stale-screenshots.md` empty? If not, recapture the listed images in one batch with the `visual-guide` skill and clear the rows.
 8. **Verdict** — PHASE CLOSED or PHASE INCOMPLETE with a prioritized blocker list.
 
 ## Output Format

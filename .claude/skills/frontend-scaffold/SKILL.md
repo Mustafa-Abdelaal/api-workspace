@@ -39,7 +39,7 @@ src/
 6. **Route wiring** — mount in `[Domain]Page.tsx`, register path in `App.tsx`
 
 ## Validation
-Run `scripts/verify.sh` (ESLint, `tsc -b`, related vitest). For user-visible surfaces, do the live UI check in `feature-development` §5 (light + dark screenshots). Then continue with review → docs → commit.
+Run `scripts/verify.sh` (ESLint, `tsc -b`, related vitest). For user-visible surfaces, do the live UI check in `feature-development` §5 (one theme; light + dark only when styling/theme changed). Then continue with review → docs → commit.
 
 ## Output Format
 

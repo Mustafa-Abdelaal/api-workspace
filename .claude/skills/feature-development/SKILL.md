@@ -50,14 +50,21 @@ Tests prove behavior; they don't prove it looks and feels right, which is what t
 
 1. Make sure the app is running (`docker compose ps`; frontend `cd frontend && npm run dev` in the background if needed).
 2. With the Playwright MCP: walk the changed flow as a user would, including the empty, error and loading states you built. Check `browser_console_messages` for errors.
-3. Screenshot the changed surface in **light and dark** themes, and at a narrow width (≈1100px) if layout changed. Look at them — overflow, clipped text, contrast (`-700`, not `-600`, for small status text on light), density per `docs/rules/postman-ui.md`.
+3. Screenshot the changed surface and look at it — overflow, clipped text, density per `docs/rules/postman-ui.md`. Cover **both light and dark** only when the diff touches colors, theme tokens, contrast-bearing classes or a new/redesigned surface (check contrast: `-700`, not `-600`, for small status text on light); a behavior-only change needs one theme. Add a narrow width (≈1100px) only if layout changed.
 4. For a new or redesigned surface, run the `impeccable` skill's critique on it and fix what it flags that is in scope.
 
-Keep screenshots in the scratchpad unless a visual guide needs retaking (`docs-sync` says when).
+Keep screenshots in the scratchpad. A visual-guide image this change made stale is logged, not retaken (§7).
 
 ## 6. Independent review
 
-Launch the `reviewer` subagent (Agent tool, `subagent_type: "reviewer"`) with: the task statement as the user gave it, the slice's scope, and the list of changed files. Then:
+Launch the `reviewer` subagent (Agent tool, `subagent_type: "reviewer"`) with: the task statement as the user gave it, the slice's scope, and the list of changed files.
+
+**Skip the review** (commit says `review: n/a — <reason>`) only when the slice is one of:
+- docs/screenshots only, with no new behavioral claim (recaptures, typo/caption fixes);
+- test-only, adding or repairing tests without deleting, skipping or loosening an existing assertion;
+- a small no-logic change: under ~30 changed lines of production code, only layout/spacing classes or copy, with no new branches, state, data flow or API calls. Not eligible: changes to color/contrast classes, visibility/opacity/hover/focus classes, `aria-*`/`role` attributes, or icon-only controls — those are the shapes behind the A11Y/UI checklist rules.
+
+Always review anything touching auth, permissions, tenancy, the proxy/dispatch path, credentials or masking, migrations, a public Resource/DTO, the workflow itself (`.claude/`, `scripts/`, `.githooks/`, CI), or a constraint document agents load (`CLAUDE.md`, `*/CLAUDE.md`, `docs/rules/`, `docs/phase-*.md`) — however small. When in doubt, review. After the review:
 
 - Fix every **Critical** and **Important** finding, re-run `scripts/verify.sh`.
 - Re-launch the reviewer only if the fixes were non-trivial — at most 2 rounds; anything still open after that goes in the report as an open issue.
@@ -68,6 +75,8 @@ Launch the `reviewer` subagent (Agent tool, `subagent_type: "reviewer"`) with: t
 
 Run the `docs-sync` skill (CLAUDE.md Rule 11): README Feature Guide, `docs/handbook/`, phase DOD checkboxes, ADR if triggered. If nothing user-visible changed, the commit says `Docs: none — <reason>`.
 
+Prose is fixed in the slice; **visual-guide screenshots are not** — a now-stale screenshot is logged in `docs/stale-screenshots.md` and recaptured in one batch later (see `docs-sync`). Fix the caption/alt text in the slice if it has become false.
+
 ## 8. Commit
 
 One commit per slice. Stage whole files. Message format (enforced by `.githooks/commit-msg` for agent commits):
@@ -77,7 +86,7 @@ One commit per slice. Stage whole files. Message format (enforced by `.githooks/
 
 <what changed and why, 1–4 lines>
 
-Verification: verify.sh ✓ (<checks that ran>); live UI: <flows checked, themes> | n/a; review: <reviewer verdict, N findings fixed>
+Verification: verify.sh ✓ (<checks that ran>); live UI: <flows checked, themes> | n/a; review: <reviewer verdict, N findings fixed> | n/a — <skip reason per §6>
 Decisions:
 - <each non-obvious choice you made without asking, with the reason>  (or "- none")
 Docs: <files updated> | none — <reason>

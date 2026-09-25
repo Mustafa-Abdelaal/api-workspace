@@ -28,10 +28,11 @@ description: Keep user-facing and technical docs in sync with code (CLAUDE.md Ru
 | `docs/decisions/NNN-title.md` | Create when an architecture decision is detected (see below)            |
 | `README.md` (Feature Guide / user-manual section) | A user-visible flow, option, keyboard shortcut, or default changed, was added, or was removed |
 | `docs/handbook/user-guide/*.md`   | Same module's user-visible behavior changed (new option, changed default, renamed label, added/removed step) |
-| `docs/handbook/user-guide/visual-guide-*.md` + `images/**/*.png` | A screenshotted screen's layout, labels, or steps changed — retake the affected screenshot(s), don't just edit prose |
+| `docs/handbook/user-guide/visual-guide-*.md` | A screenshotted screen's labels or steps changed — fix the prose, caption and alt text in the same commit |
+| `docs/stale-screenshots.md` | A visual-guide screenshot no longer matches the app — add a row (image, guide, what changed, commit) instead of retaking it in the slice. Recaptured as one batch with the `visual-guide` skill before a release tag and at phase close; remove the rows it clears. A slice whose whole purpose is a guide (e.g. `/visual-guide`) retakes its own images directly |
 | `docs/handbook/technical/*.md`    | Same module's underlying mechanism changed (what's enforced server- vs. client-side, state ownership, a documented algorithm/decision rule) — including correcting a doc whose claim the change falsifies |
 | `docs/handbook/README.md`         | A module gains/loses handbook coverage, or its one-line summary goes stale |
-| `docs/handbook/changelog/*.md` + `docs/handbook/changelog/README.md` | A new tag is cut — add a new `vX.Y.Z.md` patch-notes doc (What's New / Fixes & Improvements, `⚙ Technical note` where warranted, Previous/Next footer nav) and a row in the index table |
+| `docs/handbook/changelog/*.md` + `docs/handbook/changelog/README.md` | A new tag is cut — first clear `docs/stale-screenshots.md` (batch recapture), then add a new `vX.Y.Z.md` patch-notes doc (What's New / Fixes & Improvements, `⚙ Technical note` where warranted, Previous/Next footer nav) and a row in the index table |
 
 ## ADR Detection — Create `docs/decisions/` entry when:
 1. MySQL schema definition changes (new table, index, isolation change)

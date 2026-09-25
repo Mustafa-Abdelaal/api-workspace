@@ -21,7 +21,9 @@ read to learn everything the flow actually does, not a curated highlight reel.
 
 ## 1. Scope the target
 
-The invocation argument (or the user's request) names a module or flow — e.g. "endpoints", "workflows",
+**Batch recapture mode:** invoked with `stale` (or from `phase-complete` / before a release tag), the scope is every row of `docs/stale-screenshots.md` — retake each listed image in place at the guide's established theme and size, re-check its caption, then remove the cleared rows. Skip §4–§5 (the guides already exist).
+
+Otherwise, the invocation argument (or the user's request) names a module or flow — e.g. "endpoints", "workflows",
 "variables and environments", "contract health". If it's ambiguous or missing, ask which module, using
 the [Canonical Rule Index](../../CLAUDE.md) / `docs/handbook/README.md` module table as the menu of
 choices. Confirm scope before capturing anything — a flow like "Endpoints" can mean the whole builder or
@@ -160,9 +162,10 @@ Image references are relative: `images/<slug>/NN-description.png`.
 - **Companion prose guide(s)** — add a `> Prefer pictures? [<title>](visual-guide-<slug>.md)` callout
   near the top of the relevant section in `docs/handbook/user-guide/<module>.md` (and
   `technical/<module>.md` if it makes sense there too).
-- **`.claude/skills/docs-sync/SKILL.md`** Active Documents table already has a row for
-  `docs/handbook/user-guide/visual-guide-*.md` + `images/**/*.png` — no edit needed unless that row is
-  missing (re-add it if so).
+- **`.claude/skills/docs-sync/SKILL.md`** Active Documents table already has rows for
+  `docs/handbook/user-guide/visual-guide-*.md` and `docs/stale-screenshots.md` — no edit needed unless
+  one is missing (re-add it if so). If this guide retook any image listed in `docs/stale-screenshots.md`,
+  remove that row.
 
 ## 6. Verify before reporting done
 
