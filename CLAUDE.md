@@ -52,6 +52,7 @@ Stop and ask the user **only** for these. Everything else: proceed.
 10. **Additive contracts only.** No field renames, removals, or nullability changes on existing public API resources.
 11. **User-facing docs stay in sync.** Any change to a module covered by `README.md`'s Feature Guide or `docs/handbook/` (see `docs/handbook/README.md` for current coverage — currently all modules) — a new option, a changed default, a renamed label, an added/removed permission check, a new run/config field — gets a matching doc update in the same commit/PR. This includes correcting a doc if the change falsifies something it currently claims (e.g. a permission that used to be UI-only becoming server-enforced, or vice versa). Skip only for changes with no user-visible or behavioral effect (refactors, internal renames, test-only changes). See the `docs-sync` skill's Active Documents table.
 12. **Never bypass or weaken verification.** No `--no-verify`, no skipped/`.only`/`.skip` tests to get green, no loosened assertions, no `eslint-disable` or `@phpstan-ignore` without a one-line reason on the same line, no baseline regeneration. A check that is wrong gets fixed in the open and called out in `Decisions:`.
+13. **JSON is never the only view.** Users must not be forced to read JSON: anywhere the UI shows JSON (bodies, history, examples, config) it offers a human-readable view — `JsonBlock` for read-only displays, a Readable preview or key-value editor for JSON inputs. See `docs/rules/frontend.md` "JSON Is Never the Only View" and review rule `UI-11`.
 
 ---
 

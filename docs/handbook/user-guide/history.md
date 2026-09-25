@@ -6,7 +6,7 @@ Every time you send a request, Postboy keeps a record of it — so you (and your
 
 - **Where to find it** — open a saved Endpoint's tab, then its **History** view. You'll see the most recent requests sent against that endpoint, newest first.
 - **What's recorded** — the method and URL, the headers and body you sent, and the response's status, headers, and body, plus how long it took. An `Authorization` header is masked before it's saved (since anyone on the project can see this history — see below); the request itself still sends the real value.
-- **Click a row** to reload that exact request back into the runner, ready to inspect or resend.
+- **Click a row** to expand it and see the request and response it recorded. Bodies open in a **Readable** view — each field as a labelled row, nested objects as indented sections, lists as numbered items, and `true`/`false`/`null` shown as Yes/No/None — so you never have to read raw JSON; the **Readable | JSON** toggle above each body switches to the exact JSON when you need it (very large bodies open in JSON to stay fast). **Load into Run** brings that request back into the runner, ready to inspect or resend.
 - **Shared with your team** — history for a saved Endpoint is stored on the server, so anyone else on the project can see it too. It's capped at the most recent 50 entries per endpoint; older ones roll off automatically as new ones come in.
 - **Clear it** — you can wipe an endpoint's history entirely if it's gotten cluttered. Any project member can do this, so use it thoughtfully if you're sharing a project.
 

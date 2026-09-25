@@ -13,6 +13,7 @@ import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useFieldListForDTO, useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { computeExampleContractDrift } from '@/lib/exampleContractDrift'
 import { methodColorClass, formatTimestamp } from '@/components/journal/journalUtils'
+import { JsonBlock } from '@/components/ReadableJson'
 import { ExampleFormModal } from './ExampleFormModal'
 import type { WorkspaceTab } from '@/lib/store'
 import type { EndpointExample } from '@/types/example'
@@ -320,9 +321,7 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
                   </table>
                 )}
                 {selectedExample.request_body != null ? (
-                  <pre className="text-[10px] font-mono text-foreground/80 bg-muted/20 rounded p-1.5 overflow-auto max-h-32 whitespace-pre-wrap break-all">
-                    {JSON.stringify(selectedExample.request_body, null, 2)}
-                  </pre>
+                  <JsonBlock key={selectedExample.id} text={JSON.stringify(selectedExample.request_body, null, 2)} label="Request body" />
                 ) : (
                   <p className="text-xs text-muted-foreground italic">No request body.</p>
                 )}
@@ -343,9 +342,7 @@ export function ExampleManager({ tab, onExampleLoaded }: ExampleManagerProps) {
               )}
             </div>
             {selectedExample.response_body != null ? (
-              <pre className="text-[10px] font-mono text-foreground/80 bg-muted/20 rounded p-1.5 overflow-auto max-h-40 whitespace-pre-wrap break-all">
-                {JSON.stringify(selectedExample.response_body, null, 2)}
-              </pre>
+              <JsonBlock key={selectedExample.id} text={JSON.stringify(selectedExample.response_body, null, 2)} label="Response body" maxHeightClassName="max-h-40" />
             ) : (
               <p className="text-xs text-muted-foreground italic">No response body saved.</p>
             )}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
@@ -269,6 +269,23 @@ describe('ExampleManager', () => {
       expect(screen.getByText('Response Preview')).toBeInTheDocument(),
     )
     expect(screen.getByText(/01J/)).toBeInTheDocument()
+  })
+
+  it('opens the saved response in the readable view, with the exact JSON one toggle away', async () => {
+    const user = userEvent.setup()
+    renderManager()
+    await waitForExamples()
+
+    await user.click(screen.getByText('Happy Path'))
+
+    const toggle = await screen.findByRole('tablist', { name: 'Response body view' })
+    expect(within(toggle).getByRole('tab', { name: 'Readable' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText('Item 1')).toBeInTheDocument()
+    expect(screen.getByText('ID')).toHaveAttribute('title', 'id')
+
+    await user.click(within(toggle).getByRole('tab', { name: 'JSON' }))
+    expect(screen.queryByText('Item 1')).not.toBeInTheDocument()
+    expect(screen.getByText(/"id": "01J\.\.\."/)).toBeInTheDocument()
   })
 
   it('shows "No response body saved." for examples with null body', async () => {

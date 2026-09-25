@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -114,6 +114,10 @@ describe('RequestJournal', () => {
 
     expect(screen.getByText('Request')).toBeInTheDocument()
     expect(screen.getByText('Response')).toBeInTheDocument()
+    // Opens in the readable view — the field label, not JSON syntax…
+    expect(screen.getByText('Data')).toHaveAttribute('title', 'data')
+    // …with the exact JSON one toggle away.
+    await user.click(within(screen.getByRole('tablist', { name: 'Response body view' })).getByRole('tab', { name: 'JSON' }))
     expect(screen.getByText('{"data":[]}')).toBeInTheDocument()
   })
 

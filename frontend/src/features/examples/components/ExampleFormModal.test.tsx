@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -77,10 +77,40 @@ describe('ExampleFormModal', () => {
     renderModal()
 
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Test')
-    await user.type(screen.getByLabelText(/request headers/i), 'not-valid-json')
+    await user.type(screen.getByRole('textbox', { name: /request headers/i }), 'not-valid-json')
     await user.click(screen.getByRole('button', { name: 'Create Example' }))
 
     expect(screen.getByText('One or more JSON fields contain invalid JSON.')).toBeInTheDocument()
+  })
+
+  // ── Readable preview ─────────────────────────────────────────────────────────
+
+  it('previews a JSON field in the readable view without losing the typed JSON', async () => {
+    const user = userEvent.setup()
+    renderModal()
+
+    const textarea = screen.getByRole('textbox', { name: /request body/i })
+    await user.click(textarea)
+    await user.paste('{"first_name":"Ada","is_admin":true}')
+    const toggle = screen.getByRole('tablist', { name: 'Request Body view' })
+    await user.click(within(toggle).getByRole('tab', { name: 'Readable' }))
+
+    expect(screen.getByText('First name')).toBeInTheDocument()
+    expect(screen.getByText('Ada')).toBeInTheDocument()
+    expect(screen.getByText('Yes')).toBeInTheDocument()
+
+    await user.click(within(toggle).getByRole('tab', { name: 'JSON' }))
+    expect(screen.getByRole('textbox', { name: /request body/i })).toHaveValue('{"first_name":"Ada","is_admin":true}')
+  })
+
+  it('says so when the readable preview is asked for on invalid JSON', async () => {
+    const user = userEvent.setup()
+    renderModal()
+
+    await user.type(screen.getByRole('textbox', { name: /response body/i }), 'nope')
+    await user.click(within(screen.getByRole('tablist', { name: 'Response Body view' })).getByRole('tab', { name: 'Readable' }))
+
+    expect(screen.getByText(/isn’t valid JSON yet/)).toBeInTheDocument()
   })
 
   // ── API error surfacing ──────────────────────────────────────────────────────

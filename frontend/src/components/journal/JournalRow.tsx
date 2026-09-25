@@ -3,6 +3,7 @@ import { ArrowUpFromLine, Check, Copy } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { JournalEntry } from '@/types/execution'
 import { statusColorClass, methodColorClass, formatTimestamp } from './journalUtils'
+import { JsonBlock } from '@/components/ReadableJson'
 import { SaveAsExampleModal } from '@/features/request/components/SaveAsExampleModal'
 
 interface JournalRowProps {
@@ -73,11 +74,7 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun }: JournalRowProps
                   </tbody>
                 </table>
               )}
-              {entry.request.body && (
-                <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto max-h-32 whitespace-pre-wrap break-all">
-                  {entry.request.body}
-                </pre>
-              )}
+              {entry.request.body && <JsonBlock text={entry.request.body} label="Request body" />}
             </div>
           </div>
 
@@ -121,11 +118,7 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun }: JournalRowProps
                 </span>
                 <span className="text-muted-foreground">{entry.response.durationMs}ms</span>
               </div>
-              {entry.response.body && (
-                <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto max-h-32 whitespace-pre-wrap break-all">
-                  {entry.response.body}
-                </pre>
-              )}
+              {entry.response.body && <JsonBlock text={entry.response.body} label="Response body" />}
             </div>
           </div>
         </div>

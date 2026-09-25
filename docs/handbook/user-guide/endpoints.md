@@ -109,3 +109,5 @@ Once you've defined a contract, Postboy checks your *actual* responses against i
 ## 6. Examples
 
 After a successful send, **Save as Example** stores a documented request/response pair you can browse and replay later from the Examples tab. Deleting an example shows a toast with an **Undo** button that re-creates it. Postboy also snapshots the DTO/Resource field list at the moment you saved it — if the contract changes afterward (a field added, removed, or retyped), the saved Example gets flagged as stale in the list with a visible "Contract changed" label (and the same explanation repeated in a banner when you expand the example). It's a heads-up, not a blocker — the example still works, it's just telling you the contract has moved since you captured it.
+
+Click an example to preview it. Its request and response bodies open in a **Readable** view (labelled fields instead of JSON syntax), with a **Readable | JSON** toggle to see the exact JSON. The New/Edit Example form's JSON fields have the same toggle, so you can check what you typed as readable fields before saving.

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ApiError } from '@/lib/api'
 import {
   Dialog,
@@ -10,6 +10,9 @@ import {
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { JsonViewModeToggle, ReadableJson } from '@/components/ReadableJson'
+import { parseJsonContainer } from '@/lib/readableJson'
+import type { JsonViewMode } from '@/components/ReadableJson'
 import { useCreateExample, useUpdateExample } from '@/features/examples/queries/useExampleMutations'
 import type { EndpointExample } from '@/types/example'
 
@@ -51,6 +54,50 @@ function defaultForm(example?: EndpointExample): FormState {
     response_body: example?.response_body ? JSON.stringify(example.response_body, null, 2) : '',
     order: example?.order != null ? String(example.order) : '0',
   }
+}
+
+interface JsonFieldProps {
+  id: string
+  label: string
+  hint: string
+  value: string
+  onChange: (value: string) => void
+  placeholder: string
+  rows: number
+}
+
+/** A JSON textarea with a read-only Readable preview one toggle away (docs/rules/frontend.md
+ *  "JSON Is Never the Only View"). Opens in JSON mode — this is where the value is typed. */
+function JsonField({ id, label, hint, value, onChange, placeholder, rows }: JsonFieldProps) {
+  const [mode, setMode] = useState<JsonViewMode>('json')
+  const parsed = useMemo(() => parseJsonContainer(value), [value])
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={id} className="text-xs text-muted-foreground">
+          {label} <span className="text-[10px]">({hint})</span>
+        </Label>
+        <JsonViewModeToggle mode={mode} onChange={setMode} label={label} />
+      </div>
+      {/* Kept mounted (hidden) in Readable mode so the Label still targets a real control. */}
+      <textarea
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        rows={rows}
+        hidden={mode !== 'json'}
+        className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono resize-y placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      />
+      {mode === 'readable' && (parsed.ok ? (
+        <ReadableJson value={parsed.value} className="rounded-md border border-input bg-muted/30 px-3 py-2 max-h-48 overflow-auto" />
+      ) : (
+        <p className="rounded-md border border-input px-3 py-2 text-xs text-muted-foreground">
+          {value.trim() ? 'This isn’t valid JSON yet — switch to JSON to fix it.' : 'Nothing entered yet.'}
+        </p>
+      ))}
+    </div>
+  )
 }
 
 export function ExampleFormModal({
@@ -159,47 +206,35 @@ export function ExampleFormModal({
             />
           </div>
 
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="example-req-headers" className="text-xs text-muted-foreground">
-              Request Headers <span className="text-[10px]">(JSON object)</span>
-            </Label>
-            <textarea
-              id="example-req-headers"
-              value={form.request_headers}
-              onChange={(e) => patch('request_headers', e.target.value)}
-              placeholder={'{\n  "Authorization": "Bearer token"\n}'}
-              rows={4}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono resize-y placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
-          </div>
+          <JsonField
+            id="example-req-headers"
+            label="Request Headers"
+            hint="JSON object"
+            value={form.request_headers}
+            onChange={(v) => patch('request_headers', v)}
+            placeholder={'{\n  "Authorization": "Bearer token"\n}'}
+            rows={4}
+          />
 
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="example-req-params" className="text-xs text-muted-foreground">
-              Query Params <span className="text-[10px]">(JSON object)</span>
-            </Label>
-            <textarea
-              id="example-req-params"
-              value={form.request_query_params}
-              onChange={(e) => patch('request_query_params', e.target.value)}
-              placeholder={'{\n  "page": "1"\n}'}
-              rows={3}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono resize-y placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
-          </div>
+          <JsonField
+            id="example-req-params"
+            label="Query Params"
+            hint="JSON object"
+            value={form.request_query_params}
+            onChange={(v) => patch('request_query_params', v)}
+            placeholder={'{\n  "page": "1"\n}'}
+            rows={3}
+          />
 
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="example-req-body" className="text-xs text-muted-foreground">
-              Request Body <span className="text-[10px]">(JSON)</span>
-            </Label>
-            <textarea
-              id="example-req-body"
-              value={form.request_body}
-              onChange={(e) => patch('request_body', e.target.value)}
-              placeholder={'{\n  "email": "user@example.com"\n}'}
-              rows={4}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono resize-y placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
-          </div>
+          <JsonField
+            id="example-req-body"
+            label="Request Body"
+            hint="JSON"
+            value={form.request_body}
+            onChange={(v) => patch('request_body', v)}
+            placeholder={'{\n  "email": "user@example.com"\n}'}
+            rows={4}
+          />
 
           <div className="flex flex-col gap-1">
             <Label htmlFor="example-res-status" className="text-xs text-muted-foreground">
@@ -215,19 +250,15 @@ export function ExampleFormModal({
             />
           </div>
 
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="example-res-body" className="text-xs text-muted-foreground">
-              Response Body <span className="text-[10px]">(JSON)</span>
-            </Label>
-            <textarea
-              id="example-res-body"
-              value={form.response_body}
-              onChange={(e) => patch('response_body', e.target.value)}
-              placeholder={'{\n  "id": "01J..."\n}'}
-              rows={4}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono resize-y placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
-          </div>
+          <JsonField
+            id="example-res-body"
+            label="Response Body"
+            hint="JSON"
+            value={form.response_body}
+            onChange={(v) => patch('response_body', v)}
+            placeholder={'{\n  "id": "01J..."\n}'}
+            rows={4}
+          />
 
           {fieldError && (
             <p className="text-xs text-red-700 dark:text-red-400">{fieldError}</p>
