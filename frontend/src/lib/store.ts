@@ -11,6 +11,7 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
+import type { HistoryRestore } from '@/lib/historyRestore'
 
 // ── Draft seeding (shared by initDraft and syncDraftFromServer) ───────────────
 
@@ -649,6 +650,14 @@ interface RequestState {
    * No-ops if the draft for tabId does not exist yet.
    */
   loadFromHistory: (tabId: string, entry: JournalEntry, projectHeaderKeys?: string[]) => void
+
+  /**
+   * Apply a History entry rebased onto an endpoint tab (`buildHistoryRestore`) — the
+   * endpoint-tab counterpart to `loadFromHistory`, which the Scratchpad keeps using since
+   * its local journal holds real, absolute URLs with no endpoint to rebase onto.
+   * No-ops if the draft for tabId does not exist yet.
+   */
+  restoreDraftFromHistory: (tabId: string, restore: HistoryRestore) => void
 
   /** Remove all request/response state for this tab. Called by closeTab. */
   clearDraft: (tabId: string) => void
@@ -1389,6 +1398,23 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       bodyModes: { ...bodyModes, [tabId]: 'raw' },
       formRows: { ...formRows, [tabId]: [] },
       urlencodedRows: { ...urlencodedRows, [tabId]: [] },
+    })
+  },
+
+  restoreDraftFromHistory: (tabId, restore) => {
+    const { requestDrafts, queryParamDrafts, pathParamDrafts, bodyModes, formRows, urlencodedRows } = get()
+    const existing = requestDrafts[tabId]
+    if (!existing) return
+    set({
+      requestDrafts: {
+        ...requestDrafts,
+        [tabId]: { ...existing, method: restore.method ?? existing.method, url: restore.url, headers: restore.headers, body: restore.body },
+      },
+      queryParamDrafts: { ...queryParamDrafts, [tabId]: restore.queryParams },
+      pathParamDrafts: { ...pathParamDrafts, [tabId]: restore.pathParams },
+      bodyModes: { ...bodyModes, [tabId]: restore.bodyMode },
+      formRows: { ...formRows, [tabId]: restore.formRows },
+      urlencodedRows: { ...urlencodedRows, [tabId]: restore.urlencodedRows },
     })
   },
 

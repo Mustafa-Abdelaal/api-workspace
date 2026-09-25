@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, act, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { useSearchParams } from 'react-router-dom'
 import { server } from '@/test/server'
+import { toast } from 'sonner'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
@@ -1028,5 +1029,117 @@ describe('WorkspacePage — Example tabs', () => {
 
     await waitFor(() => expect(useUIStore.getState().openTabs.some((t) => t.id === exampleTab.id)).toBe(false))
     expect(useUIStore.getState().openTabs.map((t) => t.id)).toEqual([ep1.id])
+  })
+})
+
+// ── History → Load into Run ─────────────────────────────────────────────────
+
+describe('WorkspacePage — Load into Run from History', () => {
+  const projectId = mockProjects[0].id
+  const ep1 = mockEndpoints[0] // GET /users — auth_type: 'bearer'
+
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({
+      selectedProjectId: projectId,
+      openTabs: [{ type: 'endpoint' as const, id: ep1.id, endpointId: ep1.id, projectId }],
+      activeTabId: ep1.id,
+      isCreatingProject: false,
+    })
+    localStorage.setItem('auth-storage', JSON.stringify({ state: { token: 'valid-token', user: mockUser } }))
+    server.use(
+      http.get('http://localhost:8000/api/endpoints/:endpointId/history', () =>
+        HttpResponse.json({
+          data: [{
+            id: '01HISTORY0000000000000001',
+            endpoint_id: ep1.id,
+            method: 'GET',
+            url: 'https://api.example.com/v1/users?page=2',
+            request_headers: { Authorization: '[redacted]', 'X-Trace': 'abc' },
+            request_body: null,
+            response_status_code: 200,
+            response_headers: {},
+            response_body: '{}',
+            duration_ms: 12,
+            created_at: '2026-09-25T10:00:00Z',
+          }],
+        }),
+      ),
+    )
+  })
+
+  it("restores the entry onto the endpoint's own path, without the base URL or the redacted auth header", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    await user.click(screen.getByRole('tab', { name: 'History' }))
+    await user.click(await screen.findByText('https://api.example.com/v1/users?page=2'))
+    await user.click(screen.getByRole('button', { name: /Load into Run/ }))
+
+    const draft = useUIStore.getState().requestDrafts[ep1.id]
+    expect(draft.url).toBe('/users?page=2')
+    expect(draft.headers.map((h) => [h.key, h.value])).toEqual([['X-Trace', 'abc']])
+    expect(useUIStore.getState().queryParamDrafts[ep1.id]).toEqual([{ key: 'page', value: '2', enabled: true }])
+    expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  function historyEntry(url: string, headers: Record<string, string>) {
+    return {
+      id: '01HISTORY0000000000000002',
+      endpoint_id: ep1.id,
+      method: 'GET',
+      url,
+      request_headers: headers,
+      request_body: null,
+      response_status_code: 200,
+      response_headers: {},
+      response_body: '{}',
+      duration_ms: 12,
+      created_at: '2026-09-25T10:00:00Z',
+    }
+  }
+
+  async function loadEntry(user: ReturnType<typeof userEvent.setup>, url: string) {
+    await user.click(screen.getByRole('tab', { name: 'History' }))
+    await user.click(await screen.findByText(url))
+    await user.click(screen.getByRole('button', { name: /Load into Run/ }))
+  }
+
+  it("leaves out a project default header and the auth draft's API-key header", async () => {
+    const user = userEvent.setup()
+    const url = 'https://api.example.com/v1/users'
+    server.use(
+      http.get('http://localhost:8000/api/endpoints/:endpointId/history', () =>
+        HttpResponse.json({ data: [historyEntry(url, { 'X-Team': 'core', 'X-Key': 's3cret', 'X-Trace': 'abc' })] })),
+      http.get('http://localhost:8000/api/projects/:projectId/default-headers', () =>
+        HttpResponse.json({ data: [{ id: '01DH', project_id: projectId, key: 'X-Team', value: 'core', order: 0, created_at: '', updated_at: '' }] })),
+    )
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    useUIStore.getState().setAuthDraft(ep1.id, 'api_key', { type: 'api_key', keyHeader: 'X-Key', keyVariable: '{{key}}' })
+
+    await loadEntry(user, url)
+
+    expect(useUIStore.getState().requestDrafts[ep1.id].headers.map((h) => h.key)).toEqual(['X-Trace'])
+  })
+
+  it('warns when the recorded request went to a path the endpoint no longer has', async () => {
+    const user = userEvent.setup()
+    const warn = vi.spyOn(toast, 'warning')
+    const url = 'https://api.example.com/v1/accounts/7'
+    server.use(
+      http.get('http://localhost:8000/api/endpoints/:endpointId/history', () =>
+        HttpResponse.json({ data: [historyEntry(url, {})] })),
+    )
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    await loadEntry(user, url)
+
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/different path/))
+    expect(useUIStore.getState().requestDrafts[ep1.id].url).toBe('/users')
+    warn.mockRestore()
   })
 })

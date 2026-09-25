@@ -1,0 +1,252 @@
+import { describe, expect, it } from 'vitest'
+import { buildHistoryRestore, matchPathTemplate, type HistoryRestoreInput } from './historyRestore'
+import { interpolate } from './interpolation'
+import type { JournalEntry } from '@/types/execution'
+
+const variables = { baseUrl: 'https://api.example.com/v1', token: 's3cret', page: '2', userId: '42' }
+const resolve = (template: string) => interpolate(template, [variables])
+
+function makeEntry(request: Partial<JournalEntry['request']> = {}): JournalEntry {
+  return {
+    id: 'h1',
+    endpointName: null,
+    endpointId: '01EP',
+    method: 'POST',
+    url: 'https://api.example.com/v1/users/42?page=2',
+    status: 200,
+    durationMs: 10,
+    timestamp: '2026-09-25T10:00:00Z',
+    request: {
+      method: 'POST',
+      url: 'https://api.example.com/v1/users/42?page=2',
+      headers: {},
+      body: null,
+      ...request,
+    },
+    response: { status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 10 },
+  }
+}
+
+function makeInput(overrides: Partial<HistoryRestoreInput> = {}, current: Partial<HistoryRestoreInput['current']> = {}): HistoryRestoreInput {
+  return {
+    entry: makeEntry(),
+    pathTemplates: ['/users/:id', '/users/:id'],
+    current: {
+      headers: [],
+      queryParams: [],
+      pathParams: { id: '' },
+      body: '',
+      bodyMode: 'raw',
+      formRows: [],
+      urlencodedRows: [],
+      ...current,
+    },
+    injectedHeaderKeys: [],
+    injectedQueryKeys: [],
+    resolve,
+    ...overrides,
+  }
+}
+
+describe('matchPathTemplate', () => {
+  it('matches the end of an absolute recorded URL and extracts :name values', () => {
+    expect(matchPathTemplate('/users/:id/posts/:postId', 'https://h/api/users/42/posts/7', resolve)).toEqual({ id: '42', postId: '7' })
+  })
+
+  it('resolves {{vars}} in the template before matching', () => {
+    expect(matchPathTemplate('/users/{{userId}}', 'https://h/users/42', resolve)).toEqual({})
+  })
+
+  it('lets an unresolved {{var}} in the template (an imported {{baseUrl}} prefix) match anything', () => {
+    expect(matchPathTemplate('{{missingBase}}/auth/register', 'http://localhost:8000/api/auth/register', resolve)).toEqual({})
+    expect(matchPathTemplate('{{missingBase}}/users/:id', 'https://h/api/users/42', resolve)).toEqual({ id: '42' })
+    expect(matchPathTemplate('{{missingBase}}/users/:id', 'https://h/api/accounts/42', resolve)).toBeNull()
+  })
+
+  it('keeps captured values exactly as sent (no decoding) and ignores trailing slashes', () => {
+    expect(matchPathTemplate('/files/:name/', 'https://h/files/a%2Fb', resolve)).toEqual({ name: 'a%2Fb' })
+  })
+
+  it('with anyVariable, lets a {{var}} whose value has changed match anything', () => {
+    // baseUrl resolves to https://api.example.com/v1 now; this was sent to staging.
+    expect(matchPathTemplate('{{baseUrl}}/users/:id', 'https://staging.example.com/api/users/42', resolve)).toBeNull()
+    expect(matchPathTemplate('{{baseUrl}}/users/:id', 'https://staging.example.com/api/users/42', resolve, { anyVariable: true })).toEqual({ id: '42' })
+  })
+
+  it('does not match a path whose last segment only ends with the same text', () => {
+    expect(matchPathTemplate('/users', 'https://h/api/superusers', resolve)).toBeNull()
+  })
+
+  it('returns null when the recorded path differs', () => {
+    expect(matchPathTemplate('/users/:id', 'https://h/accounts/42', resolve)).toBeNull()
+  })
+})
+
+describe('buildHistoryRestore — URL', () => {
+  it("keeps the endpoint's path template instead of the recorded absolute URL", () => {
+    const restore = buildHistoryRestore(makeInput())
+    expect(restore.url).toBe('/users/:id?page=2')
+    expect(restore.pathParams).toEqual({ id: '42' })
+    expect(restore.pathMatched).toBe(true)
+  })
+
+  it('keeps a path-param or query {{template}} that still resolves to the recorded value', () => {
+    const restore = buildHistoryRestore(makeInput({}, {
+      pathParams: { id: '{{userId}}' },
+      queryParams: [{ key: 'page', value: '{{page}}', enabled: true }],
+    }))
+    expect(restore.pathParams).toEqual({ id: '{{userId}}' })
+    expect(restore.queryParams).toEqual([{ key: 'page', value: '{{page}}', enabled: true }])
+    expect(restore.url).toBe('/users/:id?page={{page}}')
+  })
+
+  it('uses the recorded literal when the template now resolves to something else', () => {
+    const restore = buildHistoryRestore(makeInput({}, { queryParams: [{ key: 'page', value: '9', enabled: true }] }))
+    expect(restore.queryParams).toEqual([{ key: 'page', value: '2', enabled: true }])
+  })
+
+  it('drops an auth-injected API-key query param and keeps disabled rows as they were', () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ url: 'https://api.example.com/v1/users/42?page=2&api_key=s3cret' }),
+      injectedQueryKeys: ['api_key'],
+    }, { queryParams: [{ key: 'debug', value: '1', enabled: false }] }))
+    expect(restore.queryParams).toEqual([
+      { key: 'page', value: '2', enabled: true },
+      { key: 'debug', value: '1', enabled: false },
+    ])
+  })
+
+  it('falls back to the second template, then keeps the current path and reports no match', () => {
+    const second = buildHistoryRestore(makeInput({ pathTemplates: ['/accounts/:id', '/users/:id'] }))
+    expect(second.url).toBe('/users/:id?page=2')
+    expect(second.pathMatched).toBe(true)
+
+    const none = buildHistoryRestore(makeInput({ pathTemplates: ['/accounts/:id', '/accounts/:id'] }, { pathParams: { id: '7' } }))
+    expect(none.pathMatched).toBe(false)
+    expect(none.url).toBe('/accounts/:id?page=2')
+    expect(none.pathParams).toEqual({ id: '7' })
+  })
+
+  it('keeps encoded query values as sent, so a restore never changes the wire request', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ url: 'https://api.example.com/v1/users/42?email=a%2Bb@x.com&q=a%26b' }) }))
+    expect(restore.url).toBe('/users/:id?email=a%2Bb@x.com&q=a%26b')
+    expect(restore.queryParams.map((p) => p.value)).toEqual(['a%2Bb@x.com', 'a%26b'])
+  })
+
+  it('still matches the endpoint path after an environment switch changed a {{var}} in it', () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ url: 'https://staging.example.com/api/users/42' }),
+      pathTemplates: ['{{baseUrl}}/users/:id', '{{baseUrl}}/users/:id'],
+    }))
+    expect(restore.pathMatched).toBe(true)
+    expect(restore.pathVariablesChanged).toBe(true)
+    expect(restore.pathParams).toEqual({ id: '42' })
+    expect(restore.url).toBe('{{baseUrl}}/users/:id')
+    expect(buildHistoryRestore(makeInput()).pathVariablesChanged).toBe(false)
+  })
+
+  it("keeps the user's own enabled query row even when auth also uses that param name", () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ url: 'https://api.example.com/v1/users/42?api_key=mine' }),
+      injectedQueryKeys: ['api_key'],
+    }, { queryParams: [{ key: 'api_key', value: 'mine', enabled: true }] }))
+    expect(restore.queryParams).toEqual([{ key: 'api_key', value: 'mine', enabled: true }])
+  })
+
+  it('restores the recorded method', () => {
+    expect(buildHistoryRestore(makeInput({ entry: makeEntry({ method: 'patch' }) })).method).toBe('PATCH')
+  })
+})
+
+describe('buildHistoryRestore — headers', () => {
+  it('never restores a [redacted] Authorization value as a header', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ headers: { Authorization: '[redacted]', Accept: 'text/plain' } }) }))
+    expect(restore.headers.map((h) => [h.key, h.value])).toEqual([['Accept', 'text/plain']])
+  })
+
+  it("keeps the user's own Authorization row when the recorded value was redacted", () => {
+    const own = { id: 'h1', key: 'Authorization', value: 'Bearer {{token}}', enabled: true }
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ headers: { authorization: '[redacted]' } }) }, { headers: [own] }))
+    expect(restore.headers).toEqual([own])
+  })
+
+  it('drops project default and auth-injected headers the user never authored', () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ headers: { 'X-Team': 'core', 'X-API-Key': 's3cret', 'X-Trace': 'abc' } }),
+      injectedHeaderKeys: ['x-team', 'X-API-Key'],
+    }))
+    expect(restore.headers.map((h) => h.key)).toEqual(['X-Trace'])
+  })
+
+  it('drops the default Content-Type but keeps a custom one', () => {
+    const json = buildHistoryRestore(makeInput({ entry: makeEntry({ headers: { 'Content-Type': 'application/json' } }) }))
+    expect(json.headers).toEqual([])
+    const xml = buildHistoryRestore(makeInput({ entry: makeEntry({ headers: { 'Content-Type': 'text/xml' } }) }))
+    expect(xml.headers.map((h) => [h.key, h.value])).toEqual([['Content-Type', 'text/xml']])
+  })
+
+  it('keeps a disabled header row exactly as it was, even when auth or a project default sent that header', () => {
+    const disabledAuth = { id: 'h1', key: 'Authorization', value: 'Bearer old', enabled: false }
+    const disabledAccept = { id: 'h2', key: 'Accept', value: 'text/csv', enabled: false }
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ headers: { Authorization: '[redacted]', Accept: 'application/json' } }),
+      injectedHeaderKeys: ['Authorization', 'Accept'],
+    }, { headers: [disabledAuth, disabledAccept] }))
+    expect(restore.headers).toEqual([disabledAuth, disabledAccept])
+  })
+
+  it('keeps a header row\'s {{template}} when it still resolves to the recorded value', () => {
+    const row = { id: 'h1', key: 'X-Token', value: '{{token}}', enabled: true }
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ headers: { 'x-token': 's3cret' } }) }, { headers: [row] }))
+    expect(restore.headers).toEqual([row])
+  })
+})
+
+describe('buildHistoryRestore — body', () => {
+  it('keeps a Form tab in Form mode, restoring rows and their templates', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: '{"email":"a@b.com","token":"s3cret"}' }) }, {
+      bodyMode: 'form',
+      formRows: [{ id: 'r1', key: 'token', value: '{{token}}', enabled: true }],
+    }))
+    expect(restore.bodyMode).toBe('form')
+    expect(restore.formRows.map((r) => [r.key, r.value])).toEqual([['email', 'a@b.com'], ['token', '{{token}}']])
+    expect(restore.body).toBe('{\n  "email": "a@b.com",\n  "token": "{{token}}"\n}')
+  })
+
+  it('switches a Form tab to Raw when the recorded body is not flat string JSON', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: '{"qty":2}' }) }, { bodyMode: 'form' }))
+    expect(restore.bodyMode).toBe('raw')
+    expect(restore.body).toBe('{"qty":2}')
+  })
+
+  it('keeps an Urlencoded tab in Urlencoded mode', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: 'email=a%40b.com&note=' }) }, { bodyMode: 'urlencoded' }))
+    expect(restore.bodyMode).toBe('urlencoded')
+    expect(restore.urlencodedRows.map((r) => [r.key, r.value])).toEqual([['email', 'a@b.com'], ['note', '']])
+  })
+
+  it("keeps a Raw body's {{template}} when it still resolves to the recorded body", () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: '{"t":"s3cret"}' }) }, { body: '{"t":"{{token}}"}' }))
+    expect(restore.body).toBe('{"t":"{{token}}"}')
+  })
+
+  it('keeps disabled Form and Urlencoded rows, which were never sent', () => {
+    const disabled = { id: 'd', key: 'debug', value: 'true', enabled: false }
+    const form = buildHistoryRestore(makeInput({ entry: makeEntry({ body: '{"a":"1"}' }) }, {
+      bodyMode: 'form',
+      formRows: [{ id: 'a', key: 'a', value: '1', enabled: true }, disabled],
+    }))
+    expect(form.formRows.map((r) => [r.key, r.enabled])).toEqual([['a', true], ['debug', false]])
+    const urlencoded = buildHistoryRestore(makeInput({ entry: makeEntry({ body: 'a=1' }) }, { bodyMode: 'urlencoded', urlencodedRows: [disabled] }))
+    expect(urlencoded.urlencodedRows.map((r) => [r.key, r.enabled])).toEqual([['a', true], ['debug', false]])
+    const bodyless = buildHistoryRestore(makeInput({}, { bodyMode: 'form', formRows: [disabled] }))
+    expect(bodyless.formRows).toEqual([disabled])
+  })
+
+  it('restores an entry with no body as an empty body in the current mode', () => {
+    const restore = buildHistoryRestore(makeInput({}, { bodyMode: 'form', formRows: [{ id: 'r', key: 'a', value: 'b', enabled: true }] }))
+    expect(restore.bodyMode).toBe('form')
+    expect(restore.body).toBe('')
+    expect(restore.formRows).toEqual([])
+  })
+})

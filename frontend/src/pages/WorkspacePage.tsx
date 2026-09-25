@@ -35,7 +35,8 @@ import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useUIStore, useActiveTab, type RecentEndpoint, type FavoriteEndpoint } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
-import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
+import { useRestoreFromHistory } from '@/hooks/useRestoreFromHistory'
+import { toast } from 'sonner'
 import { useEnvironmentList, useActivateEnvironment, useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { resolveEffectiveBaseUrl, resolveBaseUrlSource, buildVariableMap } from '@/lib/interpolation'
@@ -274,7 +275,6 @@ export function WorkspacePage() {
   const setVariablesPanelWidth = useUIStore((s) => s.setVariablesPanelWidth)
   const sidebarWidth = useUIStore((s) => s.sidebarWidth)
   const setSidebarWidth = useUIStore((s) => s.setSidebarWidth)
-  const loadFromHistory = useUIStore((s) => s.loadFromHistory)
 
   // Responsive shell collapse (P0-1): below MIN_CENTER_WIDTH, the sidebar switches
   // from a flex sibling to an overlay/drawer instead of shrinking the center
@@ -560,11 +560,12 @@ export function WorkspacePage() {
     setGlobalVariablesPanelTab(displayBaseUrlSource === 'global' ? 'global' : 'project')
   }, [globalVariablesPanelOpen, toggleGlobalVariablesPanel, setGlobalVariablesPanelTab, displayBaseUrlSource])
 
-  const { data: projectDefaultHeaders } = useProjectDefaultHeaders(activeTab?.projectId ?? '')
-  const projectHeaderKeys = useMemo(
-    () => projectDefaultHeaders?.map((h) => h.key) ?? [],
-    [projectDefaultHeaders],
-  )
+  const restoreFromHistory = useRestoreFromHistory({
+    tab: activeTab?.type === 'endpoint' ? activeTab : undefined,
+    endpoint: activeEndpoint,
+    projectDefaultAuthType: activeProject?.default_auth_type,
+    projectDefaultAuthConfig: activeProject?.default_auth_config as AuthConfig | null | undefined,
+  })
 
   const [viewMode, setViewMode] = useState<ViewMode>('run')
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false)
@@ -981,7 +982,12 @@ export function WorkspacePage() {
                       standalone
                       endpointId={activeTab?.endpointId}
                       onLoadIntoRun={activeTab ? (entry) => {
-                        loadFromHistory(activeTab.id, entry, projectHeaderKeys)
+                        const result = restoreFromHistory(entry)
+                        if (result && !result.pathMatched) {
+                          toast.warning('This request was sent to a different path than the endpoint has now — loaded it with the current path.')
+                        } else if (result?.pathVariablesChanged) {
+                          toast.warning('A variable in this endpoint’s path has a different value now than when this was sent, so Send will go to the new address.')
+                        }
                         setViewMode('run')
                       } : undefined}
                     />

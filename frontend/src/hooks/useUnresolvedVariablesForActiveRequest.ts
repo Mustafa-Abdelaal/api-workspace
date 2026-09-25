@@ -1,10 +1,7 @@
 import { useMemo } from 'react'
 import { useUIStore, useActiveTab } from '@/lib/store'
-import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
-import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
-import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
-import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
-import { buildVariableMap, interpolate } from '@/lib/interpolation'
+import { useVariableScopes } from '@/hooks/useVariableScopes'
+import { interpolate } from '@/lib/interpolation'
 
 const UNRESOLVED_VAR_RE = /\{\{([^}]+)}}/g
 
@@ -29,23 +26,10 @@ export function useUnresolvedVariablesForActiveRequest(): string[] {
   const projectId = isProjectRequestTab ? activeTab.projectId : null
 
   const draft = useUIStore((s) => (tabId ? s.requestDrafts[tabId] : undefined))
-  const sessionOverrides = useUIStore((s) => s.sessionOverrides)
-
-  const { environmentId } = useGoverningEnvironment(projectId)
-  const { data: projectVarRows = [] } = useProjectVariableList(projectId)
-  const { data: envVarRows = [] } = useEnvironmentVariableList(environmentId)
-  const { globalScope, overrideScope } = usePersonalVariableScopes(projectId)
+  const scopes = useVariableScopes(projectId)
 
   return useMemo(() => {
     if (!draft) return []
-
-    const scopes = [
-      sessionOverrides,
-      overrideScope,
-      buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
-      buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
-      globalScope,
-    ]
 
     const unresolved = new Set<string>()
     collectUnresolved(draft.url, scopes, unresolved)
@@ -54,5 +38,5 @@ export function useUnresolvedVariablesForActiveRequest(): string[] {
       if (header.enabled) collectUnresolved(header.value, scopes, unresolved)
     }
     return Array.from(unresolved)
-  }, [draft, sessionOverrides, overrideScope, envVarRows, projectVarRows, globalScope])
+  }, [draft, scopes])
 }

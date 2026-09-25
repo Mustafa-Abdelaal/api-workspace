@@ -182,6 +182,44 @@ describe('useUIStore — Example tabs', () => {
   })
 })
 
+describe('useUIStore.restoreDraftFromHistory', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  const restore = {
+    method: 'PUT' as const,
+    url: '/users/:id?page=2',
+    headers: [{ id: 'h', key: 'X-Trace', value: 'abc', enabled: true }],
+    queryParams: [{ key: 'page', value: '2', enabled: true }],
+    pathParams: { id: '42' },
+    body: '{\n  "a": "b"\n}',
+    bodyMode: 'form' as const,
+    formRows: [{ id: 'r', key: 'a', value: 'b', enabled: true }],
+    urlencodedRows: [],
+    pathMatched: true,
+    pathVariablesChanged: false,
+  }
+
+  it('no-ops when no draft exists for the tab', () => {
+    useUIStore.getState().restoreDraftFromHistory('tab-x', restore)
+    expect(useUIStore.getState().requestDrafts['tab-x']).toBeUndefined()
+  })
+
+  it('applies every restored field, keeping the body mode instead of forcing Raw', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().restoreDraftFromHistory('tab-1', restore)
+
+    const state = useUIStore.getState()
+    expect(state.requestDrafts['tab-1']).toMatchObject({ method: 'PUT', url: '/users/:id?page=2', body: restore.body })
+    expect(state.requestDrafts['tab-1'].headers).toEqual(restore.headers)
+    expect(state.queryParamDrafts['tab-1']).toEqual(restore.queryParams)
+    expect(state.pathParamDrafts['tab-1']).toEqual({ id: '42' })
+    expect(state.bodyModes['tab-1']).toBe('form')
+    expect(state.formRows['tab-1']).toEqual(restore.formRows)
+  })
+})
+
 // Curl import/edit both call replaceDraft to overwrite a tab's whole request. Before this
 // fix, formRows[tabId] survived untouched, so switching back to Form mode either showed
 // stale rows from before the import (if any existed) or, if formRows was previously cleared

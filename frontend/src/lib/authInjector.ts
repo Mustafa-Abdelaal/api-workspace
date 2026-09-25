@@ -193,3 +193,26 @@ export function resolveRequestAuthQueryParams(
   if (!config) return {}
   return buildAuthQueryParams(config, variables)
 }
+
+/**
+ * The header and query-param names the effective auth (after resolving `'inherit'`) writes
+ * onto a request — names only, no values or variables needed. Lets code that reads a
+ * recorded request back (History's Load into Run) tell an auth-injected credential apart
+ * from a header or param the user actually authored.
+ */
+export function authInjectionKeys(
+  authType: EndpointAuthType | null | undefined,
+  authConfig: AuthConfig | null | undefined,
+  projectDefaultAuthType: EndpointAuthType | null | undefined,
+  projectDefaultAuthConfig: AuthConfig | null | undefined,
+): { headers: string[]; query: string[] } {
+  const config = resolveEffectiveAuthConfig(authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig)
+  if (!config) return { headers: [], query: [] }
+  if (config.type === 'bearer' || config.type === 'basic') return { headers: ['Authorization'], query: [] }
+  if (config.type === 'api_key') {
+    return config.keyLocation === 'query'
+      ? { headers: [], query: [config.keyParamName ?? 'api_key'] }
+      : { headers: [config.keyHeader ?? 'X-API-Key'], query: [] }
+  }
+  return { headers: [], query: [] }
+}

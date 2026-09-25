@@ -4,6 +4,7 @@ import {
   buildAuthQueryParams,
   resolveRequestAuthHeaders,
   resolveRequestAuthQueryParams,
+  authInjectionKeys,
 } from './authInjector'
 import type { AuthConfig } from './authInjector'
 
@@ -358,5 +359,24 @@ describe('resolveRequestAuthQueryParams', () => {
       VARS,
     )
     expect(result).toEqual({ api_key: 'key-abc' })
+  })
+})
+
+describe('authInjectionKeys', () => {
+  it('reports Authorization for bearer and basic', () => {
+    expect(authInjectionKeys('bearer', { type: 'bearer', token: '{{token}}' }, null, null)).toEqual({ headers: ['Authorization'], query: [] })
+    expect(authInjectionKeys('basic', { type: 'basic', username: 'u' }, null, null)).toEqual({ headers: ['Authorization'], query: [] })
+  })
+
+  it("reports an API key's configured header or query param name", () => {
+    expect(authInjectionKeys('api_key', { type: 'api_key', keyHeader: 'X-Key' }, null, null)).toEqual({ headers: ['X-Key'], query: [] })
+    expect(authInjectionKeys('api_key', { type: 'api_key' }, null, null)).toEqual({ headers: ['X-API-Key'], query: [] })
+    expect(authInjectionKeys('api_key', { type: 'api_key', keyLocation: 'query', keyParamName: 'key' }, null, null)).toEqual({ headers: [], query: ['key'] })
+  })
+
+  it("resolves 'inherit' against the project default, and reports nothing for none", () => {
+    expect(authInjectionKeys('inherit', null, 'api_key', { type: 'api_key', keyHeader: 'X-Proj' })).toEqual({ headers: ['X-Proj'], query: [] })
+    expect(authInjectionKeys('inherit', null, null, null)).toEqual({ headers: [], query: [] })
+    expect(authInjectionKeys('none', null, 'bearer', { type: 'bearer' })).toEqual({ headers: [], query: [] })
   })
 })
