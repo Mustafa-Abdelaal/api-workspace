@@ -8,7 +8,7 @@
 
 ## Context
 
-Phase 6's DOD line "Race Condition Detection" requires proving the Scenario Suite Runner + Multi-Thread Assertion Engine actually catch a real backend race, not a mocked one (existing coverage was unit/integration-level against mocked responses only). Guardrail 1 (`docs/phase-6.md` §"Correctness Validation vs. Benchmarking") gives the canonical example verbatim: "50 users redeem the exact same coupon code at the same millisecond... exactly 1 thread yields `201`, 49 yield `422/409`."
+Phase 6's DOD line "Race Condition Detection" requires proving the Scenario Suite Runner + Multi-Thread Assertion Engine actually catch a real backend race, not a mocked one (existing coverage was unit/integration-level against mocked responses only). Guardrail 1 (`docs/archive/phase-6.md` §"Correctness Validation vs. Benchmarking") gives the canonical example verbatim: "50 users redeem the exact same coupon code at the same millisecond... exactly 1 thread yields `201`, 49 yield `422/409`."
 
 No endpoint in the existing domain model (Project/Endpoint/Resource/...) has this shape, and none should be distorted to acquire it. The question was whether to bend an existing entity into a race-prone shape, or add a purpose-built fixture.
 

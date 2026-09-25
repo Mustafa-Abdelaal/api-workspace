@@ -8,7 +8,7 @@
 
 ## Context
 
-The Product Feel & UX Audit (`docs/phase-6.2.md` P0-2) found the dev database's `project_default_headers` table held two rows for the same project differing only by key case (`Content-Type` / `content-type`) — both rendered as separately-checked rows in `HeadersEditor.tsx` and `ScenarioStepCard.tsx`, and both survived into the actual dispatched request's headers (a duplicate on the wire, not just on screen), since nothing had ever guarded against a project accumulating two default headers for the same effective key.
+The Product Feel & UX Audit (`docs/archive/phase-6.2.md` P0-2) found the dev database's `project_default_headers` table held two rows for the same project differing only by key case (`Content-Type` / `content-type`) — both rendered as separately-checked rows in `HeadersEditor.tsx` and `ScenarioStepCard.tsx`, and both survived into the actual dispatched request's headers (a duplicate on the wire, not just on screen), since nothing had ever guarded against a project accumulating two default headers for the same effective key.
 
 ## Decision
 

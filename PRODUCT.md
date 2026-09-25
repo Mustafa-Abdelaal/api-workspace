@@ -64,7 +64,7 @@ A generic REST client lets you fire requests and inspect JSON, but has no notion
 ## Evidence on Hand
 
 - Real product screenshots exist at the repo root (e.g. `01-login-page.png` through `43-resized-700x600.png`, plus named captures like `chip-hover-tooltip.png`, `variables-project-env-row.png`) documenting actual shipped UI states across auth, endpoint creation, environments/variables, extraction rules, scenario suites, and concurrency-run results.
-- Further live-session evidence exists under `docs/audits/*/screenshots/` (product-feel/UX audit, core-feature audit, scenario-workflow audit, scenario-suite-concurrency audits) — Playwright-captured screenshots and DOM/accessibility-tree evidence from real sessions against the running dev stack, each paired with a `report.md`. These are dated snapshots of what worked and what didn't as of the audit date, not a live status board — cross-check `docs/phase-6.2.md` and recent commits before treating a finding as still open.
+- Further live-session evidence exists under `docs/audits/*/screenshots/` (product-feel/UX audit, core-feature audit, scenario-workflow audit, scenario-suite-concurrency audits) — Playwright-captured screenshots and DOM/accessibility-tree evidence from real sessions against the running dev stack, each paired with a `report.md`. These are dated snapshots of what worked and what didn't as of the audit date, not a live status board — cross-check `docs/archive/phase-6.2.md` and recent commits before treating a finding as still open.
 - No testimonials, customer names, case studies, or press exist — do not fabricate any.
 
 ## Product Principles

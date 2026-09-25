@@ -13,7 +13,7 @@
  *     edge).
  *
  * Reference: docs/audits/2026-08-11-product-feel-ux-audit/report.md §5 P0-1,
- * §13 Responsive Design Audit. docs/phase-6.2.md P0-1.
+ * §13 Responsive Design Audit. docs/archive/phase-6.2.md P0-1.
  */
 
 import { test, expect } from './fixtures/test';

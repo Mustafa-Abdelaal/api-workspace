@@ -35,7 +35,7 @@ runs: Record<suiteId, { status: 'idle' | 'running' | 'done', steps: ScenarioStep
 
 - No backend table, endpoint, or TanStack Query involvement — this is pure UI
   runtime state, not server state, matching `docs/rules/frontend.md`'s state
-  tiering and phase-6.md's explicit scope note: "Zustand management for
+  tiering and `docs/archive/phase-6.md`'s explicit scope note: "Zustand management for
   real-time runner states (e.g., volatile millisecond logs, active thread
   status loops)" is in-scope; a persisted audit trail is not.
 - `startRun` re-seeds the entry from the suite's *current* step list every

@@ -11,7 +11,7 @@
  *     row itself into horizontal overflow, at 900px and 1024px.
  *
  * Reference: docs/audits/2026-08-11-product-feel-ux-audit/report.md §7 (P2-1,
- * P2-2), §13 Responsive Design Audit (P2-3). docs/phase-6.2.md P2-1/P2-2/P2-3.
+ * P2-2), §13 Responsive Design Audit (P2-3). docs/archive/phase-6.2.md P2-1/P2-2/P2-3.
  */
 
 import { test, expect } from './fixtures/test';

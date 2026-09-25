@@ -8,7 +8,7 @@
 
 ## Context
 
-The Scenario Suite Runner's UI/UX audit (`docs/phase-6.md`, Finding 1) found that every step's `method`/`url`/`headers`/`body` had to be hand-typed from scratch, with no relationship to the Project's existing Endpoint catalog — the platform's core "define once, reuse everywhere" model didn't extend to scenario authoring. Renaming or moving an Endpoint also silently orphaned any Scenario Step that had copied its URL by hand.
+The Scenario Suite Runner's UI/UX audit (`docs/archive/phase-6.md`, Finding 1) found that every step's `method`/`url`/`headers`/`body` had to be hand-typed from scratch, with no relationship to the Project's existing Endpoint catalog — the platform's core "define once, reuse everywhere" model didn't extend to scenario authoring. Renaming or moving an Endpoint also silently orphaned any Scenario Step that had copied its URL by hand.
 
 ## Decision
 

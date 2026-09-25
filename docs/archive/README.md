@@ -28,6 +28,10 @@ Completed phase documentation. These files are read-only historical records.
 | `phase-5.10.md` | Team Integrity & Collaboration Onboarding | Phase 5.11 start | All DOD items complete; 475/475 backend, 1210/1210 frontend tests passing at closeout |
 | `phase-5.11.md` | Deep UI/UX Polish & Power-User Efficiency Roadmap | Phase 5.12 start | All DOD items complete; 475/475 backend, 1292/1292 frontend tests passing at closeout |
 | `phase-5.12.md` | Commercial Polish & Pre-Demo UX Audit | Phase 6 start | All DOD items complete (Electron themed-scrollbar item manually verified 2026-08-04 by founder) |
+| `phase-5.13.md` | Contract Reuse, Auth Token Automation & Variable-Everywhere UX | Phase 7 start | All DOD items complete; archived late (left in `docs/` when Phase 6 opened) |
+| `phase-6.md` | QA & Concurrency Tooling | Phase 7 start | All DOD items complete; 709/709 backend, 3060/3060 frontend, release gate Brave 82/82, Firefox 81/81 + 1 flaky-on-retry at closeout (see § Phase Closeout) |
+| `phase-6.1.md` | Scenario Suite / Project Config UX Follow-Up | Phase 7 start | All findings F-01–F-04 remediated |
+| `phase-6.2.md` | Product Feel, UX Polish & Core Feature Remediation | Phase 7 start | 34/34 tasks complete; Future Scope F-1–F-3 found already shipped at closeout (see phase-6.md § Phase Closeout); V-4 promoted to Phase 7 Track A2 |
 
 ## When Transitioning Phases
 

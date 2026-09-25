@@ -626,3 +626,35 @@ The single target of this feature layer is checking transactional integrity — 
 - `[x]` **Race Condition Detection** — The tool successfully uncovers backend transactional race conditions on intentional local test endpoints. Backend fixture built 2026-08-04 (`ConcurrencyFixture` / `POST /concurrency-fixtures/{id}/claim` — see Implementation Notes below, ADR 018). Live-verified 2026-08-04 — see Implementation Notes below.
 - `[x]` **Audit Timeline Clarity** — The Concurrency Log Analyzer accurately traces overlapping thread lifecycles with high-resolution timestamp reporting. Verified in `frontend/src/features/scenarios/components/ConcurrencyTimeline.test.tsx` (relative-offset positioning, status color, mixed fired/unfired boundary, 2026-08-04).
 - `[x]` **Zero Astronautics Check** — Orchestration uses simple, explicit execution loops. No background queuing systems or distributed engine abstractions. Confirmed 2026-08-04 by inspection: `grep -rln "ShouldQueue\|Queue::\|dispatch(" backend/app` across all Phase 6 code returns only `ProxyController::dispatch()` — an unrelated controller method name, not a queue job dispatch. No jobs, no queued listeners, no distributed workers anywhere in the scenario/concurrency feature set.
+
+---
+
+## 🏁 Phase Closeout (2026-09-25)
+
+**Verdict: PHASE CLOSED.** Audited with the `phase-complete` skill; Phase 6.1 (`phase-6.1.md`), Phase 6.2 (`phase-6.2.md`) and the leftover Phase 5.13 (`phase-5.13.md`) were archived alongside. Next phase: `docs/phase-7.md`.
+
+| DOD item | Status | Evidence at closeout |
+|:--|:--|:--|
+| True Simultaneous Firing | COMPLETE | `useRunScenarioSuite.test.ts` `firedAtMs` spread assertions, passing |
+| Assertion Accuracy | COMPLETE | `scenarioAssertions.test.ts` statusDistribution pass/fail/lte/gte cases, passing |
+| Race Condition Detection | COMPLETE | `ConcurrencyFixture` + `POST /concurrency-fixtures/{id}/claim` routes present (ADR 018); live-verified 2026-08-04 |
+| Audit Timeline Clarity | COMPLETE | `ConcurrencyTimeline.test.tsx`, passing |
+| Zero Astronautics Check | COMPLETE | Re-checked: no `ShouldQueue`/`Queue::` anywhere in `backend/app` |
+
+**Suites:**
+- `scripts/verify.sh --full`: Pint, Larastan, PHPUnit **709/709** (2339 assertions), ESLint, `tsc -b`, vitest **3060/3060** (190 files) and e2e `tsc` all green.
+- Release gate: Brave **82 passed, 0 failed, 0 retries**. Firefox **81 passed, 0 failed, 1 flaky**. The flaky test is `folders.spec.ts` "indicator follows the pointer within a hovered row" (`a66e9b7`, first run on Firefox here): the synthetic drag didn't activate on the first attempt and passed on retry. Stabilizing it is Phase 7 A4. The one skipped test is the documented `test.fixme` for nullable-violation drift (httpbin can't return nulls; covered by `driftValidator.test.ts`), unchanged since 2026-05-30.
+
+**Release-gate repair.** The gate had last been run in full well before closeout; only `folders.spec.ts` had been kept current (`01b9f73`). The first closeout run failed 17 Brave tests, all on selectors or flows that shipped UI had moved on from. No app bugs were found. The shared `openEndpoint` helper still targeted sidebar `button`s (rows became `treeitem`s). `switchVariableTab('Environments')` pointed at a tab Phase 6.1 merged into Project, and the two flat project-variable tests checked a list 6.1 removed. Examples "Load" had become "Open" in its own tab (`57d4d7f`). The relay-leak check flagged the Phase 6.2 P1-9 History write. The Base URL chip's label has been fixed text since `6695cf6`. One card test seeded data after page load without reloading, so the 5-minute query `staleTime` hid it. The logout test used a fixture whose `addInitScript` re-seeds the token on every navigation. Firefox had never been installed for the current Playwright build (`firefox-1522`) and was installed at closeout. The fixes and the reasoning behind each changed assertion are in `eff4617`. That commit also fixes `TopBar.test.tsx`, which failed 2 of 4 full vitest runs at closeout: it asserted a Select option before the asynchronously opened popup had rendered.
+
+**Contract drift:** none against the backend. All 24 Resources were diffed against `frontend/src/types`; Phase 6's Resource changes were additive only. One frontend-only orphan was removed: `Project.created_by?: string`, which `ProjectResource` never returns and no production code read.
+
+**Open findings carried forward** (none block Phase 6's DOD):
+- The 2026-09-16 audit's deferred P0 (QA members can never edit) and the duplicated backend editor-role list → Phase 7 Track B.
+- Phase 6.2 V-4 (keyboard-only primary workflow) → Phase 7 A2. Example path parameters deferred in `57d4d7f` → A1. Readable-JSON remaining surfaces (backlog) → A3.
+
+**Stale Future Scope boxes.** Phase 6.2's F-1–F-3 were left unticked "pending approval", but all three had since shipped: DTO/Resource pickers in the New Endpoint dialog (`7cebb06`), two-run Workflow comparison (`56a3795`, `RunComparisonView.tsx`) and Workflows as workspace tabs (`0513640`). They are recorded as done here rather than carried into Phase 7.
+
+**Docs:** every DOD checkbox is ticked; `docs/stale-screenshots.md` is empty; the `docs/sync-state.md` bookmark was advanced to `58cc5e8`, since every commit in `b82df58..58cc5e8` carries its own `Docs:` line.
+
+**Workflow check:** review skips: 1 (`ffa9a4e`, screenshot/caption refresh), misses: 0. The unanchored skip grep also matched `7f9606e`, whose `Decisions:` text mentions the phrase. `phase-complete` step 8 now anchors the grep to the `Verification:` line.

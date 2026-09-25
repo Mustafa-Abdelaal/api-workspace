@@ -33,7 +33,7 @@ No `scenario_run_steps`/`scenario_run_threads` child tables. A run's `steps` pay
 
 ### `passed` is a client-computed, denormalized summary column
 
-Per the "100% client-side assertion evaluation" guardrail (ADR 002 / phase-6.md Guardrail 3), the backend never evaluates assertions. `useRunScenarioSuite` computes `passed` (`true`/`false`/`null` — `null` meaning no step in the run had assertions configured) from the same `assertionResults` already in the `steps` payload, and sends it as a sibling field. Storing it redundantly (rather than deriving it from `steps` on every list read) keeps the history list a cheap query with a scannable pass/fail badge, without introducing any backend assertion logic.
+Per the "100% client-side assertion evaluation" guardrail (ADR 002 / `docs/archive/phase-6.md` Guardrail 3), the backend never evaluates assertions. `useRunScenarioSuite` computes `passed` (`true`/`false`/`null` — `null` meaning no step in the run had assertions configured) from the same `assertionResults` already in the `steps` payload, and sends it as a sibling field. Storing it redundantly (rather than deriving it from `steps` on every list read) keeps the history list a cheap query with a scannable pass/fail badge, without introducing any backend assertion logic.
 
 ### Append-only: no update or destroy endpoints
 

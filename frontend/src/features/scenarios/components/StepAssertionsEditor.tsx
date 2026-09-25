@@ -44,7 +44,7 @@ interface StepAssertionsEditorProps {
  * assertions (Raw/JSON stays available as the explicit secondary mode). Every rule
  * is type/operator/value pickers, never a hand-typed expression — see
  * docs/rules/postman-ui.md "Form-First Input Principle" and the Flat Assertion
- * Constraints guardrail in docs/phase-6.md (no expression/scripting engine).
+ * Constraints guardrail in docs/decisions/002-scenario-suite-step-schema.md (no expression/scripting engine).
  */
 export function StepAssertionsEditor({
   projectId,

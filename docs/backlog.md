@@ -59,6 +59,8 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 **Deferred from:** Phase 6 (2026-09-25) — the user asked for the rule to apply "for now" to History and Examples only.
 
+**Promoted:** into Phase 7 as Track A3 (`docs/phase-7.md`, 2026-09-25). Remove this entry when A3 ships.
+
 **Why deferred:** Rule 13 was introduced and applied to History rows, the Examples preview and the New/Edit Example form. Other surfaces still show only raw JSON and need the same treatment when they're next reworked.
 
 **Known surfaces:**

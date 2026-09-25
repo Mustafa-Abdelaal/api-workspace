@@ -1,0 +1,64 @@
+# Phase 7 — V1 Hardening & Roles
+
+## Milestone Goal
+
+Every feature on the product roadmap (`docs/product-vision.md`) shipped by the end of Phase 6. Phase 7 finishes that work rather than adding new product areas: it closes the small follow-ups left behind by Phase 6, lets QA members edit, and ends with the V1 release.
+
+Scope was set by the user on 2026-09-25, when Phase 6 closed: all four candidate directions (follow-up hardening, roles & permissions, Workflow depth, V1 release) are in. The Workflow-depth direction turned out to be already built. Phase 6.2's Future Scope items F-1–F-3 were never ticked, but each had shipped: DTO/Resource pickers in the New Endpoint dialog (`7cebb06`, `EndpointFormModal.tsx`), two-run comparison (`56a3795`, `RunComparisonView.tsx`) and Workflows as workspace tabs (`0513640`). So Phase 7 has no Workflow-depth track; see `docs/archive/phase-6.md` § Phase Closeout.
+
+**When Phase 7 closes:** opening an Example fills the path parameters it was captured with; the primary workflow can be completed by keyboard alone; no surface forces a user to read raw JSON; a project owner can grant or revoke edit rights per member, including for QA members, and the backend checks that grant everywhere it checks the role today; and V1 is tagged.
+
+---
+
+## 🛑 Phase Gate Rule
+
+Phase 6 (with its 6.1 and 6.2 follow-ups) is closed; see `docs/archive/phase-6.md` § Phase Closeout. Nothing blocks Phase 7.
+
+---
+
+## 🎯 Phase 7 Deliverables
+
+Tracks run in order A → B → D unless a later item is blocked on nothing and an earlier one is waiting on a decision. Within a track, items are independent unless stated.
+
+### Track A — Phase 6 Follow-ups
+
+- [ ] **A1 — Example path parameters.** Opening an Example in its own tab (commit `57d4d7f`) seeds the example's method, query, headers and body but keeps the endpoint's own path-parameter values, so the `:name` values the example was captured with are lost. The Example tab's path-param rows are filled from the captured `request_url`, matched segment by segment against the endpoint's path; a segment that holds a `{{variable}}` or `[redacted]`, or a URL that doesn't match the path, leaves the endpoint's own value. Deferred in `57d4d7f`'s report.
+- [ ] **A2 — Keyboard-only primary workflow (Phase 6.2 V-4).** Walk the primary workflow (select project → open/create endpoint → edit params/headers/body → Send → read response → save an Example → run a Workflow) with the keyboard only, in the live app, and sweep every dialog for focus trap, initial focus, Escape-to-close and focus return. Fix only what is broken; record the walk (pass or findings) in this doc.
+- [ ] **A3 — Readable JSON on the remaining surfaces (CLAUDE.md Rule 13 / UI-11).** The four surfaces listed in `docs/backlog.md` § "Readable JSON view — remaining surfaces": the Workflow step dry-run fallback, `CurlPreviewPanel`'s `--data` body, nested bodies in `JsonBodyEditor`, and the Example form's Request Headers / Query Params (as key-value row editors). The backlog entry is removed when this ships.
+- [ ] **A4 — Stabilize the Firefox folder drop-band test.** `e2e/release-gate/folders.spec.ts` "indicator follows the pointer within a hovered row" failed its first attempt on Firefox at Phase 6 closeout (the synthetic drag didn't activate) and passed on retry. Make the drag deterministic on Firefox, for example by waiting for the drag-activation state before moving, so the gate needs no retry.
+
+### Track B — Roles & Permissions
+
+The 2026-09-16 audit's deferred P0 (`docs/audits/2026-09-16-autonomous-product-refinement/deferred.md`): a `qa` member can never edit, because edit rights are the hardcoded pair `owner`/`backend` in 28+ backend `assertRole` calls and one frontend constant (`frontend/src/lib/permissions.ts` `EDITOR_PROJECT_ROLES`).
+
+- [ ] **B1 — Design, then confirm.** Choose the permission model (the audit's options: a nullable per-member edit override on `project_members` that wins over the role default, or a permission table if finer grain is needed), the migration, the API contract for setting it, and who may set it. Recorded as an ADR. This changes what users are allowed to do (CLAUDE.md §1a item 3), so the ADR is shown to the user and confirmed **before** B2 starts.
+- [ ] **B2 — One backend definition of edit rights.** Every inline `[ProjectRole::Owner, ProjectRole::Backend]` allow-list is replaced by a single definition that also applies the B1 grant. Done in the same pass as B3 so the 28+ call sites are touched once (the audit's own sequencing).
+- [ ] **B3 — Grant/revoke edit in the Members tab.** The owner can grant or revoke edit per member; the frontend gate reads the member's effective right instead of the role constant; restricted-role captions stay accurate. Full 4-tier backend coverage on the new endpoint and on at least one gated service per domain; README/handbook permission tables updated (Rule 11).
+
+### Track D — V1 Release
+
+- [ ] **D1 — Release V1.** Stale screenshots recaptured (`docs/stale-screenshots.md` empty), full suites and the release gate green in both browsers, changelog written, version bumped and tagged. Bumping the version, tagging and pushing are on CLAUDE.md §1a item 6, so each happens only on the user's go-ahead at that time.
+
+---
+
+## 🚧 Scope Boundaries & Guardrails
+
+**Guardrails carried over from Phase 6** (restated here because archived phase docs are not loaded during development):
+
+1. **Client-side dispatch only.** Requests, including Workflow batches, are sent by the client (browser, or the desktop build). Laravel stores blueprints and results; it never routes, relays or orchestrates execution. The one sanctioned exception is the existing `POST /api/proxy/dispatch` relay for the browser build (`docs/rules/architecture.md`). No hidden retries, timing smoothing or worker scheduling.
+2. **Flat assertions.** Allowed: status codes, key-value equality, payload length bounds, schema-drift checks, status distributions. Forbidden: programmable assertion DSLs, scripting environments, assertion plugin engines.
+3. **Correctness, not benchmarking.** Workflows exist to expose race conditions and transactional bugs, not to load-test infrastructure. No distributed worker fleets, cluster coordination or DDoS-scale volume.
+
+**Out of scope for Phase 7:**
+- Everything still in `docs/backlog.md` (OAuth2, Postman export, a pre-/post-request script engine, email delivery for invites) until promoted into this doc.
+- Organisation-wide roles, SSO, or permission grain finer than "may edit this project" — unless B1's ADR shows a real need and the user confirms it.
+- Realtime/WebSocket, multi-user live sync, plugin systems, offline-first sync, speculative abstractions (Rule 9).
+
+---
+
+## 🎯 Phase 7 Definition of Done
+
+- [ ] Every Track A, B and D item above is ticked, with its commit hash.
+- [ ] B1's ADR exists and records the user's confirmation; every edit-gated backend service reads one shared definition of edit rights.
+- [ ] Full backend and frontend suites, `scripts/verify.sh --full`, and the release gate (Brave + Firefox) pass.
+- [ ] `docs/backlog.md` no longer lists anything this phase shipped; README and handbook describe the new permission model and Example path parameters.

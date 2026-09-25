@@ -13,7 +13,7 @@ Run once at the end of a phase — not per feature.
 > Use the Read tool on every file below before running any checks. These files are the authoritative source for phase DOD.
 
 * `CLAUDE.md` — active phase reference
-* `docs/phase-6.md` — current phase DOD checklist and deliverables
+* `docs/phase-7.md` — current phase DOD checklist and deliverables
 
 ## Minimum Rules
 * 100% backend, frontend, and release-gate test pass is mandatory for PHASE CLOSED
@@ -30,7 +30,7 @@ Run once at the end of a phase — not per feature.
 5. **Open Findings** — Are there any unresolved CRITICAL or IMPORTANT items from recent quality-gate, security, or browser audits?
 6. **Contract Drift** — Do all implemented resources match documented contracts? No field renames, nullability changes, or missing keys?
 7. **Docs Completeness** — All DOD checkboxes ticked? Any implemented architectural decisions missing an ADR? `docs/stale-screenshots.md` empty? If not, recapture the listed images in one batch with the `visual-guide` skill and clear the rows.
-8. **Workflow check** — Audit the review-skip rule (`feature-development` §6) against the phase's commits: the phase starts at the commit that added its DOD file (`START=$(git log --diff-filter=A --format=%h -- docs/phase-N.md | tail -1)`). List skipped reviews with `git log --grep='review: n/a' --format='%h %s' $START..HEAD`; for each, check whether a later commit had to fix behavior in the same files (`git log --format='%h %s' <skip>..HEAD -- <file>`). Any such miss → tighten §6 (and CLAUDE.md §1a) in a reviewed commit and say so in the report; none → state "review skips: N, misses: 0".
+8. **Workflow check** — Audit the review-skip rule (`feature-development` §6) against the phase's commits: the phase starts at the commit that added its DOD file (`START=$(git log --diff-filter=A --format=%h -- docs/phase-N.md | tail -1)`). List skipped reviews with `git log -E --grep='^Verification:.*review: n/a' --format='%h %s' $START..HEAD` (anchored to the report line — an unanchored grep also matches commits that merely mention the phrase); for each, check whether a later commit had to fix behavior in the same files (`git log --format='%h %s' <skip>..HEAD -- <file>`). Any such miss → tighten §6 (and CLAUDE.md §1a) in a reviewed commit and say so in the report; none → state "review skips: N, misses: 0".
 9. **Verdict** — PHASE CLOSED or PHASE INCOMPLETE with a prioritized blocker list.
 
 ## Output Format
