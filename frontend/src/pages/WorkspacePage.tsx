@@ -40,6 +40,7 @@ import { toast } from 'sonner'
 import { useEnvironmentList, useActivateEnvironment, useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { resolveEffectiveBaseUrl, resolveBaseUrlSource, buildVariableMap } from '@/lib/interpolation'
+import { authInjectionKeys } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { canEditProject } from '@/lib/permissions'
 import type { Project } from '@/types/project'
@@ -560,6 +561,16 @@ export function WorkspacePage() {
     setGlobalVariablesPanelTab(displayBaseUrlSource === 'global' ? 'global' : 'project')
   }, [globalVariablesPanelOpen, toggleGlobalVariablesPanel, setGlobalVariablesPanelTab, displayBaseUrlSource])
 
+  // Same helper and inputs `useExecuteRequest` masks shared requests with.
+  const activeEndpointCredentialKeys = useMemo(
+    () => authInjectionKeys(
+      activeEndpoint?.auth_type,
+      activeEndpoint?.auth_config,
+      activeProject?.default_auth_type,
+      activeProject?.default_auth_config as AuthConfig | null | undefined,
+    ),
+    [activeEndpoint?.auth_type, activeEndpoint?.auth_config, activeProject?.default_auth_type, activeProject?.default_auth_config],
+  )
   const restoreFromHistory = useRestoreFromHistory({
     tab: activeTab?.type === 'endpoint' ? activeTab : undefined,
     endpoint: activeEndpoint,
@@ -981,6 +992,7 @@ export function WorkspacePage() {
                     <RequestJournal
                       standalone
                       endpointId={activeTab?.endpointId}
+                      credentialKeys={activeEndpointCredentialKeys}
                       onLoadIntoRun={activeTab ? (entry) => {
                         const result = restoreFromHistory(entry)
                         if (result && !result.pathMatched) {

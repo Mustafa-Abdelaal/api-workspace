@@ -116,7 +116,7 @@ describe('SaveAsExampleModal', () => {
     expect(capturedBody).toMatchObject({ name: 'Happy Path' })
   })
 
-  it('maps enabled non-empty draft headers into request_headers', async () => {
+  it('maps the executed request\'s headers into request_headers, masking Authorization (Examples are shared with the project)', async () => {
     const user = userEvent.setup()
     let capturedBody: Record<string, unknown> | null = null
 
@@ -145,7 +145,7 @@ describe('SaveAsExampleModal', () => {
       lastExecutedRequest: {
         method: 'GET',
         url: 'https://api.example.com/users',
-        headers: { Authorization: 'Bearer token' },
+        headers: { Authorization: 'Bearer token', Accept: 'application/json' },
         body: null,
       },
     })
@@ -155,7 +155,35 @@ describe('SaveAsExampleModal', () => {
     await user.click(screen.getByRole('button', { name: 'Save example' }))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
-    expect(capturedBody).toMatchObject({ request_headers: { Authorization: 'Bearer token' } })
+    expect(capturedBody).toMatchObject({ request_headers: { Authorization: '[redacted]', Accept: 'application/json' } })
+  })
+
+  it("masks the auth's API-key header and query param in the stored request", async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { id: mockCreatedExampleId, endpoint_id: ENDPOINT.id, name: 'Keys', request_headers: null, request_query_params: null, request_body: null, response_status_code: 200, response_body: null, order: 0, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' } })
+      }),
+    )
+    seedState({
+      lastExecutedRequest: { method: 'GET', url: 'https://api.example.com/users?key=real-key&page=2', headers: { 'X-Key': 'real-key' }, body: null },
+    })
+    const onClose = vi.fn()
+    renderWithProviders(
+      <SaveAsExampleModal open onClose={onClose} endpointId={ENDPOINT.id} tabId={TAB_ID} credentialKeys={{ headers: ['X-Key'], query: ['key'] }} />,
+    )
+
+    await user.type(screen.getByLabelText('Example name'), 'Keys')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(capturedBody).toMatchObject({
+      request_url: 'https://api.example.com/users?key=[redacted]&page=2',
+      request_headers: { 'X-Key': '[redacted]' },
+    })
+    expect(JSON.stringify(capturedBody)).not.toContain('real-key')
   })
 
   it('parses a valid JSON body as request_body', async () => {
@@ -466,7 +494,8 @@ describe('SaveAsExampleModal — prefill', () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
     expect(capturedBody).toMatchObject({
-      request_headers: { Authorization: 'Bearer prefill-token' },
+      // Masked even for a prefill — an Example is readable by the whole project.
+      request_headers: { Authorization: '[redacted]' },
       request_body: { email: 'pre@fill.com' },
       response_status_code: 201,
       response_body: { id: 42 },

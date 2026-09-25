@@ -145,6 +145,13 @@ describe('buildHistoryRestore — URL', () => {
     expect(buildHistoryRestore(makeInput()).pathVariablesChanged).toBe(false)
   })
 
+  it("never restores a masked [redacted] query value, keeping the user's own row if there is one", () => {
+    const entry = makeEntry({ url: 'https://api.example.com/v1/users/42?key=[redacted]&page=2' })
+    expect(buildHistoryRestore(makeInput({ entry })).queryParams).toEqual([{ key: 'page', value: '2', enabled: true }])
+    const own = { key: 'key', value: '{{apiKey}}', enabled: true }
+    expect(buildHistoryRestore(makeInput({ entry }, { queryParams: [own] })).queryParams).toEqual([own, { key: 'page', value: '2', enabled: true }])
+  })
+
   it("keeps the user's own enabled query row even when auth also uses that param name", () => {
     const restore = buildHistoryRestore(makeInput({
       entry: makeEntry({ url: 'https://api.example.com/v1/users/42?api_key=mine' }),

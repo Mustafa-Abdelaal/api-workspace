@@ -79,6 +79,11 @@ describe('buildExampleDraftSeed', () => {
     expect(seed.headers?.map((h) => h.key)).toEqual(['Accept'])
   })
 
+  it('drops a masked [redacted] credential query param from the example URL', () => {
+    const seed = buildExampleDraftSeed(endpointSeed, makeExample({ request_url: 'https://h/users/7?key=[redacted]&page=3' }))
+    expect(seed.queryParams).toEqual([{ key: 'page', value: '3', enabled: true }])
+  })
+
   it("uses the example's query params and rebuilds the URL from them", () => {
     const seed = buildExampleDraftSeed(endpointSeed, makeExample({ request_query_params: { page: '2', q: 'x' } }))
     expect(seed.queryParams).toEqual([

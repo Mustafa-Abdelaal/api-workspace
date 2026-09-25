@@ -20,9 +20,12 @@ interface RequestJournalProps {
   standalone?: boolean
   endpointId?: string
   onLoadIntoRun?: (entry: JournalEntry) => void
+  /** The endpoint's credential header/query names, masked when an entry is saved as an
+   *  Example — covers entries recorded before API keys were masked in History. */
+  credentialKeys?: { headers: string[]; query: string[] }
 }
 
-export function RequestJournal({ defaultOpen = false, standalone = false, endpointId, onLoadIntoRun }: RequestJournalProps) {
+export function RequestJournal({ defaultOpen = false, standalone = false, endpointId, onLoadIntoRun, credentialKeys }: RequestJournalProps) {
   // Scratchpad tabs (no endpointId) have no server-side scope to persist history
   // against and keep using the client-only journal (Phase 6.2 P1-9).
   const localEntries = useJournalStore((s) => s.entries)
@@ -79,7 +82,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
             </div>
           ) : (
             scoped.map((entry) => (
-            <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} />
+            <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} credentialKeys={credentialKeys} />
           ))
           )}
         </div>
@@ -151,7 +154,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
             </div>
           ) : (
             scoped.map((entry) => (
-            <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} />
+            <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} credentialKeys={credentialKeys} />
           ))
           )}
         </div>

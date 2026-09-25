@@ -188,11 +188,12 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
     ),
   )
   const queryParams: QueryParamRow[] = [
-    ...recordedQuery.map((p) => ({
-      key: p.key,
-      value: keepTemplate(current.queryParams.find((q) => q.enabled && q.key === p.key)?.value, p.value),
-      enabled: true,
-    })),
+    ...recordedQuery.flatMap((p) => {
+      const existing = current.queryParams.find((q) => q.enabled && q.key === p.key)
+      // A masked credential was never stored — keep the user's own row, if any.
+      if (p.value === REDACTED_HEADER_VALUE) return existing ? [existing] : []
+      return [{ key: p.key, value: keepTemplate(existing?.value, p.value), enabled: true }]
+    }),
     // Rows that were disabled (so never sent) stay exactly as the user left them.
     ...current.queryParams.filter((q) => !q.enabled),
   ]

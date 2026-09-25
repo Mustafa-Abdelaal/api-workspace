@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { redactSharedRequest } from '@/lib/headerDedupe'
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 import type { ExampleContractSnapshot } from '@/types/example'
 
@@ -25,9 +26,14 @@ interface SaveAsExampleModalProps {
    * the caller has no live contract context (e.g. the History-triggered mount) — no
    * snapshot is sent in that case, matching "informational, never blocking or required." */
   contractSnapshot?: ExampleContractSnapshot
+  /** The credential header/query names the endpoint's auth injects (`authInjectionKeys`,
+   *  as `useExecuteRequest` returns them) — masked, with `Authorization`, before the request
+   *  is stored, since every project member can read an Example. Also passed for a History
+   *  prefill: entries recorded before API keys were masked in History still hold them. */
+  credentialKeys?: { headers: string[]; query: string[] }
 }
 
-export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', prefill, contractSnapshot }: SaveAsExampleModalProps) {
+export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', prefill, contractSnapshot, credentialKeys }: SaveAsExampleModalProps) {
   const [name, setName] = useState('')
   const lastExecutedRequest = useExecutionStore((s) => s.tabs[tabId]?.lastExecutedRequest ?? null)
   const result = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
@@ -38,8 +44,12 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
     const trimmedName = name.trim()
     if (!trimmedName) return
 
-    // Use the actual executed request snapshot (resolved variables, injected auth)
-    const sourceRequest = prefill?.request ?? lastExecutedRequest
+    // Use the actual executed request snapshot (resolved variables, injected auth), with
+    // credentials masked — an Example is shared with the whole project.
+    const executedRequest = prefill?.request ?? lastExecutedRequest
+    const sourceRequest = executedRequest
+      ? redactSharedRequest(executedRequest, credentialKeys ?? { headers: [], query: [] })
+      : null
 
     const requestHeaders: Record<string, string> = {}
     if (sourceRequest?.headers) {

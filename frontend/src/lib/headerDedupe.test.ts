@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  redactSharedRequest,
   dedupeProjectDefaultHeaders,
   getVisibleProjectDefaultHeaders,
   normalizeHeaderKey,
   setHeader,
 } from './headerDedupe'
+import { appendQueryParams } from '@/lib/urlUtils'
 import type { ProjectDefaultHeader } from '@/types/project'
 
 function makeHeader(overrides: Partial<ProjectDefaultHeader> = {}): ProjectDefaultHeader {
@@ -102,5 +104,32 @@ describe('setHeader', () => {
     const headers: Record<string, string> = { Authorization: 'Bearer x' }
     setHeader(headers, 'Content-Type', 'application/json')
     expect(headers).toEqual({ Authorization: 'Bearer x', 'Content-Type': 'application/json' })
+  })
+})
+
+describe('redactSharedRequest', () => {
+  it('masks Authorization and the given credential headers and query params, leaving everything else', () => {
+    const shared = redactSharedRequest(
+      { method: 'GET', url: 'https://h/users?page=2&api%5Fkey=abc&key=xyz#top', headers: { authorization: 'Bearer t', 'x-key': 'k', Accept: 'a' }, body: null },
+      { headers: ['X-Key'], query: ['api_key', 'key'] },
+    )
+    expect(shared.headers).toEqual({ authorization: '[redacted]', 'x-key': '[redacted]', Accept: 'a' })
+    expect(shared.url).toBe('https://h/users?page=2&api%5Fkey=[redacted]&key=[redacted]#top')
+    expect(shared.method).toBe('GET')
+  })
+
+  it('also masks a credential appended after a #fragment', () => {
+    expect(redactSharedRequest({ url: 'https://h/x?a=1#top&api_key=secret', headers: {} }, { headers: [], query: ['api_key'] }).url)
+      .toBe('https://h/x?a=1#top&api_key=[redacted]')
+  })
+
+  it('masks a credential that appendQueryParams put inside a fragment on a URL with no query', () => {
+    const built = appendQueryParams('https://h/x#top', { api_key: 'secret' })
+    expect(built).toBe('https://h/x#top?api_key=secret')
+    expect(redactSharedRequest({ url: built, headers: {} }, { headers: [], query: ['api_key'] }).url).toBe('https://h/x#top?api_key=[redacted]')
+  })
+
+  it('leaves a URL with no query untouched', () => {
+    expect(redactSharedRequest({ url: 'https://h/users', headers: {} }, { headers: [], query: ['key'] }).url).toBe('https://h/users')
   })
 })

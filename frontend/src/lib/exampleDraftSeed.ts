@@ -20,7 +20,7 @@ function stringifyValue(value: unknown): string {
  *  of its `request_url` (a Postman-imported example keeps its query only there). */
 function exampleQueryParams(example: EndpointExample): QueryParamRow[] | null {
   if (example.request_query_params) {
-    return Object.entries(example.request_query_params).map(([key, value]) => ({
+    return Object.entries(example.request_query_params).filter(([, value]) => value !== REDACTED_HEADER_VALUE).map(([key, value]) => ({
       key,
       value: stringifyValue(value),
       enabled: true,
@@ -29,7 +29,11 @@ function exampleQueryParams(example: EndpointExample): QueryParamRow[] | null {
   const qIndex = example.request_url?.indexOf('?') ?? -1
   if (example.request_url && qIndex !== -1) {
     const qs = example.request_url.slice(qIndex + 1)
-    return parseFormBody(qs).filter((p) => p.key).map((p) => ({ key: p.key, value: p.value, enabled: true }))
+    // A masked credential (an API key saved from History or Save as Example) is a
+    // placeholder, not a value — the endpoint's auth supplies the real one.
+    return parseFormBody(qs)
+      .filter((p) => p.key && p.value !== REDACTED_HEADER_VALUE)
+      .map((p) => ({ key: p.key, value: p.value, enabled: true }))
   }
   return null
 }

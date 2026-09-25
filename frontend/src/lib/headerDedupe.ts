@@ -69,10 +69,48 @@ export const REDACTED_HEADER_VALUE = '[redacted]'
  * is written to shared, per-endpoint request history — that history is readable by any
  * project member, and was otherwise persisting live Bearer/Basic credentials verbatim
  * (audit F-A10). Never used on the request actually dispatched over the wire. */
-export function redactAuthorizationHeader(headers: Record<string, string>): Record<string, string> {
+export function redactAuthorizationHeader(
+  headers: Record<string, string>,
+  /** Further credential header names to mask — e.g. an API-key auth's `X-API-Key`. */
+  alsoRedact: string[] = [],
+): Record<string, string> {
+  const masked = new Set(['authorization', ...alsoRedact.map(normalizeHeaderKey)])
   const redacted: Record<string, string> = {}
   for (const [key, value] of Object.entries(headers)) {
-    redacted[key] = normalizeHeaderKey(key) === 'authorization' ? REDACTED_HEADER_VALUE : value
+    redacted[key] = masked.has(normalizeHeaderKey(key)) ? REDACTED_HEADER_VALUE : value
   }
   return redacted
+}
+
+/** Masks each `keys` param's value in `url` (raw key or its decoded form), anywhere after
+ *  the path — `?`, `&` and `#` all start a pair, since `appendQueryParams` can put an auth
+ *  param inside a `#fragment` (`#top&key=…`, or `#top?key=…` when the URL had no `?`). */
+function redactQueryParams(url: string, keys: string[]): string {
+  if (keys.length === 0) return url
+  const start = url.search(/[?#]/)
+  if (start === -1) return url
+  const decode = (text: string) => {
+    try { return decodeURIComponent(text) } catch { return text }
+  }
+  const tail = url.slice(start).replace(/([?&#])([^=&?#]+)=([^&#]*)/g, (pair, sep: string, key: string) =>
+    keys.includes(key) || keys.includes(decode(key)) ? `${sep}${key}=${REDACTED_HEADER_VALUE}` : pair,
+  )
+  return url.slice(0, start) + tail
+}
+
+/**
+ * The copy of a dispatched request that may be shown to other project members — shared
+ * History and Examples. Masks `Authorization` plus the credential the effective auth
+ * injected (`authInjectionKeys`): an API key's header, or its query param in the URL.
+ * Never used on the request actually dispatched over the wire.
+ */
+export function redactSharedRequest<T extends { url: string; headers: Record<string, string> }>(
+  request: T,
+  credentialKeys: { headers: string[]; query: string[] },
+): T {
+  return {
+    ...request,
+    url: redactQueryParams(request.url, credentialKeys.query),
+    headers: redactAuthorizationHeader(request.headers, credentialKeys.headers),
+  }
 }

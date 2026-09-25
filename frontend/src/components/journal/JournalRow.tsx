@@ -10,9 +10,10 @@ interface JournalRowProps {
   entry: JournalEntry
   endpointId?: string
   onLoadIntoRun?: (entry: JournalEntry) => void
+  credentialKeys?: { headers: string[]; query: string[] }
 }
 
-export function JournalRow({ entry, endpointId, onLoadIntoRun }: JournalRowProps) {
+export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys }: JournalRowProps) {
   const [expanded, setExpanded] = useState(false)
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -130,6 +131,7 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun }: JournalRowProps
           onClose={() => setSaveModalOpen(false)}
           endpointId={endpointId}
           prefill={{ request: entry.request, response: entry.response }}
+          credentialKeys={credentialKeys}
         />
       )}
     </div>

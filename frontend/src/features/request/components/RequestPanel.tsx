@@ -146,7 +146,7 @@ export function RequestPanel({
     )
   }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft])
 
-  const { execute, isLoading, buildRequestPreview, unresolvedVariables } = useExecuteRequest(tab.id, {
+  const { execute, isLoading, buildRequestPreview, unresolvedVariables, credentialKeys } = useExecuteRequest(tab.id, {
     authType: endpoint?.auth_type,
     authConfig: endpoint?.auth_config,
     projectDefaultAuthType,
@@ -667,6 +667,7 @@ export function RequestPanel({
         endpointId={tab.endpointId}
         tabId={tab.id}
         contractSnapshot={contractSnapshot}
+        credentialKeys={credentialKeys}
       />
 
       <ExtractResourceDialog

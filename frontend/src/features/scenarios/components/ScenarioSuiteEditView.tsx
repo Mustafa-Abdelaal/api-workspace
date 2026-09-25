@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
+import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
 import {
   DndContext,
   PointerSensor,
@@ -294,8 +295,14 @@ export function ScenarioSuiteEditView({
       defaultExample = [...examples].sort((a, b) => a.order - b.order)[0]
       if (defaultExample) {
         const bodyText = defaultExample.request_body ? JSON.stringify(defaultExample.request_body, null, 2) : ''
+        // A masked credential (`[redacted]`, from Save as Example or History) is a
+        // placeholder, not a value — sending it as an explicit header would override the
+        // endpoint's auth, which the step already inherits (authType/authConfig above).
+        const exampleHeaders = Object.fromEntries(
+          Object.entries(defaultExample.request_headers ?? {}).filter(([, value]) => value !== REDACTED_HEADER_VALUE),
+        )
         updateStep(key, {
-          headers: recordToHeaderRows(defaultExample.request_headers),
+          headers: recordToHeaderRows(exampleHeaders),
           ...(defaultExample.request_body
             ? { bodyMode: 'form', bodyRows: bodyTextToRows(bodyText), bodyText }
             : {}),

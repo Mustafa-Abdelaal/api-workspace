@@ -271,6 +271,68 @@ describe('useExecuteRequest', () => {
     expect(capturedHistoryHeaders!.Authorization).toBe('[redacted]')
   })
 
+  it.each([
+    ['header', { keyHeader: 'X-Key' }],
+    ['query param', { keyLocation: 'query' as const, keyParamName: 'key' }],
+  ])('redacts an API-key %s before persisting to shared history, but still dispatches the real key', async (_label, location) => {
+    let wireUrl: string | null = null
+    let wireKeyHeader: string | null = null
+    let historyBody: { url: string; request_headers: Record<string, string> } | null = null
+    server.use(
+      http.get(/^https:\/\/api\.example\.com\/users/, ({ request }) => {
+        wireUrl = request.url
+        wireKeyHeader = request.headers.get('X-Key')
+        return HttpResponse.json({})
+      }),
+      http.post(`${API}/endpoints/:endpointId/history`, async ({ request }) => {
+        historyBody = (await request.json()) as { url: string; request_headers: Record<string, string> }
+        return HttpResponse.json({
+          data: {
+            id: 'hist-1', endpoint_id: '01JRTESTENDPOINTID000001', method: 'GET', url: historyBody.url,
+            request_headers: historyBody.request_headers, request_body: null, response_status_code: 200,
+            response_headers: {}, response_body: '{}', duration_ms: 1, created_at: '2026-01-01T00:00:00.000000Z',
+          },
+        }, { status: 201 })
+      }),
+    )
+    useUIStore.setState({
+      sessionOverrides: { apiKey: 'real-key' },
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: 'https://api.example.com/users', headers: [], body: '' } },
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, {
+        endpointId: '01JRTESTENDPOINTID000001',
+        authType: 'api_key',
+        authConfig: { type: 'api_key', keyVariable: 'apiKey', ...location },
+      }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    await waitFor(() => expect(historyBody).not.toBeNull())
+    if ('keyHeader' in location) {
+      expect(wireKeyHeader).toBe('real-key')
+      expect(historyBody!.request_headers['X-Key']).toBe('[redacted]')
+    } else {
+      expect(wireUrl).toContain('key=real-key')
+      expect(historyBody!.url).toBe('https://api.example.com/users?key=[redacted]')
+    }
+    expect(JSON.stringify(historyBody)).not.toContain('real-key')
+  })
+
+  it("returns the credential names to mask: the project default's for 'inherit', even with the Base URL toggled off", () => {
+    seedDraft()
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, {
+        authType: 'inherit',
+        projectDefaultAuthType: 'api_key',
+        projectDefaultAuthConfig: { type: 'api_key', keyHeader: 'X-Proj-Key' },
+        baseUrlDisabled: true,
+      }),
+    )
+    expect(result.current.credentialKeys).toEqual({ headers: ['X-Proj-Key'], query: [] })
+  })
+
   it('stores null endpointId when option is not provided', async () => {
     server.use(http.get(TEST_URL, () => HttpResponse.json({})))
     seedDraft()

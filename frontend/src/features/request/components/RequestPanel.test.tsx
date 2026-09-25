@@ -121,6 +121,39 @@ describe('RequestPanel', () => {
     )
   })
 
+  it("masks the endpoint's API-key credential when a sent request is saved as an Example", async () => {
+    const user = userEvent.setup()
+    const apiKeyEndpoint = { ...ep1, auth_type: 'api_key' as const, auth_config: { type: 'api_key' as const, keyHeader: 'X-Key', keyVariable: 'apiKey' } }
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [apiKeyEndpoint, ...mockEndpoints.slice(1)] })),
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockExamples[0], id: '01NEWEXAMPLE0000000000000A' } }, { status: 201 })
+      }),
+    )
+    useExecutionStore.setState({
+      tabs: {
+        [ep1.id]: {
+          status: 'success',
+          response: { status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 5 },
+          error: null,
+          lastExecutedRequest: { method: 'GET', url: 'https://api.example.com/users', headers: { 'X-Key': 'real-key' }, body: null },
+        },
+      },
+    })
+    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('button', { name: 'Save as example' }))
+    await user.type(screen.getByLabelText('Example name'), 'Keyed')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    expect(capturedBody).toMatchObject({ request_headers: { 'X-Key': '[redacted]' } })
+    expect(JSON.stringify(capturedBody)).not.toContain('real-key')
+  })
+
   // ── Method selector ────────────────────────────────────────────────────────
 
   it('renders the endpoint method in the method selector after load', async () => {

@@ -6,9 +6,13 @@ Companion to the [History user guide](../user-guide/history.md). Prefer pictures
 
 ## What gets stored, and where
 
-A history entry is created server-side, per Endpoint, immediately after a request against that endpoint finishes: method, URL, request headers, request body, response status code, response headers, response body, and duration in milliseconds. It's a full, literal record of exactly what went out and what came back — not a summary — with one exception: an `Authorization` request header is written as `[redacted]` rather than its real value, since history is visible to every project member (see below) and the actual dispatched request is unaffected.
+A history entry is created server-side, per Endpoint, immediately after a request against that endpoint finishes: method, URL, request headers, request body, response status code, response headers, response body, and duration in milliseconds. It's a full, literal record of exactly what went out and what came back — not a summary — with one exception: credentials are written as `[redacted]` rather than their real values, since history is visible to every project member (see below). That covers any `Authorization` header (matched by name, wherever it came from) and the API key the request's effective auth injected — its header, or its query parameter in the recorded URL. The masking happens in the browser, before the entry is sent to the server; the actual dispatched request is unaffected, and the real value is never recoverable from History afterwards. Saving a sent request as an Example applies the same masking.
 
 Storage is capped at 50 entries per endpoint. Rather than a scheduled cleanup job, the cap is enforced inline, at write time: every time a new entry is created, anything beyond the 50 most recent for that endpoint is deleted in the same operation. There's never a moment where more than 50 entries exist for a given endpoint.
+
+## Load into Run rebuilds the request against the endpoint
+
+Because an entry is a literal wire record — an absolute URL with the Base URL and path-param values baked in, every variable resolved, and injected headers merged in — Load into Run doesn't copy it into the draft as-is. It matches the recorded URL against the endpoint's path template to recover the path-param and query values, drops what the request builder adds on its own at send time (project default headers, the auth credential, the default Content-Type) along with masked values, and keeps a draft `{{variable}}` wherever it still resolves to the recorded value. Rows the user had switched off are left alone, values are kept byte-for-byte as sent, and the tab's body mode is kept when the recorded body fits it. The Scratchpad's local journal is the exception: it records real, absolute requests with no endpoint to rebuild against, so its Load into Run restores them verbatim.
 
 ## No role restriction
 

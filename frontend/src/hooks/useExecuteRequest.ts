@@ -3,11 +3,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
 import { interpolate, buildVariableMap, buildOverrideMap, unwrapVariableKey } from '@/lib/interpolation'
+import { authInjectionKeys } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
-import { redactAuthorizationHeader } from '@/lib/headerDedupe'
+import { redactSharedRequest } from '@/lib/headerDedupe'
 import { describeUnresolvedUrl } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
@@ -136,6 +137,16 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
   const addEntry = useJournalStore((s) => s.addEntry)
   const createHistoryEntry = useCreateRequestHistoryEntry(endpointId ?? null)
+
+  // The credential names this endpoint's auth injects — masked wherever a request is
+  // shared with other project members: History here, and Save as Example (via the return
+  // value). Deliberately not suppressed by the Base URL toggle the way injection is:
+  // masking a name that wasn't sent is harmless, and the toggle may have changed since
+  // the request being saved was sent.
+  const credentialKeys = useMemo(
+    () => authInjectionKeys(authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig),
+    [authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig],
+  )
 
   const isLoading = tabExecution?.status === 'loading'
   const status = tabExecution?.status ?? 'idle'
@@ -340,13 +351,15 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // cap; scratchpad runs (no endpoint) have nowhere to scope persistence to and
     // keep using the client-only journal.
     if (endpointId) {
+      // Shared, per-endpoint history is readable by any project member — mask the resolved
+      // Authorization value (F-A10) and any API-key credential (header or query param)
+      // before it's persisted. The dispatched `request` above (and the client-only
+      // journal entry below) keep the real values.
+      const shared = redactSharedRequest(request, credentialKeys)
       createHistoryEntry.mutate({
         method: request.method,
-        url: request.url,
-        // Shared, per-endpoint history is readable by any project member — mask the
-        // resolved Authorization value before it's persisted (F-A10). The dispatched
-        // `request` above (and the client-only journal entry below) keep the real value.
-        request_headers: redactAuthorizationHeader(request.headers),
+        url: shared.url,
+        request_headers: shared.headers,
         request_body: request.body,
         response_status_code: result.response.status,
         response_headers: result.response.headers,
@@ -417,6 +430,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     setLastExecutedRequest,
     addEntry,
     createHistoryEntry,
+    credentialKeys,
     upsertGlobalVariable,
     upsertProjectVariable,
     upsertEnvVariable,
@@ -431,5 +445,5 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     readFreshVariableRows,
   ])
 
-  return { execute, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables }
+  return { execute, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables, credentialKeys }
 }

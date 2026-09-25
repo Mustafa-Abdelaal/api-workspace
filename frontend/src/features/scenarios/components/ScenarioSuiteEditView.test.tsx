@@ -963,6 +963,26 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     expect(steps[0].auth_type).toBe(endpoint.auth_type)
   })
 
+  it("leaves a masked [redacted] credential out of the default example's headers, so the step keeps the endpoint's auth", async () => {
+    const endpoint = mockEndpoints[0]
+    const defaultExample = mockExamples.find((e) => e.endpoint_id === endpoint.id && e.order === 0)!
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () =>
+        HttpResponse.json({ data: [{ ...defaultExample, request_headers: { Authorization: '[redacted]', 'X-Key': '[redacted]', Accept: 'application/json' } }] })),
+    )
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
+    )
+
+    await waitFor(() => {
+      const keyInputs = screen.getAllByLabelText('Header name') as HTMLInputElement[]
+      const valueInputs = screen.getAllByLabelText('Header value') as HTMLInputElement[]
+      expect(Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))).toEqual({ Accept: 'application/json' })
+    })
+  })
+
   // Workflow-as-a-Tab (P2-7) — `initialEndpoint`/`initialTemplate` are no longer component
   // props; the opener (ScenarioSuitePanel/ContractView) sets them via `pendingScenarioSeed`
   // in the store before opening the tab. Set it directly here to exercise the same seeding

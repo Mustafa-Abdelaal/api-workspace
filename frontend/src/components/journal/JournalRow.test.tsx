@@ -55,6 +55,35 @@ describe('JournalRow — Save as Example', () => {
     expect(screen.getByTitle('Save as Example')).toBeInTheDocument()
   })
 
+  it("masks the endpoint's API-key credential when an older, unmasked entry is saved as an Example", async () => {
+    const user = userEvent.setup()
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({
+          data: [{
+            id: 'hist-old', endpoint_id: ENDPOINT_ID, method: 'GET', url: 'http://localhost:8000/api/users',
+            request_headers: { 'X-Key': 'real-key' }, request_body: null, response_status_code: 200,
+            response_headers: {}, response_body: '{}', duration_ms: 5, created_at: '2025-01-01T12:00:00.000000Z',
+          }],
+        })),
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { id: '01NEWEXAMPLE0000000000000B', endpoint_id: ENDPOINT_ID, name: 'Old', request_method: 'GET', request_url: null, request_headers: null, request_query_params: null, request_body: null, response_status_code: 200, response_body: null, contract_snapshot: null, order: 0, created_at: '', updated_at: '' } }, { status: 201 })
+      }),
+    )
+
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} credentialKeys={{ headers: ['X-Key'], query: [] }} />)
+    await user.click(await screen.findByRole('button', { expanded: false }))
+    await user.click(screen.getByTitle('Save as Example'))
+    await user.type(screen.getByLabelText('Example name'), 'Old')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await vi.waitFor(() => expect(capturedBody).not.toBeNull())
+    expect(capturedBody).toMatchObject({ request_headers: { 'X-Key': '[redacted]' } })
+    expect(JSON.stringify(capturedBody)).not.toContain('real-key')
+  })
+
   it('does not show Save as Example button when endpointId is not provided', async () => {
     const user = userEvent.setup()
     resetJournalStore()
