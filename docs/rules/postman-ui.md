@@ -1,10 +1,6 @@
 # Postman UI Design Rules
 
-## Visual Goal
-
-Build a dense, utility-first, developer-oriented interface that immediately communicates **"Contract-First API Workspace"** — not a generic API tester.
-
-The target feel: Postman-like execution workspace + IDE-style contract panels. Not a marketing dashboard, not an airy SaaS UI.
+Owns layout principles, density sizing, color semantics, the icon system and interaction patterns. The visual system — palettes, typography, elevation, shapes, component styling, the "dense instrument, not SaaS" direction — is `DESIGN.md`; theme mechanics and the Tailwind/shadcn constraint are `docs/rules/frontend.md`.
 
 ---
 
@@ -16,36 +12,8 @@ The target feel: Postman-like execution workspace + IDE-style contract panels. N
 - Tight grouping with clear separation between panels
 - Fixed-height top bar (bordered)
 - Fixed-height tab bar (bordered)
-- Fixed-width sidebar (scrollable)
+- Resizable sidebar (scrollable)
 - Flexible content area — no page-level scroll
-
----
-
-## Theme
-
-- **Dark mode is default.** All components must read well against near-black backgrounds.
-- **Light mode must be supported** (added Phase 4). Both themes must meet contrast and density requirements.
-- Use Tailwind's `dark:` variant system with a class toggled on `<html>`. Persist preference to `localStorage`.
-- Never hardcode colors in one-theme-only patterns. Every surface must work in both themes.
-
----
-
-## Typography
-
-Use **monospace** for:
-- URLs and paths
-- HTTP methods (GET, POST, etc.)
-- JSON payloads
-- Header keys and values
-- Status codes
-- Field names in contract tables
-- Resource/DTO names in the EndpointSummaryCard
-
-Use **sans-serif** for:
-- General prose labels
-- Section headers
-- Button text
-- Error/warning messages
 
 ---
 
@@ -54,6 +22,7 @@ Use **sans-serif** for:
 | Element | Class |
 |:---|:---|
 | Top bar, tab bar | `h-9` |
+| Base URL chip (composer) | `h-9` |
 | View mode tab strip | `h-8` |
 | Dense inputs | `h-7` or `h-8` |
 | Small action buttons | `h-7 px-3 text-xs` |
@@ -88,20 +57,23 @@ Keep semantic meaning stable. Do not invent new meanings for these colors.
 - array / object → purple
 - enum → green
 
+Small status text on light uses `-700` with a `dark:-400` pair (review rule A11Y-01) and is never opacity-faded (A11Y-02).
+
 ### Contract Health
-- Valid (0 drift violations) → green (`text-green-400`)
-- Drift violations present → yellow (`text-yellow-400`)
-- No resource linked / not yet run → muted (`text-muted-foreground/60`)
+- Valid (0 drift violations) → green (`text-green-700 dark:text-green-400`)
+- Drift violations present → yellow (`text-yellow-700 dark:text-yellow-400`)
+- Resource linked but not yet run ("Not yet validated") → muted (`text-muted-foreground`)
+- No resource linked → no health line at all (deliberately invisible; the Response Resource column already says "None linked")
 
 ### Authentication
-- Bearer Token required → yellow (`text-yellow-400`)
-- None / Public → muted (`text-muted-foreground/60`)
+- Auth required (any type; label from `AUTH_TYPE_DISPLAY`) → yellow (`text-yellow-700 dark:text-yellow-400`)
+- None / Public → muted (`text-muted-foreground`)
 
 ---
 
 ## Icon System
 
-**Library:** `lucide-react` exclusively. No other icon libraries. No UTF-8 character buttons.
+**Library:** `lucide-react` exclusively, one stroke weight. No other icon libraries, no emoji, no UTF-8 character buttons.
 
 | Context              | Icon                                                              |
 |:---------------------|:------------------------------------------------------------------|
@@ -114,7 +86,6 @@ Keep semantic meaning stable. Do not invent new meanings for these colors.
 | Expand / collapse    | `<ChevronDown />` / `<ChevronRight />`                            |
 | Projects section     | `<FolderKanban size={11} />`                                      |
 | Endpoints section    | `<Globe size={11} />`                                             |
-| Resources section    | `<Layers size={11} />`                                            |
 | Run tab              | `<Play size={11} />`                                              |
 | Contract tab         | `<FileCode2 size={11} />`                                         |
 | Examples tab         | `<BookOpen size={11} />`                                          |
@@ -124,7 +95,8 @@ Keep semantic meaning stable. Do not invent new meanings for these colors.
 | Authentication       | `<Lock size={10} />` (required) / `<Unlock size={10} />` (public) |
 | Contract valid       | `<ShieldCheck size={11–14} />` (green)                            |
 | Drift violations     | `<AlertTriangle size={11–14} />` (yellow)                         |
-| No resource linked   | `<Shield size={11–14} />` (muted)                                 |
+| Not yet validated    | `<Shield size={11–14} />` (muted)                                 |
+| Request failed       | `<ShieldOff size={12} />` (muted)                                 |
 | Import collection    | `<Upload size={14} />` (TopBar)                                   |
 
 ---
@@ -133,25 +105,11 @@ Keep semantic meaning stable. Do not invent new meanings for these colors.
 
 ### EndpointSummaryCard
 
-The persistent strip in Run view. Always visible when an endpoint tab is open. Never hidden.
+The metadata strip in the **Run** view only (not Contract/Examples/History). In Run it is always visible — never hidden or collapsed, only visually quieted.
 
-Three column layout (separated by vertical dividers):
-
-```
-REQUEST SCHEMA          │  RESPONSE RESOURCE          │  AUTHENTICATION
-FileCode2 icon          │  Layers icon                 │  Lock/Unlock icon
-DTO name · N fields     │  ResourceName                │  Bearer Token
-— None defined          │  ↳ ParentResourceName        │  None / Public
-                        │  N fields                    │
-                        │  — None linked               │
-─────────────────────────────────────────────────────────────────────
-ShieldCheck / AlertTriangle / Shield  Contract Health status
-```
-
-- Height: auto (min ~`py-2`)
-- Background: `bg-muted/10`
-- Border: `border-b border-border`
-- Only shows in `Run` view mode — invisible in Contract/Examples/History tabs
+- Three columns: **Request Schema** (DTO name · N fields, or "None defined") │ **Response Resource** (name, `↳` parent chain, N fields, or "None linked") │ **Authentication** (type label or None / Public); then a contract-health line (not yet validated / valid / drift / request failed — icons and colors above), omitted when no resource is linked.
+- Surface: `bg-muted/10`, `border-b border-border/60`, `px-3 py-1.5`.
+- Visual styling: `DESIGN.md` Components → Metadata strips. Data wiring: `docs/rules/frontend.md` EndpointSummaryCard Rules.
 
 ### Run = Discovery, Contract = Editing
 
@@ -169,10 +127,10 @@ Three sub-tabs: `Body | Headers (N) | Validation`
 
 ### Tab Bar Execution Dot
 
-6×6px dot appended to each open endpoint tab chip:
-- No dot if tab has not been executed yet
-- Green `bg-green-500` on 2xx response
-- Yellow `bg-yellow-400` on 4xx response
+6×6px dot appended to each open endpoint tab chip (`TabBar.tsx`):
+- Unsaved changes → amber `bg-amber-700 dark:bg-amber-400` (draft differs from saved)
+- No execution dot if the tab has not been executed yet
+- Green `bg-green-500` on 2xx, blue `bg-blue-400` on 3xx, yellow `bg-yellow-400` on 4xx
 - Red `bg-red-500` on 5xx response or network error
 - Pulsing muted `bg-muted-foreground animate-pulse` while loading
 
@@ -180,25 +138,7 @@ Three sub-tabs: `Body | Headers (N) | Validation`
 
 ## Layout Shell
 
-```
-┌─ TopBar (h-9) ─────────────────────────────────────────────────┐
-│  API WORKSPACE  Contract-First    [env]  [↑Import]  [⚙]  user  Log out    │
-├─ TabBar (h-9) ─────────────────────────────────────────────────┤
-│  [GET Users ●]  [POST Login]  [DELETE /items/{id}]             │
-├─ View Mode Strip (h-8) ─────────────────────────────────────────┤
-│  ▶ Run  </> Contract  📖 Examples  🕐 History                   │
-├─ EndpointSummaryCard (auto, Run mode only) ─────────────────────┤
-│  REQUEST SCHEMA │ RESPONSE RESOURCE │ AUTHENTICATION            │
-│  ─────────────────────────────────────────────────────────────  │
-│  ✓ Contract Valid                                               │
-├─ Main Content ─────────────────────────────────────────────────┤
-│  ┌─ Sidebar ─────┐  ┌─ Center ──────────────────────────────┐  │
-│  │ 🗂 PROJECTS   │  │  Request / Response / Validation       │  │
-│  │ 🌐 ENDPOINTS  │  │                                        │  │
-│  │ ⊞ RESOURCES   │  │                                        │  │
-│  └───────────────┘  └────────────────────────────────────────┘  │
-└────────────────────────────────────────────────────────────────┘
-```
+Top to bottom: **TopBar** (`h-9`) → **TabBar** (`h-9`) → endpoint **view strip** (`h-8`: Run/Contract/Examples/History plus description and save status) → **EndpointSummaryCard** (Run only) → request composer → sub-tabs. Left: resizable sidebar (Projects → Folders → Endpoints); right: Variables panel. Band order and the "no new full-width row" rule: `DESIGN.md` Layout. Resize and collapse mechanics: `docs/rules/frontend.md`.
 
 ---
 
@@ -212,10 +152,3 @@ No authoring surface in this app requires the user to hand-type JSON by default 
 - **Switching Raw → Form re-parses best-effort**; switching Form → Raw serializes current rows. If the form already has rows, switching back to Form preserves them rather than re-parsing Raw edits (matches the main request builder's `setBodyMode` precedent) — this is a deliberate, accepted trade-off, not a bug.
 - **Never introduce an expression/scripting field** (e.g. a free-text "assertion expression" input) as an alternative to Raw JSON — that would violate the Flat Assertion Constraints / no-scripting-engine guardrail in `docs/phase-6.md`. The only two authoring modes are fixed-option rows and structured JSON; there is no third, more powerful mode.
 - This principle governs new UI, not a mandate to retrofit every existing raw-text field in one pass — apply it when building or materially reworking an authoring surface.
-
-## Style Constraints
-
-- Use **Tailwind classes exclusively.** No feature-level CSS files. No inline styles when Tailwind can express the rule.
-- Use **shadcn/ui** for all primitive components (Button, Input, Select, Checkbox, Dialog, etc.)
-- No competing UI libraries.
-- Keep surfaces compact and readable in both dark and light themes.

@@ -58,7 +58,7 @@ components:
   button-ghost:
     backgroundColor: "transparent"
     textColor: "oklch(0.38 0.025 55)"
-    rounded: "{rounded.sm}"
+    rounded: "{rounded.md}"
   input:
     backgroundColor: "oklch(0.93 0.020 55 / 30%)"
     textColor: "{colors.wanderer-foreground}"
@@ -118,7 +118,7 @@ Two palettes sharing one role structure — Primary (brand accent), Highlight (r
 
 ## Typography
 
-**UI Font:** Geist Variable (`--font-sans`), with JetBrains Mono (`--font-mono`) for anything technical — URLs, headers, JSON, code, IDs.
+**UI Font:** Geist Variable (`--font-sans`), with JetBrains Mono (`--font-mono`) for anything technical — URLs and paths, HTTP methods, status codes, header keys/values, JSON, field and DTO/Resource names, code, IDs. Prose labels, section headers, button text and messages stay sans.
 **Login-only voice (do not reuse elsewhere):** Rajdhani (display/wordmark), Space Mono (HUD labels), Manrope (body) — ADR-023 §2.4, a deliberately separate "arrival" register.
 
 **Character:** Small, precise, and technical — a professional instrument's UI, not a marketing voice. Geist carries the interface; JetBrains Mono carries anything the user is reading as data rather than as prose.
@@ -137,7 +137,7 @@ This app has no in-app "Display" or "Headline" tier — density is the point, an
 
 Density-first, IDE-style: a fixed sidebar (Projects → Folders → Endpoints, resizable), a center request/response workspace, and a right-side variables panel — never a marketing-style generous grid.
 
-Row heights follow one compact scale, not ad hoc values: `h-6` (18px, a tab-strip pill or inline button), `h-7` (24px, most row-level inputs and buttons — the default control height), `h-8` (28px, a header/tab strip), `h-9` (36px, a small number of deliberately larger controls like the Base URL chip). Pick from this scale; don't invent a fifth height for a new control without a reason.
+Row heights follow one compact scale, not ad hoc values: `h-6` (24px, a tab-strip pill, inline button or smallest icon action), `h-7` (28px, most row-level inputs and buttons — the default control height), `h-8` (32px, the endpoint view strip and secondary header rows), `h-9` (36px, the top bar, tab bar and the composer's Base URL chip). Per-element assignments: `docs/rules/postman-ui.md` Sizing Conventions. Pick from this scale; don't invent a fifth height for a new control without a reason.
 
 The Run view's header collapses to the fewest bands the content allows: the endpoint's open-tabs strip, then one Run/Contract/Examples/History row that also carries the endpoint's description and save status/action (merged 2026-09-14 — this used to be two separate rows), then the always-visible Request Schema/Response Resource/Authentication metadata strip (per PRODUCT.md Principle 5, this one can never be hidden or collapsed, only visually quieted), then the request composer, then the Params/Headers/Body/Auth/Extractions sub-tabs. Don't add a new full-width row to this stack without first asking whether it can join an existing one.
 
@@ -155,14 +155,14 @@ Tonal layering, not shadows, is the primary depth mechanism — surfaces step th
 
 ## Shapes
 
-Corners follow the shadcn radius scale rooted at `--radius: 0.625rem` (10px): `sm` (6px) for tight controls, `md` (8px) for buttons/badges, `lg` (10px, the base) for inputs and panels, up through `xl`–`4xl` for larger surfaces that need it (rare in this dense a UI).
+Corners follow the shadcn radius scale rooted at `--radius: 0.625rem` (10px): `sm` (6px) for tight controls, `md` (8px) for badges and the `xs`/`sm` button sizes, `lg` (10px, the base) for default buttons, inputs and panels, up through `xl`–`4xl` for larger surfaces that need it (rare in this dense a UI).
 
 **Chamfer as a rare accent, not a corner style.** A cut/chamfered corner (`clip-path: polygon(...)`, currently an 8px cut on the Send button and a 6px cut on the response status banner) marks a high-emphasis, dark-mode-only surface — the Duelist world's one recurring geometric signature. It is not a replacement for the rounded-corner system used everywhere else, and per the "keep it restrained" decision (2026-09-14) it stays capped at these two surfaces rather than spreading to every card or modal.
 
 ## Components
 
 ### Buttons
-- **Shape:** `rounded-lg` (8–10px), except the Send button's dark-mode chamfer (see Shapes).
+- **Shape:** `rounded-lg` (10px; the `xs`/`sm` sizes use `md`, 8px), except the Send button's dark-mode chamfer (see Shapes).
 - **Primary:** brand accent background (terracotta/cyan), high-contrast foreground text, used for exactly one action per view — Send, Save, the primary CTA in a dialog.
 - **Ghost/ Ghost-icon:** transparent background, `text-muted-foreground` → `text-foreground` on hover — the default for every secondary/utility action (the icon-only toolbar buttons in `TopBar.tsx` are the canonical example).
 - **Active tab-row state:** for a top-level navigational choice (Run/Contract/Examples/History), the active option gets `bg-{accent}/10 text-{accent}` — brand-colored, not a neutral gray pill, because this is the one row-of-four choice that reframes the whole screen underneath it. A secondary/nested tab strip (Body/Headers inside the response viewer) stays neutral (`border-b-2 border-foreground`) — spending the accent at every tab level would dilute the signal the top-level row needs.

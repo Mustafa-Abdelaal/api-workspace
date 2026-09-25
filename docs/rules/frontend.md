@@ -11,7 +11,7 @@ These are the frontend implementation rules for the React workspace. Keep this f
 | State type          | Owner                      | Rules                                                                                                                                                                               |
 |:--------------------|:---------------------------|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Server state**    | TanStack Query exclusively | No server data in Zustand/useState. No `useEffect` fetching. No manual cache patching (prefer invalidation). No `getQueryData()` in render. No Context/useReducer for server state. |
-| **Global UI state** | Zustand via selectors      | Used only for: active tabs, panel open/close, selection IDs, request drafts, body mode (form/raw), theme preference. No `getState()` in render paths.                               |
+| **Global UI state** | Zustand via selectors      | Used only for: active tabs, panel open/close, selection IDs, request drafts, body mode (form/raw/urlencoded), theme preference. No `getState()` in render paths.                               |
 | **Local UI state**  | `useState`                 | Form drafts, modal toggles, short-lived component-scoped flags only.                                                                                                                |
 
 ---
@@ -30,7 +30,6 @@ These are the frontend implementation rules for the React workspace. Keep this f
 - **Hooks:** Predictable state transitions over effect-driven synchronization. Treat `set-state-in-effect` as a code smell (allowed only with explicit ESLint disable + comment explaining why it's safe).
 - **Components:** Thin and reactive. Split components when data loading, rendering, and interaction logic mix in one file.
 - **Styling:** Tailwind + shadcn/ui exclusively. No inline styles. No feature-level CSS files. No competing UI libraries.
-- **Icons:** `lucide-react` exclusively. No UTF-8 character buttons. No other icon libraries.
 - **DOM:** Treat direct DOM manipulation as an anti-pattern. Always use a stable `key` (never array index) for lists.
 - **Asset location:** `frontend/src/` is the sole source of truth. Delete any CLI-generated `frontend/@/` directories.
 
@@ -38,25 +37,21 @@ These are the frontend implementation rules for the React workspace. Keep this f
 
 ## Theme System
 
-Phase 4 adds dark/light mode. Rules:
-
-- Theme is controlled by a `dark` class on `<html>`. Tailwind's `dark:` variant system handles color switching.
-- Theme preference stored in `localStorage` key `theme` (`"dark"` | `"light"`).
-- Default: `"dark"`.
-- Theme state lives in Zustand UIStore (not React context). A `useThemeStore` or equivalent selector applies the class on mount and on change.
-- All new components must include `dark:` variants for any color that would break contrast in the opposite theme.
-- Never hardcode a color that only works in dark mode.
+- Theme is controlled by a `dark` class on `<html>`. Tailwind's `dark:` variant system handles color switching. Palettes: `DESIGN.md`.
+- Theme preference stored in `localStorage` key `theme` (`"dark"` | `"light"`). Default: `"dark"`.
+- Theme state lives in Zustand UIStore (`theme`, not React context); `lib/store.ts` applies the class at module load and on toggle.
+- All new components must include `dark:` variants for any color that would break contrast in the opposite theme. Never hardcode a color that only works in one theme.
 
 ---
 
 ## Body Input Mode
 
-The request body editor supports two modes: **Form** (key-value rows) and **Raw** (JSON text area).
+The request body editor supports three modes: **Form** (JSON key-value rows), **URL-encoded** (`application/x-www-form-urlencoded` rows) and **Raw** (text area).
 
-- Mode state lives in Zustand UIStore as `bodyModes: Record<tabId, 'form' | 'raw'>` (defaults to `'form'` when absent — Phase 5.12 Track 7.3).
+- Mode state lives in Zustand UIStore as `bodyModes: Record<tabId, 'form' | 'raw' | 'urlencoded'>` (defaults to `'form'` when absent); URL-encoded rows live in `urlencodedRows`.
 - Form row state lives in `formRows: Record<tabId, FormBodyRow[]>` — each row has `{id, key, value, enabled}`.
 - Switching Form → Raw serializes enabled rows to a pretty-printed JSON string into `requestDrafts[tabId].body`.
-- Switching Raw → Form parses the raw body JSON into rows (best-effort); if JSON is non-object or invalid, seeds from DTO fields; otherwise starts empty.
+- Switching Raw → Form keeps existing rows (`setBodyMode` returns early when rows exist — raw edits are not re-parsed; accepted trade-off). With no rows it parses the raw body JSON best-effort; if that is non-object or invalid, seeds from DTO fields; otherwise starts empty.
 - Form rows seeded from DTO fields when a DTO exists and no rows are present; manual rows can always be added.
 - Selectors must use a stable empty-array constant (`EMPTY_FORM_ROWS`) instead of `?? []` to avoid infinite re-render from new reference equality.
 - PUT requests use the body as-is — no `_method` override or body spoofing. The HTTP verb is set correctly on the fetch/XMLHttpRequest.
@@ -100,7 +95,7 @@ Users must never be forced to read JSON. Anywhere the UI shows JSON — a saved 
 
 ### Tab Type Discriminator
 
-`WorkspaceTab` has a `type: 'endpoint' | 'project' | 'scratchpad' | 'scenario'` field. The `id` field holds the endpoint ID, project ID, `'scratchpad'`, or the Workflow (scenario suite) ID respectively — for a not-yet-saved Workflow, `id` is a client-only temp uuid until the create mutation succeeds (see `scenarioDrafts`/`pendingScenarioSeed` in `store.ts`). `WorkspacePage` uses a conditional branch on `type` to render `EndpointView`, `ProjectSettingsView`, `ScratchpadPanel`, or `ScenarioTabView` (Run/Edit toggle for one Workflow, Run-first to match an endpoint tab's order — Workflow-as-a-Tab, P2-7). The status dot in the tab bar is suppressed for project, scratchpad, and scenario tabs. Scenario tabs are excluded from tab persistence (`_persistTabs` in `store.ts`) — an unsaved Workflow's draft is in-memory-only, so there is nothing meaningful to restore across a reload.
+`WorkspaceTab` has a `type: 'endpoint' | 'project' | 'scratchpad' | 'scenario' | 'example'` field (`example` opens a saved Example in its own tab, headed by `ExampleTabHeader`). For the first four, the `id` field holds the endpoint ID, project ID, `'scratchpad'`, or the Workflow (scenario suite) ID respectively — for a not-yet-saved Workflow, `id` is a client-only temp uuid until the create mutation succeeds (see `scenarioDrafts`/`pendingScenarioSeed` in `store.ts`). `WorkspacePage` uses a conditional branch on `type` to render the endpoint Run/Contract/Examples/History views, `ProjectSettingsView`, `ScratchpadPanel`, `ScenarioTabView` (Run/Edit toggle for one Workflow, Run-first to match an endpoint tab's order — Workflow-as-a-Tab, P2-7), or the example view (`ExampleTabHeader` + request panel). The status dot in the tab bar is suppressed for project, scratchpad, and scenario tabs. Scratchpad, scenario and example tabs are excluded from tab persistence (`_persistTabs` in `store.ts`) — their drafts are in-memory only, and reopening re-seeds them.
 
 Store actions (`openTab`, `closeTab`, `setActiveTab`) are type-agnostic — they operate on `id` regardless of type. No separate project-tab state slice is needed.
 
@@ -155,17 +150,18 @@ The React layer (`ImportPreviewDialog`) handles file selection, preview (counts 
 When resolving `{{varName}}` in a URL, header, or any value field, apply this priority chain (highest first):
 
 1. **Session overrides** — `useUIStore.sessionOverrides[key]` (ephemeral, cleared on reload)
-2. **Active environment variables** — from the backend, keyed by `activeEnvironmentId`
-3. **Project variables** — from the backend, keyed by `selectedProjectId`
-4. **Global variables** — `useUIStore.globalVariables` (Zustand, session-only)
+2. **Your overrides** — per-user personal Variable Overrides for the project (server state, `/api/projects/:id/variable-overrides`)
+3. **Active environment variables** — from the backend, keyed by the governing environment (`useGoverningEnvironment`)
+4. **Project variables** — from the backend, keyed by `selectedProjectId`
+5. **Global variables** — per-user server state (`/api/global-variables`, ADR 024)
 
-`sessionOverrides` is stored in Zustand only — never in `localStorage` or any backend. The resolver must be a pure function: `resolveVariables(template: string, scope: VariableScope): string`.
+`sessionOverrides` is stored in Zustand only — never in `localStorage` or any backend. Interpolation is the pure `interpolate()` (`lib/interpolation.ts`); new resolvers get their scopes from `usePersonalVariableScopes(projectId)`, never by reading the queries directly (review rule FE-02).
 
 ### Variable Autocomplete
 
 - Trigger: any `{{` sequence typed in the URL bar or a header key/value input.
 - Render a floating `Command`-style dropdown anchored to the input cursor position.
-- List all variables from all scopes, grouped with section headers (Session / Environment / Project / Global). Variables defined in a higher-priority scope shadow lower-priority duplicates — show only the highest-priority instance, dim duplicates with a strikethrough.
+- List all variables from all scopes, grouped with section headers (Session / Your overrides / Environment / Project / Global). Variables defined in a higher-priority scope shadow lower-priority duplicates — show only the highest-priority instance, dim duplicates with a strikethrough.
 - Selecting a variable completes to `{{varName}}` and dismisses the dropdown. Pressing Escape or moving focus away dismisses without inserting.
 - Do **not** trigger on single `{` — only on `{{`.
 
@@ -205,13 +201,13 @@ When resolving `{{varName}}` in a URL, header, or any value field, apply this pr
 - Width is stored as `UIState` in Zustand and initialized from `localStorage` on module load (same pattern as `theme`).
 - Do **not** use `useEffect` to sync width — initialize from `localStorage` once in the Zustand store initializer.
 
-### Responsive Shell Collapse (P0-1)
+### Responsive Shell Collapse
 
-- The shell enforces a real minimum center-content width — `MIN_CENTER_WIDTH = 400` (`frontend/src/lib/workspaceShellLayout.ts`) — so the request-bar row (URL input + Send button) can never be squeezed below the point where it becomes unreachable. Fixed a real bug: at 900px viewport width with the Variables panel open, the Send button rendered partially underneath the Variables panel and was unclickable (`getBoundingClientRect`/`elementFromPoint` proof in the 2026-08-11 Product Feel & UX Audit).
-- `computeShellCollapse({ windowWidth, sidebarWidth, variablesPanelWidth, variablesPanelOpen })` (pure, unit-tested in `workspaceShellLayout.test.ts`) decides, given the live `window.innerWidth` (`useWindowWidth()`) and the two panels' persisted widths, whether the **sidebar** must switch from a flex sibling to an overlay/drawer. It reserves the Variables panel's width from the check whenever it's open, since that reservation is unavoidable regardless of how the Variables panel itself is rendered (see the next bullet) — the sidebar is the only lever that actually frees room.
-- **Only the sidebar gets an overlay/drawer form.** The Variables panel deliberately stays a normal flex sibling always. Reasoning (found the hard way — an earlier version of this fix made the Variables panel an absolute overlay too, and a Playwright check caught it): while the Variables panel is open, its width must be reserved from the center column *regardless* of whether it's a flex sibling or an absolute overlay, because the request-bar row still stretches to fill whatever box the center column is given — as an overlay, that box would recover the panel's width, and the row would then stretch straight into the region the overlay's own footprint covers, placing the Send button right back underneath it. Making it an overlay bought nothing. The sidebar is different: its overlay form defaults to *closed* (a slim edge tab), which genuinely frees its width with no such conflict, since the user isn't simultaneously demanding it be open the way the Variables-panel-open scenario requires.
-- **Sidebar overlay/drawer form** (used only when `sidebarOverlay` is true): renders as an `absolute`-positioned drawer with a `bg-black/10 backdrop-blur-xs` full-shell backdrop (same visual language as `DialogOverlay` in `components/ui/dialog.tsx`), dismissible via backdrop click or Escape — like any modal/drawer, the rest of the workspace is intentionally not interactive while it's open; the point is that it defaults to *closed*, not that it's usable open at the same time as everything else. A slim edge tab (`aria-label="Open sidebar"`) reopens it while collapsed. The **same inner JSX** (`sidebarBody` in `WorkspacePage.tsx`) is reused between the inline and drawer forms — never duplicate a panel's content between the two.
-- This is a shell-level fix: any future panel added as a flex sibling of the center column should route through `computeShellCollapse` (or its own analogous check) rather than assuming its fixed width will always fit — and should think through the same "does an overlay actually free anything, or does its open state conflict with the very scenario being fixed" question before choosing overlay-vs-clamp.
+- The shell enforces a minimum center-content width — `MIN_CENTER_WIDTH = 400` (`lib/workspaceShellLayout.ts`) — so the request bar (URL input + Send) is never squeezed under a side panel.
+- `computeShellCollapse({ windowWidth, sidebarWidth, variablesPanelWidth, variablesPanelOpen })` (pure, unit-tested) decides whether the **sidebar** switches from a flex sibling to an overlay/drawer. It always reserves the open Variables panel's width.
+- **Only the sidebar gets an overlay form.** The Variables panel stays a flex sibling: an open overlay doesn't free space (the flex-1 request row stretches underneath it — `frontend/CLAUDE.md`, UI-07). The sidebar overlay works because it defaults to closed.
+- **Sidebar drawer form** (`sidebarOverlay` true): `absolute` drawer over a `bg-black/10 backdrop-blur-xs` backdrop (same language as `DialogOverlay`), dismissed by backdrop click or Escape; a slim edge tab (`aria-label="Open sidebar"`) reopens it. Inline and drawer forms reuse the same `sidebarBody` JSX in `WorkspacePage.tsx` — never duplicate panel content.
+- Any new flex-sibling panel of the center column routes through `computeShellCollapse` (or an analogous check) rather than assuming its width fits.
 
 ---
 

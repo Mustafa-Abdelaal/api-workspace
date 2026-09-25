@@ -64,9 +64,9 @@ Stop and ask the user **only** for these. Everything else: proceed.
 | Backend scaffold (controller/service/model) | `docs/rules/backend.md` · `docs/rules/architecture.md` · `docs/rules/laravel-12.md` · `docs/rules/naming.md` |
 | Migration or Model | `docs/rules/laravel-12.md` · `docs/rules/architecture.md` |
 | API contract (DTO / Resource design) | `docs/rules/architecture.md` · `docs/rules/naming.md` |
-| Frontend scaffold (panel/page/hook) | `docs/rules/frontend.md` · `docs/rules/postman-ui.md` · `docs/rules/testing.md` · `docs/rules/naming.md` |
+| Frontend scaffold (panel/page/hook) | `docs/rules/frontend.md` · `docs/rules/postman-ui.md` · `DESIGN.md` · `docs/rules/testing.md` · `docs/rules/naming.md` |
 | Writing or reviewing tests | `docs/rules/testing.md` |
-| UI / visual design / styling | `docs/rules/postman-ui.md` · `docs/rules/frontend.md` |
+| UI / visual design / styling | `DESIGN.md` · `docs/rules/postman-ui.md` · `docs/rules/frontend.md` |
 | Phase or DOD alignment | `docs/phase-6.md` |
 | Naming a class, hook, or file | `docs/rules/naming.md` |
 | Any implementation slice (feature, fix, finding) | `feature-development` skill (the default loop) |
@@ -145,9 +145,10 @@ Never sacrifice a higher priority to improve a lower one.
 | `docs/rules/architecture.md` | ULID strategy · domain model · response shape philosophy · contract stability · runtime boundary |
 | `docs/rules/backend.md` | Controller pipeline · service DB monopoly · `auth()` ban in services · DTO contract · routing · action extraction thresholds · no speculative abstractions |
 | `docs/rules/laravel-12.md` | BaseController · BaseULIDModel (exceptions: User, PersonalAccessToken) · Sanctum device isolation · migration `after()`/`constrained()` ordering · `new`-expression chaining |
-| `docs/rules/frontend.md` | State ownership tiers · component architecture · Tailwind/shadcn constraint · theme system · body form mode · EndpointSummaryCard/ContractView rules · asset location |
+| `docs/rules/frontend.md` | State ownership tiers · component architecture · Tailwind/shadcn constraint · theme mechanics (class, storage, default) · body input modes · variable resolution · EndpointSummaryCard data wiring · ContractView rules · asset location |
 | `docs/rules/testing.md` | 4-tier backend coverage · 5-state frontend coverage · MSW network mocking · cache reactivity verification · multi-entity isolation |
-| `docs/rules/postman-ui.md` | Dark/light theme · density sizing (h-9/h-7/h-8) · color semantics (GET→blue, POST→green…) · icon system (lucide-react) · EndpointSummaryCard pattern · layout shell |
+| `docs/rules/postman-ui.md` | Layout principles · density sizing (h-6…h-9 per element) · color semantics (GET→blue, POST→green…) · icon system (lucide-react) · EndpointSummaryCard content · tab dots · Form-First input |
+| `DESIGN.md` | Visual system: Wanderer/Duelist palettes · typography · elevation · shapes/radius · component styling · layout band order |
 | `docs/rules/naming.md` | Class names · DTO names · abbreviation casing (DTO/API/URL uppercase) · injected variable naming |
 | `docs/rules/review-checklist.md` | Stable review rule IDs (BE/SEC/CON/FE/UI/A11Y/TST/DOC) mined from real audit findings — used by the `reviewer` subagent; never renumber |
 | `frontend/CLAUDE.md` · `backend/CLAUDE.md` | Side-specific tooling quirks and test gotchas — auto-loaded when working in that directory |
