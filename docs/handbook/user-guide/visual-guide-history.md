@@ -63,9 +63,13 @@ byproduct of sending requests, which itself has no role restriction.
 ## 3. Inspecting a past request/response entry
 
 Click a row to expand it in place — the exact request that was sent (method, URL, headers) above,
-and the exact response that came back (status, timing, body) below:
+and the exact response that came back (status, timing, body) below. The close-ups in this section and
+the next are of a **Service Health** endpoint (`GET /health`, project Base URL `http://localhost:8010/api`)
+sent with a `?region=eu-west` query added, so the next step has something to restore. The body opens in
+a **Readable** view — each field as a labelled row — and the **Readable | JSON** toggle above it shows
+the exact JSON that came back:
 
-![Close-up of an expanded history row: the GET request to http://localhost:8010/api/health with its Accept/Content-Type/X-Fleet-Client headers and a "Load into Run" button, and the 200 OK JSON response below with a "Save as Example" button](images/history/04-history-entry-detail.png)
+![Close-up of an expanded history row: the GET request to http://localhost:8010/api/health?region=eu-west with its Accept/Content-Type/X-Fleet-Client headers and a "Load into Run" button, and the 200 response below in the Readable view (Status ok, Db ok, Timestamp) with a Readable | JSON toggle and a "Save as Example" button](images/history/04-history-entry-detail.png)
 
 ---
 
@@ -74,11 +78,12 @@ and the exact response that came back (status, timing, body) below:
 Click **Load into Run** on any entry to pull that request — method, path and query, headers and body — back
 into the endpoint's Run view, ready to inspect, tweak, or send again. It's restored onto the endpoint, not copied verbatim: the URL keeps the endpoint's own path (e.g. `/users/:id`) with the recorded path-param and query values filled in — never the full address with the Base URL baked in — and any `{{variable}}` in your draft that still resolves to what was sent stays a variable instead of turning into its value. Headers Postboy adds on its own (project default headers, your auth, the default Content-Type) and masked `[redacted]` credentials are left out, since the next Send adds them again. The body keeps your Form/Urlencoded/Raw mode when the recorded body fits it, rows you'd switched off (headers, query params, body rows) stay as you left them, values are kept exactly as sent (nothing is re-encoded), and the method is restored too. If the endpoint's path has changed since that request was sent, it loads with the current path and says so; if a `{{variable}}` in the path (such as the Base URL after switching environments) now has a different value than when it was sent, it keeps the variable and warns you that Send will go to the new address.
 
-> The screenshot below predates this: it shows the old behavior, where the full recorded address
-> (`http://localhost:8010/api/health`) replaced the endpoint's path. The URL bar now shows the
-> endpoint's own path with the Base URL still applied.
+Here, the URL bar had been edited back to plain `/health` before clicking **Load into Run**. Loading the
+entry restores `/health?region=eu-west` — the endpoint's own path with the recorded query — with the
+**Base URL** chip still on, and the project's default headers stay inherited rows rather than being
+copied in as headers of your own:
 
-![The Run view after clicking "Load into Run": the URL bar now reads http://localhost:8010/api/health with Base URL toggled off, and the previous 200 OK response is still shown below](images/history/08-load-into-run-result.png)
+![Close-up of the Run view's request panel after "Load into Run": the URL bar reads /health?region=eu-west with the Base URL chip on, and the Headers tab lists Content-Type, Accept and X-Fleet-Client as inherited "project" rows](images/history/08-load-into-run-result.png)
 
 This switches you back to the **Run** tab automatically. Nothing is sent yet — Load into Run only
 populates the draft; you still click **Send** to actually resend it.

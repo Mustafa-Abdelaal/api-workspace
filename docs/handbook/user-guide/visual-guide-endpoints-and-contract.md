@@ -310,9 +310,10 @@ After a successful send, **Save as Example** stores a documented request/respons
 
 ![The "Save as Example" dialog with a name field, "Happy Path" typed in](images/endpoints-and-contract/25-save-as-example-dialog.png)
 
-It shows up in the **Examples** tab, replayable any time — **Open** on its row opens it in a new tab of its own, so the endpoint's own tab is left untouched:
+It shows up in the **Examples** tab, replayable any time. Hover the row to reveal its actions —
+**Open** opens it in a new tab of its own, so the endpoint's own tab is left untouched:
 
-![The Examples tab listing "Happy Path" — method GET, timestamp, status 200, with Open/Edit/Delete actions](images/endpoints-and-contract/26-examples-list.png)
+![The Examples tab listing "Happy Path" — method GET, timestamp, status 200 — with its hover actions shown: Open, Edit and Delete](images/endpoints-and-contract/26-examples-list.png)
 
 Postboy snapshots the linked DTO/Resource's field list at the exact moment you save an Example. Add a
 field to the Resource afterward (`currency`), and the Example is flagged as stale — a heads-up, not a
@@ -323,7 +324,7 @@ blocker, since the example still works exactly as before:
 Expanding the row repeats the same explanation in a banner, right above the example's captured request
 and response:
 
-![The expanded example: a banner reading "Contract has changed since this was captured: resource.currency (added)", followed by the captured GET request (headers, no body) and a Response Preview showing the original 200 response body](images/endpoints-and-contract/28-example-stale-expanded.png)
+![The expanded example: a banner reading "Contract has changed since this was captured: resource.currency (added)", followed by the captured GET request (headers, no body) and a Response Preview showing the original 200 response body in the Readable view (ID, Tags as chips, Total, Status, and a nested Customer section) with a Readable | JSON toggle](images/endpoints-and-contract/28-example-stale-expanded.png)
 
 <details>
 <summary>⚙ Technical note</summary>
