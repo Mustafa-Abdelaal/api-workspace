@@ -263,6 +263,26 @@ describe('RequestPanel', () => {
     expect(screen.getByRole('textbox', { name: 'Request body' })).toBeInTheDocument()
   })
 
+  it("shows the draft's JSON body readably in the cURL preview", async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      requestDrafts: {
+        [ep2.id]: { method: 'POST', url: '/users', headers: [], body: '{"full_name":"Ada","address":{"city":"Cairo"}}' },
+      },
+      bodyModes: { [ep2.id]: 'raw' },
+    })
+
+    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Show preview' }))
+
+    const section = await screen.findByRole('region', { name: 'Request body, readable' })
+    expect(section).toHaveTextContent('Full name')
+    expect(section).toHaveTextContent('Cairo')
+  })
+
   it('switches back to the Headers tab from Body', async () => {
     const user = userEvent.setup()
 

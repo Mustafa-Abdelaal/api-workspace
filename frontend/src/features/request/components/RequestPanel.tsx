@@ -485,6 +485,7 @@ export function RequestPanel({
         {!curlEditMode && curlPreviewOpen && (
           <CurlPreviewPanel
             curl={buildCurl(lastExecutedRequest ?? draftAsCurlRequest)}
+            body={(lastExecutedRequest ?? draftAsCurlRequest).body}
             onClose={() => setCurlPreviewOpen(false)}
           />
         )}

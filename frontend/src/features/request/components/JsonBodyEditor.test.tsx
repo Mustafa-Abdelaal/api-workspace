@@ -18,8 +18,8 @@ describe('JsonBodyEditor', () => {
     const { container } = render(
       <JsonBodyEditor value='{"name":"Alice"}' onChange={vi.fn()} isInvalid={false} />,
     )
-    expect(container.querySelector('.text-green-700')).toHaveTextContent('"Alice"')
-    expect(container.querySelector('.text-foreground')).toHaveTextContent('"name":')
+    expect(container.querySelector('pre .text-green-700')).toHaveTextContent('"Alice"')
+    expect(container.querySelector('pre .text-foreground')).toHaveTextContent('"name":')
   })
 
   // ── Error handling ────────────────────────────────────────────────────────
@@ -83,5 +83,35 @@ describe('JsonBodyEditor', () => {
   it('does not throw when blurred without an onBlur prop', () => {
     render(<JsonBodyEditor value="" onChange={vi.fn()} isInvalid={false} />)
     expect(() => fireEvent.blur(screen.getByRole('textbox', { name: 'Request body' }))).not.toThrow()
+  })
+
+  // ── Readable view (docs/rules/frontend.md "JSON Is Never the Only View") ──
+
+  it('opens in the JSON editor and shows a readable preview of a nested body on toggle', () => {
+    render(
+      <JsonBodyEditor value='{"order_id":7,"items":[{"sku":"A-1","in_stock":true}]}' onChange={vi.fn()} isInvalid={false} />,
+    )
+    expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(screen.getByRole('tab', { name: 'Readable' }))
+    expect(screen.queryByRole('textbox', { name: 'Request body' })).not.toBeInTheDocument()
+    expect(screen.getByText('Order ID')).toBeInTheDocument()
+    expect(screen.getByText('Item 1')).toBeInTheDocument()
+    expect(screen.getByText('In stock')).toBeInTheDocument()
+    expect(screen.getByText('Yes')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'JSON' }))
+    expect(screen.getByRole('textbox', { name: 'Request body' })).toHaveValue('{"order_id":7,"items":[{"sku":"A-1","in_stock":true}]}')
+  })
+
+  it('explains an invalid body in the readable view instead of rendering it', () => {
+    render(<JsonBodyEditor value='{"a":' onChange={vi.fn()} isInvalid={true} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Readable' }))
+    expect(screen.getByText(/isn’t a valid JSON object or list yet/)).toBeInTheDocument()
+  })
+
+  it('says nothing is entered for an empty body in the readable view', () => {
+    render(<JsonBodyEditor value="" onChange={vi.fn()} isInvalid={false} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Readable' }))
+    expect(screen.getByText('Nothing entered yet.')).toBeInTheDocument()
   })
 })

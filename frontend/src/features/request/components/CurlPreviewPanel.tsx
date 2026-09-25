@@ -1,15 +1,25 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Check } from 'lucide-react'
+import { ReadableJson } from '@/components/ReadableJson'
+import { LARGE_JSON_THRESHOLD_BYTES, parseJsonContainer } from '@/lib/readableJson'
 
 interface CurlPreviewPanelProps {
   curl: string
+  /** The body carried by the command's `--data-raw`. A JSON object/list also renders as a
+   *  readable section under the command (docs/rules/frontend.md "JSON Is Never the Only View");
+   *  the command itself stays the exact JSON view. */
+  body?: string | null
   onClose: () => void
 }
 
-export function CurlPreviewPanel({ curl, onClose }: CurlPreviewPanelProps) {
+export function CurlPreviewPanel({ curl, body, onClose }: CurlPreviewPanelProps) {
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const parsedBody = useMemo(
+    () => (body && new TextEncoder().encode(body).length <= LARGE_JSON_THRESHOLD_BYTES ? parseJsonContainer(body) : null),
+    [body],
+  )
 
   useEffect(() => {
     function handleMouseDown(e: MouseEvent) {
@@ -59,6 +69,12 @@ export function CurlPreviewPanel({ curl, onClose }: CurlPreviewPanelProps) {
       <pre className="font-mono text-[10px] text-foreground/80 p-2 pr-8 overflow-x-auto whitespace-pre-wrap break-all leading-relaxed">
         {curl}
       </pre>
+      {parsedBody?.ok && (
+        <section aria-label="Request body, readable" className="border-t border-border p-2 flex flex-col gap-1">
+          <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Body</span>
+          <ReadableJson value={parsedBody.value} className="max-h-48 overflow-auto" />
+        </section>
+      )}
     </div>
   )
 }

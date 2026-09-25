@@ -1,6 +1,11 @@
 // Pure helpers behind components/ReadableJson.tsx — kept separate so that file only
 // exports components (react-refresh/only-export-components).
 
+/** Past this, a readable tree would render synchronously and stall the tab, so readable views
+ *  skip it (JsonBlock opens in JSON; the cURL preview omits its readable section) — same
+ *  guard as ResponseBodyView. */
+export const LARGE_JSON_THRESHOLD_BYTES = 300_000
+
 const UPPERCASE_WORDS = new Set(['id', 'ids', 'url', 'uri', 'api', 'ip', 'uuid', 'ulid', 'dto', 'http', 'https', 'json'])
 
 /** `created_at` → "Created at", `userId` → "User ID". The raw key stays available as the label's `title`. */

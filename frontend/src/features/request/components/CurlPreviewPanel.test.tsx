@@ -61,4 +61,32 @@ describe('CurlPreviewPanel', () => {
     fireEvent.mouseDown(screen.getByRole('button', { name: 'Copy cURL command' }))
     expect(onClose).not.toHaveBeenCalled()
   })
+
+  // ── Readable body (docs/rules/frontend.md "JSON Is Never the Only View") ──
+
+  it('renders a JSON body as a readable section under the command', () => {
+    const body = '{"user_name":"Alice","address":{"city":"Cairo"}}'
+    render(<CurlPreviewPanel curl={`curl --data-raw '${body}'`} body={body} onClose={vi.fn()} />)
+    const section = screen.getByRole('region', { name: 'Request body, readable' })
+    expect(section).toHaveTextContent('User name')
+    expect(section).toHaveTextContent('Alice')
+    expect(section).toHaveTextContent('City')
+    expect(section).toHaveTextContent('Cairo')
+  })
+
+  it('shows no readable section without a body', () => {
+    render(<CurlPreviewPanel curl={SAMPLE_CURL} body={null} onClose={vi.fn()} />)
+    expect(screen.queryByRole('region', { name: 'Request body, readable' })).not.toBeInTheDocument()
+  })
+
+  it('shows no readable section for a non-JSON body', () => {
+    render(<CurlPreviewPanel curl={`curl --data-raw 'a=1&b=2'`} body="a=1&b=2" onClose={vi.fn()} />)
+    expect(screen.queryByRole('region', { name: 'Request body, readable' })).not.toBeInTheDocument()
+  })
+
+  it('omits the readable section for a body over 300 KB', () => {
+    const body = JSON.stringify({ blob: 'x'.repeat(300_001) })
+    render(<CurlPreviewPanel curl="curl" body={body} onClose={vi.fn()} />)
+    expect(screen.queryByRole('region', { name: 'Request body, readable' })).not.toBeInTheDocument()
+  })
 })

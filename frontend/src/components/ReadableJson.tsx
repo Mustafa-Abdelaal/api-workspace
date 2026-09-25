@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { humanizeKey, isJsonContainer, parseJsonContainer } from '@/lib/readableJson'
+import { humanizeKey, isJsonContainer, LARGE_JSON_THRESHOLD_BYTES, parseJsonContainer } from '@/lib/readableJson'
 
 /**
  * Human-readable rendering of JSON (docs/rules/frontend.md "JSON Is Never the Only View").
@@ -10,10 +10,6 @@ import { humanizeKey, isJsonContainer, parseJsonContainer } from '@/lib/readable
  */
 
 export type JsonViewMode = 'readable' | 'json'
-
-// Same size guard as ResponseBodyView — past this, the readable tree would render
-// synchronously on every toggle, so a large body opens in the cheap JSON view instead.
-const LARGE_JSON_THRESHOLD_BYTES = 300_000
 
 function Muted({ children }: { children: ReactNode }) {
   return <span className="text-muted-foreground italic">{children}</span>

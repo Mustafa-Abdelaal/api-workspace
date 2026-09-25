@@ -65,7 +65,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 **Known surfaces:**
 
-- `ScenarioStepCard.tsx` dry-run response fallback (non-JSON-parsed body shown in a `<pre>`).
-- `CurlPreviewPanel` (a cURL command's `--data` JSON body).
-- `JsonBodyEditor` (Raw body editor) — already paired with a Form mode for flat objects; nested bodies have no readable preview.
+- ~~`ScenarioStepCard.tsx` dry-run response fallback~~ — no change needed: the `<pre>` only holds a body that failed `JSON.parse`.
+- ~~`CurlPreviewPanel` (a cURL command's `--data` JSON body)~~ — done (Phase 7 A3).
+- ~~`JsonBodyEditor` (Raw body editor)~~ — done (Phase 7 A3): Readable | JSON toggle.
 - The New/Edit Example form's Request Headers and Query Params fields — flat string maps that would read better as key-value row editors (Form-First Input Principle) than as JSON with a Readable preview.
