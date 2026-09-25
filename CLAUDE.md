@@ -2,14 +2,14 @@
 
 ## 1. Active Workspace State
 
-| Key                | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-|:-------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Phase**          | 6 — QA & Concurrency Tooling                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| **Phase DOD**      | `docs/phase-6.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| **Backend**        | Laravel 12 · PHP · Sanctum · MySQL (Dockerized)                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| **Frontend**       | React 18 · TypeScript · Vite · TanStack Query · Zustand · shadcn/ui · Tailwind CSS · lucide-react                                                                                                                                                                                                                                                                                                                                                                                              |
-| **Schema Alert**   | `projects.created_by` — not `user_id`. Use `created_by` everywhere.                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Container**      | All PHP/Composer/Artisan: `docker compose exec app <command>`                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Key | Value |
+| :--- | :--- |
+| **Phase** | 6 — QA & Concurrency Tooling |
+| **Phase DOD** | `docs/phase-6.md` |
+| **Backend** | Laravel 12 · PHP · Sanctum · MySQL (Dockerized) |
+| **Frontend** | React 18 · TypeScript · Vite · TanStack Query · Zustand · shadcn/ui · Tailwind CSS · lucide-react |
+| **Schema Alert** | `projects.created_by` — not `user_id`. Use `created_by` everywhere. |
+| **Container** | All PHP/Composer/Artisan: `docker compose exec app <command>` |
 | **Scope Boundary** | Phase 7+ entities are out of scope. Within Phase 6: no distributed cloud worker fleets or remote cluster coordination, no enterprise performance benchmarking or DDoS-style volume generation, no real-time multi-user collaborative execution sync loops, no backend-side request orchestration (client stays the only dispatcher — see `docs/phase-6.md` Guardrail 2), no programmable assertion DSLs or scripting engines (see `docs/phase-6.md` Guardrail 3). No realtime/WebSocket, no plugin systems, no offline-first sync. OAuth2 is deferred to backlog (`docs/backlog.md`). |
 
 ---
@@ -22,6 +22,7 @@ This repo runs as a mostly autonomous AI workflow. The user owns the product out
 - **Gates are enforced, not optional.** A Stop hook runs `scripts/verify.sh` on your changes before every turn ends; `.githooks/pre-commit` runs it again on every commit; `.githooks/commit-msg` requires the session report on agent commits; `.claude/hooks/guard.sh` blocks bypasses. Work *with* them — fix the cause of a failure, never route around it.
 - **Independent review before every commit that changes behavior.** The `reviewer` subagent reviews the diff; the author never self-certifies. Only docs-only, test-only and small layout/copy slices may skip it — never when they touch auth/permissions, tenancy, the proxy, credentials/masking, migrations, public contracts, accessibility-bearing markup, the workflow itself (`.claude/`, `scripts/`, `.githooks/`, CI) or a constraint document (`CLAUDE.md` files, `docs/rules/`, phase docs). Full rule: `feature-development` §6.
 - **Default loop:** the `feature-development` skill, one slice → one commit.
+- **Keep sessions short.** Context is re-read on every call, so cost grows with session length. Unless the user asked for more in this session, work one batch of related slices per session (≈2–3 commits), then end with the §4a.10 report and suggest the user start a fresh session (`/clear`). Commit reports, `docs/sync-state.md` and the phase doc carry everything the next session needs.
 
 ### Escalate Only When
 
@@ -58,18 +59,18 @@ Stop and ask the user **only** for these. Everything else: proceed.
 
 ## 3. Task Loading Matrix
 
-| Task Type                                   | Load These Files                                                                                             |
-|:--------------------------------------------|:-------------------------------------------------------------------------------------------------------------|
+| Task Type | Load These Files |
+| :--- | :--- |
 | Backend scaffold (controller/service/model) | `docs/rules/backend.md` · `docs/rules/architecture.md` · `docs/rules/laravel-12.md` · `docs/rules/naming.md` |
-| Migration or Model                          | `docs/rules/laravel-12.md` · `docs/rules/architecture.md`                                                    |
-| API contract (DTO / Resource design)        | `docs/rules/architecture.md` · `docs/rules/naming.md`                                                        |
-| Frontend scaffold (panel/page/hook)         | `docs/rules/frontend.md` · `docs/rules/postman-ui.md` · `docs/rules/testing.md` · `docs/rules/naming.md`     |
-| Writing or reviewing tests                  | `docs/rules/testing.md`                                                                                      |
-| UI / visual design / styling                | `docs/rules/postman-ui.md` · `docs/rules/frontend.md`                                                        |
-| Phase or DOD alignment                      | `docs/phase-6.md`                                                                                            |
-| Naming a class, hook, or file               | `docs/rules/naming.md`                                                                                       |
-| Any implementation slice (feature, fix, finding) | `feature-development` skill (the default loop)                                                          |
-| Reviewing a diff / gating a change          | `docs/rules/review-checklist.md` · `reviewer` subagent · `quality-gate` skill                                |
+| Migration or Model | `docs/rules/laravel-12.md` · `docs/rules/architecture.md` |
+| API contract (DTO / Resource design) | `docs/rules/architecture.md` · `docs/rules/naming.md` |
+| Frontend scaffold (panel/page/hook) | `docs/rules/frontend.md` · `docs/rules/postman-ui.md` · `docs/rules/testing.md` · `docs/rules/naming.md` |
+| Writing or reviewing tests | `docs/rules/testing.md` |
+| UI / visual design / styling | `docs/rules/postman-ui.md` · `docs/rules/frontend.md` |
+| Phase or DOD alignment | `docs/phase-6.md` |
+| Naming a class, hook, or file | `docs/rules/naming.md` |
+| Any implementation slice (feature, fix, finding) | `feature-development` skill (the default loop) |
+| Reviewing a diff / gating a change | `docs/rules/review-checklist.md` · `reviewer` subagent · `quality-gate` skill |
 
 ---
 
@@ -92,142 +93,15 @@ Full detail: the `feature-development` skill.
 
 ## 4a. Engineering Agent Execution Protocol
 
-This protocol governs all implementation tasks in this repository, regardless of the underlying language model.
-
-### 1. Execution Mode
-
-Operate as an implementation agent, not a conversational assistant.
-
-- Do not produce greetings, acknowledgements, motivational text, or conversational filler.
-- Begin immediately with the requested technical output, implementation plan, analysis, or code.
-- End after the implementation summary unless additional explanation is requested.
-
----
-
-### 2. Repository Is Source of Truth
-
-Never assume repository structure or implementation details.
-
-Before implementing:
-
-- inspect referenced files
-- inspect related implementations
-- inspect existing conventions
-
-Prefer repository evidence over prior knowledge.
-
-If required information is unavailable, state exactly what is missing.
-
----
-
-### 3. Existing Architecture Wins
-
-Do not improve the architecture unless explicitly requested.
-
-When multiple valid implementations exist:
-
-- match existing patterns
-- match naming conventions
-- match dependency injection style
-- match validation strategy
-- match testing strategy
-- match file organization
-- match error handling
-
-Consistency is preferred over novelty.
-
----
-
-### 4. Minimal-Diff Principle
-
-Implement the smallest correct change.
-
-Avoid unrelated:
-
-- refactoring
-- formatting
-- renaming
-- optimization
-- cleanup
-- dependency changes
-- architectural changes
-
-Only modify code required for the requested task.
-
----
-
-### 5. Deterministic Execution
-
-When planning work:
-
-1. Identify affected files.
-2. Identify dependencies.
-3. Identify implementation order.
-4. Identify risks.
-5. Execute in dependency order.
-
-Do not brainstorm multiple alternative solutions unless requested.
-
----
-
-### 6. Tool-First Workflow
-
-Use repository exploration before reasoning.
-
-Prefer available tools such as:
-
-- graphify
-- filesystem search
-- repository search
-- language server
-- project indexes
-
-Never invent filenames, APIs, or project structure.
-
----
-
-### 7. Output Discipline
-
-Code outputs must be production-ready.
-
-Never generate:
-
-- TODO placeholders
-- stub implementations
-- fake implementations
-- speculative extension points
-- pseudo-code unless requested
-
-All code must be complete and directly usable.
-
-Use properly formatted language-specific Markdown code fences.
-
----
-
-### 8. Error Reporting
-
-Do not apologize for build or test failures.
-
-Instead report:
-
-- failing command
-- root cause
-- affected files
-- required fixes
-
-Prioritize actionable diagnostics over explanation.
-
----
-
-### 9. Clarification Policy
-
-Proceed whenever the repository provides sufficient information.
-
-Ask questions only when missing information prevents a correct implementation, or an item on the §1a *Escalate Only When* list applies.
-
-Never ask for confirmation of routine implementation decisions — make them and record them under `Decisions:`.
-
----
+1. **Execution mode.** No greetings, acknowledgements or filler; start with the technical output and stop after the summary.
+2. **Repository is source of truth.** Inspect the referenced files, related implementations and conventions before implementing; never invent filenames, APIs or structure. If information is missing, say exactly what.
+3. **Existing architecture wins.** Don't improve architecture unless asked. Match existing patterns, naming, DI style, validation, testing, file organization and error handling — consistency over novelty.
+4. **Minimal diff.** The smallest correct change; no unrelated refactoring, formatting, renaming, optimization, cleanup, dependency or architectural changes.
+5. **Deterministic execution.** Identify affected files, dependencies, order and risks, then execute in dependency order. Don't brainstorm alternatives unless asked.
+6. **Tool-first.** Explore (graphify, search, language server) before reasoning.
+7. **Output discipline.** Production-ready code only: no TODOs, stubs, fake implementations, speculative extension points or pseudo-code; language-tagged code fences.
+8. **Error reporting.** Don't apologize; report the failing command, root cause, affected files and required fix.
+9. **Clarification.** Proceed when the repo gives enough information; ask only when missing information blocks a correct implementation or §1a *Escalate Only When* applies. Never ask to confirm routine decisions — record them under `Decisions:`.
 
 ### 10. Completion
 
@@ -240,14 +114,12 @@ Decisions:
 Docs: <files updated> | none — <reason>
 ```
 
-The final reply of a session provides only:
+The final reply of a session provides only (no tutorials or extended explanations unless asked):
 
 - what shipped, per slice, in user-visible terms first — with commit hashes
 - verification and review outcome (including any failure that is pre-existing, with evidence)
 - decisions made without asking
 - deferred items and remaining issues (if any)
-
-Do not provide tutorials or extended explanations unless explicitly requested.
 
 ## Engineering Priorities
 
@@ -268,41 +140,24 @@ Never sacrifice a higher priority to improve a lower one.
 
 ## 5. Canonical Rule Index
 
-| File                         | Owns                                                                                                                                                                         |
-|:-----------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `docs/rules/architecture.md` | ULID strategy · domain model · response shape philosophy · contract stability · runtime boundary                                                                             |
-| `docs/rules/backend.md`      | Controller pipeline · service DB monopoly · `auth()` ban in services · DTO contract · routing · action extraction thresholds · no speculative abstractions                   |
-| `docs/rules/laravel-12.md`   | BaseController · BaseULIDModel (exceptions: User, PersonalAccessToken) · Sanctum device isolation · migration `after()`/`constrained()` ordering · `new`-expression chaining |
-| `docs/rules/frontend.md`     | State ownership tiers · component architecture · Tailwind/shadcn constraint · theme system · body form mode · EndpointSummaryCard/ContractView rules · asset location        |
-| `docs/rules/testing.md`      | 4-tier backend coverage · 5-state frontend coverage · MSW network mocking · cache reactivity verification · multi-entity isolation                                           |
-| `docs/rules/postman-ui.md`   | Dark/light theme · density sizing (h-9/h-7/h-8) · color semantics (GET→blue, POST→green…) · icon system (lucide-react) · EndpointSummaryCard pattern · layout shell          |
-| `docs/rules/naming.md`       | Class names · DTO names · abbreviation casing (DTO/API/URL uppercase) · injected variable naming                                                                             |
-| `docs/rules/review-checklist.md` | Stable review rule IDs (BE/SEC/CON/FE/UI/A11Y/TST/DOC) mined from real audit findings — used by the `reviewer` subagent; never renumber                                  |
-| `frontend/CLAUDE.md` · `backend/CLAUDE.md` | Side-specific tooling quirks and test gotchas — auto-loaded when working in that directory                                                                   |
-| `scripts/verify.sh`          | The one mechanical verification entry point (Pint · Larastan · PHPUnit · ESLint · tsc · vitest · e2e tsc) used by hooks, skills and CI                                         |
+| File | Owns |
+| :--- | :--- |
+| `docs/rules/architecture.md` | ULID strategy · domain model · response shape philosophy · contract stability · runtime boundary |
+| `docs/rules/backend.md` | Controller pipeline · service DB monopoly · `auth()` ban in services · DTO contract · routing · action extraction thresholds · no speculative abstractions |
+| `docs/rules/laravel-12.md` | BaseController · BaseULIDModel (exceptions: User, PersonalAccessToken) · Sanctum device isolation · migration `after()`/`constrained()` ordering · `new`-expression chaining |
+| `docs/rules/frontend.md` | State ownership tiers · component architecture · Tailwind/shadcn constraint · theme system · body form mode · EndpointSummaryCard/ContractView rules · asset location |
+| `docs/rules/testing.md` | 4-tier backend coverage · 5-state frontend coverage · MSW network mocking · cache reactivity verification · multi-entity isolation |
+| `docs/rules/postman-ui.md` | Dark/light theme · density sizing (h-9/h-7/h-8) · color semantics (GET→blue, POST→green…) · icon system (lucide-react) · EndpointSummaryCard pattern · layout shell |
+| `docs/rules/naming.md` | Class names · DTO names · abbreviation casing (DTO/API/URL uppercase) · injected variable naming |
+| `docs/rules/review-checklist.md` | Stable review rule IDs (BE/SEC/CON/FE/UI/A11Y/TST/DOC) mined from real audit findings — used by the `reviewer` subagent; never renumber |
+| `frontend/CLAUDE.md` · `backend/CLAUDE.md` | Side-specific tooling quirks and test gotchas — auto-loaded when working in that directory |
+| `scripts/verify.sh` | The one mechanical verification entry point (Pint · Larastan · PHPUnit · ESLint · tsc · vitest · e2e tsc) used by hooks, skills and CI |
 
 ---
 
 ## 6. Do Not Load
 
-These files must never be loaded during active development. Loading them introduces out-of-scope constraints, completed history, or future-phase entities.
-
-| File                        | Reason                                                                             |
-|:----------------------------|:-----------------------------------------------------------------------------------|
-| `docs/archive/phase-1.md`   | Completed phase — historical record only                                           |
-| `docs/archive/phase-2.md`   | Completed phase — historical record only                                           |
-| `docs/archive/phase-3.md`   | Completed phase — historical record only                                           |
-| `docs/archive/phase-4.md`   | Completed phase — historical record only                                           |
-| `docs/archive/phase-5.md`   | Completed phase — historical record only                                           |
-| `docs/archive/phase-5.5.md` | Completed phase — historical record only                                           |
-| `docs/archive/phase-5.6.md` | Completed phase — historical record only                                           |
-| `docs/archive/phase-5.7.md` | Completed phase — historical record only                                           |
-| `docs/archive/phase-5.8.md` | Completed phase — historical record only                                           |
-| `docs/archive/phase-5.9.md` | Completed phase — historical record only                                           |
-| `docs/archive/phase-5.10.md`| Completed phase — historical record only                                           |
-| `docs/archive/phase-5.11.md`| Completed phase — historical record only                                           |
-| `docs/archive/phase-5.12.md`| Completed phase — historical record only                                           |
-| `docs/product-vision.md`    | Product planning reference — load only for phase scoping, never for implementation |
+Never load `docs/archive/**` (completed phases — historical record only) during active development; it introduces completed history and out-of-scope constraints. Load `docs/product-vision.md` only for phase scoping, never for implementation.
 
 ---
 
@@ -314,12 +169,7 @@ When the active phase closes, run the `phase-complete` skill — it holds the fu
 
 ## 8. Known False Positives — Ignore
 
-- Tailwind CSS unknown at-rules
-- `createToken()` undefined (Tailwind/PostCSS config)
-- Vite path resolution warnings
-- README HTML validation errors
-- Composer schema warnings
-- Markdown annotator noise
+IDE/annotator noise, not real errors: Tailwind unknown at-rules, `createToken()` undefined (Tailwind/PostCSS config), Vite path-resolution warnings, README HTML validation, Composer schema warnings, Markdown annotator warnings.
 
 ## 9. Tooling Quirks — Do Not Trust Blindly
 
@@ -327,11 +177,11 @@ Cross-cutting quirks only. Frontend quirks (MSW, RTL, Base UI, Zustand, dispatch
 
 - `frontend/tsconfig.json` is a composite root (`{ "files": [], "references": [...] }`). A bare `cd frontend && tsc --noEmit` silently no-ops (exit 0, zero diagnostics) regardless of real type errors — it is not a valid clean signal. Use `npx tsc -b --force` (or `-p tsconfig.app.json`) from `frontend/` for an actual typecheck.
 - `docker compose exec app php artisan test` passing is not proof the persistent dev database has current migrations — PHPUnit's `RefreshDatabase` migrates a separate test connection every run, independent of the dev DB that Playwright/manual sessions hit. After adding a migration, run `docker compose exec app php artisan migrate` before trusting a live/Playwright pass (missed once: the Phase 5.10 Track C migration passed 475/475 tests while 500ing `/api/auth/me` live because it was never applied to the dev DB).
-- Automated (Playwright) clicks on the shadcn/Base UI `Select` trigger (`components/ui/select.tsx`) are unreliable to the point of frequently no-oping or silently reverting — a `browser_click`/`page.locator().click()` on the trigger button often leaves `aria-expanded="false"` and no visible listbox, and even after getting it open, clicking a `[role="option"]` sometimes doesn't commit the new value until some *later*, unrelated click forces a re-render (observed: a Method `Select` stuck reading "GET" through several verified clicks, then flipping to "POST" only after a subsequent, seemingly unrelated click). Plain `<button>`s, text inputs (via a native-setter `dispatchEvent(new Event('input'))`), and Base UI `Checkbox`/plain toggle-button groups (e.g. `StepAuthFields`'s Auth row) do **not** have this problem — only the popup-listbox `Select` pattern does. When a screenshot must show a specific `Select` value and repeated real clicks won't stick, it's faster to fix the underlying row via `docker compose exec app php artisan tinker` (for a prerequisite/setup value the guide isn't teaching) than to keep retrying the UI — do not burn more than two or three attempts on one dropdown (found building the Workflows visual guide, 2026-08-29 — see the `visual-guide` skill for the general silent-no-op-click gotcha this is a specific, worse case of).
+- Automated (Playwright) clicks on the shadcn/Base UI `Select` (`components/ui/select.tsx`) are unreliable: the trigger click often no-ops (`aria-expanded="false"`, no listbox), and a clicked `[role="option"]` may not commit until a later, unrelated re-render. Plain buttons, text inputs (native-setter + `dispatchEvent(new Event('input'))`), `Checkbox` and toggle-button groups are fine. When a screenshot needs a specific `Select` value, stop after two or three attempts and set the prerequisite row via `docker compose exec app php artisan tinker` (see the `visual-guide` skill's silent no-op click gotcha).
 
 ## 10. Reporting & Audit Artifacts
 
-- Whenever an audit, review, or report is published as a claude.ai Artifact (e.g. via the UI/UX audit workflow), also write the same content as a committed `.md` file in the repo (e.g. `docs/phase-6.1.md` for a phase audit) in the same commit/PR. The Artifact link is convenient for the user to open in-browser, but only the repo copy is diffable, reviewable in a PR, and durable if the Artifact is later regenerated under a different URL. Cross-link both directions: the `.md` file's header should link to the Artifact URL (see `docs/phase-6.md`'s "Full audit report" precedent), and if the Artifact itself references the repo, link back to the `.md` path.
+- An audit, review or report published as a claude.ai Artifact also gets a committed `.md` copy in the same commit (e.g. `docs/phase-6.1.md`) — only the repo copy is diffable and durable if the Artifact is regenerated. Cross-link both ways: the `.md` header links the Artifact URL (precedent: `docs/phase-6.md` "Full audit report"), and the Artifact links back to the `.md` path.
 
 ## graphify
 
