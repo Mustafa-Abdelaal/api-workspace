@@ -43,6 +43,7 @@ import { resolveEffectiveBaseUrl, resolveBaseUrlSource, buildVariableMap } from 
 import { authInjectionKeys } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { canEditProject } from '@/lib/permissions'
+import { ApiError } from '@/lib/api'
 import type { Project } from '@/types/project'
 import type { Endpoint } from '@/types/endpoint'
 
@@ -708,7 +709,11 @@ export function WorkspacePage() {
         const next = environments[(currentIndex + 1) % environments.length]
         const previous = activeEnvironmentId
         setActiveEnvironment(next.id)
-        activateEnvironment.mutate(next.id, { onError: () => setActiveEnvironment(previous) })
+        // Only a server rejection undoes the local pick — a request cut off by a reload or
+        // navigation (or never sent) leaves this browser's selection standing.
+        activateEnvironment.mutate(next.id, {
+          onError: (error) => { if (error instanceof ApiError) setActiveEnvironment(previous) },
+        })
         return
       }
 

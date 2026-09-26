@@ -106,7 +106,7 @@ test('POST request with body executes and shows 200 response', async ({
   await openEndpoint(page, postEndpoint.method, postEndpoint.path);
 
   await openBodyTab(page);
-  const bodyTextarea = page.getByLabel('Request body').first();
+  const bodyTextarea = page.getByLabel('Request body', { exact: true }).first();
   await bodyTextarea.fill('{"test":"release-gate"}');
 
   await page.getByRole('button', { name: 'Send request' }).click();

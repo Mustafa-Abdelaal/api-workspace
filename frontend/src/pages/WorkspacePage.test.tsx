@@ -907,6 +907,31 @@ describe('WorkspacePage — Phase 5.11 keyboard shortcuts', () => {
     await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-1'))
   })
 
+  it('Ctrl+Shift+E keeps the new environment when the activate call never reaches the server', async () => {
+    let activateCalled = false
+    server.use(
+      http.get(`${API}/projects/${mockProjects[0].id}/environments`, () =>
+        HttpResponse.json({
+          data: [{ id: 'env-1', project_id: mockProjects[0].id, name: 'Local', is_active: false, created_at: '', updated_at: '' }],
+        }),
+      ),
+      http.post(`${API}/environments/:envId/activate`, () => {
+        activateCalled = true
+        return HttpResponse.error()
+      }),
+    )
+    const { queryClient } = renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('textbox', { name: 'Request URL' })
+    await waitFor(() =>
+      expect(queryClient.getQueryData(['environments', mockProjects[0].id])).toBeDefined(),
+    )
+
+    fireEvent.keyDown(document, { key: 'E', ctrlKey: true, shiftKey: true })
+    await waitFor(() => expect(activateCalled).toBe(true))
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+    expect(useUIStore.getState().activeEnvironmentId).toBe('env-1')
+  })
+
   it('Ctrl+Shift+E is a no-op when the project has no environments', async () => {
     renderWithProviders(<WorkspacePage />)
     await screen.findByRole('textbox', { name: 'Request URL' })

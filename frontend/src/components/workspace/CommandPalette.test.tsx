@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -147,6 +148,26 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     await user.click(await screen.findByRole('button', { name: /Staging/i }))
 
     await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBeNull())
+  })
+
+  it('keeps the activeEnvironmentId when the activate call never reaches the server', async () => {
+    const user = userEvent.setup()
+    const toastError = vi.spyOn(toast, 'error')
+    let activateCalled = false
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/environments`, () => HttpResponse.json({ data: [mockEnvironment] })),
+      http.post(`${API}/environments/${mockEnvironment.id}/activate`, () => {
+        activateCalled = true
+        return HttpResponse.error()
+      }),
+    )
+    renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /command palette search/i }), 'Staging')
+    await user.click(await screen.findByRole('button', { name: /Staging/i }))
+
+    await waitFor(() => expect(activateCalled).toBe(true))
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to activate environment'))
+    expect(useUIStore.getState().activeEnvironmentId).toBe(mockEnvironment.id)
   })
 
   it('selects the "Toggle theme" action: toggles the theme and closes', async () => {

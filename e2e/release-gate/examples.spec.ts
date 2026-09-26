@@ -76,7 +76,9 @@ test.describe('Example CRUD', () => {
     await page.getByRole('button', { name: `Delete ${exName}` }).click();
     await page.getByRole('button', { name: 'Confirm' }).click();
 
-    await expect(page.getByText(exName)).toHaveCount(0);
+    // Not getByText(exName): the 'Deleted "<name>"' Undo toast also contains it and can outlive the
+    // timeout. The row's Open button renders whatever the confirm state, so it goes only with the row.
+    await expect(page.getByRole('button', { name: `Open ${exName}` })).toHaveCount(0);
   });
 });
 

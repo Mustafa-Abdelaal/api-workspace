@@ -145,6 +145,30 @@ test.describe('Active environment restoration', () => {
     // (localStorage activeEnvironmentId is read on boot)
     await expect(page.getByLabel('Active environment')).toContainText(envName);
   });
+
+  test('a reload that aborts the in-flight activate request keeps the selection', async ({
+    projectPage: page,
+    user,
+    project,
+  }) => {
+    const envName = uniqueName('AbortedActivateEnv');
+    await createEnvironment(user.token, project.id, envName);
+
+    // Hold the server-side activate call open so the reload aborts it — the same race the
+    // previous test lost under full-suite load, made deterministic.
+    await page.route('**/api/environments/*/activate', () => new Promise<void>(() => {}));
+
+    await selectProject(page, project.name);
+    await selectEnvironment(page, envName);
+    await expect(page.getByLabel('Active environment')).toContainText(envName);
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+    await selectProject(page, project.name);
+
+    await expect(page.getByLabel('Active environment')).toContainText(envName);
+  });
 });
 
 test.describe('Environment deletion', () => {

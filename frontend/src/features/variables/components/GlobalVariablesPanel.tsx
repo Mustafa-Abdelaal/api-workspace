@@ -35,6 +35,7 @@ import {
   useDeleteEnvironmentVariable,
   useCreateVariableInAllEnvironments,
 } from '@/features/variables/queries/useEnvironments'
+import { ApiError } from '@/lib/api'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import {
   useGlobalVariableList,
@@ -813,7 +814,11 @@ function ProjectTab() {
     } else {
       const previous = activeEnvironmentId
       setActiveEnvironment(id)
-      activate.mutate(id, { onError: () => setActiveEnvironment(previous) })
+      // Only a server rejection undoes the local pick — a request cut off by a reload or
+      // navigation (or never sent) leaves this browser's selection standing.
+      activate.mutate(id, {
+        onError: (error) => { if (error instanceof ApiError) setActiveEnvironment(previous) },
+      })
     }
   }
 

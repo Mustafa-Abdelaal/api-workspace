@@ -31,6 +31,7 @@ import { CurlImportDialog } from '@/features/request/components/CurlImportDialog
 import { ColdStartPanel } from '@/components/ColdStartPanel'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { CommandPalette } from '@/components/workspace/CommandPalette'
+import { ApiError } from '@/lib/api'
 
 const NO_ENV_VALUE = '__none__'
 const NEW_ENV_VALUE = '__new_env__'
@@ -185,7 +186,11 @@ export function TopBar() {
     // instead of "No Environment" while the server still remembers one (F-V4).
     const previous = activeEnvironmentId
     setActiveEnvironment(value)
-    activateEnvironment.mutate(value, { onError: () => setActiveEnvironment(previous) })
+    // Only a server rejection undoes the local pick — a request cut off by a reload or
+    // navigation (or never sent) leaves this browser's selection standing.
+    activateEnvironment.mutate(value, {
+      onError: (error) => { if (error instanceof ApiError) setActiveEnvironment(previous) },
+    })
   }
 
   function handleEntrypointFileSelected(files: File[]) {

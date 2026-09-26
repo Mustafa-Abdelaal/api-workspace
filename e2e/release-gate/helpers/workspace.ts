@@ -64,7 +64,8 @@ export async function openHeadersTab(page: Page): Promise<void> {
 }
 
 // Body defaults to Form mode; every caller of openBodyTab wants the raw JSON
-// textarea (`getByLabel('Request body')`, which only `JsonBodyEditor` exposes),
+// textarea (`getByLabel('Request body', { exact: true })` — only `JsonBodyEditor`'s
+// textarea; its Readable | JSON toggle is "Request body view"),
 // so switch to Raw as part of opening the tab.
 export async function openBodyTab(page: Page): Promise<void> {
   await page.getByRole('tablist', { name: 'Request sections' }).getByRole('tab', { name: 'Body' }).click();

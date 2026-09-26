@@ -9,6 +9,7 @@ import { environmentListQueryKey } from '@/features/variables/queries/useEnviron
 import { GlobalSearchResults, type GlobalSearchActionId } from '@/features/endpoints/components/GlobalSearchResults'
 import type { Endpoint } from '@/types/endpoint'
 import type { Resource } from '@/types/resource'
+import { ApiError } from '@/lib/api'
 import type { ScenarioSuite } from '@/types/scenario'
 import type { Environment } from '@/types/variable'
 import type { Project } from '@/types/project'
@@ -87,8 +88,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     const previous = useUIStore.getState().activeEnvironmentId
     setActiveEnvironment(environment.id)
     activateEnvironment(environment.id)
-      .catch(() => {
-        setActiveEnvironment(previous)
+      .catch((error: unknown) => {
+        // Only a server rejection undoes the local pick — a request cut off by a reload or
+        // navigation (or never sent) leaves this browser's selection standing.
+        if (error instanceof ApiError) setActiveEnvironment(previous)
         toast.error('Failed to activate environment')
       })
       .finally(() => {

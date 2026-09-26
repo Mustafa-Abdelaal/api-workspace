@@ -310,6 +310,52 @@ describe('TopBar', () => {
     expect(useUIStore.getState().activeEnvironmentId).toBe('env-1')
   })
 
+  it('reverts the selection when the server rejects the activate call', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+      ),
+      http.post(`${API}/environments/env-1/activate`, () =>
+        HttpResponse.json({ message: 'Not found.' }, { status: 404 }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
+    renderTopBar()
+
+    await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    await user.click(await screen.findByRole('option', { name: 'Staging' }))
+
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBeNull())
+  })
+
+  // A reload right after picking aborts the activate request; rolling back then cleared
+  // the persisted selection (release-gate "restored from localStorage" flake).
+  it('keeps the selection when the activate call never reaches the server', async () => {
+    const user = userEvent.setup()
+    let activateCalled = false
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+      ),
+      http.post(`${API}/environments/env-1/activate`, () => {
+        activateCalled = true
+        return HttpResponse.error()
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
+    renderTopBar()
+
+    await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    await user.click(await screen.findByRole('option', { name: 'Staging' }))
+
+    await waitFor(() => expect(activateCalled).toBe(true))
+    // Let the rejected mutation's onError run before asserting nothing reverted.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(useUIStore.getState().activeEnvironmentId).toBe('env-1')
+    expect(localStorage.getItem('postboy:active-environment-id')).toBe('env-1')
+  })
+
   it('clears the active environment when "No Environment" is selected', async () => {
     const user = userEvent.setup()
     server.use(

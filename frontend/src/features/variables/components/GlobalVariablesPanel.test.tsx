@@ -764,6 +764,31 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.getByText('No variables yet.')).toBeInTheDocument()
   })
 
+  it.each([
+    ['reverts it when the server rejects the call', () => HttpResponse.json({ message: 'Not found.' }, { status: 404 }), null],
+    ['keeps it when the call never reaches the server', () => HttpResponse.error(), 'env-1'],
+  ])('activation dot sets the environment optimistically and %s', async (_label, respond, expected) => {
+    const user = userEvent.setup()
+    let activateCalled = false
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.post(`${API}/environments/env-1/activate`, () => {
+        activateCalled = true
+        return respond()
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await user.click(await screen.findByRole('button', { name: 'Activate Local' }))
+
+    await waitFor(() => expect(activateCalled).toBe(true))
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe(expected))
+  })
+
   it('Add Variable inside an environment creates a local pending row; API fires once the row is fully committed', async () => {
     const user = userEvent.setup()
     let capturedBody: unknown = null

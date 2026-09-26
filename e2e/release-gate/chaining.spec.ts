@@ -185,7 +185,7 @@ test.describe('Chaining lifecycle', () => {
     // Set the body so httpbin echoes { token: "..." } back under .json
     const { openBodyTab } = await import('./helpers/workspace');
     await openBodyTab(page);
-    const bodyArea = page.getByLabel('Request body').first();
+    const bodyArea = page.getByLabel('Request body', { exact: true }).first();
     await bodyArea.fill(JSON.stringify({ token: tokenValue }));
 
     // Add extraction rule: json.token → auth_token (global)
