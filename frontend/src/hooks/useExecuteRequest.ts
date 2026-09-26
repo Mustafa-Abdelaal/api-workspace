@@ -9,7 +9,7 @@ import { dispatch } from '@/lib/requestDispatcher'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { normalizeHeaderKey, redactSharedRequest } from '@/lib/headerDedupe'
-import { isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
+import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { describeUnresolvedUrl } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
@@ -131,9 +131,10 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     authConfig: envAuthConfig,
   })
 
-  // OAuth2 Client Credentials (ADR 026 §3): fetch a token before Send when none is
-  // stored, and refetch once on a 401. Suppressed with the Base URL toggle, like every
-  // other auth. Authorization Code never fetches from Send.
+  // OAuth2 (ADR 026 §3): get a token before Send when none is stored — Client Credentials
+  // fetches it, Authorization Code has the user sign in first. Only Client Credentials
+  // refetches on a 401; an Authorization Code 401 is shown with **Get new token**.
+  // Suppressed with the Base URL toggle, like every other auth.
   const { fetchToken: fetchOAuth2Token, isPending: isFetchingOAuth2Token } = useOAuth2Token({
     projectId: selectedProjectId,
     endpointId: endpointId ?? null,
@@ -141,7 +142,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const oauth2Config = useMemo(() => {
     if (baseUrlDisabled) return null
     const effective = resolveEffectiveAuthConfig(authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig)
-    return isClientCredentials(effective) ? effective : null
+    return isClientCredentials(effective) || isAuthorizationCode(effective) ? effective : null
   }, [baseUrlDisabled, authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig])
 
   const setLoading = useExecutionStore((s) => s.setLoading)
@@ -367,7 +368,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // interrupting the user for what's often just a short-lived-token hiccup. If the
     // retry also fails (or the refresh itself fails), the 401 is shown as normal —
     // exactly one retry, never a loop.
-    if (result.response.status === 401 && usesOAuth2 && oauth2Config) {
+    if (result.response.status === 401 && usesOAuth2 && isClientCredentials(oauth2Config)) {
       const fetched = await fetchOAuth2Token(oauth2Config)
       if (fetched.ok) {
         const retryBuilt = buildRequest(readFreshVariableRows())
@@ -497,5 +498,12 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     fetchOAuth2Token,
   ])
 
-  return { execute, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables, credentialKeys }
+  // An Authorization Code 401 is shown as-is; the response pane offers this next to it
+  // (ADR 026 §3) instead of reopening the sign-in mid-Send.
+  const getNewOAuth2Token = useMemo(
+    () => (isAuthorizationCode(oauth2Config) ? () => fetchOAuth2Token(oauth2Config) : null),
+    [oauth2Config, fetchOAuth2Token],
+  )
+
+  return { execute, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables, credentialKeys, getNewOAuth2Token }
 }

@@ -25,7 +25,9 @@ import { buildCurrentFormState, savedFormStateFromEndpoint, diffEndpointFormStat
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import { AuthPanel } from './AuthPanel'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
-import { ArrowRight, X, AlertTriangle } from 'lucide-react'
+import { ArrowRight, X, AlertTriangle, KeyRound } from 'lucide-react'
+import { toast } from 'sonner'
+import { OAuth2SignInNotice } from './OAuth2SignInNotice'
 import { buildCurl } from '@/lib/buildCurl'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
@@ -146,7 +148,7 @@ export function RequestPanel({
     )
   }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft])
 
-  const { execute, isLoading, buildRequestPreview, unresolvedVariables, credentialKeys } = useExecuteRequest(tab.id, {
+  const { execute, isLoading, buildRequestPreview, unresolvedVariables, credentialKeys, getNewOAuth2Token } = useExecuteRequest(tab.id, {
     authType: endpoint?.auth_type,
     authConfig: endpoint?.auth_config,
     projectDefaultAuthType,
@@ -599,6 +601,21 @@ export function RequestPanel({
             Response
           </span>
           <div className="flex items-center gap-1">
+            {responseResult?.status === 401 && getNewOAuth2Token && (
+              <button
+                className="h-7 px-2 text-xs font-medium text-primary bg-primary/10 hover:bg-primary/15 rounded-sm transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
+                disabled={isLoading}
+                onClick={() => {
+                  void getNewOAuth2Token().then((result) => {
+                    if (result.ok) toast.success('New token stored — send the request again')
+                    else toast.error(`OAuth2 token: ${result.error}`)
+                  })
+                }}
+              >
+                <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                Get new token
+              </button>
+            )}
             {responseResult && responseResult.status > 0 && (
               <>
                 {responseResult.status >= 200 && responseResult.status < 300 && (
@@ -652,6 +669,7 @@ export function RequestPanel({
             </button>
           </div>
         )}
+        <OAuth2SignInNotice className="px-3 py-1.5 border-b border-border/50 shrink-0" />
         <div className="flex-1 overflow-auto">
           <ResponseViewer
             tabId={tab.id}

@@ -11,7 +11,7 @@ import { computeRunOutcome, outcomeToLegacyPassed } from '@/lib/scenarioRunOutco
 import { mergeThreadVariables } from '@/lib/scenarioVariables'
 import { resolveEffectiveAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import { normalizeHeaderKey } from '@/lib/headerDedupe'
-import { isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
+import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useUpsertGlobalVariable, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
@@ -102,11 +102,12 @@ function simulateUnresolvedVariables(
   return Array.from(allUnresolved)
 }
 
-/** The OAuth 2.0 Client Credentials configs `steps` will send with whose token variable is
- * empty in every scope, one per token variable — what a run fetches once in its pre-flight,
- * before any thread fans out (ADR 026 §3). A step with its own `Authorization` header sends
- * no configured auth, so it needs no token. */
-function missingClientCredentialsTokens(
+/** The OAuth 2.0 configs `steps` will send with whose token variable is empty in every
+ * scope, one per token variable (ADR 026 §3). A run fetches a missing Client Credentials
+ * token once in its pre-flight, before any thread fans out; a missing Authorization Code
+ * token blocks it, since a run can't sign in for the user. A step with its own
+ * `Authorization` header sends no configured auth, so it needs no token. */
+function missingOAuth2Tokens(
   steps: ScenarioStep[],
   scopes: Array<Record<string, string>>,
   project: Project | undefined,
@@ -120,10 +121,12 @@ function missingClientCredentialsTokens(
       project?.default_auth_type,
       project?.default_auth_config as AuthConfig | null,
     )
-    if (!isClientCredentials(config)) continue
+    if (!isClientCredentials(config) && !isAuthorizationCode(config)) continue
     const key = oauth2TokenVariable(config)
     const stored = scopes.find((scope) => key in scope)?.[key] ?? ''
-    if (!stored.trim() && !missing.has(key)) missing.set(key, config)
+    // Keyed by token variable, and both grants default to the same one: an Authorization Code
+    // config wins, so a Client Credentials fetch can't fill a token a step needs a sign-in for.
+    if (!stored.trim() && (!missing.has(key) || isAuthorizationCode(config))) missing.set(key, config)
   }
   return [...missing.values()]
 }
@@ -377,15 +380,25 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         return
       }
 
-      // OAuth 2.0 Client Credentials (ADR 026 §3): a missing token is fetched once here, so a
+      // OAuth 2.0 (ADR 026 §3): a missing Client Credentials token is fetched once here, so a
       // many-thread step can't set off one token request per thread. A failed fetch blocks the
-      // run the same way an unresolved variable does. Runs never refetch on a 401.
+      // run the same way an unresolved variable does, and so does a missing Authorization Code
+      // token — the user signs in from a step's Auth first. Runs never refetch on a 401.
       let runOverrideScope = overrideScope
-      const missingTokens = missingClientCredentialsTokens(
+      const missingTokens = missingOAuth2Tokens(
         steps,
         [sessionOverrides, overrideScope, envScope, projectScope, globalScope],
         project,
       )
+      const needsSignIn = missingTokens.find(isAuthorizationCode)
+      if (needsSignIn) {
+        blockRun(
+          suite.id,
+          [],
+          `no OAuth 2.0 token in {{${oauth2TokenVariable(needsSignIn)}}}: sign in with Get new token in the step's Auth (or the project's Default Auth) first`,
+        )
+        return
+      }
       if (missingTokens.length > 0) {
         for (const config of missingTokens) {
           const fetched = await fetchOAuth2Token(config)

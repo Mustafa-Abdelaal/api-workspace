@@ -4,7 +4,14 @@ import { useUIStore } from '@/lib/store'
 import { buildVariableMap } from '@/lib/interpolation'
 import { dispatch } from '@/lib/requestDispatcher'
 import { redactTokenExchange } from '@/lib/headerDedupe'
-import { buildClientCredentialsTokenRequest, oauth2TokenVariable, parseTokenResponse } from '@/lib/oauth2'
+import {
+  beginAuthorizationCodeFlow,
+  buildClientCredentialsTokenRequest,
+  isAuthorizationCode,
+  oauth2TokenVariable,
+  parseTokenResponse,
+} from '@/lib/oauth2'
+import { authorize, oauth2RedirectUri } from '@/lib/oauth2Authorize'
 import type { AuthConfig } from '@/lib/authInjector'
 import { createRequestHistoryEntry } from '@/features/history/api'
 import { requestHistoryQueryKey } from '@/features/history/queries/useRequestHistory'
@@ -19,6 +26,7 @@ import {
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useJournalStore } from '@/stores/journalStore'
+import { useOAuth2SignInStore } from '@/stores/oauth2SignInStore'
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 import type { VariableOverride } from '@/types/variable'
 
@@ -32,10 +40,12 @@ interface UseOAuth2TokenOptions {
 }
 
 /**
- * Fetches an OAuth2 Client Credentials token through the client dispatcher and writes
- * it to the user's personal override for the config's token variable in this project
- * (ADR 026 §2, §6). The token request is recorded with its secrets masked in the
- * endpoint's History, or unmasked in the client-only journal when there's no endpoint.
+ * Fetches an OAuth2 token through the client dispatcher and writes it to the user's
+ * personal override for the config's token variable in this project (ADR 026 §2, §6).
+ * Client Credentials posts straight to the token URL; Authorization Code first has the
+ * user sign in with the provider (§5), then redeems the code with its PKCE verifier. The
+ * token request is recorded with its secrets masked in the endpoint's History, or unmasked
+ * in the client-only journal when there's no endpoint.
  */
 export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions) {
   const [isPending, setIsPending] = useState(false)
@@ -48,6 +58,8 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
   const { globalScope, overrideScope } = usePersonalVariableScopes(projectId)
   const addJournalEntry = useJournalStore((s) => s.addEntry)
+  const startSignIn = useOAuth2SignInStore((s) => s.startSignIn)
+  const endSignIn = useOAuth2SignInStore((s) => s.endSignIn)
 
   const recordTokenRequest = useCallback(async (request: ExecutionRequest, response: ExecutionResponse) => {
     if (endpointId) {
@@ -99,14 +111,27 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
       buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
       globalScope,
     ]
-    const built = buildClientCredentialsTokenRequest(config, scopes)
-    if (!built.ok) return fail(built.error)
 
     setIsPending(true)
     setError(null)
     try {
-      const result = await dispatch(built.request)
-      await recordTokenRequest(built.request, result.response)
+      let request: ExecutionRequest
+      if (isAuthorizationCode(config)) {
+        const begun = await beginAuthorizationCodeFlow(config, scopes, oauth2RedirectUri())
+        if (!begun.ok) return fail(begun.error)
+        const { state } = begun.flow
+        startSignIn(state)
+        const signedIn = await authorize(begun.flow.authorizationUrl, state).finally(() => endSignIn(state))
+        if (!signedIn.ok) return fail(signedIn.error)
+        request = begun.flow.tokenRequest(signedIn.code)
+      } else {
+        const built = buildClientCredentialsTokenRequest(config, scopes)
+        if (!built.ok) return fail(built.error)
+        request = built.request
+      }
+
+      const result = await dispatch(request)
+      await recordTokenRequest(request, result.response)
 
       const parsed = parseTokenResponse(result.response)
       if (!parsed.ok) return fail(parsed.error)
@@ -118,7 +143,7 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
     } finally {
       setIsPending(false)
     }
-  }, [projectId, sessionOverrides, overrideScope, envVarRows, projectVarRows, globalScope, recordTokenRequest, queryClient])
+  }, [projectId, sessionOverrides, overrideScope, envVarRows, projectVarRows, globalScope, recordTokenRequest, queryClient, startSignIn, endSignIn])
 
   /** Deletes the stored token (the user's override) so the next Send fetches a new one. */
   const clearToken = useCallback(async (config: AuthConfig) => {

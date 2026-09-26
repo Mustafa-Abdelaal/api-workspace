@@ -1280,6 +1280,81 @@ describe('useRunScenarioSuite', () => {
     expect((capturedBody?.steps as unknown[]).length).toBe(1)
   })
 
+  describe('OAuth 2.0 Authorization Code pre-flight (ADR 026 §3)', () => {
+    const authCodeSuite: ScenarioSuite = {
+      ...suite,
+      steps: suite.steps.map((step) => ({
+        ...step,
+        auth_type: 'oauth2' as const,
+        auth_config: {
+          type: 'oauth2' as const,
+          grant_type: 'authorization_code' as const,
+          auth_url: 'https://auth.example.com/authorize',
+          token_url: 'https://auth.example.com/token',
+          client_id: 'app',
+        },
+      })),
+    }
+
+    async function renderReady() {
+      const rendered = renderHookWithProviders(() => useRunScenarioSuite(authCodeSuite))
+      await waitFor(() => expect(rendered.queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+      return rendered
+    }
+
+    it('blocks the run, with no sign-in and nothing sent, when no token is stored', async () => {
+      let stepCalls = 0
+      server.use(http.get(STEP_ONE_URL, () => { stepCalls++; return HttpResponse.json({ ok: true }) }))
+      const signIn = vi.fn()
+      window.electronAPI!.oauth2Authorize = signIn
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(signIn).not.toHaveBeenCalled()
+      expect(stepCalls).toBe(0)
+      expect(result.current.run).toMatchObject({
+        status: 'blocked',
+        blockReason: "no OAuth 2.0 token in {{oauth2_access_token}}: sign in with Get new token in the step's Auth (or the project's Default Auth) first",
+      })
+    })
+
+    it('blocks even when a Client Credentials step sharing the token variable comes first', async () => {
+      let tokenCalls = 0
+      server.use(http.post('https://auth.example.com/token', () => { tokenCalls++; return HttpResponse.json({ access_token: 'cc' }) }))
+      const [first, second] = authCodeSuite.steps
+      const mixed: ScenarioSuite = {
+        ...authCodeSuite,
+        steps: [
+          { ...first, auth_config: { type: 'oauth2' as const, grant_type: 'client_credentials' as const, token_url: 'https://auth.example.com/token', client_id: 'svc', client_secret: 's' } },
+          second,
+        ],
+      }
+
+      const rendered = renderHookWithProviders(() => useRunScenarioSuite(mixed))
+      await waitFor(() => expect(rendered.queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+      await act(async () => { await rendered.result.current.execute() })
+
+      expect(tokenCalls).toBe(0)
+      expect(rendered.result.current.run?.status).toBe('blocked')
+    })
+
+    it('runs with the token you signed in for', async () => {
+      const seenAuth: Array<string | null> = []
+      server.use(
+        http.get(STEP_ONE_URL, ({ request }) => { seenAuth.push(request.headers.get('Authorization')); return HttpResponse.json({ ok: true }) }),
+        http.get(STEP_TWO_URL, ({ request }) => { seenAuth.push(request.headers.get('Authorization')); return HttpResponse.json({ ok: true }) }),
+      )
+      setMockVariableOverrides('proj-1', [{ key: 'oauth2_access_token', value: 'signed-in' }])
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(result.current.run?.status).toBe('done')
+      expect(new Set(seenAuth)).toEqual(new Set(['Bearer signed-in']))
+    })
+  })
+
   describe('OAuth 2.0 Client Credentials pre-flight (ADR 026 §3)', () => {
     const TOKEN_URL = 'https://auth.example.com/token'
     const oauth2Suite: ScenarioSuite = {

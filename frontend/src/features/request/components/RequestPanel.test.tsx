@@ -154,6 +154,63 @@ describe('RequestPanel', () => {
     expect(JSON.stringify(capturedBody)).not.toContain('real-key')
   })
 
+  it('offers Get new token next to a 401 for an Authorization Code endpoint, which signs you in again', async () => {
+    const user = userEvent.setup()
+    const authCodeEndpoint = {
+      ...ep1,
+      auth_type: 'oauth2' as const,
+      auth_config: {
+        type: 'oauth2' as const,
+        grant_type: 'authorization_code' as const,
+        auth_url: 'https://auth.example.com/authorize',
+        token_url: 'https://auth.example.com/token',
+        client_id: 'app',
+      },
+    }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [authCodeEndpoint, ...mockEndpoints.slice(1)] })),
+      http.post('https://auth.example.com/token', () => HttpResponse.json({ access_token: 'fresh' })),
+    )
+    const signIn = vi.fn(async (authUrl: string) => ({
+      state: new URL(authUrl).searchParams.get('state'), code: 'c', error: null, error_description: null,
+    }))
+    window.electronAPI!.oauth2Authorize = signIn
+    useExecutionStore.setState({
+      tabs: {
+        [ep1.id]: {
+          status: 'success',
+          response: { status: 401, statusText: 'Unauthorized', headers: {}, body: '{}', durationMs: 5 },
+          error: null,
+          lastExecutedRequest: null,
+        },
+      },
+    })
+    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    await user.click(await screen.findByRole('button', { name: 'Get new token' }))
+
+    await waitFor(() => expect(signIn).toHaveBeenCalledTimes(1))
+  })
+
+  it('offers no Get new token next to a 401 for other auth types', async () => {
+    useExecutionStore.setState({
+      tabs: {
+        [ep1.id]: {
+          status: 'success',
+          response: { status: 401, statusText: 'Unauthorized', headers: {}, body: '{}', durationMs: 5 },
+          error: null,
+          lastExecutedRequest: null,
+        },
+      },
+    })
+    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    expect(screen.getByRole('button', { name: 'Save as example' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Get new token' })).not.toBeInTheDocument()
+  })
+
   // ── Method selector ────────────────────────────────────────────────────────
 
   it('renders the endpoint method in the method selector after load', async () => {

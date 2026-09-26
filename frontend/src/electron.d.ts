@@ -16,6 +16,12 @@ declare global {
       acceptCertificate: (fingerprint: string) => void
       onCloseActiveTab: (callback: () => void) => void
       removeCloseActiveTab: (callback: () => void) => void
+      /** Opens an OAuth2 sign-in window and resolves with the redirect's query parameters,
+       *  or `{ cancelled: true }` when the user closes the window (ADR 026 §5). */
+      oauth2Authorize: (
+        authUrl: string,
+        redirectUri: string,
+      ) => Promise<{ cancelled: true } | { state: string | null; code: string | null; error: string | null; error_description: string | null }>
     }
   }
 }

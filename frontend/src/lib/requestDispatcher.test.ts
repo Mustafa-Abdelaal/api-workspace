@@ -15,6 +15,7 @@ function mockElectron(): void {
     acceptCertificate: vi.fn(),
     onCloseActiveTab: vi.fn(),
     removeCloseActiveTab: vi.fn(),
+    oauth2Authorize: vi.fn(),
   }
 }
 

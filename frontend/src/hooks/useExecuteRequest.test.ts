@@ -13,6 +13,7 @@ import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
 import { environmentVariableQueryKey, environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import type { ProjectVariable, EnvironmentVariable } from '@/types/variable'
+import type { AuthConfig } from '@/lib/authInjector'
 import { useExecuteRequest } from './useExecuteRequest'
 
 const TAB_ID = 'tab-use-execute'
@@ -2151,6 +2152,110 @@ describe('useExecuteRequest', () => {
 
       expect(tokenCalls).toBe(0)
       expect(capturedAuth).toBeNull()
+    })
+  })
+
+  describe('OAuth2 Authorization Code (ADR 026 §3, §5)', () => {
+    const TOKEN_URL = 'https://auth.example.com/oauth/token'
+    const AUTH_URL = 'https://auth.example.com/authorize'
+    const OAUTH2 = {
+      type: 'oauth2' as const,
+      grant_type: 'authorization_code' as const,
+      auth_url: AUTH_URL,
+      token_url: TOKEN_URL,
+      client_id: 'app',
+    }
+
+    /** The desktop sign-in window, answering with `callback` for the flow's own state. */
+    function mockSignIn(callback: { code?: string; error?: string } | 'cancelled') {
+      const signIn = vi.fn(async (authUrl: string) => {
+        if (callback === 'cancelled') return { cancelled: true as const }
+        return {
+          state: new URL(authUrl).searchParams.get('state'),
+          code: callback.code ?? null,
+          error: callback.error ?? null,
+          error_description: null,
+        }
+      })
+      window.electronAPI!.oauth2Authorize = signIn
+      return signIn
+    }
+
+    async function renderReady(authConfig: AuthConfig = OAUTH2) {
+      useAuthStore.setState({ token: mockToken, user: mockUser })
+      server.use(http.get(`${API}/projects/proj-1/default-headers`, () => HttpResponse.json({ data: [] })))
+      const rendered = renderHookWithProviders(() =>
+        useExecuteRequest(TAB_ID, { authType: 'oauth2', authConfig, projectId: 'proj-1', endpointId: null }),
+      )
+      await waitFor(() => expect(rendered.queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+      return rendered
+    }
+
+    it('has you sign in before the first send, redeems the code with its PKCE verifier, then sends', async () => {
+      let tokenBody = ''
+      let capturedAuth: string | null = null
+      server.use(
+        http.post(TOKEN_URL, async ({ request }) => {
+          tokenBody = await request.text()
+          return HttpResponse.json({ access_token: 'user-token' })
+        }),
+        http.get(TEST_URL, ({ request }) => {
+          capturedAuth = request.headers.get('Authorization')
+          return HttpResponse.json({ ok: true })
+        }),
+      )
+      const signIn = mockSignIn({ code: 'the-code' })
+      seedDraft()
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(signIn).toHaveBeenCalledTimes(1)
+      const authUrl = new URL(signIn.mock.calls[0][0])
+      const form = new URLSearchParams(tokenBody)
+      expect(form.get('grant_type')).toBe('authorization_code')
+      expect(form.get('code')).toBe('the-code')
+      expect(form.get('redirect_uri')).toBe('http://127.0.0.1/oauth2/callback')
+      expect(form.get('client_id')).toBe('app')
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(form.get('code_verifier')!))
+      const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+      expect(authUrl.searchParams.get('code_challenge')).toBe(challenge)
+      expect(mockVariableOverrides.find((o) => o.key === 'oauth2_access_token')?.value).toBe('user-token')
+      expect(capturedAuth).toBe('Bearer user-token')
+    })
+
+    it('sends nothing and says why when the sign-in is cancelled', async () => {
+      let requestCount = 0
+      server.use(http.get(TEST_URL, () => { requestCount++; return HttpResponse.json({ ok: true }) }))
+      mockSignIn('cancelled')
+      seedDraft()
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(requestCount).toBe(0)
+      expect(useExecutionStore.getState().tabs[TAB_ID]).toMatchObject({ status: 'error', error: 'OAuth2 token: Sign-in was cancelled' })
+    })
+
+    it('shows a 401 as-is — no sign-in, no retry — and offers Get new token', async () => {
+      let requestCount = 0
+      server.use(http.get(TEST_URL, () => { requestCount++; return HttpResponse.json({ message: 'expired' }, { status: 401 }) }))
+      const signIn = mockSignIn({ code: 'unused' })
+      setMockVariableOverrides('proj-1', [{ key: 'oauth2_access_token', value: 'stale' }])
+      seedDraft()
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(signIn).not.toHaveBeenCalled()
+      expect(requestCount).toBe(1)
+      expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(401)
+      expect(result.current.getNewOAuth2Token).toBeTypeOf('function')
+    })
+
+    it('offers no Get new token for Client Credentials, which refetches on its own', async () => {
+      const { result } = await renderReady({ ...OAUTH2, grant_type: 'client_credentials' })
+      expect(result.current.getNewOAuth2Token).toBeNull()
     })
   })
 })

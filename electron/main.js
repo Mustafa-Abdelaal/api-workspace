@@ -170,6 +170,7 @@ function installCorsHeaders() {
 
 app.whenReady().then(() => {
   installCorsHeaders()
+  lockDownOAuth2Session()
   createWindow()
 
   app.on('activate', () => {
@@ -192,4 +193,104 @@ ipcMain.on('accept-certificate', (_event, fingerprint) => {
   if (typeof fingerprint === 'string' && fingerprint.length > 0) {
     acceptedCertFingerprints.add(fingerprint)
   }
+})
+
+// ── OAuth2 sign-in window ─────────────────────────────────────────────────────
+// ADR 026 §5. The app loads from file:// in production, so a provider can't redirect back
+// to it. Instead the renderer registers the RFC 8252 loopback URI http://127.0.0.1/oauth2/callback
+// and main opens the authorize URL in a child window. Nothing listens on the loopback
+// address: the redirect is caught in will-redirect/will-navigate and cancelled before it's
+// made. The window has its own persistent partition (the provider's sign-in cookies survive
+// between flows but never mix with the app's session), no preload and no Node integration.
+const OAUTH2_PARTITION = 'persist:oauth2'
+const OAUTH2_REDIRECT_URI = 'http://127.0.0.1/oauth2/callback'
+let activeOAuth2Window = null
+
+// The sign-in window loads whatever auth URL a project editor saved. Electron grants every
+// permission request by default, so the partition refuses them all: a sign-in page has no
+// use for the camera, microphone, geolocation, notifications or the clipboard.
+function lockDownOAuth2Session() {
+  const oauth2Session = session.fromPartition(OAUTH2_PARTITION)
+  oauth2Session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
+  oauth2Session.setPermissionCheckHandler(() => false)
+}
+
+function isRedirectTo(url, redirectUri) {
+  try {
+    const target = new URL(url)
+    const expected = new URL(redirectUri)
+    return target.origin === expected.origin && target.pathname === expected.pathname
+  } catch {
+    return false
+  }
+}
+
+ipcMain.handle('oauth2:authorize', (event, authUrl, redirectUri) => {
+  let parsed
+  try {
+    parsed = new URL(authUrl)
+  } catch {
+    return { state: null, code: null, error: 'invalid_request', error_description: 'The auth URL is not a valid URL' }
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return { state: null, code: null, error: 'invalid_request', error_description: 'The auth URL must be http(s)' }
+  }
+  // Only the loopback URI this build registers — the renderer can't point the intercept
+  // anywhere else.
+  if (redirectUri !== OAUTH2_REDIRECT_URI) {
+    return { state: null, code: null, error: 'invalid_request', error_description: 'Unexpected redirect URI' }
+  }
+
+  // One flow at a time: a new one closes a sign-in window still open (which resolves the
+  // earlier call as cancelled).
+  if (activeOAuth2Window && !activeOAuth2Window.isDestroyed()) activeOAuth2Window.close()
+
+  return new Promise((resolve) => {
+    const win = new BrowserWindow({
+      parent: BrowserWindow.fromWebContents(event.sender) ?? undefined,
+      width: 520,
+      height: 700,
+      title: 'Sign in',
+      autoHideMenuBar: true,
+      webPreferences: {
+        partition: OAUTH2_PARTITION,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    })
+    activeOAuth2Window = win
+    let settled = false
+
+    const finish = (result) => {
+      if (settled) return
+      settled = true
+      resolve(result)
+      if (!win.isDestroyed()) win.close()
+    }
+
+    const intercept = (details) => {
+      if (!isRedirectTo(details.url, redirectUri)) return
+      details.preventDefault()
+      const { searchParams } = new URL(details.url)
+      finish({
+        state: searchParams.get('state'),
+        code: searchParams.get('code'),
+        error: searchParams.get('error'),
+        error_description: searchParams.get('error_description'),
+      })
+    }
+    win.webContents.on('will-redirect', intercept)
+    win.webContents.on('will-navigate', intercept)
+    // A provider page can't open further windows (help links, pop-outs): the sign-in window
+    // stays the only one, and it stays in the oauth2 partition.
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    win.on('closed', () => {
+      if (activeOAuth2Window === win) activeOAuth2Window = null
+      finish({ cancelled: true })
+    })
+
+    // Rejects with ERR_ABORTED once the redirect is cancelled — that's the success path.
+    win.loadURL(authUrl).catch(() => {})
+  })
 })

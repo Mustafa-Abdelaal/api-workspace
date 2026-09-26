@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { buildClientCredentialsTokenRequest, isClientCredentials, oauth2TokenVariable, parseTokenResponse } from './oauth2'
+import {
+  beginAuthorizationCodeFlow,
+  buildClientCredentialsTokenRequest,
+  isAuthorizationCode,
+  isClientCredentials,
+  oauth2TokenVariable,
+  parseTokenResponse,
+} from './oauth2'
 import type { AuthConfig } from './authInjector'
 import type { ExecutionResponse } from '@/types/execution'
 
@@ -99,5 +106,83 @@ describe('oauth2TokenVariable / isClientCredentials', () => {
     expect(isClientCredentials({ type: 'oauth2', grant_type: 'authorization_code' })).toBe(false)
     expect(isClientCredentials({ type: 'bearer' })).toBe(false)
     expect(isClientCredentials(null)).toBe(false)
+  })
+})
+
+describe('beginAuthorizationCodeFlow', () => {
+  const AUTH_CODE: AuthConfig = {
+    type: 'oauth2',
+    grant_type: 'authorization_code',
+    auth_url: '{{auth_host}}/authorize?audience=api',
+    token_url: '{{auth_host}}/oauth/token',
+    client_id: 'app-client',
+    scope: 'openid profile',
+  }
+  const REDIRECT = 'https://app.test/oauth2/callback'
+
+  it('builds the authorize URL with an S256 challenge, a random state and the redirect URI', async () => {
+    const result = await beginAuthorizationCodeFlow(AUTH_CODE, SCOPES, REDIRECT)
+    if (!result.ok) throw new Error(result.error)
+    const url = new URL(result.flow.authorizationUrl)
+
+    expect(url.origin + url.pathname).toBe('https://auth.test/authorize')
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      audience: 'api',
+      response_type: 'code',
+      client_id: 'app-client',
+      redirect_uri: REDIRECT,
+      scope: 'openid profile',
+      state: result.flow.state,
+      code_challenge_method: 'S256',
+    })
+    expect(result.flow.state).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  })
+
+  it("redeems the code with the verifier behind the challenge, as a public client when there's no secret", async () => {
+    const result = await beginAuthorizationCodeFlow(AUTH_CODE, SCOPES, REDIRECT)
+    if (!result.ok) throw new Error(result.error)
+    const request = result.flow.tokenRequest('the-code')
+    const form = new URLSearchParams(request.body ?? '')
+
+    expect(request).toMatchObject({ method: 'POST', url: 'https://auth.test/oauth/token' })
+    expect(request.headers.Authorization).toBeUndefined()
+    expect([...form.keys()]).toEqual(['grant_type', 'code', 'redirect_uri', 'code_verifier', 'client_id'])
+    expect(form.get('grant_type')).toBe('authorization_code')
+    expect(form.get('code')).toBe('the-code')
+    expect(form.get('redirect_uri')).toBe(REDIRECT)
+
+    const verifier = form.get('code_verifier')!
+    expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
+    const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    expect(new URL(result.flow.authorizationUrl).searchParams.get('code_challenge')).toBe(challenge)
+  })
+
+  it('authenticates a confidential client the same way Client Credentials does', async () => {
+    const result = await beginAuthorizationCodeFlow({ ...AUTH_CODE, client_secret: '{{client_secret}}' }, SCOPES, REDIRECT)
+    if (!result.ok) throw new Error(result.error)
+    expect(result.flow.tokenRequest('c').headers.Authorization).toBe(`Basic ${btoa('app-client:s3cr3t')}`)
+  })
+
+  it('fails before any sign-in when the auth URL is missing, invalid or unresolved', async () => {
+    await expect(beginAuthorizationCodeFlow({ ...AUTH_CODE, auth_url: '' }, SCOPES, REDIRECT))
+      .resolves.toEqual({ ok: false, error: 'Set an auth URL first' })
+    await expect(beginAuthorizationCodeFlow({ ...AUTH_CODE, auth_url: 'not a url' }, SCOPES, REDIRECT))
+      .resolves.toEqual({ ok: false, error: 'Auth URL is not a valid URL: not a url' })
+    await expect(beginAuthorizationCodeFlow({ ...AUTH_CODE, auth_url: '{{idp}}/authorize' }, SCOPES, REDIRECT))
+      .resolves.toEqual({ ok: false, error: 'Unresolved variable: {{idp}}' })
+  })
+
+  it('refuses an auth URL that is not http(s) — it would run in the app’s own origin', async () => {
+    for (const authUrl of ["javascript:alert(document.cookie)//", 'data:text/html,<script>1</script>', '{{evil}}']) {
+      await expect(beginAuthorizationCodeFlow({ ...AUTH_CODE, auth_url: authUrl }, [{ evil: 'javascript:alert(1)//' }, ...SCOPES], REDIRECT))
+        .resolves.toEqual({ ok: false, error: 'Auth URL must start with http:// or https://' })
+    }
+  })
+
+  it('isAuthorizationCode tells the grants apart', () => {
+    expect(isAuthorizationCode(AUTH_CODE)).toBe(true)
+    expect(isAuthorizationCode(BASE)).toBe(false)
+    expect(isClientCredentials(AUTH_CODE)).toBe(false)
   })
 })

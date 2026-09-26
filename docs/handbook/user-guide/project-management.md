@@ -70,13 +70,18 @@ Pick one of five types:
 | **Bearer Token** | A single token field — type a literal string, or a `{{variable}}` reference like `{{token}}`. |
 | **Basic Auth** | Username + Password, each accepting a literal value or a `{{variable}}`. |
 | **API Key** | Which variable holds the key (defaults to `api_key`), and which header to send it in (defaults to `X-API-Key`). The key field accepts either a bare variable name (`api_key`) or a `{{variable}}` reference — including one picked from its own autocomplete. |
-| **OAuth 2.0** | A Client Credentials grant — Postboy fetches the access token for you. See below. |
+| **OAuth 2.0** | A Client Credentials grant, where Postboy fetches the access token for you, or an Authorization Code (PKCE) grant, where you sign in with the provider. See below. |
 
 Every endpoint already defaults to "Inherit from Project" the moment it's created — imported endpoints too — so Project Default Auth is usually already what most of your endpoints resolve to for free. For the rest (existing endpoints set to something else, or a batch you want to consolidate after the fact), **Reassign endpoint auth…** on this tab opens a picker listing every endpoint and folder in the project, everything selected by default — uncheck the ones you want left alone (a login endpoint that genuinely needs its own credentials, say) — and applies your chosen auth type/config to every endpoint you leave checked, in one batch.
 
-#### OAuth 2.0 (Client Credentials)
+#### OAuth 2.0
 
-For APIs that hand out tokens from an OAuth 2.0 token endpoint to a registered client. Fill in:
+Pick a **Grant Type** first:
+
+- **Client Credentials** — for APIs that hand out tokens to a registered client, with no user involved (server-to-server).
+- **Authorization Code (PKCE)** — for APIs that act on behalf of a person: you sign in with the provider, and the token is issued for you. See [Authorization Code](#authorization-code-pkce) below.
+
+Both grants share these fields:
 
 - **Token URL** — the provider's token endpoint. `{{variables}}` work here.
 - **Client ID** and **Client Secret** — a literal value or a `{{variable}}`. A literal secret is stored in the project, where every member can read it, so the editor warns you. Put it in a variable instead (your own override keeps it to you). A literal secret stays hidden behind the eye icon until you reveal it.
@@ -85,11 +90,24 @@ For APIs that hand out tokens from an OAuth 2.0 token endpoint to a registered c
 - **Token Variable** — the variable the access token is saved to (default `oauth2_access_token`).
 - **Header Prefix** — what goes before the token in the `Authorization` header (default `Bearer`).
 
-You don't have to fetch a token yourself. When you Send and there's no token yet, Postboy fetches one first, then sends your request with it. If the API answers `401`, Postboy assumes the token expired, fetches a new one and retries once. **Get new token** and **Clear token** under **Access Token** do the same by hand.
+With Client Credentials you don't have to fetch a token yourself. When you Send and there's no token yet, Postboy fetches one first, then sends your request with it. If the API answers `401`, Postboy assumes the token expired, fetches a new one and retries once. (Authorization Code works differently: you sign in, and a `401` isn't retried; see [below](#authorization-code-pkce).) **Get new token** and **Clear token** under **Access Token** fetch or delete the token by hand, for either grant.
 
 The token is saved to **your own override** of the token variable in this project, so it shows up in your Variables panel and survives a reload. Teammates never see it or send with it; each person fetches their own. The token request goes out from your browser like any other request, and it's recorded in the endpoint's History as a **Token request** row with its secrets masked (a Default Auth **Get new token** goes to your private local journal instead). Turning the Base URL chip off for a request turns OAuth 2.0 off for it too, like every other auth type.
 
 The same fields appear on an endpoint's own **Auth** tab, for an endpoint that doesn't inherit.
+
+##### Authorization Code (PKCE)
+
+This grant adds two things:
+
+- **Auth URL** — the provider's authorize (sign-in) page. `{{variables}}` work here.
+- **Callback URL** — read-only, with a copy button. Register it with your provider as an allowed redirect URI. The web app uses `<the app's address>/oauth2/callback`; the desktop app uses `http://127.0.0.1/oauth2/callback`. If your team uses both, register both.
+
+The **Client Secret** is optional here: a public client (a single-page or mobile app registration) has none, and PKCE protects the exchange instead. Postboy always uses PKCE (S256).
+
+When you Send and there's no token yet, Postboy opens the provider's sign-in: a popup in the web app, a separate sign-in window in the desktop app. Sign in there. The popup closes itself, Postboy exchanges the code for a token, stores it in your own override and sends your request. While it waits, the Response pane says so. In the web app it has a **Cancel sign-in** button, because the browser can't always tell that you closed the popup; on desktop, closing the sign-in window cancels. A cancelled sign-in sends nothing, and the Response pane says why. If your browser blocks the popup, allow popups for Postboy and try again. An unfinished sign-in gives up after 10 minutes.
+
+Unlike Client Credentials, a `401` isn't retried automatically, because that would pop up a sign-in in the middle of a Send. The `401` is shown as it came back, with **Get new token** next to it in the Response pane: sign in again, then Send. The desktop sign-in window keeps the provider's cookies between sign-ins (separately from Postboy's own session), so signing in again is often a single click.
 
 ### 3b. Login Token Automation — "log into the API you're testing"
 

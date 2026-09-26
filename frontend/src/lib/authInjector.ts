@@ -42,10 +42,12 @@ export interface AuthConfig {
   /** Auth scheme prefix for a bearer or OAuth2 token (e.g. `Token`, `ApiKey`). Defaults to 'Bearer'. */
   scheme?: string
   // OAuth2 (ADR 026 §1) — snake_case, as the ADR's confirmed config shape names them.
-  /** Only Client Credentials is fetched today; a config without it is Client Credentials. */
+  /** A config without it is Client Credentials. Authorization Code always uses PKCE (S256). */
   grant_type?: 'client_credentials' | 'authorization_code'
   /** Token endpoint. Supports {{variable}} syntax. */
   token_url?: string
+  /** Authorize endpoint — Authorization Code only. Supports {{variable}} syntax. */
+  auth_url?: string
   /** Supports {{variable}} syntax. */
   client_id?: string
   /** A literal or {{variable}}, like Basic's password (ADR 026 §4). */

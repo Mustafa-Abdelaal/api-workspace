@@ -151,6 +151,18 @@ describe('redactTokenExchange', () => {
     expect(shared.url).toBe(request.url)
   })
 
+  it("masks an Authorization Code exchange's code and PKCE verifier", () => {
+    const { request: shared } = redactTokenExchange({
+      ...request,
+      headers: { Accept: 'application/json' },
+      body: 'grant_type=authorization_code&code=auth-code&redirect_uri=http%3A%2F%2F127.0.0.1%2Foauth2%2Fcallback&code_verifier=v3rifier&client_id=app',
+    }, { headers: {}, body: '' })
+
+    expect(shared.body).toBe(
+      'grant_type=authorization_code&code=[redacted]&redirect_uri=http%3A%2F%2F127.0.0.1%2Foauth2%2Fcallback&code_verifier=[redacted]&client_id=app',
+    )
+  })
+
   it("masks a JSON response's top-level tokens in place", () => {
     const { response } = redactTokenExchange(request, {
       headers: { 'Content-Type': 'application/json' },

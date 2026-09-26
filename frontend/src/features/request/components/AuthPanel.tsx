@@ -213,6 +213,7 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false 
           projectId={projectId}
           endpointId={endpoint.id}
           fieldClassName="h-7"
+          showSignInNotice={false}
         />
       )}
 
