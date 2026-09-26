@@ -1,6 +1,6 @@
 # ADR 026 — OAuth2 Auth Type
 
-**Status:** Proposed. Awaiting the user's confirmation; C2 does not start until then.
+**Status:** Accepted (see *Confirmation*)
 **Date:** 2026-09-26
 **Phase:** 8 (Track C, item C1)
 
@@ -32,7 +32,7 @@ What exists today:
 | `token_url` | string | both | Supports `{{variable}}`. |
 | `auth_url` | string | authorization_code | The authorize endpoint. Supports `{{variable}}`. |
 | `client_id` | string | both | A literal or `{{variable}}`. Client IDs aren't secret. |
-| `client_secret` | string, nullable | both | **Must be exactly one `{{variable}}` reference** (§4). Optional for Authorization Code, because a public client authenticates with PKCE alone. |
+| `client_secret` | string, nullable | both | A literal or `{{variable}}`, like Basic's `password` (§4). Optional for Authorization Code, because a public client authenticates with PKCE alone. |
 | `client_auth` | `'basic' \| 'body'` | both | How the client authenticates at the token endpoint: HTTP Basic header (default, RFC 6749 §2.3.1) or `client_id`/`client_secret` form fields. |
 | `scope` | string, nullable | both | Space-separated, supports `{{variable}}`. |
 | `token_variable` | string | both | The variable name the access token is written to. Default `oauth2_access_token`. A bare name; a saved `{{name}}` is unwrapped (`unwrapVariableKey`, the same tolerance ADR 016 has). |
@@ -44,7 +44,7 @@ No `audience`, `resource` or other extra token-request parameters. They can be a
 
 ### 2. Dispatch — the client dispatcher only
 
-The token request is an `application/x-www-form-urlencoded` POST to the resolved `token_url`. It goes through the same `dispatch()` as every other request. In the browser build, that means public token endpoints go through the sanctioned `POST /api/proxy/dispatch` relay, and private or localhost ones are fetched directly. The desktop build fetches directly. Laravel never builds or sends a token request (Guardrail 1).
+The token request is an `application/x-www-form-urlencoded` POST to the resolved `token_url`, always with `Accept: application/json`, since some providers (GitHub, for one) return a form-encoded body otherwise. It goes through the same `dispatch()` as every other request. In the browser build, that means public token endpoints go through the sanctioned `POST /api/proxy/dispatch` relay, and private or localhost ones are fetched directly. The desktop build fetches directly. Laravel never builds or sends a token request (Guardrail 1).
 
 Body per grant:
 
@@ -63,14 +63,11 @@ The token logic lives in one module (`lib/oauth2.ts`: build the token request, p
 - **Get new token.** The auth editor has a **Get new token** button for both grants, and **Clear token**, which deletes the stored value so the next Send fetches again.
 - **Workflows.** A Workflow run with a Client Credentials step whose token is missing fetches once in the run's pre-flight, before threads fan out. That's one token request per run, however many threads it has, so a shared 401 can't set off N logins. An Authorization Code step with no token blocks the run in pre-flight, the same way an unresolved variable does, and says to get a token first. Runs don't retry on a 401. Step dry runs never fetch.
 
-### 4. Client secrets are variable references, never literals
+### 4. Client secrets — a literal or a variable
 
-`client_secret` must be empty or exactly one `{{variable}}` reference. This is enforced in two places:
+`client_secret` accepts a literal or a `{{variable}}` template, the same as the Basic type's `password`. The server adds no validation: `auth_config` stays `nullable|array`. This follows the existing precedent: a Basic password in `auth_config` is readable by every project member (ADR 016 consequences).
 
-- **Server.** The endpoint, project and scenario-step form requests validate `auth_config.client_secret` against `^\{\{\s*[^{}]+?\s*\}\}$` when the type is `oauth2`. A literal is rejected with a 422.
-- **Editor.** The Client Secret field is a variable picker (`VariableInput`) with the same rule, and its error explains why: the endpoint config is shared with every project member, while a variable can be a personal override.
-
-The value lives wherever the user keeps secrets today: an environment variable, a project variable, or their own personal override (ADR 024), which only they can see.
+The editor's Client Secret field is a `VariableInput`, masked by default with a reveal toggle (review rule SEC-03). Basic's password field isn't masked today; the new field doesn't copy that gap. When the value is a literal, it shows a hint that everyone in the project can read it, and that putting it in a variable (for example a personal override, ADR 024) keeps it to you. The hint is advice; it doesn't block saving.
 
 ### 5. Authorization Code redirect
 
@@ -90,11 +87,24 @@ The fetched access token is written to **the user's personal override for `token
 - **Why not the environment variable (Login Token Automation's default)?** An Authorization Code token is issued for the person who signed in. Writing it to a shared variable would let every teammate send requests as that person. A Client Credentials token isn't personal, but a teammate with a different `client_secret` override would silently overwrite a shared one. Personal overrides avoid both problems with a single rule for both grants.
 - **Consequences.** The token survives reloads and is scoped to one user and one project. It shows up in the user's own Variables panel as an override (flagged as having no shared variable, per ADR 024), where it can be inspected or cleared. It's stored in plain text, like every variable value today; that isn't a new pattern (ADR 016 consequences). A session override for the same key still wins, so a user can paste a token by hand for one tab.
 
-### 7. History, Examples and masking
+### 7. History, Examples and masking — the token request is recorded, masked
 
-- **The token request is not recorded** in History, the scratchpad journal or Examples, same as Login Token Automation's login request. So the `client_secret` in its body and the `access_token` in its response are never persisted, and History doesn't need body redaction.
-- **The actual request** is recorded as today, with `Authorization` masked (§1).
-- **cURL copy/preview** shows the resolved `Authorization` header, same as bearer.
+The token request is recorded next to the request that needed it.
+
+**Telling a token row apart.** One additive column: `request_history_entries.kind`, a `string(20)` with default `'request'` and values `request | oauth2_token`, backed by a new `HistoryEntryKind` enum. The store request accepts an optional `kind`, and `RequestHistoryEntryResource` adds it (additive, Rule 10). Existing rows get the default. Guessing from the URL and body was rejected as fragile: a user can POST to a token URL by hand.
+
+| Fetch triggered by | Recorded in |
+| :--- | :--- |
+| Send on an endpoint, or **Get new token** in that endpoint's auth editor | That endpoint's History, as its own `oauth2_token` entry (`POST <token_url>`), written before the request's entry. Both rows count toward the endpoint's 50-entry cap. The History list adds `id` as a tie-breaker after `created_at` (ULIDs sort by creation time), so a token row and its request, written in the same second, stay in order. |
+| **Get new token** in Project Settings → Default Auth, or a scratchpad Send | The client-only journal, like any request with no endpoint |
+| A Workflow run's pre-flight (§3) | The client-only journal. A run's persisted snapshot (ADR 017) stays step results only. |
+
+Before a token request goes into History, which every project member can read, a new `redactTokenExchange` helper next to `redactSharedRequest` (`lib/headerDedupe.ts`) masks it with the existing mask value:
+
+- **Request.** The `Authorization` header (client authentication), and the form-body fields `client_secret`, `code`, `code_verifier` and `refresh_token`.
+- **Response.** The fields `access_token`, `refresh_token` and `id_token`, at the top level of the body, where RFC 6749 §5.1 puts them. A JSON body has them masked in place. A form-encoded body is parsed and masked the same way. Any other body is replaced as a whole with the mask value. A body that failed the fetch can still carry a live token, so it's never stored unmasked.
+
+The client-only journal keeps real values, as it does today for every request (it never leaves the browser). An `oauth2_token` row shows a **Token request** label and hides **Save as Example** and **Load into Run**, so a token exchange can't be saved onto the endpoint, or into the team's Examples. The actual request is recorded as it is today, with `Authorization` masked (§1). **cURL copy/preview** shows the resolved `Authorization` header, same as bearer.
 
 ### 8. Token expiry — not tracked
 
@@ -105,9 +115,9 @@ The fetched access token is written to **the user's personal override for `token
 - **Import** (`importPostman.ts`). Postman's `auth.type: 'oauth2'` maps as follows:
   - `grant_type` `client_credentials` → `client_credentials`; `authorization_code_with_pkce` and `authorization_code` → `authorization_code` (always PKCE here, so a non-PKCE client gets PKCE; providers accept extra PKCE parameters).
   - `accessTokenUrl`, `authUrl`, `clientId`, `scope` and `headerPrefix` map across; `client_authentication` `header`/`body` → `basic`/`body`.
-  - A `clientSecret` that's already a single `{{var}}` is kept. A literal secret is **dropped** and replaced with `{{oauth2_client_secret}}`, which then shows up as an unresolved variable. The importer never writes a secret into a shared variable.
+  - `clientSecret` is kept as-is, literal or `{{var}}`, the same as a Basic password imports today (§4).
   - Other grants (password, implicit) go through the existing `'unsupported'` path: they import as `inherit`, with an `authWarnings` entry, the same as any other auth type the app can't map.
-- **Export** (`exportPostman.ts`). Writes the same keys back, plus `addTokenTo: 'header'`. `client_secret` is exported as its `{{var}}` reference; the variable's value is only included under the existing **Include variable values** opt-in (B1). The round-trip test covers both grants.
+- **Export** (`exportPostman.ts`). Writes the same keys back, plus `addTokenTo: 'header'`. `client_secret` is exported as stored, the same as a Basic password: a `{{var}}` reference stays a reference, and its value is only included under the existing **Include variable values** opt-in (B1). A **literal** secret is written into the file whether or not that box is ticked, just as a literal Basic password is today. The export notice and the handbook say this. The round-trip test covers both grants.
 
 ### 10. What stays unchanged
 
@@ -117,14 +127,18 @@ The fetched access token is written to **the user's personal override for `token
 
 ## Consequences
 
-- Backend: one enum case, `client_secret` validation in the three form requests with 422 tests, and no migration. `EndpointResource`/`ProjectResource` are unchanged; `auth_type` just has one more value.
-- Frontend: `AuthType` gains `'oauth2'`, plus `lib/oauth2.ts`, a token-fetch hook, the `/oauth2/callback` route, the editor, the Send/Workflow pre-flight, importer/exporter mapping and the masking key. The desktop build gains one IPC call and one child window type.
+- Backend: the `oauth2` `AuthType` case. One additive migration (`request_history_entries.kind`) with its `HistoryEntryKind` enum, store-request rule and Resource field, plus the `id` tie-breaker in `RequestHistoryEntryService`. No auth-config validation. `EndpointResource`/`ProjectResource` are unchanged; `auth_type` just has one more value.
+- Frontend: `AuthType` gains `'oauth2'`, plus `lib/oauth2.ts`, a token-fetch hook, the `/oauth2/callback` route, the editor, the Send/Workflow pre-flight, `redactTokenExchange` for History, importer/exporter mapping and the masking key. The desktop build gains one IPC call and one child window type.
 - Docs: README Feature Guide and the auth handbook page describe the type, both callback URLs and where the token is stored. `docs/backlog.md` § OAuth2 is removed in the commit that finishes C3.
 - C2 ships the enum, config, editor, Client Credentials, Send and Workflow pre-flight, masking and Postman mapping. C3 adds Authorization Code + PKCE, the callback route and the desktop IPC.
 
-## Open questions for confirmation
+## Confirmation
 
-1. Token storage in the **personal override** (§6), instead of the backlog's session overrides.
-2. **Client secrets as variable references only**, enforced server-side with a 422 (§4).
-3. **Token requests are not recorded** in History (§7).
-4. Workflows **fetch one Client Credentials token per run** in pre-flight, and **block** on a missing Authorization Code token (§3).
+Shown to the user on 2026-09-26 as four open questions, and confirmed with these answers before C2 started (Phase 8 C1):
+
+1. **Token storage: the personal override** (§6), as proposed.
+2. **Client secrets: literals allowed.** The proposal was variables only, with a 422 for a literal. The user chose to allow literals, matching Basic's password; §1, §4, §9 and *Consequences* were revised.
+3. **Token requests: recorded, masked.** The proposal was not to record them. The user chose to record them with masking. §7 was revised to cover where they're recorded, how a token row is marked (the additive `kind` column) and what's masked, and §2 now sends `Accept: application/json`.
+4. **Workflows: one Client Credentials fetch per run** in pre-flight, and a missing Authorization Code token blocks the run (§3), as proposed.
+
+The rest of the ADR (config shape, client-only dispatch, the redirect design for both builds, expiry, Postman mapping) was confirmed as written.
