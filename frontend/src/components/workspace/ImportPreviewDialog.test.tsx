@@ -48,6 +48,7 @@ const MOCK_PLAN: ImportPlan = {
   environmentName: null,
   environmentVariables: [],
   baseUrl: null,
+  collectionAuth: null,
   baseUrlVariableKey: null,
   authWarnings: [],
   flattenedFolderCount: 0,
@@ -111,7 +112,7 @@ describe('preview state', () => {
       ...MOCK_PLAN,
       folders: [{ _id: 'f1', name: 'Auth', parentId: null, depth: 0 }],
       endpoints: [
-        { _id: 'e1', name: 'Login', method: 'POST', path: '/login', authType: 'none', authConfig: null, folderId: 'f1', dtoFields: [], resourceFields: [], examples: [], headers: null, pathParams: null, body: null, bodyMode: null },
+        { _id: 'e1', name: 'Login', method: 'POST', path: '/login', authType: 'none', authConfig: null, inheritsCollectionAuth: false, description: null, queryParams: null, folderId: 'f1', dtoFields: [], resourceFields: [], examples: [], headers: null, pathParams: null, body: null, bodyMode: null },
       ],
       collectionVariables: [{ key: 'base', value: 'x' }],
     })

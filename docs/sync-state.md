@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: befb93b84af047390d55efc5131be210c75683a1
+last_synced_commit: 6a06f55ac0e43e996253f15985b8c87e2693686e
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).
@@ -37,3 +37,5 @@ last_synced_commit: befb93b84af047390d55efc5131be210c75683a1
 <!-- 2026-09-26 (Phase 7 closeout): advanced 45f9703..befb93b. 31427d9 (environment-pick rollback fix) carries
      "Docs: none — no doc describes the rollback"; the v1.2.0 changelog lists it. dc8535f is the changelog,
      befb93b the version bump. -->
+<!-- 2026-09-26 (Phase 8 B1): advanced befb93b..6a06f55 — 15c41aa (Phase 8 opening) and 6a06f55 (A1 invite email)
+     each carry their own Docs: line. The B1 export slice after 6a06f55 carries its own README/handbook edits. -->

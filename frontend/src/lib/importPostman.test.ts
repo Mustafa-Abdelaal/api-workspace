@@ -172,26 +172,104 @@ describe('buildImportPlan', () => {
     expect(endpoints[0].authType).toBe('inherit')
   })
 
-  it('records an authWarnings entry when a non-bearer auth type falls back to inherit', () => {
+  it('records an authWarnings entry when an unsupported auth type falls back to inherit', () => {
     const col = makeCollection({
-      item: [{ name: 'Legacy', request: { method: 'GET', url: { raw: '/legacy' }, auth: { type: 'basic' } } }],
+      item: [{ name: 'Legacy', request: { method: 'GET', url: { raw: '/legacy' }, auth: { type: 'digest' } } }],
     })
     const { endpoints, authWarnings } = buildImportPlan(col, null)
     expect(endpoints[0].authType).toBe('inherit')
-    expect(authWarnings).toEqual([{ endpointName: 'Legacy', originalAuthType: 'basic' }])
+    expect(authWarnings).toEqual([{ endpointName: 'Legacy', originalAuthType: 'digest' }])
   })
 
-  it('records one authWarnings entry per non-bearer-auth request', () => {
+  it('records one authWarnings entry per unsupported-auth request', () => {
     const col = makeCollection({
       item: [
-        { name: 'Basic Req', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'basic' } } },
-        { name: 'ApiKey Req', request: { method: 'GET', url: { raw: '/b' }, auth: { type: 'apikey' } } },
+        { name: 'Digest Req', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'digest' } } },
+        { name: 'OAuth Req', request: { method: 'GET', url: { raw: '/b' }, auth: { type: 'oauth2' } } },
         { name: 'Bearer Req', request: { method: 'GET', url: { raw: '/c' }, auth: { type: 'bearer' } } },
       ],
     })
     const { authWarnings } = buildImportPlan(col, null)
     expect(authWarnings).toHaveLength(2)
-    expect(authWarnings.map((w) => w.endpointName)).toEqual(['Basic Req', 'ApiKey Req'])
+    expect(authWarnings.map((w) => w.endpointName)).toEqual(['Digest Req', 'OAuth Req'])
+  })
+
+  it('maps Basic auth onto the endpoint', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Basic',
+        request: {
+          method: 'GET',
+          url: { raw: '/a' },
+          auth: { type: 'basic', basic: [{ key: 'username', value: '{{user}}' }, { key: 'password', value: 's3cret' }] },
+        },
+      }],
+    })
+    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    expect(endpoints[0].authType).toBe('basic')
+    expect(endpoints[0].authConfig).toEqual({ type: 'basic', username: '{{user}}', password: 's3cret' })
+    expect(authWarnings).toHaveLength(0)
+  })
+
+  it('maps a schema v2.0.0 object-shaped Basic block', () => {
+    const col = makeCollection({
+      item: [{ name: 'Basic', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'basic', basic: { username: 'ann' } } } }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].authConfig).toEqual({ type: 'basic', username: 'ann', password: '' })
+  })
+
+  it('maps API Key auth in a header and in the query string', () => {
+    const col = makeCollection({
+      item: [
+        {
+          name: 'Header Key',
+          request: {
+            method: 'GET',
+            url: { raw: '/a' },
+            auth: { type: 'apikey', apikey: [{ key: 'key', value: 'X-Token' }, { key: 'value', value: '{{apiKey}}' }, { key: 'in', value: 'header' }] },
+          },
+        },
+        {
+          name: 'Query Key',
+          request: {
+            method: 'GET',
+            url: { raw: '/b' },
+            auth: { type: 'apikey', apikey: [{ key: 'key', value: 'token' }, { key: 'value', value: '{{apiKey}}' }, { key: 'in', value: 'query' }] },
+          },
+        },
+      ],
+    })
+    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    expect(endpoints[0].authType).toBe('api_key')
+    expect(endpoints[0].authConfig).toEqual({ type: 'api_key', keyVariable: '{{apiKey}}', keyLocation: 'header', keyHeader: 'X-Token' })
+    expect(endpoints[1].authConfig).toEqual({ type: 'api_key', keyVariable: '{{apiKey}}', keyLocation: 'query', keyParamName: 'token' })
+    expect(authWarnings).toHaveLength(0)
+  })
+
+  it('warns instead of mapping an API Key with a literal value — the app reads keys from variables', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Literal Key',
+        request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'apikey', apikey: [{ key: 'value', value: 'abc123' }] } },
+      }],
+    })
+    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    expect(endpoints[0].authType).toBe('inherit')
+    expect(endpoints[0].authConfig).toBeNull()
+    expect(authWarnings).toEqual([{ endpointName: 'Literal Key', originalAuthType: 'apikey' }])
+  })
+
+  it('imports Basic and API Key blocks with no value as inherit, without a warning (like an empty Bearer)', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Basic', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'basic' } } },
+        { name: 'Key', request: { method: 'GET', url: { raw: '/b' }, auth: { type: 'apikey' } } },
+      ],
+    })
+    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    expect(endpoints.map((e) => e.authType)).toEqual(['inherit', 'inherit'])
+    expect(authWarnings).toHaveLength(0)
   })
 
   it('does not record an authWarnings entry for bearer auth, noauth, or absent auth', () => {
@@ -300,9 +378,9 @@ describe('buildImportPlan', () => {
     expect(authWarnings).toHaveLength(0)
   })
 
-  it('warns once for an inherited non-bearer collection auth type, not once per request', () => {
+  it('warns for each request inheriting an unsupported collection auth type', () => {
     const col = makeCollection({
-      auth: { type: 'basic' },
+      auth: { type: 'digest' },
       item: [
         { name: 'A', request: { method: 'GET', url: { raw: '/a' } } },
         { name: 'B', request: { method: 'GET', url: { raw: '/b' } } },
@@ -310,9 +388,46 @@ describe('buildImportPlan', () => {
     })
     const { authWarnings } = buildImportPlan(col, null)
     expect(authWarnings).toEqual([
-      { endpointName: 'A', originalAuthType: 'basic' },
-      { endpointName: 'B', originalAuthType: 'basic' },
+      { endpointName: 'A', originalAuthType: 'digest' },
+      { endpointName: 'B', originalAuthType: 'digest' },
     ])
+  })
+
+  it("maps url.query onto the endpoint's query params and drops the query string from its path", () => {
+    const col = makeCollection({
+      item: [{
+        name: 'List',
+        request: {
+          method: 'GET',
+          description: 'Paged list',
+          url: {
+            raw: '/items?page=2',
+            query: [{ key: 'page', value: '2' }, { key: 'debug', value: '1', disabled: true }, { key: null, value: 'x' }],
+          },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].path).toBe('/items')
+    expect(endpoints[0].description).toBe('Paged list')
+    expect(endpoints[0].queryParams).toEqual([
+      { key: 'page', value: '2', enabled: true },
+      { key: 'debug', value: '1', enabled: false },
+    ])
+  })
+
+  it('keeps a query string in the path when the url has no query array', () => {
+    const col = makeCollection({ item: [{ name: 'List', request: { method: 'GET', url: { raw: '/items?page=2' } } }] })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].path).toBe('/items?page=2')
+    expect(endpoints[0].queryParams).toBeNull()
+  })
+
+  it('reads a description given as a { content } object', () => {
+    const col = makeCollection({
+      item: [{ name: 'A', request: { method: 'GET', url: { raw: '/a' }, description: { content: 'From v2.0' } } }],
+    })
+    expect(buildImportPlan(col, null).endpoints[0].description).toBe('From v2.0')
   })
 
   it("maps a request's own headers onto the endpoint (not only its examples) (F-O3)", () => {
@@ -749,12 +864,24 @@ describe('buildImportPlan', () => {
   it('extracts collection variables, excluding disabled ones', () => {
     const col = makeCollection({
       variable: [
-        { key: 'baseUrl', value: 'http://localhost' },
+        { key: 'tenant', value: 'acme' },
         { key: 'version', value: 'v1', disabled: true },
       ],
     })
     const { collectionVariables } = buildImportPlan(col, null)
-    expect(collectionVariables).toEqual([{ key: 'baseUrl', value: 'http://localhost' }])
+    expect(collectionVariables).toEqual([{ key: 'tenant', value: 'acme' }])
+  })
+
+  it('takes a baseUrl collection variable as the Base URL, not as a project variable (it is reserved)', () => {
+    const col = makeCollection({
+      variable: [
+        { key: 'baseUrl', value: 'http://localhost' },
+        { key: 'tenant', value: 'acme' },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.baseUrl).toBe('http://localhost')
+    expect(plan.collectionVariables).toEqual([{ key: 'tenant', value: 'acme' }])
   })
 
   it('merges environment file into plan', () => {
@@ -992,6 +1119,31 @@ describe('buildImportPlan', () => {
     expect(plan.endpoints[0].path).toBe('/users')
   })
 
+  it('strips a leading {{baseUrl}} token when that variable carries the base URL, keeping an /api segment', () => {
+    const col = makeCollection({
+      variable: [{ key: 'baseUrl', value: 'https://api.example.com' }],
+      item: [
+        { name: 'A', request: { method: 'GET', url: { raw: '{{baseUrl}}/api/users' } } },
+        { name: 'B', request: { method: 'GET', url: { raw: '{{ baseUrl }}orders' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints.map((e) => e.path)).toEqual(['/api/users', '/orders'])
+  })
+
+  it('leaves an absolute-URL path on another host alone when the base URL has no path', () => {
+    const col = makeCollection({
+      variable: [{ key: 'baseUrl', value: 'https://api.example.com' }],
+      item: [
+        { name: 'Other', request: { method: 'GET', url: { raw: 'https://status.example.org/ping' } } },
+        { name: 'Same', request: { method: 'GET', url: { raw: 'https://api.example.com/users' } } },
+        { name: 'Prefix only', request: { method: 'GET', url: { raw: 'https://api.example.com.evil/x' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints.map((e) => e.path)).toEqual(['https://status.example.org/ping', '/users', 'https://api.example.com.evil/x'])
+  })
+
   it('includes baseUrl in planCounts', () => {
     const col = makeCollection({
       variable: [{ key: 'baseUrl', value: 'https://api.example.com/v1' }],
@@ -1208,15 +1360,57 @@ describe('executeImport', () => {
     expect(createProject).toHaveBeenCalledWith({ name: 'Renamed', base_url: null })
   })
 
-  it('templates {{baseUrl}} into project.base_url instead of duplicating the literal, when detected from a baseUrl collection variable (F-B1)', async () => {
+  it('writes a baseUrl collection variable to project.base_url, not to a project variable (baseUrl is reserved)', async () => {
     const col = makeCollection({
       variable: [{ key: 'baseUrl', value: 'https://api.example.com/v1' }],
       item: [{ name: 'Get Users', request: { method: 'GET', url: { raw: 'https://api.example.com/v1/users' } } }],
     })
     const plan = buildImportPlan(col, null)
     await executeImport(plan, { mode: 'new', name: 'Renamed' }, () => {})
-    expect(createProject).toHaveBeenCalledWith({ name: 'Renamed', base_url: '{{baseUrl}}' })
-    expect(createProjectVariable).toHaveBeenCalledWith(PROJ_ID, { key: 'baseUrl', value: 'https://api.example.com/v1' })
+    expect(createProject).toHaveBeenCalledWith({ name: 'Renamed', base_url: 'https://api.example.com/v1' })
+    expect(createProjectVariable).not.toHaveBeenCalled()
+  })
+
+  it("makes a mappable collection-root auth the new project's Default Auth, and its inheritors 'inherit'", async () => {
+    const col = makeCollection({
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
+      item: [
+        { name: 'Inherits', request: { method: 'GET', url: { raw: '/a' } } },
+        { name: 'Opts Out', request: { method: 'GET', url: { raw: '/b' }, auth: { type: 'noauth' } } },
+        {
+          name: 'Admin',
+          auth: { type: 'basic', basic: [{ key: 'username', value: 'root' }] },
+          item: [{ name: 'Folder Auth', request: { method: 'GET', url: { raw: '/c' } } }],
+        },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'P' }, () => {})
+    expect(createProject).toHaveBeenCalledWith({
+      name: 'P',
+      base_url: null,
+      default_auth_type: 'bearer',
+      default_auth_config: { type: 'bearer', token: '{{token}}' },
+    })
+    const calls = vi.mocked(createEndpoint).mock.calls.map(([, payload]) => [payload.name, payload.auth_type, payload.auth_config])
+    expect(calls).toEqual([
+      ['Inherits', 'inherit', null],
+      ['Opts Out', 'none', null],
+      ['Folder Auth', 'basic', { type: 'basic', username: 'root', password: '' }],
+    ])
+  })
+
+  it('keeps the copied collection auth on each endpoint when importing into an existing project', async () => {
+    const col = makeCollection({
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
+      item: [{ name: 'Inherits', request: { method: 'GET', url: { raw: '/a' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'existing', projectId: 'existing-proj' }, () => {})
+    expect(createEndpoint).toHaveBeenCalledWith('existing-proj', expect.objectContaining({
+      auth_type: 'bearer',
+      auth_config: { type: 'bearer', token: '{{token}}' },
+    }))
   })
 
   it('does not template base_url (snake_case) — it never feeds resolveBaseUrl, so the literal is fine', async () => {

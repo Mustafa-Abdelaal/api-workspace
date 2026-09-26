@@ -35,6 +35,7 @@ export interface CreateProjectPayload {
   description?: string | null
   base_url?: string | null
   default_auth_type?: EndpointAuthType
+  default_auth_config?: Record<string, string> | null
 }
 
 export interface UpdateProjectPayload {

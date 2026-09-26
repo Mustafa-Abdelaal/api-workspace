@@ -22,7 +22,7 @@ The moment a project exists, three things are already true, for free:
 
 ## 2. Overview tab — name, description, Base URL
 
-The Overview tab holds the basics: **Name**, **Description**, and **Base URL**.
+The Overview tab holds the basics: **Name**, **Description**, and **Base URL**, plus two project-wide tools below them: removing a string from every endpoint, and exporting the project as a Postman collection.
 
 ### Base URL is one value, editable from two places
 
@@ -35,6 +35,22 @@ Base URL accepts `{{variable}}` references like any other field — it's the sam
 If you leave it empty, requests are built from a bare path with no host — you'll see this reflected as an empty prefix in the URL bar.
 
 > On this tab only the project **Owner** can edit Name, Description, and Base URL; everyone else sees a read-only view. Renaming a project from the sidebar is the Owner's too. Members with edit rights (Owner and Backend by default) can also change the Base URL from the Variables panel.
+
+### Export as a Postman collection
+
+At the bottom of the Overview tab, **Export Postman collection** downloads the project as `<project name>.postman_collection.json`, a Postman Collection v2.1 file that Postman — and Postboy's own **Import Collection** — can open. Every member can export, not just those with edit rights; it contains nothing they can't already see.
+
+The file holds:
+
+- the folder tree, nested as it is in the sidebar;
+- every endpoint's method, path, Path Params, Query Params (disabled ones stay disabled), headers, body, auth and description. When the project has a Base URL, paths are written as `{{baseUrl}}/users`, with the Base URL as a `baseUrl` collection variable, so the collection works in Postman as-is (with no Base URL, paths are written exactly as they are);
+- each endpoint's examples, as Postman saved responses;
+- the Project Default Auth as the collection's auth. An endpoint on "Inherit from Project" inherits it in Postman too, and one on "No Auth" opts out the same way;
+- project variables, as collection variables.
+
+Variables have no "secret" flag, so their values are left out (exported empty) unless you tick **Include variable values** first — it's off every time the tab opens. The Base URL is always included. A token or password typed directly into an endpoint's or the project's auth settings, rather than referenced as a `{{variable}}`, is part of the auth config and is exported as it is. Environments and their variables are not in the file.
+
+Two things come out slightly differently from how they look in Postboy. A **Form** body is exported as a raw JSON body, because that is what Send actually sends; importing the file back therefore gives you the same JSON in **Raw** mode. A body saved on a GET or DELETE isn't exported, since Send never sends one.
 
 ---
 

@@ -29,13 +29,13 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
-## Postman Collection Export (Two-Way Sync)
+## Postman Two-Way Sync
 
-**Promoted:** one-way export only, to Phase 8 Track B (`docs/phase-8.md`), 2026-09-26. When B1 ships, this entry is narrowed to two-way sync, which stays deferred.
+**Narrowed:** one-way export (a project downloaded as a Postman v2.1 collection) shipped in Phase 8 B1. What stays deferred is keeping a project and a Postman collection in sync both ways — re-importing onto existing endpoints instead of creating new ones, or pushing changes to Postman.
 
 **Deferred from:** Original Phase 4 scope
 
-**Why deferred:** Import covers the primary migration use-case. Export requires maintaining parity with Postman's schema evolution and is lower priority than building the workspace itself.
+**Why deferred:** Import and one-way export cover moving work in and out. Two-way sync needs a stable identity for every item on both sides and a merge story for conflicting edits, and it has to keep up with Postman's schema evolution.
 
 ---
 

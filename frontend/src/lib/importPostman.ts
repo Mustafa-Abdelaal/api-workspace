@@ -11,9 +11,10 @@ import {
   createEnvironmentVariable,
 } from '@/features/variables/api'
 import { createProjectVariable } from '@/features/variables/api'
-import type { EndpointBodyMode, EndpointHeaderRow, HttpMethod } from '@/types/endpoint'
+import type { EndpointBodyMode, EndpointHeaderRow, HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FieldType } from '@/types/field'
 import type { AuthConfig } from '@/lib/authInjector'
+import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import type { FormBodyRow } from '@/types/request'
 import { serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
 
@@ -30,6 +31,8 @@ interface PostmanUrlObj {
   path?: string[]
   /** Values for the url's `:name` path segments (Postman's "Path Variables"). */
   variable?: Array<{ key?: string; value?: string | null }>
+  /** Postman's "Params" tab — when present, `raw` also carries them after a `?`. */
+  query?: Array<{ key?: string | null; value?: string | null; disabled?: boolean }>
 }
 
 interface PostmanBodyFormRow {
@@ -56,6 +59,10 @@ interface PostmanAuth {
    *  pairs with the token as the `key: 'token'` entry; schema v2.0.0 (older exports)
    *  instead uses a plain `{ token: string }` object. */
   bearer?: PostmanAuthValue[] | { token?: string }
+  /** `username`/`password` entries (v2.1 array, or a v2.0.0 plain object). */
+  basic?: PostmanAuthValue[] | { username?: string; password?: string }
+  /** `key` (header/param name), `value` and `in` (`header` | `query`) entries. */
+  apikey?: PostmanAuthValue[] | { key?: string; value?: string; in?: string }
 }
 
 interface PostmanResponse {
@@ -72,6 +79,7 @@ interface PostmanRequest {
   url?: PostmanUrlObj | string
   body?: PostmanBody | null
   auth?: PostmanAuth | null
+  description?: string | { content?: string } | null
 }
 
 interface PostmanItem {
@@ -129,6 +137,7 @@ export interface ImportPlanExample {
   requestMethod: HttpMethod | null
   requestUrl: string | null
   requestHeaders: Record<string, string> | null
+  requestQueryParams: Record<string, string> | null
   requestBody: Record<string, unknown> | null
 }
 
@@ -143,15 +152,22 @@ export interface ImportPlanEndpoint {
   /** Every endpoint imports as 'inherit' (follow the Project's own default auth) unless
    *  Postman carried a genuinely distinct, endpoint-specific override: an explicit
    *  `{"type":"noauth"}` (the collection author deliberately opted this one request out
-   *  of its ancestor's auth) or a real bearer token literal (a value worth preserving).
-   *  Anything else we can't map 1:1 (Basic, API Key, OAuth, ...) also falls back to
-   *  'inherit' rather than silently becoming 'none' — see `authWarnings`. */
-  authType: 'inherit' | 'bearer' | 'none'
-  /** Set when `authType === 'bearer'` and the Postman auth block carried a real token
-   *  value — without this, imported bearer endpoints had `auth_type: 'bearer'` but no
-   *  `auth_config`, so `authInjector.ts` fell through to its no-config fallback and sent
-   *  no `Authorization` header at all (audit F-A8 reachability note, F-O3). */
+   *  of its ancestor's auth) or a Bearer/Basic/API Key block with a value worth
+   *  preserving. Anything else we can't map 1:1 (OAuth, Digest, a literal API key, ...)
+   *  also falls back to 'inherit' rather than silently becoming 'none' — see `authWarnings`. */
+  authType: 'inherit' | 'bearer' | 'basic' | 'api_key' | 'none'
+  /** Set whenever `authType` is 'bearer'/'basic'/'api_key' — without it, `authInjector.ts`
+   *  falls through to its no-config fallback and sends no credential at all (audit F-A8
+   *  reachability note, F-O3). */
   authConfig: AuthConfig | null
+  /** True when `authType`/`authConfig` came from the collection's own root auth (no
+   *  request- or folder-level auth in between). A new project takes that root auth as its
+   *  Default Auth, and these endpoints then import as 'inherit' (see `executeImport`). */
+  inheritsCollectionAuth: boolean
+  description: string | null
+  /** Postman's `url.query` rows, mapped onto the endpoint's own `query_params` — the path
+   *  then carries no `?...` of its own. `null` when the url has no `query` array. */
+  queryParams: QueryParamRow[] | null
   folderId: string | null
   dtoFields: ImportPlanField[]
   resourceFields: ImportPlanField[]
@@ -191,10 +207,13 @@ export interface ImportPlan {
   environmentVariables: ImportPlanVariable[]
   baseUrl: string | null
   /** The collection-variable key `baseUrl` was detected from, e.g. `'baseUrl'` or `'base_url'` — `null` when
-   *  derived from endpoint paths instead. Only an exact `'baseUrl'` key also feeds `resolveBaseUrl` at runtime
-   *  (see `interpolation.ts`), so only that case needs the project's `base_url` templated instead of duplicated. */
+   *  derived from endpoint paths instead. Paths starting with `{{<key>}}` are imported relative to the base. The
+   *  reserved `'baseUrl'` key is dropped from `collectionVariables`: its value becomes the literal `base_url`. */
   baseUrlVariableKey: string | null
   authWarnings: ImportPlanAuthWarning[]
+  /** The collection's root auth, when it maps onto an app auth type — becomes a new
+   *  project's Default Auth. `null` for no root auth, `noauth`, or an unmappable type. */
+  collectionAuth: { authType: 'bearer' | 'basic' | 'api_key'; authConfig: AuthConfig } | null
   /** Number of Postman folders nested at or beyond `FolderService::MAX_DEPTH` (20) that were
    *  flattened into their deepest allowed ancestor instead of being created as their own folder —
    *  without this, the sequential folder-creation loop in `executeImport` would 422 partway
@@ -253,6 +272,23 @@ function extractPath(url: PostmanUrlObj | string | undefined): string {
   return url.raw ?? (url.path ? '/' + url.path.join('/') : '/')
 }
 
+/** The endpoint's own path: `extractPath`, minus the `?...` that `raw` repeats when the url
+ *  carries a `query` array (those rows become the endpoint's `query_params` instead). */
+function extractEndpointPath(url: PostmanUrlObj | string | undefined): string {
+  const path = extractPath(url)
+  if (typeof url !== 'object' || !url.query) return path
+  const queryStart = path.indexOf('?')
+  return queryStart === -1 ? path : path.slice(0, queryStart)
+}
+
+function extractQueryParams(url: PostmanUrlObj | string | undefined): QueryParamRow[] | null {
+  if (typeof url !== 'object' || !url.query) return null
+  const rows = url.query
+    .filter((q) => q.key)
+    .map((q) => ({ key: q.key ?? '', value: q.value ?? '', enabled: !q.disabled }))
+  return rows.length > 0 ? rows : null
+}
+
 /** A request's Postman Path Variables (`url.variable`), limited to the `:name` segments its
  *  path actually contains. */
 function extractPathParams(url: PostmanUrlObj | string | undefined): Record<string, string> | null {
@@ -260,7 +296,12 @@ function extractPathParams(url: PostmanUrlObj | string | undefined): Record<stri
   for (const variable of typeof url === 'object' ? (url.variable ?? []) : []) {
     if (variable.key) values[variable.key] = variable.value ?? ''
   }
-  return pickPathParams(extractPath(url), values)
+  return pickPathParams(extractEndpointPath(url), values)
+}
+
+function extractDescription(description: PostmanRequest['description']): string | null {
+  const text = typeof description === 'string' ? description : description?.content
+  return text?.trim() ? text : null
 }
 
 function findCommonBaseUrl(paths: string[]): string | null {
@@ -332,6 +373,11 @@ function detectBaseUrlFromVariables(variables: ImportPlanVariable[]): { key: str
   // Look for common base URL variable names
   const baseUrlKeys = ['baseUrl', 'base_url', 'baseurl', 'host', 'apiUrl', 'api_url', 'apiurl']
   for (const v of variables) {
+    // A templated `baseUrl` (e.g. `https://{{host}}/api`, as this app's own export writes a
+    // templated project Base URL) is still the base URL — it just isn't parseable yet.
+    if (isReservedBaseUrlKey(v.key) && v.value?.includes('{{')) {
+      return { key: v.key, value: v.value }
+    }
     if (baseUrlKeys.includes(v.key) && v.value) {
       // Validate it looks like a URL
       try {
@@ -346,6 +392,18 @@ function detectBaseUrlFromVariables(variables: ImportPlanVariable[]): { key: str
 }
 
 function stripBaseUrlFromPath(path: string, baseUrl: string): string {
+  // An absolute-URL path only loses the base URL itself — matching it against the base's
+  // *pathname* would treat a pathless base (`https://api.example.com`, pathname `/`) as a
+  // prefix of every path and turn `https://other.example.com/x` into `/https://...`.
+  if (/^https?:\/\//i.test(path)) {
+    if (!path.startsWith(baseUrl)) return path
+    const stripped = path.slice(baseUrl.length)
+    if (baseUrl.endsWith('/')) return '/' + stripped
+    if (stripped === '') return '/'
+    // Only at a segment boundary — `…/v1` is not a prefix of `…/v1users`.
+    return stripped.startsWith('/') ? stripped : path
+  }
+
   // Remove the base URL path portion from the path
   // baseUrl could be full URL like "https://api.example.com/v1" or just path like "/v1/"
   let basePath: string
@@ -414,6 +472,18 @@ function stripApiSegment(path: string): string | null {
   if (!match) return null
   const rest = path.slice(match.index + match[0].length)
   return rest.length > 0 ? rest : '/'
+}
+
+// Strips a leading `{{key}}` token, where `key` is the collection variable the base URL was
+// detected from — Postman's own convention (`{{baseUrl}}/users`), and what this app's export
+// writes. The rest is already relative to that base, so the other path heuristics below
+// don't apply to it. Returns `null` when the path doesn't start with the token.
+function stripBaseUrlVariablePrefix(path: string, key: string): string | null {
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = new RegExp(`^\\{\\{\\s*${escaped}\\s*}}`).exec(path)
+  if (!match) return null
+  const rest = path.slice(match[0].length)
+  return rest.startsWith('/') ? rest : '/' + rest
 }
 
 function guardAgainstOverlap(path: string, baseUrl: string | null): string {
@@ -545,17 +615,51 @@ function extractHeaderRows(headers: PostmanHeader[] | undefined): EndpointHeader
   return rows.map((h) => ({ key: h.key, value: h.value ?? '', enabled: !h.disabled }))
 }
 
-// Postman's bearer auth block carries its token as `bearer: [{ key: 'token', value }]`
-// (schema v2.1) or `bearer: { token: '...' }` (older schema v2.0.0 exports) rather than
-// a plain string. Returns null when the shape doesn't hold a value (e.g. an auth block
-// imported from a UI-only "Bearer Token" selection with nothing typed in).
-function extractBearerToken(auth: PostmanAuth | null | undefined): string | null {
-  if (!auth || auth.type !== 'bearer') return null
-  if (Array.isArray(auth.bearer)) {
-    const entry = auth.bearer.find((v) => v.key === 'token')
-    return entry?.value ? entry.value : null
+// Postman auth blocks carry their values as `[{ key, value }]` pairs (schema v2.1) or a
+// plain `{ key: value }` object (older schema v2.0.0 exports) — flattened to one map here.
+function authValues(block: PostmanAuthValue[] | Record<string, string | undefined> | undefined): Record<string, string> {
+  if (!block) return {}
+  if (Array.isArray(block)) {
+    return Object.fromEntries(block.filter((v) => v.key).map((v) => [v.key, v.value ?? '']))
   }
-  return auth.bearer?.token ? auth.bearer.token : null
+  return Object.fromEntries(Object.entries(block).map(([k, v]) => [k, v ?? '']))
+}
+
+type MappedAuth = NonNullable<ImportPlan['collectionAuth']>
+
+/** How a Postman auth block maps onto the app: a concrete auth type, `'none'` (an explicit
+ *  `noauth`), `'empty'` (a mappable type with no value to preserve, e.g. a "Bearer Token"
+ *  selection with nothing typed in — imports as 'inherit' silently), or `'unsupported'`
+ *  (imports as 'inherit' with an `authWarnings` entry). */
+type AuthMapping = MappedAuth | 'none' | 'empty' | 'unsupported'
+
+function mapPostmanAuth(auth: PostmanAuth): AuthMapping {
+  switch (auth.type) {
+    case 'noauth':
+      return 'none'
+    case 'bearer': {
+      const { token } = authValues(auth.bearer)
+      return token ? { authType: 'bearer', authConfig: { type: 'bearer', token } } : 'empty'
+    }
+    case 'basic': {
+      const { username, password } = authValues(auth.basic)
+      return username
+        ? { authType: 'basic', authConfig: { type: 'basic', username, password: password ?? '' } }
+        : 'empty'
+    }
+    case 'apikey': {
+      const { key, value, in: location } = authValues(auth.apikey)
+      if (!value) return 'empty'
+      // The app's API Key auth reads its value from a variable (a bare name or a `{{name}}`
+      // template, see `authInjector.ts`) — a literal key has no place to live there.
+      if (!value.includes('{{')) return 'unsupported'
+      return location === 'query'
+        ? { authType: 'api_key', authConfig: { type: 'api_key', keyVariable: value, keyLocation: 'query', keyParamName: key || 'api_key' } }
+        : { authType: 'api_key', authConfig: { type: 'api_key', keyVariable: value, keyLocation: 'header', keyHeader: key || 'X-API-Key' } }
+    }
+    default:
+      return 'unsupported'
+  }
 }
 
 // An Example's `request_body` is a JSON object, so a formdata/urlencoded body maps to a
@@ -575,6 +679,13 @@ function extractExampleRequestBody(body: PostmanBody | null | undefined): Record
   return null
 }
 
+// Like `extractHeaderMap`: an Example records what was sent, so disabled rows are left out.
+function extractExampleQueryParams(url: PostmanUrlObj | string | undefined): Record<string, string> | null {
+  const enabled = (extractQueryParams(url) ?? []).filter((q) => q.enabled)
+  if (enabled.length === 0) return null
+  return Object.fromEntries(enabled.map((q) => [q.key, q.value]))
+}
+
 // Each response's own `originalRequest` (the exact request that produced it) takes
 // precedence; falls back to the item-level request when a response doesn't carry one.
 function extractExamples(
@@ -591,6 +702,7 @@ function extractExamples(
       requestMethod: req?.method ? normalizeMethod(req.method) : null,
       requestUrl: req?.url ? extractPath(req.url) : null,
       requestHeaders: extractHeaderMap(req?.header),
+      requestQueryParams: extractExampleQueryParams(req?.url),
       requestBody: extractExampleRequestBody(req?.body),
     }
   })
@@ -627,12 +739,19 @@ function extractResourceFields(examples: ImportPlanExample[]): ImportPlanField[]
 // `executeImport`, aborting with folders/endpoints already half-created.
 const MAX_FOLDER_DEPTH = 20
 
+/** The nearest ancestor's auth block, and whether it is the collection's own root auth. */
+interface InheritedAuth {
+  auth: PostmanAuth
+  fromCollection: boolean
+}
+
 // `inheritedAuth` carries the nearest ancestor's auth block (collection root, or the
 // closest enclosing folder that set its own) down to requests that don't set their own
 // — matching Postman's own inheritance model, where auth is very commonly configured
 // once at the collection or folder root rather than repeated on every request (audit
 // F-O3: previously every item lacking its *own* `request.auth` silently imported as
 // 'none', with zero warning, even when the whole collection shared one auth scheme).
+// The app has no folder-level auth, so a folder's auth is copied onto each descendant.
 function traverseItems(
   items: PostmanItem[],
   parentFolderId: string | null,
@@ -642,14 +761,14 @@ function traverseItems(
   authWarnings: ImportPlanAuthWarning[],
   nextId: () => string,
   nextEndpointId: () => string,
-  inheritedAuth: PostmanAuth | null,
+  inheritedAuth: InheritedAuth | null,
   flattenedFolderCounter: { count: number },
 ): void {
   for (const item of items) {
     if (Array.isArray(item.item)) {
       // Folder — skip if name missing or no child requests at any depth
       if (!item.name || item.item.length === 0) continue
-      const folderAuth = item.auth ?? inheritedAuth
+      const folderAuth = item.auth ? { auth: item.auth, fromCollection: false } : inheritedAuth
       if (depth >= MAX_FOLDER_DEPTH) {
         flattenedFolderCounter.count++
         traverseItems(item.item, parentFolderId, depth, folders, endpoints, authWarnings, nextId, nextEndpointId, folderAuth, flattenedFolderCounter)
@@ -665,23 +784,24 @@ function traverseItems(
       // Only an item lacking auth entirely inherits (Postman-level) — an explicit
       // `{"type":"noauth"}` is a deliberate per-request override and must not be
       // replaced by the ancestor's.
-      const effectiveAuth = req.auth ?? inheritedAuth
-      const bearerToken = extractBearerToken(effectiveAuth)
+      const effective = req.auth ? { auth: req.auth, fromCollection: false } : inheritedAuth
+      const mapping = effective ? mapPostmanAuth(effective.auth) : 'empty'
+      const mapped = typeof mapping === 'object' ? mapping : null
       // App-level auth_type: default to 'inherit' (follow the Project's own default
-      // auth) unless there's a genuinely distinct override worth preserving — a real
-      // bearer token literal, or an explicit "no auth for this one request" choice.
-      const authType: ImportPlanEndpoint['authType'] =
-        effectiveAuth?.type === 'bearer' && bearerToken ? 'bearer'
-        : effectiveAuth?.type === 'noauth' ? 'none'
-        : 'inherit'
+      // auth) unless there's a genuinely distinct override worth preserving — a mapped
+      // credential, or an explicit "no auth for this one request" choice.
+      const authType: ImportPlanEndpoint['authType'] = mapped ? mapped.authType : mapping === 'none' ? 'none' : 'inherit'
       const { body: bodyValue, bodyMode } = extractBody(req.body)
       endpoints.push({
         _id: nextEndpointId(),
         name,
         method: normalizeMethod(req.method),
-        path: extractPath(req.url),
+        path: extractEndpointPath(req.url),
         authType,
-        authConfig: bearerToken ? { type: 'bearer', token: bearerToken } : null,
+        authConfig: mapped?.authConfig ?? null,
+        inheritsCollectionAuth: effective?.fromCollection ?? false,
+        description: extractDescription(req.description),
+        queryParams: extractQueryParams(req.url),
         folderId: parentFolderId,
         dtoFields: extractDTOFields(req.body),
         resourceFields: extractResourceFields(examples),
@@ -691,13 +811,11 @@ function traverseItems(
         body: bodyValue,
         bodyMode,
       })
-      // A non-bearer, non-empty auth type falls back to 'inherit' above without
-      // preserving its original config (Basic/API Key/OAuth/etc. aren't representable
-      // as a literal endpoint override here) — surface it instead of dropping it with
-      // no signal (P1-7).
-      const rawAuthType = effectiveAuth?.type
-      if (rawAuthType && rawAuthType !== 'bearer' && rawAuthType !== 'noauth') {
-        authWarnings.push({ endpointName: name, originalAuthType: rawAuthType })
+      // An auth type the app can't represent falls back to 'inherit' above without
+      // preserving its original config — surface it instead of dropping it with no
+      // signal (P1-7).
+      if (effective && mapping === 'unsupported') {
+        authWarnings.push({ endpointName: name, originalAuthType: effective.auth.type })
       }
     }
   }
@@ -725,16 +843,40 @@ export function buildImportPlan(
   const endpoints: ImportPlanEndpoint[] = []
   const authWarnings: ImportPlanAuthWarning[] = []
   const flattenedFolderCounter = { count: 0 }
-  traverseItems(col.item ?? [], null, 0, folders, endpoints, authWarnings, nextId, nextEndpointId, col.auth ?? null, flattenedFolderCounter)
+  traverseItems(
+    col.item ?? [], null, 0, folders, endpoints, authWarnings, nextId, nextEndpointId,
+    col.auth ? { auth: col.auth, fromCollection: true } : null, flattenedFolderCounter,
+  )
+  const rootAuthMapping = col.auth ? mapPostmanAuth(col.auth) : null
+  const collectionAuth = typeof rootAuthMapping === 'object' ? rootAuthMapping : null
 
   // Detect base URL from collection variables (e.g., {{baseUrl}})
-  const collectionVariables: ImportPlanVariable[] = (col.variable ?? [])
+  let collectionVariables: ImportPlanVariable[] = (col.variable ?? [])
     .filter((v) => !v.disabled && v.key)
     .map((v) => ({ key: v.key, value: v.value ?? null }))
 
   const detectedBaseUrl = detectBaseUrlFromVariables(collectionVariables)
   let baseUrl = detectedBaseUrl?.value ?? null
   const baseUrlVariableKey = detectedBaseUrl?.key ?? null
+
+  // `baseUrl` is reserved for the project's own Base URL (`isReservedBaseUrlKey`) — it
+  // becomes `project.base_url` in `executeImport`, never a project variable, which the
+  // app would store but never read back.
+  if (baseUrlVariableKey !== null && isReservedBaseUrlKey(baseUrlVariableKey)) {
+    collectionVariables = collectionVariables.filter((v) => !isReservedBaseUrlKey(v.key))
+  }
+
+  // `{{baseUrl}}/users` → `/users` when that variable is where the base URL came from.
+  // These paths are already relative to the base, so the heuristics below skip them.
+  const relativeEndpointIds = new Set<string>()
+  if (baseUrlVariableKey !== null) {
+    for (const ep of endpoints) {
+      const relative = stripBaseUrlVariablePrefix(ep.path, baseUrlVariableKey)
+      if (relative === null) continue
+      ep.path = relative
+      relativeEndpointIds.add(ep._id)
+    }
+  }
 
   // If no base URL from variables, try to extract from endpoint paths
   if (!baseUrl) {
@@ -744,6 +886,7 @@ export function buildImportPlan(
   // If we found a base URL, strip it from all endpoint paths
   if (baseUrl) {
     for (const ep of endpoints) {
+      if (relativeEndpointIds.has(ep._id)) continue
       ep.path = stripBaseUrlFromPath(ep.path, baseUrl)
     }
   }
@@ -753,6 +896,7 @@ export function buildImportPlan(
   // each path — see `stripApiSegment`. A no-op for paths the block above already fully
   // resolved (no `/api` segment left to find).
   for (const ep of endpoints) {
+    if (relativeEndpointIds.has(ep._id)) continue
     const stripped = stripApiSegment(ep.path)
     if (stripped !== null) ep.path = stripped
   }
@@ -778,6 +922,7 @@ export function buildImportPlan(
     baseUrl,
     baseUrlVariableKey,
     authWarnings,
+    collectionAuth,
     flattenedFolderCount: flattenedFolderCounter.count,
   }
 }
@@ -868,15 +1013,19 @@ export async function executeImport(
 
   // ── Step 1: Project ──────────────────────────────────────────────────────
   let projectId: string
+  // The collection's root auth becomes a new project's Default Auth, so the endpoints that
+  // inherited it import as 'inherit' instead of each carrying a copy. An existing project
+  // keeps its own Default Auth, so there they keep the copy.
+  const usesCollectionAuth = destination.mode === 'new' && plan.collectionAuth !== null
   if (destination.mode === 'new') {
-    // When the detected base URL came from a collection variable literally named `baseUrl`, that
-    // same variable is also promoted to a project variable in Step 4 below — writing the raw URL
-    // here too would make it a duplicate, and since project.base_url wouldn't reference {{baseUrl}},
-    // the variable would always win (resolveBaseUrl in interpolation.ts), making Project Settings'
-    // Base URL field permanently inert after import. Templating it lets the variable fill the
-    // placeholder instead of silently overriding a field that appears editable.
-    const projectBaseUrl = plan.baseUrlVariableKey === 'baseUrl' ? '{{baseUrl}}' : plan.baseUrl
-    const project = await createProject({ name: destination.name, base_url: projectBaseUrl })
+    const project = await createProject({
+      name: destination.name,
+      base_url: plan.baseUrl,
+      ...(plan.collectionAuth && {
+        default_auth_type: plan.collectionAuth.authType,
+        default_auth_config: plan.collectionAuth.authConfig as unknown as Record<string, string>,
+      }),
+    })
     projectId = project.id
     step('Created project')
   } else {
@@ -917,13 +1066,16 @@ export async function executeImport(
     const folderApiId = ep.folderId ? (folderIdMap.get(ep.folderId) ?? null) : null
     // Re-import overlap guard: ensure path doesn't start with the base URL's path segment
     const safePath = guardAgainstOverlap(ep.path, plan.baseUrl)
+    const inheritsProjectAuth = usesCollectionAuth && ep.inheritsCollectionAuth
     const created = await createEndpoint(projectId, {
       method: ep.method,
       path: safePath,
       name: ep.name,
-      auth_type: ep.authType,
-      auth_config: ep.authConfig,
+      description: ep.description,
+      auth_type: inheritsProjectAuth ? 'inherit' : ep.authType,
+      auth_config: inheritsProjectAuth ? null : ep.authConfig,
       folder_id: folderApiId,
+      query_params: ep.queryParams,
       headers: ep.headers,
       path_params: ep.pathParams,
       body: ep.body,
@@ -969,6 +1121,7 @@ export async function executeImport(
         request_method: ex.requestMethod,
         request_url: ex.requestUrl,
         request_headers: ex.requestHeaders,
+        request_query_params: ex.requestQueryParams,
         request_body: ex.requestBody,
       })
       result.exampleCount++

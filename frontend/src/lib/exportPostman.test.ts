@@ -1,0 +1,472 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import {
+  buildPostmanCollection,
+  postmanCollectionFileName,
+  toPostmanAuth,
+  POSTMAN_V21_SCHEMA,
+  type PostmanExportSource,
+  type PostmanFolderItem,
+  type PostmanRequestItem,
+} from './exportPostman'
+import { buildImportPlan, executeImport } from './importPostman'
+import type { AuthConfig } from './authInjector'
+import type { Endpoint } from '@/types/endpoint'
+import type { EndpointExample } from '@/types/example'
+import type { Folder } from '@/types/folder'
+import type { Project } from '@/types/project'
+import type { ProjectVariable } from '@/types/variable'
+
+// ── API mocks (the round trip runs the real importer against these) ───────────
+
+vi.mock('@/features/projects/api', () => ({ createProject: vi.fn() }))
+vi.mock('@/features/folders/api', () => ({ createFolder: vi.fn(), listFolders: vi.fn() }))
+vi.mock('@/features/endpoints/api', () => ({ createEndpoint: vi.fn(), updateEndpoint: vi.fn(), listEndpoints: vi.fn() }))
+vi.mock('@/features/dtos/api', () => ({ createDTO: vi.fn() }))
+vi.mock('@/features/resources/api', () => ({ createResource: vi.fn() }))
+vi.mock('@/features/fields/api', () => ({ createFieldForDTO: vi.fn(), createBatchFieldsForResource: vi.fn() }))
+vi.mock('@/features/examples/api', () => ({ createExample: vi.fn(), listExamples: vi.fn() }))
+vi.mock('@/features/variables/api', () => ({
+  createEnvironment: vi.fn(),
+  createEnvironmentVariable: vi.fn(),
+  createProjectVariable: vi.fn(),
+  listProjectVariables: vi.fn(),
+}))
+
+import { createProject } from '@/features/projects/api'
+import { createFolder } from '@/features/folders/api'
+import { createEndpoint } from '@/features/endpoints/api'
+import { createDTO } from '@/features/dtos/api'
+import { createExample } from '@/features/examples/api'
+import { createProjectVariable } from '@/features/variables/api'
+
+// ── Fixtures ──────────────────────────────────────────────────────────────────
+
+const TS = '2026-09-26T00:00:00Z'
+
+function project(overrides: Partial<Project> = {}): Project {
+  return {
+    id: 'p1',
+    name: 'Shop API',
+    description: 'Storefront endpoints',
+    base_url: 'https://api.example.com',
+    default_auth_type: 'bearer',
+    default_auth_config: { type: 'bearer', token: '{{token}}' },
+    is_verified: false,
+    my_role: 'owner',
+    my_can_edit: true,
+    member_count: 1,
+    created_at: TS,
+    updated_at: TS,
+    ...overrides,
+  }
+}
+
+function folder(id: string, name: string, parentId: string | null, order = 0): Folder {
+  return { id, project_id: 'p1', parent_id: parentId, name, order, created_at: TS, updated_at: TS }
+}
+
+function endpoint(id: string, overrides: Partial<Endpoint> = {}): Endpoint {
+  return {
+    id,
+    project_id: 'p1',
+    folder_id: null,
+    order: 0,
+    resource_id: null,
+    request_schema_id: null,
+    method: 'GET',
+    path: `/${id}`,
+    name: id,
+    description: null,
+    auth_type: 'inherit',
+    auth_config: null,
+    query_params: null,
+    headers: null,
+    path_params: null,
+    body: null,
+    body_mode: null,
+    created_at: TS,
+    updated_at: TS,
+    ...overrides,
+  }
+}
+
+function example(id: string, overrides: Partial<EndpointExample> = {}): EndpointExample {
+  return {
+    id,
+    endpoint_id: 'e1',
+    name: id,
+    request_method: null,
+    request_url: null,
+    request_headers: null,
+    request_query_params: null,
+    request_body: null,
+    response_status_code: 200,
+    response_body: null,
+    contract_snapshot: null,
+    order: 0,
+    created_at: TS,
+    updated_at: TS,
+    ...overrides,
+  }
+}
+
+function variable(key: string, value: string | null): ProjectVariable {
+  return { id: `v-${key}`, project_id: 'p1', key, value, created_at: TS, updated_at: TS }
+}
+
+function source(overrides: Partial<PostmanExportSource> = {}): PostmanExportSource {
+  return { project: project(), folders: [], endpoints: [], examplesByEndpoint: {}, variables: [], ...overrides }
+}
+
+const NO_VALUES = { includeVariableValues: false }
+
+function requestItem(item: unknown): PostmanRequestItem {
+  return item as PostmanRequestItem
+}
+
+// ── buildPostmanCollection ────────────────────────────────────────────────────
+
+describe('buildPostmanCollection', () => {
+  it('writes a v2.1 collection named after the project, with its description', () => {
+    const col = buildPostmanCollection(source(), NO_VALUES)
+    expect(col.info).toEqual({ name: 'Shop API', description: 'Storefront endpoints', schema: POSTMAN_V21_SCHEMA })
+  })
+
+  it('writes the Base URL as a baseUrl collection variable and prefixes every relative path with it', () => {
+    const col = buildPostmanCollection(source({ endpoints: [endpoint('e1', { path: '/users/:id' })] }), NO_VALUES)
+    expect(col.variable[0]).toEqual({ key: 'baseUrl', value: 'https://api.example.com' })
+    expect(requestItem(col.item[0]).request.url).toEqual({
+      raw: '{{baseUrl}}/users/:id',
+      host: ['{{baseUrl}}'],
+      path: ['users', ':id'],
+      variable: [{ key: 'id', value: '' }],
+    })
+  })
+
+  it('leaves an absolute-URL path alone, and writes no baseUrl when the project has none', () => {
+    const col = buildPostmanCollection(
+      source({ project: project({ base_url: null }), endpoints: [endpoint('e1', { path: 'https://other.example.com/ping' })] }),
+      NO_VALUES,
+    )
+    expect(col.variable).toEqual([])
+    expect(requestItem(col.item[0]).request.url).toEqual({ raw: 'https://other.example.com/ping' })
+  })
+
+  it('writes query params (disabled ones kept, but not in raw) and path param values', () => {
+    const col = buildPostmanCollection(source({
+      endpoints: [endpoint('e1', {
+        path: '/users/:id',
+        path_params: { id: '42' },
+        query_params: [
+          { key: 'page', value: '2', enabled: true },
+          { key: 'debug', value: '1', enabled: false },
+        ],
+      })],
+    }), NO_VALUES)
+    const url = requestItem(col.item[0]).request.url
+    expect(url.raw).toBe('{{baseUrl}}/users/:id?page=2')
+    expect(url.query).toEqual([{ key: 'page', value: '2' }, { key: 'debug', value: '1', disabled: true }])
+    expect(url.variable).toEqual([{ key: 'id', value: '42' }])
+  })
+
+  it('exports variable values only when asked to, and never the reserved baseUrl row', () => {
+    const vars = [variable('tenant', 'acme'), variable('secret', 's3cret'), variable('baseUrl', 'https://stale')]
+    const without = buildPostmanCollection(source({ variables: vars }), NO_VALUES)
+    const withValues = buildPostmanCollection(source({ variables: vars }), { includeVariableValues: true })
+    expect(without.variable).toEqual([
+      { key: 'baseUrl', value: 'https://api.example.com' },
+      { key: 'tenant', value: '' },
+      { key: 'secret', value: '' },
+    ])
+    expect(withValues.variable).toEqual([
+      { key: 'baseUrl', value: 'https://api.example.com' },
+      { key: 'tenant', value: 'acme' },
+      { key: 'secret', value: 's3cret' },
+    ])
+  })
+
+  it('nests folders in order, subfolders before requests', () => {
+    const col = buildPostmanCollection(source({
+      folders: [folder('f2', 'Second', null, 1), folder('f1', 'First', null, 0), folder('f1a', 'Inner', 'f1')],
+      endpoints: [
+        endpoint('root', { order: 0 }),
+        endpoint('b', { folder_id: 'f1', order: 1 }),
+        endpoint('a', { folder_id: 'f1', order: 0 }),
+        endpoint('deep', { folder_id: 'f1a' }),
+      ],
+    }), NO_VALUES)
+    expect(col.item.map((i) => i.name)).toEqual(['First', 'Second', 'root'])
+    const first = col.item[0] as PostmanFolderItem
+    expect(first.item.map((i) => i.name)).toEqual(['Inner', 'a', 'b'])
+    expect((first.item[0] as PostmanFolderItem).item.map((i) => i.name)).toEqual(['deep'])
+  })
+
+  it('places an endpoint whose folder is missing at the root instead of dropping it', () => {
+    const col = buildPostmanCollection(source({ endpoints: [endpoint('orphan', { folder_id: 'gone' })] }), NO_VALUES)
+    expect(col.item.map((i) => i.name)).toEqual(['orphan'])
+  })
+
+  it('exports Form and Raw bodies as raw JSON and URL-encoded bodies as urlencoded rows', () => {
+    const col = buildPostmanCollection(source({
+      endpoints: [
+        endpoint('form', { method: 'POST', body_mode: 'form', body: '{\n  "name": "Ann"\n}' }),
+        endpoint('raw', { method: 'PUT', body_mode: 'raw', body: '[1, 2]' }),
+        endpoint('enc', { method: 'PATCH', body_mode: 'urlencoded', body: 'a=1&msg=hello%20there&t=%7B%7Btoken%7D%7D' }),
+        endpoint('get', { method: 'GET', body_mode: 'raw', body: '{"ignored":true}' }),
+      ],
+    }), NO_VALUES)
+    const [form, raw, enc, get] = col.item.map((i) => requestItem(i).request.body)
+    expect(form).toEqual({ mode: 'raw', raw: '{\n  "name": "Ann"\n}', options: { raw: { language: 'json' } } })
+    expect(raw).toEqual({ mode: 'raw', raw: '[1, 2]', options: { raw: { language: 'json' } } })
+    expect(enc).toEqual({
+      mode: 'urlencoded',
+      urlencoded: [{ key: 'a', value: '1' }, { key: 'msg', value: 'hello there' }, { key: 't', value: '{{token}}' }],
+    })
+    // The app never sends a GET body, so none is exported.
+    expect(get).toBeUndefined()
+  })
+
+  it('writes the project Default Auth as collection auth, and no collection auth for none', () => {
+    expect(buildPostmanCollection(source(), NO_VALUES).auth).toEqual({
+      type: 'bearer',
+      bearer: [{ key: 'token', value: '{{token}}', type: 'string' }],
+    })
+    const none = buildPostmanCollection(source({ project: project({ default_auth_type: 'none', default_auth_config: null }) }), NO_VALUES)
+    expect(none.auth).toBeUndefined()
+  })
+
+  it('exports examples as saved responses, in order', () => {
+    const col = buildPostmanCollection(source({
+      endpoints: [endpoint('e1', { method: 'POST' })],
+      examplesByEndpoint: {
+        e1: [
+          example('Created', {
+            order: 1,
+            response_status_code: 201,
+            response_body: { id: 7 },
+            request_method: 'POST',
+            request_url: 'https://api.example.com/e1?dry=1',
+            request_headers: { 'X-Tenant': 'acme' },
+            request_query_params: { dry: '1' },
+            request_body: { name: 'Ann' },
+          }),
+          example('Empty', { order: 0, response_status_code: 204 }),
+        ],
+      },
+    }), NO_VALUES)
+    const [empty, created] = requestItem(col.item[0]).response
+    expect(empty).toMatchObject({ name: 'Empty', code: 204, body: '', header: [] })
+    expect(created).toEqual({
+      name: 'Created',
+      code: 201,
+      _postman_previewlanguage: 'json',
+      header: [{ key: 'Content-Type', value: 'application/json' }],
+      body: JSON.stringify({ id: 7 }, null, 2),
+      originalRequest: {
+        method: 'POST',
+        header: [{ key: 'X-Tenant', value: 'acme' }],
+        url: { raw: 'https://api.example.com/e1?dry=1', query: [{ key: 'dry', value: '1' }] },
+        body: { mode: 'raw', raw: JSON.stringify({ name: 'Ann' }, null, 2), options: { raw: { language: 'json' } } },
+      },
+    })
+  })
+})
+
+// ── toPostmanAuth ─────────────────────────────────────────────────────────────
+
+describe('toPostmanAuth', () => {
+  it('maps inherit to no auth block and none to noauth', () => {
+    expect(toPostmanAuth('inherit', null)).toBeUndefined()
+    expect(toPostmanAuth('none', null)).toEqual({ type: 'noauth' })
+  })
+
+  it('resolves legacy variable-name fields the way authInjector sends them', () => {
+    expect(toPostmanAuth('bearer', { type: 'bearer', tokenVariable: 'jwt' })?.bearer).toEqual([
+      { key: 'token', value: '{{jwt}}', type: 'string' },
+    ])
+    expect(toPostmanAuth('bearer', null)?.bearer).toEqual([{ key: 'token', value: '{{token}}', type: 'string' }])
+    expect(toPostmanAuth('basic', { type: 'basic' })?.basic).toEqual([
+      { key: 'username', value: '{{username}}', type: 'string' },
+      { key: 'password', value: '{{password}}', type: 'string' },
+    ])
+    expect(toPostmanAuth('api_key', { type: 'api_key', keyVariable: 'myKey' })?.apikey).toEqual([
+      { key: 'key', value: 'X-API-Key', type: 'string' },
+      { key: 'value', value: '{{myKey}}', type: 'string' },
+      { key: 'in', value: 'header', type: 'string' },
+    ])
+  })
+
+  it('sends a custom bearer scheme as the whole Authorization header value', () => {
+    expect(toPostmanAuth('bearer', { type: 'bearer', token: '{{t}}', scheme: 'Token' })).toEqual({
+      type: 'apikey',
+      apikey: [
+        { key: 'key', value: 'Authorization', type: 'string' },
+        { key: 'value', value: 'Token {{t}}', type: 'string' },
+        { key: 'in', value: 'header', type: 'string' },
+      ],
+    })
+  })
+})
+
+describe('postmanCollectionFileName', () => {
+  it("uses Postman's naming and strips characters a file name can't hold", () => {
+    expect(postmanCollectionFileName('Shop API')).toBe('Shop API.postman_collection.json')
+    expect(postmanCollectionFileName('a/b:c')).toBe('a b c.postman_collection.json')
+    expect(postmanCollectionFileName('///')).toBe('collection.postman_collection.json')
+  })
+})
+
+// ── Round trip: export → import ───────────────────────────────────────────────
+
+describe('round trip through the Postman importer', () => {
+  const bearer: AuthConfig = { type: 'bearer', token: '{{adminToken}}' }
+  const basic: AuthConfig = { type: 'basic', username: '{{user}}', password: '{{pass}}' }
+  const headerKey: AuthConfig = { type: 'api_key', keyVariable: '{{apiKey}}', keyLocation: 'header', keyHeader: 'X-Key' }
+  const queryKey: AuthConfig = { type: 'api_key', keyVariable: '{{apiKey}}', keyLocation: 'query', keyParamName: 'key' }
+
+  const rich = source({
+    folders: [folder('f-users', 'Users', null, 0), folder('f-admin', 'Admin', 'f-users', 0), folder('f-misc', 'Misc', null, 1)],
+    endpoints: [
+      endpoint('list', {
+        name: 'List users',
+        folder_id: 'f-users',
+        path: '/api/users',
+        description: 'Paginated',
+        query_params: [{ key: 'page', value: '1', enabled: true }, { key: 'debug', value: 'true', enabled: false }],
+        headers: [{ key: 'X-Tenant', value: '{{tenant}}', enabled: true }, { key: 'X-Trace', value: '1', enabled: false }],
+      }),
+      endpoint('show', { name: 'Show user', folder_id: 'f-users', order: 1, path: '/users/:id', path_params: { id: '42' }, auth_type: 'none' }),
+      endpoint('create', { name: 'Create user', folder_id: 'f-admin', method: 'POST', path: '/users', auth_type: 'bearer', auth_config: bearer, body_mode: 'raw', body: '{"name":"Ann","tags":["a"]}' }),
+      endpoint('login', { name: 'Login', folder_id: 'f-misc', method: 'POST', path: '/login', auth_type: 'basic', auth_config: basic, body_mode: 'urlencoded', body: 'grant=password&scope=read%20write' }),
+      endpoint('keyh', { name: 'Header key', folder_id: 'f-misc', order: 1, path: '/h', auth_type: 'api_key', auth_config: headerKey }),
+      endpoint('keyq', { name: 'Query key', folder_id: 'f-misc', order: 2, path: '/q', auth_type: 'api_key', auth_config: queryKey }),
+      endpoint('ping', { name: 'Ping', path: 'https://status.example.org/ping' }),
+    ],
+    examplesByEndpoint: {
+      create: [example('Created', {
+        response_status_code: 201,
+        response_body: { id: 'u1', name: 'Ann' },
+        request_method: 'POST',
+        request_url: 'https://api.example.com/users?notify=1',
+        request_headers: { 'X-Tenant': 'acme' },
+        request_query_params: { notify: '1' },
+        request_body: { name: 'Ann' },
+      })],
+    },
+    variables: [variable('tenant', 'acme'), variable('apiKey', 'k-123')],
+  })
+
+  let folderSeq = 0
+  beforeEach(() => {
+    vi.clearAllMocks()
+    folderSeq = 0
+    vi.mocked(createProject).mockResolvedValue(project({ id: 'new-project' }))
+    vi.mocked(createFolder).mockImplementation(async (_projectId, payload) => folder(`api-f${++folderSeq}`, payload.name, payload.parent_id ?? null))
+    vi.mocked(createEndpoint).mockImplementation(async (_projectId, payload) => endpoint(`api-${payload.name}`))
+    vi.mocked(createDTO).mockResolvedValue({ id: 'dto' } as Awaited<ReturnType<typeof createDTO>>)
+    vi.mocked(createExample).mockResolvedValue(example('x'))
+    vi.mocked(createProjectVariable).mockResolvedValue(variable('x', null))
+  })
+
+  async function roundTrip(options = { includeVariableValues: true }) {
+    // Through JSON text, exactly as a downloaded file would be read back.
+    const file = JSON.parse(JSON.stringify(buildPostmanCollection(rich, options))) as unknown
+    const plan = buildImportPlan(file, null)
+    await executeImport(plan, { mode: 'new', name: 'Shop API' }, () => {})
+    return plan
+  }
+
+  it('imports without auth warnings and recreates the project Base URL and Default Auth', async () => {
+    const plan = await roundTrip()
+    expect(plan.authWarnings).toEqual([])
+    expect(createProject).toHaveBeenCalledWith({
+      name: 'Shop API',
+      base_url: 'https://api.example.com',
+      default_auth_type: 'bearer',
+      default_auth_config: { type: 'bearer', token: '{{token}}' },
+    })
+  })
+
+  it('recreates the same folder tree', async () => {
+    await roundTrip()
+    const created = vi.mocked(createFolder).mock.calls.map(([, payload]) => payload)
+    const users = created.findIndex((f) => f.name === 'Users') + 1
+    expect(created).toEqual(expect.arrayContaining([
+      { name: 'Users', parent_id: null },
+      { name: 'Misc', parent_id: null },
+      { name: 'Admin', parent_id: `api-f${users}` },
+    ]))
+    expect(created).toHaveLength(3)
+  })
+
+  it('recreates every endpoint with the same request and auth, every auth type included', async () => {
+    await roundTrip()
+    const byName = Object.fromEntries(vi.mocked(createEndpoint).mock.calls.map(([, payload]) => [payload.name, payload]))
+    expect(Object.keys(byName)).toHaveLength(rich.endpoints.length)
+
+    for (const original of rich.endpoints) {
+      const imported = byName[original.name!]
+      const expectedBody = original.method === 'GET' ? null : original.body
+      expect(imported, original.name!).toMatchObject({
+        method: original.method,
+        path: original.path,
+        description: original.description,
+        auth_type: original.auth_type,
+        auth_config: original.auth_config,
+        query_params: original.query_params,
+        headers: original.headers,
+        path_params: original.path_params,
+        body: expectedBody,
+      })
+    }
+
+    // Raw and URL-encoded keep their mode; Form (not used above) would come back as Raw JSON.
+    expect(byName['Create user'].body_mode).toBe('raw')
+    expect(byName['Login'].body_mode).toBe('urlencoded')
+  })
+
+  it('brings a Form body back as the same JSON, in Raw mode', async () => {
+    const formSource = source({
+      endpoints: [endpoint('form', { name: 'Form', method: 'POST', body_mode: 'form', body: '{\n  "name": "Ann"\n}' })],
+    })
+    const plan = buildImportPlan(JSON.parse(JSON.stringify(buildPostmanCollection(formSource, NO_VALUES))), null)
+    expect(plan.endpoints[0]).toMatchObject({ body: '{\n  "name": "Ann"\n}', bodyMode: 'raw' })
+  })
+
+  it('recreates examples', async () => {
+    await roundTrip()
+    expect(createExample).toHaveBeenCalledTimes(1)
+    expect(createExample).toHaveBeenCalledWith('api-Create user', {
+      name: 'Created',
+      response_status_code: 201,
+      response_body: { id: 'u1', name: 'Ann' },
+      request_method: 'POST',
+      request_url: 'https://api.example.com/users?notify=1',
+      request_headers: { 'X-Tenant': 'acme' },
+      request_query_params: { notify: '1' },
+      request_body: { name: 'Ann' },
+    })
+  })
+
+  it('recreates project variables, with or without their values', async () => {
+    await roundTrip({ includeVariableValues: true })
+    expect(vi.mocked(createProjectVariable).mock.calls.map(([, payload]) => payload)).toEqual([
+      { key: 'tenant', value: 'acme' },
+      { key: 'apiKey', value: 'k-123' },
+    ])
+
+    vi.mocked(createProjectVariable).mockClear()
+    await roundTrip({ includeVariableValues: false })
+    expect(vi.mocked(createProjectVariable).mock.calls.map(([, payload]) => payload)).toEqual([
+      { key: 'tenant', value: '' },
+      { key: 'apiKey', value: '' },
+    ])
+  })
+
+  it('keeps a templated Base URL', async () => {
+    const templated = source({ project: project({ base_url: 'https://{{host}}/v2' }), endpoints: [endpoint('e1', { path: '/items' })] })
+    const plan = buildImportPlan(JSON.parse(JSON.stringify(buildPostmanCollection(templated, NO_VALUES))), null)
+    expect(plan.baseUrl).toBe('https://{{host}}/v2')
+    expect(plan.endpoints[0].path).toBe('/items')
+  })
+})

@@ -7,6 +7,7 @@ import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
 import { BulkRemoveEndpointString } from '@/features/endpoints/components/BulkRemoveEndpointString'
+import { ExportPostmanSection } from '@/features/projects/components/ExportPostmanSection'
 import { VerifiedBadge } from '@/components/VerifiedBadge'
 import { canEditProject } from '@/lib/permissions'
 import type { Project } from '@/types/project'
@@ -70,6 +71,9 @@ export function OverviewTab({ project }: OverviewTabProps) {
             <BulkRemoveEndpointString projectId={project.id} />
           </div>
         )}
+        <div className="pt-2 border-t border-border">
+          <ExportPostmanSection project={project} />
+        </div>
       </div>
     )
   }
@@ -127,6 +131,9 @@ export function OverviewTab({ project }: OverviewTabProps) {
       </div>
       <div className="pt-2 border-t border-border">
         <BulkRemoveEndpointString projectId={project.id} />
+      </div>
+      <div className="pt-2 border-t border-border">
+        <ExportPostmanSection project={project} />
       </div>
     </div>
   )

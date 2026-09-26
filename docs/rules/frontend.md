@@ -142,6 +142,14 @@ The importer (`src/lib/importPostman.ts`) is a pure TypeScript module with no Re
 
 The React layer (`ImportPreviewDialog`) handles file selection, preview (counts before any calls), progress display, and the success/error toast. It does not contain parsing or sequencing logic.
 
+## Postman Export
+
+The exporter (`src/lib/exportPostman.ts`) is the importer's counterpart and follows the same split: `loadPostmanExportSource()` fetches through the existing list endpoints, `buildPostmanCollection()` is a pure function from that data to a Postman v2.1 collection, and the React layer (`ExportPostmanSection`, Project Settings → Overview) only triggers the download. No backend endpoint is involved.
+
+- Export and import round-trip: a change to either side keeps `exportPostman.test.ts`'s round-trip suite green (every auth type, body mode, folder nesting, examples, variables).
+- Variable values are written only when the user opts in (`includeVariableValues`); the reserved `baseUrl` row is never exported as a variable — the project's `base_url` is written as the `baseUrl` collection variable instead.
+- Bodies follow what Send dispatches (`BODY_METHODS`, Form rows as JSON), and auth follows what `authInjector.ts` sends, legacy variable-name fields included.
+
 ---
 
 ## Variable Intelligence
