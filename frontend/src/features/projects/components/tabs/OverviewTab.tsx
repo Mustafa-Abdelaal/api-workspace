@@ -8,6 +8,7 @@ import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
 import { BulkRemoveEndpointString } from '@/features/endpoints/components/BulkRemoveEndpointString'
 import { VerifiedBadge } from '@/components/VerifiedBadge'
+import { canEditProject } from '@/lib/permissions'
 import type { Project } from '@/types/project'
 
 interface OverviewTabProps {
@@ -16,7 +17,7 @@ interface OverviewTabProps {
 
 export function OverviewTab({ project }: OverviewTabProps) {
   const isOwner = project.my_role === 'owner'
-  const canEditEndpoints = project.my_role === 'owner' || project.my_role === 'backend'
+  const canEditEndpoints = canEditProject(project)
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description ?? '')
   const [baseUrl, setBaseUrl] = useState(project.base_url ?? '')

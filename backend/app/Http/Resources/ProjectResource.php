@@ -22,6 +22,7 @@ class ProjectResource extends JsonResource
             'default_auth_config' => $this->default_auth_config,
             'is_verified' => (bool) $this->is_verified,
             'my_role' => $myMember?->role->value,
+            'my_can_edit' => $myMember?->canEdit() ?? false,
             'member_count' => $members->count(),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

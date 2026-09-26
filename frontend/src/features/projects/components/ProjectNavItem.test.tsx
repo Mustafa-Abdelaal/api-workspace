@@ -110,6 +110,13 @@ describe('ProjectNavItem', () => {
     expect(screen.getByRole('textbox', { name: 'Project name' })).toBeInTheDocument()
   })
 
+  it('does not enter edit mode on double-click for a non-owner, even one who can edit (renaming is the owner\'s)', async () => {
+    const user = userEvent.setup()
+    renderItem({ project: { ...mockProject, my_role: 'backend', my_can_edit: true } })
+    await user.dblClick(screen.getByText(mockProject.name))
+    expect(screen.queryByRole('textbox', { name: 'Project name' })).not.toBeInTheDocument()
+  })
+
   it('pre-fills the rename input with the current project name', async () => {
     const user = userEvent.setup()
     renderItem()

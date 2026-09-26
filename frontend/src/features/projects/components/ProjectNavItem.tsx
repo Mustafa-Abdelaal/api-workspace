@@ -66,7 +66,9 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
   // After a successful delete the row lingers until the list refetch drops it, so it stays
   // "open" then — focusing it would let Enter select the deleted project.
   useFocusOnClose(isEditing || isPendingDelete || deleteProject.isSuccess, selectButtonRef)
-  const canEdit = canEditProject(project.my_role)
+  const canEdit = canEditProject(project)
+  // Renaming is the owner's (the server 404s anyone else, ADR 025).
+  const isOwner = project.my_role === 'owner'
   const queryClient = useQueryClient()
 
   function handleSelect() {
@@ -161,7 +163,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
             <span
               className="min-w-0 flex-1 truncate"
               title={project.name}
-              onDoubleClick={(e) => { e.stopPropagation(); setIsEditing(true) }}
+              onDoubleClick={isOwner ? (e) => { e.stopPropagation(); setIsEditing(true) } : undefined}
             >
               {project.name}
             </span>

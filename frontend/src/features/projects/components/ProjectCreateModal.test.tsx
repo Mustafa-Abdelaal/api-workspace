@@ -99,7 +99,7 @@ describe('ProjectCreateModal', () => {
           resolve = () =>
             res(
               HttpResponse.json(
-                { data: { id: mockCreatedProjectId, name: 'NewProj', description: null, base_url: null, default_auth_type: 'none', default_auth_config: null, my_role: 'owner', member_count: 1, created_at: '', updated_at: '' } },
+                { data: { id: mockCreatedProjectId, name: 'NewProj', description: null, base_url: null, default_auth_type: 'none', default_auth_config: null, my_role: 'owner', my_can_edit: true, member_count: 1, created_at: '', updated_at: '' } },
                 { status: 201 },
               ) as unknown as Response,
             )

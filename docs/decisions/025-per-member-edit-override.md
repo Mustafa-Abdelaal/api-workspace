@@ -50,12 +50,12 @@ Granting edit gives the editor tier and nothing more — it does not let a membe
 
 ### The project update gap is closed (addendum, confirmed separately)
 
-`PATCH /api/projects/{project}` goes through `ProjectService::update`, which today checks only membership, so any member can change Name, Description, Base URL and Default Auth through the API. With edit now revocable, that would let a revoked member keep changing Default Auth. In B2, `ProjectService::update`:
+`PATCH /api/projects/{project}` goes through `ProjectService::update`, which checked only membership, so any member could change Name, Description, Base URL and Default Auth through the API. With edit now revocable, that would let a revoked member keep changing Default Auth. `ProjectService::update` now:
 
-- calls `enforceOwner` (404) when the request contains `name`, `description` or `base_url`;
-- calls `assertCanEdit` (404) when it contains `default_auth_type` or `default_auth_config`.
+- calls the owner check (404) when the request contains `name` or `description`;
+- calls `assertCanEdit` (404) when it contains `base_url`, `default_auth_type` or `default_auth_config`.
 
-This matches what the UI already allows, so only a member calling the API directly sees a difference. The handbook's "one genuine gap" paragraph is rewritten in the same slice.
+Base URL follows the edit right rather than the owner because the UI already let Backend members change it from the Variables panel; only the Overview tab restricted it to the owner (and still does — a stricter UI breaks nothing). Renaming, on the other hand, was open to every member through the sidebar's double-click rename, so that rename is now offered to the owner only. The handbook's "one genuine gap" paragraph is rewritten in the same slice.
 
 ### API contract (additive only, Rule 10)
 
@@ -104,4 +104,4 @@ Only the project owner — the same check (`findWithOwnerCheck` → `enforceOwne
 
 Confirmed by the user on 2026-09-25, as written (the model, the migration, the API contract and owner-only setting), before B2 started. Phase 7 B1.
 
-The independent review then found the *Context* table wrong about `ProjectService::update`: that endpoint has no server-side role check. The user separately confirmed closing that gap in B2, the same day (*The project update gap is closed* above).
+The independent review then found the *Context* table wrong about `ProjectService::update`: that endpoint has no server-side role check. The user separately confirmed closing that gap in B2, the same day. While implementing B2 it turned out the UI already let Backend members change Base URL (Variables panel) and every member rename a project (sidebar), so the user chose the final split — Name/Description owner-only, Base URL and Default Auth on the edit right (*The project update gap is closed* above).

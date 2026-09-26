@@ -406,6 +406,194 @@ class ProjectMemberControllerTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // PUT /api/members/{member} — can_edit (ADR 025)
+    // -------------------------------------------------------------------------
+
+    public function test_update_grants_edit_to_qa_member(): void
+    {
+        [$owner, $projectMember] = $this->ownerAndMember('qa');
+
+        $this->actingAs($owner)
+            ->putJson("/api/members/{$projectMember->id}", ['can_edit' => true])
+            ->assertOk()
+            ->assertJsonPath('data.role', 'qa')
+            ->assertJsonPath('data.can_edit', true)
+            ->assertJsonPath('data.edit_override', true);
+
+        $this->assertDatabaseHas('project_members', ['id' => $projectMember->id, 'role' => 'qa', 'edit_override' => true]);
+    }
+
+    public function test_update_revokes_edit_from_backend_member(): void
+    {
+        [$owner, $projectMember] = $this->ownerAndMember('backend');
+
+        $this->actingAs($owner)
+            ->putJson("/api/members/{$projectMember->id}", ['can_edit' => false])
+            ->assertOk()
+            ->assertJsonPath('data.can_edit', false)
+            ->assertJsonPath('data.edit_override', false);
+
+        $this->assertDatabaseHas('project_members', ['id' => $projectMember->id, 'edit_override' => false]);
+    }
+
+    public function test_update_stores_no_override_when_can_edit_matches_role_default(): void
+    {
+        [$owner, $projectMember] = $this->ownerAndMember('qa', true);
+
+        $this->actingAs($owner)
+            ->putJson("/api/members/{$projectMember->id}", ['can_edit' => false])
+            ->assertOk()
+            ->assertJsonPath('data.can_edit', false)
+            ->assertJsonPath('data.edit_override', null);
+
+        $this->assertDatabaseHas('project_members', ['id' => $projectMember->id, 'edit_override' => null]);
+    }
+
+    public function test_role_change_drops_override_that_matches_new_role_default(): void
+    {
+        [$owner, $projectMember] = $this->ownerAndMember('qa', true);
+
+        $this->actingAs($owner)
+            ->putJson("/api/members/{$projectMember->id}", ['role' => 'backend'])
+            ->assertOk()
+            ->assertJsonPath('data.can_edit', true)
+            ->assertJsonPath('data.edit_override', null);
+    }
+
+    public function test_role_change_keeps_override_that_still_differs(): void
+    {
+        [$owner, $projectMember] = $this->ownerAndMember('qa', true);
+
+        $this->actingAs($owner)
+            ->putJson("/api/members/{$projectMember->id}", ['role' => 'frontend'])
+            ->assertOk()
+            ->assertJsonPath('data.role', 'frontend')
+            ->assertJsonPath('data.can_edit', true)
+            ->assertJsonPath('data.edit_override', true);
+    }
+
+    public function test_combined_role_and_can_edit_normalise_against_new_role(): void
+    {
+        [$owner, $projectMember] = $this->ownerAndMember('qa');
+
+        $this->actingAs($owner)
+            ->putJson("/api/members/{$projectMember->id}", ['role' => 'backend', 'can_edit' => true])
+            ->assertOk()
+            ->assertJsonPath('data.role', 'backend')
+            ->assertJsonPath('data.edit_override', null);
+    }
+
+    public function test_update_rejects_can_edit_on_owner_row(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $ownerRow = $project->members()->where('user_id', $owner->id)->firstOrFail();
+
+        $this->actingAs($owner)
+            ->putJson("/api/members/{$ownerRow->id}", ['can_edit' => false])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['can_edit']);
+
+        $this->assertDatabaseHas('project_members', ['id' => $ownerRow->id, 'edit_override' => null]);
+    }
+
+    public function test_update_requires_role_or_can_edit(): void
+    {
+        [$owner, $projectMember] = $this->ownerAndMember('qa');
+
+        $this->actingAs($owner)
+            ->putJson("/api/members/{$projectMember->id}", [])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['role', 'can_edit']);
+    }
+
+    public function test_update_rejects_non_boolean_can_edit(): void
+    {
+        [$owner, $projectMember] = $this->ownerAndMember('qa');
+
+        $this->actingAs($owner)
+            ->putJson("/api/members/{$projectMember->id}", ['can_edit' => 'yes please'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['can_edit']);
+    }
+
+    public function test_update_can_edit_returns_404_for_non_owner(): void
+    {
+        [, $projectMember] = $this->ownerAndMember('backend');
+        $backendUser = User::find($projectMember->user_id);
+
+        $this->actingAs($backendUser)
+            ->putJson("/api/members/{$projectMember->id}", ['can_edit' => false])
+            ->assertStatus(404);
+
+        $this->assertDatabaseHas('project_members', ['id' => $projectMember->id, 'edit_override' => null]);
+    }
+
+    public function test_update_can_edit_requires_authentication(): void
+    {
+        $projectMember = ProjectMember::factory()->qa()->create();
+
+        $this->putJson("/api/members/{$projectMember->id}", ['can_edit' => true])->assertStatus(401);
+    }
+
+    public function test_store_can_grant_edit_up_front(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $qa = User::factory()->create();
+
+        $this->actingAs($owner)
+            ->postJson("/api/projects/{$project->id}/members", ['user_id' => $qa->id, 'role' => 'qa', 'can_edit' => true])
+            ->assertStatus(201)
+            ->assertJsonPath('data.can_edit', true)
+            ->assertJsonPath('data.edit_override', true);
+    }
+
+    public function test_store_stores_no_override_when_can_edit_matches_role_default(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $backend = User::factory()->create();
+
+        $this->actingAs($owner)
+            ->postJson("/api/projects/{$project->id}/members", ['user_id' => $backend->id, 'role' => 'backend', 'can_edit' => true])
+            ->assertStatus(201)
+            ->assertJsonPath('data.can_edit', true)
+            ->assertJsonPath('data.edit_override', null);
+
+        $this->assertDatabaseHas('project_members', ['project_id' => $project->id, 'user_id' => $backend->id, 'edit_override' => null]);
+    }
+
+    public function test_store_rejects_non_boolean_can_edit(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $qa = User::factory()->create();
+
+        $this->actingAs($owner)
+            ->postJson("/api/projects/{$project->id}/members", ['user_id' => $qa->id, 'role' => 'qa', 'can_edit' => 'maybe'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['can_edit']);
+
+        $this->assertDatabaseMissing('project_members', ['project_id' => $project->id, 'user_id' => $qa->id]);
+    }
+
+    /** @return array{User, ProjectMember} */
+    private function ownerAndMember(string $role, ?bool $editOverride = null): array
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        /** @var ProjectMember $projectMember */
+        $projectMember = ProjectMember::factory()->{$role}()->create([
+            'project_id' => $project->id,
+            'user_id' => User::factory()->create()->id,
+            'edit_override' => $editOverride,
+        ]);
+
+        return [$owner, $projectMember];
+    }
+
+    // -------------------------------------------------------------------------
     // DELETE /api/members/{member}
     // -------------------------------------------------------------------------
 

@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\DataTransferObjects\EnvironmentAuthConfigDTO;
-use App\Enums\ProjectRole;
 use App\Models\Environment;
 use App\Models\EnvironmentAuthConfig;
 use App\Models\User;
@@ -42,7 +41,7 @@ class EnvironmentAuthConfigService extends BaseService
 
     public function update(Environment $environment, User $user, EnvironmentAuthConfigDTO $dto): EnvironmentAuthConfig
     {
-        $this->projectMemberService->assertRole($environment->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($environment->project, $user);
         $this->validateBeforeUpdate($environment, $dto);
 
         $config = $this->findForEnvironment($environment);

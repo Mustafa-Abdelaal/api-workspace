@@ -21,6 +21,8 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     default_auth_type: 'none',
     default_auth_config: null,
     my_role: 'owner',
+    // The server's role default (ADR 025); pass my_can_edit to model an override.
+    my_can_edit: overrides.my_role === undefined || overrides.my_role === 'owner' || overrides.my_role === 'backend',
     member_count: 1,
     is_verified: false,
     created_at: '2026-01-01T00:00:00.000000Z',

@@ -28,6 +28,7 @@ function mockProject(myRole: ProjectRole | null): Project {
     default_auth_type: 'none',
     default_auth_config: null,
     my_role: myRole,
+    my_can_edit: myRole === 'owner' || myRole === 'backend',
     member_count: 1,
     is_verified: false,
     created_at: '',

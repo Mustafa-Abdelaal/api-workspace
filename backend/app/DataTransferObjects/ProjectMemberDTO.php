@@ -9,6 +9,7 @@ final class ProjectMemberDTO extends BaseDTO
         public readonly ?string $role = null,
         public readonly ?string $name = null,
         public readonly ?string $email = null,
+        public readonly ?bool $canEdit = null,
         private readonly array $provided = [],
     ) {}
 
@@ -19,6 +20,7 @@ final class ProjectMemberDTO extends BaseDTO
             role: $data['role'] ?? null,
             name: $data['name'] ?? null,
             email: $data['email'] ?? null,
+            canEdit: array_key_exists('can_edit', $data) ? (bool) $data['can_edit'] : null,
             provided: array_keys($data),
         );
     }
@@ -30,6 +32,7 @@ final class ProjectMemberDTO extends BaseDTO
             'role' => $this->role,
             'name' => $this->name,
             'email' => $this->email,
+            'can_edit' => $this->canEdit,
         ], array_flip($this->provided));
     }
 
@@ -40,6 +43,7 @@ final class ProjectMemberDTO extends BaseDTO
             'role' => ['sometimes', 'string'],
             'name' => ['sometimes', 'string'],
             'email' => ['sometimes', 'string'],
+            'can_edit' => ['sometimes', 'boolean'],
         ];
     }
 }

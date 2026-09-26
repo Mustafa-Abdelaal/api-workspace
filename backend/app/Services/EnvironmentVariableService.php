@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\DataTransferObjects\EnvironmentVariableDTO;
-use App\Enums\ProjectRole;
 use App\Models\Environment;
 use App\Models\EnvironmentVariable;
 use App\Models\User;
@@ -31,7 +30,7 @@ class EnvironmentVariableService extends BaseService
 
     public function create(Environment $environment, User $user, EnvironmentVariableDTO $dto): EnvironmentVariable
     {
-        $this->projectMemberService->assertRole($environment->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($environment->project, $user);
         $this->validateBeforeCreate($environment, $dto);
 
         $variable = $environment->variables()->create($dto->toArray());
@@ -50,7 +49,7 @@ class EnvironmentVariableService extends BaseService
 
     public function update(EnvironmentVariable $environmentVariable, User $user, EnvironmentVariableDTO $dto): EnvironmentVariable
     {
-        $this->projectMemberService->assertRole($environmentVariable->environment->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($environmentVariable->environment->project, $user);
         $this->validateBeforeUpdate($environmentVariable, $dto);
 
         $data = $dto->toArray();
@@ -66,7 +65,7 @@ class EnvironmentVariableService extends BaseService
 
     public function delete(EnvironmentVariable $environmentVariable, User $user): void
     {
-        $this->projectMemberService->assertRole($environmentVariable->environment->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($environmentVariable->environment->project, $user);
 
         $environment = $environmentVariable->environment;
         $key = $environmentVariable->key;

@@ -136,15 +136,16 @@ Projects are owned via `projects.created_by` and accessed via `project_members`.
 
 Authorization is scoped through membership (`whereHas('members', fn ($q) => $q->where('user_id', $user->id))`). The owner is always the `created_by` user and holds `ProjectRole::Owner` in `project_members`. All other roles are assigned by the owner.
 
-`ProjectResource` includes `my_role` (the authenticated user's role in that project) and `member_count`. These are resolved from the eager-loaded `members` relation — no extra queries.
+`ProjectResource` includes `my_role` (the authenticated user's role in that project), `my_can_edit` (their effective edit right) and `member_count`. These are resolved from the eager-loaded `members` relation — no extra queries.
 
 `ProjectRole` enum values: `owner` · `backend` · `frontend` · `qa`.
 
-Permission matrix enforced in services (`ProjectMemberService::assertRole`, Phase 5.10 Track B):
-- `owner`/`backend` — full write access: endpoints, folders, contracts (DTOs/Resources/Fields), environments, variables, `project_default_headers`, `default_auth_type`/`default_auth_config`. Only `owner` additionally controls membership management and project deletion.
-- `frontend`/`qa` — execute requests, view/copy/inspect responses, create/update endpoint examples, switch the active environment. Cannot mutate endpoints, folders, contracts, environments, or variables — including via the one-click "Generate from body"/"Extract as Resource" inference actions, which call the same gated create endpoints as manual authoring.
+Edit rights (ADR 025) — the one definition is `ProjectMember::canEdit()`: the `owner` always edits; anyone else follows `project_members.edit_override` when set, else `ProjectRole::editsByDefault()` (`owner`/`backend` → yes, `frontend`/`qa` → no). Only the project owner sets the override (`PATCH /api/members/{member}` `can_edit`); the server stores it only while it differs from the role default.
+- **Edit right** — write access to endpoints, folders, contracts (DTOs/Resources/Fields), environments (variables, Login Token Automation), project variables, `project_default_headers`, and the project's `base_url`/`default_auth_type`/`default_auth_config`.
+- **Owner only** — the project's `name`/`description`, membership management (roles and edit overrides), and project deletion.
+- **Any member** — execute requests, view/copy/inspect responses, create/update endpoint examples, Workflows and their runs, request history, personal variable overrides, switch the active environment. Members without the edit right cannot mutate the edit-gated content above — including via the one-click "Generate from body"/"Extract as Resource" inference actions, which call the same gated create endpoints as manual authoring.
 
-All nine mutating services (`EndpointService`, `FolderService`, `ResourceService`, `RequestDTOService`, `FieldService`, `EnvironmentService`, `EnvironmentVariableService`, `ProjectVariableService`, `ProjectDefaultHeaderService`) call `ProjectMemberService::assertRole($project, $user, [Owner, Backend])` before mutating; wrong-role attempts get `ModelNotFoundException` (404), matching the hide-existence pattern. `EndpointExampleService` and `Environment::activate()` are intentionally ungated.
+Every edit-gated service (`EndpointService`, `FolderService`, `ResourceService`, `RequestDTOService`, `FieldService`, `EnvironmentService`, `EnvironmentVariableService`, `EnvironmentAuthConfigService`, `ProjectVariableService`, `ProjectDefaultHeaderService`, and `ProjectService::update` for `base_url`/`default_auth_*`) calls `ProjectMemberService::assertCanEdit($project, $user)` before mutating — never an inline role list. A denied attempt gets `ModelNotFoundException` (404), matching the hide-existence pattern. `EndpointExampleService` and `Environment::activate()` are intentionally ungated.
 
 ---
 

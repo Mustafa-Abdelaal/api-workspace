@@ -48,6 +48,7 @@ describe('useCreateProject — cache invalidation', () => {
       default_auth_type: 'none',
       default_auth_config: null,
       my_role: 'owner',
+      my_can_edit: true,
       member_count: 1,
       is_verified: false,
       created_at: '2026-05-27T00:00:00.000000Z',

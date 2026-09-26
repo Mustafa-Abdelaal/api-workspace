@@ -129,7 +129,7 @@ interface HeadersTabProps {
 }
 
 export function HeadersTab({ project }: HeadersTabProps) {
-  const canEdit = canEditProject(project.my_role)
+  const canEdit = canEditProject(project)
   const { data: headers, isLoading } = useProjectDefaultHeaders(project.id)
   const suggestions = useAllVariableSuggestions()
 

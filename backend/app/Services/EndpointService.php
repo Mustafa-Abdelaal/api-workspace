@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\DataTransferObjects\EndpointDTO;
-use App\Enums\ProjectRole;
 use App\Models\Endpoint;
 use App\Models\Project;
 use App\Models\User;
@@ -32,7 +31,7 @@ class EndpointService extends BaseService
 
     public function create(Project $project, User $user, EndpointDTO $dto): Endpoint
     {
-        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($project, $user);
         $this->validateBeforeCreate($project, $dto);
 
         $data = $dto->toArray();
@@ -55,7 +54,7 @@ class EndpointService extends BaseService
 
     public function update(Endpoint $endpoint, User $user, EndpointDTO $dto): Endpoint
     {
-        $this->projectMemberService->assertRole($endpoint->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($endpoint->project, $user);
         $this->validateBeforeUpdate($endpoint, $dto);
         $endpoint->update($dto->toArray());
 
@@ -72,7 +71,7 @@ class EndpointService extends BaseService
      */
     public function bulkUpdateAuth(Project $project, User $user, array $endpointIds, string $authType, ?array $authConfig): Collection
     {
-        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($project, $user);
 
         return DB::transaction(function () use ($project, $endpointIds, $authType, $authConfig) {
             $endpoints = $project->endpoints()->whereIn('id', $endpointIds)->get();
@@ -86,13 +85,13 @@ class EndpointService extends BaseService
 
     public function delete(Endpoint $endpoint, User $user): void
     {
-        $this->projectMemberService->assertRole($endpoint->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($endpoint->project, $user);
         $endpoint->delete();
     }
 
     public function duplicate(Endpoint $source, User $user): Endpoint
     {
-        $this->projectMemberService->assertRole($source->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($source->project, $user);
 
         $maxOrder = $source->project->endpoints()
             ->where('folder_id', $source->folder_id)

@@ -21,7 +21,8 @@ class UpdateProjectMemberRequest extends FormRequest
         );
 
         return [
-            'role' => ['required', 'string', Rule::in($assignableRoles)],
+            'role' => ['required_without:can_edit', 'string', Rule::in($assignableRoles)],
+            'can_edit' => ['required_without:role', 'boolean'],
         ];
     }
 }

@@ -762,7 +762,7 @@ function ProjectTab() {
   const clearPendingVariableKeyToFocus = useUIStore((s) => s.clearPendingVariableKeyToFocus)
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === selectedProjectId)
-  const canEdit = canEditProject(project?.my_role)
+  const canEdit = canEditProject(project)
 
   const { data: environments = [], isLoading } = useEnvironmentList(selectedProjectId)
 

@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\DataTransferObjects\ResourceDTO;
-use App\Enums\ProjectRole;
 use App\Models\Endpoint;
 use App\Models\Field;
 use App\Models\Project;
@@ -35,7 +34,7 @@ class ResourceService extends BaseService
 
     public function create(Project $project, User $user, ResourceDTO $dto): Resource
     {
-        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($project, $user);
         $this->validateBeforeCreate($project, $dto);
 
         return $project->resources()->create($dto->toArray());
@@ -51,7 +50,7 @@ class ResourceService extends BaseService
 
     public function update(Resource $resource, User $user, ResourceDTO $dto): Resource
     {
-        $this->projectMemberService->assertRole($resource->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($resource->project, $user);
         $this->validateBeforeUpdate($resource, $dto);
         $resource->update($dto->toArray());
 
@@ -92,7 +91,7 @@ class ResourceService extends BaseService
 
     public function delete(Resource $resource, User $user): void
     {
-        $this->projectMemberService->assertRole($resource->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($resource->project, $user);
 
         if ($resource->children()->exists()) {
             throw ValidationException::withMessages([

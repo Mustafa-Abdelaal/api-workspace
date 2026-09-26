@@ -56,10 +56,13 @@ class ProjectMemberService extends BaseService
 
             $this->validateBeforeCreate($project, $userId);
 
+            $role = ProjectRole::from((string) $dto->role);
+
             /** @var ProjectMember $member */
             $member = $project->members()->create([
                 'user_id' => $userId,
-                'role' => $dto->role,
+                'role' => $role,
+                'edit_override' => $this->normalizeEditOverride($role, $dto->canEdit),
             ]);
 
             $member->load('user');
@@ -98,7 +101,13 @@ class ProjectMemberService extends BaseService
         $this->enforceOwner($member->project, $actor);
         $this->validateBeforeUpdate($member, $dto);
 
-        $member->update(['role' => $dto->role]);
+        $role = array_key_exists('role', $dto->toArray()) ? ProjectRole::from((string) $dto->role) : $member->role;
+        $canEdit = array_key_exists('can_edit', $dto->toArray()) ? $dto->canEdit : $member->edit_override;
+
+        $member->update([
+            'role' => $role,
+            'edit_override' => $this->normalizeEditOverride($role, $canEdit),
+        ]);
 
         return $member;
     }
@@ -135,11 +144,30 @@ class ProjectMemberService extends BaseService
 
     protected function validateBeforeUpdate(ProjectMember $member, ProjectMemberDTO $dto): void
     {
-        if ($member->role === ProjectRole::Owner) {
+        if ($member->role !== ProjectRole::Owner) {
+            return;
+        }
+
+        if (array_key_exists('role', $dto->toArray())) {
             throw ValidationException::withMessages([
                 'role' => ['The owner role cannot be changed.'],
             ]);
         }
+
+        throw ValidationException::withMessages([
+            'can_edit' => ['The project owner can always edit.'],
+        ]);
+    }
+
+    /** Stores an override only while it differs from the role's default, so a member
+     *  whose right matches their role carries no override (ADR 025). */
+    private function normalizeEditOverride(ProjectRole $role, ?bool $canEdit): ?bool
+    {
+        if ($role === ProjectRole::Owner || $canEdit === null || $canEdit === $role->editsByDefault()) {
+            return null;
+        }
+
+        return $canEdit;
     }
 
     private function enforceOwner(Project $project, User $actor): void
@@ -149,15 +177,15 @@ class ProjectMemberService extends BaseService
         }
     }
 
-    /**
-     * @param  array<ProjectRole>  $allowedRoles
-     */
-    public function assertRole(Project $project, User $user, array $allowedRoles): void
+    /** The one backend definition of "may edit this project's content" (ADR 025):
+     *  a non-member, or a member without the edit right, gets a 404 (hide-existence). */
+    public function assertCanEdit(Project $project, User $user): void
     {
         $members = $project->relationLoaded('members') ? $project->members : $project->members()->get();
+        /** @var ProjectMember|null $member */
         $member = $members->where('user_id', $user->id)->first();
 
-        if (! $member || ! in_array($member->role, $allowedRoles)) {
+        if (! $member || ! $member->canEdit()) {
             throw new ModelNotFoundException;
         }
     }

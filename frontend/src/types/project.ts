@@ -11,6 +11,8 @@ export interface Project {
   default_auth_config: Record<string, string> | null
   is_verified: boolean
   my_role: ProjectRole | null
+  /** The viewer's effective edit right — role default or the owner's per-member override (ADR 025). */
+  my_can_edit: boolean
   member_count: number
   created_at: string
   updated_at: string
@@ -44,6 +46,10 @@ export interface ProjectMember {
   project_id: string
   user_id: string
   role: ProjectRole
+  /** Effective edit right: `edit_override` when set, else the role's default. Always true for the owner. */
+  can_edit: boolean
+  /** The owner's per-member override; null means the role's default applies. */
+  edit_override: boolean | null
   user: {
     id: string
     name: string

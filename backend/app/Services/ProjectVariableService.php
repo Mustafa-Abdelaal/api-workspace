@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\DataTransferObjects\ProjectVariableDTO;
-use App\Enums\ProjectRole;
 use App\Models\Project;
 use App\Models\ProjectVariable;
 use App\Models\User;
@@ -31,7 +30,7 @@ class ProjectVariableService extends BaseService
 
     public function create(Project $project, User $user, ProjectVariableDTO $dto): ProjectVariable
     {
-        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($project, $user);
         $this->validateBeforeCreate($project, $dto);
 
         return $project->variables()->create($dto->toArray());
@@ -47,7 +46,7 @@ class ProjectVariableService extends BaseService
 
     public function update(ProjectVariable $projectVariable, User $user, ProjectVariableDTO $dto): ProjectVariable
     {
-        $this->projectMemberService->assertRole($projectVariable->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($projectVariable->project, $user);
         $this->validateBeforeUpdate($projectVariable, $dto);
         $projectVariable->update($dto->toArray());
 
@@ -56,7 +55,7 @@ class ProjectVariableService extends BaseService
 
     public function delete(ProjectVariable $projectVariable, User $user): void
     {
-        $this->projectMemberService->assertRole($projectVariable->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($projectVariable->project, $user);
         $projectVariable->delete();
     }
 

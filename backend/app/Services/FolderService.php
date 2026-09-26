@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\DataTransferObjects\FolderDTO;
-use App\Enums\ProjectRole;
 use App\Models\Folder;
 use App\Models\Project;
 use App\Models\User;
@@ -38,7 +37,7 @@ class FolderService extends BaseService
 
     public function create(Project $project, User $user, FolderDTO $dto): Folder
     {
-        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($project, $user);
         $this->validateBeforeCreate($project, $dto);
 
         return $project->folders()->create($dto->toArray());
@@ -54,7 +53,7 @@ class FolderService extends BaseService
 
     public function update(Folder $folder, User $user, FolderDTO $dto): Folder
     {
-        $this->projectMemberService->assertRole($folder->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($folder->project, $user);
 
         return DB::transaction(function () use ($folder, $dto) {
             // Lock the row being moved before re-validating so a concurrent PATCH on the
@@ -72,7 +71,7 @@ class FolderService extends BaseService
 
     public function delete(Folder $folder, User $user): void
     {
-        $this->projectMemberService->assertRole($folder->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($folder->project, $user);
         $folder->delete();
     }
 

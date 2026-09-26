@@ -77,8 +77,9 @@ Hovering the chip shows the resolved value and where it comes from:
 <details>
 <summary>⚙ Technical note</summary>
 
-Only the project **Owner** can edit Name, Description, and Base URL — everyone else sees a read-only
-view. Base URL resolution is entirely client-side: the app just stores whatever string you typed on the
+On this tab only the project **Owner** can edit Name, Description, and Base URL — everyone else sees a
+read-only view. Name and Description are the Owner's on the server too (so is renaming from the
+sidebar); Base URL follows edit rights, so Backend members can still change it from the Variables panel. Base URL resolution is entirely client-side: the app just stores whatever string you typed on the
 Project row (`base_url` column), and combines it with each endpoint's path at request-build time,
 collapsing an accidental duplicated path segment instead of doubling it. `baseUrl` is a reserved
 variable name at Project and Environment scope for exactly this reason — see [§6](#6-environments--variables).
@@ -114,11 +115,8 @@ Name (which header to send it under):
 <details>
 <summary>⚙ Technical note</summary>
 
-Both Auth features are editable only by the **Owner** or a **Backend**-role member in the UI — but
-Project Default Auth's own type/config update is, precisely, the one place in the whole system with a
-genuine server-side gap: the general "update this project" operation performs no role check at all,
-only "is this user a member of the project." Login Token Automation (below) does not share this gap —
-it's genuinely restricted to Owner/Backend on the server.
+Both Auth features are editable only by members with edit rights — the **Owner** and **Backend**
+members by default — and the server checks this for both, not just the UI.
 </details>
 
 ### Reassigning existing endpoints in one batch
@@ -136,8 +134,8 @@ setup below):
 
 This is a single server-side transaction that writes every selected endpoint's own `auth_type`/
 `auth_config` field directly — the same plain update "editing an Endpoint" already performs, just
-looped across a batch. It's genuinely restricted to Owner/Backend, unlike the general project-update
-gap above.
+looped across a batch. Like the rest of the content-authoring surface, it requires edit rights (Owner
+and Backend by default), checked on the server.
 </details>
 
 ### Login Token Automation

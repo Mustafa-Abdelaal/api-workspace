@@ -45,6 +45,7 @@ class ProjectController extends BaseController
     {
         $model = $this->projectService->update(
             $this->projectService->findForUser($request->user(), $project),
+            $request->user(),
             ProjectDTO::fromArray($request->validated())
         );
 

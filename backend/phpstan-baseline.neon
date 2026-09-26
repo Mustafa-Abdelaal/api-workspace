@@ -1315,24 +1315,6 @@ parameters:
 			path: app/Services/FolderService.php
 
 		-
-			message: '#^Call to function in_array\(\) with string and array\<App\\Enums\\ProjectRole\> will always evaluate to false\.$#'
-			identifier: function.impossibleType
-			count: 1
-			path: app/Services/ProjectMemberService.php
-
-		-
-			message: '#^Result of \|\| is always true\.$#'
-			identifier: booleanOr.alwaysTrue
-			count: 1
-			path: app/Services/ProjectMemberService.php
-
-		-
-			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\ProjectRole\:\:Owner will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 2
-			path: app/Services/ProjectMemberService.php
-
-		-
 			message: '#^Called ''slice'' on Laravel collection, but could have been retrieved as a query\.$#'
 			identifier: larastan.noUnnecessaryCollectionCall
 			count: 1

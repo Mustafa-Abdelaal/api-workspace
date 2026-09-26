@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\ProjectMember;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Crypt;
@@ -10,6 +11,8 @@ class ProjectMemberResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        /** @var ProjectMember $member */
+        $member = $this->resource;
         $isPending = (bool) $this->user->must_change_password;
         $viewerIsOwner = $request->user()?->id === $this->project?->created_by;
 
@@ -24,6 +27,8 @@ class ProjectMemberResource extends JsonResource
                 'must_change_password' => $isPending,
             ],
             'role' => $this->role->value,
+            'can_edit' => $member->canEdit(),
+            'edit_override' => $member->edit_override,
             'temp_password' => $this->when(
                 $isPending && $viewerIsOwner,
                 fn () => Crypt::decryptString($this->user->temp_password_encrypted)

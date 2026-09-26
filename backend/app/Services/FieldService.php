@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\DataTransferObjects\FieldDTO;
-use App\Enums\ProjectRole;
 use App\Models\Field;
 use App\Models\Project;
 use App\Models\RequestDTO;
@@ -47,7 +46,7 @@ class FieldService extends BaseService
     public function createForDTO(User $user, string $dtoId, FieldDTO $fieldDTO): Field
     {
         $dto = $this->requestDTOService->findForUser($user, $dtoId);
-        $this->projectMemberService->assertRole($dto->endpoint->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($dto->endpoint->project, $user);
 
         return $dto->fields()->create($fieldDTO->toArray());
     }
@@ -60,7 +59,7 @@ class FieldService extends BaseService
     public function createBatchForDTO(User $user, string $dtoId, array $dtos): SupportCollection
     {
         $dto = $this->requestDTOService->findForUser($user, $dtoId);
-        $this->projectMemberService->assertRole($dto->endpoint->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($dto->endpoint->project, $user);
 
         return DB::transaction(function () use ($dto, $dtos): SupportCollection {
             $fields = collect();
@@ -75,7 +74,7 @@ class FieldService extends BaseService
     public function createForResource(User $user, string $resourceId, FieldDTO $fieldDTO): Field
     {
         $resource = $this->resourceService->findForUser($user, $resourceId);
-        $this->projectMemberService->assertRole($resource->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($resource->project, $user);
         $this->assertValidResourceReference($resource, $fieldDTO->resourceId);
 
         return $resource->fields()->create($fieldDTO->toArray());
@@ -89,7 +88,7 @@ class FieldService extends BaseService
     public function createBatchForResource(User $user, string $resourceId, array $dtos): SupportCollection
     {
         $resource = $this->resourceService->findForUser($user, $resourceId);
-        $this->projectMemberService->assertRole($resource->project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($resource->project, $user);
 
         foreach ($dtos as $dto) {
             $this->assertValidResourceReference($resource, $dto->resourceId);
@@ -133,7 +132,7 @@ class FieldService extends BaseService
 
     public function update(Field $field, User $user, FieldDTO $dto): Field
     {
-        $this->projectMemberService->assertRole($this->resolveProject($field), $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($this->resolveProject($field), $user);
 
         if ($field->fieldable_type === Resource::class) {
             $this->assertValidResourceReference($field->fieldable, $dto->resourceId);
@@ -146,7 +145,7 @@ class FieldService extends BaseService
 
     public function delete(Field $field, User $user): void
     {
-        $this->projectMemberService->assertRole($this->resolveProject($field), $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($this->resolveProject($field), $user);
         $field->delete();
     }
 

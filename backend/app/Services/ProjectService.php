@@ -88,8 +88,9 @@ class ProjectService extends BaseService
             ->findOrFail($id);
     }
 
-    public function update(Project $project, ProjectDTO $dto): Project
+    public function update(Project $project, User $user, ProjectDTO $dto): Project
     {
+        $this->authorizeUpdate($project, $user, $dto);
         $this->validateBeforeUpdate($project, $dto);
         $project->update($dto->toArray());
 
@@ -103,6 +104,21 @@ class ProjectService extends BaseService
         }
 
         $project->delete();
+    }
+
+    /** Name and Description are the owner's; Base URL and Default Auth are project
+     *  content, so they follow the edit right (ADR 025). 404 either way (hide-existence). */
+    private function authorizeUpdate(Project $project, User $user, ProjectDTO $dto): void
+    {
+        $fields = $dto->toArray();
+
+        if (array_intersect_key($fields, array_flip(['name', 'description'])) !== [] && $project->created_by !== $user->id) {
+            throw new ModelNotFoundException;
+        }
+
+        if (array_intersect_key($fields, array_flip(['base_url', 'default_auth_type', 'default_auth_config'])) !== []) {
+            $this->projectMemberService->assertCanEdit($project, $user);
+        }
     }
 
     protected function validateBeforeCreate(ProjectDTO $dto): void

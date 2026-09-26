@@ -34,7 +34,7 @@ Base URL accepts `{{variable}}` references like any other field — it's the sam
 
 If you leave it empty, requests are built from a bare path with no host — you'll see this reflected as an empty prefix in the URL bar.
 
-> Only the project **Owner** can edit Name, Description, and Base URL. Everyone else sees a read-only view.
+> On this tab only the project **Owner** can edit Name, Description, and Base URL; everyone else sees a read-only view. Renaming a project from the sidebar is the Owner's too. Members with edit rights (Owner and Backend by default) can also change the Base URL from the Variables panel.
 
 ---
 
@@ -72,7 +72,7 @@ Click **Refresh Token**, and Postboy fires that login request for you, pulls the
 
 You don't always have to click it yourself, either: sending a request from the single-request Run view (not a Workflow) that needs this token, while the token variable is currently empty, triggers the same login flow automatically first. And if a request comes back `401` with Login Token Automation configured, Run does one automatic refresh-and-retry before showing you the error — so a token that's merely expired usually recovers on its own without you noticing.
 
-> Both Auth features are editable only by the **Owner** or a **Backend**-role member — Frontend/QA members see a read-only summary. For Login Token Automation this is genuinely locked down: a Frontend/QA member cannot change it no matter how they try. Project Default Auth's own type/config is a softer case — see the [technical guide](../technical/project-management.md#roles-whats-genuinely-enforced-precisely) if you need the exact detail.
+> Both Auth features are editable only by members with edit rights — the **Owner** and **Backend** members by default. Everyone else sees a read-only summary, and the server enforces it for both: a member without edit rights can't change either one, no matter how they try. See the [technical guide](../technical/project-management.md#roles-whats-genuinely-enforced-precisely) for the exact detail.
 
 ---
 

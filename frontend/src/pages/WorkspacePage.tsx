@@ -473,9 +473,9 @@ export function WorkspacePage() {
   }, [baseUrlScopes, displayOverrideScope, displayBaseUrlEnvVars, displayBaseUrlProjectVars])
   const displayBaseUrl = resolveEffectiveBaseUrl(resolvedBaseUrl, baseUrlScopeList)
   const displayBaseUrlSource = resolveBaseUrlSource(resolvedBaseUrl, baseUrlScopes)
-  const canEditActiveProject = canEditProject(activeProject?.my_role)
+  const canEditActiveProject = canEditProject(activeProject)
   const selectedProject = projects?.find((p) => p.id === selectedProjectId)
-  const canEditSelectedProject = canEditProject(selectedProject?.my_role)
+  const canEditSelectedProject = canEditProject(selectedProject)
 
   // Ctrl/Cmd+Shift+E cycles through these — scoped to the project whose endpoint is active.
   const { data: environments = [] } = useEnvironmentList(selectedProjectId)

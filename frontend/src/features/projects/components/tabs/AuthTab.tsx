@@ -34,7 +34,7 @@ interface AuthTabProps {
 }
 
 export function AuthTab({ project }: AuthTabProps) {
-  const canEdit = canEditProject(project.my_role)
+  const canEdit = canEditProject(project)
   const currentType = (project.default_auth_type === 'inherit' ? 'none' : project.default_auth_type) as ProjectAuthType
 
   const [authType, setAuthType] = useState<ProjectAuthType>(currentType)

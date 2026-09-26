@@ -25,6 +25,7 @@ class StoreProjectMemberRequest extends FormRequest
             'name' => ['required_with:email', 'nullable', 'string', 'max:255'],
             'email' => ['required_without:user_id', 'nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
             'role' => ['required', 'string', Rule::in($assignableRoles)],
+            'can_edit' => ['sometimes', 'boolean'],
         ];
     }
 }

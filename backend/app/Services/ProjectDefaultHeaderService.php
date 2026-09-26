@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\DataTransferObjects\ProjectDefaultHeaderDTO;
-use App\Enums\ProjectRole;
 use App\Models\Project;
 use App\Models\ProjectDefaultHeader;
 use App\Models\User;
@@ -72,7 +71,7 @@ class ProjectDefaultHeaderService extends BaseService
 
     private function enforceEditAccess(Project $project, User $user): void
     {
-        $this->projectMemberService->assertRole($project, $user, [ProjectRole::Owner, ProjectRole::Backend]);
+        $this->projectMemberService->assertCanEdit($project, $user);
     }
 
     /**
