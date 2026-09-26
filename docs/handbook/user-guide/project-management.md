@@ -118,11 +118,17 @@ If you cancel a pending invite before they've ever logged in, the whole placehol
 | Role | Color | What it's for |
 |---|---|---|
 | **Owner** | Yellow | The project's creator. Exactly one per project, permanent — ownership can't be transferred or reassigned. Only the Owner can add/remove members, change roles, or delete the project. |
-| **Backend** | Blue | Can create and edit Endpoints, Folders, Resources/Fields/DTOs, Environments & their variables, and the Auth/Headers settings — in addition to everything Frontend/QA can do. |
-| **Frontend** | Purple | Can view everything, and freely use Workflows and save Examples, but can't create or edit Endpoints, Folders, Resources, Environments, or project settings. |
+| **Backend** | Blue | Has edit rights by default: can create and edit Endpoints, Folders, Resources/Fields/DTOs, Environments & their variables, and the Auth/Headers settings — in addition to everything Frontend/QA can do. |
+| **Frontend** | Purple | No edit rights by default: can view everything, and freely use Workflows and save Examples, but can't create or edit Endpoints, Folders, Resources, Environments, or project settings. |
 | **QA** | Green | Same access as Frontend. |
 
-> **Be aware:** Owner-vs-everyone-else and Backend-vs-Frontend/QA are both genuinely locked down on the server, not just hidden buttons — Frontend/QA members really can't create or edit most project content, even by going around the interface. The one place this is looser than you might expect: Workflows and saved Examples currently have **no role restriction at all** — any member, any role, can create and run a Workflow or save an Example.
+### Granting or revoking edit rights
+
+The role sets a member's *default*; the Owner can change it per member with the **Can edit** checkbox on each row of the Members tab — tick it to let a QA or Frontend member edit, or untick it to make a Backend member read-only. A member whose edit right differs from their role's default is marked **custom**. Edit rights cover exactly the Backend column above; they never let a member manage members, rename the project or delete it. The Owner's own row is always checked and can't be changed, and only the Owner sees the checkboxes as editable — everyone else sees who can edit, read-only.
+
+Changing a member's role keeps a **custom** edit right, and drops the **custom** mark once the new role's default matches it: a QA member granted edit who is then made Backend simply has Backend's default. A member without a custom edit right takes the new role's default — making a Backend member QA removes their edit rights.
+
+> **Be aware:** Owner-vs-everyone-else and edit rights are both genuinely locked down on the server, not just hidden buttons — members without edit rights really can't create or edit most project content, even by going around the interface. The one place this is looser than you might expect: Workflows and saved Examples currently have **no role restriction at all** — any member, any role, can create and run a Workflow or save an Example.
 
 ---
 

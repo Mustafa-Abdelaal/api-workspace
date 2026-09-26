@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { Braces, Info } from 'lucide-react'
 import { toast } from 'sonner'
+import { toastApiError } from '@/lib/toastError'
+import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useQueryClient } from '@tanstack/react-query'
 import { useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
@@ -76,23 +78,36 @@ export function UseAsVariableButton({
     // row (see `useUpsertEnvironmentVariable`) — say so, rather than claiming a shared save.
     const savingToOverride = scope !== 'global' && !savingProjectBaseUrl && !!findCachedOverride(queryClient, projectId ?? null, trimmedKey)
 
-    if (scope === 'global') {
-      upsertGlobalVariable.mutate({ key: trimmedKey, value })
-    } else if (scope === 'project') {
-      if (!projectId) return
-      upsertProjectVariable.mutate({ key: trimmedKey, value })
-    } else {
-      if (!environmentId) return
-      upsertEnvVariable.mutate({ key: trimmedKey, value })
+    // Toast only once the save lands — a member without edit rights gets a 404 on shared
+    // rows and on `baseUrl`, which must not read as a success.
+    const callbacks = {
+      onSuccess: () => {
+        toast.success(
+          savingProjectBaseUrl
+            ? "Updated the project's Base URL"
+            : savingToOverride
+              ? `Saved {{${trimmedKey}}} to your override`
+              : `Saved {{${trimmedKey}}}`,
+        )
+      },
+      // The popover has already closed, so a 422 (which `toastApiError` leaves to inline
+      // form errors) must be toasted here too.
+      onError: (error: unknown) => {
+        if (error instanceof ApiError && error.status === 422) toast.error(error.payload.message)
+        else toastApiError(error)
+      },
     }
 
-    toast.success(
-      savingProjectBaseUrl
-        ? "Updated the project's Base URL"
-        : savingToOverride
-          ? `Saved {{${trimmedKey}}} to your override`
-          : `Saved {{${trimmedKey}}}`,
-    )
+    if (scope === 'global') {
+      upsertGlobalVariable.mutate({ key: trimmedKey, value }, callbacks)
+    } else if (scope === 'project') {
+      if (!projectId) return
+      upsertProjectVariable.mutate({ key: trimmedKey, value }, callbacks)
+    } else {
+      if (!environmentId) return
+      upsertEnvVariable.mutate({ key: trimmedKey, value }, callbacks)
+    }
+
     setOpen(false)
   }
 

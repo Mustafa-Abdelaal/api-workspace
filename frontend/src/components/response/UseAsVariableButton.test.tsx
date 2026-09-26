@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { resetUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
-import { mockToken, mockUser, mockGlobalVariables } from '@/test/handlers'
+import { mockToken, mockUser, mockGlobalVariables, mockProjects } from '@/test/handlers'
 import { UseAsVariableButton } from './UseAsVariableButton'
 
 describe('UseAsVariableButton', () => {
@@ -95,6 +97,11 @@ describe('UseAsVariableButton', () => {
   })
 
   it('confirms updating the project Base URL, not "saving a variable", when the reserved key is used', async () => {
+    server.use(
+      http.patch('http://localhost:8000/api/projects/proj-1', () =>
+        HttpResponse.json({ data: { ...mockProjects[0], id: 'proj-1', base_url: 'https://api.example.com' } }),
+      ),
+    )
     const user = userEvent.setup()
     const toastSuccessSpy = vi.spyOn(toast, 'success')
     renderWithProviders(<UseAsVariableButton value="https://api.example.com" suggestedKey="baseUrl" projectId="proj-1" />)
@@ -102,7 +109,49 @@ describe('UseAsVariableButton', () => {
     await user.click(screen.getByRole('button', { name: 'Use as variable' }))
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
-    expect(toastSuccessSpy).toHaveBeenCalledWith("Updated the project's Base URL")
+    await waitFor(() => expect(toastSuccessSpy).toHaveBeenCalledWith("Updated the project's Base URL"))
     toastSuccessSpy.mockRestore()
+  })
+
+  it('reports the error instead of success when the save is rejected (no edit rights → 404)', async () => {
+    server.use(
+      http.patch('http://localhost:8000/api/projects/proj-1', () =>
+        HttpResponse.json({ message: 'Not Found.' }, { status: 404 }),
+      ),
+    )
+    const user = userEvent.setup()
+    const toastSuccessSpy = vi.spyOn(toast, 'success')
+    const toastErrorSpy = vi.spyOn(toast, 'error')
+    renderWithProviders(<UseAsVariableButton value="https://api.example.com" suggestedKey="baseUrl" projectId="proj-1" />)
+
+    await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(toastErrorSpy).toHaveBeenCalledWith('404 — Not Found.', expect.anything()))
+    expect(toastSuccessSpy).not.toHaveBeenCalled()
+    toastSuccessSpy.mockRestore()
+    toastErrorSpy.mockRestore()
+  })
+
+  it('toasts a validation error, since the popover has already closed', async () => {
+    server.use(
+      http.patch('http://localhost:8000/api/projects/proj-1', () =>
+        HttpResponse.json(
+          { message: 'The base url field must not be greater than 500 characters.', errors: { base_url: ['too long'] } },
+          { status: 422 },
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    const toastErrorSpy = vi.spyOn(toast, 'error')
+    renderWithProviders(<UseAsVariableButton value="https://api.example.com" suggestedKey="baseUrl" projectId="proj-1" />)
+
+    await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(toastErrorSpy).toHaveBeenCalledWith('The base url field must not be greater than 500 characters.'),
+    )
+    toastErrorSpy.mockRestore()
   })
 })

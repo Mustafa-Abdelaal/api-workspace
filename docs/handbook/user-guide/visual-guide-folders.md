@@ -78,8 +78,9 @@ The four-icon hover cluster only renders once the row's container is at least 25
 that it collapses to a single compact **⋯ More actions** dropdown trigger instead — the icons
 wouldn't fit next to the folder name at that width without crowding it out. The right-click
 context menu is unaffected by width and always shows all four actions. All four actions here (and
-the context menu) only appear at all if you have the **Owner** or **Backend** role on the project —
-see [§13](#13-what-a-read-only-role-sees) below.
+the context menu) only appear at all if you have edit rights on the project (**Owner** and
+**Backend** by default; the owner can grant or revoke them per member) — see
+[§13](#13-what-a-member-without-edit-rights-sees) below.
 </details>
 
 ---
@@ -254,10 +255,11 @@ any other:
 
 ---
 
-## 13. What a read-only role sees
+## 13. What a member without edit rights sees
 
-Folders are visible to every project member, but only an **Owner** or **Backend** member can
-reorganize them. Signed in as a **QA** member on the same project, the sidebar shows the identical
+Folders are visible to every project member, but only a member with edit rights (**Owner** and
+**Backend** by default; the owner can grant or revoke them per member) can reorganize them. Signed in as a
+**QA** member without edit rights on the same project, the sidebar shows the identical
 tree — but with no New Folder/New Endpoint buttons in the header, no drag handles, and no
 rename/move/delete actions on any row. The only thing a hover reveals is the personal **favorites**
 star on an endpoint row:
@@ -267,8 +269,8 @@ star on an endpoint row:
 <details>
 <summary>⚙ Technical note</summary>
 
-This isn't just a hidden button — it's the same server-side role check used across the rest of the
-content-authoring surface (Endpoints, Resources, Fields, DTOs, Environments). A Frontend or QA
-member's create/rename/move/delete request is rejected server-side even if someone tried to call
+This isn't just a hidden button — it's the same server-side edit-rights check used across the rest of the
+content-authoring surface (Endpoints, Resources, Fields, DTOs, Environments). A member without edit
+rights has their create/rename/move/delete request rejected server-side even if someone tried to call
 the API directly; the UI simply doesn't offer controls that would only fail anyway.
 </details>

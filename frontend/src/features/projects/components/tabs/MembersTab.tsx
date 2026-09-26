@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Copy, Eye, EyeOff, Trash2, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -22,12 +23,55 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { useProjectMembers } from '@/features/projects/queries/useProjectMembers'
-import { useAddProjectMember, useUpdateProjectMemberRole, useRemoveProjectMember } from '@/features/projects/queries/useProjectMemberMutations'
+import { useAddProjectMember, useUpdateProjectMember, useRemoveProjectMember } from '@/features/projects/queries/useProjectMemberMutations'
 import { searchUsers } from '@/features/projects/api'
+import { toastApiError } from '@/lib/toastError'
 import { ASSIGNABLE_ROLES, ROLE_COLORS, ROLE_LABELS } from '@/features/projects/constants'
 import type { Project, ProjectMember, ProjectRole } from '@/types/project'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+interface EditRightToggleProps {
+  member: ProjectMember
+  projectId: string
+  /** Only the project owner may change it, and never on their own row (ADR 025). */
+  editable: boolean
+}
+
+/** The member's effective edit right. Checking it sends the right the owner wants; the server
+ * keeps an override only while it differs from the role's default, shown here as "custom". */
+function EditRightToggle({ member, projectId, editable }: EditRightToggleProps) {
+  const updateMember = useUpdateProjectMember(projectId)
+  const isCustom = member.edit_override !== null
+
+  // No wrapping <label>: Base UI would name the checkbox from it (aria-labelledby), and every
+  // row's would then read just "Can edit".
+  return (
+    <div
+      className="flex items-center gap-1.5 shrink-0 text-[11px] text-muted-foreground"
+      title={member.role === 'owner' ? 'The project owner can always edit.' : undefined}
+    >
+      <Checkbox
+        checked={member.can_edit}
+        onCheckedChange={(checked) =>
+          updateMember.mutate(
+            { memberId: member.id, payload: { can_edit: checked } },
+            { onError: (error) => toastApiError(error) },
+          )
+        }
+        disabled={!editable || updateMember.isPending}
+        aria-label={`${member.user.name} can edit`}
+        className="h-3.5 w-3.5"
+      />
+      <span aria-hidden="true">Can edit</span>
+      {isCustom && (
+        <span className="text-[10px] uppercase tracking-wide" title={`Differs from the ${ROLE_LABELS[member.role]} role's default`}>
+          custom
+        </span>
+      )}
+    </div>
+  )
+}
 
 interface MemberRowProps {
   member: ProjectMember
@@ -38,7 +82,7 @@ interface MemberRowProps {
 
 function MemberRow({ member, projectId, isOwner, canEdit }: MemberRowProps) {
   const [removingId, setRemovingId] = useState<string | null>(null)
-  const updateRole = useUpdateProjectMemberRole(projectId)
+  const updateRole = useUpdateProjectMember(projectId)
   const removeMember = useRemoveProjectMember(projectId)
 
   const initial = member.user.name.charAt(0).toUpperCase()
@@ -53,6 +97,7 @@ function MemberRow({ member, projectId, isOwner, canEdit }: MemberRowProps) {
           <p className="text-xs font-medium truncate">{member.user.name}</p>
           <p className="text-[11px] text-muted-foreground truncate">{member.user.email}</p>
         </div>
+        <EditRightToggle member={member} projectId={projectId} editable={canEdit && !isOwner} />
         {canEdit && !isOwner ? (
           <Select
             value={member.role}
@@ -155,6 +200,7 @@ function PendingMemberRow({ member, projectId }: PendingMemberRowProps) {
             </button>
           </div>
         )}
+        <EditRightToggle member={member} projectId={projectId} editable />
         <span className={`text-xs font-medium ${ROLE_COLORS[member.role]}`}>{ROLE_LABELS[member.role]}</span>
         <button
           className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-destructive rounded-sm"
@@ -353,7 +399,8 @@ export function MembersTab({ project }: MembersTabProps) {
   return (
     <div className="flex flex-col">
       <p className="text-[10px] uppercase tracking-wide text-muted-foreground pb-2">
-        Roles apply to this project only. Site-wide access is managed separately.
+        Roles apply to this project only. Owner and Backend can edit by default; the owner can grant or revoke
+        edit per member. Site-wide access is managed separately.
       </p>
       <div className="divide-y divide-border">
         {ownerMember && (

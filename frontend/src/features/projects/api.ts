@@ -61,8 +61,11 @@ export type AddProjectMemberPayload =
   | { user_id: string; role: string }
   | { name: string; email: string; role: string }
 
-export interface UpdateProjectMemberRolePayload {
-  role: string
+/** At least one field. `can_edit` is the member's desired effective edit right; the server
+ * stores an override only while it differs from the role's default (ADR 025). */
+export interface UpdateProjectMemberPayload {
+  role?: string
+  can_edit?: boolean
 }
 
 export async function listProjects(): Promise<Project[]> {
@@ -141,9 +144,9 @@ export async function addProjectMember(
   return res.data
 }
 
-export async function updateProjectMemberRole(
+export async function updateProjectMember(
   memberId: string,
-  payload: UpdateProjectMemberRolePayload,
+  payload: UpdateProjectMemberPayload,
 ): Promise<ProjectMember> {
   const res = await apiFetch<ProjectMemberResponse>(`/members/${memberId}`, {
     method: 'PUT',

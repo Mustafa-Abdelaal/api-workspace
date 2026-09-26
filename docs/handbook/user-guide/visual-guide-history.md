@@ -54,7 +54,7 @@ This history is **shared with your whole team** — it's stored on the server, s
 Endpoint, not to you personally. Anyone else on the project sees the exact same list. Viewing,
 creating, and clearing history entries has no role check beyond "is this user a member of the
 project at all" — unlike most of the content-authoring surface (Endpoints, Folders, Auth/Headers
-settings), there's no Owner/Backend-only gate here. This is consistent with history being a
+settings), there's no edit-rights gate here. This is consistent with history being a
 byproduct of sending requests, which itself has no role restriction.
 </details>
 

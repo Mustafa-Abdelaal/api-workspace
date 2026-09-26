@@ -10,4 +10,4 @@ Folders are purely organizational — a way to keep a project's sidebar tidy as 
 - **Nesting goes up to 20 levels deep** — folders can hold endpoints and sub-folders that deep, just like Postman or a regular file explorer. The only thing blocked is dragging a folder into itself or into one of its own sub-folders — Postboy simply won't let the drop land there.
 - **Rename, delete, move, or add a sub-folder** from a folder row's hover actions (matching an endpoint row's own hover cluster) or its right-click context menu. Deleting a folder moves any endpoints inside it back to the project's root (they aren't deleted) — but any sub-folders inside the deleted folder are deleted along with it, at every depth.
 
-> Creating, renaming, or deleting a folder requires the **Owner** or **Backend** role on the project — Frontend/QA members can see and use folders, but can't reorganize them.
+> Creating, renaming, or deleting a folder requires edit rights on the project — the **Owner** and **Backend** members have them by default, and the owner can grant or revoke them per member in the Members tab. Members without edit rights can see and use folders, but can't reorganize them.

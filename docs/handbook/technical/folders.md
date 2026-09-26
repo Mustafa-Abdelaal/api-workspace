@@ -17,7 +17,7 @@ Deleting a Folder is not a simple row delete with consequences left to chance �
 
 ## Permissions
 
-Creating, renaming, reordering, and deleting a Folder all require the acting member's project role to be Owner or Backend — the same server-side role check used consistently across the rest of the content-authoring surface (Endpoints, Resources, Fields, DTOs, Environments — see the [Project Settings technical guide](project-management.md#roles-whats-genuinely-enforced-precisely) for the full picture). Frontend/QA members can see and navigate folders but any attempt to modify one is rejected server-side, not just hidden in the interface.
+Creating, renaming, reordering, and deleting a Folder all require the acting member to have edit rights on the project (Owner and Backend by default; the owner can grant or revoke them per member) — the same server-side check used consistently across the rest of the content-authoring surface (Endpoints, Resources, Fields, DTOs, Environments — see the [Project Settings technical guide](project-management.md#roles-whats-genuinely-enforced-precisely) for the full picture). Members without edit rights can see and navigate folders but any attempt to modify one is rejected server-side, not just hidden in the interface.
 
 ## Frontend
 

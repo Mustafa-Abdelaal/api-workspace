@@ -89,7 +89,7 @@ Only the project owner — the same check (`findWithOwnerCheck` → `enforceOwne
 - QA and Frontend members can be given edit per project; Backend members can be made read-only. Defaults are unchanged.
 - One definition of edit rights replaces 31 copies on the backend and the constant plus `OverviewTab`'s inline check on the frontend; the grant cannot drift between call sites.
 - `ProjectResource` must load `members` wherever it's returned (it already does for `my_role`), so `my_can_edit` adds no query.
-- Members tab (B3): a per-member **Can edit** switch next to the role select, disabled on the owner's row; the role-read-only captions read `my_can_edit` instead of the role.
+- Members tab (B3): a per-member **Can edit** checkbox (the existing `Checkbox` primitive) next to the role select, locked on the owner's row; the role-read-only captions read `my_can_edit` instead of the role.
 - README and handbook permission text changes from "Owner or Backend" to "anyone with edit rights (Owner and Backend by default; the owner can grant or revoke it per member)" (Rule 11, in B2/B3).
 - Constraint docs that would become false are updated in the same slices: `docs/rules/architecture.md`'s `assertRole` permission matrix (which also lists `default_auth_*` as server-gated), `docs/rules/frontend.md` § Role-Gating Rules (keyed on `my_role`), and review rule SEC-02 in `docs/rules/review-checklist.md` (reworded, ID kept).
 

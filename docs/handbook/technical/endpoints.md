@@ -17,7 +17,7 @@ Four concepts sit underneath "Endpoint," and it's worth being precise about how 
 
 This is deliberately a *contract* layer, decoupled from anything about how the target API is actually implemented — Postboy has no idea what database table or backend framework sits behind the endpoint you're documenting. It's just recording an agreement about shape.
 
-**Who can change this content:** creating, editing, or deleting an Endpoint, Folder, Resource, Field, or Request DTO is genuinely restricted server-side to a project's Owner or Backend-role members — a Frontend/QA member can view and use all of it (including sending requests and running Workflows against it) but cannot author or modify it, even by calling the underlying operation directly rather than through the interface. See the [Project Settings technical guide](project-management.md#roles-whats-genuinely-enforced-precisely) for the full role picture, including the couple of deliberate exceptions.
+**Who can change this content:** creating, editing, or deleting an Endpoint, Folder, Resource, Field, or Request DTO is genuinely restricted server-side to members with edit rights (Owner and Backend by default; the owner can grant or revoke them per member) — a member without them can view and use all of it (including sending requests and running Workflows against it) but cannot author or modify it, even by calling the underlying operation directly rather than through the interface. See the [Project Settings technical guide](project-management.md#roles-whats-genuinely-enforced-precisely) for the full role picture, including the couple of deliberate exceptions.
 
 ---
 

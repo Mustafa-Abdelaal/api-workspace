@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 560f6c0dd3eaa35b3f92221813320f0a77f554d0
+last_synced_commit: ad88adfd3938d7781e58d7debdd53dc73bd41cf5
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).
@@ -29,3 +29,5 @@ last_synced_commit: 560f6c0dd3eaa35b3f92221813320f0a77f554d0
 <!-- 2026-09-26 (Phase 7 B1/B2): advanced 613046e..560f6c0 — 49eff0f (A4 drop-band fix, no documented
      behavior change, see the A4 note above) and 560f6c0 (ADR 025, docs-only). The B2 slice after
      560f6c0 carries its own handbook/rules edits. -->
+<!-- 2026-09-26 (Phase 7 B3): advanced 560f6c0..ad88adf — ad88adf (B2) carries its own Docs: line. The B3
+     slice after it carries its own README/handbook edits and logs the Members-tab screenshots it made stale. -->

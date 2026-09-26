@@ -224,6 +224,12 @@ Change her role at any time from the same row's dropdown — here, switching her
 
 ![Priya Nair's role dropdown open, showing Backend, Frontend, and QA options with QA currently selected](images/project-management/22-members-role-dropdown.png)
 
+Each row's **Can edit** checkbox is the member's edit right. It starts at the role's default — ticked
+for Backend, unticked for Frontend and QA — and the Owner can flip it per member: tick it on a QA
+member to let them author endpoints and environments, or untick it for Priya, now Backend, to make her
+read-only. A member whose checkbox differs from their role's default is marked **custom**. The
+Owner's own row is always ticked and locked; other members see everyone's checkbox read-only.
+
 Click the trash icon on a member's row to remove them — a confirmation dialog spells out the
 consequence before anything happens:
 
@@ -232,14 +238,16 @@ consequence before anything happens:
 <details>
 <summary>⚙ Technical note</summary>
 
-Adding, removing, or re-roling a member is checked server-side against "is the acting user this
-project's Owner" — not just a hidden button. The Owner role itself can never be reassigned or
+Adding, removing, re-roling a member, or changing their edit right is checked server-side against "is
+the acting user this project's Owner" — not just a hidden button. The Owner role itself can never be reassigned or
 transferred; a project has exactly one Owner for its whole lifetime, its creator. Roles are domain
-labels, not a permission ladder: **Backend** can author project content (Endpoints, Folders,
-Environments, Auth/Headers settings, and more); **Frontend** and **QA** have identical access — both
-can view everything and freely use Workflows/Examples, but can't create or edit most project content.
-That Owner-vs-everyone and Backend-vs-Frontend/QA split is genuinely enforced server-side across the
-authoring surface — with Workflows and Examples as a deliberate exception (no role restriction at all).
+labels, not a permission ladder: **Backend** has edit rights by default and can author project content
+(Endpoints, Folders, Environments, Auth/Headers settings, and more); **Frontend** and **QA** have
+identical defaults — both can view everything and freely use Workflows/Examples, but can't create or
+edit most project content. The Owner's per-member **Can edit** override is stored on the membership
+and wins over the role's default; it is kept only while it differs from that default. The Owner-vs-everyone
+split and edit rights are genuinely enforced server-side across the authoring surface — with Workflows and
+Examples as a deliberate exception (no role restriction at all).
 </details>
 
 ---

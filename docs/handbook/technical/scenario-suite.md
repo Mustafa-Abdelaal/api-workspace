@@ -2,7 +2,7 @@
 
 Companion to the [Workflow user guide](../user-guide/scenario-suite.md). The app's interface calls this feature "Workflow"; internally (API, database, history records) it's called a "Scenario Suite" — both names refer to the same thing, and this document uses them interchangeably where it helps to be precise about which layer is being discussed.
 
-**A permissions note, since it stands out from the rest of the app:** creating, editing, and running a Workflow has no role restriction at all — every project member can do it, regardless of role. That's notably looser than Endpoints/Resources/Environments, where authoring is restricted to Owner/Backend (see the [Project Settings technical guide](project-management.md#roles-whats-genuinely-enforced-precisely)). Worth knowing if you're relying on roles to keep less-trusted members from firing large concurrent request batches against a target.
+**A permissions note, since it stands out from the rest of the app:** creating, editing, and running a Workflow has no role restriction at all — every project member can do it, regardless of role. That's notably looser than Endpoints/Resources/Environments, where authoring is restricted to members with edit rights — Owner and Backend by default (see the [Project Settings technical guide](project-management.md#roles-whats-genuinely-enforced-precisely)). Worth knowing if you're relying on roles to keep less-trusted members from firing large concurrent request batches against a target.
 
 ---
 

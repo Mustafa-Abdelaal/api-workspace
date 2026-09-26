@@ -8,7 +8,7 @@ describe('RestrictedAccessNotice', () => {
   it('renders the restriction message with the given resource name', () => {
     render(<RestrictedAccessNotice resource="contracts" />)
     expect(
-      screen.getByText(/You have view-only access to this project's contracts\. Ask an owner or backend developer to make changes\./),
+      screen.getByText(/You have view-only access to this project's contracts\. Ask the project owner for edit access\./),
     ).toBeInTheDocument()
   })
 

@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
 import { MembersTab } from './MembersTab'
 import { server } from '@/test/server'
 import { mockToken } from '@/test/handlers'
@@ -51,9 +52,21 @@ const pendingMember: ProjectMember = {
   updated_at: '2026-01-02T00:00:00.000000Z',
 }
 
-function renderMembersTab() {
+const qaMember: ProjectMember = {
+  id: '01JRTEST0000000MEMBER0003',
+  project_id: project.id,
+  user_id: '01JRTEST000000USER00000003',
+  role: 'qa',
+  can_edit: false,
+  edit_override: null,
+  user: { id: '01JRTEST000000USER00000003', name: 'Quinn QA', email: 'quinn@example.test', must_change_password: false },
+  created_at: '2026-01-03T00:00:00.000000Z',
+  updated_at: '2026-01-03T00:00:00.000000Z',
+}
+
+function renderMembersTab(viewedProject: Project = project) {
   useAuthStore.setState({ token: mockToken, user: null })
-  return renderWithProviders(<MembersTab project={project} />)
+  return renderWithProviders(<MembersTab project={viewedProject} />)
 }
 
 describe('MembersTab', () => {
@@ -133,5 +146,116 @@ describe('MembersTab', () => {
     await waitFor(() =>
       expect(screen.queryByText(/No existing account for/)).not.toBeInTheDocument(),
     )
+  })
+
+  describe('Can edit', () => {
+    it('lets the owner grant edit to a QA member and marks the override as custom', async () => {
+      let members = [ownerMember, qaMember]
+      let sentBody: unknown = null
+      server.use(
+        http.get(`${API}/projects/${project.id}/members`, () => HttpResponse.json({ data: members })),
+        http.put(`${API}/members/${qaMember.id}`, async ({ request }) => {
+          sentBody = await request.json()
+          const updated = { ...qaMember, can_edit: true, edit_override: true }
+          members = [ownerMember, updated]
+          return HttpResponse.json({ data: updated })
+        }),
+      )
+      const user = userEvent.setup()
+      renderMembersTab()
+
+      const toggle = await screen.findByRole('checkbox', { name: 'Quinn QA can edit' })
+      expect(toggle).not.toBeChecked()
+      expect(screen.queryByText('custom')).not.toBeInTheDocument()
+
+      await user.click(toggle)
+
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Quinn QA can edit' })).toBeChecked())
+      expect(sentBody).toEqual({ can_edit: true })
+      expect(screen.getByText('custom')).toBeInTheDocument()
+    })
+
+    it('lets the owner revoke edit from a Backend member', async () => {
+      const backendMember: ProjectMember = { ...qaMember, role: 'backend', can_edit: true, user: { ...qaMember.user, name: 'Blake Backend' } }
+      let members = [ownerMember, backendMember]
+      let sentBody: unknown = null
+      server.use(
+        http.get(`${API}/projects/${project.id}/members`, () => HttpResponse.json({ data: members })),
+        http.put(`${API}/members/${backendMember.id}`, async ({ request }) => {
+          sentBody = await request.json()
+          const updated = { ...backendMember, can_edit: false, edit_override: false }
+          members = [ownerMember, updated]
+          return HttpResponse.json({ data: updated })
+        }),
+      )
+      const user = userEvent.setup()
+      renderMembersTab()
+
+      const toggle = await screen.findByRole('checkbox', { name: 'Blake Backend can edit' })
+      expect(toggle).toBeChecked()
+      await user.click(toggle)
+
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Blake Backend can edit' })).not.toBeChecked())
+      expect(sentBody).toEqual({ can_edit: false })
+      expect(screen.getByText('custom')).toBeInTheDocument()
+    })
+
+    it('lets the owner grant edit to a pending invitee', async () => {
+      let sentBody: unknown = null
+      server.use(
+        http.get(`${API}/projects/${project.id}/members`, () => HttpResponse.json({ data: [ownerMember, pendingMember] })),
+        http.put(`${API}/members/${pendingMember.id}`, async ({ request }) => {
+          sentBody = await request.json()
+          return HttpResponse.json({ data: { ...pendingMember, can_edit: true, edit_override: true } })
+        }),
+      )
+      const user = userEvent.setup()
+      renderMembersTab()
+
+      await user.click(await screen.findByRole('checkbox', { name: 'Jordan Q can edit' }))
+
+      await waitFor(() => expect(sentBody).toEqual({ can_edit: true }))
+    })
+
+    it("keeps the owner's own row checked and locked", async () => {
+      server.use(
+        http.get(`${API}/projects/${project.id}/members`, () => HttpResponse.json({ data: [ownerMember, qaMember] })),
+      )
+      renderMembersTab()
+
+      const ownerToggle = await screen.findByRole('checkbox', { name: 'Owner User can edit' })
+      expect(ownerToggle).toBeChecked()
+      expect(ownerToggle).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('shows each member’s edit right read-only to a member who is not the owner', async () => {
+      server.use(
+        http.get(`${API}/projects/${project.id}/members`, () =>
+          HttpResponse.json({ data: [ownerMember, { ...qaMember, can_edit: true, edit_override: true }] }),
+        ),
+      )
+      renderMembersTab({ ...project, my_role: 'qa', my_can_edit: true })
+
+      const qaToggle = await screen.findByRole('checkbox', { name: 'Quinn QA can edit' })
+      expect(qaToggle).toBeChecked()
+      expect(qaToggle).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.queryByRole('button', { name: 'Remove Quinn QA' })).not.toBeInTheDocument()
+    })
+
+    it('reverts the checkbox and reports the error when the update fails', async () => {
+      server.use(
+        http.get(`${API}/projects/${project.id}/members`, () => HttpResponse.json({ data: [ownerMember, qaMember] })),
+        http.put(`${API}/members/${qaMember.id}`, () => HttpResponse.json({ message: 'Server Error' }, { status: 500 })),
+      )
+      const toastErrorSpy = vi.spyOn(toast, 'error')
+      const user = userEvent.setup()
+      renderMembersTab()
+
+      await user.click(await screen.findByRole('checkbox', { name: 'Quinn QA can edit' }))
+
+      await waitFor(() => expect(toastErrorSpy).toHaveBeenCalledWith('500 — Server Error', expect.anything()))
+      expect(screen.getByRole('checkbox', { name: 'Quinn QA can edit' })).not.toBeChecked()
+      toastErrorSpy.mockRestore()
+    })
   })
 })
