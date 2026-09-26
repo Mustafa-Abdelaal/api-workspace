@@ -17,6 +17,11 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys }:
   const [expanded, setExpanded] = useState(false)
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [copied, setCopied] = useState(false)
+  // An OAuth2 token exchange (ADR 026 §7) can't be loaded into the request or saved as
+  // one of its Examples — it isn't a request to this endpoint.
+  const isTokenRequest = entry.kind === 'oauth2_token'
+  const canLoadIntoRun = !!onLoadIntoRun && !isTokenRequest
+  const canSaveAsExample = !!endpointId && !isTokenRequest
 
   return (
     <div className="border-b border-border/40 last:border-0">
@@ -31,6 +36,11 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys }:
         <span className={cn('font-mono w-10 shrink-0', statusColorClass(entry.status))}>
           {entry.status === 0 ? 'ERR' : entry.status}
         </span>
+        {isTokenRequest && (
+          <span className="shrink-0 rounded-sm border border-border px-1 text-[10px] text-muted-foreground">
+            Token request
+          </span>
+        )}
         <span className="font-mono text-muted-foreground flex-1 truncate min-w-0">
           {entry.url}
         </span>
@@ -47,10 +57,10 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys }:
               <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
                 Request
               </span>
-              {onLoadIntoRun && (
+              {canLoadIntoRun && (
                 <button
                   className="flex items-center gap-1 h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                  onClick={(e) => { e.stopPropagation(); onLoadIntoRun(entry) }}
+                  onClick={(e) => { e.stopPropagation(); onLoadIntoRun?.(entry) }}
                   title="Load into Run tab"
                 >
                   <ArrowUpFromLine size={11} />
@@ -100,7 +110,7 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys }:
                     {copied ? <Check size={11} /> : <Copy size={11} />}
                   </button>
                 )}
-                {endpointId && (
+                {canSaveAsExample && (
                   <button
                     className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
                     onClick={(e) => { e.stopPropagation(); setSaveModalOpen(true) }}
@@ -125,7 +135,7 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys }:
         </div>
       )}
 
-      {endpointId && (
+      {canSaveAsExample && (
         <SaveAsExampleModal
           open={saveModalOpen}
           onClose={() => setSaveModalOpen(false)}

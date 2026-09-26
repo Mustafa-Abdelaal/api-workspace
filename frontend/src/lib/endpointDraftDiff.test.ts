@@ -110,6 +110,16 @@ describe('endpointDraftDiff', () => {
     expect(changes).toEqual([{ field: 'auth', label: 'Auth', before: 'No Auth', after: 'Bearer Token ({{token}})' }])
   })
 
+  it('labels an OAuth 2.0 auth change by its type and token URL', () => {
+    const endpoint = makeEndpoint({ auth_type: 'none', auth_config: null })
+    const current = buildCurrentFormState(endpoint, {
+      authDraft: { authType: 'oauth2', config: { type: 'oauth2', token_url: 'https://auth.test/token' } },
+    })
+
+    const changes = diffEndpointFormState(current, savedFormStateFromEndpoint(endpoint))
+    expect(changes).toEqual([{ field: 'auth', label: 'Auth', before: 'No Auth', after: 'OAuth 2.0 (https://auth.test/token)' }])
+  })
+
   it('reports a body change for Form-mode rows', () => {
     const endpoint = makeEndpoint({ body: null, body_mode: 'form' })
     const current = buildCurrentFormState(endpoint, {

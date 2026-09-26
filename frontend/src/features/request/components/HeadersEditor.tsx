@@ -14,6 +14,7 @@ import type { RequestHeader } from '@/types/request'
 import type { ProjectDefaultHeader } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
+import { oauth2TokenVariable } from '@/lib/oauth2'
 
 interface HeadersEditorProps {
   tabId: string
@@ -73,6 +74,12 @@ function getAuthHeaderRow(
       return {
         key: effectiveConfig?.keyHeader ?? 'X-API-Key',
         value: asTemplate(effectiveConfig?.keyVariable ?? 'api_key'),
+        inherited,
+      }
+    case 'oauth2':
+      return {
+        key: 'Authorization',
+        value: `${effectiveConfig?.scheme?.trim() || 'Bearer'} {{${oauth2TokenVariable(effectiveConfig ?? {})}}}`,
         inherited,
       }
     default:

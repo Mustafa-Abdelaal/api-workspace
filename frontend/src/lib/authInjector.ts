@@ -1,7 +1,8 @@
 import { interpolate } from '@/lib/interpolation'
+import { oauth2TokenVariable } from '@/lib/oauth2'
 import type { EndpointAuthType } from '@/types/endpoint'
 
-export type AuthType = 'bearer' | 'basic' | 'api_key' | 'none'
+export type AuthType = 'bearer' | 'basic' | 'api_key' | 'oauth2' | 'none'
 
 export interface AuthConfig {
   type: AuthType
@@ -38,8 +39,23 @@ export interface AuthConfig {
   keyLocation?: 'header' | 'query'
   /** Query parameter name for API key injection. Defaults to 'api_key'. Used when `keyLocation` is 'query'. */
   keyParamName?: string
-  /** Auth scheme prefix for a bearer token (e.g. `Token`, `ApiKey`). Defaults to 'Bearer'. */
+  /** Auth scheme prefix for a bearer or OAuth2 token (e.g. `Token`, `ApiKey`). Defaults to 'Bearer'. */
   scheme?: string
+  // OAuth2 (ADR 026 §1) — snake_case, as the ADR's confirmed config shape names them.
+  /** Only Client Credentials is fetched today; a config without it is Client Credentials. */
+  grant_type?: 'client_credentials' | 'authorization_code'
+  /** Token endpoint. Supports {{variable}} syntax. */
+  token_url?: string
+  /** Supports {{variable}} syntax. */
+  client_id?: string
+  /** A literal or {{variable}}, like Basic's password (ADR 026 §4). */
+  client_secret?: string
+  /** How the client authenticates at the token endpoint. Defaults to 'basic' (an HTTP Basic header). */
+  client_auth?: 'basic' | 'body'
+  /** Space-separated. Supports {{variable}} syntax. */
+  scope?: string
+  /** Variable name the access token is written to (the user's personal override). Defaults to 'oauth2_access_token'. */
+  token_variable?: string
 }
 
 /** Migrate a legacy variable-name config to the new literal/{{var}} model for display. */
@@ -109,6 +125,15 @@ export function buildAuthHeaders(
       return { [header]: value }
     }
 
+    case 'oauth2': {
+      // The token was fetched before the request was built (ADR 026 §2) and stored under
+      // `token_variable` — this only reads it, keeping header building synchronous.
+      const token = variables[oauth2TokenVariable(config)]
+      if (!token) return {}
+      const scheme = config.scheme?.trim() || 'Bearer'
+      return { Authorization: `${scheme} ${token}` }
+    }
+
     case 'none':
     default:
       return {}
@@ -140,7 +165,7 @@ export function buildAuthQueryParams(
  * resolves instead of silently falling through `buildAuthHeaders`'s `default: {}` branch
  * (2026-08-17 audit F-A8). Returns `null` when the resolved type is `'none'`/`'inherit'`
  * with no project default. */
-function resolveEffectiveAuthConfig(
+export function resolveEffectiveAuthConfig(
   authType: EndpointAuthType | null | undefined,
   authConfig: AuthConfig | null | undefined,
   projectDefaultAuthType: EndpointAuthType | null | undefined,
@@ -208,7 +233,7 @@ export function authInjectionKeys(
 ): { headers: string[]; query: string[] } {
   const config = resolveEffectiveAuthConfig(authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig)
   if (!config) return { headers: [], query: [] }
-  if (config.type === 'bearer' || config.type === 'basic') return { headers: ['Authorization'], query: [] }
+  if (config.type === 'bearer' || config.type === 'basic' || config.type === 'oauth2') return { headers: ['Authorization'], query: [] }
   if (config.type === 'api_key') {
     return config.keyLocation === 'query'
       ? { headers: [], query: [config.keyParamName ?? 'api_key'] }

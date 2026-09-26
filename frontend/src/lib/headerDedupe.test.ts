@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   redactSharedRequest,
+  redactTokenExchange,
   dedupeProjectDefaultHeaders,
   getVisibleProjectDefaultHeaders,
   normalizeHeaderKey,
@@ -131,5 +132,47 @@ describe('redactSharedRequest', () => {
 
   it('leaves a URL with no query untouched', () => {
     expect(redactSharedRequest({ url: 'https://h/users', headers: {} }, { headers: [], query: ['key'] }).url).toBe('https://h/users')
+  })
+})
+
+describe('redactTokenExchange', () => {
+  const request = {
+    method: 'POST',
+    url: 'https://auth.test/token',
+    headers: { Authorization: 'Basic YXBwOnNlY3JldA==', Accept: 'application/json' },
+    body: 'grant_type=client_credentials&client_id=app&client_secret=s%26cret&scope=read',
+  }
+
+  it('masks client authentication and secret form fields in the request, keeping the rest', () => {
+    const { request: shared } = redactTokenExchange(request, { headers: {}, body: '' })
+
+    expect(shared.headers).toEqual({ Authorization: '[redacted]', Accept: 'application/json' })
+    expect(shared.body).toBe('grant_type=client_credentials&client_id=app&client_secret=[redacted]&scope=read')
+    expect(shared.url).toBe(request.url)
+  })
+
+  it("masks a JSON response's top-level tokens in place", () => {
+    const { response } = redactTokenExchange(request, {
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"access_token":"at","refresh_token":"rt","id_token":"it","token_type":"Bearer","expires_in":3600}',
+    })
+
+    expect(JSON.parse(response.body)).toEqual({
+      access_token: '[redacted]',
+      refresh_token: '[redacted]',
+      id_token: '[redacted]',
+      token_type: 'Bearer',
+      expires_in: 3600,
+    })
+  })
+
+  it('masks a form-encoded response field by field, and replaces any other body whole', () => {
+    expect(redactTokenExchange(request, {
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'access_token=at&token_type=bearer',
+    }).response.body).toBe('access_token=[redacted]&token_type=bearer')
+
+    expect(redactTokenExchange(request, { headers: {}, body: '<html>at-in-page</html>' }).response.body).toBe('[redacted]')
+    expect(redactTokenExchange(request, { headers: {}, body: '' }).response.body).toBe('')
   })
 })

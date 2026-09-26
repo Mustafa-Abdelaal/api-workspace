@@ -52,6 +52,60 @@ describe('AuthPanel', () => {
     expect(screen.getByRole('textbox', { name: 'Bearer token' })).toBeInTheDocument()
   })
 
+  it('shows the OAuth2 Client Credentials fields and keeps a set secret masked until revealed', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <AuthPanel
+        endpoint={makeEndpoint({ auth_type: 'oauth2', auth_config: { type: 'oauth2', token_url: 'https://auth.test/token', client_secret: 'literal-secret' } })}
+        projectId={PROJECT_ID}
+        tabId={TAB_ID}
+      />,
+    )
+
+    expect(screen.getByRole('textbox', { name: 'OAuth2 token URL' })).toHaveValue('https://auth.test/token')
+    expect(screen.queryByRole('textbox', { name: 'OAuth2 client secret' })).not.toBeInTheDocument()
+    expect(screen.queryByText('literal-secret')).not.toBeInTheDocument()
+    expect(screen.getByText(/Everyone in this project can read a literal secret/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Show client secret' }))
+    expect(screen.getByRole('textbox', { name: 'OAuth2 client secret' })).toHaveValue('literal-secret')
+  })
+
+  it('shows a variable secret reference unmasked, with no literal-secret hint', () => {
+    renderWithProviders(
+      <AuthPanel
+        endpoint={makeEndpoint({ auth_type: 'oauth2', auth_config: { type: 'oauth2', client_secret: '{{client_secret}}' } })}
+        projectId={PROJECT_ID}
+        tabId={TAB_ID}
+      />,
+    )
+    expect(screen.queryByText(/Everyone in this project can read a literal secret/)).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'OAuth2 client secret' })).toHaveValue('{{client_secret}}')
+  })
+
+  it('keeps a literal secret visible while it is being typed', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <AuthPanel endpoint={makeEndpoint({ auth_type: 'oauth2', auth_config: { type: 'oauth2' } })} projectId={PROJECT_ID} tabId={TAB_ID} />,
+    )
+
+    await user.type(screen.getByRole('textbox', { name: 'OAuth2 client secret' }), 'abc')
+
+    expect(screen.getByRole('textbox', { name: 'OAuth2 client secret' })).toHaveValue('abc')
+  })
+
+  it('switching to OAuth 2.0 drafts the type and shows where the token is stored', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AuthPanel endpoint={makeEndpoint()} projectId={PROJECT_ID} tabId={TAB_ID} />)
+
+    await user.click(screen.getByRole('button', { name: 'OAuth 2.0' }))
+
+    expect(useUIStore.getState().authDrafts[TAB_ID]?.authType).toBe('oauth2')
+    expect(screen.getByText('{{oauth2_access_token}}')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Get new token/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Clear token/ })).toBeDisabled()
+  })
+
   // ── Manual save lives in RequestPanel, not here (2026-08-30) ────────────────
 
   it('has no Save button of its own — persistence is a manual action in RequestPanel', () => {

@@ -136,12 +136,25 @@ function describePathParams(values: Record<string, string>): string {
   return entries.map(([k, v]) => `${k}=${v}`).join(', ')
 }
 
+const AUTH_LABELS: Record<EndpointAuthType, string> = {
+  inherit: 'Inherit from Project',
+  none: 'No Auth',
+  bearer: 'Bearer Token',
+  basic: 'Basic Auth',
+  api_key: 'API Key',
+  oauth2: 'OAuth 2.0',
+}
+
 function describeAuth(type: EndpointAuthType, config: AuthConfig | null): string {
-  if (type === 'inherit') return 'Inherit from Project'
-  if (type === 'none') return 'No Auth'
-  const label = type === 'bearer' ? 'Bearer Token' : type === 'basic' ? 'Basic Auth' : 'API Key'
-  const detail = config?.token ? ` (${config.token})` : config?.username ? ` (${config.username})` : ''
-  return `${label}${detail}`
+  if (type === 'inherit' || type === 'none') return AUTH_LABELS[type]
+  const detail = config?.token
+    ? ` (${config.token})`
+    : config?.username
+      ? ` (${config.username})`
+      : type === 'oauth2' && config?.token_url
+        ? ` (${config.token_url})`
+        : ''
+  return `${AUTH_LABELS[type]}${detail}`
 }
 
 function describeBody(body: string, mode: EndpointBodyMode): string {

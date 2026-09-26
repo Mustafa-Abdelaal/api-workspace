@@ -1,8 +1,5 @@
 import { apiFetch } from '@/lib/api'
-import type { JournalEntry } from '@/types/execution'
-
-/** `oauth2_token` marks an OAuth2 token request recorded beside the request that needed it (ADR 026 §7). */
-export type HistoryEntryKind = 'request' | 'oauth2_token'
+import type { HistoryEntryKind, JournalEntry } from '@/types/execution'
 
 interface RequestHistoryEntryPayload {
   id: string
@@ -30,6 +27,7 @@ interface RequestHistoryEntryListResponse {
 function toJournalEntry(payload: RequestHistoryEntryPayload): JournalEntry {
   return {
     id: payload.id,
+    kind: payload.kind,
     endpointName: null,
     endpointId: payload.endpoint_id,
     method: payload.method,

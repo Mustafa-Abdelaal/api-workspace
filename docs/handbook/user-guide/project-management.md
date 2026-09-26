@@ -62,7 +62,7 @@ This tab holds two features that both say "auth" but do completely different job
 
 This is a *template* that individual Endpoints can opt into. When you're building an Endpoint and its own Auth is set to **"Inherit from Project,"** it uses whatever's configured here instead of repeating the same token on every endpoint.
 
-Pick one of four types:
+Pick one of five types:
 
 | Type | What you fill in |
 |---|---|
@@ -70,8 +70,26 @@ Pick one of four types:
 | **Bearer Token** | A single token field — type a literal string, or a `{{variable}}` reference like `{{token}}`. |
 | **Basic Auth** | Username + Password, each accepting a literal value or a `{{variable}}`. |
 | **API Key** | Which variable holds the key (defaults to `api_key`), and which header to send it in (defaults to `X-API-Key`). The key field accepts either a bare variable name (`api_key`) or a `{{variable}}` reference — including one picked from its own autocomplete. |
+| **OAuth 2.0** | A Client Credentials grant — Postboy fetches the access token for you. See below. |
 
 Every endpoint already defaults to "Inherit from Project" the moment it's created — imported endpoints too — so Project Default Auth is usually already what most of your endpoints resolve to for free. For the rest (existing endpoints set to something else, or a batch you want to consolidate after the fact), **Reassign endpoint auth…** on this tab opens a picker listing every endpoint and folder in the project, everything selected by default — uncheck the ones you want left alone (a login endpoint that genuinely needs its own credentials, say) — and applies your chosen auth type/config to every endpoint you leave checked, in one batch.
+
+#### OAuth 2.0 (Client Credentials)
+
+For APIs that hand out tokens from an OAuth 2.0 token endpoint to a registered client. Fill in:
+
+- **Token URL** — the provider's token endpoint. `{{variables}}` work here.
+- **Client ID** and **Client Secret** — a literal value or a `{{variable}}`. A literal secret is stored in the project, where every member can read it, so the editor warns you. Put it in a variable instead (your own override keeps it to you). A literal secret stays hidden behind the eye icon until you reveal it.
+- **Client Authentication** — how the client proves who it is at the token endpoint: **Basic Auth header** (the default) or **In request body**. Your provider's docs say which one it expects.
+- **Scope** — optional, space-separated.
+- **Token Variable** — the variable the access token is saved to (default `oauth2_access_token`).
+- **Header Prefix** — what goes before the token in the `Authorization` header (default `Bearer`).
+
+You don't have to fetch a token yourself. When you Send and there's no token yet, Postboy fetches one first, then sends your request with it. If the API answers `401`, Postboy assumes the token expired, fetches a new one and retries once. **Get new token** and **Clear token** under **Access Token** do the same by hand.
+
+The token is saved to **your own override** of the token variable in this project, so it shows up in your Variables panel and survives a reload. Teammates never see it or send with it; each person fetches their own. The token request goes out from your browser like any other request, and it's recorded in the endpoint's History as a **Token request** row with its secrets masked (a Default Auth **Get new token** goes to your private local journal instead). Turning the Base URL chip off for a request turns OAuth 2.0 off for it too, like every other auth type.
+
+The same fields appear on an endpoint's own **Auth** tab, for an endpoint that doesn't inherit.
 
 ### 3b. Login Token Automation — "log into the API you're testing"
 

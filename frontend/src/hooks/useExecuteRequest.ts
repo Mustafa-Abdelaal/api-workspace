@@ -3,12 +3,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
 import { interpolate, buildVariableMap, buildOverrideMap, unwrapVariableKey } from '@/lib/interpolation'
-import { authInjectionKeys } from '@/lib/authInjector'
+import { authInjectionKeys, resolveEffectiveAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
-import { redactSharedRequest } from '@/lib/headerDedupe'
+import { normalizeHeaderKey, redactSharedRequest } from '@/lib/headerDedupe'
+import { isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { describeUnresolvedUrl } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
@@ -27,6 +28,7 @@ import { useProjectDefaultHeaders } from '@/features/projects/queries/useProject
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
+import { useOAuth2Token } from '@/hooks/useOAuth2Token'
 import type { ChainRule } from '@/types/chain'
 import type { FormBodyRow } from '@/types/request'
 import type { EnvironmentVariable, VariableOverride } from '@/types/variable'
@@ -129,6 +131,19 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     authConfig: envAuthConfig,
   })
 
+  // OAuth2 Client Credentials (ADR 026 §3): fetch a token before Send when none is
+  // stored, and refetch once on a 401. Suppressed with the Base URL toggle, like every
+  // other auth. Authorization Code never fetches from Send.
+  const { fetchToken: fetchOAuth2Token, isPending: isFetchingOAuth2Token } = useOAuth2Token({
+    projectId: selectedProjectId,
+    endpointId: endpointId ?? null,
+  })
+  const oauth2Config = useMemo(() => {
+    if (baseUrlDisabled) return null
+    const effective = resolveEffectiveAuthConfig(authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig)
+    return isClientCredentials(effective) ? effective : null
+  }, [baseUrlDisabled, authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig])
+
   const setLoading = useExecutionStore((s) => s.setLoading)
   const setSuccess = useExecutionStore((s) => s.setSuccess)
   const setError = useExecutionStore((s) => s.setError)
@@ -148,7 +163,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     [authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig],
   )
 
-  const isLoading = tabExecution?.status === 'loading'
+  const isLoading = tabExecution?.status === 'loading' || isFetchingOAuth2Token
   const status = tabExecution?.status ?? 'idle'
 
   // Builds the exact `ExecutionRequest` `execute()` would dispatch, without dispatching
@@ -271,6 +286,30 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     let built = buildRequest()
     if (!built) return
 
+    // An explicit Authorization header wins over the configured auth (buildExecutionRequest),
+    // so there's no token to fetch for it.
+    const usesOAuth2 = !!oauth2Config && !draft?.headers.some(
+      (h) => h.enabled && normalizeHeaderKey(h.key) === 'authorization',
+    )
+    if (usesOAuth2 && oauth2Config) {
+      const currentScopes = [
+        sessionOverrides,
+        overrideScope,
+        buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
+        buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
+        globalScope,
+      ]
+      if (!resolveFromScopes(oauth2TokenVariable(oauth2Config), currentScopes).trim()) {
+        const fetched = await fetchOAuth2Token(oauth2Config)
+        if (!fetched.ok) {
+          setError(tabId, `OAuth2 token: ${fetched.error}`)
+          return
+        }
+        const rebuilt = buildRequest(readFreshVariableRows())
+        if (rebuilt) built = rebuilt
+      }
+    }
+
     // Auto-refresh before the first send when Login Token Automation is configured
     // and its managed token variable is currently empty — missing from every scope
     // entirely (never fetched yet) or present with an empty value (cleared/expired) —
@@ -328,7 +367,17 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // interrupting the user for what's often just a short-lived-token hiccup. If the
     // retry also fails (or the refresh itself fails), the 401 is shown as normal —
     // exactly one retry, never a loop.
-    if (result.response.status === 401 && hasLoginAutomation) {
+    if (result.response.status === 401 && usesOAuth2 && oauth2Config) {
+      const fetched = await fetchOAuth2Token(oauth2Config)
+      if (fetched.ok) {
+        const retryBuilt = buildRequest(readFreshVariableRows())
+        if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
+          request = retryBuilt.request
+          setLastExecutedRequest(tabId, request)
+          result = await dispatch(request)
+        }
+      }
+    } else if (result.response.status === 401 && hasLoginAutomation) {
       const refreshed = await refreshAuthToken()
       if (refreshed) {
         const retryBuilt = buildRequest(readFreshVariableRows())
@@ -443,6 +492,9 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     projectVarRows,
     globalScope,
     readFreshVariableRows,
+    draft,
+    oauth2Config,
+    fetchOAuth2Token,
   ])
 
   return { execute, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables, credentialKeys }

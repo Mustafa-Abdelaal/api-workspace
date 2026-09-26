@@ -14,6 +14,7 @@ import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { LoginTokenAutomationSection } from '@/features/variables/components/LoginTokenAutomationSection'
 import { BulkAuthReassignDialog } from './BulkAuthReassignDialog'
+import { OAuth2AuthFields } from '@/features/request/components/OAuth2AuthFields'
 import { migrateAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { Project } from '@/types/project'
@@ -27,6 +28,7 @@ const AUTH_TYPE_LABELS: Record<ProjectAuthType, string> = {
   bearer: 'Bearer Token',
   basic: 'Basic Auth',
   api_key: 'API Key',
+  oauth2: 'OAuth 2.0',
 }
 
 interface AuthTabProps {
@@ -81,6 +83,17 @@ export function AuthTab({ project }: AuthTabProps) {
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Default Auth</p>
           <p className="text-sm text-muted-foreground">{AUTH_TYPE_LABELS[currentType]}</p>
         </div>
+        {currentType === 'oauth2' && (
+          <OAuth2AuthFields
+            config={config}
+            onPatch={patch}
+            suggestions={suggestions}
+            projectId={project.id}
+            endpointId={null}
+            fieldClassName="h-8 max-w-xs"
+            readOnly
+          />
+        )}
         <LoginTokenAutomationSection project={project} canEdit={false} />
       </div>
     )
@@ -178,6 +191,17 @@ export function AuthTab({ project }: AuthTabProps) {
             />
           </div>
         </div>
+      )}
+
+      {authType === 'oauth2' && (
+        <OAuth2AuthFields
+          config={config}
+          onPatch={patch}
+          suggestions={suggestions}
+          projectId={project.id}
+          endpointId={null}
+          fieldClassName="h-8 max-w-xs"
+        />
       )}
 
       <div>

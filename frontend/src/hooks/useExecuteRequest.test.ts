@@ -6,8 +6,8 @@ import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import type { QueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/lib/authStore'
-import { mockToken, mockUser, mockGlobalVariables, setMockGlobalVariables } from '@/test/handlers'
-import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
+import { mockToken, mockUser, mockGlobalVariables, setMockGlobalVariables, mockVariableOverrides, setMockVariableOverrides } from '@/test/handlers'
+import { globalVariableQueryKey, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
@@ -1941,6 +1941,216 @@ describe('useExecuteRequest', () => {
       await act(async () => { await result.current.execute() })
 
       expect(requestCount).toBe(1)
+    })
+  })
+
+  describe('OAuth2 Client Credentials (ADR 026)', () => {
+    const TOKEN_URL = 'https://auth.example.com/oauth/token'
+    const OAUTH2 = {
+      type: 'oauth2' as const,
+      grant_type: 'client_credentials' as const,
+      token_url: TOKEN_URL,
+      client_id: 'app',
+      client_secret: 'shh',
+    }
+
+    function mockProject() {
+      useAuthStore.setState({ token: mockToken, user: mockUser })
+      server.use(http.get(`${API}/projects/proj-1/default-headers`, () => HttpResponse.json({ data: [] })))
+    }
+
+    async function renderReady(options: { baseUrlDisabled?: boolean; endpointId?: string | null } = {}) {
+      const rendered = renderHookWithProviders(() =>
+        useExecuteRequest(TAB_ID, {
+          authType: 'oauth2',
+          authConfig: OAUTH2,
+          projectId: 'proj-1',
+          endpointId: options.endpointId ?? null,
+          baseUrlDisabled: options.baseUrlDisabled,
+        }),
+      )
+      await waitFor(() => expect(rendered.queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+      return rendered
+    }
+
+    it('fetches a token before the first send, stores it in your override and sends with it', async () => {
+      let tokenRequest: { auth: string | null; accept: string | null; body: string } | null = null
+      let capturedAuth: string | null = null
+      server.use(
+        http.post(TOKEN_URL, async ({ request }) => {
+          tokenRequest = { auth: request.headers.get('Authorization'), accept: request.headers.get('Accept'), body: await request.text() }
+          return HttpResponse.json({ access_token: 'at-1', token_type: 'Bearer' })
+        }),
+        http.get(TEST_URL, ({ request }) => {
+          capturedAuth = request.headers.get('Authorization')
+          return HttpResponse.json({ ok: true })
+        }),
+      )
+      mockProject()
+      seedDraft()
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(tokenRequest).toEqual({ auth: `Basic ${btoa('app:shh')}`, accept: 'application/json', body: 'grant_type=client_credentials' })
+      expect(mockVariableOverrides.find((o) => o.project_id === 'proj-1' && o.key === 'oauth2_access_token')?.value).toBe('at-1')
+      expect(capturedAuth).toBe('Bearer at-1')
+      expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
+    })
+
+    it('records the token request in History first, as a masked oauth2_token entry', async () => {
+      const recorded: Array<Record<string, unknown>> = []
+      server.use(
+        http.post(TOKEN_URL, () => HttpResponse.json({ access_token: 'at-1', refresh_token: 'rt-1' })),
+        http.get(TEST_URL, () => HttpResponse.json({ ok: true })),
+        http.post(`${API}/endpoints/:endpointId/history`, async ({ request }) => {
+          const body = (await request.json()) as Record<string, unknown>
+          recorded.push(body)
+          return HttpResponse.json({
+            data: {
+              id: `hist-${recorded.length}`, endpoint_id: 'ep-1', kind: body.kind ?? 'request', method: body.method, url: body.url,
+              request_headers: body.request_headers, request_body: body.request_body, response_status_code: body.response_status_code,
+              response_headers: {}, response_body: body.response_body, duration_ms: 1, created_at: '2026-01-01T00:00:00.000000Z',
+            },
+          }, { status: 201 })
+        }),
+      )
+      mockProject()
+      seedDraft()
+
+      const { result } = await renderReady({ endpointId: 'ep-1' })
+      await act(async () => { await result.current.execute() })
+
+      await waitFor(() => expect(recorded).toHaveLength(2))
+      expect(recorded[0]).toMatchObject({
+        kind: 'oauth2_token',
+        method: 'POST',
+        url: TOKEN_URL,
+        request_headers: expect.objectContaining({ Authorization: '[redacted]' }),
+        request_body: 'grant_type=client_credentials',
+      })
+      expect(JSON.parse(recorded[0].response_body as string)).toEqual({ access_token: '[redacted]', refresh_token: '[redacted]' })
+      expect(recorded[1]).toMatchObject({ url: TEST_URL, request_headers: expect.objectContaining({ Authorization: '[redacted]' }) })
+      expect(recorded[1].kind).toBeUndefined()
+      expect(useJournalStore.getState().entries).toHaveLength(0)
+    })
+
+    it('does not fetch when your override already holds a token', async () => {
+      let tokenCalls = 0
+      let capturedAuth: string | null = null
+      server.use(
+        http.post(TOKEN_URL, () => { tokenCalls++; return HttpResponse.json({ access_token: 'new' }) }),
+        http.get(TEST_URL, ({ request }) => { capturedAuth = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
+      )
+      mockProject()
+      setMockVariableOverrides('proj-1', [{ key: 'oauth2_access_token', value: 'stored' }])
+      seedDraft()
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(tokenCalls).toBe(0)
+      expect(capturedAuth).toBe('Bearer stored')
+    })
+
+    it('refetches once on a 401 and retries the request once', async () => {
+      let tokenCalls = 0
+      let requestCount = 0
+      server.use(
+        http.post(TOKEN_URL, () => { tokenCalls++; return HttpResponse.json({ access_token: 'fresh' }) }),
+        http.get(TEST_URL, ({ request }) => {
+          requestCount++
+          return request.headers.get('Authorization') === 'Bearer fresh'
+            ? HttpResponse.json({ ok: true })
+            : HttpResponse.json({ message: 'expired' }, { status: 401 })
+        }),
+      )
+      mockProject()
+      setMockVariableOverrides('proj-1', [{ key: 'oauth2_access_token', value: 'stale' }])
+      seedDraft()
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(tokenCalls).toBe(1)
+      expect(requestCount).toBe(2)
+      expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
+    })
+
+    it("sends nothing and shows the provider's error when the token fetch fails", async () => {
+      let requestCount = 0
+      server.use(
+        http.post(TOKEN_URL, () => HttpResponse.json({ error: 'invalid_client' }, { status: 401 })),
+        http.get(TEST_URL, () => { requestCount++; return HttpResponse.json({ ok: true }) }),
+      )
+      mockProject()
+      seedDraft()
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(requestCount).toBe(0)
+      expect(useExecutionStore.getState().tabs[TAB_ID]).toMatchObject({
+        status: 'error',
+        error: 'OAuth2 token: Token request failed (401) — invalid_client',
+      })
+    })
+
+    it('does not fetch when the draft sends its own Authorization header, and sends that header as typed', async () => {
+      let tokenCalls = 0
+      let capturedAuth: string | null = null
+      server.use(
+        http.post(TOKEN_URL, () => { tokenCalls++; return HttpResponse.json({ access_token: 'x' }) }),
+        http.get(TEST_URL, ({ request }) => { capturedAuth = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
+      )
+      mockProject()
+      useUIStore.setState({
+        requestDrafts: {
+          [TAB_ID]: { method: 'GET', url: TEST_URL, headers: [{ id: 'h-auth', key: 'Authorization', value: 'Bearer hand-typed', enabled: true }], body: '' },
+        },
+      })
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(tokenCalls).toBe(0)
+      expect(capturedAuth).toBe('Bearer hand-typed')
+    })
+
+    it('shows the 401 without a retry when the refetch after it fails', async () => {
+      let tokenCalls = 0
+      let requestCount = 0
+      server.use(
+        http.post(TOKEN_URL, () => { tokenCalls++; return HttpResponse.json({ error: 'invalid_client' }, { status: 401 }) }),
+        http.get(TEST_URL, () => { requestCount++; return HttpResponse.json({ message: 'expired' }, { status: 401 }) }),
+      )
+      mockProject()
+      setMockVariableOverrides('proj-1', [{ key: 'oauth2_access_token', value: 'stale' }])
+      seedDraft()
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(tokenCalls).toBe(1)
+      expect(requestCount).toBe(1)
+      expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(401)
+    })
+
+    it('neither fetches nor injects a token with the Base URL toggled off', async () => {
+      let tokenCalls = 0
+      let capturedAuth: string | null = 'unset'
+      server.use(
+        http.post(TOKEN_URL, () => { tokenCalls++; return HttpResponse.json({ access_token: 'x' }) }),
+        http.get(TEST_URL, ({ request }) => { capturedAuth = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
+      )
+      mockProject()
+      seedDraft()
+
+      const { result } = await renderReady({ baseUrlDisabled: true })
+      await act(async () => { await result.current.execute() })
+
+      expect(tokenCalls).toBe(0)
+      expect(capturedAuth).toBeNull()
     })
   })
 })

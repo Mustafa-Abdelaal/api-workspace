@@ -186,3 +186,32 @@ describe('JournalRow — Save as Example', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
+
+describe('JournalRow — OAuth2 token request', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('labels a token row and offers neither Load into Run nor Save as Example', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({
+          data: [{
+            id: 'hist-token', endpoint_id: ENDPOINT_ID, kind: 'oauth2_token', method: 'POST', url: 'https://auth.test/token',
+            request_headers: { Authorization: '[redacted]' }, request_body: 'grant_type=client_credentials', response_status_code: 200,
+            response_headers: {}, response_body: '{"access_token":"[redacted]"}', duration_ms: 5, created_at: '2025-01-01T12:00:00.000000Z',
+          }],
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} onLoadIntoRun={vi.fn()} />)
+
+    expect(await screen.findByText('Token request')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { expanded: false }))
+
+    expect(screen.queryByTitle('Save as Example')).not.toBeInTheDocument()
+    expect(screen.queryByTitle('Load into Run tab')).not.toBeInTheDocument()
+  })
+})

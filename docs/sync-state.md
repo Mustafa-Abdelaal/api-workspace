@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 6a06f55ac0e43e996253f15985b8c87e2693686e
+last_synced_commit: d4ab97b90770a2dbc11be7217d574e8b32223efc
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).
@@ -39,3 +39,6 @@ last_synced_commit: 6a06f55ac0e43e996253f15985b8c87e2693686e
      befb93b the version bump. -->
 <!-- 2026-09-26 (Phase 8 B1): advanced befb93b..6a06f55 — 15c41aa (Phase 8 opening) and 6a06f55 (A1 invite email)
      each carry their own Docs: line. The B1 export slice after 6a06f55 carries its own README/handbook edits. -->
+<!-- 2026-09-26 (Phase 8 C2, 2/3): advanced 6a06f55..d4ab97b — 61a55f5 (B1 export) carries its own README/handbook
+     edits; e5481b4/55b60a3 are ADR 026 docs; d4ab97b (oauth2 type + history kind, backend only) has no
+     user-visible effect. The C2 frontend slice after d4ab97b carries its own README/handbook edits. -->

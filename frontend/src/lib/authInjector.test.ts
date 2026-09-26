@@ -15,6 +15,23 @@ const VARS = {
   api_key: 'key-abc',
 }
 
+// ── OAuth2 ────────────────────────────────────────────────────────────────────
+
+describe('buildAuthHeaders — oauth2', () => {
+  it('sends the stored token from the default token variable with the Bearer prefix', () => {
+    expect(buildAuthHeaders({ type: 'oauth2' }, { oauth2_access_token: 'at-1' })).toEqual({ Authorization: 'Bearer at-1' })
+  })
+
+  it('reads a custom token variable (a saved {{name}} unwrapped) and header prefix', () => {
+    const config: AuthConfig = { type: 'oauth2', token_variable: '{{svc_token}}', scheme: 'Token' }
+    expect(buildAuthHeaders(config, { svc_token: 'at-2' })).toEqual({ Authorization: 'Token at-2' })
+  })
+
+  it('sends nothing before a token is stored', () => {
+    expect(buildAuthHeaders({ type: 'oauth2' }, {})).toEqual({})
+  })
+})
+
 // ── Bearer ────────────────────────────────────────────────────────────────────
 
 describe('buildAuthHeaders — bearer', () => {
@@ -366,6 +383,11 @@ describe('authInjectionKeys', () => {
   it('reports Authorization for bearer and basic', () => {
     expect(authInjectionKeys('bearer', { type: 'bearer', token: '{{token}}' }, null, null)).toEqual({ headers: ['Authorization'], query: [] })
     expect(authInjectionKeys('basic', { type: 'basic', username: 'u' }, null, null)).toEqual({ headers: ['Authorization'], query: [] })
+  })
+
+  it('reports Authorization for oauth2, so History masks the token', () => {
+    expect(authInjectionKeys('oauth2', { type: 'oauth2' }, null, null)).toEqual({ headers: ['Authorization'], query: [] })
+    expect(authInjectionKeys('inherit', null, 'oauth2', { type: 'oauth2' })).toEqual({ headers: ['Authorization'], query: [] })
   })
 
   it("reports an API key's configured header or query param name", () => {

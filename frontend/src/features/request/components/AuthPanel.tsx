@@ -4,6 +4,7 @@ import { Label } from '@/components/ui/label'
 import { AlertTriangle } from 'lucide-react'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from './VariableInput'
+import { OAuth2AuthFields } from './OAuth2AuthFields'
 import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
 import { migrateAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -14,6 +15,7 @@ const AUTH_TYPES: { value: EndpointAuthType; label: string }[] = [
   { value: 'bearer',  label: 'Bearer Token' },
   { value: 'basic',   label: 'Basic Auth' },
   { value: 'api_key', label: 'API Key' },
+  { value: 'oauth2',  label: 'OAuth 2.0' },
 ]
 
 interface AuthPanelProps {
@@ -201,6 +203,17 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false 
             </div>
           )}
         </div>
+      )}
+
+      {authType === 'oauth2' && (
+        <OAuth2AuthFields
+          config={config}
+          onPatch={patch}
+          suggestions={suggestions}
+          projectId={projectId}
+          endpointId={endpoint.id}
+          fieldClassName="h-7"
+        />
       )}
 
       {authType === 'inherit' && (

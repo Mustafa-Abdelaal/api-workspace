@@ -1,0 +1,220 @@
+import { useState } from 'react'
+import { Eye, EyeOff, KeyRound, Trash2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { VariableInput } from './VariableInput'
+import { useOAuth2Token } from '@/hooks/useOAuth2Token'
+import { DEFAULT_OAUTH2_TOKEN_VARIABLE, oauth2TokenVariable } from '@/lib/oauth2'
+import type { AuthConfig } from '@/lib/authInjector'
+import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
+
+const VARIABLE_ONLY_RE = /^\s*\{\{[^{}]+\}\}\s*$/
+
+interface OAuth2AuthFieldsProps {
+  config: AuthConfig
+  onPatch: (update: Partial<AuthConfig>) => void
+  suggestions: VariableSuggestion[]
+  projectId: string | null
+  /** The endpoint whose History records a **Get new token** request; `null` records it
+   *  in the client-only journal (project Default Auth). */
+  endpointId: string | null
+  /** Field height/width classes — the request panel is denser than Project Settings. */
+  fieldClassName: string
+  /** Read-only view: fields are hidden, only the token controls remain. */
+  readOnly?: boolean
+}
+
+/**
+ * Editor for the `oauth2` auth type's Client Credentials grant (ADR 026 §1, §4), shared by
+ * an endpoint's Auth tab and the project's Default Auth, plus the token controls: **Get new
+ * token** fetches with the config on screen and **Clear token** deletes the stored token.
+ */
+export function OAuth2AuthFields({
+  config,
+  onPatch,
+  suggestions,
+  projectId,
+  endpointId,
+  fieldClassName,
+  readOnly = false,
+}: OAuth2AuthFieldsProps) {
+  const [secretRevealed, setSecretRevealed] = useState(false)
+  const { fetchToken, clearToken, storedToken, isPending, error } = useOAuth2Token({ projectId, endpointId })
+
+  const oauth2Config: AuthConfig = { ...config, type: 'oauth2' }
+  const tokenVariable = oauth2TokenVariable(oauth2Config)
+  const hasToken = !!storedToken(oauth2Config)
+  const clientAuth = config.client_auth ?? 'basic'
+  const secret = config.client_secret ?? ''
+  const secretIsLiteral = secret.trim() !== '' && !VARIABLE_ONLY_RE.test(secret)
+  const variableInputClass = cn(
+    'text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0',
+    fieldClassName,
+  )
+
+  return (
+    <div className="flex flex-col gap-3">
+      {!readOnly && (
+        <>
+          <p className="text-[11px] text-muted-foreground">
+            Client Credentials grant. The token is fetched before Send and sent as{' '}
+            <code className="font-mono">Authorization: {config.scheme?.trim() || 'Bearer'} &lt;token&gt;</code>.
+          </p>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Token URL</Label>
+            <VariableInput
+              className={variableInputClass}
+              placeholder="https://auth.example.com/oauth/token"
+              value={config.token_url ?? ''}
+              onChange={(v) => onPatch({ token_url: v || undefined })}
+              suggestions={suggestions}
+              aria-label="OAuth2 token URL"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Client ID</Label>
+            <VariableInput
+              className={variableInputClass}
+              placeholder="{{client_id}} or literal value"
+              value={config.client_id ?? ''}
+              onChange={(v) => onPatch({ client_id: v || undefined })}
+              suggestions={suggestions}
+              aria-label="OAuth2 client ID"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Client Secret</Label>
+            {/* A `{{variable}}` reference isn't the secret itself, so only a literal is masked. */}
+            {secretIsLiteral && !secretRevealed ? (
+              <span className={cn('flex items-center gap-1 font-mono text-xs text-muted-foreground', fieldClassName)}>
+                <span className="truncate flex-1 min-w-0">{'•'.repeat(Math.min(secret.length, 24))}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground"
+                  onClick={() => setSecretRevealed(true)}
+                  aria-label="Show client secret"
+                >
+                  <Eye size={12} />
+                </Button>
+              </span>
+            ) : (
+              <span className="flex items-center gap-1">
+                <VariableInput
+                  className={variableInputClass}
+                  placeholder="{{client_secret}} or literal value"
+                  value={secret}
+                  onChange={(v) => { setSecretRevealed(true); onPatch({ client_secret: v || undefined }) }}
+                  suggestions={suggestions}
+                  aria-label="OAuth2 client secret"
+                />
+                {secretIsLiteral && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground"
+                    onClick={() => setSecretRevealed(false)}
+                    aria-label="Hide client secret"
+                  >
+                    <EyeOff size={12} />
+                  </Button>
+                )}
+              </span>
+            )}
+            {secretIsLiteral && (
+              <p className="text-[10px] text-amber-700 dark:text-amber-400">
+                Everyone in this project can read a literal secret. Put it in a variable — for example your own override — to keep it to yourself.
+              </p>
+            )}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Client Authentication</Label>
+            <div className="flex flex-wrap gap-1">
+              {(['basic', 'body'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => onPatch({ client_auth: mode })}
+                  aria-pressed={clientAuth === mode}
+                  className={`h-7 px-2.5 rounded text-xs font-medium border transition-colors ${
+                    clientAuth === mode
+                      ? 'bg-muted border-border text-foreground'
+                      : 'border-border/50 text-muted-foreground hover:text-foreground hover:border-border'
+                  }`}
+                >
+                  {mode === 'basic' ? 'Basic Auth header' : 'In request body'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Scope</Label>
+            <VariableInput
+              className={variableInputClass}
+              placeholder="read write (optional)"
+              value={config.scope ?? ''}
+              onChange={(v) => onPatch({ scope: v || undefined })}
+              suggestions={suggestions}
+              aria-label="OAuth2 scope"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Token Variable</Label>
+            <Input
+              className={cn('text-xs font-mono', fieldClassName)}
+              placeholder={DEFAULT_OAUTH2_TOKEN_VARIABLE}
+              value={config.token_variable ?? ''}
+              onChange={(e) => onPatch({ token_variable: e.target.value || undefined })}
+              aria-label="OAuth2 token variable name"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">Header Prefix</Label>
+            <Input
+              className={cn('text-xs font-mono', fieldClassName)}
+              placeholder="Bearer"
+              value={config.scheme ?? ''}
+              onChange={(e) => onPatch({ scheme: e.target.value || undefined })}
+              aria-label="OAuth2 header prefix"
+            />
+          </div>
+        </>
+      )}
+
+      <div className="flex flex-col gap-1.5">
+        <Label className="text-xs text-muted-foreground">Access Token</Label>
+        <p className="text-[11px] text-muted-foreground">
+          {hasToken ? 'A token is stored' : 'No token yet — Send fetches one and stores it'} in your own override{' '}
+          <code className="font-mono">{`{{${tokenVariable}}}`}</code>, visible only to you.
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 px-2.5 text-xs gap-1.5"
+            onClick={() => { void fetchToken(oauth2Config) }}
+            disabled={isPending}
+          >
+            <KeyRound size={12} />
+            {isPending ? 'Getting token…' : 'Get new token'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2.5 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+            onClick={() => { void clearToken(oauth2Config) }}
+            disabled={!hasToken || isPending}
+          >
+            <Trash2 size={12} />
+            Clear token
+          </Button>
+        </div>
+        {error && (
+          <p role="alert" className="text-[11px] text-red-700 dark:text-red-400">{error}</p>
+        )}
+      </div>
+    </div>
+  )
+}

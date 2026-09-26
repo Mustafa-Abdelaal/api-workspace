@@ -114,3 +114,67 @@ export function redactSharedRequest<T extends { url: string; headers: Record<str
     headers: redactAuthorizationHeader(request.headers, credentialKeys.headers),
   }
 }
+
+const TOKEN_REQUEST_SECRET_FIELDS = ['client_secret', 'code', 'code_verifier', 'refresh_token']
+const TOKEN_RESPONSE_SECRET_FIELDS = ['access_token', 'refresh_token', 'id_token']
+
+/** Masks each `fields` value in a form-encoded body, leaving every other pair as sent. */
+function redactFormFields(body: string, fields: string[]): string {
+  return body
+    .split('&')
+    .map((pair) => {
+      const [rawKey] = pair.split('=', 1)
+      let key = rawKey
+      try { key = decodeURIComponent(rawKey.replace(/\+/g, ' ')) } catch { /* keep raw key */ }
+      return fields.includes(key) ? `${rawKey}=${REDACTED_HEADER_VALUE}` : pair
+    })
+    .join('&')
+}
+
+function headerValue(headers: Record<string, string>, name: string): string {
+  const match = Object.keys(headers).find((key) => normalizeHeaderKey(key) === name)
+  return match ? headers[match] : ''
+}
+
+/** A token response body with its tokens masked: a JSON object's top-level token
+ *  fields in place, a form-encoded body's the same way, anything else as a whole. */
+function redactTokenResponseBody(body: string, headers: Record<string, string>): string {
+  if (!body) return body
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const masked = { ...(parsed as Record<string, unknown>) }
+      for (const field of TOKEN_RESPONSE_SECRET_FIELDS) {
+        if (field in masked) masked[field] = REDACTED_HEADER_VALUE
+      }
+      return JSON.stringify(masked)
+    }
+  } catch {
+    // Not JSON — fall through to the form-encoded / whole-body cases.
+  }
+  if (headerValue(headers, 'content-type').toLowerCase().includes('application/x-www-form-urlencoded')) {
+    return redactFormFields(body, TOKEN_RESPONSE_SECRET_FIELDS)
+  }
+  return REDACTED_HEADER_VALUE
+}
+
+/**
+ * The copy of an OAuth2 token exchange that may be written to shared History (ADR 026 §7):
+ * the request's `Authorization` header (client authentication) and its `client_secret`,
+ * `code`, `code_verifier` and `refresh_token` form fields; the response's `access_token`,
+ * `refresh_token` and `id_token`. A failed exchange is masked the same way, since its
+ * body can still carry a live token. Never used on the request actually dispatched.
+ */
+export function redactTokenExchange<
+  Req extends { headers: Record<string, string>; body: string | null },
+  Res extends { headers: Record<string, string>; body: string },
+>(request: Req, response: Res): { request: Req; response: Res } {
+  return {
+    request: {
+      ...request,
+      headers: redactAuthorizationHeader(request.headers),
+      body: request.body ? redactFormFields(request.body, TOKEN_REQUEST_SECRET_FIELDS) : request.body,
+    },
+    response: { ...response, body: redactTokenResponseBody(response.body, response.headers) },
+  }
+}

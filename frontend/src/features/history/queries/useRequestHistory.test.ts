@@ -50,6 +50,7 @@ describe('useRequestHistoryList', () => {
     expect(result.current.data).toEqual([
       {
         id: 'hist-1',
+        kind: 'request',
         endpointName: null,
         endpointId: ENDPOINT_ID,
         method: 'GET',

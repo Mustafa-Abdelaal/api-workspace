@@ -43,6 +43,7 @@ const AUTH_TYPE_LABELS: Record<EndpointAuthType, string> = {
   bearer: 'Bearer Token',
   basic: 'Basic Auth',
   api_key: 'API Key',
+  oauth2: 'OAuth 2.0',
 }
 
 const CREDENTIAL_VARIABLE_LABEL: Partial<Record<EndpointAuthType, string>> = {

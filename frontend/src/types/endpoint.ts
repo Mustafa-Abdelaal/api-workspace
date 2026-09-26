@@ -2,7 +2,7 @@ import type { AuthConfig } from '@/lib/authInjector'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
-export type EndpointAuthType = 'inherit' | 'none' | 'bearer' | 'basic' | 'api_key'
+export type EndpointAuthType = 'inherit' | 'none' | 'bearer' | 'basic' | 'api_key' | 'oauth2'
 
 export type EndpointBodyMode = 'form' | 'urlencoded' | 'raw'
 

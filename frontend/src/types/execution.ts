@@ -17,8 +17,13 @@ export interface ExecutionResponse {
   durationMs: number
 }
 
+/** `oauth2_token` marks an OAuth2 token request recorded beside the request that needed it (ADR 026 §7). */
+export type HistoryEntryKind = 'request' | 'oauth2_token'
+
 export interface JournalEntry {
   id: string
+  /** Absent on entries recorded before ADR 026 — read as `'request'`. */
+  kind?: HistoryEntryKind
   endpointName: string | null
   endpointId: string | null
   method: string

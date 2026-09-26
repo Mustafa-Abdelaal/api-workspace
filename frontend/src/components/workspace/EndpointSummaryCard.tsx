@@ -132,6 +132,7 @@ const AUTH_TYPE_DISPLAY: Record<string, string> = {
   bearer: 'Bearer Token',
   basic: 'Basic Auth',
   api_key: 'API Key',
+  oauth2: 'OAuth 2.0',
 }
 
 function AuthSummary({ authType, onNavigateToAuth }: { authType: string; onNavigateToAuth: () => void }) {
