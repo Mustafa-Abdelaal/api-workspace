@@ -158,9 +158,11 @@ export function toPostmanAuth(authType: EndpointAuthType, rawConfig: AuthConfig 
   if (authType === 'oauth2') {
     // ADR 026 §9. The secret is written as stored, like a Basic password: a `{{var}}` stays a
     // reference, a literal goes into the file. `tokenName` carries the token variable so the
-    // importer can read it back.
+    // importer can read it back. Authorization Code is always PKCE (S256) in the app.
+    const isAuthCode = config.grant_type === 'authorization_code'
     const values: Record<string, string> = {
-      grant_type: 'client_credentials',
+      grant_type: isAuthCode ? 'authorization_code_with_pkce' : 'client_credentials',
+      ...(isAuthCode ? { authUrl: config.auth_url ?? '', challengeAlgorithm: 'S256' } : {}),
       accessTokenUrl: config.token_url ?? '',
       clientId: config.client_id ?? '',
       clientSecret: config.client_secret ?? '',

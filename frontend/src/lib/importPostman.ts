@@ -672,19 +672,33 @@ function mapPostmanAuth(auth: PostmanAuth): AuthMapping {
  *  display label, so anything else keeps the default token variable. */
 const TOKEN_VARIABLE_NAME_RE = /^[A-Za-z_][A-Za-z0-9_.-]*$/
 
-/** Postman OAuth 2.0 → the app's `oauth2` config (ADR 026 §9). Only Client Credentials is
- *  supported so far; any other grant (Postman defaults to Authorization Code when none is
- *  set) imports as 'inherit' with a warning. The client secret is kept as written, a
- *  literal or a `{{var}}`, like a Basic password. */
+/** Postman grant → the app's grant. Authorization Code always uses PKCE here, so a non-PKCE
+ *  Postman client gets PKCE too (providers accept the extra parameters). Postman defaults to
+ *  Authorization Code when no grant is set. */
+const POSTMAN_GRANTS: Record<string, 'client_credentials' | 'authorization_code'> = {
+  client_credentials: 'client_credentials',
+  authorization_code: 'authorization_code',
+  authorization_code_with_pkce: 'authorization_code',
+}
+
+/** Postman OAuth 2.0 → the app's `oauth2` config (ADR 026 §9): Client Credentials and
+ *  Authorization Code (with or without PKCE). Any other grant (password, implicit) imports
+ *  as 'inherit' with a warning, and a block with no URL or client id at all as 'inherit'
+ *  silently, like an empty Bearer Token — unless it holds a pasted token, which the app has
+ *  nowhere to keep, so that one warns. The client secret is kept as written, a literal or a
+ *  `{{var}}`, like a Basic password. */
 function mapPostmanOAuth2(values: Record<string, string>): AuthMapping {
-  if ((values.grant_type || 'authorization_code') !== 'client_credentials') return 'unsupported'
+  const grantType = POSTMAN_GRANTS[values.grant_type || 'authorization_code']
+  if (!grantType) return 'unsupported'
   // The app only sends the token as an Authorization header with a prefix.
   if ((values.addTokenTo && values.addTokenTo !== 'header') || values.headerPrefix === '') return 'unsupported'
+  if (!values.accessTokenUrl && !values.authUrl && !values.clientId) return values.accessToken ? 'unsupported' : 'empty'
   const config: AuthConfig = {
     type: 'oauth2',
-    grant_type: 'client_credentials',
+    grant_type: grantType,
     client_auth: values.client_authentication === 'body' ? 'body' : 'basic',
   }
+  if (grantType === 'authorization_code' && values.authUrl) config.auth_url = values.authUrl
   if (values.accessTokenUrl) config.token_url = values.accessTokenUrl
   if (values.clientId) config.client_id = values.clientId
   if (values.clientSecret) config.client_secret = values.clientSecret

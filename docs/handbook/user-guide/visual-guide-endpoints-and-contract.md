@@ -146,9 +146,10 @@ endpoint's Contract tab:
 ![The Contract tab of the imported "Create User" endpoint: a Request Schema (DTO) with fields name/email/age/isActive, and a linked "Create User" Response Resource with fields id/name/email/age/isActive/role](images/endpoints-and-contract/13-imported-dto-and-resource.png)
 
 Auth Postboy *can't* represent also falls back to Inherit, but with a warning naming which requests
-need attention: Digest, OAuth 1.0, an OAuth 2.0 grant other than Client Credentials, an API Key typed as
+need attention: Digest, OAuth 1.0, an OAuth 2.0 Password or Implicit grant, an API Key typed as
 a literal instead of a `{{variable}}`, and so on. A Bearer token, Basic username/password, an API Key read
-from a variable and an OAuth 2.0 Client Credentials block all import as they are. (The screenshot above
+from a variable and an OAuth 2.0 Client Credentials or Authorization Code block all import as they are;
+Authorization Code always gets PKCE. (The screenshot above
 predates Basic auth import; that request now imports as Basic, with no warning.)
 
 <details>
@@ -157,10 +158,13 @@ predates Basic auth import; that request now imports as Basic, with no warning.)
 The rule, precisely: the effective Postman auth block is the request's own, or the nearest ancestor
 folder's, or the collection root's, whichever is closest. It maps onto the endpoint when it's `bearer`
 with a token, `basic` with a username, `apikey` whose value is a `{{variable}}`, or `oauth2` with
-`grant_type: client_credentials` (its values, client secret included, are carried as written). It
+`grant_type` `client_credentials`, `authorization_code`, `authorization_code_with_pkce` or none set
+(the last three become Authorization Code with PKCE; values, client secret included, are carried as
+written). An `oauth2` block with no token URL, auth URL or client ID imports as `inherit` silently,
+like an empty `bearer`, unless it holds a pasted token, which warns. It
 becomes `none` only for an explicit `{"type":"noauth"}` on that specific request — a deliberate
 per-request override that must never be silently replaced by an inherited auth. Everything else
-(OAuth1, other OAuth 2.0 grants, Digest, AWS Signature, NTLM, Hawk, a literal API key) falls back to
+(OAuth1, OAuth 2.0 Password/Implicit, Digest, AWS Signature, NTLM, Hawk, a literal API key) falls back to
 `inherit` and is named in a warning rather than silently becoming "no auth."
 </details>
 

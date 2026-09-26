@@ -329,6 +329,21 @@ describe('toPostmanAuth — oauth2', () => {
   })
 })
 
+describe('toPostmanAuth — oauth2 Authorization Code', () => {
+  it('writes the PKCE grant with its auth URL and S256', () => {
+    const exported = toPostmanAuth('oauth2', {
+      type: 'oauth2', grant_type: 'authorization_code', auth_url: '{{idp}}/authorize', token_url: '{{idp}}/token', client_id: 'spa',
+    })
+    expect(exported?.oauth2?.slice(0, 5)).toEqual([
+      { key: 'grant_type', value: 'authorization_code_with_pkce', type: 'string' },
+      { key: 'authUrl', value: '{{idp}}/authorize', type: 'string' },
+      { key: 'challengeAlgorithm', value: 'S256', type: 'string' },
+      { key: 'accessTokenUrl', value: '{{idp}}/token', type: 'string' },
+      { key: 'clientId', value: 'spa', type: 'string' },
+    ])
+  })
+})
+
 describe('postmanCollectionFileName', () => {
   it("uses Postman's naming and strips characters a file name can't hold", () => {
     expect(postmanCollectionFileName('Shop API')).toBe('Shop API.postman_collection.json')
@@ -347,6 +362,10 @@ describe('round trip through the Postman importer', () => {
   const oauth2Variable: AuthConfig = {
     type: 'oauth2', grant_type: 'client_credentials', token_url: '{{authHost}}/oauth/token', client_id: 'svc',
     client_secret: '{{clientSecret}}', client_auth: 'body', scope: 'read write', token_variable: 'svc_token',
+  }
+  const oauth2AuthCode: AuthConfig = {
+    type: 'oauth2', grant_type: 'authorization_code', auth_url: '{{authHost}}/authorize', token_url: '{{authHost}}/oauth/token',
+    client_id: 'spa', client_auth: 'body', scope: 'openid profile', token_variable: 'user_token',
   }
   const oauth2Literal: AuthConfig = {
     type: 'oauth2', grant_type: 'client_credentials', token_url: 'https://auth.example.com/token', client_id: 'app',
@@ -371,6 +390,7 @@ describe('round trip through the Postman importer', () => {
       endpoint('keyq', { name: 'Query key', folder_id: 'f-misc', order: 2, path: '/q', auth_type: 'api_key', auth_config: queryKey }),
       endpoint('oauthv', { name: 'OAuth2 variable secret', folder_id: 'f-misc', order: 3, path: '/o1', auth_type: 'oauth2', auth_config: oauth2Variable }),
       endpoint('oauthl', { name: 'OAuth2 literal secret', folder_id: 'f-misc', order: 4, path: '/o2', auth_type: 'oauth2', auth_config: oauth2Literal }),
+      endpoint('oauthc', { name: 'OAuth2 authorization code', folder_id: 'f-misc', order: 5, path: '/o3', auth_type: 'oauth2', auth_config: oauth2AuthCode }),
       endpoint('ping', { name: 'Ping', path: 'https://status.example.org/ping' }),
     ],
     examplesByEndpoint: {

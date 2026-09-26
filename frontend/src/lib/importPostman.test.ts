@@ -185,7 +185,7 @@ describe('buildImportPlan', () => {
     const col = makeCollection({
       item: [
         { name: 'Digest Req', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'digest' } } },
-        { name: 'OAuth Req', request: { method: 'GET', url: { raw: '/b' }, auth: { type: 'oauth2' } } },
+        { name: 'OAuth Req', request: { method: 'GET', url: { raw: '/b' }, auth: { type: 'oauth2', oauth2: [{ key: 'grant_type', value: 'implicit' }] } } },
         { name: 'Bearer Req', request: { method: 'GET', url: { raw: '/c' }, auth: { type: 'bearer' } } },
       ],
     })
@@ -252,6 +252,60 @@ describe('buildImportPlan', () => {
     const { endpoints, authWarnings } = buildImportPlan(col, null)
     expect(endpoints.map((e) => e.authType)).toEqual(['inherit', 'inherit'])
     expect(authWarnings.map((w) => w.endpointName)).toEqual(['Query token', 'Bare token'])
+  })
+
+  it('maps an Authorization Code block, with or without PKCE, onto the PKCE grant', () => {
+    const block = (grant: string | null) => ({
+      type: 'oauth2',
+      oauth2: [
+        ...(grant ? [{ key: 'grant_type', value: grant }] : []),
+        { key: 'authUrl', value: 'https://idp.test/authorize' },
+        { key: 'accessTokenUrl', value: 'https://idp.test/token' },
+        { key: 'clientId', value: 'spa' },
+        { key: 'scope', value: 'openid' },
+        { key: 'client_authentication', value: 'body' },
+      ],
+    })
+    const col = makeCollection({
+      item: [
+        { name: 'PKCE', request: { method: 'GET', url: { raw: '/a' }, auth: block('authorization_code_with_pkce') } },
+        { name: 'Plain code', request: { method: 'GET', url: { raw: '/b' }, auth: block('authorization_code') } },
+        { name: 'Postman default', request: { method: 'GET', url: { raw: '/c' }, auth: block(null) } },
+      ],
+    })
+    const { endpoints, authWarnings } = buildImportPlan(col, null)
+
+    expect(authWarnings).toEqual([])
+    for (const endpoint of endpoints) {
+      expect(endpoint.authType).toBe('oauth2')
+      expect(endpoint.authConfig).toEqual({
+        type: 'oauth2', grant_type: 'authorization_code', auth_url: 'https://idp.test/authorize',
+        token_url: 'https://idp.test/token', client_id: 'spa', scope: 'openid', client_auth: 'body',
+      })
+    }
+  })
+
+  it('imports an OAuth 2.0 block with nothing filled in as inherit, silently', () => {
+    const col = makeCollection({ item: [{ name: 'Blank', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'oauth2' } } }] })
+    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    expect(endpoints[0].authType).toBe('inherit')
+    expect(authWarnings).toEqual([])
+  })
+
+  it('warns about an OAuth 2.0 block holding only a pasted token, which has nowhere to go', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Pasted token',
+        request: {
+          method: 'GET',
+          url: { raw: '/a' },
+          auth: { type: 'oauth2', oauth2: [{ key: 'accessToken', value: 'eyJ.pasted' }, { key: 'tokenType', value: 'Bearer' }, { key: 'addTokenTo', value: 'header' }] },
+        },
+      }],
+    })
+    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    expect(endpoints[0].authType).toBe('inherit')
+    expect(authWarnings).toEqual([{ endpointName: 'Pasted token', originalAuthType: 'oauth2' }])
   })
 
   it('imports other OAuth 2.0 grants as inherit with a warning', () => {

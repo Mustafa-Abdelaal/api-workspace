@@ -116,6 +116,7 @@ The client-only journal keeps real values, as it does today for every request (i
   - `grant_type` `client_credentials` → `client_credentials`; `authorization_code_with_pkce` and `authorization_code` → `authorization_code` (always PKCE here, so a non-PKCE client gets PKCE; providers accept extra PKCE parameters).
   - `accessTokenUrl`, `authUrl`, `clientId`, `scope` and `headerPrefix` map across; `client_authentication` `header`/`body` → `basic`/`body`.
   - `clientSecret` is kept as-is, literal or `{{var}}`, the same as a Basic password imports today (§4).
+  - A block with no `accessTokenUrl`, `authUrl` or `clientId` imports as `inherit` silently, like an empty Bearer Token; one holding only a pasted `accessToken` warns, since the token has nowhere to go. (Added in C3.)
   - Other grants (password, implicit) go through the existing `'unsupported'` path: they import as `inherit`, with an `authWarnings` entry, the same as any other auth type the app can't map.
 - **Export** (`exportPostman.ts`). Writes the same keys back, plus `addTokenTo: 'header'`. `client_secret` is exported as stored, the same as a Basic password: a `{{var}}` reference stays a reference, and its value is only included under the existing **Include variable values** opt-in (B1). A **literal** secret is written into the file whether or not that box is ticked, just as a literal Basic password is today. The export notice and the handbook say this. The round-trip test covers both grants.
 

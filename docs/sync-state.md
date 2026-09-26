@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 7e9cbfc73a82a27c3c5f8138abbb6dffc4aa2130
+last_synced_commit: fe00240fc8c907a472bcac957d00d547b371b248
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).
@@ -47,3 +47,5 @@ last_synced_commit: 7e9cbfc73a82a27c3c5f8138abbb6dffc4aa2130
      import-auth text (stale since 61a55f5) and logs its 09-import-preview screenshot as stale. -->
 <!-- 2026-09-26 (Phase 8 C3, 1/2): advanced 12b883a..7e9cbfc — 7e9cbfc (C2 Workflow/Postman) carries its own README/handbook
      edits. The C3 Authorization Code slice after it carries its own README/handbook edits. -->
+<!-- 2026-09-26 (Phase 8 C3, 2/2): advanced 7e9cbfc..fe00240 — fe00240 (Authorization Code sign-in) carries its own
+     README/handbook edits. The C3 Postman slice after it carries its own. -->
