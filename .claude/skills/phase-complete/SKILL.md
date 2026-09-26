@@ -13,7 +13,7 @@ Run once at the end of a phase — not per feature.
 > Use the Read tool on every file below before running any checks. These files are the authoritative source for phase DOD.
 
 * `CLAUDE.md` — active phase reference
-* `docs/phase-7.md` — current phase DOD checklist and deliverables
+* `docs/phase-8.md` — current phase DOD checklist and deliverables
 
 ## Minimum Rules
 * 100% backend, frontend, and release-gate test pass is mandatory for PHASE CLOSED

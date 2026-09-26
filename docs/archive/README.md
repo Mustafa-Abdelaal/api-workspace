@@ -32,6 +32,7 @@ Completed phase documentation. These files are read-only historical records.
 | `phase-6.md` | QA & Concurrency Tooling | Phase 7 start | All DOD items complete; 709/709 backend, 3060/3060 frontend, release gate Brave 82/82, Firefox 81/81 + 1 flaky-on-retry at closeout (see § Phase Closeout) |
 | `phase-6.1.md` | Scenario Suite / Project Config UX Follow-Up | Phase 7 start | All findings F-01–F-04 remediated |
 | `phase-6.2.md` | Product Feel, UX Polish & Core Feature Remediation | Phase 7 start | 34/34 tasks complete; Future Scope F-1–F-3 found already shipped at closeout (see phase-6.md § Phase Closeout); V-4 promoted to Phase 7 Track A2 |
+| `phase-7.md` | V1 Hardening & Roles | Phase 8 start | All DOD items complete; released as v1.2.0; 746/746 backend, 3111/3111 frontend, release gate 166 passed / 0 flaky (Brave + Firefox) at closeout (see § Phase Closeout) |
 
 ## When Transitioning Phases
 

@@ -6,6 +6,8 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ## OAuth2 Auth Type
 
+**Promoted:** to Phase 8 Track C (`docs/phase-8.md`), 2026-09-26. This entry is removed in the commit that ships it.
+
 **Deferred from:** Phase 4 expansion (2026-05-31)
 
 **Why deferred:** Most active projects use Bearer Token auth. OAuth2 adds significant complexity (client credentials, token refresh, PKCE flows) that is not justified until a concrete project actually requires it. Revisit when a real use-case exists.
@@ -29,6 +31,8 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ## Postman Collection Export (Two-Way Sync)
 
+**Promoted:** one-way export only, to Phase 8 Track B (`docs/phase-8.md`), 2026-09-26. When B1 ships, this entry is narrowed to two-way sync, which stays deferred.
+
 **Deferred from:** Original Phase 4 scope
 
 **Why deferred:** Import covers the primary migration use-case. Export requires maintaining parity with Postman's schema evolution and is lower priority than building the workspace itself.
@@ -36,6 +40,8 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 ---
 
 ## Full Pre-/Post-Request Script Engine
+
+**Promoted:** to Phase 8 Track D (`docs/phase-8.md`), 2026-09-26. This entry is removed in the commit that ships it.
 
 **Deferred from:** Phase 4 (user scripts beyond chain rules)
 
@@ -46,6 +52,8 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 ---
 
 ## Email Delivery for Team Invites
+
+**Promoted:** to Phase 8 Track A (`docs/phase-8.md`), 2026-09-26. This entry is removed in the commit that ships it.
 
 **Deferred from:** Phase 5.10 Track C (2026-07-22)
 

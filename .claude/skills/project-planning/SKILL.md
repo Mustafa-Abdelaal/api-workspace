@@ -13,7 +13,7 @@ Performs phase validation inline — replaces running phase-gate before every fe
 > Use the Read tool on every file below before doing any work. These files are the authoritative source for phase scope and DOD.
 
 - `CLAUDE.md` — active phase, scope boundaries
-- `docs/phase-7.md` — current DOD and deliverables
+- `docs/phase-8.md` — current DOD and deliverables
 
 ## Autonomy Protocol (no task specified)
 1. Read CLAUDE.md → identify active phase file.
@@ -24,7 +24,7 @@ Performs phase validation inline — replaces running phase-gate before every fe
 ## Phase Validation (run even when a task IS specified)
 Check against these gates. Output REJECTED if any fail — do not produce a blueprint.
 
-1. **Phase Boundary** — Is this strictly in Phase 7 (V1 Hardening & Roles, see `docs/phase-7.md`)? Hard stops: Phase 8+ entities, backlog items not yet promoted (`docs/backlog.md`), distributed cloud worker fleets/remote cluster coordination, enterprise performance benchmarking or DDoS-style volume generation, real-time multi-user collaborative execution sync loops, backend-side request orchestration, programmable assertion DSLs/scripting/plugin engines, realtime/websocket, offline-first sync, speculative abstractions (CQRS, repositories, event sourcing).
+1. **Phase Boundary** — Is this strictly in Phase 8 (Auth, Interop & Scripting, see `docs/phase-8.md`)? Hard stops: Phase 9+ entities, backlog items not yet promoted (`docs/backlog.md`), Track C/D implementation before its ADR (C1/D1) is confirmed by the user, permission grain finer than "may edit this project" (ADR 025), distributed cloud worker fleets/remote cluster coordination, enterprise performance benchmarking or DDoS-style volume generation, real-time multi-user collaborative execution sync loops, backend-side request orchestration (OAuth2 token fetches included), assertion DSLs or scripting beyond D1's confirmed ADR, plugin engines, realtime/websocket, offline-first sync, speculative abstractions (CQRS, repositories, event sourcing).
 2. **Scope Minimization** — Is this the leanest slice satisfying the immediate DOD item? Defer non-essential edge cases.
 3. **Dependency Check** — Are all prerequisite DOD items already complete?
 
@@ -33,7 +33,7 @@ Check against these gates. Output REJECTED if any fail — do not produce a blue
 REJECTED: [task]
 Gate Failed: [Phase Boundary / Scope / Dependency]
 Reason: [specific explanation]
-Defer to: [Phase 7 / Phase 8 / future feature / explicit confirmation needed]
+Defer to: [Phase 8 / Phase 9 / future feature / explicit confirmation needed]
 Alternative: [smallest valid in-scope slice, or "none at this time"]
 ```
 

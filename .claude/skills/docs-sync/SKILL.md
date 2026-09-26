@@ -24,7 +24,7 @@ description: Keep user-facing and technical docs in sync with code (CLAUDE.md Ru
 | `CLAUDE.md`                   | Append permanent global directives only. Tooling quirks go in `frontend/CLAUDE.md` / `backend/CLAUDE.md` (root only if cross-cutting) |
 | `docs/sync-state.md`          | Advance `last_synced_commit` after every sync pass (see below)          |
 | `docs/rules/review-checklist.md` | A new defect class was found in review/audit — add a rule ID (never renumber) |
-| `docs/phase-7.md`             | Toggle DOD checkboxes `[ ]` → `[x]`; update route inventory if modified |
+| `docs/phase-8.md`             | Toggle DOD checkboxes `[ ]` → `[x]`; update route inventory if modified |
 | `docs/decisions/NNN-title.md` | Create when an architecture decision is detected (see below)            |
 | `README.md` (Feature Guide / user-manual section) | A user-visible flow, option, keyboard shortcut, or default changed, was added, or was removed |
 | `docs/handbook/user-guide/*.md`   | Same module's user-visible behavior changed (new option, changed default, renamed label, added/removed step) |

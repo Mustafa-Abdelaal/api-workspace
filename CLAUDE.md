@@ -4,13 +4,13 @@
 
 | Key | Value |
 | :--- | :--- |
-| **Phase** | 7 — V1 Hardening & Roles |
-| **Phase DOD** | `docs/phase-7.md` |
+| **Phase** | 8 — Auth, Interop & Scripting |
+| **Phase DOD** | `docs/phase-8.md` |
 | **Backend** | Laravel 12 · PHP · Sanctum · MySQL (Dockerized) |
 | **Frontend** | React 18 · TypeScript · Vite · TanStack Query · Zustand · shadcn/ui · Tailwind CSS · lucide-react |
 | **Schema Alert** | `projects.created_by` — not `user_id`. Use `created_by` everywhere. |
 | **Container** | All PHP/Composer/Artisan: `docker compose exec app <command>` |
-| **Scope Boundary** | Phase 8+ entities are out of scope. Within Phase 7: no backend-side request orchestration (client stays the only dispatcher), no programmable assertion DSLs or scripting engines, no distributed worker fleets or load benchmarking (see `docs/phase-7.md` Guardrails). Permission grain stays "may edit this project" unless Track B's ADR is confirmed otherwise. No realtime/WebSocket, no plugin systems, no offline-first sync. Backlog items (OAuth2, Postman export, script engine, invite email — `docs/backlog.md`) stay out until promoted. |
+| **Scope Boundary** | Phase 9+ entities are out of scope. Within Phase 8: no backend-side request orchestration (client stays the only dispatcher — OAuth2 token requests included), no scripting beyond the sandbox and API surface Track D's ADR defines, no programmable assertion DSLs beyond that ADR, no distributed worker fleets or load benchmarking (see `docs/phase-8.md` Guardrails). OAuth2 (Track C) and scripts (Track D) start only after their ADR is confirmed by the user. Permission grain stays "may edit this project" (ADR 025). No realtime/WebSocket, no plugin systems, no offline-first sync. Backlog items (`docs/backlog.md`) stay out until promoted. |
 
 ---
 
@@ -67,7 +67,7 @@ Stop and ask the user **only** for these. Everything else: proceed.
 | Frontend scaffold (panel/page/hook) | `docs/rules/frontend.md` · `docs/rules/postman-ui.md` · `DESIGN.md` · `docs/rules/testing.md` · `docs/rules/naming.md` |
 | Writing or reviewing tests | `docs/rules/testing.md` |
 | UI / visual design / styling | `DESIGN.md` · `docs/rules/postman-ui.md` · `docs/rules/frontend.md` |
-| Phase or DOD alignment | `docs/phase-7.md` |
+| Phase or DOD alignment | `docs/phase-8.md` |
 | Naming a class, hook, or file | `docs/rules/naming.md` |
 | Any implementation slice (feature, fix, finding) | `feature-development` skill (the default loop) |
 | Reviewing a diff / gating a change | `docs/rules/review-checklist.md` · `reviewer` subagent · `quality-gate` skill |
@@ -79,7 +79,7 @@ Stop and ask the user **only** for these. Everything else: proceed.
 ```
 UNDERSTAND   → Read task. graphify query for the affected modules and an existing analogue.
 LOAD         → Apply the Task Loading Matrix. Load relevant rule files.
-ALIGN        → Verify the task is in scope for Phase 7 (docs/phase-7.md). Escalate only per §1a.
+ALIGN        → Verify the task is in scope for Phase 8 (docs/phase-8.md). Escalate only per §1a.
 PLAN         → State affected files, order, risks and decisions in your reply. Do not wait for approval.
 IMPLEMENT    → Bottom-up: migration → model → service → controller → resource → types → hooks → UI → tests.
 VERIFY       → scripts/verify.sh until green (the Stop hook enforces it). New migration → also migrate the dev DB.

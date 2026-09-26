@@ -80,3 +80,18 @@ Walked 2026-09-25 in the live app (Chromium, Playwright keyboard events only, a 
 **Minor, not fixed:** focus falls to `<body>` after the Workflow editor's Create/Save, while Run is disabled, and after a confirmed project delete removes its row; the next Tab continues from the same place (the browser keeps its sequential-focus starting point), so nothing becomes unreachable.
 
 **Walk-method notes:** Base UI's focus guards redirect asynchronously, so scripted Tab presses need ~150 ms between them or focus appears to escape the trap. Playwright's `Control+Shift+n` sends `key: 'n'` where a real browser sends `'N'`, so the Ctrl+Shift shortcuts look dead unless the letter is upper-case. The walk's outbound requests to public hosts fail in this dev container (`cURL error 35`), so the Send/Run steps targeted `http://localhost:8010/api/health`.
+
+---
+
+## Phase Closeout
+
+Closed 2026-09-26 by `phase-complete`, after v1.2.0 was tagged and pushed (`befb93b`, tag `v1.2.0`).
+
+- **DOD:** every Track A, B and D item is ticked with its commit; ADR 025 records the user's confirmation; `docs/backlog.md` lists nothing this phase shipped.
+- **Suites:** `scripts/verify.sh --full` passed at `befb93b` (Pint, Larastan, PHPUnit 746/746 with 2434 assertions, ESLint, tsc, vitest 3111/3111, e2e tsc). The release gate ran at `31427d9` during D1: 166 passed, 0 failed, 0 flaky, 2 skipped (the existing `drift-detection` `test.fixme`, once per browser). It was not re-run, because the only commits after it are the changelog (`dc8535f`) and the one-line version bump in `electron/package.json` (`befb93b`).
+- **Contract drift:** none. The phase's contract additions (`can_edit`, `edit_override`, `my_can_edit`; ADR 025) appear in both the Resources and the frontend types, and no Resource or type file has changed since B3 (`8e1f280`).
+- **Open findings:** none at Critical or Important. The A2 walk's "Minor, not fixed" focus notes (above) stay as recorded.
+- **Docs:** `docs/stale-screenshots.md` is empty. `docs/sync-state.md` is advanced from `45f9703` to `befb93b` in this closeout: the only code commit in that range is `31427d9` (the environment-pick rollback fix), and its own `Docs:` line records that no doc describes the rollback (the v1.2.0 changelog lists the fix). `dc8535f` and `befb93b` are changelog and version only.
+- **Workflow check:** review skips: 3 (`45f9703` screenshots, `dc8535f` changelog, `befb93b` version bump), misses: 0.
+
+**Next:** Phase 8 — Auth, Interop & Scripting (`docs/phase-8.md`), which promotes all four `docs/backlog.md` items on the user's choice (2026-09-26).

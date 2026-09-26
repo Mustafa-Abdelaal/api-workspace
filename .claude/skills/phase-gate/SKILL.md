@@ -12,11 +12,11 @@ Before implementing any feature, introducing a new model/pattern, or when scope 
 > Use the Read tool on every file below before doing any work. These files are the authoritative source for phase scope and DOD.
 
 - `CLAUDE.md` — active phase, scope boundaries
-- `docs/phase-7.md` — current DOD and deliverables
+- `docs/phase-8.md` — current DOD and deliverables
 
 ## Minimum Rules (fallback if files unavailable)
-- Current phase is Phase 7 — V1 Hardening & Roles, see `docs/phase-7.md`. Phase 8+ entities are out of scope.
-- Hard stops for Phase 7: backlog items not yet promoted (`docs/backlog.md`), permission grain finer than "may edit this project" without a confirmed Track B ADR, distributed cloud worker fleets/remote cluster coordination, enterprise performance benchmarking or DDoS-style volume generation, real-time multi-user collaborative execution sync loops, backend-side request orchestration (client stays the only dispatcher), programmable assertion DSLs/scripting/plugin engines, WebSocket/realtime sync, offline-first sync, speculative abstractions (repositories, CQRS, event sourcing).
+- Current phase is Phase 8 — Auth, Interop & Scripting, see `docs/phase-8.md`. Phase 9+ entities are out of scope.
+- Hard stops for Phase 8: backlog items not yet promoted (`docs/backlog.md`), Track C (OAuth2) or Track D (scripts) implementation before its ADR (C1/D1) is confirmed by the user, permission grain finer than "may edit this project" (ADR 025), distributed cloud worker fleets/remote cluster coordination, enterprise performance benchmarking or DDoS-style volume generation, real-time multi-user collaborative execution sync loops, backend-side request orchestration (client stays the only dispatcher, OAuth2 token requests included), assertion DSLs or scripting beyond D1's confirmed ADR, plugin engines, WebSocket/realtime sync, offline-first sync, speculative abstractions (repositories, CQRS, event sourcing).
 - No speculative abstractions. Implement the smallest viable slice that satisfies the DOD item.
 - Irreversible decisions (schema drops, public contract changes) are on CLAUDE.md's *Escalate Only When* list — ask for those, nothing else.
 - Do not partially implement deferred systems.

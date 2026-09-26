@@ -452,4 +452,4 @@ scripts/verify.sh --full     # everything: Pint, Larastan, PHPUnit, ESLint, tsc 
 - [`docs/product-vision.md`](docs/product-vision.md) — product rationale and long-term direction.
 - [`docs/rules/`](docs/rules) — canonical engineering rules (architecture, backend, frontend, testing, naming, UI).
 - [`docs/decisions/`](docs/decisions) — architecture decision records (ADRs).
-- [`docs/phase-7.md`](docs/phase-7.md) — current phase's definition of done.
+- [`docs/phase-8.md`](docs/phase-8.md) — current phase's definition of done.

@@ -1,0 +1,73 @@
+# Phase 8 — Auth, Interop & Scripting
+
+## Milestone Goal
+
+V1 shipped as v1.2.0 at the end of Phase 7, and the product-vision roadmap has nothing left on it. Phase 8 promotes the four features that were waiting in `docs/backlog.md`: emailed team invites, Postman collection export, an OAuth2 auth type and pre-/post-request scripts.
+
+Scope was set by the user on 2026-09-26, when Phase 7 closed: all four backlog items are in. The design notes for each item stay in `docs/backlog.md` until it ships, and each entry is removed in the commit that ships it.
+
+**When Phase 8 closes:** a newly provisioned member gets an email with their temporary password and a link to sign in; a project can be exported as a Postman v2.1 collection that the importer reads back into the same tree; an endpoint or project can use OAuth2 (Client Credentials and Authorization Code + PKCE) and the token is fetched before Send; endpoints can run a sandboxed pre-request and post-response script; and the release is tagged.
+
+---
+
+## 🛑 Phase Gate Rule
+
+Phase 7 is closed; see `docs/archive/phase-7.md` § Phase Closeout. Nothing blocks Phase 8.
+
+---
+
+## 🎯 Phase 8 Deliverables
+
+Tracks run in order A → B → C → D → E. Tracks C and D each start with a design ADR that the user confirms before any implementation. Both ADRs can be drafted while Track A or B is in progress, so waiting for a confirmation doesn't block the phase.
+
+### Track A — Email Delivery for Team Invites
+
+- [ ] **A1 — Email the temporary password to a newly provisioned member.** When `ProjectMemberService::create()` provisions a new account (`UserService::createPending`), send a `Mailable` with the member's temporary password and a link to the app's login page. A mail failure is logged but does not fail the member creation, and the owner's existing view/copy of the pending member's password in `MembersTab.tsx` stays available as the fallback. Mail goes through Laravel's configured mailer: `log` in dev and CI (`.env.example`); the production transport and its credentials are the user's to set (CLAUDE.md §1a item 5), and the deployment docs list the `MAIL_*` variables that need to be set. `QUEUE_CONNECTION` is `sync` today, so the slice either sends after the response or documents the worker requirement, and records the choice in `Decisions:`. Adding an existing account to a project sends no mail (outside the backlog's design intent).
+
+### Track B — Postman Collection Export
+
+- [ ] **B1 — Export a project as a Postman v2.1 collection.** Built client-side, like the importer (`frontend/src/lib/importPostman.ts`). The export covers folders (nested), endpoints (method, URL with Base URL, `:name` path params, query, headers, body in every body mode, auth including `inherit`), examples (as Postman saved responses), and project variables as collection variables. The importer (`importPostman.ts`) maps only `bearer`, `noauth` and inheritance today, so this slice also teaches it Postman's `basic` and `apikey` auth. A round-trip test then checks that the importer reads an exported file back into an equivalent tree, with every auth type included. The app has no secret flag on variables, so variable values are exported only when the user ticks **Include variable values**, which is off by default. Environments are not part of the collection file; exporting them separately is a follow-up only if the user asks for it.
+
+### Track C — OAuth2 Auth Type
+
+- [ ] **C1 — Design, then confirm.** An ADR covering: the config shape inside the existing `auth_type`/`auth_config` columns (no new columns, per the backlog design); how the token request is dispatched. It goes through the same client dispatcher as any request (including the `POST /api/proxy/dispatch` relay in the browser build), never a backend-side fetch. It also covers where the Authorization Code redirect lands in the browser build and in the desktop build; where the fetched token lives (the backlog proposes writing it to a variable through session overrides); how client secrets are referenced (variables, never literal secrets in `auth_config`); whether the token request and its response are recorded in History or Examples, and how the `client_secret` in the form body and the returned `access_token` are masked there (History redacts only headers today); and token expiry (the backlog defers tracking it). OAuth2 handles credentials and adds an auth option users see (CLAUDE.md §1a items 3 and 5), so the ADR is shown to the user and confirmed **before** C2 starts.
+- [ ] **C2 — Client Credentials grant.** Per the confirmed ADR: the new `oauth2` auth type on endpoints and project Default Auth, its editor, token fetch before Send when no token exists, and inherit/tree behavior matching the other auth types. The auth editor, request execution and the Postman importer/exporter all handle the new type.
+- [ ] **C3 — Authorization Code + PKCE grant.** Per the confirmed ADR, in both the browser and desktop builds.
+
+### Track D — Pre-/Post-Request Scripts
+
+This track relaxes the Phase 6/7 guardrail that forbids scripting environments (see Guardrails below). The user chose to promote the script engine on 2026-09-26, knowing it needed that guardrail relaxed.
+
+- [ ] **D1 — Design, then confirm.** An ADR covering: the sandbox (Web Worker or sandboxed iframe; no DOM, no network, no access to app state or tokens beyond the API surface; a time limit); the script API surface (a `pm`-style subset: read/set variables, read/modify the outgoing request before Send, read the response after it); whether `pm.test`-style assertions are in, and if so how their results display (the flat-assertions guardrail forbids them today, so the ADR proposes and the user confirms); storage (new endpoint columns plus a migration, and whether folders or projects can carry scripts); how scripts interact with chain rules and the "Extract token from response" template; whether Workflow steps run them; how the Postman importer maps `event` scripts; how secrets are kept out of script console output; the script editor (the frontend has no code-editor or syntax-highlighting dependency today, so choosing one is a new-dependency decision); and which existing "no scripting" statements are amended if Workflow steps run scripts or `pm.test` ships (`docs/rules/postman-ui.md`, `docs/decisions/002-scenario-suite-step-schema.md`, `PRODUCT.md`, `docs/handbook/technical/scenario-suite.md`). Security-sensitive and costly to reverse, so the ADR is shown to the user and confirmed **before** D2 starts.
+- [ ] **D2 — Script storage and editor.** Migration, model, DTO/Resource fields (additive), and a script editor in the request panel's Scripts tab alongside the existing chain rules.
+- [ ] **D3 — Sandboxed runtime.** Pre-request and post-response scripts execute in the sandbox around Send per the ADR, with errors and console output shown to the user.
+
+### Track E — Release
+
+- [ ] **E1 — Release.** Stale screenshots recaptured (`docs/stale-screenshots.md` empty), full suites and the release gate green in both browsers, changelog written, version bumped and tagged. Bumping the version, tagging and pushing are on CLAUDE.md §1a item 6, so each happens only on the user's go-ahead at that time.
+
+---
+
+## 🚧 Scope Boundaries & Guardrails
+
+**Guardrails carried over from Phase 7**, as amended for Phase 8:
+
+1. **Client-side dispatch only.** Requests, including Workflow batches and OAuth2 token requests, are sent by the client (browser, or the desktop build). Laravel stores blueprints and results; it never routes, relays or orchestrates execution. The one sanctioned exception is the existing `POST /api/proxy/dispatch` relay for the browser build (`docs/rules/architecture.md`). No hidden retries, timing smoothing or worker scheduling.
+2. **Flat assertions; scripts only as Track D defines them.** Allowed: status codes, key-value equality, payload length bounds, schema-drift checks, status distributions. Pre-/post-request scripts are allowed only in the sandbox and with the API surface that D1's confirmed ADR defines. Still forbidden: plugin engines, scripts with network or DOM access, and any assertion or scripting surface beyond what the ADR defines.
+3. **Correctness, not benchmarking.** Workflows exist to expose race conditions and transactional bugs, not to load-test infrastructure. No distributed worker fleets, cluster coordination or DDoS-scale volume.
+
+**Out of scope for Phase 8:**
+- Organisation-wide roles, SSO, or permission grain finer than "may edit this project" (ADR 025).
+- OAuth2 grant types other than Client Credentials and Authorization Code + PKCE (e.g. Password, Implicit, Device Code); automatic token refresh, unless C1's confirmed ADR includes it.
+- Two-way Postman sync, or export formats other than Postman v2.1.
+- Email for anything other than a newly provisioned member's invite (no password-reset or notification mail).
+- Realtime/WebSocket, multi-user live sync, plugin systems, offline-first sync, speculative abstractions (Rule 9).
+
+---
+
+## 🎯 Phase 8 Definition of Done
+
+- [ ] Every Track A–E item above is ticked, with its commit hash.
+- [ ] C1's and D1's ADRs exist and each records the user's confirmation.
+- [ ] Full backend and frontend suites, `scripts/verify.sh --full`, and the release gate (Brave + Firefox) pass.
+- [ ] `docs/backlog.md` no longer lists anything this phase shipped; README and handbook describe invite email, Postman export, OAuth2 and scripts.
