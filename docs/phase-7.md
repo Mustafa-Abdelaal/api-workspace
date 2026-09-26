@@ -37,7 +37,7 @@ The 2026-09-16 audit's deferred P0 (`docs/audits/2026-09-16-autonomous-product-r
 
 ### Track D — V1 Release
 
-- [ ] **D1 — Release V1.** Stale screenshots recaptured (`docs/stale-screenshots.md` empty), full suites and the release gate green in both browsers, changelog written, version bumped and tagged. Bumping the version, tagging and pushing are on CLAUDE.md §1a item 6, so each happens only on the user's go-ahead at that time.
+- [x] **D1 — Release V1.** Stale screenshots recaptured (`docs/stale-screenshots.md` empty), full suites and the release gate green in both browsers, changelog written, version bumped and tagged. Bumping the version, tagging and pushing are on CLAUDE.md §1a item 6, so each happens only on the user's go-ahead at that time. Released as **v1.2.0** (user's choice of version, and go-ahead to bump, tag and push, 2026-09-26). Screenshots `45f9703`; the first gate run failed on three stale specs and flaked on a real bug (a reload aborting the activate request undid the environment pick), both fixed in `31427d9`; then `verify.sh --full` passed and the release gate ran 166 passed / 0 failed / 0 flaky (2 skipped: the existing `drift-detection` `test.fixme`, once per browser). Changelog `docs/handbook/changelog/v1.2.0.md`; version bump and tag `v1.2.0` in the commit after it.
 
 ---
 
@@ -58,10 +58,10 @@ The 2026-09-16 audit's deferred P0 (`docs/audits/2026-09-16-autonomous-product-r
 
 ## 🎯 Phase 7 Definition of Done
 
-- [ ] Every Track A, B and D item above is ticked, with its commit hash.
+- [x] Every Track A, B and D item above is ticked, with its commit hash.
 - [x] B1's ADR exists and records the user's confirmation; every edit-gated backend service reads one shared definition of edit rights.
-- [ ] Full backend and frontend suites, `scripts/verify.sh --full`, and the release gate (Brave + Firefox) pass.
-- [ ] `docs/backlog.md` no longer lists anything this phase shipped; README and handbook describe the new permission model and Example path parameters.
+- [x] Full backend and frontend suites, `scripts/verify.sh --full`, and the release gate (Brave + Firefox) pass.
+- [x] `docs/backlog.md` no longer lists anything this phase shipped; README and handbook describe the new permission model and Example path parameters.
 
 ---
 

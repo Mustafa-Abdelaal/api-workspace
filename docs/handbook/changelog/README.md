@@ -14,7 +14,8 @@ skip those if you just want the plain-language rundown.
 
 | Version | Date | Theme |
 |:--|:--|:--|
-| [v1.1.16](v1.1.16.md) | 2026-09-13 | Verified Projects — *latest* |
+| [v1.2.0](v1.2.0.md) | 2026-09-26 | Edit Rights for Everyone Who Needs Them — *latest* |
+| [v1.1.16](v1.1.16.md) | 2026-09-13 | Verified Projects |
 | [v1.1.15](v1.1.15.md) | 2026-09-13 | One Base URL, With an Off Switch |
 | [v1.1.14](v1.1.14.md) | 2026-09-01 | Request Bodies Now Actually Stick Around |
 | [v1.1.13](v1.1.13.md) | 2026-08-31 | Light Theme Warm-Up & Small-Screen Sidebar Fix |
@@ -34,7 +35,7 @@ skip those if you just want the plain-language rundown.
 | [v1.1.0](v1.1.0.md) | 2026-08-20 | Pre-release checkpoint (predates v1.0.0) |
 
 Start at the bottom with [v1.0.0](v1.0.0.md) to read the product's history in order, or jump straight
-to [the latest release](v1.1.16.md).
+to [the latest release](v1.2.0.md).
 
 For what the app can do *today*, see the [main handbook](../README.md) instead — these pages are a
 historical record of how it got there, not a living reference.
