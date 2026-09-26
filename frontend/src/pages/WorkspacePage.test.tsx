@@ -1079,6 +1079,7 @@ describe('WorkspacePage — Load into Run from History', () => {
           data: [{
             id: '01HISTORY0000000000000001',
             endpoint_id: ep1.id,
+            kind: 'request',
             method: 'GET',
             url: 'https://api.example.com/v1/users?page=2',
             request_headers: { Authorization: '[redacted]', 'X-Trace': 'abc' },
@@ -1114,6 +1115,7 @@ describe('WorkspacePage — Load into Run from History', () => {
     return {
       id: '01HISTORY0000000000000002',
       endpoint_id: ep1.id,
+      kind: 'request',
       method: 'GET',
       url,
       request_headers: headers,

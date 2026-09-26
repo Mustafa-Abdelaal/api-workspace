@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\HistoryEntryKind;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreRequestHistoryEntryRequest extends FormRequest
 {
@@ -14,6 +16,7 @@ class StoreRequestHistoryEntryRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'kind' => ['sometimes', Rule::enum(HistoryEntryKind::class)],
             'method' => ['required', 'string', 'max:10'],
             'url' => ['required', 'string', 'max:2048'],
             'request_headers' => ['nullable', 'array'],

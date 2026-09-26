@@ -23,6 +23,7 @@ function mockServerHistory(overrides: EntryOverrides = {}) {
         data: [{
           id: 'hist-1',
           endpoint_id: ENDPOINT_ID,
+          kind: 'request',
           method: 'POST',
           url: 'http://localhost:8000/api/auth/login',
           request_headers: { 'Content-Type': 'application/json' },
@@ -62,7 +63,7 @@ describe('JournalRow — Save as Example', () => {
       http.get(`${API}/endpoints/:endpointId/history`, () =>
         HttpResponse.json({
           data: [{
-            id: 'hist-old', endpoint_id: ENDPOINT_ID, method: 'GET', url: 'http://localhost:8000/api/users',
+            id: 'hist-old', endpoint_id: ENDPOINT_ID, kind: 'request', method: 'GET', url: 'http://localhost:8000/api/users',
             request_headers: { 'X-Key': 'real-key' }, request_body: null, response_status_code: 200,
             response_headers: {}, response_body: '{}', duration_ms: 5, created_at: '2025-01-01T12:00:00.000000Z',
           }],

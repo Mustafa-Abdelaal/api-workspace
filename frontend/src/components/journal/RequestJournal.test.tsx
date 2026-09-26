@@ -241,6 +241,7 @@ function makeServerEntry(overrides: Partial<{
   return {
     id: crypto.randomUUID(),
     endpoint_id: ENDPOINT_A,
+    kind: 'request',
     method: 'GET',
     url: 'https://api.example.com/a',
     request_headers: null,

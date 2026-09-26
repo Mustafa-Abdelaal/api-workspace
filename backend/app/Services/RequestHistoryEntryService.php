@@ -23,6 +23,7 @@ class RequestHistoryEntryService extends BaseService
     {
         return $endpoint->historyEntries()
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->limit(self::MAX_ENTRIES_PER_ENDPOINT)
             ->get();
     }
@@ -45,6 +46,7 @@ class RequestHistoryEntryService extends BaseService
     {
         $staleIds = $endpoint->historyEntries()
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->pluck('id')
             ->slice(self::MAX_ENTRIES_PER_ENDPOINT);
 

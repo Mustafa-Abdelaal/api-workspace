@@ -2,9 +2,13 @@
 
 namespace App\DataTransferObjects;
 
+use App\Enums\HistoryEntryKind;
+use Illuminate\Validation\Rule;
+
 final class RequestHistoryEntryDTO extends BaseDTO
 {
     public function __construct(
+        public readonly ?string $kind = null,
         public readonly ?string $method = null,
         public readonly ?string $url = null,
         public readonly mixed $requestHeaders = null,
@@ -19,6 +23,7 @@ final class RequestHistoryEntryDTO extends BaseDTO
     public static function fromArray(array $data): static
     {
         return new self(
+            kind: $data['kind'] ?? null,
             method: $data['method'] ?? null,
             url: $data['url'] ?? null,
             requestHeaders: $data['request_headers'] ?? null,
@@ -34,6 +39,7 @@ final class RequestHistoryEntryDTO extends BaseDTO
     public function toArray(): array
     {
         return array_intersect_key([
+            'kind' => $this->kind,
             'method' => $this->method,
             'url' => $this->url,
             'request_headers' => $this->requestHeaders,
@@ -48,6 +54,7 @@ final class RequestHistoryEntryDTO extends BaseDTO
     public static function rules(): array
     {
         return [
+            'kind' => ['sometimes', Rule::enum(HistoryEntryKind::class)],
             'method' => ['required', 'string', 'max:10'],
             'url' => ['required', 'string', 'max:2048'],
             'request_headers' => ['nullable', 'array'],

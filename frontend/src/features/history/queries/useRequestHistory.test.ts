@@ -18,6 +18,7 @@ function makeServerEntry(overrides: Partial<{ id: string; url: string; response_
   return {
     id: 'hist-1',
     endpoint_id: ENDPOINT_ID,
+    kind: 'request',
     method: 'GET',
     url: 'https://api.example.com/x',
     request_headers: { Authorization: 'Bearer token' },

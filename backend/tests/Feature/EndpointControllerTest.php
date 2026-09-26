@@ -424,7 +424,7 @@ class EndpointControllerTest extends TestCase
             ->postJson("/api/projects/{$project->id}/endpoints", [
                 'method' => 'GET',
                 'path' => '/api/users',
-                'auth_type' => 'oauth2',
+                'auth_type' => 'digest',
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['auth_type']);
@@ -932,7 +932,7 @@ class EndpointControllerTest extends TestCase
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
 
         $this->actingAs($user)
-            ->putJson("/api/endpoints/{$endpoint->id}", ['auth_type' => 'oauth2'])
+            ->putJson("/api/endpoints/{$endpoint->id}", ['auth_type' => 'digest'])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['auth_type']);
     }

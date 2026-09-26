@@ -132,6 +132,20 @@ class ProjectControllerTest extends TestCase
             ->assertJsonPath('data.default_auth_type', 'bearer');
     }
 
+    public function test_store_accepts_oauth2_default_auth(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/projects', [
+            'name' => 'OAuth2 Project',
+            'default_auth_type' => 'oauth2',
+            'default_auth_config' => ['grant_type' => 'client_credentials', 'token_url' => 'https://auth.test/token', 'client_id' => 'app'],
+        ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.default_auth_type', 'oauth2')
+            ->assertJsonPath('data.default_auth_config.token_url', 'https://auth.test/token');
+    }
+
     public function test_store_creates_project_without_description(): void
     {
         $user = User::factory()->create();
@@ -236,6 +250,32 @@ class ProjectControllerTest extends TestCase
             ->assertJsonPath('data.name', 'New Name');
 
         $this->assertDatabaseHas('projects', ['id' => $project->id, 'name' => 'New Name']);
+    }
+
+    public function test_update_accepts_oauth2_default_auth(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $config = [
+            'grant_type' => 'client_credentials',
+            'token_url' => '{{base}}/oauth/token',
+            'client_id' => 'app-client',
+            'client_secret' => '{{client_secret}}',
+            'client_auth' => 'basic',
+            'scope' => 'read write',
+            'token_variable' => 'oauth2_access_token',
+            'scheme' => 'Bearer',
+        ];
+
+        $this->actingAs($user)->putJson("/api/projects/{$project->id}", [
+            'default_auth_type' => 'oauth2',
+            'default_auth_config' => $config,
+        ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.default_auth_type', 'oauth2')
+            ->assertJsonPath('data.default_auth_config', $config);
+
+        $this->assertSame('oauth2', $project->fresh()->default_auth_type->value);
     }
 
     public function test_update_returns_404_for_another_users_project(): void

@@ -199,6 +199,7 @@ describe('useExecuteRequest', () => {
           data: {
             id: 'hist-1',
             endpoint_id: params.endpointId,
+            kind: 'request',
             method: 'GET',
             url: TEST_URL,
             request_headers: {},
@@ -237,6 +238,7 @@ describe('useExecuteRequest', () => {
           data: {
             id: 'hist-1',
             endpoint_id: '01JRTESTENDPOINTID000001',
+            kind: 'request',
             method: 'GET',
             url: TEST_URL,
             request_headers: body.request_headers,
@@ -288,7 +290,7 @@ describe('useExecuteRequest', () => {
         historyBody = (await request.json()) as { url: string; request_headers: Record<string, string> }
         return HttpResponse.json({
           data: {
-            id: 'hist-1', endpoint_id: '01JRTESTENDPOINTID000001', method: 'GET', url: historyBody.url,
+            id: 'hist-1', endpoint_id: '01JRTESTENDPOINTID000001', kind: 'request', method: 'GET', url: historyBody.url,
             request_headers: historyBody.request_headers, request_body: null, response_status_code: 200,
             response_headers: {}, response_body: '{}', duration_ms: 1, created_at: '2026-01-01T00:00:00.000000Z',
           },

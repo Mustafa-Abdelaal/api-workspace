@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\RequestHistoryEntry;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -9,9 +10,13 @@ class RequestHistoryEntryResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        /** @var RequestHistoryEntry $entry */
+        $entry = $this->resource;
+
         return [
             'id' => $this->id,
             'endpoint_id' => $this->endpoint_id,
+            'kind' => $entry->kind->value,
             'method' => $this->method,
             'url' => $this->url,
             'request_headers' => $this->request_headers,

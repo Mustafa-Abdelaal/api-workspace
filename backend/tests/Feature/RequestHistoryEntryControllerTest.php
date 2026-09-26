@@ -35,7 +35,7 @@ class RequestHistoryEntryControllerTest extends TestCase
             ->assertJsonCount(3, 'data')
             ->assertJsonStructure([
                 'data' => [[
-                    'id', 'endpoint_id', 'method', 'url',
+                    'id', 'endpoint_id', 'kind', 'method', 'url',
                     'request_headers', 'request_body',
                     'response_status_code', 'response_headers', 'response_body',
                     'duration_ms', 'created_at',
@@ -56,6 +56,22 @@ class RequestHistoryEntryControllerTest extends TestCase
         $response->assertStatus(200);
         $urls = collect($response->json('data'))->pluck('url')->all();
         $this->assertSame([$newer->url, $older->url], $urls);
+    }
+
+    public function test_index_breaks_same_second_ties_by_newest_id(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $at = now()->startOfSecond();
+        $token = RequestHistoryEntry::factory()->create(['endpoint_id' => $endpoint->id, 'kind' => 'oauth2_token', 'created_at' => $at]);
+        $request = RequestHistoryEntry::factory()->create(['endpoint_id' => $endpoint->id, 'created_at' => $at]);
+
+        $response = $this->actingAs($user)->getJson("/api/endpoints/{$endpoint->id}/history");
+
+        $response->assertStatus(200);
+        $this->assertSame([$request->id, $token->id], collect($response->json('data'))->pluck('id')->all());
+        $this->assertSame(['request', 'oauth2_token'], collect($response->json('data'))->pluck('kind')->all());
     }
 
     public function test_index_returns_404_for_another_users_endpoint(): void
@@ -111,6 +127,65 @@ class RequestHistoryEntryControllerTest extends TestCase
             'method' => 'POST',
             'response_status_code' => 201,
         ]);
+    }
+
+    public function test_store_defaults_kind_to_request(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/history", [
+            'method' => 'GET',
+            'url' => 'https://api.test/x',
+            'response_status_code' => 200,
+            'duration_ms' => 10,
+        ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.kind', 'request');
+
+        $this->assertDatabaseHas('request_history_entries', ['endpoint_id' => $endpoint->id, 'kind' => 'request']);
+    }
+
+    public function test_store_records_an_oauth2_token_entry(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/history", [
+            'kind' => 'oauth2_token',
+            'method' => 'POST',
+            'url' => 'https://auth.test/oauth/token',
+            'request_body' => 'grant_type=client_credentials&client_secret=%E2%80%A2%E2%80%A2%E2%80%A2',
+            'response_status_code' => 200,
+            'response_body' => '{"access_token":"•••","token_type":"Bearer"}',
+            'duration_ms' => 42,
+        ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.kind', 'oauth2_token')
+            ->assertJsonPath('data.url', 'https://auth.test/oauth/token');
+
+        $this->assertDatabaseHas('request_history_entries', ['endpoint_id' => $endpoint->id, 'kind' => 'oauth2_token']);
+    }
+
+    public function test_store_rejects_an_unknown_kind(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/history", [
+            'kind' => 'login',
+            'method' => 'GET',
+            'url' => 'https://api.test/x',
+            'response_status_code' => 200,
+            'duration_ms' => 10,
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['kind']);
+
+        $this->assertDatabaseCount('request_history_entries', 0);
     }
 
     public function test_store_accepts_zero_status_for_network_error_sentinel(): void

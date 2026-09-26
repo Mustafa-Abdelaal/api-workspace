@@ -9,4 +9,5 @@ enum AuthType: string
     case Bearer = 'bearer';
     case Basic = 'basic';
     case ApiKey = 'api_key';
+    case OAuth2 = 'oauth2';
 }
