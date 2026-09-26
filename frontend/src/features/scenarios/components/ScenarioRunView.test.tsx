@@ -5,7 +5,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
+import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { mockUser, mockScenarioSuites, setMockGlobalVariables } from '@/test/handlers'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { ScenarioRunView } from './ScenarioRunView'
@@ -506,5 +506,16 @@ describe('ScenarioRunView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /clear/i }))
     expect(screen.getByText(/run will be blocked until this resolves/i)).toBeInTheDocument()
+  })
+
+  it("shows a pre-flight block's own reason, such as a failed OAuth 2.0 token request", () => {
+    renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
+
+    act(() => {
+      useScenarioRunStore.getState().blockRun(mockScenarioSuites[0].id, [], 'the OAuth 2.0 token request failed: Token request failed (401)')
+    })
+
+    expect(screen.getByText('Run blocked — the OAuth 2.0 token request failed: Token request failed (401). No requests were sent.')).toBeInTheDocument()
+    expect(screen.queryByText(/Click Run to fire/)).not.toBeInTheDocument()
   })
 })

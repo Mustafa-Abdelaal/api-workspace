@@ -3,6 +3,7 @@ import { listEndpoints } from '@/features/endpoints/api'
 import { listExamples } from '@/features/examples/api'
 import { listProjectVariables } from '@/features/variables/api'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
+import { oauth2TokenVariable } from '@/lib/oauth2'
 import { BODY_METHODS } from '@/lib/constants'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import { extractPathParamKeys } from '@/lib/urlTokens'
@@ -32,10 +33,11 @@ interface PostmanAuthEntry {
 }
 
 export interface PostmanAuth {
-  type: 'noauth' | 'bearer' | 'basic' | 'apikey'
+  type: 'noauth' | 'bearer' | 'basic' | 'apikey' | 'oauth2'
   bearer?: PostmanAuthEntry[]
   basic?: PostmanAuthEntry[]
   apikey?: PostmanAuthEntry[]
+  oauth2?: PostmanAuthEntry[]
 }
 
 interface PostmanUrl {
@@ -151,6 +153,24 @@ export function toPostmanAuth(authType: EndpointAuthType, rawConfig: AuthConfig 
       ? { username: config.username, password: config.password ?? '' }
       : { username: `{{${config.usernameVariable ?? 'username'}}}`, password: `{{${config.passwordVariable ?? 'password'}}}` }
     return { type: 'basic', basic: authEntries(credentials) }
+  }
+
+  if (authType === 'oauth2') {
+    // ADR 026 §9. The secret is written as stored, like a Basic password: a `{{var}}` stays a
+    // reference, a literal goes into the file. `tokenName` carries the token variable so the
+    // importer can read it back.
+    const values: Record<string, string> = {
+      grant_type: 'client_credentials',
+      accessTokenUrl: config.token_url ?? '',
+      clientId: config.client_id ?? '',
+      clientSecret: config.client_secret ?? '',
+      client_authentication: (config.client_auth ?? 'basic') === 'body' ? 'body' : 'header',
+      headerPrefix: config.scheme?.trim() || 'Bearer',
+      addTokenTo: 'header',
+      tokenName: oauth2TokenVariable(config),
+    }
+    if (config.scope) values.scope = config.scope
+    return { type: 'oauth2', oauth2: authEntries(values) }
   }
 
   // api_key: `keyVariable` is a bare variable name (legacy) or a `{{name}}` template.

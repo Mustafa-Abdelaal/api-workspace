@@ -64,7 +64,8 @@ export function ExportPostmanSection({ project }: ExportPostmanSectionProps) {
           </Label>
           <p className="text-[10px] text-muted-foreground leading-snug">
             Off: project variables are exported with empty values, so tokens and keys stay out
-            of the file. The Base URL is always included.
+            of the file. The Base URL is always included, and so is a credential typed straight
+            into an auth field (a Basic password, an OAuth 2.0 client secret).
           </p>
         </div>
       </div>

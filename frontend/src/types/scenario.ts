@@ -188,6 +188,9 @@ export interface ScenarioRunResult {
   /** Populated only when `status === 'blocked'` — the exact `{{key}}` names that could not be
    * resolved from any scope (env/project/global) or any step's `extract` rules before dispatch. */
   unresolvedVariables?: string[]
+  /** Populated only when `status === 'blocked'` for a reason other than unresolved variables —
+   * e.g. the OAuth 2.0 token fetch in the run's pre-flight failed (ADR 026 §3). */
+  blockReason?: string
 }
 
 /** A persisted, historical record of a completed run — see `ScenarioRunResult` for the live/ephemeral shape. */

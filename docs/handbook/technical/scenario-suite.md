@@ -58,6 +58,8 @@ Before any thread fires, a run performs a full dry pass over every step, simulat
 
 If anything remains unresolved anywhere across the whole suite, the entire run is blocked before a single request goes out — surfaced as its own distinct status, separate from a run that genuinely executed and then failed. This exists specifically to prevent a batch of concurrent threads from firing with a literal, un-substituted `{{token}}` string baked into a URL or header, which would otherwise produce a whole batch of confusing, misleading failures instead of one clear "you're missing a variable" message up front.
 
+The same pre-flight fetches OAuth 2.0 tokens (ADR 026 §3). For every step whose effective auth is the Client Credentials grant and whose token variable is empty in every scope, it collects one config per token variable. It fetches each once, writes the token to the user's own override and then starts the run with that override in scope. That makes one token request per run, however many threads fan out, so a shared `401` can never set off a token request per thread. A failed fetch blocks the run with the provider's error, the same way an unresolved variable does. The token requests go to the browser-only journal, since they belong to no single endpoint. A run's persisted snapshot stays step results only. Runs never refetch on a `401`, and a step's dry run never fetches.
+
 ---
 
 ## Run outcome computation

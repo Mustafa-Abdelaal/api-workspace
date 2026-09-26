@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { VariableInput } from '@/features/request/components/VariableInput'
+import { OAuth2AuthFields } from '@/features/request/components/OAuth2AuthFields'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import type { EndpointAuthType } from '@/types/endpoint'
@@ -27,6 +28,7 @@ const PRIMARY_AUTH_TYPES: { value: EndpointAuthType; label: string }[] = [
 const OVERFLOW_AUTH_TYPES: { value: EndpointAuthType; label: string }[] = [
   { value: 'basic', label: 'Basic Auth' },
   { value: 'api_key', label: 'API Key' },
+  { value: 'oauth2', label: 'OAuth 2.0' },
 ]
 
 interface StepAuthFieldsProps {
@@ -34,6 +36,8 @@ interface StepAuthFieldsProps {
   authConfig: AuthConfig | null
   onChange: (patch: { authType: EndpointAuthType; authConfig: AuthConfig | null }) => void
   suggestions: VariableSuggestion[]
+  /** The Workflow's project — where **Get new token** stores an OAuth 2.0 token. */
+  projectId: string
   disabled?: boolean
 }
 
@@ -47,9 +51,9 @@ interface StepAuthFieldsProps {
  * Endpoint, so there is no separate "inherit from endpoint" value here; picking
  * an Endpoint instead snapshots its auth into these same fields at select-time.
  */
-export function StepAuthFields({ authType, authConfig, onChange, suggestions, disabled }: StepAuthFieldsProps) {
+export function StepAuthFields({ authType, authConfig, onChange, suggestions, projectId, disabled }: StepAuthFieldsProps) {
   function setType(type: EndpointAuthType) {
-    const isConfigurable = type === 'bearer' || type === 'basic' || type === 'api_key'
+    const isConfigurable = type === 'bearer' || type === 'basic' || type === 'api_key' || type === 'oauth2'
     onChange({
       authType: type,
       authConfig: isConfigurable ? { ...authConfig, type } : null,
@@ -57,7 +61,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, di
   }
 
   function patchConfig(update: Partial<AuthConfig>) {
-    if (authType !== 'bearer' && authType !== 'basic' && authType !== 'api_key') return
+    if (authType !== 'bearer' && authType !== 'basic' && authType !== 'api_key' && authType !== 'oauth2') return
     onChange({ authType, authConfig: { ...authConfig, ...update, type: authType } })
   }
 
@@ -219,6 +223,19 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, di
             </div>
           )}
         </div>
+      )}
+
+      {authType === 'oauth2' && (
+        <OAuth2AuthFields
+          config={authConfig ?? { type: 'oauth2' }}
+          onPatch={patchConfig}
+          suggestions={suggestions}
+          projectId={projectId}
+          endpointId={null}
+          fieldClassName="h-6 text-[11px]"
+          context="step"
+          disabled={disabled}
+        />
       )}
 
       {authType === 'inherit' && (

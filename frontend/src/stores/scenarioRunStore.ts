@@ -10,8 +10,9 @@ interface ScenarioRunState {
   runs: Record<string, ScenarioRunResult>
   startRun: (suiteId: string, steps: ScenarioStepRun[]) => void
   /** Pre-flight rejection: no thread ever fired. `unresolvedVariables` names the exact
-   * `{{key}}`s that couldn't be resolved from any scope or any step's `extract` rules. */
-  blockRun: (suiteId: string, unresolvedVariables: string[]) => void
+   * `{{key}}`s that couldn't be resolved from any scope or any step's `extract` rules;
+   * `blockReason` explains any other pre-flight failure (an OAuth 2.0 token fetch). */
+  blockRun: (suiteId: string, unresolvedVariables: string[], blockReason?: string) => void
   setThreadStatus: (
     suiteId: string,
     stepId: string,
@@ -73,11 +74,11 @@ export const useScenarioRunStore = create<ScenarioRunState>((set) => ({
       runs: { ...s.runs, [suiteId]: { status: 'running', steps, threadVariables: {} } },
     })),
 
-  blockRun: (suiteId, unresolvedVariables) =>
+  blockRun: (suiteId, unresolvedVariables, blockReason) =>
     set((s) => ({
       runs: {
         ...s.runs,
-        [suiteId]: { status: 'blocked', steps: [], threadVariables: {}, unresolvedVariables },
+        [suiteId]: { status: 'blocked', steps: [], threadVariables: {}, unresolvedVariables, blockReason },
       },
     })),
 

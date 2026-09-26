@@ -308,6 +308,27 @@ describe('toPostmanAuth', () => {
   })
 })
 
+describe('toPostmanAuth — oauth2', () => {
+  it('writes the Client Credentials keys, the secret as stored, and the token variable as tokenName', () => {
+    expect(toPostmanAuth('oauth2', {
+      type: 'oauth2', token_url: 'https://auth.test/token', client_id: 'app', client_secret: 'literal', scope: 'read',
+    })).toEqual({
+      type: 'oauth2',
+      oauth2: [
+        { key: 'grant_type', value: 'client_credentials', type: 'string' },
+        { key: 'accessTokenUrl', value: 'https://auth.test/token', type: 'string' },
+        { key: 'clientId', value: 'app', type: 'string' },
+        { key: 'clientSecret', value: 'literal', type: 'string' },
+        { key: 'client_authentication', value: 'header', type: 'string' },
+        { key: 'headerPrefix', value: 'Bearer', type: 'string' },
+        { key: 'addTokenTo', value: 'header', type: 'string' },
+        { key: 'tokenName', value: 'oauth2_access_token', type: 'string' },
+        { key: 'scope', value: 'read', type: 'string' },
+      ],
+    })
+  })
+})
+
 describe('postmanCollectionFileName', () => {
   it("uses Postman's naming and strips characters a file name can't hold", () => {
     expect(postmanCollectionFileName('Shop API')).toBe('Shop API.postman_collection.json')
@@ -323,6 +344,14 @@ describe('round trip through the Postman importer', () => {
   const basic: AuthConfig = { type: 'basic', username: '{{user}}', password: '{{pass}}' }
   const headerKey: AuthConfig = { type: 'api_key', keyVariable: '{{apiKey}}', keyLocation: 'header', keyHeader: 'X-Key' }
   const queryKey: AuthConfig = { type: 'api_key', keyVariable: '{{apiKey}}', keyLocation: 'query', keyParamName: 'key' }
+  const oauth2Variable: AuthConfig = {
+    type: 'oauth2', grant_type: 'client_credentials', token_url: '{{authHost}}/oauth/token', client_id: 'svc',
+    client_secret: '{{clientSecret}}', client_auth: 'body', scope: 'read write', token_variable: 'svc_token',
+  }
+  const oauth2Literal: AuthConfig = {
+    type: 'oauth2', grant_type: 'client_credentials', token_url: 'https://auth.example.com/token', client_id: 'app',
+    client_secret: 'literal-secret', client_auth: 'basic', scheme: 'Token',
+  }
 
   const rich = source({
     folders: [folder('f-users', 'Users', null, 0), folder('f-admin', 'Admin', 'f-users', 0), folder('f-misc', 'Misc', null, 1)],
@@ -340,6 +369,8 @@ describe('round trip through the Postman importer', () => {
       endpoint('login', { name: 'Login', folder_id: 'f-misc', method: 'POST', path: '/login', auth_type: 'basic', auth_config: basic, body_mode: 'urlencoded', body: 'grant=password&scope=read%20write' }),
       endpoint('keyh', { name: 'Header key', folder_id: 'f-misc', order: 1, path: '/h', auth_type: 'api_key', auth_config: headerKey }),
       endpoint('keyq', { name: 'Query key', folder_id: 'f-misc', order: 2, path: '/q', auth_type: 'api_key', auth_config: queryKey }),
+      endpoint('oauthv', { name: 'OAuth2 variable secret', folder_id: 'f-misc', order: 3, path: '/o1', auth_type: 'oauth2', auth_config: oauth2Variable }),
+      endpoint('oauthl', { name: 'OAuth2 literal secret', folder_id: 'f-misc', order: 4, path: '/o2', auth_type: 'oauth2', auth_config: oauth2Literal }),
       endpoint('ping', { name: 'Ping', path: 'https://status.example.org/ping' }),
     ],
     examplesByEndpoint: {

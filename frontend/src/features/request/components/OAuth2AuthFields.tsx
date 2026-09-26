@@ -24,6 +24,11 @@ interface OAuth2AuthFieldsProps {
   fieldClassName: string
   /** Read-only view: fields are hidden, only the token controls remain. */
   readOnly?: boolean
+  /** Where the fields are shown: an endpoint or Default Auth (Send fetches a token), or a
+   *  Workflow step (a Run fetches one in its pre-flight; the step's own Send never does). */
+  context?: 'request' | 'step'
+  /** Disables the toggles, plain inputs and token buttons, e.g. while a step save is pending. */
+  disabled?: boolean
 }
 
 /**
@@ -39,6 +44,8 @@ export function OAuth2AuthFields({
   endpointId,
   fieldClassName,
   readOnly = false,
+  context = 'request',
+  disabled = false,
 }: OAuth2AuthFieldsProps) {
   const [secretRevealed, setSecretRevealed] = useState(false)
   const { fetchToken, clearToken, storedToken, isPending, error } = useOAuth2Token({ projectId, endpointId })
@@ -59,7 +66,11 @@ export function OAuth2AuthFields({
       {!readOnly && (
         <>
           <p className="text-[11px] text-muted-foreground">
-            Client Credentials grant. The token is fetched before Send and sent as{' '}
+            Client Credentials grant.{' '}
+            {context === 'step'
+              ? "When no token is stored, the Workflow Run fetches one before any thread fires (the step's own Send doesn't)"
+              : 'When no token is stored, Send fetches one first'}
+            , then it's sent as{' '}
             <code className="font-mono">Authorization: {config.scheme?.trim() || 'Bearer'} &lt;token&gt;</code>.
           </p>
           <div className="flex flex-col gap-1.5">
@@ -138,6 +149,7 @@ export function OAuth2AuthFields({
                   type="button"
                   onClick={() => onPatch({ client_auth: mode })}
                   aria-pressed={clientAuth === mode}
+                  disabled={disabled}
                   className={`h-7 px-2.5 rounded text-xs font-medium border transition-colors ${
                     clientAuth === mode
                       ? 'bg-muted border-border text-foreground'
@@ -168,6 +180,7 @@ export function OAuth2AuthFields({
               value={config.token_variable ?? ''}
               onChange={(e) => onPatch({ token_variable: e.target.value || undefined })}
               aria-label="OAuth2 token variable name"
+              disabled={disabled}
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -178,6 +191,7 @@ export function OAuth2AuthFields({
               value={config.scheme ?? ''}
               onChange={(e) => onPatch({ scheme: e.target.value || undefined })}
               aria-label="OAuth2 header prefix"
+              disabled={disabled}
             />
           </div>
         </>
@@ -186,7 +200,12 @@ export function OAuth2AuthFields({
       <div className="flex flex-col gap-1.5">
         <Label className="text-xs text-muted-foreground">Access Token</Label>
         <p className="text-[11px] text-muted-foreground">
-          {hasToken ? 'A token is stored' : 'No token yet — Send fetches one and stores it'} in your own override{' '}
+          {hasToken
+            ? 'A token is stored'
+            : context === 'step'
+              ? 'No token yet — a Workflow Run fetches one (a step’s Send doesn’t), or use Get new token. It’s stored'
+              : 'No token yet — Send fetches one and stores it'}{' '}
+          in your own override{' '}
           <code className="font-mono">{`{{${tokenVariable}}}`}</code>, visible only to you.
         </p>
         <div className="flex flex-wrap gap-1.5">
@@ -195,7 +214,7 @@ export function OAuth2AuthFields({
             size="sm"
             className="h-7 px-2.5 text-xs gap-1.5"
             onClick={() => { void fetchToken(oauth2Config) }}
-            disabled={isPending}
+            disabled={isPending || disabled}
           >
             <KeyRound size={12} />
             {isPending ? 'Getting token…' : 'Get new token'}
@@ -205,7 +224,7 @@ export function OAuth2AuthFields({
             size="sm"
             className="h-7 px-2.5 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
             onClick={() => { void clearToken(oauth2Config) }}
-            disabled={!hasToken || isPending}
+            disabled={!hasToken || isPending || disabled}
           >
             <Trash2 size={12} />
             Clear token

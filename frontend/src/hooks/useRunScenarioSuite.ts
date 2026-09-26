@@ -4,25 +4,29 @@ import { BODY_METHODS, FIELD_STALE_TIME_MS } from '@/lib/constants'
 import { dispatch } from '@/lib/requestDispatcher'
 import { listFieldsForResource } from '@/features/fields/api'
 import { fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
-import { buildVariableMap } from '@/lib/interpolation'
+import { buildOverrideMap, buildVariableMap } from '@/lib/interpolation'
 import { buildExecutionRequest, type BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { evaluateBatchAssertions, evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
 import { computeRunOutcome, outcomeToLegacyPassed } from '@/lib/scenarioRunOutcome'
 import { mergeThreadVariables } from '@/lib/scenarioVariables'
-import type { AuthConfig } from '@/lib/authInjector'
+import { resolveEffectiveAuthConfig, type AuthConfig } from '@/lib/authInjector'
+import { normalizeHeaderKey } from '@/lib/headerDedupe'
+import { isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
-import { useUpsertGlobalVariable } from '@/features/variables/queries/usePersonalVariables'
+import { useUpsertGlobalVariable, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
+import { useOAuth2Token } from '@/hooks/useOAuth2Token'
 import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
 import type { FieldsByResourceId } from '@/lib/driftValidator'
 import type { Project, ProjectDefaultHeader } from '@/types/project'
 import type { ScenarioStep, ScenarioStepRun, ScenarioSuite } from '@/types/scenario'
+import type { VariableOverride } from '@/types/variable'
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -98,6 +102,32 @@ function simulateUnresolvedVariables(
   return Array.from(allUnresolved)
 }
 
+/** The OAuth 2.0 Client Credentials configs `steps` will send with whose token variable is
+ * empty in every scope, one per token variable — what a run fetches once in its pre-flight,
+ * before any thread fans out (ADR 026 §3). A step with its own `Authorization` header sends
+ * no configured auth, so it needs no token. */
+function missingClientCredentialsTokens(
+  steps: ScenarioStep[],
+  scopes: Array<Record<string, string>>,
+  project: Project | undefined,
+): AuthConfig[] {
+  const missing = new Map<string, AuthConfig>()
+  for (const step of steps) {
+    if (Object.keys(step.headers ?? {}).some((key) => normalizeHeaderKey(key) === 'authorization')) continue
+    const config = resolveEffectiveAuthConfig(
+      step.auth_type,
+      step.auth_config,
+      project?.default_auth_type,
+      project?.default_auth_config as AuthConfig | null,
+    )
+    if (!isClientCredentials(config)) continue
+    const key = oauth2TokenVariable(config)
+    const stored = scopes.find((scope) => key in scope)?.[key] ?? ''
+    if (!stored.trim() && !missing.has(key)) missing.set(key, config)
+  }
+  return [...missing.values()]
+}
+
 /**
  * Fires a scenario suite's steps in sort_order, fanning each step out to
  * `step.thread_count ?? suite.thread_count` simultaneous requests (and delaying by
@@ -142,8 +172,14 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const clearRun = useScenarioRunStore((s) => s.clearRun)
   const run = useScenarioRunStore((s) => s.runs[suite.id])
   const { mutate: persistRun } = useCreateScenarioRun(suite.id)
+  // Workflow token fetches aren't tied to one endpoint, so they go to the client-only journal.
+  const { fetchToken: fetchOAuth2Token, isPending: isFetchingOAuth2Token } = useOAuth2Token({
+    projectId: suite.project_id,
+    endpointId: null,
+  })
 
-  const isRunning = run?.status === 'running'
+  // A pre-flight token fetch counts as running: the Run button shows it, and it can't be re-clicked.
+  const isRunning = run?.status === 'running' || isFetchingOAuth2Token
 
   // Built once per render and reused by both the live pre-flight check below and the real
   // dispatch loop — neither the active environment nor project/global variables can change
@@ -207,7 +243,13 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
    * `executeFailedSteps()`'s filtered subset) — `stepIndex === 0` never waits out the
    * pre-step delay, matching the original single-loop behavior this was extracted from. */
   const runOneStep = useCallback(
-    async (step: ScenarioStep, stepIndex: number, startedAt: string, runOriginPerfMs: number): Promise<void> => {
+    async (
+      step: ScenarioStep,
+      stepIndex: number,
+      startedAt: string,
+      runOriginPerfMs: number,
+      runOverrideScope: Record<string, string>,
+    ): Promise<void> => {
       const threadIndexes = Array.from(
         { length: Math.max(step.thread_count ?? suite.thread_count, 1) },
         (_, i) => i,
@@ -223,7 +265,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       // Session overrides sit directly under the run-local thread pool, matching the
       // session -> your overrides -> environment -> project -> global chain
       // useExecuteRequest.ts dispatches on.
-      const scopes = [threadScope, sessionOverrides, overrideScope, envScope, projectScope, globalScope]
+      const scopes = [threadScope, sessionOverrides, runOverrideScope, envScope, projectScope, globalScope]
 
       const { request } = buildStepRequest(step, scopes, project, projectDefaultHeaders)
 
@@ -301,7 +343,6 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       project,
       projectDefaultHeaders,
       sessionOverrides,
-      overrideScope,
       envScope,
       projectScope,
       globalScope,
@@ -336,6 +377,28 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         return
       }
 
+      // OAuth 2.0 Client Credentials (ADR 026 §3): a missing token is fetched once here, so a
+      // many-thread step can't set off one token request per thread. A failed fetch blocks the
+      // run the same way an unresolved variable does. Runs never refetch on a 401.
+      let runOverrideScope = overrideScope
+      const missingTokens = missingClientCredentialsTokens(
+        steps,
+        [sessionOverrides, overrideScope, envScope, projectScope, globalScope],
+        project,
+      )
+      if (missingTokens.length > 0) {
+        for (const config of missingTokens) {
+          const fetched = await fetchOAuth2Token(config)
+          if (!fetched.ok) {
+            blockRun(suite.id, [], `couldn't get an OAuth 2.0 token: ${fetched.error}`)
+            return
+          }
+        }
+        runOverrideScope = buildOverrideMap(
+          queryClient.getQueryData<VariableOverride[]>(variableOverrideQueryKey(suite.project_id)) ?? [],
+        )
+      }
+
       const startedAt = new Date().toISOString()
       // Anchor pair for wall-clock display: `runOriginPerfMs` and `startedAt` are captured in the
       // same tick, so any later `performance.now()` reading can be converted to an absolute epoch
@@ -366,7 +429,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       startRun(suite.id, initialSteps)
 
       for (const [index, step] of steps.entries()) {
-        await runOneStep(step, index, startedAt, runOriginPerfMs)
+        await runOneStep(step, index, startedAt, runOriginPerfMs, runOverrideScope)
       }
 
       finishRun(suite.id)
@@ -385,7 +448,23 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         })
       }
     },
-    [suite, isRunning, startRun, blockRun, finishRun, persistRun, runOneStep],
+    [
+      suite,
+      isRunning,
+      startRun,
+      blockRun,
+      finishRun,
+      persistRun,
+      runOneStep,
+      project,
+      sessionOverrides,
+      overrideScope,
+      envScope,
+      projectScope,
+      globalScope,
+      fetchOAuth2Token,
+      queryClient,
+    ],
   )
 
   const execute = useCallback(

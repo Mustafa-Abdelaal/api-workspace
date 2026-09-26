@@ -412,6 +412,7 @@ export function ScenarioStepCard({
               authConfig={step.authConfig}
               onChange={({ authType, authConfig }) => onUpdate({ authType, authConfig })}
               suggestions={headerSuggestions}
+              projectId={projectId}
               disabled={isPending}
             />
           </div>

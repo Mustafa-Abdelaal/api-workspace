@@ -14,6 +14,7 @@ import { createProjectVariable } from '@/features/variables/api'
 import type { EndpointBodyMode, EndpointHeaderRow, HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FieldType } from '@/types/field'
 import type { AuthConfig } from '@/lib/authInjector'
+import { DEFAULT_OAUTH2_TOKEN_VARIABLE } from '@/lib/oauth2'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import type { FormBodyRow } from '@/types/request'
 import { serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
@@ -63,6 +64,9 @@ interface PostmanAuth {
   basic?: PostmanAuthValue[] | { username?: string; password?: string }
   /** `key` (header/param name), `value` and `in` (`header` | `query`) entries. */
   apikey?: PostmanAuthValue[] | { key?: string; value?: string; in?: string }
+  /** `grant_type`, `accessTokenUrl`, `clientId`, `clientSecret`, `scope`,
+   *  `client_authentication` (`header` | `body`), `headerPrefix`, `tokenName`… entries. */
+  oauth2?: PostmanAuthValue[] | Record<string, string | undefined>
 }
 
 interface PostmanResponse {
@@ -155,7 +159,7 @@ export interface ImportPlanEndpoint {
    *  of its ancestor's auth) or a Bearer/Basic/API Key block with a value worth
    *  preserving. Anything else we can't map 1:1 (OAuth, Digest, a literal API key, ...)
    *  also falls back to 'inherit' rather than silently becoming 'none' — see `authWarnings`. */
-  authType: 'inherit' | 'bearer' | 'basic' | 'api_key' | 'none'
+  authType: 'inherit' | 'bearer' | 'basic' | 'api_key' | 'oauth2' | 'none'
   /** Set whenever `authType` is 'bearer'/'basic'/'api_key' — without it, `authInjector.ts`
    *  falls through to its no-config fallback and sends no credential at all (audit F-A8
    *  reachability note, F-O3). */
@@ -213,7 +217,7 @@ export interface ImportPlan {
   authWarnings: ImportPlanAuthWarning[]
   /** The collection's root auth, when it maps onto an app auth type — becomes a new
    *  project's Default Auth. `null` for no root auth, `noauth`, or an unmappable type. */
-  collectionAuth: { authType: 'bearer' | 'basic' | 'api_key'; authConfig: AuthConfig } | null
+  collectionAuth: { authType: 'bearer' | 'basic' | 'api_key' | 'oauth2'; authConfig: AuthConfig } | null
   /** Number of Postman folders nested at or beyond `FolderService::MAX_DEPTH` (20) that were
    *  flattened into their deepest allowed ancestor instead of being created as their own folder —
    *  without this, the sequential folder-creation loop in `executeImport` would 422 partway
@@ -657,9 +661,39 @@ function mapPostmanAuth(auth: PostmanAuth): AuthMapping {
         ? { authType: 'api_key', authConfig: { type: 'api_key', keyVariable: value, keyLocation: 'query', keyParamName: key || 'api_key' } }
         : { authType: 'api_key', authConfig: { type: 'api_key', keyVariable: value, keyLocation: 'header', keyHeader: key || 'X-API-Key' } }
     }
+    case 'oauth2':
+      return mapPostmanOAuth2(authValues(auth.oauth2))
     default:
       return 'unsupported'
   }
+}
+
+/** A bare variable name the app can store a token under — Postman's `tokenName` is a free
+ *  display label, so anything else keeps the default token variable. */
+const TOKEN_VARIABLE_NAME_RE = /^[A-Za-z_][A-Za-z0-9_.-]*$/
+
+/** Postman OAuth 2.0 → the app's `oauth2` config (ADR 026 §9). Only Client Credentials is
+ *  supported so far; any other grant (Postman defaults to Authorization Code when none is
+ *  set) imports as 'inherit' with a warning. The client secret is kept as written, a
+ *  literal or a `{{var}}`, like a Basic password. */
+function mapPostmanOAuth2(values: Record<string, string>): AuthMapping {
+  if ((values.grant_type || 'authorization_code') !== 'client_credentials') return 'unsupported'
+  // The app only sends the token as an Authorization header with a prefix.
+  if ((values.addTokenTo && values.addTokenTo !== 'header') || values.headerPrefix === '') return 'unsupported'
+  const config: AuthConfig = {
+    type: 'oauth2',
+    grant_type: 'client_credentials',
+    client_auth: values.client_authentication === 'body' ? 'body' : 'basic',
+  }
+  if (values.accessTokenUrl) config.token_url = values.accessTokenUrl
+  if (values.clientId) config.client_id = values.clientId
+  if (values.clientSecret) config.client_secret = values.clientSecret
+  if (values.scope) config.scope = values.scope
+  if (values.headerPrefix && values.headerPrefix !== 'Bearer') config.scheme = values.headerPrefix
+  if (values.tokenName && TOKEN_VARIABLE_NAME_RE.test(values.tokenName) && values.tokenName !== DEFAULT_OAUTH2_TOKEN_VARIABLE) {
+    config.token_variable = values.tokenName
+  }
+  return { authType: 'oauth2', authConfig: config }
 }
 
 // An Example's `request_body` is a JSON object, so a formdata/urlencoded body maps to a

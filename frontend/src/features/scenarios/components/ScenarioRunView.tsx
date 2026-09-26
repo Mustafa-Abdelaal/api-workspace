@@ -78,7 +78,9 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
           : run?.status === 'done'
             ? `Run finished: ${OUTCOME_ANNOUNCEMENT[computeRunOutcome(run.steps, false)]}`
             : run?.status === 'blocked'
-              ? 'Nothing was sent: unresolved values are blocking the run'
+              ? run.blockReason
+                ? `Nothing was sent: ${run.blockReason}`
+                : 'Nothing was sent: unresolved values are blocking the run'
               : ''}
       </span>
       <div className="flex items-center gap-1.5 flex-wrap mb-4">
@@ -181,13 +183,22 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
           </p>
         )}
 
-        {((!run && unresolvedVariables.length === 0) || (run?.status === 'blocked' && unresolvedVariables.length === 0)) && (
+        {((!run && unresolvedVariables.length === 0) || (run?.status === 'blocked' && !run.blockReason && unresolvedVariables.length === 0)) && (
           <p className="text-xs text-muted-foreground">
             Click Run to fire this workflow's steps in order.
           </p>
         )}
 
-        {run?.status === 'blocked' && unresolvedVariables.length > 0 && (
+        {run?.status === 'blocked' && run.blockReason && (
+          <div className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />
+            <p className="text-xs text-red-700 dark:text-red-400">
+              Run blocked — {run.blockReason}. No requests were sent.
+            </p>
+          </div>
+        )}
+
+        {run?.status === 'blocked' && !run.blockReason && unresolvedVariables.length > 0 && (
           <div className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2">
             <AlertTriangle size={14} className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />
             <p className="text-xs text-red-700 dark:text-red-400">

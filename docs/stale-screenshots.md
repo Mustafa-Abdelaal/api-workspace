@@ -6,3 +6,4 @@ Remove a row once its image is recaptured and committed.
 
 | Image | Guide | What changed | Commit |
 |:------|:------|:-------------|:-------|
+| `images/endpoints-and-contract/09-import-preview-detected.png` | `visual-guide-endpoints-and-contract.md` | Its amber banner warns that a Basic-auth request imports as Inherit; Basic auth imports as Basic since B1. Recapture with a request whose auth still falls back (e.g. Digest). | 61a55f5 |

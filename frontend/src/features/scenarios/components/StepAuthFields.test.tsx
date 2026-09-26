@@ -1,23 +1,24 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { renderWithProviders } from '@/test/renderWithProviders'
 import { StepAuthFields } from './StepAuthFields'
 
 describe('StepAuthFields', () => {
   it('renders the type selector with No Auth active by default', () => {
-    render(<StepAuthFields authType="none" authConfig={null} onChange={vi.fn()} suggestions={[]} />)
+    render(<StepAuthFields authType="none" authConfig={null} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />)
     expect(screen.getByRole('button', { name: 'No Auth' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Bearer token')).not.toBeInTheDocument()
   })
 
   it('exposes the selected primary auth type via aria-pressed, not color alone', () => {
-    render(<StepAuthFields authType="bearer" authConfig={{ type: 'bearer' }} onChange={vi.fn()} suggestions={[]} />)
+    render(<StepAuthFields authType="bearer" authConfig={{ type: 'bearer' }} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />)
     expect(screen.getByRole('button', { name: 'No Auth' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('button', { name: 'Bearer Token' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows bearer token field when authType is bearer', () => {
-    render(<StepAuthFields authType="bearer" authConfig={{ type: 'bearer', token: '{{authToken}}' }} onChange={vi.fn()} suggestions={[]} />)
+    render(<StepAuthFields authType="bearer" authConfig={{ type: 'bearer', token: '{{authToken}}' }} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />)
     expect(screen.getByLabelText('Bearer token')).toHaveValue('{{authToken}}')
   })
 
@@ -28,6 +29,7 @@ describe('StepAuthFields', () => {
         authConfig={{ type: 'basic', username: 'alice', password: 'secret' }}
         onChange={vi.fn()}
         suggestions={[]}
+        projectId="proj-1"
       />,
     )
     expect(screen.getByLabelText('Basic auth username')).toHaveValue('alice')
@@ -41,6 +43,7 @@ describe('StepAuthFields', () => {
         authConfig={{ type: 'api_key', keyVariable: 'api_key', keyHeader: 'X-API-Key' }}
         onChange={vi.fn()}
         suggestions={[]}
+        projectId="proj-1"
       />,
     )
     expect(screen.getByLabelText('API key variable name')).toHaveValue('api_key')
@@ -48,27 +51,27 @@ describe('StepAuthFields', () => {
   })
 
   it('shows an inherit hint and no fields when authType is inherit', () => {
-    render(<StepAuthFields authType="inherit" authConfig={null} onChange={vi.fn()} suggestions={[]} />)
+    render(<StepAuthFields authType="inherit" authConfig={null} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />)
     expect(screen.getByText(/project's default auth configuration/i)).toBeInTheDocument()
   })
 
   it('calls onChange with the new type and a cleared config when switching to bearer', () => {
     const onChange = vi.fn()
-    render(<StepAuthFields authType="none" authConfig={null} onChange={onChange} suggestions={[]} />)
+    render(<StepAuthFields authType="none" authConfig={null} onChange={onChange} suggestions={[]} projectId="proj-1" />)
     fireEvent.click(screen.getByRole('button', { name: 'Bearer Token' }))
     expect(onChange).toHaveBeenCalledWith({ authType: 'bearer', authConfig: { type: 'bearer' } })
   })
 
   it('calls onChange with a null config when switching to none', () => {
     const onChange = vi.fn()
-    render(<StepAuthFields authType="bearer" authConfig={{ type: 'bearer', token: 'x' }} onChange={onChange} suggestions={[]} />)
+    render(<StepAuthFields authType="bearer" authConfig={{ type: 'bearer', token: 'x' }} onChange={onChange} suggestions={[]} projectId="proj-1" />)
     fireEvent.click(screen.getByRole('button', { name: 'No Auth' }))
     expect(onChange).toHaveBeenCalledWith({ authType: 'none', authConfig: null })
   })
 
   it('calls onChange with a null config when switching to inherit', () => {
     const onChange = vi.fn()
-    render(<StepAuthFields authType="bearer" authConfig={{ type: 'bearer', token: 'x' }} onChange={onChange} suggestions={[]} />)
+    render(<StepAuthFields authType="bearer" authConfig={{ type: 'bearer', token: 'x' }} onChange={onChange} suggestions={[]} projectId="proj-1" />)
     fireEvent.click(screen.getByRole('button', { name: 'Inherit from Project' }))
     expect(onChange).toHaveBeenCalledWith({ authType: 'inherit', authConfig: null })
   })
@@ -81,6 +84,7 @@ describe('StepAuthFields', () => {
         authConfig={{ type: 'basic', username: 'alice', password: 'secret' }}
         onChange={onChange}
         suggestions={[]}
+        projectId="proj-1"
       />,
     )
     fireEvent.change(screen.getByLabelText('Basic auth username'), { target: { value: 'bob' } })
@@ -91,14 +95,14 @@ describe('StepAuthFields', () => {
   })
 
   it('disables the type selector buttons when disabled', () => {
-    render(<StepAuthFields authType="none" authConfig={null} onChange={vi.fn()} suggestions={[]} disabled />)
+    render(<StepAuthFields authType="none" authConfig={null} onChange={vi.fn()} suggestions={[]} projectId="proj-1" disabled />)
     expect(screen.getByRole('button', { name: 'Bearer Token' })).toBeDisabled()
   })
 
   // ── Collapsed long-tail auth types (Phase 6.2 impeccable critique — cognitive load) ──
 
   it('shows only 3 primary type buttons plus a "More" overflow trigger, not 5 flat options', () => {
-    render(<StepAuthFields authType="none" authConfig={null} onChange={vi.fn()} suggestions={[]} />)
+    render(<StepAuthFields authType="none" authConfig={null} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />)
     expect(screen.getByRole('button', { name: 'No Auth' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Inherit from Project' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Bearer Token' })).toBeInTheDocument()
@@ -110,7 +114,7 @@ describe('StepAuthFields', () => {
   it('selects Basic Auth from the overflow menu and calls onChange', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
-    render(<StepAuthFields authType="none" authConfig={null} onChange={onChange} suggestions={[]} />)
+    render(<StepAuthFields authType="none" authConfig={null} onChange={onChange} suggestions={[]} projectId="proj-1" />)
     await user.click(screen.getByRole('button', { name: 'More auth types' }))
     await user.click(await screen.findByText('Basic Auth'))
     expect(onChange).toHaveBeenCalledWith({ authType: 'basic', authConfig: { type: 'basic' } })
@@ -119,7 +123,7 @@ describe('StepAuthFields', () => {
   it('selects API Key from the overflow menu and calls onChange', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
-    render(<StepAuthFields authType="none" authConfig={null} onChange={onChange} suggestions={[]} />)
+    render(<StepAuthFields authType="none" authConfig={null} onChange={onChange} suggestions={[]} projectId="proj-1" />)
     await user.click(screen.getByRole('button', { name: 'More auth types' }))
     await user.click(await screen.findByText('API Key'))
     expect(onChange).toHaveBeenCalledWith({ authType: 'api_key', authConfig: { type: 'api_key' } })
@@ -132,8 +136,47 @@ describe('StepAuthFields', () => {
         authConfig={{ type: 'basic', username: 'alice', password: 'secret' }}
         onChange={vi.fn()}
         suggestions={[]}
+        projectId="proj-1"
       />,
     )
     expect(screen.getByRole('button', { name: 'More auth types' })).toHaveTextContent('Basic Auth')
+  })
+
+  it('selects OAuth 2.0 from the overflow menu and calls onChange', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<StepAuthFields authType="none" authConfig={null} onChange={onChange} suggestions={[]} projectId="proj-1" />)
+    await user.click(screen.getByRole('button', { name: 'More auth types' }))
+    await user.click(await screen.findByText('OAuth 2.0'))
+    expect(onChange).toHaveBeenCalledWith({ authType: 'oauth2', authConfig: { type: 'oauth2' } })
+  })
+
+  it('edits an OAuth 2.0 step through the shared OAuth 2.0 fields', () => {
+    const onChange = vi.fn()
+    renderWithProviders(
+      <StepAuthFields authType="oauth2" authConfig={{ type: 'oauth2' }} onChange={onChange} suggestions={[]} projectId="proj-1" />,
+    )
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'OAuth2 client ID' }), { target: { value: 'app' } })
+
+    expect(onChange).toHaveBeenLastCalledWith({ authType: 'oauth2', authConfig: { type: 'oauth2', client_id: 'app' } })
+    expect(screen.getByRole('button', { name: 'Get new token' })).toBeInTheDocument()
+  })
+
+  it("tells the user a Workflow Run fetches the token, not the step's own Send", () => {
+    renderWithProviders(
+      <StepAuthFields authType="oauth2" authConfig={{ type: 'oauth2' }} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />,
+    )
+    expect(screen.getByText(/the Workflow Run fetches one before any thread fires \(the step's own Send doesn't\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/Send fetches one/)).not.toBeInTheDocument()
+  })
+
+  it('disables the OAuth 2.0 toggles and token buttons while the step is saving', () => {
+    renderWithProviders(
+      <StepAuthFields authType="oauth2" authConfig={{ type: 'oauth2' }} onChange={vi.fn()} suggestions={[]} projectId="proj-1" disabled />,
+    )
+    expect(screen.getByRole('button', { name: 'In request body' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Get new token' })).toBeDisabled()
+    expect(screen.getByRole('textbox', { name: 'OAuth2 header prefix' })).toBeDisabled()
   })
 })

@@ -145,21 +145,23 @@ endpoint's Contract tab:
 
 ![The Contract tab of the imported "Create User" endpoint: a Request Schema (DTO) with fields name/email/age/isActive, and a linked "Create User" Response Resource with fields id/name/email/age/isActive/role](images/endpoints-and-contract/13-imported-dto-and-resource.png)
 
-Anything Postboy *can't* map onto a literal auth value — Basic, API Key, OAuth, anything besides a
-real bearer token or an explicit "No Auth" — also falls back to Inherit, but with a warning naming which
-requests need attention (see the amber banner in the preview screenshot above: "1 request used Basic
-auth, imported as Inherit from Project").
+Auth Postboy *can't* represent also falls back to Inherit, but with a warning naming which requests
+need attention: Digest, OAuth 1.0, an OAuth 2.0 grant other than Client Credentials, an API Key typed as
+a literal instead of a `{{variable}}`, and so on. A Bearer token, Basic username/password, an API Key read
+from a variable and an OAuth 2.0 Client Credentials block all import as they are. (The screenshot above
+predates Basic auth import; that request now imports as Basic, with no warning.)
 
 <details>
 <summary>⚙ Technical note</summary>
 
-The rule, precisely: an endpoint's auth becomes `bearer` (with the real token literal preserved) only
-when the effective Postman auth block — the request's own, or the nearest ancestor folder's, or the
-collection root's, whichever is closest — is `type: "bearer"` *and* actually carries a token value.
-It becomes `none` only for an explicit `{"type":"noauth"}` on that specific request — a deliberate
+The rule, precisely: the effective Postman auth block is the request's own, or the nearest ancestor
+folder's, or the collection root's, whichever is closest. It maps onto the endpoint when it's `bearer`
+with a token, `basic` with a username, `apikey` whose value is a `{{variable}}`, or `oauth2` with
+`grant_type: client_credentials` (its values, client secret included, are carried as written). It
+becomes `none` only for an explicit `{"type":"noauth"}` on that specific request — a deliberate
 per-request override that must never be silently replaced by an inherited auth. Everything else
-(Basic/API Key/OAuth1/OAuth2/Digest/AWS Signature/NTLM/Hawk) falls back to `inherit` and is named in a
-warning rather than silently becoming "no auth."
+(OAuth1, other OAuth 2.0 grants, Digest, AWS Signature, NTLM, Hawk, a literal API key) falls back to
+`inherit` and is named in a warning rather than silently becoming "no auth."
 </details>
 
 ### The `/api/` path-stripping quirk

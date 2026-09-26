@@ -194,6 +194,75 @@ describe('buildImportPlan', () => {
     expect(authWarnings.map((w) => w.endpointName)).toEqual(['Digest Req', 'OAuth Req'])
   })
 
+  it('maps an OAuth 2.0 Client Credentials block onto the endpoint, secret kept as written', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Token',
+        request: {
+          method: 'GET',
+          url: { raw: '/a' },
+          auth: {
+            type: 'oauth2',
+            oauth2: [
+              { key: 'grant_type', value: 'client_credentials' },
+              { key: 'accessTokenUrl', value: '{{auth}}/token' },
+              { key: 'clientId', value: 'app' },
+              { key: 'clientSecret', value: 'literal' },
+              { key: 'scope', value: 'read' },
+              { key: 'client_authentication', value: 'body' },
+              { key: 'headerPrefix', value: 'Token' },
+              { key: 'tokenName', value: 'svc_token' },
+              { key: 'addTokenTo', value: 'header' },
+            ],
+          },
+        },
+      }],
+    })
+    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    expect(endpoints[0].authType).toBe('oauth2')
+    expect(endpoints[0].authConfig).toEqual({
+      type: 'oauth2', grant_type: 'client_credentials', token_url: '{{auth}}/token', client_id: 'app',
+      client_secret: 'literal', scope: 'read', client_auth: 'body', scheme: 'Token', token_variable: 'svc_token',
+    })
+    expect(authWarnings).toHaveLength(0)
+  })
+
+  it("defaults an OAuth 2.0 block's client auth to the Basic header and ignores a tokenName that isn't a variable name", () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Token',
+        request: {
+          method: 'GET',
+          url: { raw: '/a' },
+          auth: { type: 'oauth2', oauth2: { grant_type: 'client_credentials', clientId: 'app', tokenName: 'My token', client_authentication: 'header' } },
+        },
+      }],
+    })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0].authConfig).toEqual({ type: 'oauth2', grant_type: 'client_credentials', client_id: 'app', client_auth: 'basic' })
+  })
+
+  it('imports an OAuth 2.0 token sent as a query param, or with no header prefix, as inherit with a warning', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Query token', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'oauth2', oauth2: [{ key: 'grant_type', value: 'client_credentials' }, { key: 'addTokenTo', value: 'queryParams' }] } } },
+        { name: 'Bare token', request: { method: 'GET', url: { raw: '/b' }, auth: { type: 'oauth2', oauth2: [{ key: 'grant_type', value: 'client_credentials' }, { key: 'headerPrefix', value: '' }] } } },
+      ],
+    })
+    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    expect(endpoints.map((e) => e.authType)).toEqual(['inherit', 'inherit'])
+    expect(authWarnings.map((w) => w.endpointName)).toEqual(['Query token', 'Bare token'])
+  })
+
+  it('imports other OAuth 2.0 grants as inherit with a warning', () => {
+    const col = makeCollection({
+      item: [{ name: 'Password grant', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'oauth2', oauth2: [{ key: 'grant_type', value: 'password_credentials' }] } } }],
+    })
+    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    expect(endpoints[0].authType).toBe('inherit')
+    expect(authWarnings).toEqual([{ endpointName: 'Password grant', originalAuthType: 'oauth2' }])
+  })
+
   it('maps Basic auth onto the endpoint', () => {
     const col = makeCollection({
       item: [{

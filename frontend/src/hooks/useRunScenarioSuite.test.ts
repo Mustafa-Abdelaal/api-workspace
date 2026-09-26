@@ -6,9 +6,10 @@ import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
+import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
-import { mockUser, mockProjects, mockGlobalVariables, setMockGlobalVariables } from '@/test/handlers'
-import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
+import { mockUser, mockProjects, mockGlobalVariables, setMockGlobalVariables, mockVariableOverrides, setMockVariableOverrides } from '@/test/handlers'
+import { globalVariableQueryKey, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import type { ScenarioSuite } from '@/types/scenario'
 import { useRunScenarioSuite } from './useRunScenarioSuite'
@@ -1277,5 +1278,145 @@ describe('useRunScenarioSuite', () => {
 
     await waitFor(() => expect(capturedBody).toBeDefined())
     expect((capturedBody?.steps as unknown[]).length).toBe(1)
+  })
+
+  describe('OAuth 2.0 Client Credentials pre-flight (ADR 026 §3)', () => {
+    const TOKEN_URL = 'https://auth.example.com/token'
+    const oauth2Suite: ScenarioSuite = {
+      ...suite,
+      thread_count: 3,
+      steps: suite.steps.map((step) => ({
+        ...step,
+        auth_type: 'oauth2' as const,
+        auth_config: { type: 'oauth2' as const, token_url: TOKEN_URL, client_id: 'app', client_secret: 'shh' },
+      })),
+    }
+
+    beforeEach(() => {
+      resetJournalStore()
+    })
+
+    async function renderReady(target: ScenarioSuite = oauth2Suite) {
+      const rendered = renderHookWithProviders(() => useRunScenarioSuite(target))
+      await waitFor(() => expect(rendered.queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+      return rendered
+    }
+
+    it('fetches one token for the whole run, before any thread fires, and sends every thread with it', async () => {
+      let tokenCalls = 0
+      const seenAuth: Array<string | null> = []
+      server.use(
+        http.post(TOKEN_URL, () => { tokenCalls++; return HttpResponse.json({ access_token: 'run-token' }) }),
+        http.get(STEP_ONE_URL, ({ request }) => { seenAuth.push(request.headers.get('Authorization')); return HttpResponse.json({ ok: true }) }),
+        http.get(STEP_TWO_URL, ({ request }) => { seenAuth.push(request.headers.get('Authorization')); return HttpResponse.json({ ok: true }) }),
+      )
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(tokenCalls).toBe(1)
+      expect(seenAuth).toEqual(Array(6).fill('Bearer run-token'))
+      expect(mockVariableOverrides.find((o) => o.key === 'oauth2_access_token')?.value).toBe('run-token')
+      expect(useJournalStore.getState().entries[0]).toMatchObject({ kind: 'oauth2_token', url: TOKEN_URL })
+      expect(result.current.run?.status).toBe('done')
+    })
+
+    it('does not fetch when a token is already stored', async () => {
+      let tokenCalls = 0
+      server.use(
+        http.post(TOKEN_URL, () => { tokenCalls++; return HttpResponse.json({ access_token: 'x' }) }),
+        http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true })),
+        http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true })),
+      )
+      setMockVariableOverrides('proj-1', [{ key: 'oauth2_access_token', value: 'stored' }])
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(tokenCalls).toBe(0)
+      expect(result.current.run?.status).toBe('done')
+    })
+
+    it('blocks the run, with nothing sent, when the token fetch fails', async () => {
+      let stepCalls = 0
+      server.use(
+        http.post(TOKEN_URL, () => HttpResponse.json({ error: 'invalid_client' }, { status: 401 })),
+        http.get(STEP_ONE_URL, () => { stepCalls++; return HttpResponse.json({ ok: true }) }),
+      )
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(stepCalls).toBe(0)
+      expect(result.current.run).toMatchObject({
+        status: 'blocked',
+        blockReason: "couldn't get an OAuth 2.0 token: Token request failed (401) — invalid_client",
+      })
+    })
+
+    it("skips a step that sends its own Authorization header", async () => {
+      let tokenCalls = 0
+      let seenAuth: string | null = null
+      server.use(
+        http.post(TOKEN_URL, () => { tokenCalls++; return HttpResponse.json({ access_token: 'x' }) }),
+        http.get(STEP_ONE_URL, ({ request }) => { seenAuth = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
+      )
+      const ownHeaderSuite: ScenarioSuite = {
+        ...oauth2Suite,
+        thread_count: 1,
+        steps: [{ ...oauth2Suite.steps[0], headers: { Authorization: 'Bearer hand-typed' } }],
+      }
+
+      const { result } = await renderReady(ownHeaderSuite)
+      await act(async () => { await result.current.execute() })
+
+      expect(tokenCalls).toBe(0)
+      expect(seenAuth).toBe('Bearer hand-typed')
+    })
+
+    it("fetches for an inherit step whose project Default Auth is OAuth 2.0", async () => {
+      let tokenCalls = 0
+      let seenAuth: string | null = null
+      server.use(
+        http.get(`${API}/projects`, () => HttpResponse.json({
+          data: [{
+            ...mockProjects[0],
+            id: 'proj-1',
+            default_auth_type: 'oauth2',
+            default_auth_config: { type: 'oauth2', token_url: TOKEN_URL, client_id: 'app', client_secret: 'shh' },
+          }],
+        })),
+        http.post(TOKEN_URL, () => { tokenCalls++; return HttpResponse.json({ access_token: 'project-token' }) }),
+        http.get(STEP_ONE_URL, ({ request }) => { seenAuth = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
+      )
+      const inheritSuite: ScenarioSuite = {
+        ...suite,
+        thread_count: 1,
+        steps: [{ ...suite.steps[0], auth_type: 'inherit' }],
+      }
+
+      const { result, queryClient } = await renderReady(inheritSuite)
+      await waitFor(() => expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+      await act(async () => { await result.current.execute() })
+
+      expect(tokenCalls).toBe(1)
+      expect(seenAuth).toBe('Bearer project-token')
+    })
+
+    it('does not refetch on a 401 during the run', async () => {
+      let tokenCalls = 0
+      server.use(
+        http.post(TOKEN_URL, () => { tokenCalls++; return HttpResponse.json({ access_token: 'x' }) }),
+        http.get(STEP_ONE_URL, () => HttpResponse.json({ message: 'no' }, { status: 401 })),
+        http.get(STEP_TWO_URL, () => HttpResponse.json({ message: 'no' }, { status: 401 })),
+      )
+      setMockVariableOverrides('proj-1', [{ key: 'oauth2_access_token', value: 'stale' }])
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(tokenCalls).toBe(0)
+      expect(result.current.run?.status).toBe('done')
+    })
   })
 })
