@@ -107,7 +107,7 @@ flowchart TD
 
 ### Handing off a temporary password
 
-For anyone you've provisioned this way, the Members list shows them under **"Pending — not yet signed in."** As the project owner, you can reveal (and copy) their temporary password — masked by default, with an eye icon to show it. Hand that password to them however you normally would (Slack, in person, whatever your team uses).
+For anyone you've provisioned this way, the Members list shows them under **"Pending — not yet signed in."** As the project owner, you can reveal (and copy) their temporary password — masked by default, with an eye icon to show it. Postboy also emails them the temporary password along with a **Sign in** link, if your server has email set up. The reveal and copy stay available either way, so if the email doesn't arrive you can still hand the password over however you normally would (Slack, in person, whatever your team uses).
 
 The first time they log in with it, Postboy forces them through a **"Set your password"** screen before letting them into the rest of the app — they confirm the temp password, choose a real one, and they're in.
 

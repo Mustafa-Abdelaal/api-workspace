@@ -155,8 +155,9 @@ They now show up under **"Pending — not yet signed in,"** with their password 
 
 ![The Pending section showing Jordan Lee with a masked, dot-filled password field](images/getting-started/14-pending-member-masked.png)
 
-Click the eye icon to reveal it (or the copy icon to copy it), then hand it to them however your team
-normally shares things — Slack, in person, whatever's normal for you:
+If your server has email set up, Jordan is also emailed this password with a **Sign in** link. Either
+way, you can click the eye icon to reveal it (or the copy icon to copy it) and hand it to them however
+your team normally shares things — Slack, in person, whatever's normal for you:
 
 ![The same row with the password revealed as a readable, space-chunked string](images/getting-started/15-pending-member-revealed.png)
 

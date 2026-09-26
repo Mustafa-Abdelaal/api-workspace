@@ -50,7 +50,7 @@ Logging out does **not** invalidate your access token — it stays usable with t
 
 ## If you were invited by email
 
-If a project Owner added you by typing your email (rather than picking you from a list of existing users), Postboy created a brand-new account for you automatically, with a randomly generated temporary password. The Owner will hand you that password directly (however your team normally shares things — Slack, in person, etc.).
+If a project Owner added you by typing your email (rather than picking you from a list of existing users), Postboy created a brand-new account for you automatically, with a randomly generated temporary password. You'll get an email with that password and a **Sign in** link, if your Postboy server has email set up. Otherwise, the Owner will hand you the password directly (however your team normally shares things — Slack, in person, etc.).
 
 Log in with your email and that temporary password. Postboy will immediately walk you through a **"Set your password"** screen — confirm the temporary password once more, then choose your own — before letting you into the rest of the app. After that, it's your account like any other.
 

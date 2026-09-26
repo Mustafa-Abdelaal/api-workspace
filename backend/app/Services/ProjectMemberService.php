@@ -4,16 +4,23 @@ namespace App\Services;
 
 use App\DataTransferObjects\ProjectMemberDTO;
 use App\Enums\ProjectRole;
+use App\Mail\MemberInvitationMail;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
+
+use function Illuminate\Support\defer;
 
 class ProjectMemberService extends BaseService
 {
@@ -47,11 +54,14 @@ class ProjectMemberService extends BaseService
     {
         $this->enforceOwner($project, $actor);
 
-        return DB::transaction(function () use ($project, $dto): ProjectMember {
+        $provisioned = false;
+
+        $member = DB::transaction(function () use ($project, $dto, &$provisioned): ProjectMember {
             $userId = $dto->userId;
 
             if ($userId === null && $dto->email !== null) {
                 $userId = $this->userService->createPending($dto->name, $dto->email)->id;
+                $provisioned = true;
             }
 
             $this->validateBeforeCreate($project, $userId);
@@ -68,6 +78,36 @@ class ProjectMemberService extends BaseService
             $member->load('user');
 
             return $member;
+        });
+
+        if ($provisioned) {
+            $this->sendInvitation($member, $project, $actor);
+        }
+
+        return $member;
+    }
+
+    /**
+     * Emails a newly provisioned member their temporary password once the response
+     * has been sent. A failed send is only logged: the owner can still reveal and
+     * copy the password from the Members tab.
+     */
+    private function sendInvitation(ProjectMember $member, Project $project, User $actor): void
+    {
+        $user = $member->user;
+        $mail = new MemberInvitationMail(
+            $user->name,
+            $project->name,
+            $actor->name,
+            Crypt::decryptString((string) $user->temp_password_encrypted),
+        );
+
+        defer(function () use ($user, $mail): void {
+            try {
+                Mail::to($user)->send($mail);
+            } catch (Throwable $e) {
+                Log::warning('Member invitation email failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+            }
         });
     }
 

@@ -103,7 +103,27 @@ DB_USERNAME=...
 DB_PASSWORD=...
 
 CORS_ALLOWED_ORIGINS=https://your-domain.example
+
+# Invite emails: link target and mail transport
+FRONTEND_URL=https://your-domain.example
+MAIL_MAILER=smtp
+MAIL_HOST=...
+MAIL_PORT=587
+MAIL_USERNAME=...
+MAIL_PASSWORD=...
+MAIL_FROM_ADDRESS=no-reply@your-domain.example
 ```
+
+`FRONTEND_URL` is the web app's root. The invite email a newly provisioned
+project member receives links to `<FRONTEND_URL>/login`. The email is sent after
+the API response goes out, so no queue worker is needed. If sending fails, the
+failure is logged (without the email) and the member is still added: the owner
+can reveal and copy the temporary password from the Members tab.
+
+Set `MAIL_MAILER` deliberately. The `.env.example` default, `log`, sends nothing:
+it writes the **whole email, including the plaintext temporary password**, to
+`storage/logs/laravel.log`. If you don't want invite emails delivered, set
+`MAIL_MAILER=array`, which discards them.
 
 Storage permissions (one-time; `composer deploy` never changes ownership):
 

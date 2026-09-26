@@ -167,6 +167,8 @@ The API is available at `http://localhost:8010/api`.
 
 **Registration is invite-only by default.** Set `REGISTRATION_ENABLED=true` in `backend/.env` to allow public self-registration; otherwise new users are created via `/admin/users` by an existing admin. This single flag is the source of truth for both the `/api/auth/register` endpoint and the self-registration link on the login screen (fetched at runtime via `GET /api/config`) — no frontend env var or rebuild needed to toggle it.
 
+**Invite emails.** When a project owner adds someone by an email that has no account yet, the new member is emailed their temporary password and a **Sign in** link built from `FRONTEND_URL` (the web app's root, default `http://localhost:5174`). Mail goes through Laravel's configured mailer: `MAIL_MAILER=log` in `.env.example` writes the whole email, temporary password included, to `storage/logs/laravel.log` instead of sending it. Set the `MAIL_*` variables to a real transport to deliver it, or `MAIL_MAILER=array` to discard it (see `DEPLOYMENT.md`).
+
 ### Frontend (React + Vite)
 
 **Prerequisites:** Node.js, npm. The backend must be running (see above) for API calls to succeed.

@@ -2,10 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Mail\MemberInvitationMail;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use RuntimeException;
 use Tests\TestCase;
 
 class ProjectMemberControllerTest extends TestCase
@@ -255,6 +260,99 @@ class ProjectMemberControllerTest extends TestCase
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['email']);
+    }
+
+    public function test_store_emails_temp_password_to_provisioned_member(): void
+    {
+        Mail::fake();
+        config(['app.frontend_url' => 'https://app.example.test']);
+        $owner = User::factory()->create(['name' => 'Priya Owner']);
+        $project = $this->createOwnedProject($owner);
+        $project->update(['name' => 'Payments API']);
+
+        $this->actingAs($owner)->postJson("/api/projects/{$project->id}/members", [
+            'name' => 'Jordan Q',
+            'email' => 'jordan.mail@example.test',
+            'role' => 'qa',
+        ])->assertStatus(201);
+
+        $pendingUser = User::where('email', 'jordan.mail@example.test')->firstOrFail();
+        $tempPassword = Crypt::decryptString((string) $pendingUser->temp_password_encrypted);
+
+        Mail::assertSent(MemberInvitationMail::class, 1);
+        Mail::assertSent(MemberInvitationMail::class, function (MemberInvitationMail $mail) use ($tempPassword): bool {
+            $mail->assertHasSubject("You've been added to Payments API")
+                ->assertSeeInHtml('Jordan Q')
+                ->assertSeeInHtml('Priya Owner')
+                ->assertSeeInHtml($tempPassword)
+                ->assertSeeInHtml('https://app.example.test/login');
+
+            return $mail->hasTo('jordan.mail@example.test') && $mail->tempPassword === $tempPassword;
+        });
+    }
+
+    public function test_store_sends_no_email_when_adding_an_existing_user(): void
+    {
+        Mail::fake();
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $existing = User::factory()->create();
+
+        $this->actingAs($owner)->postJson("/api/projects/{$project->id}/members", [
+            'user_id' => $existing->id,
+            'role' => 'qa',
+        ])->assertStatus(201);
+
+        Mail::assertNothingSent();
+    }
+
+    public function test_store_still_adds_provisioned_member_when_invitation_email_fails(): void
+    {
+        Mail::shouldReceive('to')->once()->andThrow(new RuntimeException('SMTP connection refused'));
+        Log::shouldReceive('warning')->once()->withArgs(
+            fn (string $message, array $context): bool => $message === 'Member invitation email failed'
+                && $context['error'] === 'SMTP connection refused'
+        );
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+
+        $this->actingAs($owner)->postJson("/api/projects/{$project->id}/members", [
+            'name' => 'Jordan Q',
+            'email' => 'jordan.fail@example.test',
+            'role' => 'qa',
+        ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.temp_password', fn ($value) => is_string($value) && strlen($value) === 16);
+
+        $pendingUser = User::where('email', 'jordan.fail@example.test')->firstOrFail();
+        $this->assertDatabaseHas('project_members', [
+            'project_id' => $project->id,
+            'user_id' => $pendingUser->id,
+        ]);
+    }
+
+    public function test_store_sends_no_email_when_provisioning_is_rejected(): void
+    {
+        Mail::fake();
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $existing = User::factory()->create();
+        $outsider = User::factory()->create();
+
+        $this->actingAs($owner)->postJson("/api/projects/{$project->id}/members", [
+            'name' => 'Someone',
+            'email' => $existing->email,
+            'role' => 'qa',
+        ])->assertStatus(422);
+
+        $this->actingAs($outsider)->postJson("/api/projects/{$project->id}/members", [
+            'name' => 'Jordan Q',
+            'email' => 'jordan.outsider@example.test',
+            'role' => 'qa',
+        ])->assertStatus(404);
+
+        Mail::assertNothingSent();
+        $this->assertDatabaseMissing('users', ['email' => 'jordan.outsider@example.test']);
     }
 
     public function test_temp_password_is_hidden_from_non_owner_members(): void
