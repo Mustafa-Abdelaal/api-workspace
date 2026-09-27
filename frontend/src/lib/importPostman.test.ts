@@ -15,9 +15,11 @@ vi.mock('@/features/projects/api', () => ({
 }))
 vi.mock('@/features/folders/api', () => ({
   createFolder: vi.fn(),
+  listFolders: vi.fn(),
 }))
 vi.mock('@/features/endpoints/api', () => ({
   createEndpoint: vi.fn(),
+  listEndpoints: vi.fn(),
   updateEndpoint: vi.fn(),
 }))
 vi.mock('@/features/dtos/api', () => ({
@@ -37,11 +39,12 @@ vi.mock('@/features/variables/api', () => ({
   createEnvironment: vi.fn(),
   createEnvironmentVariable: vi.fn(),
   createProjectVariable: vi.fn(),
+  listProjectVariables: vi.fn(),
 }))
 
 import { createProject } from '@/features/projects/api'
-import { createFolder } from '@/features/folders/api'
-import { createEndpoint, updateEndpoint } from '@/features/endpoints/api'
+import { createFolder, listFolders } from '@/features/folders/api'
+import { createEndpoint, listEndpoints, updateEndpoint } from '@/features/endpoints/api'
 import { createDTO } from '@/features/dtos/api'
 import { createResource } from '@/features/resources/api'
 import { createFieldForDTO, createBatchFieldsForResource } from '@/features/fields/api'
@@ -50,6 +53,7 @@ import {
   createEnvironment,
   createEnvironmentVariable,
   createProjectVariable,
+  listProjectVariables,
 } from '@/features/variables/api'
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -1551,6 +1555,181 @@ describe('executeImport', () => {
     const result = await executeImport(plan, { mode: 'existing', projectId: 'existing-proj' }, () => {})
     expect(createProject).not.toHaveBeenCalled()
     expect(result.projectId).toBe('existing-proj')
+  })
+
+  describe('skipDuplicateEndpoints', () => {
+    function existingFolder(id: string, name: string, parentId: string | null = null) {
+      return { id, project_id: 'existing-proj', parent_id: parentId, name, order: 0, created_at: '', updated_at: '' }
+    }
+    function existingEndpoint(id: string, name: string | null, folderId: string | null) {
+      return {
+        id, project_id: 'existing-proj', folder_id: folderId, resource_id: null, request_schema_id: null,
+        order: 0, method: 'GET' as const, path: '/x', name, description: null,
+        auth_type: 'none' as const, auth_config: null, query_params: null, headers: null, body: null,
+        body_mode: null, path_params: null, created_at: '', updated_at: '',
+      }
+    }
+    const collection = makeCollection({
+      item: [
+        { name: 'Health', request: { method: 'GET', url: { raw: '/health' } } },
+        { name: 'Status', request: { method: 'GET', url: { raw: '/status' } } },
+        {
+          name: 'Users',
+          item: [
+            { name: 'List Users', request: { method: 'GET', url: { raw: '/users' } } },
+            { name: 'Create User', request: { method: 'POST', url: { raw: '/users' } } },
+            {
+              name: 'Admin',
+              item: [{ name: 'List Users', request: { method: 'GET', url: { raw: '/admin/users' } } }],
+            },
+          ],
+        },
+        {
+          name: 'Orders',
+          item: [{ name: 'List Orders', request: { method: 'GET', url: { raw: '/orders' } } }],
+        },
+      ],
+    })
+
+    beforeEach(() => {
+      vi.mocked(listFolders).mockResolvedValue([existingFolder('ex-users', 'Users')])
+      vi.mocked(listEndpoints).mockResolvedValue([
+        existingEndpoint('ex-1', 'Health', null),
+        existingEndpoint('ex-2', 'List Users', 'ex-users'),
+        existingEndpoint('ex-3', null, null),
+      ])
+      vi.mocked(listProjectVariables).mockResolvedValue([])
+      let n = 0
+      vi.mocked(createFolder).mockImplementation(async (_projectId, payload) =>
+        existingFolder(`new-fold-${++n}`, payload.name, payload.parent_id ?? null),
+      )
+    })
+
+    it('skips endpoints with the same name and folder path, and reuses the matching folder', async () => {
+      const plan = buildImportPlan(collection, null)
+      const result = await executeImport(
+        plan,
+        { mode: 'existing', projectId: 'existing-proj' },
+        () => {},
+        { createResources: false, skipDuplicateEndpoints: true },
+      )
+
+      expect(listFolders).toHaveBeenCalledWith('existing-proj')
+      expect(listEndpoints).toHaveBeenCalledWith('existing-proj')
+      // "Users" already exists at the root → reused; "Orders" (depth 0) then "Admin" (under
+      // the reused "Users") are created new, so the same-named "Admin > List Users" still imports.
+      const folderCalls = vi.mocked(createFolder).mock.calls.map(([, p]) => [p.name, p.parent_id])
+      expect(folderCalls).toEqual([['Orders', null], ['Admin', 'ex-users']])
+      const created = vi.mocked(createEndpoint).mock.calls.map(([, p]) => [p.name, p.folder_id])
+      expect(created).toEqual([
+        ['Status', null],
+        ['Create User', 'ex-users'],
+        ['List Users', 'new-fold-2'],
+        ['List Orders', 'new-fold-1'],
+      ])
+      expect(result.skippedEndpointCount).toBe(2)
+      expect(result.endpointCount).toBe(4)
+      expect(result.folderCount).toBe(2)
+    })
+
+    it('reports the skip as a progress step and keeps the step total exact', async () => {
+      const plan = buildImportPlan(collection, null)
+      const steps: Array<[string, number, number]> = []
+      await executeImport(
+        plan,
+        { mode: 'existing', projectId: 'existing-proj' },
+        (label, done, total) => steps.push([label, done, total]),
+        { createResources: false, skipDuplicateEndpoints: true },
+      )
+      expect(steps[0][0]).toBe('Skipped 2 duplicate endpoints')
+      const last = steps[steps.length - 1]
+      expect(last[1]).toBe(last[2])
+    })
+
+    it('matches names ignoring surrounding whitespace, like the backend stores them', async () => {
+      vi.mocked(listEndpoints).mockResolvedValue([existingEndpoint('ex-1', 'Status', null)])
+      const plan = buildImportPlan(makeCollection({
+        item: [{ name: '  Status ', request: { method: 'GET', url: { raw: '/status' } } }],
+      }), null)
+      const result = await executeImport(
+        plan,
+        { mode: 'existing', projectId: 'existing-proj' },
+        () => {},
+        { createResources: false, skipDuplicateEndpoints: true },
+      )
+      expect(createEndpoint).not.toHaveBeenCalled()
+      expect(result.skippedEndpointCount).toBe(1)
+      expect(result.firstEndpointId).toBeNull()
+    })
+
+    it('reuses a nested chain of existing folders without creating any', async () => {
+      vi.mocked(listFolders).mockResolvedValue([
+        existingFolder('ex-users', 'Users'),
+        existingFolder('ex-admin', 'Admin', 'ex-users'),
+      ])
+      vi.mocked(listEndpoints).mockResolvedValue([existingEndpoint('ex-1', 'List Users', 'ex-admin')])
+      const plan = buildImportPlan(makeCollection({
+        item: [{
+          name: 'Users',
+          item: [{
+            name: 'Admin',
+            item: [
+              { name: 'List Users', request: { method: 'GET', url: { raw: '/admin/users' } } },
+              { name: 'Ban User', request: { method: 'POST', url: { raw: '/admin/ban' } } },
+            ],
+          }],
+        }],
+      }), null)
+      const result = await executeImport(
+        plan,
+        { mode: 'existing', projectId: 'existing-proj' },
+        () => {},
+        { createResources: false, skipDuplicateEndpoints: true },
+      )
+      expect(createFolder).not.toHaveBeenCalled()
+      expect(vi.mocked(createEndpoint).mock.calls.map(([, p]) => [p.name, p.folder_id])).toEqual([['Ban User', 'ex-admin']])
+      expect(result.skippedEndpointCount).toBe(1)
+      expect(result.folderCount).toBe(0)
+    })
+
+    it('keeps project variables the project already has instead of re-creating them (the backend 422s on a repeated key)', async () => {
+      vi.mocked(listProjectVariables).mockResolvedValue([
+        { id: 'pv-ex', project_id: 'existing-proj', key: 'token', value: 'kept', created_at: '', updated_at: '' },
+      ])
+      const plan = buildImportPlan(makeCollection({
+        variable: [{ key: 'token', value: 'from-collection' }, { key: 'userId', value: '7' }],
+        item: [{ name: 'Status', request: { method: 'GET', url: { raw: '/status' } } }],
+      }), null)
+      const result = await executeImport(
+        plan,
+        { mode: 'existing', projectId: 'existing-proj' },
+        () => {},
+        { createResources: false, skipDuplicateEndpoints: true },
+      )
+      expect(createProjectVariable).toHaveBeenCalledTimes(1)
+      expect(createProjectVariable).toHaveBeenCalledWith('existing-proj', { key: 'userId', value: '7' })
+      expect(result.variableCount).toBe(1)
+    })
+
+    it('imports everything, without reading the project, when the option is off', async () => {
+      const plan = buildImportPlan(collection, null)
+      const result = await executeImport(
+        plan,
+        { mode: 'existing', projectId: 'existing-proj' },
+        () => {},
+        { createResources: false, skipDuplicateEndpoints: false },
+      )
+      expect(listEndpoints).not.toHaveBeenCalled()
+      expect(createEndpoint).toHaveBeenCalledTimes(6)
+      expect(result.skippedEndpointCount).toBe(0)
+    })
+
+    it('ignores the option for a new project', async () => {
+      const plan = buildImportPlan(collection, null)
+      await executeImport(plan, { mode: 'new', name: 'P' }, () => {}, { createResources: false, skipDuplicateEndpoints: true })
+      expect(listEndpoints).not.toHaveBeenCalled()
+      expect(createEndpoint).toHaveBeenCalledTimes(6)
+    })
   })
 
   it('creates folders sorted by depth (parent before child)', async () => {

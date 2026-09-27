@@ -63,6 +63,7 @@ const MOCK_RESULT: ImportResult = {
   exampleCount: 4,
   variableCount: 1,
   firstEndpointId: 'ep-imported-1',
+  skippedEndpointCount: 0,
 }
 
 function makeFileList(name = 'collection.json', content = VALID_COLLECTION_CONTENT): File[] {
@@ -291,7 +292,7 @@ describe('preview state', () => {
         MOCK_PLAN,
         expect.anything(),
         expect.anything(),
-        { createResources: false },
+        { createResources: false, skipDuplicateEndpoints: false },
       ),
     )
   })
@@ -309,7 +310,89 @@ describe('preview state', () => {
         MOCK_PLAN,
         expect.anything(),
         expect.anything(),
-        { createResources: true },
+        { createResources: true, skipDuplicateEndpoints: false },
+      ),
+    )
+  })
+})
+
+// ── 1b. Ignore duplicate endpoints ────────────────────────────────────────────
+
+describe('ignore duplicate endpoints', () => {
+  async function chooseExistingProject(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('combobox', { name: 'Destination' }))
+    await user.click(await screen.findByRole('option', { name: 'Add to existing project' }))
+    await user.click(screen.getByRole('combobox', { name: 'Existing project' }))
+    await user.click(await screen.findByRole('option', { name: mockProjects[0].name }))
+  }
+
+  it('is not offered when creating a new project', async () => {
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    expect(screen.queryByRole('checkbox', { name: /ignore duplicate endpoints/i })).not.toBeInTheDocument()
+  })
+
+  it('is offered, unchecked, once importing into an existing project', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+
+    expect(screen.getByRole('checkbox', { name: /ignore duplicate endpoints/i })).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await waitFor(() =>
+      expect(executeImport).toHaveBeenCalledWith(
+        MOCK_PLAN,
+        { mode: 'existing', projectId: mockProjects[0].id },
+        expect.anything(),
+        { createResources: false, skipDuplicateEndpoints: false },
+      ),
+    )
+  })
+
+  it('passes the option through when checked and reports the skipped count', async () => {
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, skippedEndpointCount: 7 })
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+
+    await user.click(screen.getByText('Ignore duplicate endpoints'))
+    expect(screen.getByRole('checkbox', { name: /ignore duplicate endpoints/i })).toBeChecked()
+    expect(screen.getByText(/duplicates are left as they are/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() =>
+      expect(executeImport).toHaveBeenCalledWith(
+        MOCK_PLAN,
+        { mode: 'existing', projectId: mockProjects[0].id },
+        expect.anything(),
+        { createResources: false, skipDuplicateEndpoints: true },
+      ),
+    )
+    await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument())
+    expect(screen.getByText('Duplicates skipped')).toBeInTheDocument()
+    expect(screen.getByText('7')).toBeInTheDocument()
+  })
+
+  it('does not apply the option after switching back to a new project', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+    await user.click(screen.getByText('Ignore duplicate endpoints'))
+
+    await user.click(screen.getByRole('combobox', { name: 'Destination' }))
+    await user.click(await screen.findByRole('option', { name: 'Create new project' }))
+    expect(screen.queryByRole('checkbox', { name: /ignore duplicate endpoints/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() =>
+      expect(executeImport).toHaveBeenCalledWith(
+        MOCK_PLAN,
+        expect.objectContaining({ mode: 'new' }),
+        expect.anything(),
+        { createResources: false, skipDuplicateEndpoints: false },
       ),
     )
   })

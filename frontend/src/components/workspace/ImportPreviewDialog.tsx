@@ -58,6 +58,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
   const [result, setResult] = useState<ImportResult | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [createResources, setCreateResources] = useState(false)
+  const [skipDuplicateEndpoints, setSkipDuplicateEndpoints] = useState(false)
 
   const progressRef = useRef<HTMLDivElement>(null)
 
@@ -128,6 +129,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
       setResult(null)
       setImportError(null)
       setCreateResources(false)
+      setSkipDuplicateEndpoints(false)
       setPhase('preview')
     }, 200)
   }
@@ -156,7 +158,10 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
             }
           })
         },
-        { createResources },
+        {
+          createResources,
+          skipDuplicateEndpoints: destinationMode === 'existing' && skipDuplicateEndpoints,
+        },
       )
 
       await queryClient.invalidateQueries({ queryKey: projectsQueryKey })
@@ -166,7 +171,11 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
       const projectDisplayName = destinationMode === 'new'
         ? (projectName.trim() || plan.collectionName)
         : (projects.find(p => p.id === existingProjectId)?.name ?? 'project')
-      toast.success(`Imported ${importResult.endpointCount} endpoints into "${projectDisplayName}"`)
+      const skipped = importResult.skippedEndpointCount
+      toast.success(
+        `Imported ${importResult.endpointCount} endpoints into "${projectDisplayName}"` +
+          (skipped > 0 ? ` — skipped ${skipped} duplicate${skipped === 1 ? '' : 's'}` : ''),
+      )
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Import failed'
       setImportError(msg)
@@ -180,7 +189,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-lg" showCloseButton={phase !== 'progress'}>
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto" showCloseButton={phase !== 'progress'}>
         <DialogHeader>
           <DialogTitle className="text-sm font-medium">Import Postman Collection</DialogTitle>
         </DialogHeader>
@@ -302,6 +311,31 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             )}
 
+            {destinationMode === 'existing' && (
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  aria-labelledby="import-skip-duplicates-label"
+                  checked={skipDuplicateEndpoints}
+                  onCheckedChange={(v) => setSkipDuplicateEndpoints(v === true)}
+                  className="mt-0.5"
+                />
+                <div className="flex flex-col gap-0.5">
+                  <Label
+                    id="import-skip-duplicates-label"
+                    className="text-xs cursor-pointer"
+                    onClick={() => setSkipDuplicateEndpoints((v) => !v)}
+                  >
+                    Ignore duplicate endpoints
+                  </Label>
+                  <p className="text-[10px] text-muted-foreground leading-snug">
+                    Skips any endpoint the project already has with the same name in the same
+                    folder, and adds the rest to the project's matching folders. Project
+                    variables it already has keep their current values.
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="flex items-start gap-2">
               <Checkbox
                 aria-labelledby="import-create-resources-label"
@@ -331,7 +365,9 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
             )}
 
             <p className="text-[10px] text-muted-foreground leading-snug">
-              Import never overwrites existing endpoints — everything is created new.
+              {destinationMode === 'existing' && skipDuplicateEndpoints
+                ? 'Import never overwrites existing endpoints — duplicates are left as they are.'
+                : 'Import never overwrites existing endpoints — everything is created new.'}
             </p>
           </div>
         )}
@@ -370,6 +406,9 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               <StatRow label="Resources created" value={result.resourceCount} />
               <StatRow label="Examples" value={result.exampleCount} />
               <StatRow label="Variables" value={result.variableCount} />
+              {result.skippedEndpointCount > 0 && (
+                <StatRow label="Duplicates skipped" value={result.skippedEndpointCount} />
+              )}
             </div>
             <p className="text-xs text-muted-foreground">
               The project has been selected in the sidebar.

@@ -1,6 +1,6 @@
 import { createProject } from '@/features/projects/api'
-import { createFolder } from '@/features/folders/api'
-import { createEndpoint, updateEndpoint } from '@/features/endpoints/api'
+import { createFolder, listFolders } from '@/features/folders/api'
+import { createEndpoint, listEndpoints, updateEndpoint } from '@/features/endpoints/api'
 import { pickPathParams } from '@/lib/urlTokens'
 import { createDTO } from '@/features/dtos/api'
 import { createResource } from '@/features/resources/api'
@@ -10,7 +10,7 @@ import {
   createEnvironment,
   createEnvironmentVariable,
 } from '@/features/variables/api'
-import { createProjectVariable } from '@/features/variables/api'
+import { createProjectVariable, listProjectVariables } from '@/features/variables/api'
 import type { EndpointBodyMode, EndpointHeaderRow, HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FieldType } from '@/types/field'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -238,6 +238,9 @@ export interface ImportResult {
    *  instead of landing on a selected project with nothing opened (2026-08-20 UX audit
    *  §19-5). `null` when the collection had no endpoints. */
   firstEndpointId: string | null
+  /** Endpoints left out because the existing project already has one with the same name
+   *  in the same folder path — always 0 unless `skipDuplicateEndpoints` was set. */
+  skippedEndpointCount: number
 }
 
 export type ImportProgressCallback = (label: string, done: number, total: number) => void
@@ -1016,14 +1019,108 @@ export interface ImportOptions {
   /** When false, endpoints/examples still import in full — only the auto-created
    * Response Resource per endpoint (and its endpoint link) is skipped. */
   createResources: boolean
+  /** Existing-project imports only: leave out every planned endpoint whose name and
+   *  folder path (folder names from the root) match an endpoint already in the project,
+   *  and import the rest into the project's matching folders instead of new copies.
+   *  Collection variables whose key the project already has are left out too — the
+   *  backend rejects a repeated key, which would abort a re-import partway through. */
+  skipDuplicateEndpoints?: boolean
+}
+
+interface FolderNode {
+  id: string
+  parentId: string | null
+  name: string
+}
+
+// Maps each folder id to a key for its full name path from the root (e.g. `["Users","Admin"]`),
+// so a planned folder and an existing one compare by location rather than by id. Names are
+// trimmed because the backend trims every string it stores.
+function folderPathKeys(folders: FolderNode[]): Map<string, string> {
+  const byId = new Map(folders.map((f) => [f.id, f]))
+  const names = new Map<string, string[]>()
+  function pathOf(id: string, seen: Set<string>): string[] {
+    const cached = names.get(id)
+    if (cached) return cached
+    const folder = byId.get(id)
+    if (!folder || seen.has(id)) return []
+    seen.add(id)
+    const parent = folder.parentId ? pathOf(folder.parentId, seen) : []
+    const path = [...parent, folder.name.trim()]
+    names.set(id, path)
+    return path
+  }
+  return new Map(folders.map((f) => [f.id, JSON.stringify(pathOf(f.id, new Set()))]))
+}
+
+// An endpoint's location plus its name — root-level endpoints share the empty folder path.
+function endpointKey(pathKeys: Map<string, string>, folderId: string | null, name: string): string {
+  const folderPathKey = (folderId ? pathKeys.get(folderId) : undefined) ?? JSON.stringify([])
+  return JSON.stringify([folderPathKey, name.trim()])
+}
+
+interface DuplicateScan {
+  plan: ImportPlan
+  skippedEndpointCount: number
+  /** Planned folder `_id` → the existing folder at the same path, reused instead of created. */
+  existingFolderIds: Map<string, string>
+}
+
+async function scanForDuplicates(plan: ImportPlan, projectId: string): Promise<DuplicateScan> {
+  const [folders, endpoints, variables] = await Promise.all([
+    listFolders(projectId),
+    listEndpoints(projectId),
+    listProjectVariables(projectId),
+  ])
+
+  const existingPathKeys = folderPathKeys(folders.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name })))
+  const existingFolderByPath = new Map<string, string>()
+  for (const [id, key] of existingPathKeys) {
+    if (!existingFolderByPath.has(key)) existingFolderByPath.set(key, id)
+  }
+  const existingEndpoints = new Set(
+    endpoints.flatMap((e) => (e.name === null ? [] : [endpointKey(existingPathKeys, e.folder_id, e.name)])),
+  )
+
+  const plannedPathKeys = folderPathKeys(plan.folders.map((f) => ({ id: f._id, parentId: f.parentId, name: f.name })))
+  const keptIds = new Set(
+    plan.endpoints
+      .filter((e) => !existingEndpoints.has(endpointKey(plannedPathKeys, e.folderId, e.name)))
+      .map((e) => e._id),
+  )
+  const existingVariableKeys = new Set(variables.map((v) => v.key))
+  const narrowed = {
+    ...filterImportPlan(plan, keptIds),
+    collectionVariables: plan.collectionVariables.filter((v) => !existingVariableKeys.has(v.key.trim())),
+  }
+
+  const existingFolderIds = new Map<string, string>()
+  for (const folder of narrowed.folders) {
+    const existingId = existingFolderByPath.get(plannedPathKeys.get(folder._id)!)
+    if (existingId) existingFolderIds.set(folder._id, existingId)
+  }
+
+  return {
+    plan: narrowed,
+    skippedEndpointCount: plan.endpoints.length - narrowed.endpoints.length,
+    existingFolderIds,
+  }
 }
 
 export async function executeImport(
-  plan: ImportPlan,
+  fullPlan: ImportPlan,
   destination: ImportDestination,
   onStep: ImportProgressCallback,
   options: ImportOptions = { createResources: false },
 ): Promise<ImportResult> {
+  // A new project has nothing to duplicate, so the option only applies to an existing one.
+  const duplicates =
+    destination.mode === 'existing' && options.skipDuplicateEndpoints
+      ? await scanForDuplicates(fullPlan, destination.projectId)
+      : null
+  const plan = duplicates?.plan ?? fullPlan
+  const existingFolderIds = duplicates?.existingFolderIds ?? new Map<string, string>()
+
   const result: ImportResult = {
     projectId: '',
     folderCount: 0,
@@ -1033,6 +1130,7 @@ export async function executeImport(
     exampleCount: 0,
     variableCount: 0,
     firstEndpointId: null,
+    skippedEndpointCount: duplicates?.skippedEndpointCount ?? 0,
   }
 
   const endpointsWithDTO = plan.endpoints.filter((e) => e.dtoFields.length > 0)
@@ -1046,7 +1144,8 @@ export async function executeImport(
   let done = 0
   const total =
     (destination.mode === 'new' ? 1 : 0) +
-    plan.folders.length +
+    (result.skippedEndpointCount > 0 ? 1 : 0) +
+    (plan.folders.length - existingFolderIds.size) +
     plan.endpoints.length +
     endpointsWithDTO.length +
     endpointsWithResource.length +
@@ -1081,6 +1180,10 @@ export async function executeImport(
   }
   result.projectId = projectId
 
+  if (result.skippedEndpointCount > 0) {
+    step(`Skipped ${result.skippedEndpointCount} duplicate endpoint${result.skippedEndpointCount === 1 ? '' : 's'}`)
+  }
+
   // ── Step 2: Folders (grouped by depth — every depth-N folder's parent is a
   // depth-(N-1) folder, so a depth level's siblings have no create-order dependency
   // on each other and can be created concurrently; depth levels themselves stay
@@ -1097,6 +1200,11 @@ export async function executeImport(
   for (const depth of depths) {
     await Promise.all(
       foldersByDepth.get(depth)!.map(async (folder) => {
+        const existingId = existingFolderIds.get(folder._id)
+        if (existingId) {
+          folderIdMap.set(folder._id, existingId)
+          return
+        }
         const parentApiId = folder.parentId ? (folderIdMap.get(folder.parentId) ?? null) : null
         const created = await createFolder(projectId, {
           name: folder.name,
