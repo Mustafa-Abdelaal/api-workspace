@@ -466,6 +466,42 @@ describe('FolderTreePanel', () => {
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
+  it('lets the user collapse and re-expand a folder while a search is active', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], folder_id: mockFolders[0].id, path: '/users', name: null },
+          ],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    const input = screen.getByRole('textbox', { name: /filter endpoints/i })
+    await user.type(input, 'users')
+    const folder = screen.getByRole('treeitem', { name: 'Users' })
+    expect(folder).toHaveAttribute('aria-expanded', 'true')
+
+    await user.click(folder)
+    expect(folder).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('/users')).not.toBeInTheDocument()
+
+    await user.click(folder)
+    expect(folder).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('/users')).toBeInTheDocument()
+
+    // A folder collapsed during one search starts open again in the next one, and the
+    // pre-search (collapsed) state is what shows once the search clears.
+    await user.click(folder)
+    await user.clear(input)
+    expect(screen.getByRole('treeitem', { name: 'Users' })).toHaveAttribute('aria-expanded', 'false')
+    await user.type(input, 'users')
+    expect(screen.getByRole('treeitem', { name: 'Users' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('clears filter and hides search on Escape', async () => {
     const user = userEvent.setup()
     server.use(

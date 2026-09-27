@@ -102,7 +102,22 @@ export function FolderRow({
   onFocusTreeitem,
 }: FolderRowProps) {
   const [isExpanded, setIsExpanded] = useState(false)
-  const expanded = isExpanded || !!forceExpand
+  // A search opens every matching folder, but the user can still collapse one to skim a
+  // long result list — tracked apart from `isExpanded` so a row that stays mounted gets its
+  // pre-search open/closed state back once the search clears, and reset so each new search
+  // starts open.
+  const [isCollapsedInSearch, setIsCollapsedInSearch] = useState(false)
+  const [prevForceExpand, setPrevForceExpand] = useState(forceExpand)
+  if (forceExpand !== prevForceExpand) {
+    setPrevForceExpand(forceExpand)
+    setIsCollapsedInSearch(false)
+  }
+  const expanded = forceExpand ? !isCollapsedInSearch : isExpanded
+
+  function toggleExpanded() {
+    if (forceExpand) setIsCollapsedInSearch((v) => !v)
+    else setIsExpanded((v) => !v)
+  }
   const [isEditing, setIsEditing] = useState(false)
   const [editName, setEditName] = useState(folder.name)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
@@ -190,6 +205,7 @@ export function FolderRow({
 
   function startNewSubFolder() {
     setIsExpanded(true)
+    setIsCollapsedInSearch(false)
     setIsCreatingSubFolder(true)
   }
 
@@ -319,7 +335,7 @@ export function FolderRow({
               aria-expanded={expanded}
               tabIndex={activeTreeitemId === folder.id ? 0 : -1}
               onFocus={() => onFocusTreeitem(folder.id)}
-              onClick={() => setIsExpanded((v) => !v)}
+              onClick={toggleExpanded}
               onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename() }}
             >
               <ChevronRight
