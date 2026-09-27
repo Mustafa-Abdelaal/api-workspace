@@ -8,7 +8,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
+        // Dark: the Duelist chamfer (DESIGN.md Shapes). clip-path also clips the outer
+        // focus ring, so the ring moves inside, in the foreground color (--ring = --primary).
+        default:
+          "bg-primary text-primary-foreground [a]:hover:bg-primary/80 dark:rounded-none dark:[clip-path:polygon(8px_0,100%_0,100%_calc(100%-8px),calc(100%-8px)_100%,0_100%,0_8px)] dark:focus-visible:ring-2 dark:focus-visible:ring-inset dark:focus-visible:ring-primary-foreground",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:

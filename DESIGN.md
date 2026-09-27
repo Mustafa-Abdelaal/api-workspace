@@ -148,7 +148,7 @@ Tonal layering, not shadows, is the primary depth mechanism — surfaces step th
 ### Shadow Vocabulary
 - **Composer emphasis** (`shadow-sm`, dark: `shadow-[0_0_0_1px_rgba(99,230,255,0.08),0_4px_16px_-6px_rgba(99,230,255,0.3)]`): the request composer bar only — the one control this whole app exists to let you edit gets more visual weight than its neighbors.
 - **Illuminated selection** (dark: `shadow-[inset_0_0_0_1px_rgba(99,230,255,0.18),0_0_12px_-2px_rgba(99,230,255,0.35)]`): a selected sidebar row or active object. Light mode carries the same state through tint alone — a parchment surface has no headroom for a cyan-family glow.
-- **Result banner** (dark-mode only, per-status tint at 10% opacity + the same chamfer geometry as the Send button): the response status badge once a request completes — a result landing is a "this matters" moment, not routine chrome.
+- **Result banner** (dark-mode only, per-status tint at 10% opacity + the same chamfer geometry as the primary button): the response status badge once a request completes — a result landing is a "this matters" moment, not routine chrome.
 
 ### Named Rules
 **The Flat-By-Default Rule.** A panel, card, or table at rest is flat. Elevation is earned by one of exactly three things: being the primary action surface (composer), being the currently-selected object, or marking a result that just happened. Anything else asking for a shadow should use a tonal surface step instead.
@@ -157,12 +157,13 @@ Tonal layering, not shadows, is the primary depth mechanism — surfaces step th
 
 Corners follow the shadcn radius scale rooted at `--radius: 0.625rem` (10px): `sm` (6px) for tight controls, `md` (8px) for badges and the `xs`/`sm` button sizes, `lg` (10px, the base) for default buttons, inputs and panels, up through `xl`–`4xl` for larger surfaces that need it (rare in this dense a UI).
 
-**Chamfer as a rare accent, not a corner style.** A cut/chamfered corner (`clip-path: polygon(...)`, currently an 8px cut on the Send button and a 6px cut on the response status banner) marks a high-emphasis, dark-mode-only surface — the Duelist world's one recurring geometric signature. It is not a replacement for the rounded-corner system used everywhere else, and per the "keep it restrained" decision (2026-09-14) it stays capped at these two surfaces rather than spreading to every card or modal.
+**Chamfer as the signature, not a corner style.** A cut/chamfered corner (`clip-path: polygon(...)`) marks a high-emphasis, dark-mode-only surface — the Duelist world's one recurring geometric signature. It lives in exactly two places: an 8px cut on **every primary button** (the `default` variant of `components/ui/button.tsx` — Send, New Endpoint, every dialog's confirm action; widened from the Send button alone on 2026-09-27) and a 6px cut on the response status banner. It is not a replacement for the rounded-corner system used everywhere else: secondary/ghost/outline buttons, cards, inputs and modals stay rounded. Because `clip-path` clips the outer focus ring, a chamfered button shows its focus as an inset `ring-primary-foreground` ring instead.
 
 ## Components
 
 ### Buttons
-- **Shape:** `rounded-lg` (10px; the `xs`/`sm` sizes use `md`, 8px), except the Send button's dark-mode chamfer (see Shapes).
+- **Shape:** `rounded-lg` (10px; the `xs`/`sm` sizes use `md`, 8px), except the primary button's dark-mode chamfer (see Shapes) — it comes from the variant, so never re-add chamfer classes on an individual button.
+- **Focus:** the outer `focus-visible:ring-3 focus-visible:ring-ring`, except a dark-mode primary button, whose chamfer clips that ring — it gets an inset `ring-2 ring-primary-foreground` instead (see Shapes).
 - **Primary:** brand accent background (terracotta/cyan), high-contrast foreground text, used for exactly one action per view — Send, Save, the primary CTA in a dialog.
 - **Ghost/ Ghost-icon:** transparent background, `text-muted-foreground` → `text-foreground` on hover — the default for every secondary/utility action (the icon-only toolbar buttons in `TopBar.tsx` are the canonical example).
 - **Active tab-row state:** for a top-level navigational choice (Run/Contract/Examples/History), the active option gets `bg-{accent}/10 text-{accent}` — brand-colored, not a neutral gray pill, because this is the one row-of-four choice that reframes the whole screen underneath it. A secondary/nested tab strip (Body/Headers inside the response viewer) stays neutral (`border-b-2 border-foreground`) — spending the accent at every tab level would dilute the signal the top-level row needs.
@@ -198,7 +199,7 @@ Corners follow the shadcn radius scale rooted at `--radius: 0.625rem` (10px): `s
 ### Don't:
 - **Don't** touch HTTP method colors (GET/POST/PUT/PATCH/DELETE) or their plain-text treatment — frozen by `docs/rules/postman-ui.md` and ADR-023 guardrail 1, independent of anything in this file.
 - **Don't** reuse the login page's Rajdhani/Space Mono/Manrope voice, animated backdrops, or Bolt Dart wordmark treatment anywhere in the dense in-app UI — that register is a one-time arrival moment, not a pattern.
-- **Don't** widen the chamfer accent (Shapes) beyond the Send button and the response status banner without a deliberate, restrained decision — the 2026-09-14 direction was explicitly "keep it restrained," not "go further."
+- **Don't** widen the chamfer accent (Shapes) beyond the primary button and the response status banner without a deliberate decision — it is the signature because it is not on every card, input or secondary button.
 - **Don't** introduce a text size above `text-sm` inside the workspace shell, or add vertical spacing/breathing room "for hierarchy" — density is a stated product principle, not an oversight (2026-09-14 decision: keep current density).
 - **Don't** add a new full-width header/chrome row to the Run view without first checking whether it can fold into an existing one — the header is already at the fewest bands its content allows.
 - **Don't** spend gold (Duelist's second accent) on anything routine — it marks rare, special moments only.
