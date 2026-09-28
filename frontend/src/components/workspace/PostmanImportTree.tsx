@@ -17,6 +17,8 @@ interface PostmanImportTreeProps {
   endpoints: ImportPlanEndpoint[]
   selectedIds: Set<string>
   onChange: (next: Set<string>) => void
+  /** Stretch to fill a flex-column parent instead of capping the list at a fixed height. */
+  fill?: boolean
 }
 
 // Full-contents preview for a parsed Postman collection — every folder/endpoint is
@@ -38,7 +40,7 @@ interface PostmanImportTreeProps {
 // exist for that case as much as for a large imported collection. Search and
 // expand/collapse only ever change what's *rendered* — `selectedIds`/`onChange` are
 // never touched by either, so neither can lose a selection the user already made.
-export function PostmanImportTree({ folders, endpoints, selectedIds, onChange }: PostmanImportTreeProps) {
+export function PostmanImportTree({ folders, endpoints, selectedIds, onChange, fill = false }: PostmanImportTreeProps) {
   const { roots, rootEndpoints } = useMemo(() => buildFolderTree(folders, endpoints), [folders, endpoints])
   const allIds = useMemo(() => endpoints.map((e) => e._id), [endpoints])
 
@@ -100,7 +102,7 @@ export function PostmanImportTree({ folders, endpoints, selectedIds, onChange }:
   const noMatches = isFiltering && !isEmpty && visibleIds.length === 0
 
   return (
-    <div className="flex flex-col rounded-md border border-border overflow-hidden">
+    <div className={cn('flex flex-col rounded-md border border-border overflow-hidden', fill && 'flex-auto min-h-0')}>
       <div className="flex items-center gap-1 border-b border-border bg-muted/30 px-2 py-1.5">
         <div className="relative flex-1 min-w-0">
           <Search size={11} className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -160,7 +162,11 @@ export function PostmanImportTree({ folders, endpoints, selectedIds, onChange }:
           {isFiltering && <span> · {visibleIds.length} shown</span>}
         </span>
       </div>
-      <div className="max-h-64 sm:max-h-[50vh] overflow-y-auto p-1" role="tree" aria-label="Collection contents">
+      <div
+        className={cn('overflow-y-auto p-1', fill ? 'flex-auto min-h-0' : 'max-h-64 sm:max-h-[50vh]')}
+        role="tree"
+        aria-label="Collection contents"
+      >
         {roots.map((node) => (
           <FolderNode
             key={node.folder._id}

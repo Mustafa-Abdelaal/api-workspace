@@ -189,14 +189,24 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto" showCloseButton={phase !== 'progress'}>
+      {/* Flex column, not DialogContent's default grid: the dialog grows with its content up
+          to 90vh (or whatever size it's dragged/maximized to) and the collection tree alone
+          absorbs the difference, so there's one scroll region — the tree list — instead of
+          the dialog and the tree both scrolling. A grid item's min-content width also let a
+          long endpoint URL widen the whole dialog into a horizontal scroll. */}
+      <DialogContent
+        className="sm:max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
+        showCloseButton={phase !== 'progress'}
+        resizable
+        maximizable
+      >
         <DialogHeader>
           <DialogTitle className="text-sm font-medium">Import Postman Collection</DialogTitle>
         </DialogHeader>
 
         {/* Parse error */}
         {parseError && (
-          <div className="flex gap-2 rounded-md bg-red-500/10 border border-red-500/20 p-3">
+          <div className="flex min-h-0 gap-2 overflow-y-auto rounded-md bg-red-500/10 border border-red-500/20 p-3">
             <AlertTriangle size={14} className="text-red-500 dark:text-red-400 shrink-0 mt-0.5" />
             <p className="text-xs text-red-500 dark:text-red-400 leading-snug">{parseError}</p>
           </div>
@@ -204,7 +214,11 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
         {/* Preview phase */}
         {!parseError && plan && (phase === 'preview') && (
-          <div className="flex flex-col gap-4">
+          // Scrolls only as a last resort, once the tree has shrunk to its own min height
+          // on a short window. Every other phase's body gets the same `min-h-0
+          // overflow-y-auto` so the footer stays reachable in a dialog dragged small. `-mx-1 px-1` keeps edge controls' focus rings inside the
+          // scroll container's clip box.
+          <div className="-mx-1 px-1 flex flex-auto min-h-0 flex-col gap-4 overflow-y-auto">
             <div className="rounded-md border border-border bg-muted/20 p-3 flex flex-col gap-2">
               <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Detected</p>
               <div className="grid grid-cols-4 gap-2">
@@ -224,13 +238,14 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
             </div>
 
             {hasSelectableContent && selectedEndpointIds && (
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-auto min-h-40 flex-col gap-1.5">
                 <Label className="text-xs text-muted-foreground">Select content to import</Label>
                 <PostmanImportTree
                   folders={plan.folders}
                   endpoints={plan.endpoints}
                   selectedIds={selectedEndpointIds}
                   onChange={setSelectedEndpointIds}
+                  fill
                 />
               </div>
             )}
@@ -374,7 +389,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
         {/* Progress phase */}
         {phase === 'progress' && (
-          <div className="flex flex-col gap-3">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
             <div
               ref={progressRef}
               className="h-48 overflow-y-auto rounded-md border border-border bg-muted/20 p-3 font-mono text-[11px] text-muted-foreground flex flex-col gap-0.5"
@@ -394,7 +409,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
         {/* Done phase */}
         {phase === 'done' && result && (
-          <div className="flex flex-col gap-3">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
             <div className="flex items-center gap-2 text-green-700 dark:text-green-400">
               <CheckCircle2 size={16} />
               <span className="text-sm font-medium">Import complete</span>
@@ -427,7 +442,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
         {/* Error phase */}
         {phase === 'error' && (
-          <div className="flex flex-col gap-3">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
             <div className="flex gap-2 rounded-md bg-red-500/10 border border-red-500/20 p-3">
               <AlertTriangle size={14} className="text-red-500 dark:text-red-400 shrink-0 mt-0.5" />
               <div className="flex flex-col gap-1 min-w-0">

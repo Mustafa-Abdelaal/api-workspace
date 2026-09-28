@@ -108,6 +108,15 @@ describe('preview state', () => {
     })
   })
 
+  it('can be resized and maximized', async () => {
+    renderDialog()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Maximize' })).toBeInTheDocument()
+    })
+    const popup = screen.getByRole('dialog')
+    expect(popup.querySelectorAll('[data-slot="dialog-resize-handle"]')).toHaveLength(8)
+  })
+
   it('shows parsed counts after files are read', async () => {
     vi.mocked(buildImportPlan).mockReturnValue({
       ...MOCK_PLAN,
