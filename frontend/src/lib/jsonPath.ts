@@ -1,3 +1,6 @@
+import type { FieldsByResourceId } from '@/lib/driftValidator'
+import type { Field, FieldType } from '@/types/field'
+
 /**
  * Walks a parsed JSON value using a dot-notation path string.
  * Array segments are addressed by numeric index (e.g. "items.0").
@@ -79,5 +82,49 @@ export function flattenJsonPaths(value: unknown, maxPaths = 50): FlattenedJsonPa
   }
 
   walk(value, '')
+  return results
+}
+
+export interface ResourceFieldPath {
+  path: string
+  type: FieldType
+}
+
+const EXTRACTABLE_FIELD_TYPES: ReadonlySet<FieldType> = new Set(['string', 'integer', 'number', 'boolean', 'enum'])
+
+/**
+ * Flattens a Resource contract into the dot-notation leaf paths `resolveJsonPath`
+ * resolves — the "no response yet" counterpart of `flattenJsonPaths`. Object fields
+ * with a nested resource recurse into it; array fields with a nested resource
+ * recurse into their first item (`items.0.id`). Only primitive leaves are listed,
+ * since `resolveJsonPath` never extracts an object or array. A resource that
+ * references itself (directly or further down) is walked once per branch.
+ */
+export function flattenResourceFieldPaths(
+  fields: Field[],
+  fieldsByResourceId: FieldsByResourceId,
+  maxPaths = 200,
+): ResourceFieldPath[] {
+  const results: ResourceFieldPath[] = []
+
+  function walk(list: Field[], prefix: string, visited: ReadonlySet<string>): void {
+    for (const field of list) {
+      if (results.length >= maxPaths) return
+      const path = prefix ? `${prefix}.${field.name}` : field.name
+
+      if (EXTRACTABLE_FIELD_TYPES.has(field.type)) {
+        results.push({ path, type: field.type })
+        continue
+      }
+
+      const nested = field.resource_id ? fieldsByResourceId.get(field.resource_id) : undefined
+      if (!nested || !field.resource_id || visited.has(field.resource_id)) continue
+      const nextVisited = new Set(visited).add(field.resource_id)
+      if (field.type === 'object') walk(nested, path, nextVisited)
+      else if (field.type === 'array') walk(nested, `${path}.0`, nextVisited)
+    }
+  }
+
+  walk(fields, '', new Set())
   return results
 }

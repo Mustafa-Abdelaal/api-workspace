@@ -3,6 +3,9 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
+import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
+import { mockResources, mockUser } from '@/test/handlers'
 import { ScriptsEditor } from './ScriptsEditor'
 import type { ChainRule } from '@/types/chain'
 
@@ -12,8 +15,18 @@ function seedRules(rules: ChainRule[]) {
   useUIStore.setState({ chainRules: { [TAB_ID]: rules } })
 }
 
-function render() {
-  return renderWithProviders(<ScriptsEditor tabId={TAB_ID} />)
+function render(resourceId: string | null = null) {
+  return renderWithProviders(<ScriptsEditor tabId={TAB_ID} resourceId={resourceId} />)
+}
+
+function seedResponse(body: string) {
+  useExecutionStore.getState().setSuccess(TAB_ID, {
+    status: 200,
+    statusText: 'OK',
+    headers: { 'content-type': 'application/json' },
+    body,
+    durationMs: 10,
+  })
 }
 
 function makeRule(overrides: Partial<ChainRule> = {}): ChainRule {
@@ -76,7 +89,7 @@ describe('ScriptsEditor', () => {
     seedRules([makeRule({ id: 'r1' })])
     render()
 
-    const pathInput = screen.getByRole('textbox', { name: /json path/i })
+    const pathInput = screen.getByRole('combobox', { name: /json path/i })
     await user.clear(pathInput)
     await user.type(pathInput, 'data.token')
 
@@ -161,5 +174,100 @@ describe('ScriptsEditor', () => {
     const rules = useUIStore.getState().chainRules[TAB_ID]
     expect(rules).toHaveLength(1)
     expect(rules[0]).toMatchObject({ jsonPath: '$.token', variableKey: 'token', scope: 'env' })
+  })
+
+  // ── JSON path suggestions ──────────────────────────────────────────────────
+
+  describe('JSON path suggestions', () => {
+    beforeEach(() => {
+      resetExecutionStore()
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    })
+
+    it('suggests leaf paths from the last response with their values on focus', async () => {
+      const user = userEvent.setup()
+      seedRules([makeRule({ id: 'r1' })])
+      seedResponse('{"data":{"token":"abc123","user":{"id":7}}}')
+      render()
+
+      await user.click(screen.getByRole('combobox', { name: /json path/i }))
+
+      const listbox = screen.getByRole('listbox', { name: /json path suggestions/i })
+      expect(within(listbox).getByText(/from last response/i)).toBeInTheDocument()
+      const options = within(listbox).getAllByRole('option')
+      expect(options.map((o) => o.textContent)).toEqual(['data.tokenabc123', 'data.user.id7'])
+    })
+
+    it('narrows suggestions as the user types and fills the path on pick', async () => {
+      const user = userEvent.setup()
+      seedRules([makeRule({ id: 'r1' })])
+      seedResponse('{"data":{"token":"abc123","user":{"id":7}}}')
+      render()
+
+      await user.type(screen.getByRole('combobox', { name: /json path/i }), 'user')
+      const options = within(screen.getByRole('listbox')).getAllByRole('option')
+      expect(options).toHaveLength(1)
+
+      await user.click(options[0])
+
+      expect(useUIStore.getState().chainRules[TAB_ID][0].jsonPath).toBe('data.user.id')
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    })
+
+    it('picks the highlighted suggestion with the keyboard and closes on Escape', async () => {
+      const user = userEvent.setup()
+      seedRules([makeRule({ id: 'r1' })])
+      seedResponse('{"a":1,"b":2}')
+      render()
+
+      const input = screen.getByRole('combobox', { name: /json path/i })
+      await user.click(input)
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(input).toHaveAttribute('aria-expanded', 'false')
+
+      await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+
+      expect(useUIStore.getState().chainRules[TAB_ID][0].jsonPath).toBe('b')
+    })
+
+    it('falls back to the linked resource contract when there is no response', async () => {
+      const user = userEvent.setup()
+      seedRules([makeRule({ id: 'r1' })])
+      render(mockResources[0].id)
+
+      const input = screen.getByRole('combobox', { name: /json path/i })
+      await user.click(input)
+
+      const listbox = await screen.findByRole('listbox', { name: /json path suggestions/i })
+      expect(within(listbox).getByText(/from linked resource/i)).toBeInTheDocument()
+      expect(within(listbox).getAllByRole('option').map((o) => o.textContent)).toEqual(['idstring', 'namestring'])
+    })
+
+    it('prefers the response over the linked resource when both exist', async () => {
+      const user = userEvent.setup()
+      seedRules([makeRule({ id: 'r1' })])
+      seedResponse('{"token":"t"}')
+      render(mockResources[0].id)
+
+      await user.click(screen.getByRole('combobox', { name: /json path/i }))
+
+      const listbox = screen.getByRole('listbox')
+      expect(within(listbox).getByText(/from last response/i)).toBeInTheDocument()
+      expect(within(listbox).getAllByRole('option').map((o) => o.textContent)).toEqual(['tokent'])
+    })
+
+    it('opens no list when there is neither a JSON response nor a linked resource', async () => {
+      const user = userEvent.setup()
+      seedRules([makeRule({ id: 'r1' })])
+      seedResponse('<html>not json</html>')
+      render()
+
+      const input = screen.getByRole('combobox', { name: /json path/i })
+      await user.click(input)
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(input).toHaveAttribute('aria-expanded', 'false')
+    })
   })
 })

@@ -15,12 +15,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useExtractionPathSuggestions } from '@/hooks/useExtractionPathSuggestions'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
+import { JsonPathInput } from './JsonPathInput'
 
 const EMPTY_RULES: ChainRule[] = []
 
 interface ScriptsEditorProps {
   tabId: string
+  /** The endpoint's linked Resource — its contract paths are suggested until a response exists. */
+  resourceId?: string | null
 }
 
 const SCOPE_LABELS: Record<ChainRuleScope, string> = {
@@ -29,7 +33,8 @@ const SCOPE_LABELS: Record<ChainRuleScope, string> = {
   global: 'Global',
 }
 
-export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
+export function ScriptsEditor({ tabId, resourceId }: ScriptsEditorProps) {
+  const pathSuggestions = useExtractionPathSuggestions(tabId, resourceId)
   const rules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_RULES)
   const addChainRule = useUIStore((s) => s.addChainRule)
   const addChainRuleFromTemplate = useUIStore((s) => s.addChainRuleFromTemplate)
@@ -99,10 +104,10 @@ export function ScriptsEditor({ tabId }: ScriptsEditorProps) {
               className="flex items-center gap-2"
               aria-label="Extraction rule"
             >
-              <input
-                type="text"
+              <JsonPathInput
                 value={rule.jsonPath}
-                onChange={(e) => updateChainRule(tabId, rule.id, { jsonPath: e.target.value })}
+                onChange={(jsonPath) => updateChainRule(tabId, rule.id, { jsonPath })}
+                suggestions={pathSuggestions}
                 placeholder="JSON path  (e.g. data.token)"
                 aria-label="JSON path"
                 className={cn(

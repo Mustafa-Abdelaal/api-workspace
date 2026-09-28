@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { flattenJsonPaths, resolveJsonPath } from './jsonPath'
+import { flattenJsonPaths, flattenResourceFieldPaths, resolveJsonPath } from './jsonPath'
+import type { Field } from '@/types/field'
 
 describe('resolveJsonPath', () => {
   // ── Happy paths ──────────────────────────────────────────────────────────────
@@ -158,5 +159,70 @@ describe('flattenJsonPaths', () => {
     const wide: Record<string, number> = {}
     for (let i = 0; i < 10; i++) wide[`key${i}`] = i
     expect(flattenJsonPaths(wide, 3)).toHaveLength(3)
+  })
+})
+
+describe('flattenResourceFieldPaths', () => {
+  function field(overrides: Partial<Field> & Pick<Field, 'name' | 'type'>): Field {
+    return {
+      id: `f-${overrides.name}`,
+      fieldable_id: 'r-root',
+      fieldable_type: 'resource',
+      required: true,
+      nullable: false,
+      default_value: null,
+      example: null,
+      enum_values: null,
+      resource_id: null,
+      created_at: '2026-01-01T00:00:00.000000Z',
+      updated_at: '2026-01-01T00:00:00.000000Z',
+      ...overrides,
+    }
+  }
+
+  it('lists primitive fields as top-level paths with their type', () => {
+    const fields = [field({ name: 'token', type: 'string' }), field({ name: 'expires_in', type: 'integer' })]
+    expect(flattenResourceFieldPaths(fields, new Map())).toEqual([
+      { path: 'token', type: 'string' },
+      { path: 'expires_in', type: 'integer' },
+    ])
+  })
+
+  it('recurses into a nested object resource and into the first item of an array resource', () => {
+    const fields = [
+      field({ name: 'user', type: 'object', resource_id: 'r-user' }),
+      field({ name: 'roles', type: 'array', resource_id: 'r-role' }),
+    ]
+    const nested = new Map([
+      ['r-user', [field({ name: 'email', type: 'string' })]],
+      ['r-role', [field({ name: 'slug', type: 'enum' })]],
+    ])
+    expect(flattenResourceFieldPaths(fields, nested)).toEqual([
+      { path: 'user.email', type: 'string' },
+      { path: 'roles.0.slug', type: 'enum' },
+    ])
+  })
+
+  it('skips object/array fields whose nested resource is unknown or absent', () => {
+    const fields = [
+      field({ name: 'meta', type: 'object' }),
+      field({ name: 'tags', type: 'array' }),
+      field({ name: 'owner', type: 'object', resource_id: 'r-not-loaded' }),
+    ]
+    expect(flattenResourceFieldPaths(fields, new Map())).toEqual([])
+  })
+
+  it('stops walking a self-referencing resource instead of looping', () => {
+    const node = [field({ name: 'id', type: 'string' }), field({ name: 'parent', type: 'object', resource_id: 'r-node' })]
+    const paths = flattenResourceFieldPaths(node, new Map([['r-node', node]]))
+    expect(paths).toEqual([
+      { path: 'id', type: 'string' },
+      { path: 'parent.id', type: 'string' },
+    ])
+  })
+
+  it('caps the list at maxPaths', () => {
+    const fields = Array.from({ length: 10 }, (_, i) => field({ name: `f${i}`, type: 'string' }))
+    expect(flattenResourceFieldPaths(fields, new Map(), 3)).toHaveLength(3)
   })
 })

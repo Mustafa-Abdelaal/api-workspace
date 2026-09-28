@@ -581,7 +581,7 @@ export function RequestPanel({
         {!curlEditMode && subTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
         {!curlEditMode && subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
         {!curlEditMode && subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} />}
-        {!curlEditMode && subTab === 'scripts' && <ScriptsEditor tabId={tab.id} />}
+        {!curlEditMode && subTab === 'scripts' && <ScriptsEditor tabId={tab.id} resourceId={endpoint.resource_id} />}
       </div>
 
       {/* ── Drag handle ───────────────────────────────────────────────────── */}
