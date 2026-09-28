@@ -1,0 +1,470 @@
+# Source Sync — Laravel Projects Push Their API Contracts Into Postboy
+
+**Status:** Design agreed with the user on 2026-09-28. **Phase 1 promoted to Phase 8 Track F** the same day (`docs/phase-8.md`); the choices this doc left to "the ADR" are settled in `docs/decisions/027-source-sync-phase-1.md`, which wins where the two differ (e.g. constraints go into the new `fields.description`, adoption applies on any push). Phase 2 is not promoted.
+**Companion doc:** `pharmacy-management-system/docs/feature/postboy-source-sync.md` covers the sending side (the PMS artisan command). The **Wire Contract** section is word-for-word the same in both docs. If you change it in one, change it in the other.
+**Audience:** the agent that turns this into a phase doc, ADRs and slices. This doc records *what* was decided and *why*. The implementation plan (file lists, migrations, slice order) is that agent's job, and it follows this repo's usual workflow (`feature-development` skill, ADRs in `docs/decisions/`).
+
+---
+
+## 1. Goal
+
+Postboy projects that mirror our Laravel backends — first **PMS** (pharmacy-management-system), later **WMS** (wms-backend) — should stay in step with the code without anyone typing endpoints in by hand.
+
+Each backend generates an OpenAPI document from its own code (statically, with `dedoc/scramble`) and pushes it to Postboy. Postboy upserts the project's endpoints, request DTOs and response Resources from it, and lays out folders with a fixed algorithm. It records what changed on each push.
+
+- **Phase 1** — a manual artisan command, one contract per project.
+- **Phase 2** — the same command runs in CI/CD for each deployed environment (development / staging / production). Postboy then keeps one contract per environment and shows the one for the project's **active environment**, with badges for what differs on the others.
+
+---
+
+## 2. Decisions Already Made (do not re-litigate)
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | The source projects use **Scramble** (`dedoc/scramble`) to generate **OpenAPI 3.1**. No custom static analyzer. | Scramble already reads FormRequest rules, inline `validate()`, `$request->get/input/boolean/…` calls and `JsonResource::toArray`. WMS already uses it, and its constraints (`php ^8.1`, `illuminate ^10–13`) fit PMS's Laravel 10. |
+| D2 | Endpoints that pass `$request->all()` straight to a service get refactored to FormRequests over time, on the source side. | Static analysis can't see through that pattern. This is the user's call and an ongoing cleanup. It does not block the first push (the command reports these as warnings). |
+| D3 | Postboy ingests **standard OpenAPI** (plus one `x-postboy` extension), not a custom schema. | Any OpenAPI producer can feed it, and there's no custom format to version. The same mapper can later power an "Import OpenAPI" UI action. |
+| D4 | Every push is a **full snapshot**. Postboy computes the diff. The source never sends "only what changed in this merge". | Git diffs don't map to endpoints: one FormRequest or Resource can affect many endpoints. Diffs also drift after failed or skipped runs, reverts and squashes, and removals can only be detected against a full set. Full snapshots are idempotent and repair themselves. |
+| D5 | Each source project has a **hard-coded integration key** (e.g. `pms`), which is an enum in the source project. Postboy looks the key up. **An unknown key is an error, and the command exits non-zero.** | This is the user's model. The key identifies the project. |
+| D6 | The key **identifies**; a secret **integration token authenticates**. Both must match. | Without a token, anyone who can reach Postboy and guess `pms` could overwrite a collection. User Sanctum tokens are the wrong credential for CI: they expire and belong to one person and one device. |
+| D7 | One-way sync. The **source owns the contract**, and people own everything else (see §6). | Two-way sync is deferred for the reasons in the *Postman Two-Way Sync* backlog entry. One-way avoids them. |
+| D8 | Folders are laid out by an algorithm based on the **controller namespace** (§7). People can override it: something a person moved stays where they put it. | Namespaces are the grouping developers already chose. URLs are inconsistent (PMS: `stocks-report`, `pharmacy/dropdown`, `not-production/...`). A URL change shouldn't move an endpoint to another folder. |
+| D9 | Phase 2 stores **one snapshot per environment** and derives "where does this exist" from them. It does **not** attach environment tags to individual endpoints or fields. | Tags can't express "same field, different type on dev". A shared Resource changing would need tags on every nested use. Per-environment removal needs full sets anyway. |
+| D10 | Contract views follow the project's **active environment** (user choice, 2026-09-28). | The active environment is also where Send goes, so what you see matches what you hit. |
+| D11 | Endpoints that don't exist in the active environment are **greyed out with a badge** ("only on development"), not hidden (user choice). | Hiding them reads as "deleted". |
+| D12 | Environments are matched by **exact name**. A missing environment is **created**. No name-mapping table for now; add one later only if exact names prove inconvenient (user choice). | Simplest option. New projects already get `development` and `production` environments (`EnvironmentService::seedDefaults`). |
+| D13 | Every Phase 1 table already carries the environment dimension (nullable), so Phase 2 needs no data migration. | Avoids rewriting Phase 1's storage. |
+
+---
+
+## 3. How It Fits Together
+
+```
+ PMS / WMS repo                                   Postboy
+ ─────────────                                    ───────
+ php artisan postboy:sync [--environment=X]
+   │ Scramble Generator → OpenAPI 3.1
+   │ + x-postboy per operation (controller, group, route, order)
+   └── PUT /api/integrations/{key}/sync ─────────▶ authenticate key + token
+         Bearer <integration token>                 normalize spec → hash
+                                                    same hash as current snapshot? → "unchanged"
+                                                    diff vs current snapshot (per integration + env)
+                                                    apply in one transaction:
+                                                      Resources ← components.schemas
+                                                      Endpoints ← paths (identity = source key)
+                                                      RequestDTO + Fields ← requestBody
+                                                      Folders ← placement algorithm
+                                                      mark removed endpoints
+                                                    store snapshot + sync run
+          ◀──────────────────────────────── summary + change list + warnings
+```
+
+Phase 1: the command runs by hand. Phase 2: the deploy pipeline for each environment runs it with `--environment=<exact Postboy environment name>`.
+
+---
+
+## 4. Wire Contract (shared — keep identical in both docs)
+
+### Request
+
+```
+PUT {POSTBOY_URL}/api/integrations/{key}/sync
+Authorization: Bearer {integration token}
+Content-Type: application/json
+Accept: application/json
+```
+
+`{key}` matches `^[a-z0-9][a-z0-9-]{1,62}$` (e.g. `pms`, `pms-landlord`).
+
+```json
+{
+  "dry_run": false,
+  "environment": null,
+  "source": {
+    "sha": "4f1c2e9…",
+    "branch": "develop",
+    "author": "Jane Doe",
+    "message": "Add customer wallet endpoint",
+    "app_url": "https://pms-dev.example.com",
+    "generator": "dedoc/scramble 0.13.x"
+  },
+  "spec": { "openapi": "3.1.0", "info": {}, "servers": [], "paths": {}, "components": {} }
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `dry_run` | no (default `false`) | Compute and return the diff; change nothing (no snapshot, no endpoint writes). A run record **is** stored with status `dry_run` so previews show up in history. |
+| `environment` | no (default `null`) | **Phase 1: always omitted/`null`.** Phase 2: the exact name of a Postboy Environment in the integration's project. If none exists, Postboy creates it (names match exactly; there's no mapping). |
+| `source` | no | Metadata stored on the sync run and shown in history. Every key is optional. Phase 2 uses `app_url` to seed the base URL of an environment Postboy creates. |
+| `spec` | **yes** | The complete OpenAPI 3.x document for this API, never a partial one. Postboy computes the diff itself. |
+
+### The `x-postboy` extensions (set by the sender)
+
+On the document root:
+
+```json
+"x-postboy": { "schema_version": 1 }
+```
+
+On **every operation** (`paths.{path}.{method}`):
+
+```json
+"x-postboy": {
+  "controller": "DockSessionController",
+  "controller_fqcn": "App\\Http\\Controllers\\Api\\V1\\Receiving\\DockSessionController",
+  "action": "show",
+  "group_path": ["V1", "Receiving"],
+  "group_override": null,
+  "route_name": "api.v1.receiving.dock-sessions.show",
+  "order": 17
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `controller` | Short class name. `null` for closure routes. |
+| `controller_fqcn` | Fully-qualified class name. `null` for closure routes. |
+| `action` | Method name, or `__invoke` for invokable controllers. |
+| `group_path` | The controller's namespace segments **after** the sender's configured API controller root (e.g. root `App\Http\Controllers\Api`), excluding the class itself. `[]` if the controller sits directly in the root. |
+| `group_override` | Set only when the controller (or method) carries Scramble's `#[Group('…')]` attribute: that string, where `/` separates nested folders. Otherwise `null`. |
+| `route_name` | Laravel route name, or `null` if the route is unnamed (common in PMS). |
+| `order` | The route's position in Laravel's route registration order (0-based, across the whole API). |
+
+Paths in `spec.paths` are **relative to `servers[0].url`**. Server variables (e.g. PMS's `{tenant}`) are declared under `servers[0].variables`.
+
+### Responses
+
+**200** — applied, unchanged, or dry run:
+
+```json
+{
+  "data": {
+    "run_id": "01J…",
+    "status": "applied",
+    "environment": null,
+    "summary": { "added": 2, "changed": 1, "removed": 0, "unchanged": 140 },
+    "changes": [
+      { "key": "POST /v1/customers/{}/wallet", "change": "added", "name": "Create customer wallet" },
+      { "key": "GET /v1/customers/{}", "change": "changed", "name": "Show customer",
+        "details": [
+          { "part": "request",  "field": "include", "change": "added" },
+          { "part": "response", "field": "wallet.balance", "change": "type_changed", "from": "string", "to": "number" }
+        ] },
+      { "key": "DELETE /v1/reasons/{}", "change": "removed", "name": "Delete reason" }
+    ],
+    "warnings": [
+      { "key": "GET /v1/customers", "message": "No query parameters documented; the action may read the request without declaring its parameters." }
+    ]
+  }
+}
+```
+
+`status` is one of `applied` · `unchanged` (the normalized spec hash equals the current snapshot's, so nothing was written except the run record) · `dry_run`. `changes[].change` is one of `added` · `changed` · `removed` · `adopted` (the first sync linked an existing hand-made endpoint with the same key instead of creating a duplicate); `unchanged` endpoints are only counted in `summary`, never listed. `details[].change` is one of `added` · `removed` · `type_changed` · `required_changed` · `nullable_changed` · `enum_changed`. `part` is `request` · `query` · `path` · `response`.
+
+**Errors** — all of them `{ "message": "…", "errors"?: {…} }`:
+
+| Status | When |
+|---|---|
+| **401** | Unknown key **or** a wrong/missing token. Both get the same message (`Unknown integration or invalid token.`) so keys can't be probed. The sender prints it and exits non-zero. |
+| **413** | Payload over the size cap (proposed: 10 MB). |
+| **422** | The body fails validation: `spec` missing, not OpenAPI `3.x`, no `paths`, an `environment` that isn't a string, or an unsupported `x-postboy.schema_version`. |
+| **429** | Throttled (proposed: 30 pushes/minute per integration). |
+
+Pushes to the same integration are **serialized**: a second push waits on a row lock instead of failing with 409.
+
+### Endpoint identity (the sync key)
+
+`source key = UPPERCASE_METHOD + " " + path`, where every `{param}` / `{param?}` segment becomes `{}`. The path is relative to the server URL.
+
+```
+GET  /v1/dock-sessions/{dock_receiving_session}/review   →   GET /v1/dock-sessions/{}/review
+```
+
+Renaming a parameter keeps the same endpoint. Changing the path or method is treated as one endpoint removed and a new one added. The key is scoped to the integration.
+
+---
+
+## 5. Phase 1 — Manual Push, One Contract Per Project
+
+### 5.1 Scope
+
+- Integrations: create, list, rotate token, delete (Project Settings).
+- `PUT /api/integrations/{key}/sync`, as specified in §4, with `environment` always `null`.
+- The OpenAPI → Postboy mapper (§5.4), identity and ownership (§6), folder placement (§7), removals (§8), sync-run history (§9).
+- UI: an Integrations tab with run history, a "synced" marker on endpoints, and read-only contract parts on synced endpoints.
+- User docs (`README.md` Feature Guide + `docs/handbook/`) per Rule 11.
+
+### 5.2 Data (proposed; the implementing ADR finalizes names and shapes)
+
+All primary keys are ULIDs (Rule 4). Every change is additive (Rule 10).
+
+```
+project_integrations
+  id, project_id (FK cascade), key (string 64, UNIQUE globally — the key alone must identify the project, D5),
+  token_hash (sha256 of the token), token_last_four, created_by (FK users), last_synced_at (nullable), timestamps
+
+integration_snapshots                          ← the CURRENT contract per (integration, environment)
+  id, integration_id (FK cascade), environment_id (nullable FK, cascade) — always null in Phase 1,
+  spec (json, normalized), spec_hash (char 64), source (json), synced_at
+  unique (integration_id, environment_id)      ← app-enforced for the null case, as ADR 001 does for is_active
+
+integration_sync_runs                          ← history; no full spec stored (bounded size)
+  id, integration_id (FK cascade), environment_id (nullable), status (applied|unchanged|dry_run|failed),
+  summary (json), changes (json), warnings (json), source (json), created_at
+  retention: keep the latest N (proposed 200) per integration
+```
+
+Link data on synced rows. This could be additive columns or a side table per entity; the ADR picks one.
+
+```
+endpoints:  source_integration_id (nullable FK, nullOnDelete), source_key (nullable),
+            source_removed_at (nullable timestamp),
+            source_folder_id (nullable) — the folder the sync last placed it in (§7.3),
+            source_name / source_description (nullable) — the values the sync last wrote (§6.2)
+            unique (source_integration_id, source_key)
+resources:  source_integration_id, source_key ("schema:<ComponentName>" | "response:<endpoint key>" | "request:<endpoint key>:<json path>"),
+            source_removed_at
+folders:    source_integration_id, source_key (the folder's group key, §7.1), source_name, source_parent_id
+```
+
+Token format proposal: `pbi_` + 40 random characters. The token is shown **once**, on creation and on rotation. Only the hash is stored (the same as a password). Rotating immediately invalidates the old token.
+
+**Who may manage integrations:** proposed **owner only**. An integration token writes contracts without any member check, so creating one amounts to handing out edit rights. This is a permission-semantics decision (CLAUDE.md §1a item 3), so the ADR states it and the user confirms it.
+
+### 5.3 Ingest endpoint behavior
+
+1. Resolve the integration by `key`. Verify `hash(token) === token_hash` with a constant-time comparison. Either failure returns 401 with the same message.
+2. Validate the body (422 rules in §4). Enforce the size cap.
+3. Lock the integration row (`lockForUpdate`) for the rest of the request.
+4. **Normalize** the spec before hashing: sort object keys, drop `info.version` and anything else that changes on every build without changing the contract. `spec_hash = sha256(normalized)`. The same hash as the current snapshot → record an `unchanged` run and return.
+5. Build the target model in memory (§5.4, §7). Diff it against the current snapshot (§9).
+6. `dry_run` → record a `dry_run` run and return the diff without writing anything else. Otherwise apply everything in **one transaction**: Resources, then endpoints, then DTOs and fields, then folders, then removals. Then replace the snapshot, record an `applied` run and set `last_synced_at`.
+7. If a failure happens after validation, roll back and record a `failed` run (outside the transaction) with the error message, so history shows it.
+
+**No authenticated user on this path.** Services normally receive the user from the controller (Rule 3) and gate on `assertCanEdit`. The sync path acts as the **integration**: services called from it need a code path that takes the integration instead of a user and skips member gating. The ADR states this explicitly because it is an auth-semantics change.
+
+### 5.4 Mapping OpenAPI → Postboy
+
+**Components → shared Resources.** Each `components.schemas.<Name>` becomes a Resource with `source_key = "schema:<Name>"` and `name = <Name>`. Scramble names these after the JsonResource class (e.g. `CustomerResource`). `allOf` compositions are **flattened** into one field list. Don't map them to `Resource.parent_id`, which is a user-facing inheritance concept.
+
+**Field mapping** (for Resource fields and RequestDTO fields alike):
+
+| OpenAPI | Postboy `Field` |
+|---|---|
+| `type: string/integer/number/boolean` | same `FieldType` |
+| `enum: […]` | `type = enum`, `enum_values` |
+| `type: [X, "null"]` or `nullable: true` | `nullable = true`, type X |
+| property listed in the parent's `required` | `required = true` |
+| `default` / `example` / `examples[0]` | `default_value` / `example` |
+| `$ref` to a component | `type = object`, `resource_id` → that component's Resource (ADR 014) |
+| `type: array`, `items.$ref` | `type = array`, `resource_id` → item Resource (ADR 014) |
+| `type: array` of scalars | `type = array`, no `resource_id` |
+| inline nested `type: object` with properties | a generated Resource (`source_key = "request:<endpoint key>:<json path>"` or `"response:…:<json path>"`) + `resource_id` |
+| `format`, `minLength/maxLength`, `minimum/maximum`, `pattern`, `description` | appended to the field description in readable form (e.g. `format: date · max 255`). `Field` has no columns for these; adding them is a separate, later decision. |
+| `oneOf/anyOf` | the first non-null branch; the other branches are listed in the description |
+
+**Endpoint from an operation:**
+
+| Postboy | Source | Update rule (see §6) |
+|---|---|---|
+| `method`, `path` | the operation. Path parameters `{name}`/`{name?}` → Postman-style `:name` (Postboy's path format) | contract: always overwritten |
+| `path_params` | the path's parameter names → keys with `""` values | keys are contract; values belong to the user and are kept |
+| `query_params` (`{key, value, enabled}` rows) | `in: query` parameters. New rows get `value = example ?? default ?? ""` and `enabled = required` | the set of keys is contract: add new keys, remove keys the sync added earlier (known from the previous snapshot) that are gone now. Rows the user added and all values/enabled flags are kept. Types and descriptions live in the snapshot only; `QueryParamRow` has no place for them. |
+| request DTO | `requestBody` JSON or `multipart/form-data` schema → the endpoint's **owned** RequestDTO (`request_dtos.endpoint_id`) and its fields | contract: always overwritten |
+| `resource_id` | the success response: the first of `200`, `201`, then any other `2xx`. `204` / no JSON content → none. A root `$ref` → that component's Resource. An inline root object → a generated Resource named `<endpoint name> Response` (`source_key = "response:<endpoint key>"`). Error responses (4xx/5xx) are **not** mapped in Phase 1. | contract: always overwritten |
+| `name` | `summary` → the humanized last segment of `route_name` (`dock-sessions.review` → "Review dock session") → `METHOD path` | soft-owned (§6.2) |
+| `description` | operation `description` | soft-owned (§6.2) |
+| `body_mode` | `multipart/form-data` → `form`; JSON → `raw` | only on create, or while `body` is still empty |
+| `body` | a JSON skeleton built from the DTO fields (examples → defaults → type placeholders) | **only on create.** User-owned after that. |
+| `auth_type` | on create only: `security: []` on the operation → `none`, otherwise `inherit` (project Default Auth) | user-owned after create |
+| `headers` | not mapped. Header parameters are ignored in Phase 1. | user-owned |
+
+**Servers.** If the project's `base_url` is empty, set it from `servers[0].url`, converting each server variable `{name}` to Postboy's `{{name}}`. For each server variable, create a **project variable** with its `default` value **if it doesn't exist yet**. Never overwrite either. (For PMS: `https://host/{tenant}/api` → `https://host/{{tenant}}/api` + project variable `tenant`.) Phase 2 changes this (§10.4).
+
+**Adoption on the first sync.** If an existing **manual** endpoint in the project has the same method and normalized path as an incoming operation, link it instead of creating a duplicate. The contract gets overwritten, and everything user-owned plus its current folder is kept (it counts as a person's placement). The response lists these as `"change": "adopted"`, so a dry run previews them.
+
+---
+
+## 6. Ownership: What the Sync Overwrites vs. What It Never Touches
+
+### 6.1 Three tiers
+
+| Tier | Fields | Rule |
+|---|---|---|
+| **Contract (source-owned)** | method, path, path-param **keys**, query-param **key set** (sync-added keys only), the owned RequestDTO and its fields, the response Resource and generated/component Resources and their fields | Overwritten on every sync. **Read-only in the UI** on synced endpoints/resources, marked "Managed by `<key>` sync", so edits are never silently lost. |
+| **Soft (source-seeded)** | endpoint `name`, `description`; folder placement, folder `name` and parent | The sync updates the value **only if it still equals what the sync last wrote**. Once a person changes it, the sync leaves it alone for good. |
+| **User-owned** | auth, headers, body and body values, path-param values, query-param values/enabled flags and user-added rows, examples, request history, Workflows/scenario steps, variables, manual endpoints and manual folders/resources | Never written by the sync, apart from the one-time seeding on create noted in §5.4. |
+
+### 6.2 How "a person changed it" is detected
+
+Store what the sync last wrote (`source_name`, `source_description`, `source_folder_id`, folder `source_name`/`source_parent_id`). On the next sync, if the current value ≠ the stored value, a person changed it, so skip the field. This needs no lock flags and no extra UI.
+
+### 6.3 Manual content in a synced project
+
+Allowed and untouched. A synced project can still hold hand-made endpoints, folders and Resources. Removal logic (§8) only looks at rows that carry this integration's `source_integration_id`.
+
+### 6.4 Deleting an integration
+
+Its endpoints/folders/resources **stay** and become manual (their `source_*` columns are cleared). Snapshots and runs are deleted with it.
+
+---
+
+## 7. Folder Placement Algorithm
+
+This runs in Postboy, from the facts in `x-postboy`, so the rules live in one place and can change without redeploying PMS/WMS.
+
+### 7.1 Computing an operation's folder
+
+1. **Explicit override wins:** if `group_override` is set, split it on `/`. That's the folder path. Stop.
+2. Take `group_path` and **drop version segments** (matching `/^v\d+$/i`).
+3. Take the controller base name: strip a trailing `Controller`. If it starts with the name of the last remaining namespace segment, strip that prefix too (`Pos\PosCartController` → `Cart`).
+4. The folder path is the remaining namespace segments plus the controller base name. Every segment is **humanized** (StudlyCase → words, e.g. `DockSession` → "Dock Session"). **No pluralizing** — names stay as the developers wrote them (`Customers` and `Dock Session` both occur, and pluralizing mangles words like "Attendance").
+5. **Collapse rules**, applied after all operations are computed, in this order:
+   - **Single controller in a namespace:** if a namespace folder would contain exactly one controller folder and nothing else, that controller's endpoints go straight into the namespace folder (`Picking\PickingController` → `Picking`, not `Picking / Picking`).
+   - **Single-endpoint controllers** (typically invokables: `HealthController`, `GetTenantStocksReportController`, `Auth\LoginController`) get no folder of their own. They go into the parent folder, or the project root if there's no namespace.
+6. **Version collisions:** V1 and V2 endpoints of the same controller now share one folder. If two endpoints in a folder end up with the same name, append ` (v1)` / ` (v2)` from their dropped version segment.
+7. **Closure routes** (`controller = null`) go to the project root.
+
+The **group key** of a folder (`folders.source_key`) is its computed path joined with `/`, before humanizing (e.g. `Receiving/DockSession`). It's the folder's identity across syncs, so renaming the folder in Postboy doesn't break it.
+
+### 7.2 Order
+
+Endpoints are sorted by `x-postboy.order` (route registration order, the order developers wrote the routes in). A folder's order is the lowest `order` of anything inside it. The sync sets `order` only on items it placed itself.
+
+### 7.3 Respecting human changes
+
+- **Endpoint:** if `endpoint.folder_id === source_folder_id` (still where the sync put it), move it to the newly computed folder if that has changed. Otherwise a person moved it, so leave it. After placing, set `source_folder_id`.
+- **Generated folder:** its name updates only while it equals `source_name`. It is re-parented only while its parent equals `source_parent_id`.
+- **Cleanup:** after a sync, delete generated folders that are **completely empty** (no endpoints of any kind, no subfolders). Never delete manual folders.
+
+### 7.4 Worked examples (verified against the repos on 2026-09-28)
+
+WMS (`app/Http/Controllers/Api/V1/...`):
+
+```
+Auth                     ← AuthController (login, me, select-warehouse, logout)
+Receiving/
+  Purchase Invoice
+  Dock Session
+  Dock Session Line
+Picking                  ← single controller in namespace
+Feeding
+Putaway
+Purchasing               ← single controller (ManufacturerController)
+Health · Config · …      ← single-endpoint controllers at the root
+```
+
+PMS (`app/Http/Controllers/Api/...`):
+
+```
+Customers, Pharmacy, Item, Users, …        ← flat V1 controllers at the root
+Pos/
+  Invoices
+  Cart                   ← PosCartController (prefix "Pos" stripped)
+  Cart Item              ← PosCartItemController
+Auth                     ← Auth\LoginController + Auth\LogoutController, both single-endpoint → folder "Auth" holds both
+User Attendance          ← V1 and V2 controllers merged; clashing names get "(v1)"/"(v2)"
+Cash Register Activity   ← single controller in namespace (same for Invoice Return)
+```
+
+---
+
+## 8. Removals
+
+- An endpoint whose key is missing from the new snapshot gets `source_removed_at = now()`. It is **not deleted**, because scenario steps, examples and history reference `endpoint_id`. UI: a muted "Removed from source" badge. A person deletes it when they're ready.
+- If the key comes back later, `source_removed_at` is cleared and the row updates as usual.
+- Generated Resources that no current snapshot references get `source_removed_at` too. Same rule: never auto-deleted.
+- Phase 2: an endpoint counts as removed only when it's missing from **every** current snapshot of the integration (§10.3).
+
+---
+
+## 9. Diff and Sync-Run History
+
+- The diff compares the **previous snapshot's spec** with the incoming one, per endpoint key. The result is `added` / `changed` (with field-level `details`) / `removed` / `unchanged`, plus `adopted` on the first sync.
+- Field-level details walk the resolved schema, following `$ref`s. A change to a shared component therefore shows up under every endpoint that uses it, with a dotted path (`wallet.balance`).
+- Warnings are computed by Postboy (the sender may add its own locally):
+  - a `POST/PUT/PATCH` operation with no request body;
+  - a `GET` list-style operation with no query parameters;
+  - a 2xx response whose schema is empty or untyped.
+- **History UI** (Project Settings → Integrations → a run): sha, branch, author, message, environment, status, counts, and the change list rendered as a readable list grouped by endpoint (Rule 13: JSON is never the only view).
+
+---
+
+## 10. Phase 2 — CI/CD Per Environment
+
+### 10.1 Scope
+
+- `environment` in the push becomes meaningful. Each deploy pipeline (dev/staging/prod) runs the command with `--environment=<name>` after deploying.
+- One current snapshot per (integration, environment). Contract views follow the **active environment** (D10). Endpoints and fields missing from it are greyed out with badges (D11).
+- Environment find-or-create by exact name (D12). Base URL seeding per environment (§10.4).
+- Optional: PR pipelines send `dry_run` for the target environment and post the returned diff as a PR comment. That's on the sender's side; Postboy only needs dry-run, which Phase 1 already has.
+
+### 10.2 Environment resolution
+
+`environment` → an `Environment` in the integration's project with **exactly** that name (case-sensitive). If there isn't one, create it (`is_active = false`, no variables except §10.4). The snapshot and run are stored with that `environment_id`.
+
+The Phase 1 **`null`-environment snapshot** is kept and treated as one more source, labelled **"Manual push"** in the UI. Integration settings list the current snapshots (one per environment plus "Manual push") and allow **removing one**, e.g. once CI covers every environment, or when an environment is retired. Removing a snapshot recomputes presence (§10.3).
+
+### 10.3 What gets stored and derived
+
+- **Stored:** the current snapshot per (integration, environment) — the Phase 1 table, now with `environment_id` filled in.
+- **Derived:**
+  - an endpoint exists in E if its key is in E's current snapshot;
+  - "only on development" means present in development and in no other current snapshot;
+  - field-level differences come from comparing the same operation across two snapshots (same walker as §9);
+  - an endpoint is removed from source (§8) only when it's absent from **all** current snapshots.
+
+**Materialized rows** (Endpoint / RequestDTO / Resource / Field) hold the **union** across current snapshots, so everything that reads them today keeps working: body generation, drift validation, Postman export, Workflows. When two environments define the same field differently, the row takes the definition from the **most recently synced** snapshot.
+
+**The per-environment view comes from an overlay, not from rewriting rows.** The active environment is stored project-wide (`environments.is_active`, ADR 001), and activating one is a cheap toggle. Re-materializing every synced contract on each switch would make it an expensive write. So the UI asks for a presence/definition overlay computed from snapshots. A proposed shape: `GET /projects/{project}/source-overlay?environment_id=` → for each synced endpoint, whether it's present in that environment and, for each field that differs, the environment's own definition and the environments where it exists. The ADR settles the exact shape and caching (the overlay only changes when a snapshot changes, so the snapshot hash works as a cache key).
+
+### 10.4 Base URL per environment
+
+The sender includes `source.app_url` (and `spec.servers[0].url` with server variables). When the sync **creates** an environment, it also creates that environment's base-URL variable from them, with server variables converted to `{{name}}`. Existing variables are never overwritten.
+
+**To verify first:** how Postboy resolves the base URL per environment today (the project `base_url` column vs. a `base_url` environment variable, and the reserved-variable handling mentioned in Phase 8 B1). The Phase 2 ADR names the exact mechanism.
+
+### 10.5 UI (active environment)
+
+- **Sidebar:** endpoints not present in the active environment are greyed out, with chips for the environments where they exist ("development"). If no environment is active, nothing is greyed and each endpoint shows its presence chips.
+- **Contract view:** shows the **active environment's** definition. A field missing from the active environment but present elsewhere appears greyed with "on: development". A field in the active environment that's missing from others gets "not on: production". A type difference shows as "production: string".
+- **Run history:** filterable by environment.
+- **Integration settings:** current snapshots with their environment, sha and synced-at; remove-snapshot action (§10.2).
+
+### 10.6 Operational expectations of the sender
+
+- **Timing:** run after migrations have completed in that environment's deploy, so Scramble reads the environment's real schema.
+- **Failures:** non-fatal to the deploy. A Postboy outage must never block a release, and the next deploy's full snapshot repairs anything missed (D4).
+- **Credentials:** one token per integration, shared by every environment's pipeline (stored as a secret pipeline variable).
+
+---
+
+## 11. Out of Scope (both phases)
+
+- Postboy → code sync (two-way).
+- Mapping error responses (4xx/5xx), header parameters, response headers.
+- Columns for validation constraints on `Field` (`format`, `min/max`, `pattern`). They go into the description until then.
+- A promotion order between environments (dev → staging → prod), and environment name mapping (D12: add only if exact names prove inconvenient).
+- An "Import OpenAPI file" button in the UI. It's a natural follow-up that reuses the §5.4 mapper, but it isn't part of these phases.
+- WMS rollout. The design is the same; the sending command is extracted into a shared Composer package when WMS adopts it (see the PMS doc).
+
+---
+
+## 12. Done When
+
+**Phase 1:** a project owner creates the `pms` integration and copies its token. Running `php artisan postboy:sync` in PMS fills the Postboy project with folders, endpoints, request DTOs and response Resources laid out per §7. Running it again with no code changes reports `unchanged`. Adding, changing or removing an endpoint in PMS and pushing again reports exactly that change. A manually moved or renamed endpoint stays where and how the person left it. An unknown key or a wrong token gets a 401 and the command exits non-zero. History shows every run in readable form. User docs are updated.
+
+**Phase 2:** the PMS dev and prod deploy pipelines push with `--environment=development` / `production`. An endpoint merged to dev but not yet released shows as "only on development" when production is active. An endpoint with an extra parameter on dev shows that parameter as "on: development" under production and as a normal field under development. A new environment name creates the environment with a base URL. A Postboy outage doesn't fail a deploy.
+
+---
+
+## 13. Repo Facts This Design Relies On (verified 2026-09-28)
+
+- **Folders** nest via `folders.parent_id` and have `order`. **Endpoints** have `folder_id`, `order`, `resource_id`, `request_schema_id`, `query_params` (`{key, value, enabled}[]`), `headers` (same shape), `path_params` (`Record<string,string>` for `:name` segments), `body`, `body_mode` (`form|urlencoded|raw`), `auth_type` (incl. `inherit`).
+- **RequestDTO:** one owned per endpoint (`request_dtos.endpoint_id`), plus an optional reused one via `endpoints.request_schema_id` (ADR 009). The sync writes the **owned** DTO. Read-path precedence is `request_schema_id` first (ADR 009 addendum), so if a user sets `request_schema_id` on a synced endpoint it shadows the synced DTO. The ADR should decide whether synced endpoints lock `request_schema_id`.
+- **Field** is polymorphic (`fieldable`: RequestDTO | Resource), with `type` (`string|integer|number|boolean|array|object|enum`), `required`, `nullable`, `default_value`, `example`, `enum_values`, `resource_id` (nested reference, ADR 014). `FieldService::assertValidResourceReference` only validates `resource_id` for Resource-owned fields; confirm DTO-owned fields may carry one. `docs/rules/architecture.md` → *Field Topology* ("flat fields only") predates ADR 014 and is stale.
+- **Resource.parent_id** is whole-resource inheritance (ADR 014), not nesting. The sync doesn't use it.
+- **Environments:** `environments.is_active` is project-wide, one active at a time (ADR 001). New projects get `development` + `production` (`EnvironmentService::seedDefaults`).
+- **Edit rights:** `ProjectMemberService::assertCanEdit` in every edit-gated service (ADR 025). The sync path has no user (§5.3).
+- **Existing Postman import/export** is client-side TypeScript (`frontend/src/lib/importPostman.ts`, `exportPostman.ts`). The OpenAPI mapper here is **backend-side**, because CI calls the server directly.

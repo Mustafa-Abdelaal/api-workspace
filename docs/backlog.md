@@ -4,6 +4,16 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## Source Sync — Phase 2 (per-environment contracts)
+
+**Recorded:** 2026-09-28. Phase 1 was promoted to Phase 8 Track F (`docs/decisions/027-source-sync-phase-1.md`); Phase 2 was not.
+
+**What:** each environment's deploy pipeline pushes with `environment`; Postboy keeps one snapshot per environment, shows the active environment's contract, and badges what differs elsewhere.
+
+**Full design:** `docs/source-sync.md` §10 (and D9–D13).
+
+---
+
 ## Postman Two-Way Sync
 
 **Narrowed:** one-way export (a project downloaded as a Postman v2.1 collection) shipped in Phase 8 B1. What stays deferred is keeping a project and a Postman collection in sync both ways — re-importing onto existing endpoints instead of creating new ones, or pushing changes to Postman.

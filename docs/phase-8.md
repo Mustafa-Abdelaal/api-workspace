@@ -2,11 +2,11 @@
 
 ## Milestone Goal
 
-V1 shipped as v1.2.0 at the end of Phase 7, and the product-vision roadmap has nothing left on it. Phase 8 promotes the four features that were waiting in `docs/backlog.md`: emailed team invites, Postman collection export, an OAuth2 auth type and pre-/post-request scripts.
+V1 shipped as v1.2.0 at the end of Phase 7, and the product-vision roadmap has nothing left on it. Phase 8 promotes the four features that were waiting in `docs/backlog.md`: emailed team invites, Postman collection export, an OAuth2 auth type and pre-/post-request scripts. On 2026-09-28 the user added a fifth, Source Sync Phase 1 (Track F): a Laravel backend pushes its OpenAPI contract into a Postboy project.
 
 Scope was set by the user on 2026-09-26, when Phase 7 closed: all four backlog items are in. The design notes for each item stay in `docs/backlog.md` until it ships, and each entry is removed in the commit that ships it.
 
-**When Phase 8 closes:** a newly provisioned member gets an email with their temporary password and a link to sign in; a project can be exported as a Postman v2.1 collection that the importer reads back into the same tree; an endpoint or project can use OAuth2 (Client Credentials and Authorization Code + PKCE) and the token is fetched before Send; endpoints can run a sandboxed pre-request and post-response script; and the release is tagged.
+**When Phase 8 closes:** a newly provisioned member gets an email with their temporary password and a link to sign in; a project can be exported as a Postman v2.1 collection that the importer reads back into the same tree; an endpoint or project can use OAuth2 (Client Credentials and Authorization Code + PKCE) and the token is fetched before Send; endpoints can run a sandboxed pre-request and post-response script; a Laravel backend holding an integration token can push its OpenAPI contract into a project, and Postboy upserts the endpoints, request DTOs, Resources and folders from it and records the diff; and the release is tagged.
 
 ---
 
@@ -18,7 +18,7 @@ Phase 7 is closed; see `docs/archive/phase-7.md` § Phase Closeout. Nothing bloc
 
 ## 🎯 Phase 8 Deliverables
 
-Tracks run in order A → B → C → D → E. Tracks C and D each start with a design ADR that the user confirms before any implementation. Both ADRs can be drafted while Track A or B is in progress, so waiting for a confirmation doesn't block the phase.
+Tracks run in order A → B → C → D → E, with Track F inserted before E (it may run before or after D). Tracks C and D each start with a design ADR that the user confirms before any implementation; Track F's ADR records the design the user agreed on 2026-09-28 and the three points they confirmed. The C and D ADRs can be drafted while Track A or B is in progress, so waiting for a confirmation doesn't block the phase.
 
 ### Track A — Email Delivery for Team Invites
 
@@ -42,6 +42,18 @@ This track relaxes the Phase 6/7 guardrail that forbids scripting environments (
 - [ ] **D2 — Script storage and editor.** Migration, model, DTO/Resource fields (additive), and a script editor in the request panel's Scripts tab alongside the existing chain rules.
 - [ ] **D3 — Sandboxed runtime.** Pre-request and post-response scripts execute in the sandbox around Send per the ADR, with errors and console output shown to the user.
 
+### Track F — Source Sync, Phase 1
+
+Design of record: `docs/source-sync.md` (decisions D1–D13, the wire contract, mapping, ownership tiers, folder algorithm, removals and diff), with the choices it left open settled in `docs/decisions/027-source-sync-phase-1.md`. Phase 1 only: a manual push, one contract per project, `environment` always `null`. Phase 2 (per-environment snapshots and the active-environment overlay) is out of scope.
+
+- [x] **F1 — Design, then confirm.** ADR 027: owner-managed integrations visible to every member, the `pbi_` token stored hashed and shown once, the push acting as the integration through integration-path service methods (the one sanctioned bypass of ADR 025's edit check), additive link columns on `endpoints`/`resources`/`folders`, `fields.description`, and server-enforced read-only contract parts on synced rows. The three points the design left to the user (placement, permissions, `fields.description`) were confirmed on 2026-09-28; the rest is the agent's implementation detail (see the ADR's *Confirmation*).
+- [ ] **F2 — Integration management API.** `project_integrations`; list for members; create, rotate token and delete for the owner only; the token in the create/rotate response once.
+- [ ] **F3 — Integrations tab.** Project Settings → Integrations: create with the token shown once and copyable, rotate, delete; read-only for non-owners.
+- [ ] **F4 — Ingest through dry run.** `PUT /api/integrations/{key}/sync` with token authentication, the 30/min throttle, the 10 MB cap and body validation; snapshots and sync runs; normalize and hash for `unchanged`; the per-endpoint diff with field-level details and warnings; `dry_run`.
+- [ ] **F5 — Apply.** Resources from components, endpoints, owned DTOs and fields, folders per the placement algorithm, removals, adoption, base URL and server-variable seeding, all in one transaction; a `failed` run on error.
+- [ ] **F6 — Run history.** The Integrations tab lists runs with their source metadata, status and counts, and each run's changes and warnings as a readable list grouped by endpoint (Rule 13).
+- [ ] **F7 — Synced rows in the workspace.** Synced and "Removed from source" markers on endpoints and Resources, read-only contract editors on synced rows (server-enforced per ADR 027 §8), and the description on fields.
+
 ### Track E — Release
 
 - [ ] **E1 — Release.** Stale screenshots recaptured (`docs/stale-screenshots.md` empty), full suites and the release gate green in both browsers, changelog written, version bumped and tagged. Bumping the version, tagging and pushing are on CLAUDE.md §1a item 6, so each happens only on the user's go-ahead at that time.
@@ -60,6 +72,7 @@ This track relaxes the Phase 6/7 guardrail that forbids scripting environments (
 - Organisation-wide roles, SSO, or permission grain finer than "may edit this project" (ADR 025).
 - OAuth2 grant types other than Client Credentials and Authorization Code + PKCE (e.g. Password, Implicit, Device Code); automatic token refresh, unless C1's confirmed ADR includes it.
 - Two-way Postman sync, or export formats other than Postman v2.1.
+- Source Sync Phase 2 (per-environment snapshots, the active-environment overlay, environment find-or-create), an "Import OpenAPI file" UI action, and everything `docs/source-sync.md` §11 lists as out of scope.
 - Email for anything other than a newly provisioned member's invite (no password-reset or notification mail).
 - Realtime/WebSocket, multi-user live sync, plugin systems, offline-first sync, speculative abstractions (Rule 9).
 
@@ -67,7 +80,7 @@ This track relaxes the Phase 6/7 guardrail that forbids scripting environments (
 
 ## 🎯 Phase 8 Definition of Done
 
-- [ ] Every Track A–E item above is ticked, with its commit hash.
-- [ ] C1's and D1's ADRs exist and each records the user's confirmation.
+- [ ] Every Track A–F item above is ticked, with its commit hash.
+- [ ] C1's, D1's and F1's ADRs exist and each records the user's confirmation.
 - [ ] Full backend and frontend suites, `scripts/verify.sh --full`, and the release gate (Brave + Firefox) pass.
-- [ ] `docs/backlog.md` no longer lists anything this phase shipped; README and handbook describe invite email, Postman export, OAuth2 and scripts.
+- [ ] `docs/backlog.md` no longer lists anything this phase shipped; README and handbook describe invite email, Postman export, OAuth2, scripts and source sync.
