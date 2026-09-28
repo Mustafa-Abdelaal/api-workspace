@@ -9,6 +9,34 @@ describe('resolveJsonPath', () => {
     expect(resolveJsonPath({ token: 'abc' }, 'token')).toBe('abc')
   })
 
+  // ── Alternate path spellings ─────────────────────────────────────────────────
+  // The Extractions "Extract token from response" template writes `$.token`, and the
+  // response tree's "Copy JSON path" copies `data.items[0].id` — both must resolve.
+
+  it('accepts a leading `$.` root marker', () => {
+    expect(resolveJsonPath({ token: 'abc' }, '$.token')).toBe('abc')
+    expect(resolveJsonPath({ data: { token: 'abc' } }, '$.data.token')).toBe('abc')
+  })
+
+  it('accepts bracket array indices as copied from the response tree', () => {
+    expect(resolveJsonPath({ data: { items: [{ id: 'i0' }, { id: 'i1' }] } }, 'data.items[1].id')).toBe('i1')
+    expect(resolveJsonPath({ tags: ['a', 'b'] }, 'tags[0]')).toBe('a')
+    expect(resolveJsonPath([{ id: 'root' }], '[0].id')).toBe('root')
+    expect(resolveJsonPath({ items: [['x', 'y']] }, '$.items[0][1]')).toBe('y')
+  })
+
+  it('leaves keys that merely start with `$` untouched', () => {
+    expect(resolveJsonPath({ $ref: 'x' }, '$ref')).toBe('x')
+  })
+
+  it('still returns null when a `$.` path lands on an object', () => {
+    expect(resolveJsonPath({ data: { a: 1 } }, '$.data')).toBeNull()
+  })
+
+  it('returns null for a bare `$` (the root is never a primitive leaf here)', () => {
+    expect(resolveJsonPath({ token: 'abc' }, '$')).toBeNull()
+  })
+
   it('resolves a top-level numeric key (coerces to string)', () => {
     expect(resolveJsonPath({ count: 42 }, 'count')).toBe('42')
   })

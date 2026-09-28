@@ -99,7 +99,7 @@ Assertion failures never stop a run early — they're a report, not a gate — s
 
 ## Extracting variables
 
-Per step, pull a value out of a response by JSON path and save it as a named variable, scoped to an Environment, the Project, or Global (defaults to Environment). This is what lets you chain "log in → grab the token → use it as the next step's Authorization header."
+Per step, pull a value out of a response by JSON path and save it as a named variable, scoped to an Environment, the Project, or Global (defaults to Environment). The path is dot-notation (`data.token`, `items.0.id`); a leading `$.` and bracket indices (`items[0].id`) are accepted too. This is what lets you chain "log in → grab the token → use it as the next step's Authorization header."
 
 The extracted value genuinely persists to your real variable store — it's not just shown in the run's results. A later Workflow run, or even an unrelated request tab, can reference `{{yourVariableName}}` and get the value the last run extracted.
 

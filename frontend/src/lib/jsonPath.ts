@@ -3,7 +3,8 @@ import type { Field, FieldType } from '@/types/field'
 
 /**
  * Walks a parsed JSON value using a dot-notation path string.
- * Array segments are addressed by numeric index (e.g. "items.0").
+ * Array segments are addressed by numeric index (e.g. "items.0", or "items[0]");
+ * a leading "$." root marker is ignored.
  * Returns the string coercion of the value at the path, or null when
  * the path cannot be resolved, the resolved value is null/undefined, or the
  * path lands on an object/array rather than a primitive leaf.
@@ -14,10 +15,17 @@ import type { Field, FieldType } from '@/types/field'
  * saved as if it were a real token (2026-08-17 audit F-V5).
  */
 export function resolveJsonPath(json: unknown, path: string): string | null {
-  const trimmed = path.trim()
-  if (!trimmed) return null
+  // `$.data.items[0].id` and `data.items.0.id` name the same value: drop a leading `$`
+  // root marker (the Extractions token template writes one) and turn bracket indices
+  // (what the response tree's "Copy JSON path" copies) into dot segments.
+  const normalized = path
+    .trim()
+    .replace(/^\$(?=\.|\[|$)/, '')
+    .replace(/\[(\d+)\]/g, '.$1')
+    .replace(/^\./, '')
+  if (!normalized) return null
 
-  const segments = trimmed.split('.')
+  const segments = normalized.split('.')
   let current: unknown = json
 
   for (const segment of segments) {
