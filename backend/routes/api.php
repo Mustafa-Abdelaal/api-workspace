@@ -17,6 +17,7 @@ use App\Http\Controllers\HealthController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDefaultHeaderController;
+use App\Http\Controllers\ProjectIntegrationController;
 use App\Http\Controllers\ProjectMemberController;
 use App\Http\Controllers\ProjectVariableController;
 use App\Http\Controllers\ProxyController;
@@ -72,6 +73,11 @@ Route::middleware('auth:sanctum')->group(function () {
         ->shallow()
         ->except(['show'])
         ->parameters(['default-headers' => 'projectDefaultHeader']);
+
+    Route::apiResource('projects.integrations', ProjectIntegrationController::class)
+        ->shallow()
+        ->only(['index', 'store', 'destroy']);
+    Route::post('integrations/{integration}/rotate-token', [ProjectIntegrationController::class, 'rotateToken']);
 
     Route::apiResource('projects.folders', FolderController::class)
         ->shallow();

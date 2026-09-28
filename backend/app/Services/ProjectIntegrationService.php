@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Services;
+
+use App\DataTransferObjects\ProjectIntegrationDTO;
+use App\Models\Project;
+use App\Models\ProjectIntegration;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/** Source Sync integrations (ADR 027): every member may list them, only the project
+ *  owner may create, rotate or delete one — a token writes contracts without any
+ *  member check, so issuing one is the owner's call, like adding an editor. */
+class ProjectIntegrationService extends BaseService
+{
+    public function __construct(
+        private readonly ProjectIntegration $projectIntegration,
+    ) {}
+
+    public function getModel(): Model
+    {
+        return $this->projectIntegration;
+    }
+
+    public function list(Project $project): Collection
+    {
+        return $this->getQuery()
+            ->where('project_id', $project->id)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+    }
+
+    public function create(Project $project, User $actor, ProjectIntegrationDTO $dto): ProjectIntegration
+    {
+        $this->enforceOwner($project, $actor);
+        $this->validateBeforeCreate($dto);
+
+        $token = $this->generateToken();
+
+        // A concurrent create with the same key passes validateBeforeCreate too; the unique
+        // index stops the second insert, which then gets the same 422 instead of a 500.
+        try {
+            /** @var ProjectIntegration $integration */
+            $integration = $this->getQuery()->create([
+                'project_id' => $project->id,
+                'key' => $dto->key,
+                'token_hash' => hash('sha256', $token),
+                'token_last_four' => substr($token, -4),
+                'created_by' => $actor->id,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['key' => ['This key is already in use.']]);
+        }
+        $integration->plainToken = $token;
+
+        return $integration;
+    }
+
+    /** The project owner only; anyone else — member or not — gets a 404, as the owner-only
+     *  member endpoints do. */
+    public function findWithOwnerCheck(User $actor, string $id): ProjectIntegration
+    {
+        /** @var ProjectIntegration $integration */
+        $integration = $this->getQuery()->with('project')->findOrFail($id);
+        $this->enforceOwner($integration->project, $actor);
+
+        return $integration;
+    }
+
+    /** Replaces the hash at once, so the previous token stops authenticating immediately. */
+    public function rotateToken(ProjectIntegration $integration, User $actor): ProjectIntegration
+    {
+        $this->enforceOwner($integration->project, $actor);
+
+        $token = $this->generateToken();
+        $integration->update([
+            'token_hash' => hash('sha256', $token),
+            'token_last_four' => substr($token, -4),
+        ]);
+        $integration->plainToken = $token;
+
+        return $integration;
+    }
+
+    public function delete(ProjectIntegration $integration, User $actor): void
+    {
+        $this->enforceOwner($integration->project, $actor);
+        $integration->delete();
+    }
+
+    /** Keys are unique across every project (the key alone must identify the project the
+     *  sender pushes to), so a key held by another project is rejected too. */
+    protected function validateBeforeCreate(ProjectIntegrationDTO $dto): void
+    {
+        Validator::validate($dto->toArray(), [
+            'key' => [Rule::unique('project_integrations', 'key')],
+        ], [
+            'key.unique' => 'This key is already in use.',
+        ]);
+    }
+
+    private function generateToken(): string
+    {
+        return 'pbi_'.Str::random(40);
+    }
+
+    private function enforceOwner(Project $project, User $actor): void
+    {
+        if ($project->created_by !== $actor->id) {
+            throw new ModelNotFoundException;
+        }
+    }
+}
