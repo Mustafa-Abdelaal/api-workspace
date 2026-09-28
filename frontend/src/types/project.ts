@@ -28,6 +28,19 @@ export interface ProjectDefaultHeader {
   updated_at: string
 }
 
+/** A Source Sync integration (ADR 027): a backend pushes its OpenAPI contract with `key` + a token. */
+export interface ProjectIntegration {
+  id: string
+  project_id: string
+  key: string
+  token_last_four: string
+  /** The plain token — present only in the create and rotate-token responses, never again. */
+  token?: string
+  last_synced_at: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface AdminProject {
   id: string
   name: string

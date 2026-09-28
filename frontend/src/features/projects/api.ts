@@ -1,5 +1,5 @@
 import { apiFetch } from '@/lib/api'
-import type { Project, ProjectDefaultHeader, ProjectMember } from '@/types/project'
+import type { Project, ProjectDefaultHeader, ProjectIntegration, ProjectMember } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
 
 interface ProjectListResponse {
@@ -24,6 +24,14 @@ interface ProjectMemberListResponse {
 
 interface ProjectMemberResponse {
   data: ProjectMember
+}
+
+interface ProjectIntegrationListResponse {
+  data: ProjectIntegration[]
+}
+
+interface ProjectIntegrationResponse {
+  data: ProjectIntegration
 }
 
 interface UserSearchResponse {
@@ -125,6 +133,30 @@ export async function updateProjectDefaultHeader(
 
 export async function deleteProjectDefaultHeader(headerId: string): Promise<void> {
   await apiFetch<void>(`/default-headers/${headerId}`, { method: 'DELETE' })
+}
+
+// ── Integrations ──────────────────────────────────────────────────────────────
+
+export async function listProjectIntegrations(projectId: string): Promise<ProjectIntegration[]> {
+  const res = await apiFetch<ProjectIntegrationListResponse>(`/projects/${projectId}/integrations`)
+  return res.data
+}
+
+export async function createProjectIntegration(projectId: string, key: string): Promise<ProjectIntegration> {
+  const res = await apiFetch<ProjectIntegrationResponse>(`/projects/${projectId}/integrations`, {
+    method: 'POST',
+    body: JSON.stringify({ key }),
+  })
+  return res.data
+}
+
+export async function rotateProjectIntegrationToken(integrationId: string): Promise<ProjectIntegration> {
+  const res = await apiFetch<ProjectIntegrationResponse>(`/integrations/${integrationId}/rotate-token`, { method: 'POST' })
+  return res.data
+}
+
+export async function deleteProjectIntegration(integrationId: string): Promise<void> {
+  await apiFetch<void>(`/integrations/${integrationId}`, { method: 'DELETE' })
 }
 
 // ── Members ───────────────────────────────────────────────────────────────────

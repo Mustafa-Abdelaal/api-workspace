@@ -127,6 +127,10 @@ The role system has exactly four values, and they are **domain labels, not a per
 
 So: if you're deciding whether edit rights meaningfully restrict what someone can do, the honest answer is "yes, for most of the content-authoring surface" — Frontend and QA members lack them by default, and the owner grants or revokes them per member from the Members tab's **Can edit** checkbox — with the Workflows/Examples exception above being the parts to keep in mind.
 
+### Integrations (Source Sync credentials)
+
+`project_integrations` rows (ADR 027) hold a project's Source Sync credentials: a globally unique `key` (`^[a-z0-9][a-z0-9-]{1,62}$`) and a token issued as `pbi_` + 40 random alphanumerics. Only its SHA-256 (`token_hash`) and last four characters are stored; the plain token is held only in memory on the just-issued record and appears in the create (`POST /api/projects/{project}/integrations`) and `POST /api/integrations/{id}/rotate-token` responses, never in the list. Create, rotate and delete (`DELETE /api/integrations/{id}`) check "is the acting user this project's creator" server-side — anyone else gets a 404, the same as the member endpoints — because a token will write contracts with no member check, so issuing one is equivalent to granting edit rights. Listing (`GET /api/projects/{project}/integrations`) is open to every member. A key taken by any project is a 422 (`This key is already in use.`), including a concurrent duplicate caught by the unique index. The ingest route (`PUT /api/integrations/{key}/sync`) that the token authenticates is later Track F work.
+
 ---
 
 ## Frontend architecture for this module

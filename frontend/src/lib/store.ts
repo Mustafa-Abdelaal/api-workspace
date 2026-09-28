@@ -436,7 +436,7 @@ interface UIState {
 /** A project tab's sub-tab (see `ProjectSettingsView.tsx`), lifted into the store so
  *  `WorkspacePage.tsx` can mirror the active one into the URL the same way it already
  *  mirrors endpoint tabs — see `activeProjectSettingsSubTab` below. */
-export type ProjectSettingsSubTab = 'overview' | 'auth' | 'headers' | 'members' | 'contract-health'
+export type ProjectSettingsSubTab = 'overview' | 'auth' | 'headers' | 'members' | 'integrations' | 'contract-health'
 
 export interface WorkspaceTab {
   /** Discriminates endpoint tabs from project-settings/scratchpad/scenario (Workflow) tabs,

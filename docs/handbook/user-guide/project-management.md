@@ -2,9 +2,9 @@
 
 Everything you build in Postboy — endpoints, workflows, saved examples — lives inside a **Project**. Think of a Project as a workspace-within-the-workspace: one team, one API, one set of settings everyone on that team shares.
 
-This guide covers the five Project Settings tabs (**Overview**, **Auth**, **Headers**, **Members**, **Contract Health**), plus Environments & Variables, which live in their own panel but are really an extension of project settings.
+This guide covers the six Project Settings tabs (**Overview**, **Auth**, **Headers**, **Members**, **Integrations**, **Contract Health**), plus Environments & Variables, which live in their own panel but are really an extension of project settings.
 
-> Prefer pictures? [Project Management — A Visual Walkthrough](visual-guide-project-management.md) covers project creation, all five tabs, and the Environments & Variables panel with actual screenshots.
+> Prefer pictures? [Project Management — A Visual Walkthrough](visual-guide-project-management.md) covers project creation, every tab except Integrations (§8 below), and the Environments & Variables panel with actual screenshots.
 
 ---
 
@@ -250,3 +250,25 @@ Each row shows:
 Click any row to open that endpoint. Click a column header to sort by it (click again to reverse the order).
 
 This view does **not** show live drift status (the green/yellow/gray indicator you see after actually sending a request) — that's only ever computed against a real response and isn't saved anywhere, so there's nothing to show for an endpoint you haven't sent yet. Use the endpoint's own **Validation** tab for that.
+
+---
+
+## 8. Integrations tab — let your backend push its API contract
+
+An **integration** lets one of your own backends (for example a Laravel app) send its API contract to this project, so the project's endpoints, request schemas and resources follow the code instead of being typed in by hand. Each integration has two parts:
+
+- a **key**, such as `pms` — the name the backend sends with every push, so Postboy knows which project it's for. Lowercase letters, digits and hyphens, 2–63 characters. A key can belong to only one project anywhere in Postboy, and it can't be renamed later.
+- a secret **token** (it starts with `pbi_`) — proves the push really comes from your backend.
+
+**Adding one (project owner only).** Type the key under **Add integration** and press **Add**. The token appears once, in a box above the list, masked except for its last four characters (the eye button shows it) — copy it with the copy button and store it as a secret where the backend runs (its `.env` file, or your CI/CD variables). Postboy keeps only a fingerprint of it, so once you press **Done** or leave the page it can't be shown again. If you lose it, rotate it.
+
+**Each row shows** the key, the last four characters of its current token, when the last push arrived (or "No pushes yet"), and the **push URL** the backend sends to, with a copy button.
+
+**Rotating a token (owner only)** — the circular-arrows button. The old token stops working the moment you confirm, and the new one is shown once, the same way. Update the backend's secret before its next push.
+
+**Deleting an integration (owner only)** — the bin button. Pushes with that key stop working and its push history goes with it; endpoints, folders and resources it created stay in the project.
+
+Members who aren't the owner see the same list, read-only.
+
+> The push itself — Postboy reading the contract and creating or updating endpoints, request schemas, resources and folders from it, and recording what changed — is still being built. For now this tab sets up the integration and its token.
+

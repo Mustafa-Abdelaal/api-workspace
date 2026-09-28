@@ -1,7 +1,7 @@
 # Projects & Project Settings — A Visual Walkthrough
 
 A screenshot-by-screenshot tour of the **Projects & Project Settings** module — creating a project,
-its five settings tabs (Overview, Auth, Headers, Members, Contract Health), and the Environments &
+its settings tabs (Overview, Auth, Headers, Members, Contract Health — Integrations is covered only in the [user guide](project-management.md#8-integrations-tab--let-your-backend-push-its-api-contract)), and the Environments &
 Variables panel that lives alongside it. This is the *picture book* version — for the complete
 written reference (every field, every edge case, exactly what's enforced where), see the
 [Project Settings guide](project-management.md) and its [technical deep-dive](../technical/project-management.md).
@@ -52,7 +52,7 @@ Hover a project row to reveal a gear icon — **Open settings for `<project name
 delete icon:
 
 Click it to open **Project Settings**, which replaces the endpoint-detail view in the main panel with
-its own five-tab strip: **Overview**, **Auth**, **Headers**, **Members**, **Contract Health**:
+its own six-tab strip: **Overview**, **Auth**, **Headers**, **Members**, **Integrations**, **Contract Health**:
 
 ![The full workspace with Project Settings open for Fleet Telemetry API: the five-tab strip (Overview, Auth, Headers, Members, Contract Health) with the Overview tab active, showing empty Name/Description/Base URL fields](images/project-management/05-settings-tabs-full.png)
 
