@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\ProjectIntegration;
 use App\Models\ProjectMember;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -146,6 +147,28 @@ class ProjectIntegrationControllerTest extends TestCase
             ->postJson("/api/projects/{$project->id}/integrations", ['key' => 'pms'])
             ->assertStatus(422)
             ->assertJsonPath('errors.key.0', 'This key is already in use.');
+    }
+
+    public function test_store_rejects_a_second_integration_in_the_same_project(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectIntegration::factory()->create(['project_id' => $project->id, 'key' => 'rx', 'created_by' => $owner->id]);
+
+        $this->actingAs($owner)
+            ->postJson("/api/projects/{$project->id}/integrations", ['key' => 'rx-landlord'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.project.0', 'This project already has an integration.');
+
+        $this->assertDatabaseCount('project_integrations', 1);
+    }
+
+    public function test_the_database_allows_only_one_integration_per_project(): void
+    {
+        $integration = ProjectIntegration::factory()->create();
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        ProjectIntegration::factory()->create(['project_id' => $integration->project_id]);
     }
 
     // -------------------------------------------------------------------------

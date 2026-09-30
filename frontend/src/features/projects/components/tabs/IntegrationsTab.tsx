@@ -159,8 +159,8 @@ function IntegrationRow({ integration, projectId, isOwner, onTokenIssued, onDele
           <AlertDialogHeader>
             <AlertDialogTitle className="text-sm">Delete integration?</AlertDialogTitle>
             <AlertDialogDescription className="text-xs">
-              Pushes with the {integration.key} key stop working and its push history is deleted. Endpoints,
-              folders and resources it created stay in the project.
+              Pushes with the {integration.key} key stop working. Endpoints, folders and resources it created stay
+              in the project.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -306,7 +306,10 @@ export function IntegrationsTab({ project }: IntegrationsTabProps) {
           ))}
         </div>
       )}
-      {isOwner && <AddIntegrationRow projectId={project.id} onTokenIssued={handleTokenIssued} />}
+      {/* One integration per project (ADR 028 §1): a push is the whole document for its project. */}
+      {isOwner && integrations?.length === 0 && (
+        <AddIntegrationRow projectId={project.id} onTokenIssued={handleTokenIssued} />
+      )}
     </div>
   )
 }

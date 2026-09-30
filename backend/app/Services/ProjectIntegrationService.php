@@ -17,9 +17,12 @@ use Illuminate\Validation\ValidationException;
 
 /** Source Sync integrations (ADR 027): every member may list them, only the project
  *  owner may create, rotate or delete one — a token writes contracts without any
- *  member check, so issuing one is the owner's call, like adding an editor. */
+ *  member check, so issuing one is the owner's call, like adding an editor. A project
+ *  holds at most one (ADR 028 §1). */
 class ProjectIntegrationService extends BaseService
 {
+    private const ONE_PER_PROJECT_MESSAGE = 'This project already has an integration.';
+
     public function __construct(
         private readonly ProjectIntegration $projectIntegration,
     ) {}
@@ -41,12 +44,13 @@ class ProjectIntegrationService extends BaseService
     public function create(Project $project, User $actor, ProjectIntegrationDTO $dto): ProjectIntegration
     {
         $this->enforceOwner($project, $actor);
-        $this->validateBeforeCreate($dto);
+        $this->validateBeforeCreate($project, $dto);
 
         $token = $this->generateToken();
 
-        // A concurrent create with the same key passes validateBeforeCreate too; the unique
-        // index stops the second insert, which then gets the same 422 instead of a 500.
+        // A concurrent create with the same key, or into the same project, passes
+        // validateBeforeCreate too; the unique indexes stop the second insert, which then
+        // gets the same 422 instead of a 500.
         try {
             /** @var ProjectIntegration $integration */
             $integration = $this->getQuery()->create([
@@ -57,7 +61,9 @@ class ProjectIntegrationService extends BaseService
                 'created_by' => $actor->id,
             ]);
         } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['key' => ['This key is already in use.']]);
+            throw $this->getQuery()->where('project_id', $project->id)->exists()
+                ? ValidationException::withMessages(['project' => [self::ONE_PER_PROJECT_MESSAGE]])
+                : ValidationException::withMessages(['key' => ['This key is already in use.']]);
         }
         $integration->plainToken = $token;
 
@@ -96,10 +102,17 @@ class ProjectIntegrationService extends BaseService
         $integration->delete();
     }
 
-    /** Keys are unique across every project (the key alone must identify the project the
-     *  sender pushes to), so a key held by another project is rejected too. */
-    protected function validateBeforeCreate(ProjectIntegrationDTO $dto): void
+    /** One integration per project; keys are unique across every project (the key alone must
+     *  identify the project the sender pushes to), so a key held by another project is
+     *  rejected too. */
+    protected function validateBeforeCreate(Project $project, ProjectIntegrationDTO $dto): void
     {
+        Validator::validate(['project' => $project->id], [
+            'project' => [Rule::unique('project_integrations', 'project_id')],
+        ], [
+            'project.unique' => self::ONE_PER_PROJECT_MESSAGE,
+        ]);
+
         Validator::validate($dto->toArray(), [
             'key' => [Rule::unique('project_integrations', 'key')],
         ], [

@@ -262,11 +262,13 @@ An **integration** lets one of your own backends (for example a Laravel app) sen
 
 **Adding one (project owner only).** Type the key under **Add integration** and press **Add**. The token appears once, in a box above the list, masked except for its last four characters (the eye button shows it) — copy it with the copy button and store it as a secret where the backend runs (its `.env` file, or your CI/CD variables). Postboy keeps only a fingerprint of it, so once you press **Done** or leave the page it can't be shown again. If you lose it, rotate it.
 
+**One per project.** A push always carries the backend's whole contract, so a project holds only one integration: once it has one, **Add integration** disappears. To use a different key, delete the integration and add a new one.
+
 **Each row shows** the key, the last four characters of its current token, when the last push arrived (or "No pushes yet"), and the **push URL** the backend sends to, with a copy button.
 
 **Rotating a token (owner only)** — the circular-arrows button. The old token stops working the moment you confirm, and the new one is shown once, the same way. Update the backend's secret before its next push.
 
-**Deleting an integration (owner only)** — the bin button. Pushes with that key stop working and its push history goes with it; endpoints, folders and resources it created stay in the project.
+**Deleting an integration (owner only)** — the bin button. Pushes with that key stop working; endpoints, folders and resources it created stay in the project.
 
 Members who aren't the owner see the same list, read-only.
 

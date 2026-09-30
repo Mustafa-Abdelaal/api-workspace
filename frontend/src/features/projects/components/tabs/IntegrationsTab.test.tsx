@@ -114,7 +114,7 @@ describe('IntegrationsTab', () => {
     expect(within(panel).getByRole('button', { name: 'Copy token' })).toBeInTheDocument()
     expect(within(panel).getByText(/won.t be shown again/)).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('pms-landlord', { selector: 'p' })).toBeInTheDocument())
-    expect(screen.getByLabelText('Add integration')).toHaveValue('')
+    expect(screen.queryByLabelText('Add integration')).not.toBeInTheDocument()
 
     await user.click(within(panel).getByRole('button', { name: 'Done' }))
     expect(screen.queryByText(issuedToken)).not.toBeInTheDocument()
@@ -262,6 +262,16 @@ describe('IntegrationsTab', () => {
     await waitFor(() => expect(screen.getByText('No integrations yet.')).toBeInTheDocument())
     expect(deleted).toBe(true)
     expect(screen.queryByRole('button', { name: 'Show token' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Add integration')).toBeInTheDocument()
+  })
+
+  it('hides Add integration once the project has one', async () => {
+    mockList([pms])
+    renderTab()
+
+    await waitFor(() => expect(screen.getByText('pms')).toBeInTheDocument())
+    expect(screen.queryByLabelText('Add integration')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete integration pms' })).toBeInTheDocument()
   })
 
   it('is read-only for a member who is not the owner', async () => {
