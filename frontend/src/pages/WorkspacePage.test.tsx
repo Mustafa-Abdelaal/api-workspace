@@ -427,6 +427,30 @@ describe('WorkspacePage', () => {
       expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument(),
     )
   })
+
+  it('shows an imported endpoint\'s source badges in the view strip, outside its tablist, in Run and Contract', async () => {
+    const imported = { ...mockEndpoints[0], source: { key: 'GET /users', removed_at: '2026-09-30T12:00:00.000000Z' } }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: mockEndpoints.filter((e) => e.project_id === imported.project_id).map((e) => (e.id === imported.id ? imported : e)) }),
+      ),
+    )
+    useUIStore.setState({
+      selectedProjectId: imported.project_id,
+      openTabs: [{ type: 'endpoint' as const, id: imported.id, endpointId: imported.id, projectId: imported.project_id }],
+      activeTabId: imported.id,
+    })
+    renderWithProviders(<WorkspacePage />)
+
+    const fromOpenApi = await screen.findByRole('button', { name: /from openapi/i })
+    expect(screen.getByRole('button', { name: /removed from source/i })).toBeInTheDocument()
+    const viewModes = screen.getByRole('tablist', { name: 'Endpoint view mode' })
+    expect(viewModes).not.toContainElement(fromOpenApi)
+
+    await userEvent.click(within(viewModes).getByRole('tab', { name: /contract/i }))
+    expect(screen.getByRole('button', { name: /from openapi/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /removed from source/i })).toBeInTheDocument()
+  })
 })
 
 // ── First-run clarity: auto-open the only project ───────────────────────────

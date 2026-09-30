@@ -1437,7 +1437,7 @@ describe('executeImport', () => {
     vi.mocked(createEndpoint).mockResolvedValue({
       id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: null, request_schema_id: null,
       order: 0, method: 'GET', path: '/users', name: 'Get Users', description: null,
-      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, created_at: '', updated_at: '',
+      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',
     })
     vi.mocked(createDTO).mockResolvedValue({
       id: DTO_ID, endpoint_id: EP_ID, description: null,
@@ -1450,7 +1450,7 @@ describe('executeImport', () => {
     })
     vi.mocked(createResource).mockResolvedValue({
       id: RESOURCE_ID, project_id: PROJ_ID, parent_id: null, name: 'GetItemsResource',
-      description: null, created_at: '', updated_at: '',
+      description: null, source: null, created_at: '', updated_at: '',
     })
     vi.mocked(createBatchFieldsForResource).mockResolvedValue([{
       id: 'field-2', fieldable_id: RESOURCE_ID, fieldable_type: 'resource', name: 'id',
@@ -1460,7 +1460,7 @@ describe('executeImport', () => {
     vi.mocked(updateEndpoint).mockResolvedValue({
       id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: RESOURCE_ID, request_schema_id: null,
       order: 0, method: 'GET', path: '/users', name: 'Get Users', description: null,
-      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, created_at: '', updated_at: '',
+      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',
     })
     vi.mocked(createExample).mockResolvedValue({
       id: 'ex-1', endpoint_id: EP_ID, name: 'Success', request_method: null, request_url: null,
@@ -1566,7 +1566,7 @@ describe('executeImport', () => {
         id, project_id: 'existing-proj', folder_id: folderId, resource_id: null, request_schema_id: null,
         order: 0, method: 'GET' as const, path: '/x', name, description: null,
         auth_type: 'none' as const, auth_config: null, query_params: null, headers: null, body: null,
-        body_mode: null, path_params: null, created_at: '', updated_at: '',
+        body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',
       }
     }
     const collection = makeCollection({

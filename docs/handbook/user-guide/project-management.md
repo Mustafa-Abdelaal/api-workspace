@@ -293,5 +293,9 @@ The dialog shows the document's title, version and how many operations and schem
 
 Before anything is written, **What the import will do** shows how many endpoints are new, updated and unchanged, and lists the new and updated ones with their method, name and path. If the file can't be imported, the reason is shown there instead, with **Check again** to retry. Importing the same file again shows them all as unchanged; importing it into a project a push already fills updates the push's endpoints rather than adding copies. After **Import**, the dialog shows the same summary and selects the project in the sidebar.
 
-> Markers in the sidebar for imported and removed endpoints are still being built.
+### Imported endpoints in the workspace
+
+An endpoint that a push or an OpenAPI file created shows a **From OpenAPI** badge next to Run, Contract, Examples and History, whichever of them is open (in a narrow window, just its icon). Click it (or focus it and press Enter) to see the operation it came from, such as `GET /{}/api/user`, and what the next import may rewrite. You can still edit those parts — Postboy doesn't lock them — but the next import that finds the endpoint's contract changed puts them back to what the contract says.
+
+When a push no longer includes an endpoint, it also shows **Removed from source**, which tells you when that push arrived, and a small broken-link icon in front of its name in the sidebar. Nothing is deleted: delete the endpoint yourself if the route is gone for good. If a later import includes it again, the mark goes away.
 

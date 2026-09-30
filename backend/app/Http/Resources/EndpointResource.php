@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Endpoint;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -9,6 +10,9 @@ class EndpointResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        /** @var Endpoint $endpoint */
+        $endpoint = $this->resource;
+
         return [
             'id' => $this->id,
             'project_id' => $this->project_id,
@@ -27,6 +31,11 @@ class EndpointResource extends JsonResource
             'path_params' => $this->path_params,
             'body' => $this->body,
             'body_mode' => $this->body_mode,
+            // ADR 028 §6: set on rows an OpenAPI import created, null on hand-made ones.
+            'source' => $endpoint->source_key === null ? null : [
+                'key' => $endpoint->source_key,
+                'removed_at' => $endpoint->source_removed_at,
+            ],
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

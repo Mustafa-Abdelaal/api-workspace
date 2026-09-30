@@ -4,6 +4,8 @@ export interface Resource {
   parent_id: string | null
   name: string
   description: string | null
+  /** Set on Resources an OpenAPI import created (ADR 028 §6); `null` on hand-made ones. */
+  source: { key: string } | null
   created_at: string
   updated_at: string
 }

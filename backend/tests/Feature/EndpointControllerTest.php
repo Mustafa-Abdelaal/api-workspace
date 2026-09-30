@@ -65,6 +65,27 @@ class EndpointControllerTest extends TestCase
         $response->assertStatus(200)->assertJsonPath('data.0.order', 3);
     }
 
+    public function test_index_exposes_source_on_imported_endpoints_and_null_on_hand_made_ones(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $manual = Endpoint::factory()->create(['project_id' => $project->id, 'order' => 0]);
+        $imported = Endpoint::factory()->create(['project_id' => $project->id, 'order' => 1, 'source_key' => 'GET /users/{}', 'source_hash' => str_repeat('a', 64)]);
+        $removed = Endpoint::factory()->create(['project_id' => $project->id, 'order' => 2, 'source_key' => 'DELETE /users/{}', 'source_hash' => str_repeat('b', 64), 'source_removed_at' => '2026-09-30 12:00:00']);
+
+        $response = $this->actingAs($user)->getJson("/api/projects/{$project->id}/endpoints");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.0.id', $manual->id)
+            ->assertJsonPath('data.0.source', null)
+            ->assertJsonPath('data.1.id', $imported->id)
+            ->assertJsonPath('data.1.source', ['key' => 'GET /users/{}', 'removed_at' => null])
+            ->assertJsonPath('data.2.id', $removed->id)
+            ->assertJsonPath('data.2.source.key', 'DELETE /users/{}');
+        $this->assertStringStartsWith('2026-09-30T12:00:00', $response->json('data.2.source.removed_at'));
+        $this->assertArrayNotHasKey('hash', $response->json('data.1.source'));
+    }
+
     public function test_index_returns_404_for_another_users_project(): void
     {
         $user = User::factory()->create();

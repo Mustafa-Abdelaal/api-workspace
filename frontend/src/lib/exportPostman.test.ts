@@ -84,6 +84,7 @@ function endpoint(id: string, overrides: Partial<Endpoint> = {}): Endpoint {
     path_params: null,
     body: null,
     body_mode: null,
+    source: null,
     created_at: TS,
     updated_at: TS,
     ...overrides,

@@ -31,6 +31,7 @@ import { RequestJournal } from '@/components/journal/RequestJournal'
 import { GlobalVariablesPanel } from '@/features/variables/components/GlobalVariablesPanel'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
 import { SaveStatusIndicator } from '@/features/request/components/SaveStatusIndicator'
+import { EndpointSourceBadges } from '@/features/endpoints/components/EndpointSourceBadges'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useUIStore, useActiveTab, type RecentEndpoint, type FavoriteEndpoint } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
@@ -912,11 +913,10 @@ export function WorkspacePage() {
               ) : (
               <>
                 {/* View mode toggle */}
-                <div
-                  className="h-8 shrink-0 flex items-center gap-0.5 px-3 border-b border-border bg-background"
-                  role="tablist"
-                  aria-label="Endpoint view mode"
-                >
+                <div className="@container h-8 shrink-0 flex items-center gap-0.5 px-3 border-b border-border bg-background">
+                  {/* Only the four tabs are the tablist — the source badges and the save cluster
+                      beside them aren't tabs (A11Y-06). */}
+                  <div role="tablist" aria-label="Endpoint view mode" className="shrink-0 flex items-center gap-0.5">
                   {VIEW_TABS.map(({ id, label, Icon }) => (
                     <button
                       key={id}
@@ -944,6 +944,15 @@ export function WorkspacePage() {
                       {label}
                     </button>
                   ))}
+                  </div>
+
+                  {/* Imported-endpoint badges (ADR 028 §6) — every view mode, since Contract is
+                      where a person edits the parts the next import may rewrite. */}
+                  {activeEndpoint?.source && (
+                    <div className="pl-1.5 @min-[720px]:pl-3 shrink-0">
+                      <EndpointSourceBadges source={activeEndpoint.source} />
+                    </div>
+                  )}
 
                   {/* Endpoint description + save status/action — folded in from what used
                       to be RequestPanel's own separate row (2026-09-14 layout pass). Run

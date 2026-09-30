@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, GripVertical, Link, MoreHorizontal, Pencil, Star, StarOff, Trash2 } from 'lucide-react'
+import { Copy, GripVertical, Link, MoreHorizontal, Pencil, Star, StarOff, Trash2, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -79,6 +79,8 @@ export function EndpointRow({
       path: endpoint.path,
     })
   }
+
+  const isRemovedFromSource = !!endpoint.source?.removed_at
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: endpoint.id,
@@ -173,6 +175,14 @@ export function EndpointRow({
       {isFavorited && (
         <Star size={10} className="shrink-0 text-yellow-400" fill="currentColor" aria-hidden="true" />
       )}
+      {/* An import-created endpoint the last Source Sync push no longer includes (ADR 028 §2).
+          Persistent and zero-width otherwise, like the favorite star; the Open button's name
+          carries it for assistive tech, and the view strip's badge explains it. */}
+      {isRemovedFromSource && (
+        <Unlink size={10} className="shrink-0 text-yellow-700 dark:text-yellow-400" aria-hidden="true">
+          <title>Removed from source</title>
+        </Unlink>
+      )}
       {/* The row's only "primary action" control — kept as a real, standalone `<button>`
           rather than nesting it (or the drag handle / edit-duplicate-delete buttons above
           and below) inside a `role="button"` row div, which is an invalid ARIA/HTML content
@@ -190,7 +200,7 @@ export function EndpointRow({
           : {})}
         className="flex-1 min-w-14 flex items-center text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => onOpen(endpoint)}
-        aria-label={`Open ${endpoint.method} ${endpoint.path}`}
+        aria-label={`Open ${endpoint.method} ${endpoint.path}${isRemovedFromSource ? ' (removed from source)' : ''}`}
       >
         {endpoint.name ? (
           <span className="flex-1 min-w-14 truncate text-xs" title={endpoint.name}>{endpoint.name}</span>

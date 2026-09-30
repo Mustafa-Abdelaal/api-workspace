@@ -19,6 +19,7 @@ const loginResource: Resource = {
   parent_id: null,
   name: 'LoginResource',
   description: null,
+  source: null,
   created_at: '2026-01-01T00:00:00.000000Z',
   updated_at: '2026-01-01T00:00:00.000000Z',
 }
@@ -29,6 +30,7 @@ const userResource: Resource = {
   parent_id: null,
   name: 'UserResource',
   description: null,
+  source: null,
   created_at: '2026-01-01T00:00:00.000000Z',
   updated_at: '2026-01-01T00:00:00.000000Z',
 }

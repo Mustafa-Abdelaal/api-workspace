@@ -64,6 +64,33 @@ describe('EndpointRow', () => {
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
+  it('marks an endpoint removed from its source in the Open control\'s name, and only that one', () => {
+    const { unmount } = renderWithProviders(
+      <EndpointRow
+        endpoint={{ ...endpoint, source: { key: 'GET /users', removed_at: '2026-09-30T12:00:00.000000Z' } }}
+        isActive={false}
+        canEdit
+        onOpen={vi.fn()}
+        onEdit={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Open GET /users (removed from source)' })).toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(
+      <EndpointRow
+        endpoint={{ ...endpoint, source: { key: 'GET /users', removed_at: null } }}
+        isActive={false}
+        canEdit
+        onOpen={vi.fn()}
+        onEdit={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    )
+    expect(getOpenButton()).toBeInTheDocument()
+  })
+
   it('applies active highlight class when isActive is true', () => {
     renderRow({ isActive: true })
     expect(getRowEl()).toHaveClass('bg-accent')

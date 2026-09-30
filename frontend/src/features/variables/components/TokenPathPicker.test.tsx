@@ -18,6 +18,7 @@ const rootResource: Resource = {
   parent_id: null,
   name: 'LoginResponse',
   description: null,
+  source: null,
   created_at: '',
   updated_at: '',
 }
@@ -28,6 +29,7 @@ const tokenResource: Resource = {
   parent_id: null,
   name: 'Token',
   description: null,
+  source: null,
   created_at: '',
   updated_at: '',
 }

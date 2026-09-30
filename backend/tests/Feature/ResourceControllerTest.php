@@ -53,6 +53,21 @@ class ResourceControllerTest extends TestCase
             ->assertJsonPath('data.1.id', $older->id);
     }
 
+    public function test_index_exposes_source_on_imported_resources_and_null_on_hand_made_ones(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $manual = Resource::factory()->create(['project_id' => $project->id, 'created_at' => now()->subMinutes(5)]);
+        $imported = Resource::factory()->create(['project_id' => $project->id, 'created_at' => now(), 'source_key' => 'schema:UserResource']);
+
+        $this->actingAs($user)->getJson("/api/projects/{$project->id}/resources")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.id', $imported->id)
+            ->assertJsonPath('data.0.source', ['key' => 'schema:UserResource'])
+            ->assertJsonPath('data.1.id', $manual->id)
+            ->assertJsonPath('data.1.source', null);
+    }
+
     public function test_index_returns_404_for_another_users_project(): void
     {
         $user = User::factory()->create();

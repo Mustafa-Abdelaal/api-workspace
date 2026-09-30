@@ -1,0 +1,67 @@
+import { Import, Unlink } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
+import type { EndpointSource } from '@/types/endpoint'
+
+const BADGE =
+  'shrink-0 h-6 min-w-6 px-1 @min-[720px]:px-1.5 inline-flex justify-center items-center gap-1 rounded-md border text-[11px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring'
+
+/** "From OpenAPI" / "Removed from source" on an imported endpoint (ADR 028 §3, §6). Each badge
+ *  is a popover trigger rather than a `title`-only span, so its explanation is reachable by
+ *  keyboard (review rule A11Y-07). Renders nothing for a hand-made endpoint. Labels show only
+ *  from a 720px `@container` (the endpoint view strip); narrower, each badge is its icon plus
+ *  its `aria-label`, so the strip's Save button isn't pushed out of view. */
+export function EndpointSourceBadges({ source }: { source: EndpointSource | null }) {
+  if (!source) return null
+
+  return (
+    <div className="flex items-center gap-0.5 @min-[720px]:gap-1 shrink-0">
+      <Popover>
+        <PopoverTrigger
+          className={cn(BADGE, 'border-border text-muted-foreground hover:text-foreground')}
+          aria-label="From OpenAPI"
+          title="From OpenAPI"
+        >
+          <Import size={11} className="shrink-0" aria-hidden="true" />
+          <span className="hidden @min-[720px]:inline">From OpenAPI</span>
+        </PopoverTrigger>
+        <PopoverContent className="w-72 p-3" align="start">
+          <div className="flex flex-col gap-1.5 text-xs">
+            <span className="font-medium text-foreground">Imported from an OpenAPI contract</span>
+            <span className="font-mono text-[11px] text-muted-foreground break-all">{source.key}</span>
+            <p className="text-muted-foreground leading-relaxed">
+              The next import that changes this endpoint&rsquo;s contract rewrites its method, path,
+              path parameters, request schema and response Resource. Its name, folder, auth, body,
+              headers and examples stay as you left them.
+            </p>
+          </div>
+        </PopoverContent>
+      </Popover>
+      {source.removed_at && (
+        <Popover>
+          <PopoverTrigger
+            className={cn(
+              BADGE,
+              'border-yellow-700/40 text-yellow-700 hover:bg-yellow-700/5 dark:border-yellow-400/40 dark:text-yellow-400 dark:hover:bg-yellow-400/10',
+            )}
+            aria-label="Removed from source"
+            title="Removed from source"
+          >
+            <Unlink size={11} className="shrink-0" aria-hidden="true" />
+            <span className="hidden @min-[720px]:inline">Removed from source</span>
+          </PopoverTrigger>
+          <PopoverContent className="w-72 p-3" align="start">
+            <div className="flex flex-col gap-1.5 text-xs">
+              <span className="font-medium text-foreground">Removed from source</span>
+              <p className="text-muted-foreground leading-relaxed">
+                A Source Sync push on {new Date(source.removed_at).toLocaleString()} no longer
+                included this endpoint. It&rsquo;s kept, with everything saved on it. Delete it if the
+                route is gone for good; an import that includes it again clears this mark.
+              </p>
+            </div>
+          </PopoverContent>
+        </Popover>
+      )}
+    </div>
+  )
+}

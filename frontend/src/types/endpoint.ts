@@ -18,6 +18,14 @@ export interface EndpointHeaderRow {
   enabled: boolean
 }
 
+/** Set on endpoints an OpenAPI import created (ADR 028 §6). `removed_at` is when a Source
+ *  Sync push last found the endpoint missing from the contract; an import that sees it again
+ *  clears it. */
+export interface EndpointSource {
+  key: string
+  removed_at: string | null
+}
+
 export interface Endpoint {
   id: string
   project_id: string
@@ -37,6 +45,8 @@ export interface Endpoint {
   path_params: Record<string, string> | null
   body: string | null
   body_mode: EndpointBodyMode | null
+  /** `null` on endpoints no import touched. */
+  source: EndpointSource | null
   created_at: string
   updated_at: string
 }
