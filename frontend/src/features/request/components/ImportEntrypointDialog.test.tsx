@@ -21,7 +21,7 @@ function renderDialog(props?: Partial<React.ComponentProps<typeof ImportEntrypoi
 describe('ImportEntrypointDialog', () => {
   it('renders title and format note', () => {
     renderDialog()
-    expect(screen.getByText('Import a Postman Collection')).toBeInTheDocument()
+    expect(screen.getByText('Import a Collection or OpenAPI File')).toBeInTheDocument()
     expect(screen.getByText(/Supports Postman Collection v2\.0 and v2\.1/)).toBeInTheDocument()
   })
 
@@ -40,7 +40,7 @@ describe('ImportEntrypointDialog', () => {
 
   it('does not render when open is false', () => {
     renderDialog({ open: false })
-    expect(screen.queryByText('Import a Postman Collection')).not.toBeInTheDocument()
+    expect(screen.queryByText('Import a Collection or OpenAPI File')).not.toBeInTheDocument()
   })
 
   it('calls onFileSelected and closes dialog when a .json file is dropped', () => {

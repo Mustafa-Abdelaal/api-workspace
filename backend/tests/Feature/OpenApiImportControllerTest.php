@@ -1,0 +1,278 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Endpoint;
+use App\Models\Project;
+use App\Models\ProjectIntegration;
+use App\Models\ProjectMember;
+use App\Models\ProjectVariable;
+use App\Models\Resource;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+// The OpenAPI file import (ADR 028 §1): POST /api/projects/{project}/openapi-import and
+// POST /api/openapi-import (into a new project). The mapping itself is covered by
+// IntegrationSyncControllerTest and OpenApiMapperTest; this covers the user path around it.
+class OpenApiImportControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private Project $project;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->owner = User::factory()->create();
+        $this->project = $this->createOwnedProject($this->owner);
+    }
+
+    private function spec(array $paths = []): array
+    {
+        return [
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'RX', 'version' => '1.0.0'],
+            'servers' => [['url' => '/', 'variables' => ['tenant' => ['default' => 'acme']]]],
+            'paths' => $paths ?: [
+                '/{tenant}/api/v1/customers' => [
+                    'get' => [
+                        'operationId' => 'customers.index',
+                        'tags' => ['Customers'],
+                        'responses' => ['200' => ['description' => '', 'content' => ['application/json' => ['schema' => [
+                            'type' => 'array', 'items' => ['$ref' => '#/components/schemas/CustomerResource'],
+                        ]]]]],
+                    ],
+                ],
+                '/api/health' => [
+                    'get' => ['summary' => 'Health', 'security' => [], 'responses' => ['204' => ['description' => '']]],
+                ],
+            ],
+            'components' => ['schemas' => [
+                'CustomerResource' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string']]],
+            ]],
+        ];
+    }
+
+    private function member(string $state, array $attributes = []): User
+    {
+        $user = User::factory()->create();
+        ProjectMember::factory()->{$state}()->create(['project_id' => $this->project->id, 'user_id' => $user->id, ...$attributes]);
+
+        return $user;
+    }
+
+    private function sourcedEndpoints(string $projectId): array
+    {
+        return Endpoint::where('project_id', $projectId)->orderBy('source_key')->pluck('source_key')->all();
+    }
+
+    // -------------------------------------------------------------------------
+    // 2xx
+    // -------------------------------------------------------------------------
+
+    public function test_the_owner_imports_a_file_into_an_existing_project(): void
+    {
+        $response = $this->actingAs($this->owner)
+            ->postJson("/api/projects/{$this->project->id}/openapi-import", ['spec' => $this->spec()]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied')
+            ->assertJsonPath('data.project_id', $this->project->id)
+            ->assertJsonPath('data.summary', ['added' => 2, 'changed' => 0, 'removed' => 0, 'unchanged' => 0])
+            ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers', 'change' => 'added', 'name' => 'Customers index'])
+            ->assertJsonPath('data.warnings', []);
+
+        $this->assertSame(['GET /api/health', 'GET /{}/api/v1/customers'], $this->sourcedEndpoints($this->project->id));
+        $index = Endpoint::where('source_key', 'GET /{}/api/v1/customers')->firstOrFail();
+        $this->assertSame('/{{tenant}}/api/v1/customers', $index->path);
+        $this->assertSame(Resource::where('source_key', 'schema:CustomerResource')->value('id'), $index->resource_id);
+        $this->assertSame('acme', ProjectVariable::where('project_id', $this->project->id)->where('key', 'tenant')->value('value'));
+    }
+
+    public function test_a_member_who_may_edit_can_import(): void
+    {
+        $backend = $this->member('backend');
+
+        $this->actingAs($backend)
+            ->postJson("/api/projects/{$this->project->id}/openapi-import", ['spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied');
+    }
+
+    public function test_importing_again_updates_instead_of_duplicating_and_never_marks_removals(): void
+    {
+        $url = "/api/projects/{$this->project->id}/openapi-import";
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])->assertStatus(200);
+
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'unchanged')
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 2])
+            ->assertJsonPath('data.changes', []);
+
+        // A file with only one of the two operations, the other one changed: the missing one is
+        // left alone (a file import never marks removals), the changed one is updated in place.
+        $paths = $this->spec()['paths'];
+        unset($paths['/api/health']);
+        $paths['/{tenant}/api/v1/customers']['get']['parameters'] = [['name' => 'page', 'in' => 'query', 'schema' => ['type' => 'integer']]];
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec($paths)])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied')
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 1, 'removed' => 0, 'unchanged' => 0]);
+
+        $this->assertSame(2, Endpoint::where('project_id', $this->project->id)->count());
+        $this->assertNull(Endpoint::where('source_key', 'GET /api/health')->value('source_removed_at'));
+        $this->assertSame('page', Endpoint::where('source_key', 'GET /{}/api/v1/customers')->firstOrFail()->query_params[0]['key']);
+    }
+
+    public function test_a_file_import_updates_the_endpoints_a_push_created(): void
+    {
+        ProjectIntegration::factory()->create([
+            'project_id' => $this->project->id,
+            'key' => 'rx',
+            'token_hash' => hash('sha256', 'pbi_test'),
+            'created_by' => $this->owner->id,
+        ]);
+        $this->putJson('/api/integrations/rx/sync', ['spec' => $this->spec()], ['Authorization' => 'Bearer pbi_test'])->assertStatus(200);
+        $ids = Endpoint::where('project_id', $this->project->id)->orderBy('source_key')->pluck('id')->all();
+
+        $paths = $this->spec()['paths'];
+        $paths['/api/health']['get']['parameters'] = [['name' => 'verbose', 'in' => 'query', 'schema' => ['type' => 'boolean']]];
+        $this->actingAs($this->owner)
+            ->postJson("/api/projects/{$this->project->id}/openapi-import", ['dry_run' => false, 'source' => ['generator' => 'dedoc/scramble'], 'spec' => $this->spec($paths)])
+            ->assertStatus(200)
+            ->assertJsonPath('data.changes.0', ['key' => 'GET /api/health', 'change' => 'changed', 'name' => 'Health']);
+
+        $this->assertSame($ids, Endpoint::where('project_id', $this->project->id)->orderBy('source_key')->pluck('id')->all());
+    }
+
+    public function test_a_dry_run_into_an_existing_project_reports_the_changes_and_keeps_nothing(): void
+    {
+        $this->actingAs($this->owner)
+            ->postJson("/api/projects/{$this->project->id}/openapi-import", ['dry_run' => true, 'spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'dry_run')
+            ->assertJsonPath('data.project_id', $this->project->id)
+            ->assertJsonPath('data.summary.added', 2)
+            ->assertJsonCount(2, 'data.changes');
+
+        $this->assertSame(0, Endpoint::where('project_id', $this->project->id)->count());
+        $this->assertSame(0, Resource::where('project_id', $this->project->id)->count());
+        $this->assertFalse(ProjectVariable::where('project_id', $this->project->id)->where('key', 'tenant')->exists());
+    }
+
+    public function test_an_import_into_a_new_project_creates_the_project_with_the_user_as_owner(): void
+    {
+        $response = $this->actingAs($this->owner)->postJson('/api/openapi-import', ['name' => 'ISupply RX', 'spec' => $this->spec()]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied')
+            ->assertJsonPath('data.summary.added', 2);
+
+        $project = Project::where('name', 'ISupply RX')->firstOrFail();
+        $response->assertJsonPath('data.project_id', $project->id);
+        $this->assertSame($this->owner->id, $project->created_by);
+        $this->assertSame('owner', ProjectMember::where('project_id', $project->id)->where('user_id', $this->owner->id)->value('role')?->value);
+        $this->assertSame(['GET /api/health', 'GET /{}/api/v1/customers'], $this->sourcedEndpoints($project->id));
+    }
+
+    public function test_a_dry_run_into_a_new_project_keeps_no_project(): void
+    {
+        $this->actingAs($this->owner)
+            ->postJson('/api/openapi-import', ['name' => 'ISupply RX', 'dry_run' => true, 'spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'dry_run')
+            ->assertJsonPath('data.project_id', null)
+            ->assertJsonPath('data.summary.added', 2);
+
+        $this->assertFalse(Project::where('name', 'ISupply RX')->exists());
+        $this->assertSame(0, Endpoint::count());
+    }
+
+    public function test_a_failed_import_into_a_new_project_leaves_no_project(): void
+    {
+        // A tag nested deeper than the folder limit makes the folder write fail after the project
+        // was created, inside the same transaction.
+        $paths = $this->spec()['paths'];
+        $paths['/api/health']['get']['tags'] = [implode('/', array_map(fn (int $i) => "L{$i}", range(1, 25)))];
+
+        $this->actingAs($this->owner)
+            ->postJson('/api/openapi-import', ['name' => 'ISupply RX', 'spec' => $this->spec($paths)])
+            ->assertStatus(500)
+            ->assertJsonPath('message', 'The import could not be applied.');
+
+        $this->assertFalse(Project::where('name', 'ISupply RX')->exists());
+    }
+
+    // -------------------------------------------------------------------------
+    // 401
+    // -------------------------------------------------------------------------
+
+    public function test_an_unauthenticated_import_is_rejected(): void
+    {
+        $this->postJson("/api/projects/{$this->project->id}/openapi-import", ['spec' => $this->spec()])->assertStatus(401);
+        $this->postJson('/api/openapi-import', ['name' => 'RX', 'spec' => $this->spec()])->assertStatus(401);
+
+        $this->assertSame(0, Endpoint::count());
+    }
+
+    // -------------------------------------------------------------------------
+    // 404
+    // -------------------------------------------------------------------------
+
+    public function test_a_non_member_gets_404(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->postJson("/api/projects/{$this->project->id}/openapi-import", ['spec' => $this->spec()])
+            ->assertStatus(404);
+
+        $this->assertSame(0, Endpoint::count());
+    }
+
+    public function test_a_member_without_edit_rights_gets_404(): void
+    {
+        $viewer = $this->member('backend', ['edit_override' => false]);
+
+        $this->actingAs($viewer)
+            ->postJson("/api/projects/{$this->project->id}/openapi-import", ['spec' => $this->spec()])
+            ->assertStatus(404);
+
+        $this->assertSame(0, Endpoint::count());
+    }
+
+    // -------------------------------------------------------------------------
+    // 413 / 422
+    // -------------------------------------------------------------------------
+
+    public function test_a_body_over_10_mb_is_rejected(): void
+    {
+        $spec = $this->spec();
+        $spec['info']['description'] = str_repeat('a', 10 * 1024 * 1024);
+
+        $this->actingAs($this->owner)
+            ->postJson("/api/projects/{$this->project->id}/openapi-import", ['spec' => $spec])
+            ->assertStatus(413);
+    }
+
+    public function test_the_body_is_validated(): void
+    {
+        $url = "/api/projects/{$this->project->id}/openapi-import";
+        $this->actingAs($this->owner);
+
+        $this->postJson($url, [])->assertStatus(422)->assertJsonValidationErrors('spec');
+        $this->postJson($url, ['spec' => ['openapi' => '2.0', 'paths' => []]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['spec' => 'The spec must be an OpenAPI 3.x document.']);
+        $this->postJson($url, ['environment' => 'staging', 'spec' => $this->spec()])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['environment' => 'Per-environment sync is not available yet.']);
+        $this->postJson('/api/openapi-import', ['spec' => $this->spec()])->assertStatus(422)->assertJsonValidationErrors('name');
+
+        $this->assertSame(0, Endpoint::count());
+        $this->assertSame(1, Project::count());
+    }
+}

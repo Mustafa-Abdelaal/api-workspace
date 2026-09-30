@@ -30,6 +30,8 @@ import {
 } from '@/lib/importPostman'
 import type { ImportPlan, ImportResult } from '@/lib/importPostman'
 import { PostmanImportTree } from '@/components/workspace/PostmanImportTree'
+import { OpenApiImportDialog, type OpenApiImportFile } from '@/components/workspace/OpenApiImportDialog'
+import { toOpenApiImportBody } from '@/lib/importOpenApi'
 import { useProjectList, projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import { useUIStore } from '@/lib/store'
 
@@ -59,6 +61,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
   const [importError, setImportError] = useState<string | null>(null)
   const [createResources, setCreateResources] = useState(false)
   const [skipDuplicateEndpoints, setSkipDuplicateEndpoints] = useState(false)
+  // An OpenAPI file goes to the backend importer instead of the Postman plan (ADR 028 §1).
+  const [openApiFile, setOpenApiFile] = useState<OpenApiImportFile | null>(null)
 
   const progressRef = useRef<HTMLDivElement>(null)
 
@@ -71,10 +75,18 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPlan(null)
     setParseError(null)
+    setOpenApiFile(null)
 
     Promise.all(fileArray.map((f) => f.text()))
       .then((texts) => {
         const parsed = texts.map((t) => JSON.parse(t) as unknown)
+
+        const openApiIndex = parsed.findIndex((p) => toOpenApiImportBody(p) !== null)
+        if (openApiIndex !== -1) {
+          const f = fileArray[openApiIndex]
+          setOpenApiFile({ key: `${f.name}:${f.size}:${f.lastModified}`, body: toOpenApiImportBody(parsed[openApiIndex])! })
+          return
+        }
         let collectionJson: unknown = null
         let environmentJson: unknown | null = null
 
@@ -85,7 +97,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
         }
 
         if (!collectionJson) {
-          setParseError('No Postman Collection v2.1 file found. Make sure to export your collection as v2.1 format.')
+          setParseError('No Postman Collection v2.1 or OpenAPI 3.x file found. Export your collection as v2.1, or choose an OpenAPI 3.x JSON document.')
           return
         }
 
@@ -130,6 +142,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
       setImportError(null)
       setCreateResources(false)
       setSkipDuplicateEndpoints(false)
+      setOpenApiFile(null)
       setPhase('preview')
     }, 200)
   }
@@ -183,6 +196,10 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
     }
   }
 
+  if (openApiFile) {
+    return <OpenApiImportDialog key={openApiFile.key} open={open} onOpenChange={() => handleClose()} file={openApiFile} />
+  }
+
   const counts = plan ? planCounts(plan) : null
   const hasSelectableContent = (plan?.endpoints.length ?? 0) > 0
   const nothingSelected = hasSelectableContent && (selectedEndpointIds?.size ?? 0) === 0
@@ -201,7 +218,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
         maximizable
       >
         <DialogHeader>
-          <DialogTitle className="text-sm font-medium">Import Postman Collection</DialogTitle>
+          <DialogTitle className="text-sm font-medium">{plan ? 'Import Postman Collection' : 'Import'}</DialogTitle>
         </DialogHeader>
 
         {/* Parse error */}

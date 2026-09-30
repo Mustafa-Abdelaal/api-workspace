@@ -38,7 +38,7 @@ If you leave it empty, requests are built from a bare path with no host — you'
 
 ### Export as a Postman collection
 
-At the bottom of the Overview tab, **Export Postman collection** downloads the project as `<project name>.postman_collection.json`, a Postman Collection v2.1 file that Postman — and Postboy's own **Import Collection** — can open. Every member can export, not just those with edit rights; it contains nothing they can't already see.
+At the bottom of the Overview tab, **Export Postman collection** downloads the project as `<project name>.postman_collection.json`, a Postman Collection v2.1 file that Postman — and Postboy's own **Import Postman / OpenAPI** — can open. Every member can export, not just those with edit rights; it contains nothing they can't already see.
 
 The file holds:
 
@@ -282,5 +282,16 @@ Members who aren't the owner see the same list, read-only.
 
 The resources a push creates follow the contract too: on every push that changes anything, their fields are made to match it again, so a field you add to one is removed. Keep extra fields on a resource you made yourself. Pushing the same contract again changes nothing. Endpoints and resources you made by hand are never touched, even if one has the same name as something in the contract. Each push answers with what was added, changed or removed; the row shows when the last push arrived.
 
-> Importing an OpenAPI file by hand, and markers in the sidebar for imported and removed endpoints, are still being built.
+### Importing an OpenAPI file
+
+You can also import an OpenAPI contract by hand: top bar → **Import** → **Import Postman / OpenAPI**, then drop an OpenAPI 3.x `.json` file. Both a plain OpenAPI document and the file `php artisan postboy:sync --output` writes are accepted. It goes through the same importer as a push, so everything under *What a push does* applies, with two differences: it acts as you, so you need edit rights on the project, and it never marks endpoints removed, because a file may hold only one of several services in the project.
+
+The dialog shows the document's title, version and how many operations and schemas it has. Choose where it goes:
+
+- **Create new project** — named after the document's title unless you change it. The project is only created when you click **Import**, together with everything in it, so a failed import leaves no empty project.
+- **Import into existing project** — lists only the projects you can edit.
+
+Before anything is written, **What the import will do** shows how many endpoints are new, updated and unchanged, and lists the new and updated ones with their method, name and path. If the file can't be imported, the reason is shown there instead, with **Check again** to retry. Importing the same file again shows them all as unchanged; importing it into a project a push already fills updates the push's endpoints rather than adding copies. After **Import**, the dialog shows the same summary and selects the project in the sidebar.
+
+> Markers in the sidebar for imported and removed endpoints are still being built.
 

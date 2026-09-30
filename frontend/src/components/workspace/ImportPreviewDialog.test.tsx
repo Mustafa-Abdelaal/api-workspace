@@ -440,7 +440,7 @@ describe('parse error state', () => {
     renderDialog(true, makeFileList('env.json', ENV_ONLY_CONTENT))
 
     await waitFor(() => {
-      expect(screen.getByText(/No Postman Collection v2\.1 file found/i)).toBeInTheDocument()
+      expect(screen.getByText(/No Postman Collection v2\.1 or OpenAPI 3\.x file found/i)).toBeInTheDocument()
     })
   })
 })

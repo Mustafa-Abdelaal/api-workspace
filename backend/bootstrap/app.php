@@ -20,7 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['admin' => EnsureAdmin::class]);
         // An imported OpenAPI document is data, not form input: an `enum: [""]`, an empty
         // `example` or a pattern's edge whitespace must reach the importer as sent.
-        $isImport = fn (Request $request) => $request->is('api/integrations/*/sync');
+        $isImport = fn (Request $request) => $request->is('api/integrations/*/sync', 'api/projects/*/openapi-import', 'api/openapi-import');
         $middleware->trimStrings(except: [$isImport]);
         $middleware->convertEmptyStringsToNull(except: [$isImport]);
     })

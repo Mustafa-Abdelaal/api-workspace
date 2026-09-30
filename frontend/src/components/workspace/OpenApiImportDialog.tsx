@@ -1,0 +1,374 @@
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { MethodBadge } from '@/components/MethodBadge'
+import { splitChangeKey, summarizeOpenApiDocument } from '@/lib/importOpenApi'
+import type { OpenApiImportBody } from '@/lib/importOpenApi'
+import type { OpenApiImportTarget } from '@/features/projects/api'
+import type { OpenApiImportChange, OpenApiImportChangeKind, OpenApiImportResult } from '@/types/openApiImport'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useOpenApiImport, useOpenApiImportPreview } from '@/features/projects/queries/useOpenApiImport'
+import { useUIStore } from '@/lib/store'
+import { ApiError } from '@/lib/api'
+
+export interface OpenApiImportFile {
+  /** Identifies the selected file, so a preview is never reused for another one. */
+  key: string
+  body: OpenApiImportBody
+}
+
+interface OpenApiImportDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  file: OpenApiImportFile
+}
+
+type Phase = 'preview' | 'progress' | 'done' | 'error'
+
+const CHANGE_GROUPS: { change: OpenApiImportChangeKind; label: string }[] = [
+  { change: 'added', label: 'New' },
+  { change: 'changed', label: 'Updated' },
+  { change: 'removed', label: 'Removed from source' },
+]
+
+function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    const firstFieldError = error.payload.errors ? Object.values(error.payload.errors)[0]?.[0] : undefined
+    return firstFieldError ?? error.message
+  }
+  return error instanceof Error ? error.message : 'Import failed'
+}
+
+/**
+ * Imports an OpenAPI 3.x file through the backend importer that Source Sync's push uses (ADR 028
+ * §1): a dry run previews what the import would add or update, then the import runs as the
+ * signed-in user. Endpoints are matched by method and path, so importing again updates them.
+ */
+export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportDialogProps) {
+  const setSelectedProject = useUIStore((s) => s.setSelectedProject)
+  const { data: projects = [] } = useProjectList()
+  // The server returns 404 to members who may not edit (ADR 025), so they aren't offered.
+  const editableProjects = projects.filter((p) => p.my_can_edit)
+  const document = summarizeOpenApiDocument(file.body.spec)
+
+  const [phase, setPhase] = useState<Phase>('preview')
+  const [destinationMode, setDestinationMode] = useState<'new' | 'existing'>('new')
+  const [projectName, setProjectName] = useState(document.title ?? '')
+  const [existingProjectId, setExistingProjectId] = useState('')
+  const [result, setResult] = useState<OpenApiImportResult | null>(null)
+  const [importError, setImportError] = useState<string | null>(null)
+
+  const target: OpenApiImportTarget | null =
+    destinationMode === 'existing'
+      ? existingProjectId ? { mode: 'existing', projectId: existingProjectId } : null
+      : { mode: 'new', name: projectName.trim() || document.title || 'OpenAPI import' }
+  const preview = useOpenApiImportPreview(file.key, file.body, target)
+  const importMutation = useOpenApiImport()
+
+  function handleClose() {
+    if (phase === 'progress') return
+    onOpenChange(false)
+  }
+
+  async function handleImport() {
+    if (!target) return
+    setPhase('progress')
+    setImportError(null)
+    try {
+      const imported = await importMutation.mutateAsync({ target, body: file.body })
+      if (imported.project_id) setSelectedProject(imported.project_id)
+      setResult(imported)
+      setPhase('done')
+      const projectDisplayName = target.mode === 'new'
+        ? target.name
+        : (projects.find((p) => p.id === existingProjectId)?.name ?? 'project')
+      const { added, changed } = imported.summary
+      const parts = [added > 0 && `${added} new`, changed > 0 && `${changed} updated`].filter(Boolean).join(' and ')
+      toast.success(
+        imported.status === 'unchanged'
+          ? `"${projectDisplayName}" already matches this file`
+          : `Imported ${parts} endpoint${added + changed === 1 ? '' : 's'} into "${projectDisplayName}"`,
+      )
+    } catch (err) {
+      setImportError(errorMessage(err))
+      setPhase('error')
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      {/* Same shell as the Postman import: a flex column up to 90vh whose change list alone
+          absorbs the difference, so there's one scroll region. */}
+      <DialogContent
+        className="sm:max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
+        showCloseButton={phase !== 'progress'}
+        resizable
+        maximizable
+      >
+        <DialogHeader>
+          <DialogTitle className="text-sm font-medium">Import OpenAPI Document</DialogTitle>
+        </DialogHeader>
+
+        {phase === 'preview' && (
+          <div className="-mx-1 px-1 flex flex-auto min-h-0 flex-col gap-4 overflow-y-auto">
+            <div className="rounded-md border border-border bg-muted/20 p-3 flex flex-col gap-2">
+              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Detected</p>
+              <p className="text-xs text-foreground">
+                <span className="font-medium">{document.title ?? 'Untitled document'}</span>
+                {document.version && <span className="font-mono text-muted-foreground"> · v{document.version}</span>}
+                <span className="text-muted-foreground"> · OpenAPI {document.openapi}</span>
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <CountChip label="Operations" value={document.operationCount} />
+                <CountChip label="Schemas" value={document.schemaCount} />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-xs text-muted-foreground">Destination</Label>
+              <Select value={destinationMode} onValueChange={(v) => setDestinationMode(v as 'new' | 'existing')}>
+                <SelectTrigger className="h-8 text-xs" aria-label="Destination">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="new" className="text-xs">Create new project</SelectItem>
+                  <SelectItem value="existing" className="text-xs">Import into existing project</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {destinationMode === 'new' && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="openapi-import-project-name" className="text-xs text-muted-foreground">
+                  Project name
+                </Label>
+                <Input
+                  id="openapi-import-project-name"
+                  className="h-8 text-xs"
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                />
+              </div>
+            )}
+
+            {destinationMode === 'existing' && (
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-xs text-muted-foreground">Project</Label>
+                <Select
+                  value={existingProjectId || '__none__'}
+                  onValueChange={(v) => setExistingProjectId(v == null || v === '__none__' ? '' : v)}
+                >
+                  <SelectTrigger className="h-8 text-xs" aria-label="Existing project">
+                    <SelectValue placeholder="Select project…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__" className="text-xs text-muted-foreground">
+                      Select project…
+                    </SelectItem>
+                    {editableProjects.map((p) => (
+                      <SelectItem key={p.id} value={p.id} className="text-xs font-mono">
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <div className="flex flex-auto min-h-56 flex-col gap-1.5">
+              <Label className="text-xs text-muted-foreground">What the import will do</Label>
+              {!target && (
+                <p className="text-xs text-muted-foreground">Select a project to see what the import will change in it.</p>
+              )}
+              {target && preview.isPending && (
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="polite">
+                  <Loader2 size={12} className="animate-spin" />
+                  Checking the file against the project…
+                </p>
+              )}
+              {target && preview.isError && (
+                <>
+                  <ErrorBox title="The file can't be imported" message={errorMessage(preview.error)} />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="h-7 self-start text-xs"
+                    onClick={() => void preview.refetch()}
+                  >
+                    Check again
+                  </Button>
+                </>
+              )}
+              {target && preview.data && <ChangeSummary result={preview.data} fill />}
+            </div>
+
+            <p className="text-[10px] text-muted-foreground leading-snug">
+              Endpoints are matched by method and path, so importing this file again updates them
+              instead of adding duplicates. An update rewrites the parameters, request DTO and
+              response Resource from the file; names, folders, auth and bodies you've edited are kept.
+              A file import never removes endpoints.
+            </p>
+          </div>
+        )}
+
+        {phase === 'progress' && (
+          <div className="flex min-h-0 items-center gap-1.5 text-xs text-muted-foreground" aria-live="polite">
+            <Loader2 size={12} className="animate-spin" />
+            Importing…
+          </div>
+        )}
+
+        {phase === 'done' && result && (
+          <div className="flex flex-auto min-h-0 flex-col gap-3 overflow-y-auto">
+            <div className="flex items-center gap-2 text-green-700 dark:text-green-400">
+              <CheckCircle2 size={16} />
+              <span className="text-sm font-medium">
+                {result.status === 'unchanged' ? 'Already up to date' : 'Import complete'}
+              </span>
+            </div>
+            <ChangeSummary result={result} />
+            <p className="text-xs text-muted-foreground">The project has been selected in the sidebar.</p>
+          </div>
+        )}
+
+        {phase === 'error' && (
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+            <ErrorBox title="Import failed" message={importError} />
+            <p className="text-[10px] text-muted-foreground leading-snug">
+              Nothing was imported: a failed import is rolled back completely.
+            </p>
+          </div>
+        )}
+
+        <DialogFooter>
+          {phase === 'preview' && (
+            <>
+              <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={handleClose}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-7 text-xs"
+                disabled={!target || !preview.data || (destinationMode === 'new' && !projectName.trim())}
+                onClick={() => void handleImport()}
+              >
+                Import
+              </Button>
+            </>
+          )}
+          {phase === 'error' && (
+            <>
+              <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={handleClose}>
+                Close
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => { setPhase('preview'); setImportError(null) }}
+              >
+                Retry
+              </Button>
+            </>
+          )}
+          {phase === 'done' && (
+            <Button type="button" size="sm" className="h-7 text-xs" onClick={handleClose}>
+              Close
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** The import's counts and its changed endpoints grouped by change (Rule 13: never raw JSON). */
+function ChangeSummary({ result, fill = false }: { result: OpenApiImportResult; fill?: boolean }) {
+  const { summary } = result
+  const groups = CHANGE_GROUPS
+    .map((group) => ({ ...group, changes: result.changes.filter((c) => c.change === group.change) }))
+    .filter((group) => group.changes.length > 0)
+
+  return (
+    <div className={fill ? 'flex flex-auto min-h-0 flex-col gap-2' : 'flex flex-col gap-2'}>
+      <div className="grid grid-cols-3 gap-2">
+        <CountChip label="New" value={summary.added} />
+        <CountChip label="Updated" value={summary.changed} />
+        <CountChip label="Unchanged" value={summary.unchanged} />
+      </div>
+      {groups.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Nothing to change: every endpoint in this file already matches the project.
+        </p>
+      ) : (
+        <div className={`${fill ? 'flex-auto min-h-40' : 'max-h-80'} overflow-y-auto rounded-md border border-border`}>
+          {groups.map((group) => (
+            <section key={group.change} aria-label={`${group.label} endpoints`}>
+              <h3 className="sticky top-0 bg-muted px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                {group.label} · {group.changes.length}
+              </h3>
+              <ul>
+                {group.changes.map((change) => (
+                  <ChangeRow key={change.key} change={change} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ChangeRow({ change }: { change: OpenApiImportChange }) {
+  const { method, path } = splitChangeKey(change.key)
+  return (
+    <li className="flex h-7 items-center gap-2 px-3 text-xs">
+      {method ? <MethodBadge method={method} /> : <span className="w-14 shrink-0" />}
+      <span className="truncate text-foreground" title={change.name}>{change.name}</span>
+      <span className="ml-auto min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={path}>
+        {path}
+      </span>
+    </li>
+  )
+}
+
+function ErrorBox({ title, message }: { title: string; message: string | null }) {
+  return (
+    <div className="flex gap-2 rounded-md bg-red-500/10 border border-red-500/20 p-3">
+      <AlertTriangle size={14} className="text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
+      <div className="flex flex-col gap-1 min-w-0">
+        <p className="text-xs font-medium text-red-700 dark:text-red-400">{title}</p>
+        {message && <p className="text-xs text-red-700 dark:text-red-400 break-words">{message}</p>}
+      </div>
+    </div>
+  )
+}
+
+function CountChip({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex flex-col items-center gap-0.5 rounded border border-border bg-background p-2">
+      <span className="font-mono text-sm font-semibold text-foreground">{value}</span>
+      <span className="text-[10px] text-muted-foreground">{label}</span>
+    </div>
+  )
+}

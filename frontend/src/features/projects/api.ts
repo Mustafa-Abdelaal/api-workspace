@@ -1,6 +1,8 @@
 import { apiFetch } from '@/lib/api'
 import type { Project, ProjectDefaultHeader, ProjectIntegration, ProjectMember } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
+import type { OpenApiImportResult } from '@/types/openApiImport'
+import type { OpenApiImportBody } from '@/lib/importOpenApi'
 
 interface ProjectListResponse {
   data: Project[]
@@ -196,5 +198,30 @@ export async function removeProjectMember(memberId: string): Promise<void> {
 
 export async function searchUsers(q: string): Promise<{ id: string; name: string; email: string }[]> {
   const res = await apiFetch<UserSearchResponse>(`/users?q=${encodeURIComponent(q)}`)
+  return res.data
+}
+
+// ── OpenAPI file import ───────────────────────────────────────────────────────
+
+export type OpenApiImportTarget = { mode: 'existing'; projectId: string } | { mode: 'new'; name: string }
+
+/** Runs the OpenAPI importer as the signed-in user (ADR 028 §1). A dry run is the real import rolled
+ *  back; a new project is created in the same transaction as the import. */
+export async function importOpenApi(
+  target: OpenApiImportTarget,
+  body: OpenApiImportBody,
+  dryRun: boolean,
+): Promise<OpenApiImportResult> {
+  const res = await apiFetch<{ data: OpenApiImportResult }>(
+    target.mode === 'existing' ? `/projects/${target.projectId}/openapi-import` : '/openapi-import',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        ...body,
+        dry_run: dryRun,
+        ...(target.mode === 'new' && { name: target.name }),
+      }),
+    },
+  )
   return res.data
 }

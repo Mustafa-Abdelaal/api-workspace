@@ -5,7 +5,6 @@ namespace App\Services;
 use App\DataTransferObjects\FolderDTO;
 use App\Models\Folder;
 use App\Models\Project;
-use App\Models\ProjectIntegration;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -76,13 +75,13 @@ class FolderService extends BaseService
         $folder->delete();
     }
 
-    /** Integration path (ADR 027 §3): the folder named `$name` under `$parentId` (null = the
+    /** Import path (ADR 028 §1): the folder named `$name` under `$parentId` (null = the
      *  project root), created last among its siblings when there is none (ADR 028 §4). */
-    public function findOrCreateForIntegration(ProjectIntegration $integration, ?string $parentId, string $name): Folder
+    public function findOrCreateForImport(Project $project, ?string $parentId, string $name): Folder
     {
         /** @var Folder|null $folder */
         $folder = $this->getQuery()
-            ->where('project_id', $integration->project_id)
+            ->where('project_id', $project->id)
             ->where('parent_id', $parentId)
             ->where('name', $name)
             ->orderBy('order')
@@ -91,8 +90,6 @@ class FolderService extends BaseService
             return $folder;
         }
 
-        /** @var Project $project */
-        $project = $integration->project;
         $dto = FolderDTO::fromArray(['name' => $name, 'parent_id' => $parentId]);
         $this->validateBeforeCreate($project, $dto);
         $maxOrder = $project->folders()->where('parent_id', $parentId)->max('order') ?? -1;

@@ -5,7 +5,6 @@ namespace App\Services;
 use App\DataTransferObjects\FieldDTO;
 use App\Models\Field;
 use App\Models\Project;
-use App\Models\ProjectIntegration;
 use App\Models\RequestDTO;
 use App\Models\Resource;
 use App\Models\User;
@@ -151,16 +150,16 @@ class FieldService extends BaseService
     }
 
     /**
-     * Integration path (ADR 027 §3): makes `$fieldable`'s fields match `$dtos`, matched by name —
+     * Import path (ADR 028 §1): makes `$fieldable`'s fields match `$dtos`, matched by name —
      * a matched field is updated in place (its id survives), a new name is created and a field the
      * document no longer has is deleted (ADR 028 §3: the fields are contract).
      *
      * @param  list<FieldDTO>  $dtos
      */
-    public function syncForIntegration(ProjectIntegration $integration, RequestDTO|Resource $fieldable, array $dtos): void
+    public function syncForImport(Project $project, RequestDTO|Resource $fieldable, array $dtos): void
     {
         $projectId = $fieldable instanceof Resource ? $fieldable->project_id : $fieldable->endpoint->project_id;
-        if ($projectId !== $integration->project_id) {
+        if ($projectId !== $project->id) {
             throw new ModelNotFoundException;
         }
 

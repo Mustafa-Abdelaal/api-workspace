@@ -19,10 +19,17 @@ final class ImportResult
         public readonly array $summary,
         /** @var list<array{key: string, change: string, name: string}> */
         public readonly array $changes,
+        /** The project imported into; the file import reports it, the push doesn't. */
+        public readonly ?string $projectId = null,
     ) {}
 
     public function asDryRun(): self
     {
-        return new self(self::STATUS_DRY_RUN, $this->summary, $this->changes);
+        return new self(self::STATUS_DRY_RUN, $this->summary, $this->changes, $this->projectId);
+    }
+
+    public function forProject(?string $projectId): self
+    {
+        return new self($this->status, $this->summary, $this->changes, $projectId);
     }
 }

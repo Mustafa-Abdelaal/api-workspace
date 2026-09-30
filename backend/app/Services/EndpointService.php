@@ -5,7 +5,6 @@ namespace App\Services;
 use App\DataTransferObjects\EndpointDTO;
 use App\Models\Endpoint;
 use App\Models\Project;
-use App\Models\ProjectIntegration;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -116,23 +115,21 @@ class EndpointService extends BaseService
         ]);
     }
 
-    /** Integration path (ADR 027 §3): the project's imported endpoints (any with a `source_key`).
+    /** Import path (ADR 028 §1): the project's imported endpoints (any with a `source_key`).
      *  @return Collection<int, Endpoint> */
-    public function listSourcedForIntegration(ProjectIntegration $integration): Collection
+    public function listSourcedForImport(Project $project): Collection
     {
         /** @var Collection<int, Endpoint> */
         return $this->getQuery()
-            ->where('project_id', $integration->project_id)
+            ->where('project_id', $project->id)
             ->whereNotNull('source_key')
             ->orderBy('order')
             ->get();
     }
 
-    /** Integration path: a new imported endpoint, last among its siblings (ADR 028 §4). */
-    public function createForIntegration(ProjectIntegration $integration, EndpointDTO $dto, string $sourceKey, string $sourceHash): Endpoint
+    /** Import path: a new imported endpoint, last among its siblings (ADR 028 §4). */
+    public function createForImport(Project $project, EndpointDTO $dto, string $sourceKey, string $sourceHash): Endpoint
     {
-        /** @var Project $project */
-        $project = $integration->project;
         $this->validateBeforeCreate($project, $dto);
         $data = $dto->toArray();
 
@@ -144,10 +141,10 @@ class EndpointService extends BaseService
         ]);
     }
 
-    /** Integration path: rewrites an imported endpoint's contract parts and clears a removal mark. */
-    public function updateContractForIntegration(ProjectIntegration $integration, Endpoint $endpoint, EndpointDTO $dto, string $sourceHash): Endpoint
+    /** Import path: rewrites an imported endpoint's contract parts and clears a removal mark. */
+    public function updateContractForImport(Project $project, Endpoint $endpoint, EndpointDTO $dto, string $sourceHash): Endpoint
     {
-        if ($endpoint->project_id !== $integration->project_id) {
+        if ($endpoint->project_id !== $project->id) {
             throw new ModelNotFoundException;
         }
         $this->validateBeforeUpdate($endpoint, $dto);
@@ -156,12 +153,12 @@ class EndpointService extends BaseService
         return $endpoint;
     }
 
-    /** Integration path: marks endpoints whose key the pushed document no longer has; never deletes them.
+    /** Import path: marks endpoints whose key the pushed document no longer has; never deletes them.
      *  @param  list<string>  $endpointIds */
-    public function markRemovedForIntegration(ProjectIntegration $integration, array $endpointIds): void
+    public function markRemovedForImport(Project $project, array $endpointIds): void
     {
         $this->getQuery()
-            ->where('project_id', $integration->project_id)
+            ->where('project_id', $project->id)
             ->whereIn('id', $endpointIds)
             ->update(['source_removed_at' => now()]);
     }

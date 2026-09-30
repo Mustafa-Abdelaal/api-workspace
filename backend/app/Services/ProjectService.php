@@ -107,20 +107,29 @@ class ProjectService extends BaseService
         $project->delete();
     }
 
-    /** Integration path (ADR 027 §3): the integration's project, row-locked so imports into one
-     *  project run one at a time (ADR 028 §2). Call inside a transaction. */
+    /** Import path (ADR 028 §1): the push's project, row-locked so imports into one project run one
+     *  at a time (ADR 028 §2). The integration token is the authorization (ADR 027 §3), so there is
+     *  no edit check. Call inside a transaction. */
     public function lockForIntegration(ProjectIntegration $integration): Project
     {
         /** @var Project */
         return $this->getQuery()->whereKey($integration->project_id)->lockForUpdate()->firstOrFail();
     }
 
-    /** Integration path: an absolute server URL seeds an empty base URL and never overwrites one. */
-    public function seedBaseUrlForIntegration(ProjectIntegration $integration, Project $project, string $baseUrl): void
+    /** Import path: the file import's project, row-locked like the push's, for a member who may edit
+     *  it (ADR 025); 404 otherwise (hide-existence). Call inside a transaction. */
+    public function lockForUser(Project $project, User $user): Project
     {
-        if ($project->id !== $integration->project_id) {
-            throw new ModelNotFoundException;
-        }
+        /** @var Project $locked */
+        $locked = $this->getQuery()->with('members')->whereKey($project->id)->lockForUpdate()->firstOrFail();
+        $this->projectMemberService->assertCanEdit($locked, $user);
+
+        return $locked;
+    }
+
+    /** Import path: an absolute server URL seeds an empty base URL and never overwrites one. */
+    public function seedBaseUrlForImport(Project $project, string $baseUrl): void
+    {
         if ($project->base_url === null || $project->base_url === '') {
             $project->update(['base_url' => mb_substr($baseUrl, 0, 500)]);
         }

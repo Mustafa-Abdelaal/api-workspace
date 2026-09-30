@@ -5,7 +5,6 @@ namespace App\Services;
 use App\DataTransferObjects\EndpointSchemaDTO;
 use App\Models\Endpoint;
 use App\Models\Project;
-use App\Models\ProjectIntegration;
 use App\Models\RequestDTO;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
@@ -84,10 +83,10 @@ class RequestDTOService extends BaseService
         $requestDTO->delete();
     }
 
-    /** Integration path (ADR 027 §3): the endpoint's owned request DTO, if it has one. */
-    public function findOwnedForIntegration(ProjectIntegration $integration, Endpoint $endpoint): ?RequestDTO
+    /** Import path (ADR 028 §1): the endpoint's owned request DTO, if it has one. */
+    public function findOwnedForImport(Project $project, Endpoint $endpoint): ?RequestDTO
     {
-        if ($endpoint->project_id !== $integration->project_id) {
+        if ($endpoint->project_id !== $project->id) {
             throw new ModelNotFoundException;
         }
 
@@ -95,11 +94,11 @@ class RequestDTOService extends BaseService
         return $this->getQuery()->where('endpoint_id', $endpoint->id)->first();
     }
 
-    /** Integration path: the endpoint's owned request DTO, created when it has none. */
-    public function findOrCreateOwnedForIntegration(ProjectIntegration $integration, Endpoint $endpoint): RequestDTO
+    /** Import path: the endpoint's owned request DTO, created when it has none. */
+    public function findOrCreateOwnedForImport(Project $project, Endpoint $endpoint): RequestDTO
     {
         /** @var RequestDTO */
-        return $this->findOwnedForIntegration($integration, $endpoint)
+        return $this->findOwnedForImport($project, $endpoint)
             ?? $this->getQuery()->create(['endpoint_id' => $endpoint->id]);
     }
 

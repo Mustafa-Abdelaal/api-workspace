@@ -99,7 +99,7 @@ trigger its keyboard shortcut headlessly, so it isn't pictured here — see
 The upload icon in the top bar imports a whole Postman collection. Drop a `.json` file (or click
 **Browse files**):
 
-![The "Import a Postman Collection" dialog showing an empty drop zone with a "Browse files" button](images/endpoints-and-contract/08-import-dropzone.png)
+![The import dialog (now titled "Import a Collection or OpenAPI File") showing an empty drop zone with a "Browse files" button](images/endpoints-and-contract/08-import-dropzone.png)
 
 As soon as a file is dropped, Postboy parses it and shows a **preview before touching anything** —
 counts, a full content-selection tree, warnings, and a destination choice:
