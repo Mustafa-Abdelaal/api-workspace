@@ -1,6 +1,7 @@
 # Source Sync — Laravel Projects Push Their API Contracts Into Postboy
 
 **Status:** Design agreed with the user on 2026-09-28. **Phase 1 promoted to Phase 8 Track F** the same day (`docs/phase-8.md`); the choices this doc left to "the ADR" are settled in `docs/decisions/027-source-sync-phase-1.md`, which wins where the two differ (e.g. constraints go into the new `fields.description`, adoption applies on any push). Phase 2 is not promoted.
+**Simplified 2026-09-30:** `docs/decisions/028-source-sync-simplified.md` replaces the snapshot, differ, run-history, adoption, read-only-guard and folder-algorithm parts with one OpenAPI importer shared by the push and a manual file import. It is the source of truth for everything outside §4, and it narrows §1 and the §3 diagram (no snapshot, normalized hash, placement algorithm or sync-run record). Superseded here: §5.1–§5.4, §6.1, §6.2, §6.4, §7, the Resource rule in §8, §9, all of §10, §12's Phase 1 criteria about history and folder layout, D8 and D13; §6.3 still holds. §4 below is amended to match. The PMS copy of §4 still has to take the same amendment; until it does, the two copies differ.
 **Companion doc:** `pharmacy-management-system/docs/feature/postboy-source-sync.md` covers the sending side (the PMS artisan command). The **Wire Contract** section is word-for-word the same in both docs. If you change it in one, change it in the other.
 **Audience:** the agent that turns this into a phase doc, ADRs and slices. This doc records *what* was decided and *why*. The implementation plan (file lists, migrations, slice order) is that agent's job, and it follows this repo's usual workflow (`feature-development` skill, ADRs in `docs/decisions/`).
 
@@ -74,7 +75,7 @@ Content-Type: application/json
 Accept: application/json
 ```
 
-`{key}` matches `^[a-z0-9][a-z0-9-]{1,62}$` (e.g. `pms`, `pms-landlord`).
+`{key}` matches `^[a-z0-9][a-z0-9-]{1,62}$` (e.g. `rx`, `wms`).
 
 ```json
 {
@@ -94,12 +95,18 @@ Accept: application/json
 
 | Field | Required | Meaning |
 |---|---|---|
-| `dry_run` | no (default `false`) | Compute and return the diff; change nothing (no snapshot, no endpoint writes). A run record **is** stored with status `dry_run` so previews show up in history. |
+| `dry_run` | no (default `false`) | Run the import and roll it back: the reply is what an apply would report, and nothing is kept, not even the integration's last-push fields. |
 | `environment` | no (default `null`) | **Phase 1: always omitted/`null`.** Phase 2: the exact name of a Postboy Environment in the integration's project. If none exists, Postboy creates it (names match exactly; there's no mapping). |
-| `source` | no | Metadata stored on the sync run and shown in history. Every key is optional. Phase 2 uses `app_url` to seed the base URL of an environment Postboy creates. |
+| `source` | no | Metadata stored as the integration's last push (`last_source`) and shown on the Integrations tab. Every key is optional. `app_url` is unused in Phase 1. |
 | `spec` | **yes** | The complete OpenAPI 3.x document for this API, never a partial one. Postboy computes the diff itself. |
 
-### The `x-postboy` extensions (set by the sender)
+### Operation fields Postboy reads (standard OpenAPI)
+
+Postboy maps only standard OpenAPI (ADR 028 §4): `tags[0]` is the folder (`/` separates nested folders), `summary` then `operationId` is the endpoint name, and it also reads `description`, `security` (`[]` means no auth), `parameters` (`in: path` and `in: query`), `requestBody` and the first 2xx response. Header parameters and 4xx/5xx responses are ignored.
+
+### The `x-postboy` extensions (optional; Postboy ignores them)
+
+A sender may keep sending these for its own tooling. Postboy doesn't read them, except that a root `schema_version`, if present, must be `1`.
 
 On the document root:
 
@@ -125,13 +132,27 @@ On **every operation** (`paths.{path}.{method}`):
 |---|---|
 | `controller` | Short class name. `null` for closure routes. |
 | `controller_fqcn` | Fully-qualified class name. `null` for closure routes. |
-| `action` | Method name, or `__invoke` for invokable controllers. |
-| `group_path` | The controller's namespace segments **after** the sender's configured API controller root (e.g. root `App\Http\Controllers\Api`), excluding the class itself. `[]` if the controller sits directly in the root. |
+| `action` | Method name, or `__invoke` for invokable controllers. `null` for closure routes. |
+| `group_path` | The controller's namespace segments **after** the sender's configured API controller root (e.g. root `App\Http\Controllers\Api`), excluding the class itself. `[]` if the controller sits directly in the root, and for closure routes. |
 | `group_override` | Set only when the controller (or method) carries Scramble's `#[Group('…')]` attribute: that string, where `/` separates nested folders. Otherwise `null`. |
-| `route_name` | Laravel route name, or `null` if the route is unnamed (common in PMS). |
-| `order` | The route's position in Laravel's route registration order (0-based, across the whole API). |
+| `route_name` | Laravel route name, or `null` if the route is unnamed (common in RX). |
+| `order` | The route's position in Laravel's route registration order (0-based, across the whole document). |
 
-Paths in `spec.paths` are **relative to `servers[0].url`**. Server variables (e.g. PMS's `{tenant}`) are declared under `servers[0].variables`.
+### Servers, paths and server variables
+
+Paths in `spec.paths` are **relative to `servers[0].url`**. Server variables are declared under `servers[0].variables`.
+
+A sender whose API lives under more than one base path (RX: the tenant API under `/{tenant}/api`, the landlord API under `/api`) writes every path in full from the host root.
+
+A relative `servers[0].url` (`/`) means the sender leaves the base URL to the Postboy user: Postboy seeds no base URL from it, and requests go to the project's own base URL.
+
+A path segment `{name}` whose `name` is declared under `servers[0].variables` is a **server variable, not a path parameter**. The sender declares no `in: path` parameter for it. Postboy writes the segment as `{{name}}` (a project variable, created from the server variable's `default` if it doesn't exist yet, never overwritten) instead of `:name`, and adds no `path_params` key for it.
+
+```
+servers[0] = { "url": "/", "variables": { "tenant": { "default": "" } } }
+path       = /{tenant}/api/v1/customers/{customer}
+Postboy    → path /{{tenant}}/api/v1/customers/:customer, path_params { "customer": "" }, project variable "tenant"
+```
 
 ### Responses
 
@@ -140,48 +161,42 @@ Paths in `spec.paths` are **relative to `servers[0].url`**. Server variables (e.
 ```json
 {
   "data": {
-    "run_id": "01J…",
     "status": "applied",
     "environment": null,
     "summary": { "added": 2, "changed": 1, "removed": 0, "unchanged": 140 },
     "changes": [
       { "key": "POST /v1/customers/{}/wallet", "change": "added", "name": "Create customer wallet" },
-      { "key": "GET /v1/customers/{}", "change": "changed", "name": "Show customer",
-        "details": [
-          { "part": "request",  "field": "include", "change": "added" },
-          { "part": "response", "field": "wallet.balance", "change": "type_changed", "from": "string", "to": "number" }
-        ] },
+      { "key": "GET /v1/customers/{}", "change": "changed", "name": "Show customer" },
       { "key": "DELETE /v1/reasons/{}", "change": "removed", "name": "Delete reason" }
     ],
-    "warnings": [
-      { "key": "GET /v1/customers", "message": "No query parameters documented; the action may read the request without declaring its parameters." }
-    ]
+    "warnings": []
   }
 }
 ```
 
-`status` is one of `applied` · `unchanged` (the normalized spec hash equals the current snapshot's, so nothing was written except the run record) · `dry_run`. `changes[].change` is one of `added` · `changed` · `removed` · `adopted` (the first sync linked an existing hand-made endpoint with the same key instead of creating a duplicate); `unchanged` endpoints are only counted in `summary`, never listed. `details[].change` is one of `added` · `removed` · `type_changed` · `required_changed` · `nullable_changed` · `enum_changed`. `part` is `request` · `query` · `path` · `response`.
+`status` is one of `applied` · `unchanged` (every endpoint's contract hash matches and nothing was removed, so nothing was written) · `dry_run` (the import ran and was rolled back). `changes[].change` is one of `added` · `changed` · `removed`. `unchanged` endpoints are only counted in `summary`, never listed. There are no field-level `details`, no `run_id` and no `adopted` change, and `warnings` is always `[]`: a sender prints its own diagnostics.
 
 **Errors** — all of them `{ "message": "…", "errors"?: {…} }`:
 
 | Status | When |
 |---|---|
 | **401** | Unknown key **or** a wrong/missing token. Both get the same message (`Unknown integration or invalid token.`) so keys can't be probed. The sender prints it and exits non-zero. |
-| **413** | Payload over the size cap (proposed: 10 MB). |
-| **422** | The body fails validation: `spec` missing, not OpenAPI `3.x`, no `paths`, an `environment` that isn't a string, or an unsupported `x-postboy.schema_version`. |
-| **429** | Throttled (proposed: 30 pushes/minute per integration). |
+| **413** | Payload over the size cap (10 MB). |
+| **422** | The body fails validation: `spec` missing, not OpenAPI `3.x`, no `paths`, an `environment` that isn't `null` (Phase 1), or an unsupported `x-postboy.schema_version`. |
+| **429** | Throttled (30 pushes/minute per integration key and client IP). |
 
 Pushes to the same integration are **serialized**: a second push waits on a row lock instead of failing with 409.
 
 ### Endpoint identity (the sync key)
 
-`source key = UPPERCASE_METHOD + " " + path`, where every `{param}` / `{param?}` segment becomes `{}`. The path is relative to the server URL.
+`source key = UPPERCASE_METHOD + " " + path`, where every `{param}` / `{param?}` segment becomes `{}`, server variables included. The path is relative to the server URL.
 
 ```
 GET  /v1/dock-sessions/{dock_receiving_session}/review   →   GET /v1/dock-sessions/{}/review
+GET  /{tenant}/api/v1/customers/{customer}               →   GET /{}/api/v1/customers/{}
 ```
 
-Renaming a parameter keeps the same endpoint. Changing the path or method is treated as one endpoint removed and a new one added. The key is scoped to the integration.
+Renaming a parameter keeps the same endpoint. Changing the path or method is treated as one endpoint removed and a new one added. The key is scoped to the project, so a manual OpenAPI file import into the same project updates the same endpoints.
 
 ---
 
@@ -302,7 +317,7 @@ Store what the sync last wrote (`source_name`, `source_description`, `source_fol
 
 ### 6.3 Manual content in a synced project
 
-Allowed and untouched. A synced project can still hold hand-made endpoints, folders and Resources. Removal logic (§8) only looks at rows that carry this integration's `source_integration_id`.
+Allowed and untouched. A synced project can still hold hand-made endpoints, folders and Resources. Removal logic (§8) only looks at rows with a `source_key` (ADR 028 §2).
 
 ### 6.4 Deleting an integration
 
@@ -446,7 +461,6 @@ The sender includes `source.app_url` (and `spec.servers[0].url` with server vari
 - Mapping error responses (4xx/5xx), header parameters, response headers.
 - Columns for validation constraints on `Field` (`format`, `min/max`, `pattern`). They go into the description until then.
 - A promotion order between environments (dev → staging → prod), and environment name mapping (D12: add only if exact names prove inconvenient).
-- An "Import OpenAPI file" button in the UI. It's a natural follow-up that reuses the §5.4 mapper, but it isn't part of these phases.
 - WMS rollout. The design is the same; the sending command is extracted into a shared Composer package when WMS adopts it (see the PMS doc).
 
 ---
@@ -468,3 +482,18 @@ The sender includes `source.app_url` (and `spec.servers[0].url` with server vari
 - **Environments:** `environments.is_active` is project-wide, one active at a time (ADR 001). New projects get `development` + `production` (`EnvironmentService::seedDefaults`).
 - **Edit rights:** `ProjectMemberService::assertCanEdit` in every edit-gated service (ADR 025). The sync path has no user (§5.3).
 - **Existing Postman import/export** is client-side TypeScript (`frontend/src/lib/importPostman.ts`, `exportPostman.ts`). The OpenAPI mapper here is **backend-side**, because CI calls the server directly.
+
+---
+
+## 14. Open Points From the Sending Side (added 2026-09-29, resolved 2026-09-30 by ADR 028)
+
+Resolved: (1) the key is `rx`; (2) server-variable segments are in ADR 028 §4; (3) doesn't apply because there's no adoption, and the first push goes into a fresh project; (4) a relative server URL seeds nothing (ADR 028 §4); (5) folders now come from Scramble's tags instead of namespaces, so the tenant and landlord `NotProduction` controllers share a "Not Production" folder unless the landlord one carries `#[Group('Landlord/Not Production')]`; (6) no effect, because Postboy no longer reads `x-postboy`.
+
+The PMS-side grilling (`pharmacy-management-system/docs/feature/postboy-source-sync.md`, D10–D17) changed a few things this doc and ADR 027 assumed. §4 is already updated in both docs; the rest is listed here for Postboy to settle.
+
+1. **The key is `rx`, not `pms`.** PMS uses its existing `SyncSystem::RX` enum value. There is **one** integration for PMS: the tenant API and the landlord API go into one Postboy project as **one document**, so there is no `pms-landlord`. Examples elsewhere in this doc that say `pms` mean `rx`.
+2. **Mapper (F4/F5): server-variable path segments.** §4 now says a `{name}` segment declared under `servers[0].variables` becomes `{{name}}` in the endpoint path and gets no `path_params` key. PMS sends `servers[0].url` = `/` and full paths from the host root, such as `/{tenant}/api/v1/customers` and `/api/v1/tenants/{code}`.
+3. **Adoption normalization (ADR 027 §9) would strip `{{tenant}}`.** It strips a leading `{{…}}` base-URL variable, so `/{{tenant}}/api/v1/customers` would normalize to `/api/v1/customers` and could adopt the wrong hand-made endpoint (or miss the right one). Only a variable that stands for the whole base URL should be stripped, not a server variable that is part of the path. Check it against how the existing hand-made RX collection writes its URLs.
+4. **§5.4 "Servers" example is superseded for PMS.** PMS sends `servers[0].url` = `/` (§4): no base URL at all. The project owner sets the project `base_url` (the host) by hand, and seeding must skip a relative server URL. The `tenant` project variable is created from point 2's rule instead of from the base URL. PMS also doesn't send `source.app_url` in Phase 1, so §10.4's per-environment seeding needs revisiting when Phase 2 starts.
+5. **§7.4 PMS folders gain a few entries.** PMS pushes every API route, including `not-production` helpers, the closure `GET /user` and `GET database/export`: expect a tenant "Not Production" folder, "Landlord / Not Production" (with `GetTenantByCode` in "Landlord"), and the closure plus `BackupController` at the root. Landlord routes are registered before tenant routes, so they sort first by `order`.
+6. **Closure routes** now send `action: null` and `group_path: []` (§4).

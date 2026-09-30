@@ -10,7 +10,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 **What:** each environment's deploy pipeline pushes with `environment`; Postboy keeps one snapshot per environment, shows the active environment's contract, and badges what differs elsewhere.
 
-**Full design:** `docs/source-sync.md` §10 (and D9–D13).
+**Full design:** `docs/source-sync.md` §10 (and D9–D13). ADR 028 (2026-09-30) dropped the Phase 1 snapshots and the environment columns that design built on, so promoting Phase 2 needs a new design first.
 
 ---
 
