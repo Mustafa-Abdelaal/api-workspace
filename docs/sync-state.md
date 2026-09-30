@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: fe00240fc8c907a472bcac957d00d547b371b248
+last_synced_commit: efee4a969342e8dd03ae5a5261eb7999aea72ee4
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).
@@ -49,3 +49,6 @@ last_synced_commit: fe00240fc8c907a472bcac957d00d547b371b248
      edits. The C3 Authorization Code slice after it carries its own README/handbook edits. -->
 <!-- 2026-09-26 (Phase 8 C3, 2/2): advanced 7e9cbfc..fe00240 — fe00240 (Authorization Code sign-in) carries its own
      README/handbook edits. The C3 Postman slice after it carries its own. -->
+<!-- 2026-09-30 (Phase 8 F4): advanced fe00240..efee4a9 — every commit in the range (9a0a83c, 356bac6, 346b1c4, 0012c9a,
+     7613776, bbf172d, bf369ef, d39b6e2, 721d74f, 5cf751b, 800e35c, efee4a9) carries its own Docs: line. 800e35c's deferred
+     "push history" wording was fixed in efee4a9. The F4 push slice after efee4a9 carries its own README/handbook edits. -->

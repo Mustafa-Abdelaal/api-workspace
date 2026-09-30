@@ -16,6 +16,7 @@ final class FieldDTO extends BaseDTO
         public readonly ?string $example = null,
         public readonly ?array $enumValues = null,
         public readonly ?string $resourceId = null,
+        public readonly ?string $description = null,
         private readonly array $provided = [],
     ) {}
 
@@ -30,6 +31,7 @@ final class FieldDTO extends BaseDTO
             example: $data['example'] ?? null,
             enumValues: $data['enum_values'] ?? null,
             resourceId: $data['resource_id'] ?? null,
+            description: $data['description'] ?? null,
             provided: array_keys($data),
         );
     }
@@ -45,6 +47,7 @@ final class FieldDTO extends BaseDTO
             'example' => $this->example,
             'enum_values' => $this->enumValues,
             'resource_id' => $this->resourceId,
+            'description' => $this->description,
         ], array_flip($this->provided));
     }
 

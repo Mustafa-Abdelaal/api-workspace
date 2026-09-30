@@ -14,6 +14,7 @@ use App\Http\Controllers\FieldController;
 use App\Http\Controllers\FolderController;
 use App\Http\Controllers\GlobalVariableController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\IntegrationSyncController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDefaultHeaderController;
@@ -29,6 +30,8 @@ use App\Http\Controllers\ScenarioSuiteController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VariableOverrideController;
+use App\Http\Middleware\AuthenticateIntegration;
+use App\Http\Middleware\LimitSyncPayload;
 use Illuminate\Support\Facades\Route;
 
 Route::get('health', HealthController::class);
@@ -38,6 +41,11 @@ Route::prefix('auth')->group(function () {
     Route::post('register', [AuthController::class, 'register']);
     Route::post('login', [AuthController::class, 'login']);
 });
+
+// The Source Sync push (ADR 027 §5, ADR 028): no Sanctum user — it authenticates as the
+// integration. Throttle, then the 10 MB cap, then the token, then the FormRequest.
+Route::put('integrations/{key}/sync', IntegrationSyncController::class)
+    ->middleware(['throttle:integration-sync', LimitSyncPayload::class, AuthenticateIntegration::class]);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('auth')->group(function () {

@@ -6,6 +6,7 @@ use App\DataTransferObjects\ResourceDTO;
 use App\Models\Endpoint;
 use App\Models\Field;
 use App\Models\Project;
+use App\Models\ProjectIntegration;
 use App\Models\RequestDTO;
 use App\Models\Resource;
 use App\Models\User;
@@ -112,6 +113,33 @@ class ResourceService extends BaseService
         }
 
         $resource->delete();
+    }
+
+    /** Integration path (ADR 027 §3): the project's imported Resources, keyed by `source_key`.
+     *  @return Collection<string, \App\Models\Resource> */
+    public function listSourcedForIntegration(ProjectIntegration $integration): Collection
+    {
+        /** @var Collection<string, \App\Models\Resource> */
+        return $this->getQuery()
+            ->where('project_id', $integration->project_id)
+            ->whereNotNull('source_key')
+            ->get()
+            ->keyBy('source_key');
+    }
+
+    /** Integration path: a new imported Resource, named `$fallbackName` when another Resource in the
+     *  project already has `$name` (ADR 028 §4). A same-named hand-made Resource is not adopted. */
+    public function createForIntegration(ProjectIntegration $integration, string $sourceKey, string $name, string $fallbackName): Resource
+    {
+        $taken = $this->getQuery()->where('project_id', $integration->project_id)->where('name', $name)->exists();
+        $dto = ResourceDTO::fromArray(['name' => $taken ? $fallbackName : $name]);
+
+        /** @var \App\Models\Resource */
+        return $this->getQuery()->create([
+            ...$dto->toArray(),
+            'project_id' => $integration->project_id,
+            'source_key' => $sourceKey,
+        ]);
     }
 
     protected function validateBeforeCreate(Project $project, ResourceDTO $dto): void

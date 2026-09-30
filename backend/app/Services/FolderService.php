@@ -5,6 +5,7 @@ namespace App\Services;
 use App\DataTransferObjects\FolderDTO;
 use App\Models\Folder;
 use App\Models\Project;
+use App\Models\ProjectIntegration;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -73,6 +74,30 @@ class FolderService extends BaseService
     {
         $this->projectMemberService->assertCanEdit($folder->project, $user);
         $folder->delete();
+    }
+
+    /** Integration path (ADR 027 §3): the folder named `$name` under `$parentId` (null = the
+     *  project root), created last among its siblings when there is none (ADR 028 §4). */
+    public function findOrCreateForIntegration(ProjectIntegration $integration, ?string $parentId, string $name): Folder
+    {
+        /** @var Folder|null $folder */
+        $folder = $this->getQuery()
+            ->where('project_id', $integration->project_id)
+            ->where('parent_id', $parentId)
+            ->where('name', $name)
+            ->orderBy('order')
+            ->first();
+        if ($folder !== null) {
+            return $folder;
+        }
+
+        /** @var Project $project */
+        $project = $integration->project;
+        $dto = FolderDTO::fromArray(['name' => $name, 'parent_id' => $parentId]);
+        $this->validateBeforeCreate($project, $dto);
+        $maxOrder = $project->folders()->where('parent_id', $parentId)->max('order') ?? -1;
+
+        return $project->folders()->create([...$dto->toArray(), 'order' => $maxOrder + 1]);
     }
 
     protected function validateBeforeCreate(Project $project, FolderDTO $dto): void

@@ -22,5 +22,15 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('proxy', function (Request $request) {
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
+
+        // Per key *and* client IP: the key is close to public, so a limit on the key alone would let
+        // anyone lock the real sender out by spamming junk tokens (ADR 027 §5). The per-IP cap stops
+        // one client from getting around that by varying the key.
+        RateLimiter::for('integration-sync', function (Request $request) {
+            return [
+                Limit::perMinute(30)->by('key|'.$request->route('key').'|'.$request->ip()),
+                Limit::perMinute(120)->by('ip|'.$request->ip()),
+            ];
+        });
     }
 }

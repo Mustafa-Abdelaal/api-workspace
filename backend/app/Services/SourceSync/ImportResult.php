@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Services\SourceSync;
+
+/** What an import did, in the wire contract's shape (`docs/source-sync.md` §4). */
+final class ImportResult
+{
+    public const STATUS_APPLIED = 'applied';
+
+    public const STATUS_UNCHANGED = 'unchanged';
+
+    public const STATUS_DRY_RUN = 'dry_run';
+
+    public const STATUS_FAILED = 'failed';
+
+    public function __construct(
+        public readonly string $status,
+        /** @var array{added: int, changed: int, removed: int, unchanged: int} */
+        public readonly array $summary,
+        /** @var list<array{key: string, change: string, name: string}> */
+        public readonly array $changes,
+    ) {}
+
+    public function asDryRun(): self
+    {
+        return new self(self::STATUS_DRY_RUN, $this->summary, $this->changes);
+    }
+}

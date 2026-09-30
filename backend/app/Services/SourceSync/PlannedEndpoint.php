@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Services\SourceSync;
+
+/** One operation mapped onto an endpoint (ADR 028 §3–§4). */
+final class PlannedEndpoint
+{
+    public function __construct(
+        public readonly string $key,
+        public readonly string $hash,
+        public readonly string $method,
+        public readonly string $path,
+        /** @var list<string> */
+        public readonly array $pathParamKeys,
+        /** @var list<array{key: string, value: string, enabled: bool}> */
+        public readonly array $queryParams,
+        public readonly string $name,
+        public readonly ?string $description,
+        /** @var list<string> folder names from the root down; empty for the project root */
+        public readonly array $folderPath,
+        public readonly bool $authNone,
+        public readonly ?string $bodyMode,
+        public readonly ?string $body,
+        /** @var list<PlannedField> */
+        public readonly array $requestFields,
+        /** The `schema:<Component>` key of the response Resource. */
+        public readonly ?string $responseResourceKey,
+        /** A generated Resource for an inline response object (`response:<key>`). */
+        public readonly ?PlannedResource $inlineResponse,
+    ) {}
+}

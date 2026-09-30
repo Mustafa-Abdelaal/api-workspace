@@ -32,6 +32,9 @@ class Endpoint extends BaseULIDModel
         'body',
         'body_mode',
         'order',
+        'source_key',
+        'source_hash',
+        'source_removed_at',
     ];
 
     protected function casts(): array
@@ -44,6 +47,7 @@ class Endpoint extends BaseULIDModel
             'headers' => 'array',
             'path_params' => 'array',
             'order' => 'integer',
+            'source_removed_at' => 'datetime',
         ];
     }
 

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\DataTransferObjects\ProjectVariableDTO;
 use App\Models\Project;
+use App\Models\ProjectIntegration;
 use App\Models\ProjectVariable;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
@@ -57,6 +58,16 @@ class ProjectVariableService extends BaseService
     {
         $this->projectMemberService->assertCanEdit($projectVariable->project, $user);
         $projectVariable->delete();
+    }
+
+    /** Integration path (ADR 027 §3): a server variable becomes a project variable from its
+     *  default, only if the project has none with that key yet (ADR 028 §4). */
+    public function createIfMissingForIntegration(ProjectIntegration $integration, string $key, string $value): void
+    {
+        $exists = $this->getQuery()->where('project_id', $integration->project_id)->where('key', $key)->exists();
+        if (! $exists) {
+            $this->getQuery()->create(['project_id' => $integration->project_id, 'key' => $key, 'value' => $value]);
+        }
     }
 
     protected function validateBeforeCreate(Project $project, ProjectVariableDTO $dto): void

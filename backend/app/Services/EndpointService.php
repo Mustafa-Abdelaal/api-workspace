@@ -5,9 +5,11 @@ namespace App\Services;
 use App\DataTransferObjects\EndpointDTO;
 use App\Models\Endpoint;
 use App\Models\Project;
+use App\Models\ProjectIntegration;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -36,9 +38,7 @@ class EndpointService extends BaseService
 
         $data = $dto->toArray();
         if (! array_key_exists('order', $data)) {
-            $folderId = $data['folder_id'] ?? null;
-            $maxOrder = $project->endpoints()->where('folder_id', $folderId)->max('order') ?? -1;
-            $data['order'] = $maxOrder + 1;
+            $data['order'] = $this->nextOrder($project, $data['folder_id'] ?? null);
         }
 
         return $project->endpoints()->create($data);
@@ -114,6 +114,61 @@ class EndpointService extends BaseService
             'body_mode' => $source->body_mode,
             'order' => $maxOrder + 1,
         ]);
+    }
+
+    /** Integration path (ADR 027 §3): the project's imported endpoints (any with a `source_key`).
+     *  @return Collection<int, Endpoint> */
+    public function listSourcedForIntegration(ProjectIntegration $integration): Collection
+    {
+        /** @var Collection<int, Endpoint> */
+        return $this->getQuery()
+            ->where('project_id', $integration->project_id)
+            ->whereNotNull('source_key')
+            ->orderBy('order')
+            ->get();
+    }
+
+    /** Integration path: a new imported endpoint, last among its siblings (ADR 028 §4). */
+    public function createForIntegration(ProjectIntegration $integration, EndpointDTO $dto, string $sourceKey, string $sourceHash): Endpoint
+    {
+        /** @var Project $project */
+        $project = $integration->project;
+        $this->validateBeforeCreate($project, $dto);
+        $data = $dto->toArray();
+
+        return $project->endpoints()->create([
+            ...$data,
+            'order' => $this->nextOrder($project, $data['folder_id'] ?? null),
+            'source_key' => $sourceKey,
+            'source_hash' => $sourceHash,
+        ]);
+    }
+
+    /** Integration path: rewrites an imported endpoint's contract parts and clears a removal mark. */
+    public function updateContractForIntegration(ProjectIntegration $integration, Endpoint $endpoint, EndpointDTO $dto, string $sourceHash): Endpoint
+    {
+        if ($endpoint->project_id !== $integration->project_id) {
+            throw new ModelNotFoundException;
+        }
+        $this->validateBeforeUpdate($endpoint, $dto);
+        $endpoint->update([...$dto->toArray(), 'source_hash' => $sourceHash, 'source_removed_at' => null]);
+
+        return $endpoint;
+    }
+
+    /** Integration path: marks endpoints whose key the pushed document no longer has; never deletes them.
+     *  @param  list<string>  $endpointIds */
+    public function markRemovedForIntegration(ProjectIntegration $integration, array $endpointIds): void
+    {
+        $this->getQuery()
+            ->where('project_id', $integration->project_id)
+            ->whereIn('id', $endpointIds)
+            ->update(['source_removed_at' => now()]);
+    }
+
+    private function nextOrder(Project $project, ?string $folderId): int
+    {
+        return ($project->endpoints()->where('folder_id', $folderId)->max('order') ?? -1) + 1;
     }
 
     protected function validateBeforeCreate(Project $project, EndpointDTO $dto): void

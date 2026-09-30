@@ -22,6 +22,10 @@ class ProjectIntegration extends BaseULIDModel
         'token_last_four',
         'created_by',
         'last_synced_at',
+        'last_status',
+        'last_summary',
+        'last_source',
+        'last_error',
     ];
 
     protected $hidden = [
@@ -32,6 +36,8 @@ class ProjectIntegration extends BaseULIDModel
     {
         return [
             'last_synced_at' => 'datetime',
+            'last_summary' => 'array',
+            'last_source' => 'array',
         ];
     }
 

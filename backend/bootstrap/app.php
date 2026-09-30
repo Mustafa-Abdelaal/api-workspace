@@ -6,6 +6,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\HandleCors;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -17,6 +18,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(HandleCors::class);
         $middleware->api(prepend: ForceJsonResponse::class);
         $middleware->alias(['admin' => EnsureAdmin::class]);
+        // An imported OpenAPI document is data, not form input: an `enum: [""]`, an empty
+        // `example` or a pattern's edge whitespace must reach the importer as sent.
+        $isImport = fn (Request $request) => $request->is('api/integrations/*/sync');
+        $middleware->trimStrings(except: [$isImport]);
+        $middleware->convertEmptyStringsToNull(except: [$isImport]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

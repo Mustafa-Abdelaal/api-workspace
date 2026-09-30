@@ -120,6 +120,31 @@ class ProjectIntegrationService extends BaseService
         ]);
     }
 
+    /** The push credential check (ADR 027 §4): an unknown key and a wrong or missing token are
+     *  indistinguishable to the caller, so keys can't be probed. */
+    public function authenticate(string $key, ?string $token): ?ProjectIntegration
+    {
+        /** @var ProjectIntegration|null $integration */
+        $integration = $this->getQuery()->where('key', $key)->first();
+        if ($integration === null || $token === null || ! hash_equals($integration->token_hash, hash('sha256', $token))) {
+            return null;
+        }
+
+        return $integration;
+    }
+
+    /** The last push that wasn't a dry run (ADR 028 §5); there is no run history. */
+    public function recordPush(ProjectIntegration $integration, string $status, ?array $summary, ?array $source, ?string $error): void
+    {
+        $integration->update([
+            'last_synced_at' => now(),
+            'last_status' => $status,
+            'last_summary' => $summary,
+            'last_source' => $source,
+            'last_error' => $error,
+        ]);
+    }
+
     private function generateToken(): string
     {
         return 'pbi_'.Str::random(40);

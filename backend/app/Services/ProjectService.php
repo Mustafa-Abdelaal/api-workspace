@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\DataTransferObjects\ProjectDTO;
 use App\Models\Project;
+use App\Models\ProjectIntegration;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -104,6 +105,25 @@ class ProjectService extends BaseService
         }
 
         $project->delete();
+    }
+
+    /** Integration path (ADR 027 §3): the integration's project, row-locked so imports into one
+     *  project run one at a time (ADR 028 §2). Call inside a transaction. */
+    public function lockForIntegration(ProjectIntegration $integration): Project
+    {
+        /** @var Project */
+        return $this->getQuery()->whereKey($integration->project_id)->lockForUpdate()->firstOrFail();
+    }
+
+    /** Integration path: an absolute server URL seeds an empty base URL and never overwrites one. */
+    public function seedBaseUrlForIntegration(ProjectIntegration $integration, Project $project, string $baseUrl): void
+    {
+        if ($project->id !== $integration->project_id) {
+            throw new ModelNotFoundException;
+        }
+        if ($project->base_url === null || $project->base_url === '') {
+            $project->update(['base_url' => mb_substr($baseUrl, 0, 500)]);
+        }
     }
 
     /** Name and Description are the owner's; Base URL and Default Auth are project

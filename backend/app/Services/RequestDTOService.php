@@ -5,10 +5,12 @@ namespace App\Services;
 use App\DataTransferObjects\EndpointSchemaDTO;
 use App\Models\Endpoint;
 use App\Models\Project;
+use App\Models\ProjectIntegration;
 use App\Models\RequestDTO;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\ValidationException;
 
 class RequestDTOService extends BaseService
@@ -80,6 +82,25 @@ class RequestDTOService extends BaseService
     {
         $this->projectMemberService->assertCanEdit($requestDTO->endpoint->project, $user);
         $requestDTO->delete();
+    }
+
+    /** Integration path (ADR 027 §3): the endpoint's owned request DTO, if it has one. */
+    public function findOwnedForIntegration(ProjectIntegration $integration, Endpoint $endpoint): ?RequestDTO
+    {
+        if ($endpoint->project_id !== $integration->project_id) {
+            throw new ModelNotFoundException;
+        }
+
+        /** @var RequestDTO|null */
+        return $this->getQuery()->where('endpoint_id', $endpoint->id)->first();
+    }
+
+    /** Integration path: the endpoint's owned request DTO, created when it has none. */
+    public function findOrCreateOwnedForIntegration(ProjectIntegration $integration, Endpoint $endpoint): RequestDTO
+    {
+        /** @var RequestDTO */
+        return $this->findOwnedForIntegration($integration, $endpoint)
+            ?? $this->getQuery()->create(['endpoint_id' => $endpoint->id]);
     }
 
     protected function validateBeforeCreate(Endpoint $endpoint): void

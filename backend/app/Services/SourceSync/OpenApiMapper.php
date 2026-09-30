@@ -1,0 +1,741 @@
+<?php
+
+namespace App\Services\SourceSync;
+
+use App\Enums\FieldType;
+use App\Enums\HttpMethod;
+use stdClass;
+
+/**
+ * Maps an OpenAPI 3.x document onto Postboy's contract model (ADR 028 §2–§4) without touching the
+ * database: endpoint keys and contract hashes, the Resources reachable from 2xx responses, request
+ * DTO fields, folders from `tags[0]`, and server seeding. Only standard OpenAPI is read; `x-postboy`
+ * is ignored.
+ */
+final class OpenApiMapper
+{
+    /** Longer keys don't fit the `source_key` index (700, with room for `response:`); such operations are skipped. */
+    private const MAX_KEY_LENGTH = 680;
+
+    private const MAX_NAME_LENGTH = 255;
+
+    /** `schema:` plus the component name must fit `resources.source_key` (700); longer ones stay unlinked. */
+    private const MAX_COMPONENT_LENGTH = 690;
+
+    /** `project_variables.key` is 255 characters; a longer server variable stays a path parameter. */
+    private const MAX_VARIABLE_LENGTH = 255;
+
+    private const MAX_RESOLVE_STEPS = 64;
+
+    private SpecResolver $resolver;
+
+    /** @var array<string, array> component name => its resolved schema, in discovery order */
+    private array $reachable = [];
+
+    /** @var array<string, string> */
+    private array $serverVariables = [];
+
+    public function map(array $spec): ImportPlan
+    {
+        $this->resolver = new SpecResolver($spec);
+        $this->reachable = [];
+
+        $server = is_array($spec['servers'][0] ?? null) ? $spec['servers'][0] : [];
+        $this->serverVariables = $this->readServerVariables($server);
+        $operations = $this->operations($spec);
+
+        // Pass 1: the components 2xx responses reach are the ones that become Resources, and the
+        // only ones a request field may link to.
+        foreach ($operations as $i => $operation) {
+            $resolved = $operation['responseSchema'] !== null ? $this->resolve($operation['responseSchema']) : null;
+            $operations[$i]['response'] = $resolved;
+            if ($resolved === null) {
+                continue;
+            }
+            $this->reach($resolved);
+            if (! $this->isLinkable($resolved) && $this->hasProperties($resolved['schema'])) {
+                foreach ($this->properties($resolved['schema']) as $property) {
+                    $this->reach($this->resolve($property));
+                }
+            }
+        }
+
+        $resources = [];
+        foreach ($this->reachable as $component => $schema) {
+            $segments = explode('.', $component);
+            $resources[] = new PlannedResource(
+                sourceKey: 'schema:'.$component,
+                name: $this->limit(end($segments)),
+                fallbackName: $this->limit($component),
+                fields: $this->fields($schema, $component),
+            );
+        }
+
+        return new ImportPlan(
+            endpoints: array_map(fn (array $operation) => $this->endpoint($operation), $operations),
+            resources: $resources,
+            baseUrl: $this->baseUrl($server),
+            serverVariables: $this->serverVariables,
+        );
+    }
+
+    /** @return list<array{key: string, method: string, path: string, operation: array, parameters: list<array>, responseSchema: ?array, response?: ?array}> */
+    private function operations(array $spec): array
+    {
+        $operations = [];
+        $seen = [];
+        $paths = is_array($spec['paths'] ?? null) ? $spec['paths'] : [];
+
+        foreach ($paths as $path => $item) {
+            $path = (string) $path;
+            if (! is_array($item) || ! str_starts_with($path, '/')) {
+                continue;
+            }
+            $shared = $this->list($item['parameters'] ?? null);
+
+            // Document order within a path item; HEAD, OPTIONS and TRACE have no endpoint method.
+            foreach ($item as $verb => $operation) {
+                $method = HttpMethod::tryFrom(strtoupper((string) $verb));
+                if ($method === null || ! is_array($operation)) {
+                    continue;
+                }
+                $key = $method->value.' '.preg_replace('/\{[^{}\/]*\}/', '{}', $path);
+                // Two operations that normalize to the same key: the first in document order wins.
+                if (isset($seen[$key]) || strlen($key) > self::MAX_KEY_LENGTH) {
+                    continue;
+                }
+                $seen[$key] = true;
+
+                $operations[] = [
+                    'key' => $key,
+                    'method' => $method->value,
+                    'path' => $path,
+                    'operation' => $operation,
+                    'parameters' => $this->parameters([...$shared, ...$this->list($operation['parameters'] ?? null)]),
+                    'responseSchema' => $this->successSchema($operation),
+                ];
+            }
+        }
+
+        return $operations;
+    }
+
+    /** @param array{key: string, method: string, path: string, operation: array, parameters: list<array>, responseSchema: ?array, response?: ?array} $operation */
+    private function endpoint(array $operation): PlannedEndpoint
+    {
+        $spec = $operation['operation'];
+        $name = $this->endpointName($spec, $operation['method'], $operation['path']);
+
+        $pathParamKeys = [];
+        $path = preg_replace_callback('/\{([^{}\/]+?)\??\}/', function (array $match) use (&$pathParamKeys): string {
+            if (array_key_exists($match[1], $this->serverVariables)) {
+                return '{{'.$match[1].'}}';
+            }
+            $pathParamKeys[] = $match[1];
+
+            return ':'.$match[1];
+        }, $operation['path']);
+
+        $queryParams = [];
+        foreach ($operation['parameters'] as $parameter) {
+            if ($parameter['in'] !== 'query') {
+                continue;
+            }
+            $schema = is_array($parameter['schema'] ?? null) ? $parameter['schema'] : [];
+            $queryParams[] = [
+                'key' => $parameter['name'],
+                'value' => self::stringify($parameter['example'] ?? $schema['example'] ?? $schema['default'] ?? null) ?? '',
+                'enabled' => ($parameter['required'] ?? false) === true,
+            ];
+        }
+
+        [$bodyMode, $requestSchema] = $this->requestBody($spec);
+        $requestFields = [];
+        if ($requestSchema !== null) {
+            $resolved = $this->resolve($requestSchema);
+            if ($this->hasProperties($resolved['schema'])) {
+                $requestFields = $this->fields($resolved['schema'], null);
+            }
+        }
+
+        $responseResourceKey = null;
+        $inlineResponse = null;
+        $response = $operation['response'] ?? null;
+        if ($response !== null) {
+            if ($this->isLinkable($response)) {
+                $responseResourceKey = 'schema:'.$response['component'];
+            } elseif ($this->isArray($response['schema'])) {
+                $items = $this->resolve($response['schema']['items'] ?? null);
+                $responseResourceKey = $this->isLinkable($items) ? 'schema:'.$items['component'] : null;
+            } elseif ($this->hasProperties($response['schema'])) {
+                $inlineName = $this->limit($name.' Response');
+                $inlineResponse = new PlannedResource(
+                    sourceKey: 'response:'.$operation['key'],
+                    name: $inlineName,
+                    fallbackName: $inlineName,
+                    fields: $this->fields($response['schema'], null),
+                );
+            }
+        }
+
+        $tag = $this->list($spec['tags'] ?? null)[0] ?? null;
+        $folderPath = is_string($tag)
+            ? array_values(array_filter(array_map(
+                fn (string $segment) => $this->limit($this->humanizeTag($segment)),
+                explode('/', $tag),
+            ), fn (string $segment) => $segment !== ''))
+            : [];
+
+        $security = array_key_exists('security', $spec) ? $spec['security'] : null;
+
+        return new PlannedEndpoint(
+            key: $operation['key'],
+            hash: $this->resolver->hash([
+                'method' => $operation['method'],
+                'path' => $operation['path'],
+                'parameters' => $this->contractParameters($operation['parameters']),
+                'requestBody' => $this->resolver->deref($spec['requestBody'] ?? null),
+                'response' => $operation['responseSchema'],
+            ]),
+            method: $operation['method'],
+            path: $path,
+            pathParamKeys: array_values(array_unique($pathParamKeys)),
+            queryParams: $queryParams,
+            name: $name,
+            description: is_string($spec['description'] ?? null) && trim($spec['description']) !== '' ? $spec['description'] : null,
+            folderPath: $folderPath,
+            authNone: $security === [],
+            bodyMode: $requestFields === [] ? null : $bodyMode,
+            body: $requestFields === [] ? null : $this->body($bodyMode, $requestFields),
+            requestFields: $requestFields,
+            responseResourceKey: $responseResourceKey,
+            inlineResponse: $inlineResponse,
+        );
+    }
+
+    /** @return list<PlannedField> */
+    private function fields(array $schema, ?string $owner): array
+    {
+        $required = array_map('strval', $this->list($schema['required'] ?? null));
+        $fields = [];
+        foreach ($this->properties($schema) as $name => $property) {
+            $fields[] = $this->field($name, $property, in_array($name, $required, true), $owner);
+        }
+
+        return $fields;
+    }
+
+    private function field(string $name, array $property, bool $required, ?string $owner): PlannedField
+    {
+        $resolved = $this->resolve($property);
+        $schema = $resolved['schema'];
+        // The property's own keywords (a sibling description, default…) win over the target's.
+        $facts = array_merge($schema, array_diff_key($property, array_flip(['$ref', 'anyOf', 'oneOf', 'allOf'])));
+
+        $types = $this->types($facts);
+        $nullable = $resolved['nullable'] || $types['nullable'];
+        $type = $types['type'];
+        $notes = [];
+        $alternatives = [...$resolved['alternatives'], ...$types['others']];
+        $resourceKey = null;
+
+        if ($this->isLinkable($resolved)) {
+            $type = FieldType::ObjectType->value;
+            $resourceKey = $this->link($resolved['component'], $owner, $notes);
+        } elseif ($type === FieldType::ArrayType->value) {
+            $items = $this->resolve($schema['items'] ?? null);
+            if ($this->isLinkable($items)) {
+                $resourceKey = $this->link($items['component'], $owner, $notes);
+            }
+        }
+
+        $enumValues = null;
+        $enum = $this->list($facts['enum'] ?? null);
+        if ($enum !== [] && $resourceKey === null && $type !== FieldType::ArrayType->value) {
+            $type = FieldType::Enum->value;
+            $nullable = $nullable || in_array(null, $enum, true);
+            $enumValues = array_values(array_map(
+                fn (mixed $value) => (string) self::stringify($value),
+                array_filter($enum, fn (mixed $value) => $value !== null),
+            ));
+        }
+
+        $isFile = ($facts['format'] ?? null) === 'binary' || isset($facts['contentMediaType']);
+        if ($isFile) {
+            $type = FieldType::String->value;
+        }
+        if ($type === null) {
+            $type = FieldType::String->value;
+            $notes[] = 'any type';
+        }
+
+        $example = $facts['example'] ?? $this->list($facts['examples'] ?? null)[0] ?? null;
+        $default = $facts['default'] ?? null;
+
+        $description = is_string($property['description'] ?? null)
+            ? $property['description']
+            : ($resolved['component'] === null && is_string($schema['description'] ?? null) ? $schema['description'] : null);
+
+        return new PlannedField(
+            name: $this->limit($name),
+            type: $type,
+            required: $required,
+            nullable: $nullable,
+            defaultValue: self::stringify($default),
+            example: self::stringify($example),
+            enumValues: $enumValues,
+            resourceKey: $resourceKey,
+            description: $this->describe($description, $facts, $isFile, $alternatives, $notes),
+            sample: $example ?? $default ?? $this->placeholder($type, $enumValues),
+        );
+    }
+
+    /** A field may not link to the Resource that contains it (FieldService rejects that). */
+    private function link(string $component, ?string $owner, array &$notes): ?string
+    {
+        if ($component === $owner) {
+            $notes[] = 'self-reference';
+
+            return null;
+        }
+
+        return isset($this->reachable[$component]) ? 'schema:'.$component : null;
+    }
+
+    /** `format: date · max 255` — the readable constraints that `fields` has no columns for. */
+    private function describe(?string $description, array $facts, bool $isFile, array $alternatives, array $notes): ?string
+    {
+        $parts = [];
+        if ($description !== null && trim($description) !== '') {
+            $parts[] = trim($description);
+        }
+        if (is_string($facts['format'] ?? null) && ! $isFile) {
+            $parts[] = 'format: '.$facts['format'];
+        }
+        foreach (['minLength' => 'min', 'minimum' => 'min', 'maxLength' => 'max', 'maximum' => 'max'] as $keyword => $label) {
+            if (is_int($facts[$keyword] ?? null) || is_float($facts[$keyword] ?? null)) {
+                $parts[] = $label.' '.$facts[$keyword];
+            }
+        }
+        if (is_string($facts['pattern'] ?? null)) {
+            $parts[] = 'pattern: '.$facts['pattern'];
+        }
+        if (array_key_exists('const', $facts)) {
+            $parts[] = 'const: '.self::stringify($facts['const']);
+        }
+        if ($isFile) {
+            $parts[] = 'file';
+        }
+        if ($alternatives !== []) {
+            $parts[] = 'or: '.implode(', ', array_unique($alternatives));
+        }
+
+        $parts = [...$parts, ...$notes];
+
+        return $parts === [] ? null : implode(' · ', $parts);
+    }
+
+    /**
+     * Resolves `$ref`s, `anyOf`/`oneOf` (a null branch sets nullable; the first branch that isn't an
+     * empty object wins) and `allOf` (Scramble's `[$ref, {required}]` wrapper is the `$ref`; any other
+     * `allOf` is flattened) down to one concrete schema.
+     *
+     * @return array{schema: array, component: ?string, nullable: bool, alternatives: list<string>}
+     */
+    private function resolve(mixed $schema, array $visited = []): array
+    {
+        $component = null;
+        $nullable = false;
+        $alternatives = [];
+
+        for ($step = 0; $step < self::MAX_RESOLVE_STEPS; $step++) {
+            if (! is_array($schema)) {
+                $schema = [];
+                break;
+            }
+
+            if (is_string($schema['$ref'] ?? null)) {
+                $ref = $schema['$ref'];
+                if (isset($visited[$ref])) {
+                    $schema = [];
+                    break;
+                }
+                $visited[$ref] = true;
+                $component = SpecResolver::componentName($ref) ?? $component;
+                $schema = $this->resolver->target($ref) ?? [];
+
+                continue;
+            }
+
+            $branches = $this->list($schema['anyOf'] ?? $schema['oneOf'] ?? null);
+            if ($branches !== []) {
+                $chosen = null;
+                foreach ($branches as $branch) {
+                    if ($this->isNullSchema($branch)) {
+                        $nullable = true;
+                    } elseif (! $this->isEmptyObject($branch)) {
+                        if ($chosen === null) {
+                            $chosen = $branch;
+                        } else {
+                            $alternatives[] = $this->label($branch);
+                        }
+                    }
+                }
+                $schema = $chosen ?? [];
+                if ($chosen === null) {
+                    break;
+                }
+
+                continue;
+            }
+
+            $members = $this->list($schema['allOf'] ?? null);
+            if ($members !== []) {
+                $wrapped = $this->wrappedRef($members);
+                if ($wrapped !== null) {
+                    $schema = $wrapped;
+
+                    continue;
+                }
+                $schema = $this->flatten($members, $visited);
+            }
+
+            break;
+        }
+
+        return ['schema' => $schema, 'component' => $component, 'nullable' => $nullable, 'alternatives' => $alternatives];
+    }
+
+    /** `allOf: [$ref X, {required: [...]}]` — one `$ref` plus objects without properties — is X. */
+    private function wrappedRef(array $members): ?array
+    {
+        $refs = array_values(array_filter($members, fn (mixed $member) => is_array($member) && isset($member['$ref'])));
+        if (count($refs) !== 1) {
+            return null;
+        }
+        foreach ($members as $member) {
+            if ($member === $refs[0] || ! is_array($member)) {
+                continue;
+            }
+            foreach (['properties', 'items', '$ref', 'allOf', 'anyOf', 'oneOf'] as $keyword) {
+                if (! empty($member[$keyword])) {
+                    return null;
+                }
+            }
+        }
+
+        return $refs[0];
+    }
+
+    private function flatten(array $members, array $visited): array
+    {
+        $properties = [];
+        $required = [];
+        foreach ($members as $member) {
+            $schema = $this->resolve($member, $visited)['schema'];
+            $properties = array_replace($properties, $this->properties($schema));
+            $required = [...$required, ...$this->list($schema['required'] ?? null)];
+        }
+
+        return ['type' => 'object', 'properties' => $properties, 'required' => array_values(array_unique($required, SORT_REGULAR))];
+    }
+
+    private function reach(array $resolved): void
+    {
+        if ($this->isLinkable($resolved)) {
+            $this->markReachable($resolved['component'], $resolved['schema']);
+
+            return;
+        }
+        if ($this->isArray($resolved['schema'])) {
+            $items = $this->resolve($resolved['schema']['items'] ?? null);
+            if ($this->isLinkable($items)) {
+                $this->markReachable($items['component'], $items['schema']);
+            }
+        }
+    }
+
+    private function markReachable(string $component, array $schema): void
+    {
+        if (isset($this->reachable[$component]) || strlen($component) > self::MAX_COMPONENT_LENGTH) {
+            return;
+        }
+        $this->reachable[$component] = $schema;
+        foreach ($this->properties($schema) as $property) {
+            $this->reach($this->resolve($property));
+        }
+    }
+
+    /** A component with properties becomes a Resource; an empty object or a scalar/array component doesn't. */
+    private function isLinkable(array $resolved): bool
+    {
+        return $resolved['component'] !== null && $this->hasProperties($resolved['schema']);
+    }
+
+    /** @return array{type: ?string, nullable: bool, others: list<string>} */
+    private function types(array $facts): array
+    {
+        $declared = $facts['type'] ?? null;
+        $types = is_string($declared) ? [$declared] : array_values(array_filter($this->list($declared), 'is_string'));
+        $nullable = in_array('null', $types, true) || ($facts['nullable'] ?? false) === true;
+        $types = array_values(array_diff($types, ['null']));
+
+        if ($types === []) {
+            $types = match (true) {
+                $this->hasProperties($facts) => ['object'],
+                isset($facts['items']) => ['array'],
+                is_bool($facts['const'] ?? null) => ['boolean'],
+                is_int($facts['const'] ?? null) => ['integer'],
+                is_float($facts['const'] ?? null) => ['number'],
+                is_string($facts['const'] ?? null) => ['string'],
+                default => [],
+            };
+        }
+
+        $type = match ($types[0] ?? null) {
+            'string' => FieldType::String->value,
+            'integer' => FieldType::Integer->value,
+            'number' => FieldType::Number->value,
+            'boolean' => FieldType::Boolean->value,
+            'array' => FieldType::ArrayType->value,
+            'object' => FieldType::ObjectType->value,
+            default => null,
+        };
+
+        return ['type' => $type, 'nullable' => $nullable, 'others' => array_slice($types, 1)];
+    }
+
+    private function isArray(array $schema): bool
+    {
+        return $this->types($schema)['type'] === FieldType::ArrayType->value;
+    }
+
+    private function hasProperties(array $schema): bool
+    {
+        return $this->properties($schema) !== [];
+    }
+
+    /** @return array<string, array> */
+    private function properties(array $schema): array
+    {
+        if (! is_array($schema['properties'] ?? null)) {
+            return [];
+        }
+        $properties = [];
+        foreach ($schema['properties'] as $name => $property) {
+            if (is_array($property)) {
+                $properties[(string) $name] = $property;
+            }
+        }
+
+        return $properties;
+    }
+
+    private function isNullSchema(mixed $schema): bool
+    {
+        return is_array($schema) && (($schema['type'] ?? null) === 'null' || ($schema['type'] ?? null) === ['null']);
+    }
+
+    /** `{}` or `type: object` with no properties, `$ref`, `items` or composition — the `anyOf` filler. */
+    private function isEmptyObject(mixed $schema): bool
+    {
+        if (! is_array($schema)) {
+            return true;
+        }
+        foreach (['$ref', 'items', 'allOf', 'anyOf', 'oneOf', 'enum', 'const'] as $keyword) {
+            if (isset($schema[$keyword])) {
+                return false;
+            }
+        }
+        $type = $schema['type'] ?? 'object';
+
+        return ($type === 'object' || $type === ['object']) && ! $this->hasProperties($schema);
+    }
+
+    private function label(mixed $branch): string
+    {
+        if (is_array($branch) && is_string($branch['$ref'] ?? null)) {
+            $segments = explode('.', SpecResolver::componentName($branch['$ref']) ?? $branch['$ref']);
+
+            return (string) end($segments);
+        }
+        $type = is_array($branch) ? ($branch['type'] ?? 'object') : 'object';
+
+        return is_array($type) ? implode('/', array_filter($type, 'is_string')) : (string) $type;
+    }
+
+    /** Operation and path-item parameters merged (the operation's win), `$ref`s followed. @return list<array> */
+    private function parameters(array $parameters): array
+    {
+        $merged = [];
+        foreach ($parameters as $parameter) {
+            $parameter = $this->resolver->deref($parameter);
+            if ($parameter === null || ! is_string($parameter['name'] ?? null) || ! is_string($parameter['in'] ?? null)) {
+                continue;
+            }
+            $merged[$parameter['in'].':'.$parameter['name']] = $parameter;
+        }
+
+        return array_values($merged);
+    }
+
+    /** The path and query parameters, sorted so a reordering alone doesn't change the hash. @return list<array> */
+    private function contractParameters(array $parameters): array
+    {
+        $contract = array_values(array_filter($parameters, fn (array $parameter) => in_array($parameter['in'], ['path', 'query'], true)));
+        usort($contract, fn (array $a, array $b) => [$a['in'], $a['name']] <=> [$b['in'], $b['name']]);
+
+        return $contract;
+    }
+
+    /** The first of `200`, `201`, then any other 2xx; its JSON schema, if it has one. */
+    private function successSchema(array $operation): ?array
+    {
+        $responses = is_array($operation['responses'] ?? null) ? $operation['responses'] : [];
+        $codes = array_map('strval', array_keys($responses));
+        $code = match (true) {
+            in_array('200', $codes, true) => '200',
+            in_array('201', $codes, true) => '201',
+            default => array_values(array_filter($codes, fn (string $code) => preg_match('/^2(\d\d|XX)$/i', $code) === 1))[0] ?? null,
+        };
+        if ($code === null) {
+            return null;
+        }
+
+        $response = $this->resolver->deref($responses[$code]);
+
+        return $this->mediaSchema($response['content'] ?? null, fn (string $mediaType) => $this->isJson($mediaType));
+    }
+
+    /** @return array{0: ?string, 1: ?array} the body mode and the request schema */
+    private function requestBody(array $operation): array
+    {
+        $content = $this->resolver->deref($operation['requestBody'] ?? null)['content'] ?? null;
+
+        $json = $this->mediaSchema($content, fn (string $mediaType) => $this->isJson($mediaType));
+        if ($json !== null) {
+            return ['raw', $json];
+        }
+        $form = $this->mediaSchema($content, fn (string $mediaType) => $mediaType === 'multipart/form-data');
+
+        return $form !== null ? ['form', $form] : [null, null];
+    }
+
+    private function mediaSchema(mixed $content, callable $accepts): ?array
+    {
+        if (! is_array($content)) {
+            return null;
+        }
+        foreach ($content as $mediaType => $media) {
+            if ($accepts(strtolower(trim(explode(';', (string) $mediaType)[0]))) && is_array($media)) {
+                return is_array($media['schema'] ?? null) ? $media['schema'] : null;
+            }
+        }
+
+        return null;
+    }
+
+    private function isJson(string $mediaType): bool
+    {
+        return $mediaType === 'application/json' || str_ends_with($mediaType, '+json');
+    }
+
+    /** A JSON skeleton for Raw, or the Form editor's `{ key: value }` rows, on create only. @param list<PlannedField> $fields */
+    private function body(?string $mode, array $fields): ?string
+    {
+        $values = [];
+        foreach ($fields as $field) {
+            $values[$field->name] = $mode === 'form'
+                ? (self::stringify($field->sample instanceof stdClass ? null : $field->sample) ?? '')
+                : $field->sample;
+        }
+
+        $json = json_encode($values, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+
+        // Two-space indentation, as the editor writes it.
+        return preg_replace_callback('/^(?: {4})+/m', fn (array $indent) => str_repeat('  ', intdiv(strlen($indent[0]), 4)), $json);
+    }
+
+    private function placeholder(string $type, ?array $enumValues): mixed
+    {
+        return match ($type) {
+            FieldType::Integer->value, FieldType::Number->value => 0,
+            FieldType::Boolean->value => false,
+            FieldType::ArrayType->value => [],
+            FieldType::ObjectType->value => new stdClass,
+            FieldType::Enum->value => $enumValues[0] ?? '',
+            default => '',
+        };
+    }
+
+    /** `summary` → humanized `operationId` → `METHOD path`. */
+    private function endpointName(array $operation, string $method, string $path): string
+    {
+        if (is_string($operation['summary'] ?? null) && trim($operation['summary']) !== '') {
+            return $this->limit(trim($operation['summary']));
+        }
+        if (is_string($operation['operationId'] ?? null) && trim($operation['operationId']) !== '') {
+            // cashRegisterActivity.startShift → "Cash register activity start shift"
+            $words = preg_replace('/(?<=[a-z0-9])(?=[A-Z])/', ' ', $operation['operationId']);
+            $words = strtolower(trim((string) preg_replace('/[._\-\s]+/', ' ', (string) $words)));
+
+            return $this->limit(ucfirst($words));
+        }
+
+        return $this->limit($method.' '.$path);
+    }
+
+    /** PosCart → "Pos Cart", NotProduction → "Not Production". */
+    private function humanizeTag(string $segment): string
+    {
+        $words = preg_replace('/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/', ' ', trim($segment));
+
+        return ucfirst(trim((string) preg_replace('/[_\-\s]+/', ' ', (string) $words)));
+    }
+
+    /** @return array<string, string> */
+    private function readServerVariables(array $server): array
+    {
+        $variables = [];
+        foreach (is_array($server['variables'] ?? null) ? $server['variables'] : [] as $name => $variable) {
+            if (strlen((string) $name) > self::MAX_VARIABLE_LENGTH) {
+                continue;
+            }
+            $variables[(string) $name] = self::stringify(is_array($variable) ? ($variable['default'] ?? null) : null) ?? '';
+        }
+
+        return $variables;
+    }
+
+    /** Only an absolute server URL seeds the base URL; a relative one (`/`) leaves it to the user. */
+    private function baseUrl(array $server): ?string
+    {
+        $url = $server['url'] ?? null;
+        if (! is_string($url) || preg_match('#^[a-z][a-z0-9+.\-]*://#i', $url) !== 1) {
+            return null;
+        }
+
+        return rtrim((string) preg_replace('/\{([^{}\/]+)\}/', '{{$1}}', $url), '/');
+    }
+
+    private function limit(string $value): string
+    {
+        return mb_substr($value, 0, self::MAX_NAME_LENGTH);
+    }
+
+    /** @return list<mixed> */
+    private function list(mixed $value): array
+    {
+        return is_array($value) && array_is_list($value) ? $value : [];
+    }
+
+    private static function stringify(mixed $value): ?string
+    {
+        return match (true) {
+            $value === null => null,
+            is_bool($value) => $value ? 'true' : 'false',
+            is_scalar($value) => (string) $value,
+            default => json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: null,
+        };
+    }
+}

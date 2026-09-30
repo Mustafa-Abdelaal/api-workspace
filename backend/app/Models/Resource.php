@@ -18,6 +18,7 @@ class Resource extends BaseULIDModel
         'parent_id',
         'name',
         'description',
+        'source_key',
     ];
 
     protected static function booted(): void

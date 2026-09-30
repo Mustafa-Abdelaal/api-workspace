@@ -21,6 +21,7 @@ class Field extends BaseULIDModel
         'nullable',
         'default_value',
         'example',
+        'description',
         'enum_values',
         'resource_id',
     ];
