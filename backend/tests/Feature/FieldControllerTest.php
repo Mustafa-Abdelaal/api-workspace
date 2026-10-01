@@ -258,6 +258,36 @@ class FieldControllerTest extends TestCase
         $this->assertDatabaseHas('fields', ['fieldable_id' => $dto->id, 'default_value' => 'viewer']);
     }
 
+    public function test_store_for_dto_persists_description(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)->postJson("/api/dtos/{$dto->id}/fields", [
+            'name' => 'born_on',
+            'type' => 'string',
+            'description' => 'format: date',
+        ])->assertStatus(201)->assertJsonPath('data.description', 'format: date');
+
+        $this->assertDatabaseHas('fields', ['fieldable_id' => $dto->id, 'description' => 'format: date']);
+    }
+
+    public function test_store_for_dto_rejects_a_description_over_10000_characters(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)->postJson("/api/dtos/{$dto->id}/fields", [
+            'name' => 'notes',
+            'type' => 'string',
+            'description' => str_repeat('a', 10001),
+        ])->assertStatus(422)->assertJsonValidationErrors(['description']);
+    }
+
     public function test_store_for_dto_returns_404_for_another_users_dto(): void
     {
         $user = User::factory()->create();
@@ -643,6 +673,34 @@ class FieldControllerTest extends TestCase
         $this->assertDatabaseHas('fields', ['id' => $field->id, 'name' => 'new_name']);
     }
 
+    public function test_update_edits_and_clears_an_imported_description(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+            'name' => 'email',
+            'type' => FieldType::String->value,
+            'description' => 'format: email · max 255',
+        ]);
+
+        $this->actingAs($user)->getJson("/api/fields/{$field->id}")
+            ->assertStatus(200)->assertJsonPath('data.description', 'format: email · max 255');
+
+        $this->actingAs($user)->putJson("/api/fields/{$field->id}", ['description' => 'Where receipts go'])
+            ->assertStatus(200)->assertJsonPath('data.description', 'Where receipts go');
+        $this->assertSame('Where receipts go', $field->fresh()->description);
+
+        $this->actingAs($user)->putJson("/api/fields/{$field->id}", ['name' => 'contact_email'])
+            ->assertStatus(200)->assertJsonPath('data.description', 'Where receipts go');
+
+        $this->actingAs($user)->putJson("/api/fields/{$field->id}", ['description' => null])
+            ->assertStatus(200)->assertJsonPath('data.description', null);
+        $this->assertNull($field->fresh()->description);
+    }
+
     public function test_update_modifies_dto_owned_field_for_owner(): void
     {
         $user = User::factory()->create();
@@ -958,6 +1016,43 @@ class FieldControllerTest extends TestCase
         $this->assertDatabaseHas('fields', ['name' => 'id', 'fieldable_id' => $dto->id]);
         $this->assertDatabaseHas('fields', ['name' => 'email', 'fieldable_id' => $dto->id]);
         $this->assertDatabaseHas('fields', ['name' => 'age', 'fieldable_id' => $dto->id]);
+    }
+
+    public function test_store_batch_for_dto_persists_descriptions_and_rejects_one_over_the_cap(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)->postJson("/api/dtos/{$dto->id}/fields/batch", [
+            'fields' => [
+                ['name' => 'born_on', 'type' => 'string', 'description' => 'format: date'],
+                ['name' => 'age', 'type' => 'integer'],
+            ],
+        ])->assertStatus(201)
+            ->assertJsonPath('data.0.description', 'format: date')
+            ->assertJsonPath('data.1.description', null);
+
+        $this->assertDatabaseHas('fields', ['fieldable_id' => $dto->id, 'name' => 'born_on', 'description' => 'format: date']);
+        $this->assertDatabaseHas('fields', ['fieldable_id' => $dto->id, 'name' => 'age', 'description' => null]);
+
+        $this->actingAs($user)->postJson("/api/dtos/{$dto->id}/fields/batch", [
+            'fields' => [['name' => 'notes', 'type' => 'string', 'description' => str_repeat('a', 10001)]],
+        ])->assertStatus(422)->assertJsonValidationErrors(['fields.0.description']);
+    }
+
+    public function test_store_batch_for_resource_persists_a_description(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)->postJson("/api/resources/{$resource->id}/fields/batch", [
+            'fields' => [['name' => 'email', 'type' => 'string', 'description' => 'format: email · max 255']],
+        ])->assertStatus(201)->assertJsonPath('data.0.description', 'format: email · max 255');
+
+        $this->assertDatabaseHas('fields', ['fieldable_id' => $resource->id, 'name' => 'email', 'description' => 'format: email · max 255']);
     }
 
     public function test_store_batch_for_dto_returns_404_for_another_users_dto(): void

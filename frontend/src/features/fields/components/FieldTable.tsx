@@ -44,6 +44,7 @@ function toCreatePayload(form: FieldForm): CreateFieldPayload {
     nullable: form.nullable,
     default_value: form.default_value.trim() || null,
     example: form.example.trim() || null,
+    description: form.description.trim() || null,
     enum_values: form.type === 'enum'
       ? form.enum_values_text.split(',').map((v) => v.trim()).filter(Boolean)
       : null,
@@ -108,6 +109,7 @@ export function FieldTable({
               nullable: field.nullable,
               default_value: field.default_value,
               example: field.example,
+              description: field.description,
               enum_values: field.enum_values,
               resource_id: field.resource_id,
             }]),
@@ -124,7 +126,8 @@ export function FieldTable({
         <span className="w-16 shrink-0">Type</span>
         <span className="w-8 text-center shrink-0">Req</span>
         <span className="w-8 text-center shrink-0">Null</span>
-        <span className="flex-1">Default</span>
+        <span className="w-24 shrink-0">Default</span>
+        <span className="flex-1">Description</span>
       </div>
 
       {/* Loading */}

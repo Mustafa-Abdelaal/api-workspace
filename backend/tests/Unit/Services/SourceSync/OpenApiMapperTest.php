@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Services\SourceSync;
 
+use App\DataTransferObjects\FieldDTO;
 use App\Services\SourceSync\ImportPlan;
 use App\Services\SourceSync\OpenApiMapper;
 use App\Services\SourceSync\PlannedEndpoint;
@@ -197,6 +198,23 @@ class OpenApiMapperTest extends TestCase
         $this->assertSame('array', $children->type);
         $this->assertNull($children->resourceKey);
         $this->assertSame('self-reference', $children->description);
+    }
+
+    public function test_a_description_longer_than_the_field_editors_accept_is_cut_to_fit(): void
+    {
+        $plan = $this->map(
+            ['/notes' => ['get' => ['responses' => $this->ok(['$ref' => '#/components/schemas/Note'])]]],
+            ['Note' => ['type' => 'object', 'properties' => [
+                'body' => ['type' => 'string', 'format' => 'markdown', 'description' => str_repeat('é', 10010)],
+                'title' => ['type' => 'string', 'description' => str_repeat('a', 9990), 'maxLength' => 255],
+            ]]],
+        );
+
+        $fields = $this->resource($plan, 'schema:Note')->fields;
+        $body = (string) $this->field($fields, 'body')->description;
+        $this->assertSame(FieldDTO::DESCRIPTION_MAX, mb_strlen($body));
+        $this->assertStringEndsWith('é…', $body, 'cut by characters, not bytes');
+        $this->assertSame(str_repeat('a', 9990).' · max 255', $this->field($fields, 'title')->description, 'exactly at the cap is kept whole');
     }
 
     public function test_only_components_reachable_from_a_2xx_response_become_resources(): void

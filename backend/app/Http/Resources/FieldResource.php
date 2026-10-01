@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Field;
 use App\Models\RequestDTO;
 use App\Models\Resource;
 use Illuminate\Http\Request;
@@ -11,6 +12,9 @@ class FieldResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        /** @var Field $field */
+        $field = $this->resource;
+
         return [
             'id' => $this->id,
             'fieldable_id' => $this->fieldable_id,
@@ -25,6 +29,7 @@ class FieldResource extends JsonResource
             'nullable' => $this->nullable,
             'default_value' => $this->default_value,
             'example' => $this->example,
+            'description' => $field->description,
             'enum_values' => $this->enum_values,
             'resource_id' => $this->resource_id,
             'created_at' => $this->created_at,

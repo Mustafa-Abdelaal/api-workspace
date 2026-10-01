@@ -17,6 +17,9 @@ export interface Field {
   nullable: boolean
   default_value: string | null
   example: string | null
+  /** Free text; an OpenAPI import fills it with the schema's description and readable
+   *  constraints (`format: date · max 255`). */
+  description: string | null
   enum_values: string[] | null
   resource_id: string | null
   created_at: string
@@ -30,6 +33,7 @@ export interface CreateFieldPayload {
   nullable?: boolean
   default_value?: string | null
   example?: string | null
+  description?: string | null
   enum_values?: string[] | null
   resource_id?: string | null
 }
@@ -41,6 +45,7 @@ export interface UpdateFieldPayload {
   nullable?: boolean
   default_value?: string | null
   example?: string | null
+  description?: string | null
   enum_values?: string[] | null
   resource_id?: string | null
 }

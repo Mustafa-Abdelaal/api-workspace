@@ -14,6 +14,7 @@ const mockField: Field = {
   nullable: false,
   default_value: null,
   example: 'user@example.com',
+  description: null,
   enum_values: null,
   resource_id: null,
   created_at: '2026-01-01T00:00:00.000000Z',
@@ -133,6 +134,44 @@ describe('FieldRow — edit mode', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /^cancel$/i }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('shows the description in view mode, with the full text as a title for when it truncates', () => {
+    render(<FieldRow field={{ ...mockField, description: 'format: email · max 255' }} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    const description = screen.getByText('format: email · max 255')
+    expect(description).toHaveAttribute('title', 'format: email · max 255')
+  })
+
+  it('edits an existing description and clears it to null', () => {
+    const onUpdate = vi.fn()
+    const { rerender } = render(
+      <FieldRow field={{ ...mockField, description: 'format: email' }} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
+    expect(screen.getByLabelText('Description')).toHaveValue('format: email')
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Where receipts go' } })
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+    expect(onUpdate).toHaveBeenLastCalledWith('field-1', expect.objectContaining({ description: 'Where receipts go' }))
+
+    rerender(<FieldRow field={{ ...mockField, description: 'Where receipts go' }} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+    expect(onUpdate).toHaveBeenLastCalledWith('field-1', expect.objectContaining({ description: null }))
+  })
+
+  it('keeps the newlines of a multi-line description through an edit, and caps its length', () => {
+    const onUpdate = vi.fn()
+    render(<FieldRow field={{ ...mockField, description: 'Billing address.\nDefaults to the account address.' }} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
+    const description = screen.getByLabelText('Description')
+    expect(description).toHaveAttribute('maxLength', '10000')
+    fireEvent.change(screen.getByLabelText('Field name'), { target: { value: 'billing_email' } })
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+
+    expect(onUpdate).toHaveBeenCalledWith('field-1', expect.objectContaining({ description: 'Billing address.\nDefaults to the account address.' }))
   })
 
   it('enum textarea only shown when type is enum', () => {

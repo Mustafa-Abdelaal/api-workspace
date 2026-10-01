@@ -12,6 +12,9 @@ export const TYPE_COLORS: Record<FieldType, string> = {
   enum:    'text-green-700 dark:text-green-400',
 }
 
+/** Mirrors the backend's `FieldDTO::DESCRIPTION_MAX`. */
+export const FIELD_DESCRIPTION_MAX = 10000
+
 // ── Local form state (shared by FieldRow and NewFieldRow) ─────────────────────
 
 export interface FieldForm {
@@ -21,6 +24,7 @@ export interface FieldForm {
   nullable: boolean
   default_value: string
   example: string
+  description: string
   /** Comma-separated string; split on save when type === 'enum'. */
   enum_values_text: string
 }
@@ -33,6 +37,7 @@ export function defaultForm(field?: Field): FieldForm {
     nullable:         field?.nullable ?? false,
     default_value:    field?.default_value ?? '',
     example:          field?.example ?? '',
+    description:      field?.description ?? '',
     enum_values_text: field?.enum_values?.join(', ') ?? '',
   }
 }

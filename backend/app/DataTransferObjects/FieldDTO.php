@@ -7,6 +7,9 @@ use Illuminate\Validation\Rule;
 
 final class FieldDTO extends BaseDTO
 {
+    /** The longest `description` the API accepts; the OpenAPI import cuts longer ones to fit. */
+    public const DESCRIPTION_MAX = 10000;
+
     public function __construct(
         public readonly ?string $name = null,
         public readonly ?string $type = null,
@@ -63,6 +66,7 @@ final class FieldDTO extends BaseDTO
             'enum_values' => ['nullable', 'array'],
             'enum_values.*' => ['string'],
             'resource_id' => ['nullable', 'string', 'exists:resources,id'],
+            'description' => ['nullable', 'string', 'max:'.self::DESCRIPTION_MAX],
         ];
     }
 }

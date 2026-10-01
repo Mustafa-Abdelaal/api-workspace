@@ -3,6 +3,7 @@ import { Trash2, Layers } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import {
@@ -24,7 +25,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { FIELD_TYPES, NESTED_FIELD_TYPES } from '@/lib/constants'
 import type { Field, FieldType, UpdateFieldPayload } from '@/types/field'
-import { TYPE_COLORS, defaultForm, type FieldForm } from './fieldFormUtils'
+import { FIELD_DESCRIPTION_MAX, TYPE_COLORS, defaultForm, type FieldForm } from './fieldFormUtils'
 
 // ── Existing field row (view + edit) ─────────────────────────────────────────
 
@@ -66,6 +67,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
       nullable:      form.nullable,
       default_value: form.default_value.trim() || null,
       example:       form.example.trim() || null,
+      description:   form.description.trim() || null,
       enum_values:   form.type === 'enum'
         ? form.enum_values_text.split(',').map((v) => v.trim()).filter(Boolean)
         : null,
@@ -116,12 +118,17 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
         <span className={cn('w-8 text-center shrink-0', field.nullable ? 'text-foreground' : 'text-muted-foreground')}>
           {field.nullable ? 'null' : '—'}
         </span>
-        {field.default_value && (
-          <span className="font-mono text-muted-foreground text-[10px] truncate max-w-24">
-            {field.default_value}
+        {/* A fixed slot, so the description after it lines up under its own header. */}
+        <span className="font-mono text-muted-foreground text-[10px] truncate w-24 shrink-0" title={field.default_value ?? undefined}>
+          {field.default_value}
+        </span>
+        {field.description ? (
+          <span className="flex-1 min-w-0 truncate text-muted-foreground" title={field.description}>
+            {field.description}
           </span>
+        ) : (
+          <span className="flex-1" />
         )}
-        <span className="flex-1" />
         {canEdit && (
           <span className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
             <Button
@@ -279,6 +286,18 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
             disabled={isPending}
           />
         )}
+        {/* A one-row textarea, not an input: an <input> strips the newlines an imported
+            description can carry, so saving any edit would join its lines. */}
+        <Textarea
+          rows={1}
+          className="min-h-7 max-h-24 py-1 px-2.5 text-xs flex-1 min-w-40 resize-none field-sizing-content"
+          value={form.description}
+          onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))}
+          placeholder="description"
+          aria-label="Description"
+          maxLength={FIELD_DESCRIPTION_MAX}
+          disabled={isPending}
+        />
       </div>
     </div>
   )

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\DataTransferObjects\FieldDTO;
 use App\Enums\FieldType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -25,6 +26,7 @@ class StoreFieldRequest extends FormRequest
             'enum_values' => ['nullable', 'array'],
             'enum_values.*' => ['string'],
             'resource_id' => ['nullable', 'string', 'exists:resources,id'],
+            'description' => ['nullable', 'string', 'max:'.FieldDTO::DESCRIPTION_MAX],
         ];
     }
 }

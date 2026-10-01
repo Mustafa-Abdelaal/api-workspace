@@ -2,6 +2,7 @@
 
 namespace App\Services\SourceSync;
 
+use App\DataTransferObjects\FieldDTO;
 use App\Enums\FieldType;
 use App\Enums\HttpMethod;
 use stdClass;
@@ -331,8 +332,15 @@ final class OpenApiMapper
         }
 
         $parts = [...$parts, ...$notes];
+        if ($parts === []) {
+            return null;
+        }
 
-        return $parts === [] ? null : implode(' · ', $parts);
+        // Cut to what the field editors accept, so saving an imported field never 422s on a
+        // description nobody typed.
+        $text = implode(' · ', $parts);
+
+        return mb_strlen($text) > FieldDTO::DESCRIPTION_MAX ? mb_substr($text, 0, FieldDTO::DESCRIPTION_MAX - 1).'…' : $text;
     }
 
     /**

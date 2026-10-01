@@ -447,6 +447,7 @@ describe('useUIStore.setBodyMode — urlencoded', () => {
       nullable: false,
       default_value: null,
       example: null,
+      description: null,
       enum_values: null,
       resource_id: null,
       created_at: '',

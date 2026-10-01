@@ -226,7 +226,7 @@ contract screenshots below are built from an actual HTTP round-trip, not a mock:
 
 Two related-but-separate things live under an endpoint's **Contract** tab: a **Request DTO** (what
 you send) and a **Response Resource** (what you get back). Both are built from Fields — a name, a
-type, required/nullable, a default, an example, allowed enum values.
+type, required/nullable, a default, an example, allowed enum values, a description.
 
 ### Extracting a Resource from a real response
 

@@ -15,6 +15,7 @@ const makeField = (id: string, name: string): Field => ({
   nullable: false,
   default_value: null,
   example: null,
+  description: null,
   enum_values: null,
   resource_id: null,
   created_at: '2026-01-01T00:00:00.000000Z',
@@ -191,6 +192,27 @@ describe('FieldTable', () => {
     expect(screen.queryByTestId('new-field-row')).not.toBeInTheDocument()
   })
 
+  it('Save Fields sends a pending row\'s description, trimmed, and null when left blank', async () => {
+    const user = userEvent.setup()
+    const onCreateBatch = vi.fn()
+    render(
+      <FieldTable fields={fields} isLoading={false} canEdit onCreateBatch={onCreateBatch} onUpdate={vi.fn()} onDelete={vi.fn()} />,
+    )
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+    await user.click(screen.getByRole('button', { name: /add field/i }))
+    const nameInputs = screen.getAllByLabelText('New field name')
+    await user.type(nameInputs[0], 'born_on')
+    await user.type(screen.getAllByLabelText('New field description')[0], '  format: date  ')
+    await user.type(nameInputs[1], 'age')
+
+    await user.click(screen.getByRole('button', { name: 'Save 2 Fields' }))
+
+    expect(onCreateBatch).toHaveBeenCalledWith([
+      expect.objectContaining({ name: 'born_on', description: 'format: date' }),
+      expect.objectContaining({ name: 'age', description: null }),
+    ])
+  })
+
   it('Save Fields ignores a pending row left with an empty name', async () => {
     const user = userEvent.setup()
     const onCreateBatch = vi.fn()
@@ -260,7 +282,7 @@ describe('FieldTable', () => {
     const toastSuccessSpy = vi.spyOn(toast, 'success')
     render(
       <FieldTable
-        fields={fields}
+        fields={[{ ...fields[0], description: 'format: email' }, fields[1]]}
         isLoading={false}
         canEdit
         onCreateBatch={onCreateBatch}
@@ -279,7 +301,7 @@ describe('FieldTable', () => {
     const [, options] = toastSuccessSpy.mock.calls[0] as Parameters<typeof toast.success>
     const action = options?.action as unknown as { onClick: (e: unknown) => void }
     action.onClick(undefined)
-    expect(onCreateBatch).toHaveBeenCalledWith([expect.objectContaining({ name: 'email', type: 'string' })])
+    expect(onCreateBatch).toHaveBeenCalledWith([expect.objectContaining({ name: 'email', type: 'string', description: 'format: email' })])
     toastSuccessSpy.mockRestore()
   })
 

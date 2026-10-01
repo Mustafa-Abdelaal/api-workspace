@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import {
@@ -11,7 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FIELD_TYPES, NESTED_FIELD_TYPES } from '@/lib/constants'
-import { TYPE_COLORS, type FieldForm } from './fieldFormUtils'
+import { FIELD_DESCRIPTION_MAX, TYPE_COLORS, type FieldForm } from './fieldFormUtils'
 import type { FieldType } from '@/types/field'
 
 interface NewFieldRowProps {
@@ -134,6 +135,16 @@ export function NewFieldRow({ rowId, form, onChange, onRemove, isPending, autoFo
             disabled={isPending}
           />
         )}
+        <Textarea
+          rows={1}
+          className="min-h-7 max-h-24 py-1 px-2.5 text-xs flex-1 min-w-40 resize-none field-sizing-content"
+          value={form.description}
+          onChange={(e) => onChange({ description: e.target.value })}
+          placeholder="description"
+          aria-label="New field description"
+          maxLength={FIELD_DESCRIPTION_MAX}
+          disabled={isPending}
+        />
       </div>
     </div>
   )
