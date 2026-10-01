@@ -264,7 +264,14 @@ An **integration** lets one of your own backends (for example a Laravel app) sen
 
 **One per project.** A push always carries the backend's whole contract, so a project holds only one integration: once it has one, **Add integration** disappears. To use a different key, delete the integration and add a new one.
 
-**Each row shows** the key, the last four characters of its current token, when the last push arrived (or "No pushes yet"), and the **push URL** the backend sends to, with a copy button.
+**Each row shows** the key, the last four characters of its current token, when the last push arrived (or "No pushes yet"), and the **push URL** the backend sends to, with a copy button. Once a push has arrived, a box under it shows how that push went:
+
+- **Applied**, **No changes** or **Failed**;
+- for one that didn't fail, how many endpoints it added, changed, marked removed and left unchanged;
+- **Pushed from** — what the backend said it pushed, as name and value pairs such as **sha** `9f2c1ab`, **branch** `main`, **generator** `dedoc/scramble`;
+- for a failed push, the error, such as `ValidationException: …`. Nothing from a failed push is kept, so the project stays as the previous push left it.
+
+Dry runs don't count as pushes and never show here. Every member sees this, not just the owner.
 
 **Rotating a token (owner only)** — the circular-arrows button. The old token stops working the moment you confirm, and the new one is shown once, the same way. Update the backend's secret before its next push.
 
@@ -280,7 +287,7 @@ Members who aren't the owner see the same list, read-only.
 - updates an endpoint it already created when that endpoint's contract changed: method, path, path and query parameter names, request schema and response resource. Everything else stays yours once the endpoint exists — its name, folder, description, auth, body, headers, examples and the values you typed. New query parameters are added; ones you added or no longer need are left for you to delete;
 - marks an endpoint whose operation is no longer in the contract as removed, without deleting it.
 
-The resources a push creates follow the contract too: on every push that changes anything, their fields are made to match it again, so a field you add to one is removed. Keep extra fields on a resource you made yourself. Pushing the same contract again changes nothing. Endpoints and resources you made by hand are never touched, even if one has the same name as something in the contract. Each push answers with what was added, changed or removed; the row shows when the last push arrived.
+The resources a push creates follow the contract too: on every push that changes anything, their fields are made to match it again, so a field you add to one is removed. Keep extra fields on a resource you made yourself. Pushing the same contract again changes nothing. Endpoints and resources you made by hand are never touched, even if one has the same name as something in the contract. Each push answers with what was added, changed or removed; the row shows when the last push arrived and how it went.
 
 ### Importing an OpenAPI file
 

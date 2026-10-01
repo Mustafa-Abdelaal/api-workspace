@@ -28,6 +28,15 @@ export interface ProjectDefaultHeader {
   updated_at: string
 }
 
+export type IntegrationPushStatus = 'applied' | 'unchanged' | 'failed'
+
+export interface IntegrationPushSummary {
+  added: number
+  changed: number
+  removed: number
+  unchanged: number
+}
+
 /** A Source Sync integration (ADR 027): a backend pushes its OpenAPI contract with `key` + a token. */
 export interface ProjectIntegration {
   id: string
@@ -37,6 +46,14 @@ export interface ProjectIntegration {
   /** The plain token — present only in the create and rotate-token responses, never again. */
   token?: string
   last_synced_at: string | null
+  /** The last push that wasn't a dry run (ADR 028 §5); all `null` before the first one. */
+  last_status: IntegrationPushStatus | null
+  /** `null` on a failed push. */
+  last_summary: IntegrationPushSummary | null
+  /** The push's `source` as sent, e.g. `{ sha, generator }`. */
+  last_source: Record<string, string | null> | null
+  /** Exception class and message of a failed push. */
+  last_error: string | null
   created_at: string
   updated_at: string
 }

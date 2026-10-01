@@ -34,6 +34,10 @@ const pms: ProjectIntegration = {
   key: 'pms',
   token_last_four: 'wxyz',
   last_synced_at: null,
+  last_status: null,
+  last_summary: null,
+  last_source: null,
+  last_error: null,
   created_at: '2026-09-28T00:00:00.000000Z',
   updated_at: '2026-09-28T00:00:00.000000Z',
 }
@@ -86,6 +90,65 @@ describe('IntegrationsTab', () => {
     ).toBeInTheDocument()
     expect(screen.getByText(`PUT ${API}/integrations/pms/sync`)).toBeInTheDocument()
     expect(screen.queryByText(/^pbi_/)).not.toBeInTheDocument()
+  })
+
+  it('shows the last push readably: outcome, counts and the source it came from', async () => {
+    mockList([{
+      ...pms,
+      last_synced_at: '2026-09-30T12:00:00.000000Z',
+      last_status: 'applied',
+      last_summary: { added: 3, changed: 1, removed: 2, unchanged: 114 },
+      last_source: { sha: 'abc123', generator: 'dedoc/scramble', branch: null },
+    }])
+    renderTab(editorProject)
+
+    await waitFor(() => expect(screen.getByText('Applied')).toBeInTheDocument())
+    expect(screen.getByText('· 3 added · 1 changed · 2 removed · 114 unchanged')).toBeInTheDocument()
+    const pushedFrom = screen.getByRole('group', { name: 'Pushed from' })
+    expect(within(pushedFrom).getByText('sha')).toBeInTheDocument()
+    expect(within(pushedFrom).getByText('abc123')).toBeInTheDocument()
+    expect(within(pushedFrom).getByText('dedoc/scramble')).toBeInTheDocument()
+    expect(within(pushedFrom).queryByText('branch')).not.toBeInTheDocument()
+    expect(screen.queryByText(/[{}]/)).not.toBeInTheDocument()
+  })
+
+  it('shows a push that changed nothing as No changes, with its counts', async () => {
+    mockList([{
+      ...pms,
+      last_synced_at: '2026-09-30T12:00:00.000000Z',
+      last_status: 'unchanged',
+      last_summary: { added: 0, changed: 0, removed: 0, unchanged: 120 },
+      last_source: { generator: 'dedoc/scramble 0.13.46' },
+    }])
+    renderTab()
+
+    await waitFor(() => expect(screen.getByText('No changes')).toBeInTheDocument())
+    expect(screen.getByText('· 0 added · 0 changed · 0 removed · 120 unchanged')).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Pushed from' })).getByText('dedoc/scramble 0.13.46')).toBeInTheDocument()
+  })
+
+  it('shows a failed push with its error and no counts', async () => {
+    mockList([{
+      ...pms,
+      last_synced_at: '2026-09-30T12:00:00.000000Z',
+      last_status: 'failed',
+      last_source: { sha: 'bad' },
+      last_error: 'ValidationException: The folder is nested too deeply.',
+    }])
+    renderTab()
+
+    await waitFor(() => expect(screen.getByText('Failed')).toBeInTheDocument())
+    expect(screen.getByText('ValidationException: The folder is nested too deeply.')).toBeInTheDocument()
+    expect(screen.queryByText(/added/)).not.toBeInTheDocument()
+  })
+
+  it('shows nothing about a last push before the first one', async () => {
+    mockList([pms])
+    renderTab()
+
+    await waitFor(() => expect(screen.getByText('pms')).toBeInTheDocument())
+    expect(screen.getByText(/No pushes yet/)).toBeInTheDocument()
+    expect(screen.queryByText(/Applied|No changes|Failed/)).not.toBeInTheDocument()
   })
 
   it('creates an integration and shows its token once until dismissed', async () => {

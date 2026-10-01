@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Eye, EyeOff, KeyRound, Lock, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { CheckCircle2, Eye, EyeOff, KeyRound, Lock, MinusCircle, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,11 +23,62 @@ import {
 } from '@/features/projects/queries/useProjectIntegrationMutations'
 import { ApiError, BASE_URL } from '@/lib/api'
 import { toastApiError } from '@/lib/toastError'
-import type { Project, ProjectIntegration } from '@/types/project'
+import { cn } from '@/lib/utils'
+import type { IntegrationPushStatus, Project, ProjectIntegration } from '@/types/project'
 
 /** The URL a backend pushes its contract to (wire contract: `PUT /api/integrations/{key}/sync`). */
 function syncUrl(key: string): string {
   return new URL(`${BASE_URL}/integrations/${key}/sync`, window.location.origin).toString()
+}
+
+const PUSH_STATUS: Record<IntegrationPushStatus, { label: string; Icon: typeof CheckCircle2; className: string }> = {
+  applied: { label: 'Applied', Icon: CheckCircle2, className: 'text-green-700 dark:text-green-400' },
+  unchanged: { label: 'No changes', Icon: MinusCircle, className: 'text-muted-foreground' },
+  failed: { label: 'Failed', Icon: XCircle, className: 'text-red-700 dark:text-red-400' },
+}
+
+/** The last push that wasn't a dry run (ADR 028 §5), as text rather than its stored JSON (Rule 13):
+ *  its outcome, the counts, the `source` the backend sent, and the error of a failed one. */
+function LastPush({ integration }: { integration: ProjectIntegration }) {
+  const status = integration.last_status ? PUSH_STATUS[integration.last_status] : undefined
+  if (!status) return null
+
+  const summary = integration.last_summary
+  const source = Object.entries(integration.last_source ?? {}).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '',
+  )
+
+  return (
+    <div className="mt-1 flex flex-col gap-1 rounded-md border border-border/60 bg-muted/20 px-2 py-1.5 text-[11px]">
+      <p className="flex items-center gap-1.5 flex-wrap">
+        <span className={cn('inline-flex items-center gap-1 font-medium', status.className)}>
+          <status.Icon size={12} className="shrink-0" aria-hidden="true" />
+          {status.label}
+        </span>
+        {summary && (
+          <span className="text-muted-foreground">
+            · {summary.added} added · {summary.changed} changed · {summary.removed} removed · {summary.unchanged} unchanged
+          </span>
+        )}
+      </p>
+      {source.length > 0 && (
+        <div className="flex flex-wrap items-baseline gap-x-2 text-muted-foreground">
+          <span id={`pushed-from-${integration.id}`}>Pushed from</span>
+          <dl role="group" aria-labelledby={`pushed-from-${integration.id}`} className="flex flex-wrap gap-x-3 gap-y-0.5 min-w-0">
+            {source.map(([name, value]) => (
+              <div key={name} className="flex gap-1 min-w-0">
+                <dt>{name}</dt>
+                <dd className="font-mono text-foreground truncate max-w-60" title={value}>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      {integration.last_error && (
+        <p className="font-mono text-red-700 dark:text-red-400 break-words">{integration.last_error}</p>
+      )}
+    </div>
+  )
 }
 
 interface IssuedTokenProps {
@@ -105,6 +156,7 @@ function IntegrationRow({ integration, projectId, isOwner, onTokenIssued, onDele
             </p>
             <CopyValueButton value={url} label={`push URL for ${integration.key}`} className="opacity-100" />
           </div>
+          <LastPush integration={integration} />
         </div>
         {isOwner && (
           <div className="flex items-center gap-1 shrink-0">

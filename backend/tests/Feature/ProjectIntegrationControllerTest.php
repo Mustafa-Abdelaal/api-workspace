@@ -47,6 +47,51 @@ class ProjectIntegrationControllerTest extends TestCase
             ->assertJsonMissingPath('data.0.token_hash');
     }
 
+    public function test_index_shows_every_member_the_last_push(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectIntegration::factory()->create([
+            'project_id' => $project->id,
+            'key' => 'pms',
+            'created_by' => $owner->id,
+            'last_synced_at' => '2026-09-30 12:00:00',
+            'last_status' => 'applied',
+            'last_summary' => ['added' => 3, 'changed' => 1, 'removed' => 0, 'unchanged' => 116],
+            'last_source' => ['sha' => 'abc123', 'generator' => 'dedoc/scramble'],
+        ]);
+        $viewer = $this->addMember($project, 'qa');
+
+        $this->actingAs($viewer)->getJson("/api/projects/{$project->id}/integrations")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.last_status', 'applied')
+            ->assertJsonPath('data.0.last_summary', ['added' => 3, 'changed' => 1, 'removed' => 0, 'unchanged' => 116])
+            ->assertJsonPath('data.0.last_source', ['sha' => 'abc123', 'generator' => 'dedoc/scramble'])
+            ->assertJsonPath('data.0.last_error', null);
+    }
+
+    public function test_index_shows_a_failed_push_and_returns_an_empty_source_as_null(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectIntegration::factory()->create([
+            'project_id' => $project->id,
+            'key' => 'pms',
+            'created_by' => $owner->id,
+            'last_synced_at' => '2026-09-30 12:00:00',
+            'last_status' => 'failed',
+            'last_source' => [],
+            'last_error' => 'QueryException: Data too long',
+        ]);
+
+        $this->actingAs($owner)->getJson("/api/projects/{$project->id}/integrations")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.last_status', 'failed')
+            ->assertJsonPath('data.0.last_summary', null)
+            ->assertJsonPath('data.0.last_source', null)
+            ->assertJsonPath('data.0.last_error', 'QueryException: Data too long');
+    }
+
     public function test_index_returns_404_for_non_member(): void
     {
         $project = $this->createOwnedProject(User::factory()->create());
@@ -77,7 +122,11 @@ class ProjectIntegrationControllerTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('data.project_id', $project->id)
             ->assertJsonPath('data.key', 'pms-landlord')
-            ->assertJsonPath('data.last_synced_at', null);
+            ->assertJsonPath('data.last_synced_at', null)
+            ->assertJsonPath('data.last_status', null)
+            ->assertJsonPath('data.last_summary', null)
+            ->assertJsonPath('data.last_source', null)
+            ->assertJsonPath('data.last_error', null);
 
         $token = $response->json('data.token');
         $this->assertMatchesRegularExpression('/^pbi_[A-Za-z0-9]{40}$/', $token);
