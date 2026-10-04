@@ -1,29 +1,34 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight, Pencil } from 'lucide-react'
+import { Box, ChevronDown, ChevronRight, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useUIStore } from '@/lib/store'
 import type { Resource } from '@/types/resource'
-import type { Field, FieldType } from '@/types/field'
-import { AlsoOnEnvironments, FieldEnvironmentNoteChips } from '@/features/fields/components/FieldEnvironmentNotes'
+import type { Field } from '@/types/field'
+import { AlsoOnEnvironments } from '@/features/fields/components/FieldEnvironmentNotes'
+import { FieldFlags } from '@/features/fields/components/FieldFlags'
+import { FieldDetails } from '@/features/fields/components/FieldRow'
+import { FIELD_ROW_GRID } from '@/features/fields/components/fieldFormUtils'
 import { compareFields, type FieldComparison, type FieldEnvironmentNote } from '@/lib/sourceFieldDiff'
 
-const TYPE_COLORS: Record<FieldType, string> = {
-  string:  'text-blue-700 dark:text-blue-400',
-  integer: 'text-orange-700 dark:text-orange-400',
-  number:  'text-orange-700 dark:text-orange-400',
-  boolean: 'text-yellow-700 dark:text-yellow-400',
-  array:   'text-purple-700 dark:text-purple-400',
-  object:  'text-purple-700 dark:text-purple-400',
-  enum:    'text-green-700 dark:text-green-400',
+/** Indent guides for one row: a 16px step per nesting level, each with a hairline guide. The indent
+ *  lives inside the name cell, so the type and presence columns stay aligned at every depth (they
+ *  used to shift right with each level). */
+function NameIndent({ depth }: { depth: number }) {
+  return Array.from({ length: depth }, (_, i) => (
+    <span
+      key={i}
+      aria-hidden="true"
+      className="relative w-4 shrink-0 self-stretch before:absolute before:inset-y-0 before:left-[7px] before:w-px before:bg-border"
+    />
+  ))
 }
 
 // ── ResourceLevel ──────────────────────────────────────────────────────────────
 
 interface ResourceLevelProps {
   resource: Resource
-  label: string
   depth: number
   allResources: Resource[]
   visitedIds: Set<string>
@@ -32,53 +37,55 @@ interface ResourceLevelProps {
   environments?: FieldComparison | null
 }
 
-function ResourceLevel({ resource, label, depth, allResources, visitedIds, environments }: ResourceLevelProps) {
+function ResourceLevel({ resource, depth, allResources, visitedIds, environments }: ResourceLevelProps) {
   const { data: fields, isLoading } = useFieldListForResource(resource.id)
   const comparison = useMemo(() => compareFields(fields ?? [], environments ?? null), [fields, environments])
 
   return (
-    <div className={cn(depth > 0 && 'ml-4 border-l border-border/50 pl-3')}>
-      <div className="flex items-center gap-1.5 py-1">
-        <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-          {label}
-        </span>
-        <span className="font-mono text-xs text-foreground">{resource.name}</span>
-      </div>
-
+    <div className="flex flex-col gap-px">
       {isLoading && (
-        <div className="flex flex-col gap-1 pl-1 pb-1">
-          <Skeleton className="h-5 w-48" />
-          <Skeleton className="h-5 w-36" />
+        <div role="row" className={cn(FIELD_ROW_GRID, 'h-7 px-2')}>
+          <span role="cell" className="flex items-center h-full">
+            <NameIndent depth={depth} />
+            <Skeleton className="h-4 w-28 ml-4" />
+          </span>
         </div>
       )}
 
       {!isLoading && (!fields || fields.length === 0) && (
-        <p className="text-[10px] text-muted-foreground pl-1 pb-1">No fields defined.</p>
-      )}
-
-      {!isLoading && fields && fields.length > 0 && (
-        <div className="flex flex-col gap-0 pl-1 pb-1">
-          {fields.map((field) => (
-            <FieldRow
-              key={field.id}
-              field={field}
-              depth={depth}
-              allResources={allResources}
-              visitedIds={visitedIds}
-              environmentNote={comparison.notes.get(field.name)}
-            />
-          ))}
+        <div role="row" className={cn(FIELD_ROW_GRID, 'h-7 px-2')}>
+          <span role="cell" className="col-span-full flex items-center h-full text-xs text-muted-foreground">
+            <NameIndent depth={depth} />
+            <span className="ml-4">No fields defined.</span>
+          </span>
         </div>
       )}
 
-      {!isLoading && <AlsoOnEnvironments groups={comparison.alsoOn} />}
+      {!isLoading && fields?.map((field) => (
+        <TreeFieldRow
+          key={field.id}
+          field={field}
+          depth={depth}
+          allResources={allResources}
+          visitedIds={visitedIds}
+          environmentNote={comparison.notes.get(field.name)}
+        />
+      ))}
+
+      {!isLoading && comparison.alsoOn.length > 0 && (
+        <div role="row">
+          <span role="cell">
+            <AlsoOnEnvironments groups={comparison.alsoOn} />
+          </span>
+        </div>
+      )}
     </div>
   )
 }
 
-// ── FieldRow ────────────────────────────────────────────────────────────────────
+// ── TreeFieldRow ───────────────────────────────────────────────────────────────
 
-interface FieldRowProps {
+interface TreeFieldRowProps {
   field: Field
   depth: number
   allResources: Resource[]
@@ -86,9 +93,10 @@ interface FieldRowProps {
   environmentNote?: FieldEnvironmentNote
 }
 
-function FieldRow({ field, depth, allResources, visitedIds, environmentNote }: FieldRowProps) {
+function TreeFieldRow({ field, depth, allResources, visitedIds, environmentNote }: TreeFieldRowProps) {
   const [expanded, setExpanded] = useState(false)
   const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
+  const greyed = environmentNote?.greyed
 
   // A field's resource_id only produces a renderable nested link when it isn't
   // already on the current resource_id chain — guards a malformed multi-hop cycle
@@ -98,78 +106,75 @@ function FieldRow({ field, depth, allResources, visitedIds, environmentNote }: F
     field.resource_id && !visitedIds.has(field.resource_id)
       ? allResources.find((r) => r.id === field.resource_id)
       : undefined
+  const nestedLabel = nestedResource ? `${nestedResource.name}${field.type === 'array' ? '[]' : ''}` : ''
 
   return (
-    <div className="flex flex-col group">
-      <div className="flex items-center gap-2 py-0.5 text-[11px] text-muted-foreground">
-        <span
-          className={cn(
-            'font-mono w-28 shrink-0 truncate',
-            environmentNote?.greyed ? 'text-muted-foreground' : 'text-foreground/80',
+    <>
+      {/* `group/row` scopes the hover/focus reveal to this row only — a plain `group` on a wrapper
+          that also held the nested level revealed every descendant's pencil at once. */}
+      <div role="row" className={cn(FIELD_ROW_GRID, 'group/row min-h-7 px-2 rounded-md text-xs hover:bg-muted/40 focus-within:bg-muted/40')}>
+        <span role="cell" className={cn('flex items-center self-stretch min-w-0 font-mono', greyed ? 'text-muted-foreground' : 'text-foreground')}>
+          <NameIndent depth={depth} />
+          {nestedResource ? (
+            <button
+              type="button"
+              onClick={() => setExpanded((e) => !e)}
+              aria-expanded={expanded}
+              aria-label={`${field.name}: toggle ${nestedResource.name} shape`}
+              className="flex items-center min-w-0 h-6 pr-1 rounded-sm"
+            >
+              <span className="w-4 shrink-0 flex items-center justify-center text-muted-foreground">
+                {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+              </span>
+              <span className="truncate" title={field.name}>{field.name}</span>
+            </button>
+          ) : (
+            <>
+              <span className="w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate" title={field.name}>{field.name}</span>
+            </>
           )}
-        >
-          {field.name}
         </span>
-        {nestedResource ? (
-          <button
-            type="button"
-            onClick={() => setExpanded((e) => !e)}
-            aria-expanded={expanded}
-            aria-label={`Toggle ${nestedResource.name} shape`}
-            className={cn(
-              'flex items-center gap-1 font-mono hover:underline underline-offset-2',
-              environmentNote?.greyed ? 'text-muted-foreground' : 'text-purple-700 dark:text-purple-400',
-            )}
-          >
-            {expanded ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
-            <span>{nestedResource.name}{field.type === 'array' ? '[]' : ''}</span>
-          </button>
-        ) : (
-          <span className={cn('font-mono w-14 shrink-0', environmentNote?.greyed ? 'text-muted-foreground' : TYPE_COLORS[field.type])}>
-            {field.type}
-          </span>
-        )}
-        {nestedResource && (
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); openResourceFieldManager(nestedResource.id) }}
-            aria-label={`Edit ${nestedResource.name}`}
-            title={`Edit ${nestedResource.name}`}
-            className="hidden group-hover:flex group-focus-within:flex items-center justify-center w-6 h-6 text-muted-foreground hover:text-foreground shrink-0"
-          >
-            <Pencil size={11} />
-          </button>
-        )}
-        <span className="w-6 shrink-0 flex items-center justify-center">
-          {field.required && (
+        <span role="cell" className="min-w-0 font-mono">
+          {nestedResource ? (
             <span
-              className="w-1.5 h-1.5 rounded-full bg-yellow-400"
-              title="Required"
-              aria-label="Required field"
-            />
+              className={cn('flex items-center gap-1 min-w-0', greyed ? 'text-muted-foreground' : 'text-foreground')}
+              title={nestedLabel}
+            >
+              <Box size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="truncate">{nestedLabel}</span>
+            </span>
+          ) : (
+            <span className="block truncate text-muted-foreground">{field.type}</span>
           )}
         </span>
-        <span className="w-6 shrink-0 flex items-center justify-center">
-          {field.nullable && (
-            <span
-              className="w-1.5 h-1.5 rounded-full border border-muted-foreground"
-              title="Nullable"
-              aria-label="Nullable field"
-            />
+        <span role="cell" className="min-w-0">
+          <FieldFlags required={field.required} nullable={field.nullable} side="response" />
+        </span>
+        <FieldDetails field={field} environmentNote={environmentNote} />
+        <span role="cell" className="flex items-center justify-end">
+          {nestedResource && (
+            <button
+              type="button"
+              onClick={() => openResourceFieldManager(nestedResource.id)}
+              aria-label={`Edit ${nestedResource.name}`}
+              title={`Edit ${nestedResource.name}`}
+              className="h-6 w-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100"
+            >
+              <Pencil size={12} />
+            </button>
           )}
         </span>
-        {environmentNote && <FieldEnvironmentNoteChips note={environmentNote} />}
       </div>
       {nestedResource && expanded && (
         <ResourceLevel
           resource={nestedResource}
-          label={field.type === 'array' ? `${field.name}[] →` : `${field.name} →`}
           depth={depth + 1}
           allResources={allResources}
           visitedIds={new Set(visitedIds).add(nestedResource.id)}
         />
       )}
-    </div>
+    </>
   )
 }
 
@@ -198,17 +203,31 @@ export function ResourceContractTree({ resourceId, allResources, environments }:
   }
 
   return (
-    <div className="flex flex-col gap-0">
+    <div role="table" aria-label={`${resource.name} contract`} className="flex flex-col gap-px">
+      <div role="row" className={cn(FIELD_ROW_GRID, 'h-6 px-2 text-[11px] font-medium text-muted-foreground border-b border-border/50 mb-0.5')}>
+        <span role="columnheader">Field</span>
+        <span role="columnheader">Type</span>
+        <span role="columnheader"><span className="sr-only">Presence</span></span>
+        <span role="columnheader">Details</span>
+        <span role="columnheader"><span className="sr-only">Actions</span></span>
+      </div>
       {chain.map((r, i) => (
-        <ResourceLevel
-          key={r.id}
-          resource={r}
-          label={i === 0 ? 'Own Fields' : 'Extends'}
-          depth={i}
-          allResources={allResources}
-          visitedIds={new Set([r.id])}
-          environments={i === 0 ? environments : null}
-        />
+        <div key={r.id} className="flex flex-col gap-px">
+          {i > 0 && (
+            <div role="row" className="px-2 pt-2 pb-0.5">
+              <span role="cell" className="text-[11px] text-muted-foreground">
+                Inherited from <span className="font-mono text-foreground">{r.name}</span>
+              </span>
+            </div>
+          )}
+          <ResourceLevel
+            resource={r}
+            depth={0}
+            allResources={allResources}
+            visitedIds={new Set([r.id])}
+            environments={i === 0 ? environments : null}
+          />
+        </div>
       ))}
     </div>
   )

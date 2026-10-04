@@ -7,7 +7,9 @@ import { FieldRow } from './FieldRow'
 import { NewFieldRow } from './NewFieldRow'
 import { AlsoOnEnvironments } from './FieldEnvironmentNotes'
 import { compareFields, type FieldComparison } from '@/lib/sourceFieldDiff'
-import { defaultForm, type FieldForm } from './fieldFormUtils'
+import { FIELD_ROW_GRID, defaultForm, type FieldForm } from './fieldFormUtils'
+import type { FieldSide } from './FieldFlags'
+import { cn } from '@/lib/utils'
 import type { Field, CreateFieldPayload, UpdateFieldPayload } from '@/types/field'
 
 interface PendingRow {
@@ -39,6 +41,10 @@ interface FieldTableProps {
   /** The same field list as each Source Sync environment has it (ADR 031 §7): rows get per-field
    *  notes and fields only other environments have are listed under the table. */
   environments?: FieldComparison | null
+  /** Request fields mark `required`, response fields mark `optional` (see FieldFlags). */
+  side: FieldSide
+  /** Accessible name of the field table, e.g. "Request body fields". */
+  label: string
 }
 
 function toCreatePayload(form: FieldForm): CreateFieldPayload {
@@ -68,6 +74,8 @@ export function FieldTable({
   shadowedNames,
   highlightFieldName,
   environments,
+  side,
+  label,
 }: FieldTableProps) {
   // Every pending row stays visible and independently editable until "Save Fields"
   // submits all of them together — replaces the old one-row-at-a-time flow where
@@ -90,6 +98,7 @@ export function FieldTable({
   const comparison = useMemo(() => compareFields(fields ?? [], environments ?? null), [fields, environments])
 
   const validPendingCount = pendingRows.filter((r) => r.form.name.trim()).length
+  const hasFields = !!fields && fields.length > 0
 
   function handleSaveAll() {
     const payloads = pendingRows.filter((r) => r.form.name.trim()).map((r) => toCreatePayload(r.form))
@@ -128,16 +137,6 @@ export function FieldTable({
 
   return (
     <div className="flex flex-col gap-0.5">
-      {/* Column header */}
-      <div className="flex items-center gap-2 px-2 py-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide border-b border-border/50">
-        <span className="w-32 shrink-0">Name</span>
-        <span className="w-16 shrink-0">Type</span>
-        <span className="w-8 text-center shrink-0">Req</span>
-        <span className="w-8 text-center shrink-0">Null</span>
-        <span className="w-24 shrink-0">Default</span>
-        <span className="flex-1">Description</span>
-      </div>
-
       {/* Loading */}
       {isLoading && (
         <div className="flex flex-col gap-1 px-2 py-1">
@@ -147,26 +146,40 @@ export function FieldTable({
         </div>
       )}
 
-      {/* Empty state */}
-      {!isLoading && (!fields || fields.length === 0) && pendingRows.length === 0 && (
-        <p className="px-2 py-2 text-xs text-muted-foreground">No fields defined yet.</p>
+      {/* Empty state — one muted line, no column header over nothing. */}
+      {!isLoading && !hasFields && pendingRows.length === 0 && (
+        <p className="px-2 py-1.5 text-xs text-muted-foreground">No fields defined yet.</p>
       )}
 
       {/* Field rows */}
-      {!isLoading &&
-        fields?.map((field) => (
-          <FieldRow
-            key={field.id}
-            field={field}
-            canEdit={canEdit}
-            onUpdate={onUpdate}
-            onDelete={() => handleDelete(field)}
-            isPending={isPending}
-            isShadowing={shadowedNames?.has(field.name) ?? false}
-            isHighlighted={!!highlightFieldName && field.name === highlightFieldName}
-            environmentNote={comparison.notes.get(field.name)}
-          />
-        ))}
+      {!isLoading && hasFields && (
+        <div role="table" aria-label={label} className="flex flex-col gap-px">
+          <div
+            role="row"
+            className={cn(FIELD_ROW_GRID, 'h-6 px-2 text-[11px] font-medium text-muted-foreground border-b border-border/50 mb-0.5')}
+          >
+            <span role="columnheader">Field</span>
+            <span role="columnheader">Type</span>
+            <span role="columnheader"><span className="sr-only">Presence</span></span>
+            <span role="columnheader">Details</span>
+            <span role="columnheader"><span className="sr-only">Actions</span></span>
+          </div>
+          {fields!.map((field) => (
+            <FieldRow
+              key={field.id}
+              field={field}
+              canEdit={canEdit}
+              onUpdate={onUpdate}
+              onDelete={() => handleDelete(field)}
+              isPending={isPending}
+              isShadowing={shadowedNames?.has(field.name) ?? false}
+              isHighlighted={!!highlightFieldName && field.name === highlightFieldName}
+              environmentNote={comparison.notes.get(field.name)}
+              side={side}
+            />
+          ))}
+        </div>
+      )}
 
       {!isLoading && <AlsoOnEnvironments groups={comparison.alsoOn} />}
 
@@ -185,7 +198,7 @@ export function FieldTable({
 
       {/* Add / Save controls */}
       {canEdit && (
-        <div className="px-2 pt-1 flex items-center gap-2">
+        <div className="pt-1 flex items-center gap-2">
           <Button
             variant="ghost"
             size="sm"
@@ -193,7 +206,7 @@ export function FieldTable({
             onClick={addPendingRow}
             disabled={isLoading || isPending || isCreating}
           >
-            <Plus size={11} />
+            <Plus size={12} />
             Add field
           </Button>
           {pendingRows.length > 0 && (
@@ -206,7 +219,9 @@ export function FieldTable({
               >
                 {isCreating
                   ? 'Saving…'
-                  : `Save ${validPendingCount} Field${validPendingCount === 1 ? '' : 's'}`}
+                  : validPendingCount === 0
+                    ? 'Save fields'
+                    : `Save ${validPendingCount} field${validPendingCount === 1 ? '' : 's'}`}
               </Button>
               <Button
                 variant="ghost"

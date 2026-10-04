@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -100,7 +100,8 @@ describe('ResourceContractTree', () => {
     renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} />)
 
     await waitFor(() => expect(screen.getByText('token')).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: /toggle userresource shape/i })).toBeInTheDocument()
+    // The toggle names the field too, so two fields linked to one Resource stay distinguishable.
+    expect(screen.getByRole('button', { name: 'user: toggle UserResource shape' })).toBeInTheDocument()
     expect(screen.queryByText('object')).not.toBeInTheDocument()
   })
 
@@ -136,19 +137,22 @@ describe('ResourceContractTree', () => {
 
   // ── Required/nullable indicators ──────────────────────────────────────────────
 
-  it('renders a filled dot (not the bare word "req") for a required field', async () => {
-    const requiredFields: Field[] = [
+  it('leaves an always-present response field unmarked and tags one that may be absent as "optional"', async () => {
+    const presenceFields: Field[] = [
       field({ fieldable_id: loginResource.id, name: 'token', type: 'string', required: true }),
+      field({ fieldable_id: loginResource.id, name: 'refresh', type: 'string', required: false }),
     ]
-    mockNestedFieldEndpoints({ [loginResource.id]: requiredFields })
+    mockNestedFieldEndpoints({ [loginResource.id]: presenceFields })
     renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} />)
 
-    await waitFor(() => expect(screen.getByText('token')).toBeInTheDocument())
-    expect(screen.getByTitle('Required')).toBeInTheDocument()
+    const tokenRow = (await screen.findByText('token')).closest('[role="row"]') as HTMLElement
+    const refreshRow = screen.getByText('refresh').closest('[role="row"]') as HTMLElement
+    expect(within(tokenRow).queryByText('optional')).not.toBeInTheDocument()
+    expect(within(refreshRow).getByText('optional')).toBeInTheDocument()
     expect(screen.queryByText('req')).not.toBeInTheDocument()
   })
 
-  it('renders an outlined dot (not the bare word "null") for a nullable field', async () => {
+  it('tags a nullable field with the word "nullable"', async () => {
     const nullableFields: Field[] = [
       field({ fieldable_id: loginResource.id, name: 'note', type: 'string', nullable: true }),
     ]
@@ -156,8 +160,20 @@ describe('ResourceContractTree', () => {
     renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} />)
 
     await waitFor(() => expect(screen.getByText('note')).toBeInTheDocument())
-    expect(screen.getByTitle('Nullable')).toBeInTheDocument()
-    expect(screen.queryByText('null')).not.toBeInTheDocument()
+    expect(screen.getByText('nullable')).toBeInTheDocument()
+  })
+
+  // The type column used to shift right by one indent per nesting level; indentation now lives inside
+  // the name cell, so every row is a direct row of the same table grid.
+  it('renders nested fields as rows of the same table as their parent', async () => {
+    mockNestedFieldEndpoints({ [loginResource.id]: loginFields, [userResource.id]: userFields })
+    const user = userEvent.setup()
+    renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} />)
+
+    await user.click(await screen.findByRole('button', { name: /toggle userresource shape/i }))
+    const table = screen.getByRole('table', { name: 'LoginResource contract' })
+    await waitFor(() => expect(within(table).getByText('email')).toBeInTheDocument())
+    expect(within(table).getByText('email').closest('[role="row"]')).not.toBeNull()
   })
 
   // ── Parent-chain (Own Fields / Extends) rendering — Phase 6.2 P2-8 ────────────
@@ -167,7 +183,7 @@ describe('ResourceContractTree', () => {
   // fields, for a resource that has a `parent_id` — the exact scenario the P2-8
   // finding claimed was missing.
 
-  it('renders both "Own Fields" and "Extends <Parent>" sections with their respective fields for a resource with a parent_id', async () => {
+  it('renders own fields and an "Inherited from <Parent>" group with the parent\'s fields for a resource with a parent_id', async () => {
     const adminResource: Resource = {
       ...loginResource,
       id: '01JRTEST000000RSRC00ADMIN1',
@@ -183,8 +199,7 @@ describe('ResourceContractTree', () => {
     )
 
     await waitFor(() => expect(screen.getByText('role')).toBeInTheDocument())
-    expect(screen.getByText('Own Fields')).toBeInTheDocument()
-    expect(screen.getByText('Extends')).toBeInTheDocument()
+    expect(screen.getByText(/Inherited from/)).toBeInTheDocument()
     expect(screen.getAllByText('UserResource').length).toBeGreaterThan(0)
     expect(screen.getByText('id')).toBeInTheDocument()
     expect(screen.getByText('email')).toBeInTheDocument()

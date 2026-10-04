@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { inferJsonTypes } from '@/lib/inferJsonTypes'
-import { FIELD_TYPE_COLOR } from '@/lib/constants'
+import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import { useCreateDTOWithFields } from '@/features/dtos/queries/useDTOMutations'
 import { useCreateFieldForDTO } from '@/features/fields/queries/useFieldMutations'
 import type { CreateFieldPayload } from '@/types/field'
@@ -171,9 +171,9 @@ export function GenerateDTODialog({
                       className="h-3.5 w-3.5"
                     />
                     <span className="text-xs font-mono flex-1 truncate">{field.key}</span>
-                    <span className={`text-[10px] font-mono shrink-0 ${FIELD_TYPE_COLOR[field.type] ?? 'text-muted-foreground'}`}>
+                    <span className="flex items-center gap-1.5 text-[11px] font-mono shrink-0 text-muted-foreground">
                       {field.type}
-                      {field.nullable && <span className="text-muted-foreground ml-0.5">?</span>}
+                      <FieldFlags required={!field.nullable} nullable={field.nullable} side="request" />
                     </span>
                   </label>
                 ))}
@@ -188,7 +188,7 @@ export function GenerateDTODialog({
                     <span className="text-xs font-mono flex-1 truncate text-muted-foreground">
                       {sk.key}
                     </span>
-                    <span className="text-[10px] font-mono text-purple-700 dark:text-purple-400 shrink-0">
+                    <span className="text-[10px] font-mono text-muted-foreground shrink-0">
                       {sk.kind === 'array' ? `[…${sk.arrayLength ?? ''}]` : '{…}'}
                     </span>
                   </div>

@@ -50,12 +50,11 @@ Keep semantic meaning stable. Do not invent new meanings for these colors.
 - 4xx → yellow
 - 5xx → red
 
-### Field Types
-- string → blue
-- integer / number → orange
-- boolean → yellow
-- array / object → purple
-- enum → green
+### Field Types and Presence
+- A field's type (`string`, `integer`, …) is metadata, not a state: plain mono `text-muted-foreground`, never hue-coded (2026-10-04 Contract tab redesign — the old blue/orange/yellow/purple/green map competed with the brand accent and repeated what the word already says).
+- A nested Resource reference renders in `text-foreground` with a lucide `Box` icon, so structure is what the eye finds.
+- Presence is a neutral word tag from `FieldFlags` (`features/fields/components/FieldFlags.tsx`) — never a dot, a `req`/`null` column or a `—`. Request fields tag `required`; response fields tag `optional` (the key may be missing); either side tags `nullable`.
+- Every contract field row shares `FIELD_ROW_GRID` (`fieldFormUtils.ts`): name · type · presence · details · actions, with nesting indented inside the name cell.
 
 Small status text on light uses `-700` with a `dark:-400` pair (review rule A11Y-01) and is never opacity-faded (A11Y-02).
 

@@ -322,6 +322,8 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedBy
           isCreating={createBatchFields.isPending}
           isPending={updateField.isPending || deleteField.isPending}
           environments={environments}
+          side="request"
+          label="Request body fields"
         />
       </div>
     </div>

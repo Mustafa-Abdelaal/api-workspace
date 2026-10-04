@@ -1,16 +1,12 @@
 import type { Field, FieldType } from '@/types/field'
 
-// ── Field type badge ──────────────────────────────────────────────────────────
+// ── Field row grid ────────────────────────────────────────────────────────────
 
-export const TYPE_COLORS: Record<FieldType, string> = {
-  string:  'text-blue-700 dark:text-blue-400',
-  integer: 'text-orange-700 dark:text-orange-400',
-  number:  'text-orange-700 dark:text-orange-400',
-  boolean: 'text-yellow-700 dark:text-yellow-400',
-  array:   'text-purple-700 dark:text-purple-400',
-  object:  'text-purple-700 dark:text-purple-400',
-  enum:    'text-green-700 dark:text-green-400',
-}
+/** The one column template every contract field row shares — request table, extra response keys,
+ *  the Resource tree and inherited fields — so name, type and presence line up at any nesting depth:
+ *  name · type · presence tags · details · row actions. */
+export const FIELD_ROW_GRID =
+  'grid grid-cols-[minmax(8rem,14rem)_minmax(5.5rem,13rem)_8.5rem_minmax(0,1fr)_3.5rem] items-center gap-x-2'
 
 /** Mirrors the backend's `FieldDTO::DESCRIPTION_MAX`. */
 export const FIELD_DESCRIPTION_MAX = 10000

@@ -178,6 +178,10 @@ Corners follow the shadcn radius scale rooted at `--radius: 0.625rem` (10px): `s
 - **Border:** structural only — a panel that merely groups content relies on background/spacing, not an outline, to read as a group. Reserve `border` for an actual boundary between functionally distinct regions.
 - **Metadata strips** (e.g. the Request Schema/Response Resource/Authentication row): quiet by default — soft dividers (`bg-border/30`, not `/60`), tight padding — since their job is always-visible context, not competing for attention with the composer below them.
 
+### Field Rows (contract)
+- One row and one column grid for every field list — request body, extra response keys, the Resource tree, inherited fields: mono name, quiet mono type, presence word tags, a details cell (default · allowed values · example · description), hover/focus row actions as `h-6` icon buttons. Rows are `min-h-7`; nesting indents inside the name cell with hairline guides so columns never drift.
+- Presence is words (`required` / `optional` / `nullable`) in a neutral bordered tag — not a colored dot. Hue in a field list belongs to states only (drift, environment differences), per the Rarity Rule.
+
 ### Empty States
 - **Major destination** (the whole Response panel, the whole workspace with nothing selected): a ringed icon, a one-line heading, a one-line explanation — ceremony, not a bare icon-plus-caption.
 - **Minor/nested** (an empty fields table, an empty folder): a single muted line of text is correct and sufficient — do not promote every empty list to the major-destination treatment; that dilutes the moments that deserve it.

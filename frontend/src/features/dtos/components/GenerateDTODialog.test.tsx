@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
-import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -54,6 +54,16 @@ describe('GenerateDTODialog', () => {
     const checkboxes = screen.getAllByRole('checkbox')
     expect(checkboxes).toHaveLength(4)
     for (const cb of checkboxes) expect(cb).toBeChecked()
+  })
+
+  // The preview tags what will be created: a non-null value becomes a required field.
+  it('tags each previewed field the way it will be created', () => {
+    renderDialog()
+    const emailRow = screen.getByText('email').closest('label') as HTMLElement
+    const avatarRow = screen.getByText('avatar').closest('label') as HTMLElement
+    expect(within(emailRow).getByText('required')).toBeInTheDocument()
+    expect(within(avatarRow).getByText('nullable')).toBeInTheDocument()
+    expect(within(avatarRow).queryByText('required')).not.toBeInTheDocument()
   })
 
   it('shows array keys as skipped (non-checkable) with […] badge', () => {

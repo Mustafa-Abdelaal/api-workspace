@@ -267,9 +267,9 @@ Resource — including nested fields like `customer.name`, checked recursively:
 Back on the Contract tab, the linked Resource's own field list renders inline, and any field linked to
 another Resource (like `customer` → Customer) expands in place to show that Resource's own shape:
 
-![The Contract tab's Own Fields table, with "customer" showing a "Toggle Customer shape" button next to it](images/endpoints-and-contract/20-contract-tab-linked-resource.png)
+![The Contract tab's response field table, with the "customer" row typed as the Customer Resource and a "Toggle Customer shape" chevron before its name](images/endpoints-and-contract/20-contract-tab-linked-resource.png)
 
-![The same table with the customer field's row expanded, showing its own nested id/name/email fields indented underneath](images/endpoints-and-contract/21-nested-shape-expanded.png)
+![The same table with the customer row expanded, showing its nested id/name/email fields indented in the name column while their types stay aligned with the rows above](images/endpoints-and-contract/21-nested-shape-expanded.png)
 
 Now add a field the live response doesn't actually have (`trackingNumber`, marked required) and
 re-send. Drift is caught immediately, both in the summary bar and the Validation tab:

@@ -13,16 +13,7 @@ import { Label } from '@/components/ui/label'
 import { useCreateDTOFromBody } from '@/features/dtos/queries/useCreateDTOFromBody'
 import { inferFromFormRows } from '@/lib/inferFromFormRows'
 import type { FormBodyRow } from '@/types/request'
-
-const TYPE_COLOR: Record<string, string> = {
-  string:  'text-blue-600 dark:text-blue-400',
-  integer: 'text-orange-700 dark:text-orange-400',
-  number:  'text-orange-700 dark:text-orange-400',
-  boolean: 'text-yellow-700 dark:text-yellow-400',
-  array:   'text-purple-600 dark:text-purple-400',
-  object:  'text-purple-600 dark:text-purple-400',
-  enum:    'text-green-700 dark:text-green-400',
-}
+import { FieldFlags } from '@/features/fields/components/FieldFlags'
 
 function defaultDescription(endpointName: string | null): string {
   if (!endpointName) return 'NewDTO'
@@ -103,12 +94,10 @@ export function CreateDTOFromBodyDialog({
                 {fields.map((f) => (
                   <div key={f.name} className="flex items-center gap-2 h-6">
                     <span className="font-mono text-xs text-foreground">{f.name}</span>
-                    <span className={`font-mono text-[10px] ${TYPE_COLOR[f.type] ?? 'text-muted-foreground'}`}>
+                    <span className="font-mono text-[11px] text-muted-foreground">
                       {f.type}
                     </span>
-                    {f.nullable && (
-                      <span className="text-[10px] text-muted-foreground">nullable</span>
-                    )}
+                    <FieldFlags required={!f.nullable} nullable={!!f.nullable} side="request" />
                   </div>
                 ))}
               </div>

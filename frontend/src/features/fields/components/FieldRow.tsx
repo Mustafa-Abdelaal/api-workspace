@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Trash2, Layers } from 'lucide-react'
+import { useFocusOnClose } from '@/hooks/useFocusOnClose'
+import { Trash2, Layers, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,8 +27,9 @@ import {
 import { FIELD_TYPES, NESTED_FIELD_TYPES } from '@/lib/constants'
 import type { Field, FieldType, UpdateFieldPayload } from '@/types/field'
 import type { FieldEnvironmentNote } from '@/lib/sourceFieldDiff'
-import { FIELD_DESCRIPTION_MAX, TYPE_COLORS, defaultForm, type FieldForm } from './fieldFormUtils'
+import { FIELD_DESCRIPTION_MAX, FIELD_ROW_GRID, defaultForm, type FieldForm } from './fieldFormUtils'
 import { FieldEnvironmentNoteChips } from './FieldEnvironmentNotes'
+import { FieldFlags, type FieldSide } from './FieldFlags'
 
 // ── Existing field row (view + edit) ─────────────────────────────────────────
 
@@ -47,13 +49,18 @@ interface FieldRowProps {
   /** How Source Sync environments differ on this field (ADR 031 §7); greyed when the reference
    *  environment doesn't have it. */
   environmentNote?: FieldEnvironmentNote
+  /** Request fields mark `required`, response fields mark `optional` (see FieldFlags). */
+  side: FieldSide
 }
 
-export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShadowing, isHighlighted, environmentNote }: FieldRowProps) {
+export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShadowing, isHighlighted, environmentNote, side }: FieldRowProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [form, setForm] = useState<FieldForm>(() => defaultForm(field))
   const rowRef = useRef<HTMLDivElement>(null)
+  const editButtonRef = useRef<HTMLButtonElement>(null)
+  // Save/Cancel unmount the editor; hand focus back to the row's Edit button, not <body>.
+  useFocusOnClose(isEditing, editButtonRef)
 
   useEffect(() => {
     if (isHighlighted) rowRef.current?.scrollIntoView({ block: 'center' })
@@ -91,26 +98,22 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
       <>
       <div
         ref={rowRef}
+        role="row"
         className={cn(
-          'flex items-center gap-2 px-2 py-1 rounded-sm hover:bg-muted/30 group text-xs',
+          FIELD_ROW_GRID,
+          'group/row min-h-7 px-2 rounded-md text-xs hover:bg-muted/40 focus-within:bg-muted/40',
           isHighlighted && 'ring-1 ring-amber-500/70 bg-amber-500/10',
         )}
         data-testid={`field-row-${field.id}`}
       >
         <span
+          role="cell"
           className={cn(
-            'font-mono w-32 shrink-0 flex items-center gap-1 min-w-0',
+            'font-mono flex items-center gap-1 min-w-0',
             environmentNote?.greyed ? 'text-muted-foreground' : 'text-foreground',
           )}
         >
-          <span className="truncate">{field.name}</span>
-          {field.required && (
-            <span
-              className="w-1.5 h-1.5 rounded-full bg-yellow-400 shrink-0"
-              title="Required"
-              aria-label="Required field"
-            />
-          )}
+          <span className="truncate" title={field.name}>{field.name}</span>
           {isShadowing && (
             <span
               className="text-amber-700 dark:text-amber-400 shrink-0"
@@ -121,51 +124,42 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
             </span>
           )}
         </span>
-        <span className={cn('font-mono w-16 shrink-0', environmentNote?.greyed ? 'text-muted-foreground' : TYPE_COLORS[field.type])}>
+        <span role="cell" className="font-mono text-muted-foreground truncate">
           {field.type}
         </span>
-        <span className={cn('w-8 text-center shrink-0', field.required ? 'text-foreground' : 'text-muted-foreground')}>
-          {field.required ? 'req' : '—'}
+        <span role="cell" className="min-w-0">
+          <FieldFlags required={field.required} nullable={field.nullable} side={side} />
         </span>
-        <span className={cn('w-8 text-center shrink-0', field.nullable ? 'text-foreground' : 'text-muted-foreground')}>
-          {field.nullable ? 'null' : '—'}
+        <FieldDetails field={field} environmentNote={environmentNote} />
+        <span role="cell" className="flex items-center justify-end gap-0.5">
+          {canEdit && (
+            <span className="flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">
+              <Button
+                ref={editButtonRef}
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
+                onClick={() => setIsEditing(true)}
+                disabled={isPending}
+                aria-label={`Edit field ${field.name}`}
+                title="Edit field"
+              >
+                <Pencil size={12} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive"
+                onClick={() => setShowDeleteDialog(true)}
+                disabled={isPending}
+                aria-label={`Delete field ${field.name}`}
+                title="Delete field"
+              >
+                <Trash2 size={12} />
+              </Button>
+            </span>
+          )}
         </span>
-        {/* A fixed slot, so the description after it lines up under its own header. */}
-        <span className="font-mono text-muted-foreground text-[10px] truncate w-24 shrink-0" title={field.default_value ?? undefined}>
-          {field.default_value}
-        </span>
-        {environmentNote && <FieldEnvironmentNoteChips note={environmentNote} />}
-        {field.description ? (
-          <span className="flex-1 min-w-0 truncate text-muted-foreground" title={field.description}>
-            {field.description}
-          </span>
-        ) : (
-          <span className="flex-1" />
-        )}
-        {canEdit && (
-          <span className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-xs"
-              onClick={() => setIsEditing(true)}
-              disabled={isPending}
-              aria-label={`Edit field ${field.name}`}
-            >
-              Edit
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400"
-              onClick={() => setShowDeleteDialog(true)}
-              disabled={isPending}
-              aria-label={`Delete field ${field.name}`}
-            >
-              <Trash2 size={12} />
-            </Button>
-          </span>
-        )}
       </div>
 
       {/* Resources are shared across endpoints/workflows with no undo on deletion, so this
@@ -199,9 +193,10 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
 
   // ── Edit mode ───────────────────────────────────────────────────────────────
   return (
+    <div role="row" data-testid={`field-row-edit-${field.id}`}>
     <div
-      className="flex flex-col gap-2 px-2 py-2 rounded-sm bg-muted/20 border border-border/60 text-xs"
-      data-testid={`field-row-edit-${field.id}`}
+      role="cell"
+      className="flex flex-col gap-2 px-2 py-2 rounded-md bg-muted/30 border border-border/60 text-xs"
     >
       {/* Row 1: core fields */}
       <div className="flex items-center gap-2 flex-wrap">
@@ -212,6 +207,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
           placeholder="field_name"
           aria-label="Field name"
           disabled={isPending}
+          autoFocus
         />
         <Select
           value={form.type}
@@ -225,7 +221,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
               <SelectItem
                 key={t}
                 value={t}
-                className={cn('font-mono text-xs', TYPE_COLORS[t])}
+                className="font-mono text-xs"
               >
                 {t}
               </SelectItem>
@@ -313,6 +309,41 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
         />
       </div>
     </div>
+    </div>
   )
 }
 
+
+// ── Details cell ─────────────────────────────────────────────────────────────
+
+/** Everything a reader needs beyond name/type/presence, in one truncating cell: default, allowed
+ *  values, example, environment differences and the description. Empty values render nothing. */
+export function FieldDetails({ field, environmentNote }: { field: Field; environmentNote?: FieldEnvironmentNote }) {
+  const enumValues = field.type === 'enum' && field.enum_values?.length ? field.enum_values.join(' | ') : null
+
+  return (
+    <span role="cell" className="flex items-center gap-2 min-w-0 overflow-hidden text-muted-foreground">
+      {field.default_value && (
+        <span className="min-w-0 max-w-40 truncate" title={`Default: ${field.default_value}`}>
+          default <span className="font-mono text-foreground">{field.default_value}</span>
+        </span>
+      )}
+      {enumValues && (
+        <span className="min-w-0 max-w-56 truncate" title={`One of: ${enumValues}`}>
+          one of <span className="font-mono text-foreground">{enumValues}</span>
+        </span>
+      )}
+      {field.example && (
+        <span className="min-w-0 max-w-40 truncate" title={`Example: ${field.example}`}>
+          e.g. <span className="font-mono text-foreground">{field.example}</span>
+        </span>
+      )}
+      {environmentNote && <FieldEnvironmentNoteChips note={environmentNote} />}
+      {field.description && (
+        <span className="min-w-0 truncate" title={field.description}>
+          {field.description}
+        </span>
+      )}
+    </span>
+  )
+}

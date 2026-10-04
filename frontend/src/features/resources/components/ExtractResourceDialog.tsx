@@ -6,7 +6,7 @@ import { useCreateResourceWithFields } from '@/features/resources/queries/useCre
 import { useCreateResourceWithOwnFields } from '@/features/resources/queries/useCreateResourceWithOwnFields'
 import { useDeleteResource } from '@/features/resources/queries/useResourceMutations'
 import { inferJsonTree, type JsonTreeNode } from '@/lib/inferJsonTypes'
-import { FIELD_TYPE_COLOR } from '@/lib/constants'
+import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import {
   Dialog,
   DialogContent,
@@ -388,9 +388,9 @@ export function ExtractResourceDialog({
                     className="h-3.5 w-3.5"
                   />
                   <span className="text-xs font-mono flex-1 truncate">{field.key}</span>
-                  <span className={`text-[10px] font-mono shrink-0 ${FIELD_TYPE_COLOR[field.type] ?? 'text-muted-foreground'}`}>
+                  <span className="flex items-center gap-1.5 text-[11px] font-mono shrink-0 text-muted-foreground">
                     {field.type}
-                    {field.nullable && <span className="text-muted-foreground ml-0.5">?</span>}
+                    <FieldFlags required={!field.nullable} nullable={field.nullable} side="response" />
                   </span>
                 </label>
               ))}
@@ -432,7 +432,7 @@ export function ExtractResourceDialog({
                       <div className="w-6 shrink-0" />
                     )}
                     <span className="text-xs font-mono flex-1 truncate min-w-16">{branch.key}</span>
-                    <span className="text-[10px] font-mono text-purple-600 dark:text-purple-400 shrink-0">
+                    <span className="text-[10px] font-mono text-muted-foreground shrink-0">
                       {branch.kind === 'array' ? `[…${branch.arrayLength ?? ''}]` : '{…}'}
                     </span>
 
@@ -563,7 +563,7 @@ export function ExtractResourceDialog({
                 <span className="text-xs font-mono flex-1 truncate text-muted-foreground">
                   {sk.key}
                 </span>
-                <span className="text-[10px] font-mono text-purple-600 dark:text-purple-400 shrink-0">
+                <span className="text-[10px] font-mono text-muted-foreground shrink-0">
                   {sk.kind === 'array' ? `[…${sk.arrayLength ?? ''}]` : '{…}'}
                 </span>
               </div>

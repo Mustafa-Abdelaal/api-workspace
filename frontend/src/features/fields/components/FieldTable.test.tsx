@@ -25,9 +25,9 @@ const makeField = (id: string, name: string): Field => ({
 const fields: Field[] = [makeField('f1', 'email'), makeField('f2', 'role')]
 
 describe('FieldTable', () => {
-  it('renders loading skeletons when isLoading is true', () => {
+  it('renders loading skeletons, without a column header, when isLoading is true', () => {
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={undefined}
         isLoading
         canEdit
@@ -36,31 +36,32 @@ describe('FieldTable', () => {
         onDelete={vi.fn()}
       />,
     )
-    // Skeleton elements should be present (rendered by shadcn Skeleton)
-    // Column header is still rendered
-    expect(screen.getByText('Name')).toBeInTheDocument()
+    expect(screen.getAllByRole('status', { name: 'Loading' }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
-  // Column parity with InheritanceMatrix's inherited-field table (2026-08-20 UX audit P2-5 remainder).
-  it('renders a Req column header alongside Name/Type/Null/Default', () => {
+  // One column vocabulary for every field table (2026-10-04 Contract redesign): Field / Type / Details,
+  // with presence as word tags instead of Req/Null columns.
+  it('renders a labelled table with Field/Type/Details column headers once fields exist', () => {
     render(
-      <FieldTable
-        fields={undefined}
-        isLoading
+      <FieldTable side="request" label="Request body fields"
+        fields={fields}
+        isLoading={false}
         canEdit
         onCreateBatch={vi.fn()}
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
     )
-    expect(screen.getByText('Req')).toBeInTheDocument()
-    expect(screen.getByText('Null')).toBeInTheDocument()
-    expect(screen.getByText('Default')).toBeInTheDocument()
+    const table = screen.getByRole('table', { name: 'Request body fields' })
+    const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent)
+    expect(headers).toEqual(['Field', 'Type', 'Presence', 'Details', 'Actions'])
+    expect(within(table).getAllByRole('row')).toHaveLength(fields.length + 1)
   })
 
   it('renders empty state message when no fields', () => {
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={[]}
         isLoading={false}
         canEdit
@@ -74,7 +75,7 @@ describe('FieldTable', () => {
 
   it('renders all field rows', () => {
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit
@@ -89,7 +90,7 @@ describe('FieldTable', () => {
 
   it('shows + Add field button', () => {
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit
@@ -104,7 +105,7 @@ describe('FieldTable', () => {
   it('clicking + Add field appends a pending row and keeps the Add field button visible for adding another', async () => {
     const user = userEvent.setup()
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit
@@ -124,7 +125,7 @@ describe('FieldTable', () => {
   it('removing one pending row via its own remove button leaves the others intact', async () => {
     const user = userEvent.setup()
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit
@@ -146,7 +147,7 @@ describe('FieldTable', () => {
   it('"Cancel all" discards every pending row', async () => {
     const user = userEvent.setup()
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit
@@ -167,7 +168,7 @@ describe('FieldTable', () => {
     const user = userEvent.setup()
     const onCreateBatch = vi.fn()
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit
@@ -182,7 +183,7 @@ describe('FieldTable', () => {
     await user.type(nameInputs[0], 'phone')
     await user.type(nameInputs[1], 'age')
 
-    await user.click(screen.getByRole('button', { name: 'Save 2 Fields' }))
+    await user.click(screen.getByRole('button', { name: 'Save 2 fields' }))
 
     expect(onCreateBatch).toHaveBeenCalledTimes(1)
     expect(onCreateBatch).toHaveBeenCalledWith([
@@ -196,7 +197,7 @@ describe('FieldTable', () => {
     const user = userEvent.setup()
     const onCreateBatch = vi.fn()
     render(
-      <FieldTable fields={fields} isLoading={false} canEdit onCreateBatch={onCreateBatch} onUpdate={vi.fn()} onDelete={vi.fn()} />,
+      <FieldTable side="request" label="Fields" fields={fields} isLoading={false} canEdit onCreateBatch={onCreateBatch} onUpdate={vi.fn()} onDelete={vi.fn()} />,
     )
     await user.click(screen.getByRole('button', { name: /add field/i }))
     await user.click(screen.getByRole('button', { name: /add field/i }))
@@ -205,7 +206,7 @@ describe('FieldTable', () => {
     await user.type(screen.getAllByLabelText('New field description')[0], '  format: date  ')
     await user.type(nameInputs[1], 'age')
 
-    await user.click(screen.getByRole('button', { name: 'Save 2 Fields' }))
+    await user.click(screen.getByRole('button', { name: 'Save 2 fields' }))
 
     expect(onCreateBatch).toHaveBeenCalledWith([
       expect.objectContaining({ name: 'born_on', description: 'format: date' }),
@@ -217,7 +218,7 @@ describe('FieldTable', () => {
     const user = userEvent.setup()
     const onCreateBatch = vi.fn()
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit
@@ -230,7 +231,7 @@ describe('FieldTable', () => {
     await user.click(screen.getByRole('button', { name: /add field/i }))
     await user.type(screen.getAllByLabelText('New field name')[0], 'phone')
 
-    await user.click(screen.getByRole('button', { name: 'Save 1 Field' }))
+    await user.click(screen.getByRole('button', { name: 'Save 1 field' }))
 
     expect(onCreateBatch).toHaveBeenCalledWith([expect.objectContaining({ name: 'phone' })])
   })
@@ -238,7 +239,7 @@ describe('FieldTable', () => {
   it('Save Fields is disabled when every pending row is still empty', async () => {
     const user = userEvent.setup()
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit
@@ -248,14 +249,14 @@ describe('FieldTable', () => {
       />,
     )
     await user.click(screen.getByRole('button', { name: /add field/i }))
-    expect(screen.getByRole('button', { name: 'Save 0 Fields' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save fields' })).toBeDisabled()
   })
 
   it('onUpdate and onDelete are forwarded to FieldRow', async () => {
     const onUpdate = vi.fn()
     const onDelete = vi.fn()
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit
@@ -281,7 +282,7 @@ describe('FieldTable', () => {
     const onDelete = vi.fn((_id: string, onSuccess?: () => void) => onSuccess?.())
     const toastSuccessSpy = vi.spyOn(toast, 'success')
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={[{ ...fields[0], description: 'format: email' }, fields[1]]}
         isLoading={false}
         canEdit
@@ -308,7 +309,7 @@ describe('FieldTable', () => {
   it('cache reactivity: setQueryData update is reflected via useQuery (structural check)', async () => {
     // Verify that fields prop change re-renders correctly (component is data-driven)
     const { rerender } = render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit
@@ -319,7 +320,7 @@ describe('FieldTable', () => {
     )
     const newFields = [...fields, makeField('f3', 'phone')]
     rerender(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={newFields}
         isLoading={false}
         canEdit
@@ -333,7 +334,7 @@ describe('FieldTable', () => {
 
   it('hides Add field button and per-row edit/delete controls when canEdit is false', () => {
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit={false}
@@ -350,7 +351,7 @@ describe('FieldTable', () => {
   // previously undetectable from this (Own Fields) table.
   it('flags a field name that also exists on the parent resource', () => {
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit
@@ -367,7 +368,7 @@ describe('FieldTable', () => {
   // Arrived here via a response field's "View in contract" action (2026-08-20 UX audit §19/§20).
   it('passes isHighlighted only to the field row matching highlightFieldName', () => {
     render(
-      <FieldTable
+      <FieldTable side="request" label="Fields"
         fields={fields}
         isLoading={false}
         canEdit

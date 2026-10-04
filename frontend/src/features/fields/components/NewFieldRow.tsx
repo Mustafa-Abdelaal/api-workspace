@@ -1,5 +1,4 @@
 import { X } from 'lucide-react'
-import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -12,7 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FIELD_TYPES, NESTED_FIELD_TYPES } from '@/lib/constants'
-import { FIELD_DESCRIPTION_MAX, TYPE_COLORS, type FieldForm } from './fieldFormUtils'
+import { FIELD_DESCRIPTION_MAX, type FieldForm } from './fieldFormUtils'
 import type { FieldType } from '@/types/field'
 
 interface NewFieldRowProps {
@@ -35,7 +34,7 @@ export function NewFieldRow({ rowId, form, onChange, onRemove, isPending, autoFo
 
   return (
     <div
-      className="flex flex-col gap-2 px-2 py-2 rounded-sm bg-muted/20 border border-dashed border-border text-xs"
+      className="flex flex-col gap-2 px-2 py-2 rounded-md bg-muted/30 border border-dashed border-border text-xs"
       data-testid="new-field-row"
     >
       <div className="flex items-center gap-2 flex-wrap">
@@ -60,7 +59,7 @@ export function NewFieldRow({ rowId, form, onChange, onRemove, isPending, autoFo
               <SelectItem
                 key={t}
                 value={t}
-                className={cn('font-mono text-xs', TYPE_COLORS[t])}
+                className="font-mono text-xs"
               >
                 {t}
               </SelectItem>

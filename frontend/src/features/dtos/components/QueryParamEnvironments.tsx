@@ -1,6 +1,7 @@
 import { SlidersHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FieldEnvironmentNoteChips } from '@/features/fields/components/FieldEnvironmentNotes'
+import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import type { QueryParamComparison } from '@/lib/sourceFieldDiff'
 import type { TaggedEnvironment } from '@/lib/sourcePresence'
 
@@ -38,8 +39,8 @@ export function QueryParamEnvironments({ params, reference }: QueryParamEnvironm
             >
               {param.key}
             </span>
-            <span className={cn('w-14 shrink-0', param.required ? 'text-foreground' : 'text-muted-foreground')}>
-              {param.required ? 'required' : 'optional'}
+            <span className="w-16 shrink-0">
+              <FieldFlags required={param.required} nullable={false} side="request" />
             </span>
             {param.note && <FieldEnvironmentNoteChips note={param.note} />}
           </li>

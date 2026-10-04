@@ -3,17 +3,8 @@ import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import type { Resource } from '@/types/resource'
-import type { FieldType } from '@/types/field'
-
-const TYPE_COLORS: Record<FieldType, string> = {
-  string:  'text-blue-700 dark:text-blue-400',
-  integer: 'text-orange-700 dark:text-orange-400',
-  number:  'text-orange-700 dark:text-orange-400',
-  boolean: 'text-yellow-700 dark:text-yellow-400',
-  array:   'text-purple-700 dark:text-purple-400',
-  object:  'text-purple-700 dark:text-purple-400',
-  enum:    'text-green-700 dark:text-green-400',
-}
+import { FieldFlags } from '@/features/fields/components/FieldFlags'
+import { FIELD_ROW_GRID } from '@/features/fields/components/fieldFormUtils'
 
 interface InheritanceMatrixProps {
   /** The resource being edited. If `parent_id` is null, this component renders nothing. */
@@ -34,7 +25,7 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+      <div className="text-[11px] text-muted-foreground">
         Inherited from{' '}
         <span className="text-foreground font-mono">
           {parentResource?.name ?? resource.parent_id}
@@ -53,25 +44,25 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
       )}
 
       {!isLoading && inheritedFields && inheritedFields.length > 0 && (
-        <div className="flex flex-col gap-0.5 rounded-sm border border-border/50 bg-muted/10 p-1">
-          {/* Column header */}
-          <div className="flex items-center gap-2 px-2 py-0.5 text-[10px] text-muted-foreground uppercase tracking-wide border-b border-border/30">
-            <span className="w-32 shrink-0">Name</span>
-            <span className="w-16 shrink-0">Type</span>
-            <span className="w-8 text-center shrink-0">Req</span>
-            <span className="w-8 text-center shrink-0">Null</span>
-            <span className="flex-1">Default</span>
+        <div role="table" aria-label={`Fields inherited from ${parentResource?.name ?? 'the parent resource'}`} className="flex flex-col gap-px">
+          <div role="row" className={cn(FIELD_ROW_GRID, 'h-6 px-2 text-[11px] font-medium text-muted-foreground border-b border-border/50 mb-0.5')}>
+            <span role="columnheader">Field</span>
+            <span role="columnheader">Type</span>
+            <span role="columnheader"><span className="sr-only">Presence</span></span>
+            <span role="columnheader">Default</span>
+            <span role="columnheader" />
           </div>
           {inheritedFields.map((field) => {
             const isShadowed = ownFieldNames?.has(field.name) ?? false
             return (
               <div
                 key={field.id}
-                className="flex items-center gap-2 px-2 py-0.5 text-xs text-muted-foreground"
+                role="row"
+                className={cn(FIELD_ROW_GRID, 'min-h-7 px-2 text-xs')}
                 data-testid={`inherited-field-${field.id}`}
               >
-                <span className="font-mono w-32 truncate shrink-0 flex items-center gap-1">
-                  <span className="truncate">{field.name}</span>
+                <span role="cell" className="font-mono flex items-center gap-1 min-w-0 text-foreground">
+                  <span className="truncate" title={field.name}>{field.name}</span>
                   {isShadowed && (
                     <span
                       className="text-amber-700 dark:text-amber-400 shrink-0"
@@ -82,18 +73,14 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
                     </span>
                   )}
                 </span>
-                <span className={cn('font-mono w-16 shrink-0 opacity-70', TYPE_COLORS[field.type])}>
-                  {field.type}
+                <span role="cell" className="font-mono text-muted-foreground truncate">{field.type}</span>
+                <span role="cell" className="min-w-0">
+                  <FieldFlags required={field.required} nullable={field.nullable} side="response" />
                 </span>
-                <span className="w-8 text-center shrink-0">
-                  {field.required ? 'req' : '—'}
+                <span role="cell" className="font-mono text-muted-foreground truncate" title={field.default_value ?? undefined}>
+                  {field.default_value}
                 </span>
-                <span className="w-8 text-center shrink-0">
-                  {field.nullable ? 'null' : '—'}
-                </span>
-                {field.default_value && (
-                  <span className="flex-1 truncate font-mono text-[10px]">{field.default_value}</span>
-                )}
+                <span role="cell" />
               </div>
             )
           })}

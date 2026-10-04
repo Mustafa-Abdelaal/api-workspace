@@ -256,6 +256,8 @@ export function ResourceFieldManager({
               isPending={updateField.isPending || deleteField.isPending}
               shadowedNames={inheritedFieldNames}
               highlightFieldName={highlightFieldName}
+              side="response"
+              label="Resource fields"
             />
           </div>
 

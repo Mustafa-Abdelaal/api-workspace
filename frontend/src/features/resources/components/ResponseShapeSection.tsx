@@ -161,6 +161,8 @@ export function ResponseShapeSection({ endpoint, resource, canEdit, environments
           isCreating={createBatch.isPending}
           isPending={updateField.isPending || deleteField.isPending}
           environments={environments}
+          side="response"
+          label="Additional response fields"
         />
       </div>
     </div>

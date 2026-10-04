@@ -179,23 +179,23 @@ describe('FormBodyEditor', () => {
     expect(screen.getByText('string')).toBeInTheDocument()
   })
 
-  it('shows the req badge when a row key matches a required DTO field', () => {
+  it('shows a "required" tag when a row key matches a required DTO field', () => {
     useUIStore.setState({
       formRows: { [TAB_ID]: [{ id: 'r1', key: 'name', value: '', enabled: true }] },
     })
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[REQUIRED_STRING_FIELD]} />)
-    expect(screen.getByText('req')).toBeInTheDocument()
+    expect(screen.getByText('required')).toBeInTheDocument()
   })
 
-  it('does not show the req badge for a non-required DTO field', () => {
+  it('does not show a "required" tag for a non-required DTO field', () => {
     useUIStore.setState({
       formRows: { [TAB_ID]: [{ id: 'r1', key: 'age', value: '', enabled: true }] },
     })
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[OPTIONAL_INTEGER_FIELD]} />)
-    expect(screen.queryByText('req')).not.toBeInTheDocument()
+    expect(screen.queryByText('required')).not.toBeInTheDocument()
   })
 
-  it('shows the correct type color class for an integer field', () => {
+  it('shows the type hint for an integer field', () => {
     useUIStore.setState({
       formRows: { [TAB_ID]: [{ id: 'r1', key: 'age', value: '', enabled: true }] },
     })
@@ -209,7 +209,7 @@ describe('FormBodyEditor', () => {
     })
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[REQUIRED_STRING_FIELD]} />)
     expect(screen.queryByText('string')).not.toBeInTheDocument()
-    expect(screen.queryByText('req')).not.toBeInTheDocument()
+    expect(screen.queryByText('required')).not.toBeInTheDocument()
   })
 
   // ── Variable autocomplete ──────────────────────────────────────────────────

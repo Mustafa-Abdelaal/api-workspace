@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
-import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -8,17 +7,7 @@ import { useFieldListForEndpoint, useFieldListForResource } from '@/features/fie
 import { isUnderData, rootPathPrefix } from '@/lib/responseContract'
 import type { Endpoint } from '@/types/endpoint'
 import type { Resource } from '@/types/resource'
-import type { Field, FieldType } from '@/types/field'
-
-const TYPE_COLORS: Record<FieldType, string> = {
-  string:  'text-blue-700 dark:text-blue-400',
-  integer: 'text-orange-700 dark:text-orange-400',
-  number:  'text-orange-700 dark:text-orange-400',
-  boolean: 'text-yellow-700 dark:text-yellow-400',
-  array:   'text-purple-700 dark:text-purple-400',
-  object:  'text-purple-700 dark:text-purple-400',
-  enum:    'text-green-700 dark:text-green-400',
-}
+import type { Field } from '@/types/field'
 
 interface TokenPathPickerProps {
   projectId: string
@@ -142,7 +131,7 @@ function PathFieldRow({ field, prefix, allResources, visitedIds, onSelect }: Pat
           type="button"
           onClick={() => setExpanded((e) => !e)}
           aria-expanded={expanded}
-          className="flex items-center gap-1 py-0.5 text-[11px] font-mono text-purple-700 dark:text-purple-400 hover:underline underline-offset-2"
+          className="flex items-center gap-1 py-0.5 text-[11px] font-mono text-foreground hover:underline underline-offset-2"
         >
           {expanded ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
           <span>{field.name}{field.type === 'array' ? '[]' : ''}</span>
@@ -168,7 +157,7 @@ function PathFieldRow({ field, prefix, allResources, visitedIds, onSelect }: Pat
       onClick={() => onSelect(path)}
       className="flex items-center gap-2 py-0.5 text-[11px] font-mono text-foreground/80 hover:text-foreground hover:bg-muted/40 rounded px-1 -mx-1 text-left"
     >
-      <span className={cn('shrink-0', TYPE_COLORS[field.type])}>{field.type}</span>
+      <span className="shrink-0 text-muted-foreground">{field.type}</span>
       <span>{path}</span>
     </button>
   )

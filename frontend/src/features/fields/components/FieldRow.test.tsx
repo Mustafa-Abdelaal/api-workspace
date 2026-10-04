@@ -33,9 +33,9 @@ const mockEnumField: Field = {
 }
 
 describe('FieldRow — view mode', () => {
-  it('renders field name, type, and a required-field dot indicator', () => {
+  it('renders field name, quiet type, and a "required" word tag', () => {
     render(
-      <FieldRow
+      <FieldRow side="request"
         field={mockField}
         canEdit
         onUpdate={vi.fn()}
@@ -43,41 +43,67 @@ describe('FieldRow — view mode', () => {
       />,
     )
     expect(screen.getByText('email')).toBeInTheDocument()
-    expect(screen.getByText('string')).toBeInTheDocument()
-    expect(screen.getByTitle('Required')).toBeInTheDocument()
+    expect(screen.getByText('string')).toHaveClass('text-muted-foreground')
+    expect(screen.getByText('required')).toBeInTheDocument()
   })
 
-  // Column parity with InheritanceMatrix's inherited-field table (2026-08-20 UX audit P2-5 remainder).
-  it('renders an explicit Req column matching the required-field state', () => {
-    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
-    expect(screen.getByText('req')).toBeInTheDocument()
-  })
-
-  it('renders a dash in the Req column for an optional field', () => {
+  // One "required" language (2026-10-04 Contract redesign): words, never the old dot / `req` / `—` glyphs.
+  it('never renders the old req / dash / null glyphs', () => {
     const optionalField: Field = { ...mockField, required: false, nullable: true }
-    render(<FieldRow field={optionalField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
-    expect(screen.getByText('—')).toBeInTheDocument()
-    expect(screen.getByText('null')).toBeInTheDocument()
+    render(<FieldRow side="request" field={optionalField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.queryByText('req')).not.toBeInTheDocument()
+    expect(screen.queryByText('—')).not.toBeInTheDocument()
+    expect(screen.queryByText('null')).not.toBeInTheDocument()
+    expect(screen.getByText('nullable')).toBeInTheDocument()
   })
 
-  it('does not render the required-field dot for an optional field', () => {
+  it('marks a response field that may be absent as "optional", and an always-present one not at all', () => {
+    const { rerender } = render(
+      <FieldRow side="response" field={{ ...mockField, required: false }} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />,
+    )
+    expect(screen.getByText('optional')).toBeInTheDocument()
+    expect(screen.queryByText('required')).not.toBeInTheDocument()
+
+    rerender(<FieldRow side="response" field={{ ...mockField, required: true }} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.queryByText('optional')).not.toBeInTheDocument()
+    expect(screen.queryByText('required')).not.toBeInTheDocument()
+  })
+
+  it('shows default, allowed values and example in the details cell', () => {
+    const enumField: Field = { ...mockField, type: 'enum', default_value: 'user', enum_values: ['admin', 'user'], example: 'admin' }
+    render(<FieldRow side="request" field={enumField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.getByTitle('Default: user')).toBeInTheDocument()
+    expect(screen.getByTitle('One of: admin | user')).toBeInTheDocument()
+    expect(screen.getByTitle('Example: admin')).toBeInTheDocument()
+  })
+
+  it('does not render a "required" tag for an optional request field', () => {
     const optionalField: Field = { ...mockField, required: false }
     render(
-      <FieldRow
+      <FieldRow side="request"
         field={optionalField}
         canEdit
         onUpdate={vi.fn()}
         onDelete={vi.fn()}
       />,
     )
-    expect(screen.queryByTitle('Required')).not.toBeInTheDocument()
+    expect(screen.queryByText('required')).not.toBeInTheDocument()
   })
 })
 
 describe('FieldRow — edit mode', () => {
+  it('focuses the name input on open and returns focus to the Edit button on Cancel', async () => {
+    const user = userEvent.setup()
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: 'Edit field email' }))
+    expect(screen.getByRole('textbox', { name: 'Field name' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: 'Edit field email' })).toHaveFocus()
+  })
+
   it('switches to edit mode on Edit button click', async () => {
     const { container } = render(
-      <FieldRow
+      <FieldRow side="request"
         field={mockField}
         canEdit
         onUpdate={vi.fn()}
@@ -94,7 +120,7 @@ describe('FieldRow — edit mode', () => {
 
   it('Cancel returns to view mode without calling onUpdate', () => {
     const onUpdate = vi.fn()
-    render(<FieldRow field={mockField} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
     fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
@@ -105,7 +131,7 @@ describe('FieldRow — edit mode', () => {
 
   it('Save calls onUpdate with the current form values', () => {
     const onUpdate = vi.fn()
-    render(<FieldRow field={mockField} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
     fireEvent.change(screen.getByLabelText('Field name'), {
@@ -118,7 +144,7 @@ describe('FieldRow — edit mode', () => {
 
   it('shows a confirmation dialog and only calls onDelete after confirming (2026-08-20 audit P1-5 — field delete had no confirmation)', async () => {
     const onDelete = vi.fn()
-    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={onDelete} />)
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={vi.fn()} onDelete={onDelete} />)
     fireEvent.click(screen.getByRole('button', { name: /delete field email/i }))
     const dialog = await screen.findByRole('dialog')
     expect(onDelete).not.toHaveBeenCalled()
@@ -128,7 +154,7 @@ describe('FieldRow — edit mode', () => {
 
   it('Cancel in the delete dialog does not call onDelete', async () => {
     const onDelete = vi.fn()
-    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={onDelete} />)
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={vi.fn()} onDelete={onDelete} />)
     fireEvent.click(screen.getByRole('button', { name: /delete field email/i }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: /^cancel$/i }))
@@ -137,7 +163,7 @@ describe('FieldRow — edit mode', () => {
   })
 
   it('shows the description in view mode, with the full text as a title for when it truncates', () => {
-    render(<FieldRow field={{ ...mockField, description: 'format: email · max 255' }} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow side="request" field={{ ...mockField, description: 'format: email · max 255' }} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
     const description = screen.getByText('format: email · max 255')
     expect(description).toHaveAttribute('title', 'format: email · max 255')
   })
@@ -145,7 +171,7 @@ describe('FieldRow — edit mode', () => {
   it('edits an existing description and clears it to null', () => {
     const onUpdate = vi.fn()
     const { rerender } = render(
-      <FieldRow field={{ ...mockField, description: 'format: email' }} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />,
+      <FieldRow side="request" field={{ ...mockField, description: 'format: email' }} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />,
     )
 
     fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
@@ -154,7 +180,7 @@ describe('FieldRow — edit mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
     expect(onUpdate).toHaveBeenLastCalledWith('field-1', expect.objectContaining({ description: 'Where receipts go' }))
 
-    rerender(<FieldRow field={{ ...mockField, description: 'Where receipts go' }} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
+    rerender(<FieldRow side="request" field={{ ...mockField, description: 'Where receipts go' }} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: '   ' } })
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
@@ -163,7 +189,7 @@ describe('FieldRow — edit mode', () => {
 
   it('keeps the newlines of a multi-line description through an edit, and caps its length', () => {
     const onUpdate = vi.fn()
-    render(<FieldRow field={{ ...mockField, description: 'Billing address.\nDefaults to the account address.' }} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
+    render(<FieldRow side="request" field={{ ...mockField, description: 'Billing address.\nDefaults to the account address.' }} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
     const description = screen.getByLabelText('Description')
@@ -175,13 +201,13 @@ describe('FieldRow — edit mode', () => {
   })
 
   it('enum textarea only shown when type is enum', () => {
-    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /edit field email/i }))
     expect(screen.queryByLabelText('Enum values (comma-separated)')).not.toBeInTheDocument()
   })
 
   it('enum field shows enum values input when type is enum', () => {
-    render(<FieldRow field={mockEnumField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow side="request" field={mockEnumField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /edit field role/i }))
     expect(screen.getByLabelText('Enum values (comma-separated)')).toBeInTheDocument()
     expect(screen.getByDisplayValue('admin, user')).toBeInTheDocument()
@@ -191,7 +217,7 @@ describe('FieldRow — edit mode', () => {
 describe('FieldRow — array/object not yet implemented', () => {
   it('does not list array as a selectable type', async () => {
     const user = userEvent.setup()
-    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: /edit field email/i }))
 
@@ -204,7 +230,7 @@ describe('FieldRow — array/object not yet implemented', () => {
 
   it('does not list object as a selectable type', async () => {
     const user = userEvent.setup()
-    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: /edit field email/i }))
 
@@ -215,7 +241,7 @@ describe('FieldRow — array/object not yet implemented', () => {
 
   it('never renders internal roadmap labels like "Phase 3" in the type dropdown', async () => {
     const user = userEvent.setup()
-    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: /edit field email/i }))
     await user.click(screen.getByRole('combobox', { name: 'Field type' }))
@@ -225,7 +251,7 @@ describe('FieldRow — array/object not yet implemented', () => {
 
   it('current-phase types CAN be selected from the type Select', async () => {
     const user = userEvent.setup()
-    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: /edit field email/i }))
 
@@ -238,26 +264,26 @@ describe('FieldRow — array/object not yet implemented', () => {
     await waitFor(() => expect(typeTrigger).toHaveTextContent('integer'))
   })
 
-  it('nullable indicator is visible in view mode when field.nullable is true', () => {
+  it('nullable tag is visible in view mode when field.nullable is true', () => {
     const nullableField: Field = { ...mockField, nullable: true }
-    render(<FieldRow field={nullableField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
-    expect(screen.getByText('null')).toBeInTheDocument()
+    render(<FieldRow side="request" field={nullableField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.getByText('nullable')).toBeInTheDocument()
   })
 
   it('hides Edit/Delete controls when canEdit is false', () => {
-    render(<FieldRow field={mockField} canEdit={false} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow side="request" field={mockField} canEdit={false} onUpdate={vi.fn()} onDelete={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /edit field email/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete field email/i })).not.toBeInTheDocument()
   })
 
   // Arrived here via a response field's "View in contract" action (2026-08-20 UX audit §19/§20).
   it('applies a highlight ring when isHighlighted is true', () => {
-    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} isHighlighted />)
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} isHighlighted />)
     expect(screen.getByTestId('field-row-field-1')).toHaveClass('ring-amber-500/70')
   })
 
   it('does not apply a highlight ring by default', () => {
-    render(<FieldRow field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
     expect(screen.getByTestId('field-row-field-1')).not.toHaveClass('ring-amber-500/70')
   })
 })

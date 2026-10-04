@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Plus, X, FileCode2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
-import { FIELD_TYPE_COLOR } from '@/lib/constants'
+import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import { CreateDTOFromBodyDialog } from '@/features/dtos/components/CreateDTOFromBodyDialog'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
@@ -99,15 +99,11 @@ export function FormBodyEditor({
                 chips
               />
               {meta && (
-                <span className={cn('text-[10px] font-mono shrink-0', FIELD_TYPE_COLOR[meta.type])}>
+                <span className="text-[11px] font-mono shrink-0 text-muted-foreground">
                   {meta.type}
                 </span>
               )}
-              {meta?.required && (
-                <span className="text-[10px] font-mono text-yellow-700 dark:text-yellow-400 border border-yellow-700/40 dark:border-yellow-400/40 rounded px-1 shrink-0">
-                  req
-                </span>
-              )}
+              {meta && <FieldFlags required={meta.required} nullable={false} side="request" className="shrink-0" />}
             </div>
 
             {/* Value */}

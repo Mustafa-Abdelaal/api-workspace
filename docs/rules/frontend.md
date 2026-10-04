@@ -86,7 +86,7 @@ Users must never be forced to read JSON. Anywhere the UI shows JSON — a saved 
 `ContractView` wraps `DTOManager` + `ResourceContractTree` in a single scrollable column.
 
 - `DTOManager` handles request schema (create/edit/delete DTO and fields).
-- `ResourceContractTree` renders the ancestor chain of the linked resource, one `ResourceLevel` per generation, indented with `ml-4 border-l`. Each level fetches its own fields via `useFieldListForResource`.
+- `ResourceContractTree` renders the linked resource's fields as one table on the shared `FIELD_ROW_GRID` (`fieldFormUtils.ts`): ancestors follow as depth-0 groups headed "Inherited from X", and an expanded nested Resource's fields are further rows of the same table, indented inside the name cell (`NameIndent` guide spans) so the type and presence columns never shift. Each level fetches its own fields via `useFieldListForResource`.
 - `ContractView` requires both `endpointId` and the full `Endpoint` object. Pass from `WorkspacePage` which fetches via `useEndpointList`.
 
 ---
