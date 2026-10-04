@@ -2,17 +2,23 @@
 
 namespace App\Services;
 
+use App\Models\Endpoint;
 use App\Models\IntegrationContract;
+use App\Models\Project;
 use App\Models\ProjectIntegration;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
-/** Each push source's stored contract (ADR 031 §2). Every method here runs on the push, inside the
- *  import's transaction and under the project's row lock, which also keeps the Manual push (a null
- *  environment) to one row. */
+/** Each push source's stored contract (ADR 031 §2). The `*ForImport` methods run on the push, inside
+ *  the import's transaction and under the project's row lock, which also keeps the Manual push (a null
+ *  environment) to one row; removing a contract takes the same lock. */
 class IntegrationContractService extends BaseService
 {
     public function __construct(
         private readonly IntegrationContract $integrationContract,
+        private readonly ProjectService $projectService,
+        private readonly EndpointService $endpointService,
     ) {}
 
     public function getModel(): Model
@@ -71,5 +77,79 @@ class IntegrationContractService extends BaseService
             'project_integration_id' => $integration->id,
             'environment_id' => $environmentId,
         ]);
+    }
+
+    /** The project's stored contracts, most recently synced first (ADR 031 §6). The caller has checked
+     *  membership. @return Collection<int, IntegrationContract> */
+    public function listForProject(Project $project): Collection
+    {
+        /** @var Collection<int, IntegrationContract> */
+        return $this->getQuery()
+            ->whereHas('integration', fn ($query) => $query->where('project_id', $project->id))
+            ->with('environment')
+            ->orderByDesc('synced_at')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * The endpoint's stored contract in each of its project's contracts that has its key, with its
+     * response Resource's own fields from that contract (ADR 031 §6), most recently synced first. An
+     * endpoint no import made has none. The caller has checked membership.
+     *
+     * @return list<array{contract: IntegrationContract, endpoint: array<string, mixed>, resource_fields: list<array<string, mixed>>}>
+     */
+    public function listForEndpoint(Endpoint $endpoint): array
+    {
+        if ($endpoint->source_key === null) {
+            return [];
+        }
+
+        $entries = [];
+        foreach ($this->listForProject($endpoint->project) as $contract) {
+            /** @var IntegrationContract $contract */
+            /** @var array<string, mixed>|null $stored */
+            $stored = $contract->contract['endpoints'][$endpoint->source_key] ?? null;
+            if ($stored === null) {
+                continue;
+            }
+            /** @var string|null $resourceKey */
+            $resourceKey = $stored['response']['resource'] ?? null;
+            $entries[] = [
+                'contract' => $contract,
+                'endpoint' => $stored,
+                'resource_fields' => $resourceKey === null ? [] : ($contract->contract['resources'][$resourceKey]['fields'] ?? []),
+            ];
+        }
+
+        return $entries;
+    }
+
+    /**
+     * Drops one source's contract (ADR 031 §6), under the project's row lock so it can't interleave
+     * with a push. Rows whose key the dropped contract had and no remaining contract has are marked
+     * removed; dropping the last contract marks nothing, since no remaining source has spoken. A
+     * contract under another integration is a 404. The caller has checked that the actor owns the
+     * project.
+     */
+    public function deleteForIntegration(ProjectIntegration $integration, string $id): void
+    {
+        DB::transaction(function () use ($integration, $id): void {
+            $project = $this->projectService->lockForIntegration($integration);
+            /** @var IntegrationContract $contract */
+            $contract = $this->getQuery()->where('project_integration_id', $integration->id)->findOrFail($id);
+            $dropped = $contract->contract['endpoints'] ?? [];
+            $contract->delete();
+
+            if (! $this->getQuery()->where('project_integration_id', $integration->id)->exists()) {
+                return;
+            }
+            $remaining = $this->otherEndpointKeysForImport($integration, null);
+            $removed = $this->endpointService->listSourcedForImport($project)
+                ->filter(fn (Endpoint $row) => isset($dropped[$row->source_key]) && ! isset($remaining[$row->source_key]) && $row->source_removed_at === null);
+            if ($removed->isNotEmpty()) {
+                $this->endpointService->markRemovedForImport($project, $removed->pluck('id')->all());
+            }
+        });
     }
 }

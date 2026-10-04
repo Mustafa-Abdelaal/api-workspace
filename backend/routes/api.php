@@ -14,6 +14,7 @@ use App\Http\Controllers\FieldController;
 use App\Http\Controllers\FolderController;
 use App\Http\Controllers\GlobalVariableController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\IntegrationContractController;
 use App\Http\Controllers\IntegrationSyncController;
 use App\Http\Controllers\OpenApiImportController;
 use App\Http\Controllers\ProfileController;
@@ -87,6 +88,10 @@ Route::middleware('auth:sanctum')->group(function () {
         ->shallow()
         ->only(['index', 'store', 'destroy']);
     Route::post('integrations/{integration}/rotate-token', [ProjectIntegrationController::class, 'rotateToken']);
+    // Each push source's stored contract (ADR 031 §6).
+    Route::get('projects/{project}/source-environments', [IntegrationContractController::class, 'indexForProject']);
+    Route::get('endpoints/{endpoint}/source-environments', [IntegrationContractController::class, 'indexForEndpoint']);
+    Route::delete('integrations/{integration}/contracts/{contract}', [IntegrationContractController::class, 'destroy']);
 
     // The OpenAPI file import (ADR 028 §1): the push's importer and 10 MB cap, as the signed-in user.
     Route::post('projects/{project}/openapi-import', [OpenApiImportController::class, 'store'])

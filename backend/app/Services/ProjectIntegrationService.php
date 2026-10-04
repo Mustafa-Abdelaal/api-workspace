@@ -25,6 +25,7 @@ class ProjectIntegrationService extends BaseService
 
     public function __construct(
         private readonly ProjectIntegration $projectIntegration,
+        private readonly IntegrationContractService $integrationContractService,
     ) {}
 
     public function getModel(): Model
@@ -100,6 +101,14 @@ class ProjectIntegrationService extends BaseService
     {
         $this->enforceOwner($integration->project, $actor);
         $integration->delete();
+    }
+
+    /** Removes one source's stored contract (ADR 031 §6), owner only like the rest of integration
+     *  management. */
+    public function deleteContract(ProjectIntegration $integration, string $contractId, User $actor): void
+    {
+        $this->enforceOwner($integration->project, $actor);
+        $this->integrationContractService->deleteForIntegration($integration, $contractId);
     }
 
     /** One integration per project; keys are unique across every project (the key alone must
