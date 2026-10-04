@@ -525,17 +525,14 @@ export function ScenarioStepCard({
           <div className="flex flex-col gap-1">
             {linkedSchemaResource && (
               <p className="text-[10px] text-muted-foreground leading-tight">
+                This endpoint has a linked <span className="font-mono">{linkedSchemaResource.name}</span> Resource
                 {boundEndpoint && isUnderData(boundEndpoint) ? (
                   <>
-                    This endpoint returns its <span className="font-mono">{linkedSchemaResource.name}</span> Resource under{' '}
-                    <span className="font-mono">data</span>. Matches-schema checks the Resource at the root of the body, so assert
-                    fields such as <span className="font-mono">data.id</span> instead.
+                    {' '}returned under <span className="font-mono">data</span> — add a Matches-schema assertion to validate the
+                    shape automatically; it checks the response as the endpoint returns it.
                   </>
                 ) : (
-                  <>
-                    This endpoint has a linked <span className="font-mono">{linkedSchemaResource.name}</span> Resource
-                    — add a Matches-schema assertion to validate the shape automatically.
-                  </>
+                  <> — add a Matches-schema assertion to validate the shape automatically.</>
                 )}
               </p>
             )}

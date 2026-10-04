@@ -2,11 +2,14 @@ import { useCallback, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { BODY_METHODS, FIELD_STALE_TIME_MS } from '@/lib/constants'
 import { dispatch } from '@/lib/requestDispatcher'
-import { listFieldsForResource } from '@/features/fields/api'
-import { fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
+import { listFieldsForEndpoint, listFieldsForResource } from '@/features/fields/api'
+import { fieldListForEndpointQueryKey, fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
+import { listEndpoints } from '@/features/endpoints/api'
+import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { buildOverrideMap, buildVariableMap } from '@/lib/interpolation'
 import { buildExecutionRequest, type BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
-import { evaluateBatchAssertions, evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
+import { evaluateBatchAssertions, evaluatePerThreadAssertions, type SchemaContract, type SchemaContractsByResourceId } from '@/lib/scenarioAssertions'
+import { buildResponseRoot, withBuiltinFieldLists } from '@/lib/responseContract'
 import { computeRunOutcome, outcomeToLegacyPassed } from '@/lib/scenarioRunOutcome'
 import { mergeThreadVariables } from '@/lib/scenarioVariables'
 import { resolveEffectiveAuthConfig, type AuthConfig } from '@/lib/authInjector'
@@ -23,7 +26,7 @@ import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useOAuth2Token } from '@/hooks/useOAuth2Token'
 import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
-import type { FieldsByResourceId } from '@/lib/driftValidator'
+import type { Endpoint } from '@/types/endpoint'
 import type { Project, ProjectDefaultHeader } from '@/types/project'
 import type { ScenarioStep, ScenarioStepRun, ScenarioSuite } from '@/types/scenario'
 import type { VariableOverride } from '@/types/variable'
@@ -203,11 +206,13 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     [suite, sessionOverrides, overrideScope, envScope, projectScope, globalScope, project, projectDefaultHeaders],
   )
 
-  /** Pre-fetches (via the shared TanStack cache) the field list for every distinct
-   * `schema` assertion's `resourceId` on this step, so `evaluatePerThreadAssertions`
-   * stays a pure, synchronous function. Undefined when the step has no schema assertions. */
-  const loadSchemaFields = useCallback(
-    async (step: ScenarioStep): Promise<FieldsByResourceId | undefined> => {
+  /** Pre-fetches (via the shared TanStack cache) the contract for every distinct `schema`
+   * assertion's `resourceId` on this step, so `evaluatePerThreadAssertions` stays a pure,
+   * synchronous function. The step's own endpoint Resource is checked as that endpoint returns it
+   * (under `data`, a list, a paginator, plus its extra fields — ADR 030); any other Resource is
+   * checked at the root of the body. Undefined when the step has no schema assertions. */
+  const loadSchemaContracts = useCallback(
+    async (step: ScenarioStep): Promise<SchemaContractsByResourceId | undefined> => {
       const resourceIds = Array.from(
         new Set(
           (step.assertions?.perThread ?? [])
@@ -217,19 +222,55 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       )
       if (resourceIds.length === 0) return undefined
 
-      const entries = await Promise.all(
-        resourceIds.map(async (resourceId) => {
-          const fields = await queryClient.fetchQuery({
-            queryKey: fieldListForResourceQueryKey(resourceId),
-            queryFn: () => listFieldsForResource(resourceId),
+      // A contract that fails to load is left out, so its assertion fails as "contract not loaded"
+      // instead of rejecting the whole run. Without the endpoint list there is no telling which
+      // Resource is the endpoint's own, so none is guessed at the body's root.
+      let endpoints: Endpoint[] = []
+      if (step.endpoint_id) {
+        try {
+          endpoints = await queryClient.fetchQuery({
+            queryKey: endpointListQueryKey(suite.project_id),
+            queryFn: () => listEndpoints(suite.project_id),
             staleTime: FIELD_STALE_TIME_MS,
           })
-          return [resourceId, fields] as const
+        } catch {
+          return new Map()
+        }
+      }
+      const endpoint = endpoints.find((candidate) => candidate.id === step.endpoint_id)
+
+      const entries = await Promise.all(
+        resourceIds.map(async (resourceId): Promise<[string, SchemaContract] | null> => {
+          try {
+            const fields = await queryClient.fetchQuery({
+              queryKey: fieldListForResourceQueryKey(resourceId),
+              queryFn: () => listFieldsForResource(resourceId),
+              staleTime: FIELD_STALE_TIME_MS,
+            })
+            if (!endpoint || endpoint.resource_id !== resourceId) {
+              return [resourceId, { rootFields: fields, fieldsByResourceId: new Map() }]
+            }
+
+            const extraFields = await queryClient.fetchQuery({
+              queryKey: fieldListForEndpointQueryKey(endpoint.id),
+              queryFn: () => listFieldsForEndpoint(endpoint.id),
+              staleTime: FIELD_STALE_TIME_MS,
+            })
+            return [
+              resourceId,
+              {
+                rootFields: buildResponseRoot(endpoint, fields, extraFields) ?? fields,
+                fieldsByResourceId: withBuiltinFieldLists(new Map([[resourceId, fields]])),
+              },
+            ]
+          } catch {
+            return null
+          }
         }),
       )
-      return new Map(entries)
+      return new Map(entries.filter((entry) => entry !== null))
     },
-    [queryClient],
+    [queryClient, suite.project_id],
   )
 
   // Whether *any* step in this suite declares `extract` rules — "re-run failed steps only"
@@ -296,7 +337,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       )
 
       if (step.assertions) {
-        const fieldsByResourceId = await loadSchemaFields(step)
+        const schemaContracts = await loadSchemaContracts(step)
         const perThread = threadIndexes.map((threadIndex) =>
           evaluatePerThreadAssertions(
             step.assertions?.perThread,
@@ -304,7 +345,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
               responseStatus: threadResponses[threadIndex]?.status ?? null,
               responseBody: threadResponses[threadIndex]?.body ?? null,
             },
-            fieldsByResourceId,
+            schemaContracts,
           ),
         )
         const batch = evaluateBatchAssertions(
@@ -357,7 +398,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       upsertGlobalVariable,
       upsertEnvVariable,
       upsertProjectVariable,
-      loadSchemaFields,
+      loadSchemaContracts,
     ],
   )
 

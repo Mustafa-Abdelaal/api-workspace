@@ -77,7 +77,7 @@ Checked against **each individual thread's own response**, separately:
 | **status** | The response's status code, equals or not-equals a value you pick |
 | **field** | A value at a JSON path (e.g. `data.id`) exists, equals, or doesn't equal something. The expected value keeps its type across an edit-and-re-save: a string that looks like a number, a boolean, or `null` (`"0"`, `"true"`) is shown quoted in the row editor so it stays a string, and `eq ""` stays a real assertion rather than being dropped. |
 | **arrayLength** | An array at a JSON path has a length that's equal to / at most / at least some number |
-| **schema** | The response body matches a linked Resource's declared fields, checked at the root of the body. An endpoint that returns its Resource under `data` (see [Endpoints](endpoints.md)) doesn't match at the root, so assert its fields by path instead (`data.id`); the step card says so when that's the case |
+| **schema** | The response body matches a Resource's declared fields. When the step is bound to an endpoint and you pick that endpoint's own Resource, the body is checked the way the endpoint returns it (see [Endpoints](endpoints.md)): under `data`, as a list or a paginated list with `links` and `meta`, with the endpoint's additional response fields beside it. Any other Resource, or any Resource on a custom step, is checked at the root of the body. If the contract can't be loaded, the rule fails with "contract not loaded" |
 
 ### Batch assertions — the actual race-condition detector
 

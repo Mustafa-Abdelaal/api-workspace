@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { evaluateBatchAssertions, evaluatePerThreadAssertions } from './scenarioAssertions'
+import { buildResponseRoot, withBuiltinFieldLists } from './responseContract'
 import type { Field } from '@/types/field'
 import type { BatchAssertion, PerThreadAssertion } from '@/types/scenario'
 
@@ -123,19 +124,19 @@ describe('evaluatePerThreadAssertions', () => {
 
   it('schema assertion passes when the body matches the resource field list', () => {
     const fields = [field({ name: 'id', type: 'string' }), field({ name: 'count', type: 'integer' })]
-    const fieldsByResourceId = new Map([['resource-1', fields]])
+    const contracts = new Map([['resource-1', { rootFields: fields, fieldsByResourceId: new Map() }]])
     const assertions: PerThreadAssertion[] = [{ type: 'schema', resourceId: 'resource-1' }]
     const body = JSON.stringify({ id: 'abc', count: 3 })
-    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body }, fieldsByResourceId)
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body }, contracts)
     expect(result[0].pass).toBe(true)
   })
 
   it('schema assertion fails when the body violates the resource field list', () => {
     const fields = [field({ name: 'id', type: 'string' }), field({ name: 'count', type: 'integer' })]
-    const fieldsByResourceId = new Map([['resource-1', fields]])
+    const contracts = new Map([['resource-1', { rootFields: fields, fieldsByResourceId: new Map() }]])
     const assertions: PerThreadAssertion[] = [{ type: 'schema', resourceId: 'resource-1' }]
     const body = JSON.stringify({ id: 'abc' })
-    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body }, fieldsByResourceId)
+    const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body }, contracts)
     expect(result[0].pass).toBe(false)
   })
 
@@ -144,6 +145,65 @@ describe('evaluatePerThreadAssertions', () => {
     const body = JSON.stringify({ id: 'abc' })
     const result = evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: body })
     expect(result[0].pass).toBe(false)
+    expect(result[0].label).toBe('Expected response to match its linked contract schema — contract not loaded')
+  })
+
+  describe('against an endpoint response root (ADR 030)', () => {
+    const resourceFields = [field({ name: 'id', type: 'string' })]
+    const extraFields = [field({ name: 'message', type: 'string', fieldable_type: 'endpoint' })]
+    const assertions: PerThreadAssertion[] = [{ type: 'schema', resourceId: 'resource-1' }]
+
+    function contractsFor(shape: 'single' | 'list' | 'paginated', wrapped: boolean) {
+      const endpoint = { resource_id: 'resource-1', response_shape: shape, response_wrapped: wrapped }
+      return new Map([
+        [
+          'resource-1',
+          {
+            rootFields: buildResponseRoot(endpoint, resourceFields, extraFields) ?? [],
+            fieldsByResourceId: withBuiltinFieldLists(new Map([['resource-1', resourceFields]])),
+          },
+        ],
+      ])
+    }
+
+    function evaluate(body: unknown, shape: 'single' | 'list' | 'paginated', wrapped: boolean) {
+      return evaluatePerThreadAssertions(assertions, { responseStatus: 200, responseBody: JSON.stringify(body) }, contractsFor(shape, wrapped))[0]
+    }
+
+    it('passes a single Resource under data with the extra field beside it', () => {
+      expect(evaluate({ data: { id: 'abc' }, message: 'ok' }, 'single', true).pass).toBe(true)
+    })
+
+    it('fails a Resource under data whose own field breaks the contract', () => {
+      expect(evaluate({ data: { id: 1 }, message: 'ok' }, 'single', true).pass).toBe(false)
+    })
+
+    it('fails a body under data that is missing a required extra field', () => {
+      expect(evaluate({ data: { id: 'abc' } }, 'single', true).pass).toBe(false)
+    })
+
+    it('fails a bare Resource when the endpoint returns it under data', () => {
+      expect(evaluate({ id: 'abc', message: 'ok' }, 'single', true).pass).toBe(false)
+    })
+
+    it('passes a paginated list with links and meta', () => {
+      const body = {
+        data: [{ id: 'a' }, { id: 'b' }],
+        links: { first: 'f', last: 'l', prev: null, next: null },
+        meta: { current_page: 1, from: 1, last_page: 1, links: [], path: 'p', per_page: 15, to: 2, total: 2 },
+        message: 'ok',
+      }
+      expect(evaluate(body, 'paginated', true).pass).toBe(true)
+    })
+
+    it('fails a paginated list without meta', () => {
+      expect(evaluate({ data: [], links: { first: 'f', last: 'l', prev: null, next: null }, message: 'ok' }, 'paginated', true).pass).toBe(false)
+    })
+
+    it('checks every item of a bare list against the Resource', () => {
+      expect(evaluate([{ id: 'a' }, { id: 'b' }], 'list', false).pass).toBe(true)
+      expect(evaluate([{ id: 'a' }, { id: 2 }], 'list', false).pass).toBe(false)
+    })
   })
 
   // ── result vocabulary (2026-08-20 UX audit P2-8) ────────────────────────────

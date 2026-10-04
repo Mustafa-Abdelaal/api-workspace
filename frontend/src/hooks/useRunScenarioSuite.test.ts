@@ -518,6 +518,100 @@ describe('useRunScenarioSuite', () => {
     expect(result.current.run?.steps[0].assertionResults).toBeUndefined()
   })
 
+  // ── Matches-schema follows the bound endpoint's response shape (ADR 030) ──
+
+  describe('schema assertion on a step bound to an endpoint', () => {
+    const schemaField = {
+      fieldable_type: 'resource' as const,
+      required: true,
+      nullable: false,
+      default_value: null,
+      example: null,
+      description: null,
+      enum_values: null,
+      resource_id: null,
+      created_at: '',
+      updated_at: '',
+    }
+
+    function schemaSuite(endpointId: string | null, resourceId: string): ScenarioSuite {
+      return {
+        ...assertionSuite,
+        id: `suite-schema-${endpointId ?? 'custom'}-${resourceId}`,
+        thread_count: 1,
+        steps: [
+          {
+            ...assertionSuite.steps[0],
+            endpoint_id: endpointId,
+            method: 'GET',
+            assertions: { perThread: [{ type: 'schema', resourceId }] },
+          },
+        ],
+      }
+    }
+
+    beforeEach(() => {
+      server.use(
+        http.get(`${API}/projects/:projectId/endpoints`, () =>
+          HttpResponse.json({
+            data: [{ id: 'endpoint-wrapped', resource_id: 'resource-user', response_shape: 'single', response_wrapped: true }],
+          }),
+        ),
+        http.get(`${API}/resources/:resourceId/fields`, ({ params }) =>
+          HttpResponse.json({
+            data: [{ ...schemaField, id: `${String(params.resourceId)}-id`, fieldable_id: params.resourceId, name: 'id', type: 'string' }],
+          }),
+        ),
+        http.get(`${API}/endpoints/:endpointId/response-fields`, ({ params }) =>
+          HttpResponse.json({
+            data: [{ ...schemaField, id: 'extra-message', fieldable_type: 'endpoint', fieldable_id: params.endpointId, name: 'message', type: 'string' }],
+          }),
+        ),
+        http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { id: 'u-1' }, message: 'ok' })),
+      )
+    })
+
+    async function runSchemaStep(target: ScenarioSuite) {
+      const { result } = renderHookWithProviders(() => useRunScenarioSuite(target))
+      await act(async () => {
+        await result.current.execute()
+      })
+      return result.current.run?.steps[0].assertionResults?.perThread[0][0]
+    }
+
+    it("checks the endpoint's own Resource under data, with its extra fields beside it", async () => {
+      const assertion = await runSchemaStep(schemaSuite('endpoint-wrapped', 'resource-user'))
+      expect(assertion?.pass).toBe(true)
+    })
+
+    it('checks any other Resource at the root of the body', async () => {
+      const assertion = await runSchemaStep(schemaSuite('endpoint-wrapped', 'resource-other'))
+      expect(assertion?.pass).toBe(false)
+      expect(assertion?.label).toContain('drift detected')
+    })
+
+    it('checks the Resource at the root of the body on a custom step', async () => {
+      const assertion = await runSchemaStep(schemaSuite(null, 'resource-user'))
+      expect(assertion?.pass).toBe(false)
+    })
+
+    it('fails as "contract not loaded" instead of rejecting the run when the contract fails to load', async () => {
+      server.use(http.get(`${API}/resources/:resourceId/fields`, () => HttpResponse.json({ message: 'Server Error' }, { status: 500 })))
+
+      const assertion = await runSchemaStep(schemaSuite('endpoint-wrapped', 'resource-user'))
+      expect(assertion?.pass).toBe(false)
+      expect(assertion?.label).toContain('contract not loaded')
+    })
+
+    it("fails as \"contract not loaded\" when the bound endpoint's shape can't be loaded, rather than guessing a root check", async () => {
+      server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ message: 'Server Error' }, { status: 500 })))
+
+      const assertion = await runSchemaStep(schemaSuite('endpoint-wrapped', 'resource-user'))
+      expect(assertion?.pass).toBe(false)
+      expect(assertion?.label).toContain('contract not loaded')
+    })
+  })
+
   // ── Shared Thread Variables ────────────────────────────────────────────────
 
   const extractSuite: ScenarioSuite = {

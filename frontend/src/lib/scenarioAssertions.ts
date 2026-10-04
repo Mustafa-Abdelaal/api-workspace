@@ -1,10 +1,23 @@
 import { validateDrift } from '@/lib/driftValidator'
 import type { FieldsByResourceId } from '@/lib/driftValidator'
+import type { Field } from '@/types/field'
 import type {
   AssertionResult,
   BatchAssertion,
   PerThreadAssertion,
 } from '@/types/scenario'
+
+/** What a `schema` assertion checks a body against: the fields at the root of the body and the
+ *  field lists its nested fields point to. For the step's own endpoint Resource that is the
+ *  endpoint's response root (`buildResponseRoot` — under `data`, a list, a paginator, extra
+ *  fields); for any other Resource it is that Resource's own fields at the root. */
+export interface SchemaContract {
+  rootFields: Field[]
+  fieldsByResourceId: FieldsByResourceId
+}
+
+/** Keyed by the `schema` assertion's `resourceId`. */
+export type SchemaContractsByResourceId = Map<string, SchemaContract>
 
 function getPath(body: unknown, path: string): unknown {
   return path.split('.').reduce<unknown>((acc, key) => {
@@ -46,14 +59,14 @@ function plural(count: number): string {
 
 /**
  * Evaluates one thread's response against a step's `perThread` assertion rules
- * (Structural & Value Assertions). Pure and synchronous — `fieldsByResourceId` must
+ * (Structural & Value Assertions). Pure and synchronous — `schemaContracts` must
  * already be resolved by the caller (see `useRunScenarioSuite`'s schema pre-fetch)
- * since a `schema` assertion needs another Resource's own field list.
+ * since a `schema` assertion needs a Resource's field lists.
  */
 export function evaluatePerThreadAssertions(
   assertions: PerThreadAssertion[] | undefined,
   thread: { responseStatus: number | null; responseBody: string | null },
-  fieldsByResourceId?: FieldsByResourceId,
+  schemaContracts?: SchemaContractsByResourceId,
 ): AssertionResult[] {
   if (!assertions || assertions.length === 0) return []
   const body = parseBody(thread.responseBody)
@@ -97,8 +110,9 @@ export function evaluatePerThreadAssertions(
         }
       }
       case 'schema': {
-        const fields = fieldsByResourceId?.get(assertion.resourceId)
-        const pass = !!fields && validateDrift(fields, body).length === 0
+        const contract = schemaContracts?.get(assertion.resourceId)
+        if (!contract) return { pass: false, label: 'Expected response to match its linked contract schema — contract not loaded' }
+        const pass = validateDrift(contract.rootFields, body, contract.fieldsByResourceId).length === 0
         return { pass, label: `Expected response to match its linked contract schema${pass ? '' : ' — drift detected'}` }
       }
     }
