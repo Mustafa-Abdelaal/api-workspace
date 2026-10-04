@@ -75,15 +75,17 @@ class ResourceService extends BaseService
                 ->map(fn (Endpoint $e) => ['id' => $e->id, 'name' => $e->name, 'method' => $e->method, 'path' => $e->path])
                 ->values()->all(),
             'nested_in_fields' => $nestedFields->map(function (Field $field) {
-                $isDto = $field->fieldable_type === RequestDTO::class;
+                [$parentType, $parentName] = match ($field->fieldable_type) {
+                    RequestDTO::class => ['dto', $field->fieldable?->endpoint?->name ?: $field->fieldable?->endpoint?->path ?? 'Unknown endpoint'],
+                    Endpoint::class => ['endpoint', $field->fieldable instanceof Endpoint ? ($field->fieldable->name ?: $field->fieldable->path) : 'Unknown endpoint'],
+                    default => ['resource', $field->fieldable?->name ?? 'Unknown resource'],
+                };
 
                 return [
                     'field_name' => $field->name,
-                    'parent_type' => $isDto ? 'dto' : 'resource',
+                    'parent_type' => $parentType,
                     'parent_id' => $field->fieldable_id,
-                    'parent_name' => $isDto
-                        ? ($field->fieldable?->endpoint?->name ?: $field->fieldable?->endpoint?->path ?? 'Unknown endpoint')
-                        : ($field->fieldable?->name ?? 'Unknown resource'),
+                    'parent_name' => $parentName,
                 ];
             })->values()->all(),
         ];
@@ -107,7 +109,7 @@ class ResourceService extends BaseService
 
         if (Field::where('resource_id', $resource->id)->exists()) {
             throw ValidationException::withMessages([
-                'resource' => ["This resource cannot be deleted because it is nested inside another resource's field."],
+                'resource' => ['This resource cannot be deleted because it is nested inside a field of another resource or an endpoint.'],
             ]);
         }
 

@@ -161,16 +161,17 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertSame('inherit', $show->auth_type->value);
         $this->assertSame(0, $show->order);
 
-        // An inline response object becomes a generated Resource whose `data` links the component.
-        $inline = $this->resource('response:GET /{}/api/v1/customers/{}');
-        $this->assertSame('Show customer Response', $inline->name);
-        $this->assertSame($inline->id, $show->resource_id);
+        // A `{data: Resource}` envelope links the bare Resource and says so on the endpoint (ADR 030).
         $customerResource = $this->resource('schema:CustomerResource');
-        $this->assertSame($customerResource->id, $this->fieldOf($inline, 'data')->resource_id);
+        $this->assertSame($customerResource->id, $show->resource_id);
+        $this->assertSame(['single', true], [$show->response_shape->value, $show->response_wrapped]);
+        $this->assertFalse(Resource::where('source_key', 'like', 'response:%')->exists());
+        $this->assertSame(0, $show->responseFields()->count());
 
         $store = $this->endpoint('POST /{}/api/v1/customers');
         $this->assertSame(['Create customer', 'Creates a customer.', 1], [$store->name, $store->description, $store->order]);
         $this->assertSame($customerResource->id, $store->resource_id);
+        $this->assertSame(['single', false], [$store->response_shape->value, $store->response_wrapped]);
         $this->assertSame('raw', $store->body_mode);
         $this->assertSame(['name' => 'Jane', 'age' => 0], json_decode((string) $store->body, true));
         $dto = RequestDTO::where('endpoint_id', $store->id)->firstOrFail();
@@ -326,6 +327,40 @@ class IntegrationSyncControllerTest extends TestCase
         }
 
         return $names;
+    }
+
+    public function test_a_paginated_envelope_and_the_keys_beside_data_are_stored_on_the_endpoint_not_as_a_resource(): void
+    {
+        $paths = fn (array $extra) => ['/api/v1/customers' => ['get' => ['responses' => ['200' => ['description' => '', 'content' => ['application/json' => ['schema' => [
+            'type' => 'object',
+            'required' => ['data', 'links', 'meta', ...array_keys($extra)],
+            'properties' => [
+                'data' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/CustomerResource']],
+                'links' => ['type' => 'object', 'properties' => ['first' => ['type' => 'string']]],
+                'meta' => ['type' => 'object', 'properties' => ['current_page' => ['type' => 'integer']]],
+                ...$extra,
+            ],
+        ]]]]]]]];
+        $withTotal = ['cashier_total_sales' => ['type' => 'number', 'description' => 'Total sales']];
+
+        $this->push(['spec' => $this->spec($paths($withTotal))])
+            ->assertStatus(200)->assertJsonPath('data.summary.added', 1);
+
+        $customers = $this->endpoint('GET /api/v1/customers');
+        $this->assertSame($this->resource('schema:CustomerResource')->id, $customers->resource_id);
+        $this->assertSame(['paginated', true], [$customers->response_shape->value, $customers->response_wrapped]);
+        $this->assertFalse(Resource::where('source_key', 'like', 'response:%')->exists());
+        $extra = $customers->responseFields()->firstOrFail();
+        $this->assertSame(['cashier_total_sales', 'number', true, 'Total sales'], [$extra->name, $extra->type->value, $extra->required, $extra->description]);
+        $this->assertSame($customers->id, $extra->fieldable_id);
+
+        // The extras are contract: the next change drops them with the document, a person's own extra
+        // field included.
+        $customers->responseFields()->create(['name' => 'mine', 'type' => 'string']);
+        $this->push(['spec' => $this->spec($paths([]))])
+            ->assertStatus(200)->assertJsonPath('data.summary.changed', 1);
+        $this->assertSame(0, $customers->fresh()->responseFields()->count());
+        $this->assertSame('paginated', $customers->fresh()->response_shape->value);
     }
 
     public function test_removed_operations_are_marked_once_and_cleared_when_they_return(): void

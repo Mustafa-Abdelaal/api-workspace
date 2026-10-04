@@ -71,6 +71,17 @@ final class OpenApiMapper
             if ($resolved === null) {
                 continue;
             }
+            // An envelope or a resource with extra keys (ADR 030 §3) reaches its Resource directly.
+            $shape = $this->responseShape($operation['responseSchema']);
+            $operations[$i]['shape'] = $shape;
+            if ($shape !== null) {
+                $this->markReachable($shape['component'], $shape['schema']);
+                foreach ($this->properties($shape['extras']) as $property) {
+                    $this->reach($this->resolve($property));
+                }
+
+                continue;
+            }
             $this->reach($resolved);
             if (! $this->isLinkable($resolved) && $this->hasProperties($resolved['schema'])) {
                 foreach ($this->properties($resolved['schema']) as $property) {
@@ -98,7 +109,7 @@ final class OpenApiMapper
         );
     }
 
-    /** @return list<array{key: string, method: string, path: string, operation: array, parameters: list<array>, responseSchema: ?array, response?: ?array}> */
+    /** @return list<array{key: string, method: string, path: string, operation: array, parameters: list<array>, responseSchema: ?array, response?: ?array, shape?: ?array}> */
     private function operations(array $spec): array
     {
         $operations = [];
@@ -139,7 +150,7 @@ final class OpenApiMapper
         return $operations;
     }
 
-    /** @param array{key: string, method: string, path: string, operation: array, parameters: list<array>, responseSchema: ?array, response?: ?array} $operation */
+    /** @param array{key: string, method: string, path: string, operation: array, parameters: list<array>, responseSchema: ?array, response?: ?array, shape?: ?array} $operation */
     private function endpoint(array $operation): PlannedEndpoint
     {
         $spec = $operation['operation'];
@@ -179,8 +190,17 @@ final class OpenApiMapper
 
         $responseResourceKey = null;
         $inlineResponse = null;
+        $responseShape = 'single';
+        $responseWrapped = true;
+        $responseFields = [];
         $response = $operation['response'] ?? null;
-        if ($response !== null) {
+        $shape = $operation['shape'] ?? null;
+        if ($shape !== null) {
+            $responseResourceKey = 'schema:'.$shape['component'];
+            $responseShape = $shape['shape'];
+            $responseWrapped = $shape['wrapped'];
+            $responseFields = $this->fields($shape['extras'], null);
+        } elseif ($response !== null) {
             if ($this->isLinkable($response)) {
                 $responseResourceKey = 'schema:'.$response['component'];
             } elseif ($this->isArray($response['schema'])) {
@@ -228,6 +248,9 @@ final class OpenApiMapper
             requestFields: $requestFields,
             responseResourceKey: $responseResourceKey,
             inlineResponse: $inlineResponse,
+            responseShape: $responseShape,
+            responseWrapped: $responseWrapped,
+            responseFields: $responseFields,
         );
     }
 
@@ -463,6 +486,100 @@ final class OpenApiMapper
         }
 
         return ['type' => 'object', 'properties' => $properties, 'required' => array_values(array_unique($required, SORT_REGULAR))];
+    }
+
+    /**
+     * How the 2xx response returns one Resource (ADR 030 §3), or null when it isn't one of the shapes
+     * an endpoint can state (it then falls back to a generated inline Resource):
+     *
+     * - the Resource itself, or an array of it: `single` / `list`, not wrapped;
+     * - an object with `data` holding one of those: wrapped;
+     * - `{data: [Resource], links, meta}`: `paginated` (always under `data`).
+     *
+     * Every other key at the root (Laravel's `->additional()`, or properties merged into an unwrapped
+     * Resource) is an `extras` property of the endpoint, never of the shared Resource.
+     *
+     * @return array{shape: string, wrapped: bool, component: string, schema: array, extras: array}|null
+     */
+    private function responseShape(mixed $node): ?array
+    {
+        $bare = $this->bareResource($node);
+        if ($bare !== null) {
+            return [...$bare, 'shape' => $bare['list'] ? 'list' : 'single', 'wrapped' => false];
+        }
+
+        $resolved = $this->resolve($node);
+        $properties = $this->properties($resolved['schema']);
+        $inner = isset($properties['data']) ? $this->bareResource($properties['data']) : null;
+        // Keys inside `data` next to the Resource aren't root-level extras, so that shape stays inline.
+        if ($inner === null || $inner['extras'] !== []) {
+            return null;
+        }
+        unset($properties['data']);
+
+        $paginated = $inner['list'] && isset($properties['links'], $properties['meta']) && $this->isPaginator($properties['links'], $properties['meta']);
+        if ($paginated) {
+            unset($properties['links'], $properties['meta']);
+        }
+        $required = array_values(array_intersect($this->list($resolved['schema']['required'] ?? null), array_keys($properties)));
+
+        return [
+            ...$inner,
+            'shape' => $paginated ? 'paginated' : ($inner['list'] ? 'list' : 'single'),
+            'wrapped' => true,
+            'extras' => $properties === [] ? [] : ['type' => 'object', 'properties' => $properties, 'required' => $required],
+        ];
+    }
+
+    /** Laravel's length-aware paginator `links` and `meta`: `links.first` or `meta.current_page` is there. */
+    private function isPaginator(array $links, array $meta): bool
+    {
+        return array_key_exists('first', $this->properties($this->resolve($links)['schema']))
+            || array_key_exists('current_page', $this->properties($this->resolve($meta)['schema']));
+    }
+
+    /**
+     * One linkable component, or an array of it, optionally with extra properties.
+     *
+     * @return array{list: bool, component: string, schema: array, extras: array}|null
+     */
+    private function bareResource(mixed $node): ?array
+    {
+        $single = $this->singleResource($node);
+        if ($single !== null) {
+            return [...$single, 'list' => false];
+        }
+
+        $resolved = $this->resolve($node);
+        if (! $this->isArray($resolved['schema'])) {
+            return null;
+        }
+        $item = $this->singleResource($resolved['schema']['items'] ?? null);
+
+        return $item === null ? null : [...$item, 'list' => true];
+    }
+
+    /** @return array{component: string, schema: array, extras: array}|null */
+    private function singleResource(mixed $node): ?array
+    {
+        $resolved = $this->resolve($node);
+        if ($this->isLinkable($resolved)) {
+            return ['component' => (string) $resolved['component'], 'schema' => $resolved['schema'], 'extras' => []];
+        }
+
+        // `allOf: [$ref Resource, {properties: {…}}]`: the Resource plus the keys the endpoint adds.
+        $members = is_array($node) ? $this->list($node['allOf'] ?? null) : [];
+        $refs = array_values(array_filter($members, fn (mixed $member) => is_array($member) && isset($member['$ref'])));
+        if (count($refs) !== 1) {
+            return null;
+        }
+        $base = $this->resolve($refs[0]);
+        if (! $this->isLinkable($base)) {
+            return null;
+        }
+        $extras = $this->flatten(array_values(array_filter($members, fn (mixed $member) => $member !== $refs[0])), []);
+
+        return ['component' => (string) $base['component'], 'schema' => $base['schema'], 'extras' => $extras];
     }
 
     private function reach(array $resolved): void

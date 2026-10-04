@@ -273,6 +273,8 @@ class OpenApiImportService
             'path' => $planned->path,
             'path_params' => $pathParams === [] ? null : $pathParams,
             'resource_id' => $resourceId,
+            'response_shape' => $planned->responseShape,
+            'response_wrapped' => $planned->responseWrapped,
             'request_schema_id' => null,
         ];
         $queryParams = $this->queryParams($row, $planned);
@@ -295,6 +297,11 @@ class OpenApiImportService
             if ($this->isMisplaced($row, $planned)) {
                 $this->endpointService->placeInFolderForImport($project, $endpoint, $this->folder($project, $planned->folderPath, $folderIds));
             }
+        }
+
+        // The keys the endpoint adds to its Resource are contract too (ADR 030 §2).
+        if ($planned->responseFields !== [] || $row !== null) {
+            $this->fieldService->syncForImport($project, $endpoint, $this->fieldDTOs($planned->responseFields, $resourceIds));
         }
 
         $requestDTO = $planned->requestFields === []

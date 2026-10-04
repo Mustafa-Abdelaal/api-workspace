@@ -164,6 +164,137 @@ class OpenApiMapperTest extends TestCase
         $this->assertSame(['GET /api/v1/-', 'POST /api/v1/الدفع', 'Create order'], array_map(fn (PlannedEndpoint $e) => $e->name, $plan->endpoints));
     }
 
+    /** @return array<string, array> */
+    private function userSchemas(): array
+    {
+        return [
+            'UserResource' => ['type' => 'object', 'properties' => ['id' => ['type' => 'string'], 'name' => ['type' => 'string']], 'required' => ['id']],
+        ];
+    }
+
+    private function paginator(array $data): array
+    {
+        return [
+            'type' => 'object',
+            'properties' => [
+                'data' => $data,
+                'links' => ['type' => 'object', 'properties' => ['first' => ['type' => ['string', 'null']], 'last' => ['type' => ['string', 'null']]], 'required' => ['first', 'last']],
+                'meta' => ['type' => 'object', 'properties' => ['current_page' => ['type' => 'integer'], 'total' => ['type' => 'integer']], 'required' => ['current_page', 'total']],
+            ],
+            'required' => ['data', 'links', 'meta'],
+        ];
+    }
+
+    public function test_a_paginator_envelope_is_the_resource_with_the_paginated_shape(): void
+    {
+        $plan = $this->map(
+            ['/users' => ['get' => ['responses' => $this->ok($this->paginator(['type' => 'array', 'items' => ['$ref' => '#/components/schemas/UserResource']]))]]],
+            $this->userSchemas(),
+        );
+
+        $endpoint = $plan->endpoints[0];
+        $this->assertSame(['schema:UserResource', 'paginated', true, [], null], [$endpoint->responseResourceKey, $endpoint->responseShape, $endpoint->responseWrapped, $endpoint->responseFields, $endpoint->inlineResponse]);
+        $this->assertSame(['schema:UserResource'], array_map(fn (PlannedResource $r) => $r->sourceKey, $plan->resources), 'no "Response" Resource for the envelope');
+    }
+
+    public function test_data_envelopes_and_bare_resources_map_to_shape_and_wrapped(): void
+    {
+        $ref = ['$ref' => '#/components/schemas/UserResource'];
+        $plan = $this->map([
+            '/single-bare' => ['get' => ['responses' => $this->ok($ref)]],
+            '/list-bare' => ['get' => ['responses' => $this->ok(['type' => 'array', 'items' => $ref])]],
+            '/single-wrapped' => ['get' => ['responses' => $this->ok(['type' => 'object', 'properties' => ['data' => ['allOf' => [$ref, ['required' => ['id']]]]], 'required' => ['data']])]],
+            '/list-wrapped' => ['get' => ['responses' => $this->ok(['type' => 'object', 'properties' => ['data' => ['type' => 'array', 'items' => $ref]]])]],
+            '/untyped' => ['get' => ['responses' => $this->ok(['type' => 'object'])]],
+        ], $this->userSchemas());
+
+        $this->assertSame([
+            ['schema:UserResource', 'single', false],
+            ['schema:UserResource', 'list', false],
+            ['schema:UserResource', 'single', true],
+            ['schema:UserResource', 'list', true],
+            [null, 'single', true],
+        ], array_map(fn (PlannedEndpoint $e) => [$e->responseResourceKey, $e->responseShape, $e->responseWrapped], $plan->endpoints));
+    }
+
+    public function test_keys_beside_data_become_the_endpoints_response_fields(): void
+    {
+        $ref = ['$ref' => '#/components/schemas/UserResource'];
+        $plan = $this->map([
+            // Laravel's `->additional()`: a status pair beside `data`.
+            '/stocks' => ['get' => ['responses' => $this->ok(['type' => 'object', 'required' => ['success', 'data'], 'properties' => [
+                'success' => ['type' => 'boolean'], 'message' => ['type' => 'string', 'description' => 'Result'], 'data' => $ref,
+            ]])]],
+            // A paginator keeps its own `links` and `meta`; the rest is extra.
+            '/users' => ['get' => ['responses' => $this->ok($this->withExtra($this->paginator(['type' => 'array', 'items' => $ref]), 'cashier_total_sales'))]],
+            // Properties merged into an unwrapped Resource sit at the same root level.
+            '/login' => ['post' => ['responses' => $this->ok(['allOf' => [$ref, ['type' => 'object', 'properties' => ['token' => ['type' => 'string']], 'required' => ['token']]]])]],
+            // `links` and `meta` that aren't a paginator's are just more keys.
+            '/not-a-paginator' => ['get' => ['responses' => $this->ok(['type' => 'object', 'properties' => [
+                'data' => ['type' => 'array', 'items' => $ref], 'links' => ['type' => 'object', 'properties' => ['self' => ['type' => 'string']]], 'meta' => ['type' => 'object', 'properties' => ['note' => ['type' => 'string']]],
+            ]])]],
+        ], $this->userSchemas());
+
+        $this->assertSame([
+            ['single', true, ['success', 'message'], ['success' => true, 'message' => false]],
+            ['paginated', true, ['cashier_total_sales'], ['cashier_total_sales' => false]],
+            ['single', false, ['token'], ['token' => true]],
+            ['list', true, ['links', 'meta'], ['links' => false, 'meta' => false]],
+        ], array_map(fn (PlannedEndpoint $e) => [
+            $e->responseShape,
+            $e->responseWrapped,
+            array_map(fn (PlannedField $f) => $f->name, $e->responseFields),
+            array_column(array_map(fn (PlannedField $f) => [$f->name, $f->required], $e->responseFields), 1, 0),
+        ], $plan->endpoints));
+        foreach ($plan->endpoints as $endpoint) {
+            $this->assertSame('schema:UserResource', $endpoint->responseResourceKey);
+            $this->assertNull($endpoint->inlineResponse);
+        }
+        $this->assertSame(['schema:UserResource'], array_map(fn (PlannedResource $r) => $r->sourceKey, $plan->resources));
+        $this->assertSame('Result', $plan->endpoints[0]->responseFields[1]->description);
+    }
+
+    public function test_an_envelope_that_is_not_a_resource_stays_an_inline_resource(): void
+    {
+        $ref = ['$ref' => '#/components/schemas/UserResource'];
+        $plan = $this->map([
+            // No `data`.
+            '/permissions' => ['get' => ['responses' => $this->ok(['type' => 'object', 'properties' => ['role' => ['type' => 'string']]])]],
+            // `data` that isn't a Resource or a list of one.
+            '/stats' => ['get' => ['responses' => $this->ok(['type' => 'object', 'properties' => ['data' => ['type' => 'object', 'properties' => ['n' => ['type' => 'integer']]]]])]],
+            // Keys inside `data` next to the Resource aren't root-level extras.
+            '/nested-extras' => ['get' => ['responses' => $this->ok(['type' => 'object', 'properties' => ['data' => ['allOf' => [$ref, ['type' => 'object', 'properties' => ['token' => ['type' => 'string']]]]]]])]],
+        ], $this->userSchemas());
+
+        foreach ($plan->endpoints as $endpoint) {
+            $this->assertNull($endpoint->responseResourceKey);
+            $this->assertNotNull($endpoint->inlineResponse);
+            $this->assertSame(['single', true, []], [$endpoint->responseShape, $endpoint->responseWrapped, $endpoint->responseFields]);
+        }
+    }
+
+    public function test_keys_merged_into_an_unwrapped_resource_keep_their_own_links(): void
+    {
+        $ref = ['$ref' => '#/components/schemas/UserResource'];
+        $extra = ['type' => 'object', 'properties' => ['token' => ['type' => 'string', 'description' => 'Bearer token'], 'abilities' => ['type' => 'array', 'items' => $ref]], 'required' => ['token']];
+        $plan = $this->map(['/login' => ['post' => ['responses' => $this->ok(['allOf' => [$ref, $extra]])]]], $this->userSchemas());
+
+        $endpoint = $plan->endpoints[0];
+        $this->assertSame(['schema:UserResource', 'single', false], [$endpoint->responseResourceKey, $endpoint->responseShape, $endpoint->responseWrapped]);
+        $this->assertSame(['token', 'abilities'], array_map(fn (PlannedField $f) => $f->name, $endpoint->responseFields));
+        $this->assertSame(['Bearer token', true], [$endpoint->responseFields[0]->description, $endpoint->responseFields[0]->required]);
+        // The extra field's own link to a Resource is kept, and the shared Resource is left alone.
+        $this->assertSame('schema:UserResource', $endpoint->responseFields[1]->resourceKey);
+        $this->assertSame(['id', 'name'], array_map(fn (PlannedField $f) => $f->name, $plan->resources[0]->fields));
+    }
+
+    private function withExtra(array $schema, string $name): array
+    {
+        $schema['properties'][$name] = ['type' => 'number'];
+
+        return $schema;
+    }
+
     public function test_a_patch_without_a_put_sibling_keeps_the_plain_update_name(): void
     {
         $plan = $this->map(['/api/v1/items/{item}' => ['patch' => ['responses' => []]]]);
@@ -362,15 +493,14 @@ class OpenApiMapperTest extends TestCase
             ],
         );
 
-        $inline = $plan->endpoints[0]->inlineResponse;
-        $this->assertNotNull($inline);
-        $this->assertSame('response:GET /cart', $inline->sourceKey);
-        $this->assertSame('Cart Response', $inline->name);
-        $this->assertSame('schema:Cart', $this->field($inline->fields, 'data')->resourceKey);
-        $meta = $this->field($inline->fields, 'meta');
+        // `data` is the Cart; `meta` and `code` sit beside it, so they are the endpoint's own fields.
+        $endpoint = $plan->endpoints[0];
+        $this->assertNull($endpoint->inlineResponse);
+        $this->assertSame(['schema:Cart', 'single', true], [$endpoint->responseResourceKey, $endpoint->responseShape, $endpoint->responseWrapped]);
+        $meta = $this->field($endpoint->responseFields, 'meta');
         $this->assertSame('schema:Meta', $meta->resourceKey);
         $this->assertTrue($meta->nullable);
-        $code = $this->field($inline->fields, 'code');
+        $code = $this->field($endpoint->responseFields, 'code');
         $this->assertSame('integer', $code->type);
         $this->assertSame('or: string', $code->description);
 

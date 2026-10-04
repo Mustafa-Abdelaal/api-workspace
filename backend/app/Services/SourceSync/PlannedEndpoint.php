@@ -27,5 +27,11 @@ final class PlannedEndpoint
         public readonly ?string $responseResourceKey,
         /** A generated Resource for an inline response object (`response:<key>`). */
         public readonly ?PlannedResource $inlineResponse,
+        /** How `responseResourceKey` is returned (ADR 030 §1): `single`, `list` or `paginated`. */
+        public readonly string $responseShape = 'single',
+        /** Whether it sits under `data`; always true for a paginator. */
+        public readonly bool $responseWrapped = true,
+        /** @var list<PlannedField> the keys the endpoint adds to its Resource (ADR 030 §2) */
+        public readonly array $responseFields = [],
     ) {}
 }

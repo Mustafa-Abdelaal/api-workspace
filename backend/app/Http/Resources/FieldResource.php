@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Endpoint;
 use App\Models\Field;
 use App\Models\RequestDTO;
 use App\Models\Resource;
@@ -21,6 +22,7 @@ class FieldResource extends JsonResource
             'fieldable_type' => match ($this->fieldable_type) {
                 RequestDTO::class => 'dto',
                 Resource::class => 'resource',
+                Endpoint::class => 'endpoint',
                 default => throw new \UnexpectedValueException("Unknown fieldable_type: {$this->fieldable_type}"),
             },
             'name' => $this->name,

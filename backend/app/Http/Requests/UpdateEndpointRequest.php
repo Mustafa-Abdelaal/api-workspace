@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Enums\AuthType;
 use App\Enums\HttpMethod;
+use App\Enums\ResponseShape;
 use App\Http\Requests\Concerns\NormalizesKeyValueRows;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -38,6 +39,8 @@ class UpdateEndpointRequest extends FormRequest
             'body' => ['sometimes', 'nullable', 'string'],
             'body_mode' => ['sometimes', 'nullable', 'string', Rule::in(['form', 'urlencoded', 'raw'])],
             'resource_id' => ['sometimes', 'nullable', 'string'],
+            'response_shape' => ['sometimes', Rule::enum(ResponseShape::class)],
+            'response_wrapped' => ['sometimes', 'boolean'],
             'request_schema_id' => ['sometimes', 'nullable', 'string'],
             'folder_id' => ['sometimes', 'nullable', 'string'],
             'order' => ['sometimes', 'required', 'integer', 'min:0'],

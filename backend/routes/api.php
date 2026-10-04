@@ -162,6 +162,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('resources/{resource}/fields', [FieldController::class, 'indexForResource']);
     Route::post('resources/{resource}/fields', [FieldController::class, 'storeForResource']);
     Route::post('resources/{resource}/fields/batch', [FieldController::class, 'storeBatchForResource']);
+    Route::get('endpoints/{endpoint}/response-fields', [FieldController::class, 'indexForEndpoint']);
+    Route::post('endpoints/{endpoint}/response-fields', [FieldController::class, 'storeForEndpoint']);
+    Route::post('endpoints/{endpoint}/response-fields/batch', [FieldController::class, 'storeBatchForEndpoint']);
     Route::get('fields/{field}', [FieldController::class, 'show']);
     Route::put('fields/{field}', [FieldController::class, 'update']);
     Route::delete('fields/{field}', [FieldController::class, 'destroy']);

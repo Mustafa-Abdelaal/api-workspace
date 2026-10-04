@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\FieldDTO;
+use App\Models\Endpoint;
 use App\Models\Field;
 use App\Models\Project;
 use App\Models\RequestDTO;
@@ -20,6 +21,7 @@ class FieldService extends BaseService
     public function __construct(
         private readonly Field $field,
         private readonly RequestDTOService $requestDTOService,
+        private readonly EndpointService $endpointService,
         private readonly ResourceService $resourceService,
         private readonly ProjectMemberService $projectMemberService,
     ) {}
@@ -41,6 +43,13 @@ class FieldService extends BaseService
         $resource = $this->resourceService->findForUser($user, $resourceId);
 
         return $resource->fields()->orderBy('created_at')->get();
+    }
+
+    public function listForEndpoint(User $user, string $endpointId): Collection
+    {
+        $endpoint = $this->endpointService->findForUser($user, $endpointId);
+
+        return $endpoint->responseFields()->orderBy('created_at')->get();
     }
 
     public function createForDTO(User $user, string $dtoId, FieldDTO $fieldDTO): Field
@@ -104,6 +113,40 @@ class FieldService extends BaseService
         });
     }
 
+    /** The keys an endpoint adds to its Resource (ADR 030 §2). */
+    public function createForEndpoint(User $user, string $endpointId, FieldDTO $fieldDTO): Field
+    {
+        $endpoint = $this->endpointService->findForUser($user, $endpointId);
+        $this->projectMemberService->assertCanEdit($endpoint->project, $user);
+        $this->assertResourceInProject($endpoint->project_id, $fieldDTO->resourceId);
+
+        return $endpoint->responseFields()->create($fieldDTO->toArray());
+    }
+
+    /**
+     * @param  array<FieldDTO>  $dtos
+     *
+     * @throws \Throwable
+     */
+    public function createBatchForEndpoint(User $user, string $endpointId, array $dtos): SupportCollection
+    {
+        $endpoint = $this->endpointService->findForUser($user, $endpointId);
+        $this->projectMemberService->assertCanEdit($endpoint->project, $user);
+
+        foreach ($dtos as $dto) {
+            $this->assertResourceInProject($endpoint->project_id, $dto->resourceId);
+        }
+
+        return DB::transaction(function () use ($endpoint, $dtos): SupportCollection {
+            $fields = collect();
+            foreach ($dtos as $dto) {
+                $fields->push($endpoint->responseFields()->create($dto->toArray()));
+            }
+
+            return $fields;
+        });
+    }
+
     public function findForUser(User $user, string $id): Field
     {
         /** @var Field $field */
@@ -118,6 +161,11 @@ class FieldService extends BaseService
             Resource::class => $this->resourceService->getQuery()
                 ->whereHas('project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
                 ->where('id', $field->fieldable_id)
+                ->exists(),
+
+            Endpoint::class => $this->endpointService->getQuery()
+                ->whereHas('project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
+                ->where('id', $field->getAttribute('fieldable_id'))
                 ->exists(),
 
             default => false,
@@ -136,6 +184,8 @@ class FieldService extends BaseService
 
         if ($field->fieldable_type === Resource::class) {
             $this->assertValidResourceReference($field->fieldable, $dto->resourceId);
+        } elseif ($field->fieldable_type === Endpoint::class) {
+            $this->assertResourceInProject($field->fieldable->project_id, $dto->resourceId);
         }
 
         $field->update($dto->toArray());
@@ -156,9 +206,12 @@ class FieldService extends BaseService
      *
      * @param  list<FieldDTO>  $dtos
      */
-    public function syncForImport(Project $project, RequestDTO|Resource $fieldable, array $dtos): void
+    public function syncForImport(Project $project, Endpoint|RequestDTO|Resource $fieldable, array $dtos): void
     {
-        $projectId = $fieldable instanceof Resource ? $fieldable->project_id : $fieldable->endpoint->project_id;
+        $projectId = match (true) {
+            $fieldable instanceof Resource, $fieldable instanceof Endpoint => $fieldable->project_id,
+            default => $fieldable->endpoint->project_id,
+        };
         if ($projectId !== $project->id) {
             throw new ModelNotFoundException;
         }
@@ -167,12 +220,15 @@ class FieldService extends BaseService
         foreach ($dtos as $dto) {
             if ($fieldable instanceof Resource) {
                 $this->assertValidResourceReference($fieldable, $dto->resourceId);
+            } elseif ($fieldable instanceof Endpoint) {
+                $this->assertResourceInProject($fieldable->project_id, $dto->resourceId);
             }
             $incoming[(string) $dto->name] ??= $dto;
         }
 
         $matched = [];
-        foreach ($fieldable->fields()->orderBy('created_at')->get() as $field) {
+        $relation = $fieldable instanceof Endpoint ? $fieldable->responseFields() : $fieldable->fields();
+        foreach ((clone $relation)->orderBy('created_at')->get() as $field) {
             $dto = $incoming[$field->name] ?? null;
             if ($dto === null || isset($matched[$field->name])) {
                 $field->delete();
@@ -185,26 +241,31 @@ class FieldService extends BaseService
 
         foreach ($incoming as $name => $dto) {
             if (! isset($matched[$name])) {
-                $fieldable->fields()->create($dto->toArray());
+                $relation->create($dto->toArray());
             }
         }
     }
 
     private function assertValidResourceReference(Resource $containerResource, ?string $targetResourceId): void
     {
-        if ($targetResourceId === null) {
-            return;
-        }
-
         if ($targetResourceId === $containerResource->id) {
             throw ValidationException::withMessages([
                 'resource_id' => ['A field cannot reference the resource that directly contains it.'],
             ]);
         }
 
+        $this->assertResourceInProject($containerResource->project_id, $targetResourceId);
+    }
+
+    private function assertResourceInProject(string $projectId, ?string $resourceId): void
+    {
+        if ($resourceId === null) {
+            return;
+        }
+
         $existsInProject = $this->resourceService->getQuery()
-            ->where('id', $targetResourceId)
-            ->where('project_id', $containerResource->project_id)
+            ->where('id', $resourceId)
+            ->where('project_id', $projectId)
             ->exists();
 
         if (! $existsInProject) {
@@ -218,7 +279,7 @@ class FieldService extends BaseService
     {
         return match ($field->fieldable_type) {
             RequestDTO::class => $field->fieldable->endpoint->project,
-            Resource::class => $field->fieldable->project,
+            Resource::class, Endpoint::class => $field->fieldable->project,
             default => throw new ModelNotFoundException,
         };
     }

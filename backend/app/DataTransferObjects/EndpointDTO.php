@@ -4,6 +4,7 @@ namespace App\DataTransferObjects;
 
 use App\Enums\AuthType;
 use App\Enums\HttpMethod;
+use App\Enums\ResponseShape;
 use Illuminate\Validation\Rule;
 
 final class EndpointDTO extends BaseDTO
@@ -21,6 +22,8 @@ final class EndpointDTO extends BaseDTO
         public readonly ?string $body = null,
         public readonly ?string $bodyMode = null,
         public readonly ?string $resourceId = null,
+        public readonly ?string $responseShape = null,
+        public readonly ?bool $responseWrapped = null,
         public readonly ?string $requestSchemaId = null,
         public readonly ?string $folderId = null,
         public readonly ?int $order = null,
@@ -42,6 +45,8 @@ final class EndpointDTO extends BaseDTO
             body: $data['body'] ?? null,
             bodyMode: $data['body_mode'] ?? null,
             resourceId: $data['resource_id'] ?? null,
+            responseShape: $data['response_shape'] ?? null,
+            responseWrapped: isset($data['response_wrapped']) ? (bool) $data['response_wrapped'] : null,
             requestSchemaId: $data['request_schema_id'] ?? null,
             folderId: $data['folder_id'] ?? null,
             order: isset($data['order']) ? (int) $data['order'] : null,
@@ -64,6 +69,8 @@ final class EndpointDTO extends BaseDTO
             'body' => $this->body,
             'body_mode' => $this->bodyMode,
             'resource_id' => $this->resourceId,
+            'response_shape' => $this->responseShape,
+            'response_wrapped' => $this->responseWrapped,
             'request_schema_id' => $this->requestSchemaId,
             'folder_id' => $this->folderId,
             'order' => $this->order,
@@ -85,6 +92,8 @@ final class EndpointDTO extends BaseDTO
             'body' => ['sometimes', 'nullable', 'string'],
             'body_mode' => ['sometimes', 'nullable', 'string', Rule::in(['form', 'urlencoded', 'raw'])],
             'resource_id' => ['sometimes', 'nullable', 'string'],
+            'response_shape' => ['sometimes', 'string', Rule::enum(ResponseShape::class)],
+            'response_wrapped' => ['sometimes', 'boolean'],
             'request_schema_id' => ['sometimes', 'nullable', 'string'],
             'folder_id' => ['sometimes', 'nullable', 'string'],
             'order' => ['sometimes', 'integer', 'min:0'],

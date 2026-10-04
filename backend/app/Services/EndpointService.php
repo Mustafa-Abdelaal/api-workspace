@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\DataTransferObjects\EndpointDTO;
 use App\Models\Endpoint;
+use App\Models\Field;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
@@ -96,9 +97,11 @@ class EndpointService extends BaseService
             ->where('folder_id', $source->folder_id)
             ->max('order') ?? -1;
 
-        return $source->project->endpoints()->create([
+        $copy = $source->project->endpoints()->create([
             'folder_id' => $source->folder_id,
             'resource_id' => $source->resource_id,
+            'response_shape' => $source->response_shape,
+            'response_wrapped' => $source->response_wrapped,
             'request_schema_id' => $source->request_schema_id,
             'method' => $source->method,
             'path' => $source->path,
@@ -113,6 +116,12 @@ class EndpointService extends BaseService
             'body_mode' => $source->body_mode,
             'order' => $maxOrder + 1,
         ]);
+        // The keys the endpoint adds to its Resource are part of its response contract (ADR 030 §2).
+        foreach ($source->responseFields()->orderBy('created_at')->get() as $field) {
+            $copy->responseFields()->create($field->only((new Field)->getFillable()));
+        }
+
+        return $copy;
     }
 
     /** Import path (ADR 028 §1): the project's imported endpoints (any with a `source_key`).

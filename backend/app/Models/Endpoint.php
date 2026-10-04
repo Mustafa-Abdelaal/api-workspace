@@ -4,21 +4,31 @@ namespace App\Models;
 
 use App\Enums\AuthType;
 use App\Enums\HttpMethod;
+use App\Enums\ResponseShape;
 use Database\Factories\EndpointFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Endpoint extends BaseULIDModel
 {
     /** @use HasFactory<EndpointFactory> */
     use HasFactory;
 
+    /** The column defaults, so an endpoint that was just created reads the same as one loaded back. */
+    protected $attributes = [
+        'response_shape' => 'single',
+        'response_wrapped' => true,
+    ];
+
     protected $fillable = [
         'project_id',
         'folder_id',
         'resource_id',
+        'response_shape',
+        'response_wrapped',
         'request_schema_id',
         'method',
         'path',
@@ -42,6 +52,8 @@ class Endpoint extends BaseULIDModel
         return [
             'method' => HttpMethod::class,
             'auth_type' => AuthType::class,
+            'response_shape' => ResponseShape::class,
+            'response_wrapped' => 'boolean',
             'auth_config' => 'array',
             'query_params' => 'array',
             'headers' => 'array',
@@ -55,6 +67,20 @@ class Endpoint extends BaseULIDModel
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (Endpoint $endpoint) {
+            $endpoint->responseFields()->delete();
+        });
+    }
+
+    /** The keys this endpoint adds to its Resource (ADR 030 §2).
+     *  @return MorphMany<Field, $this> */
+    public function responseFields(): MorphMany
+    {
+        return $this->morphMany(Field::class, 'fieldable');
     }
 
     /** @return HasOne<RequestDTO, $this> */

@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Enums\AuthType;
 use App\Enums\HttpMethod;
+use App\Enums\ResponseShape;
 use App\Http\Requests\Concerns\NormalizesKeyValueRows;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -38,6 +39,8 @@ class StoreEndpointRequest extends FormRequest
             'body' => ['nullable', 'string'],
             'body_mode' => ['nullable', 'string', Rule::in(['form', 'urlencoded', 'raw'])],
             'resource_id' => ['nullable', 'string'],
+            'response_shape' => ['sometimes', Rule::enum(ResponseShape::class)],
+            'response_wrapped' => ['sometimes', 'boolean'],
             'request_schema_id' => ['nullable', 'string'],
             'folder_id' => ['nullable', 'string'],
         ];

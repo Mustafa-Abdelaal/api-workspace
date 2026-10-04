@@ -31,6 +31,36 @@ class FieldController extends BaseController
         );
     }
 
+    public function indexForEndpoint(Request $request, string $endpoint): AnonymousResourceCollection
+    {
+        return FieldResource::collection(
+            $this->fieldService->listForEndpoint($request->user(), $endpoint)
+        );
+    }
+
+    public function storeForEndpoint(StoreFieldRequest $request, string $endpoint): JsonResponse
+    {
+        $field = $this->fieldService->createForEndpoint(
+            $request->user(),
+            $endpoint,
+            FieldDTO::fromArray($request->validated())
+        );
+
+        return (new FieldResource($field))->response()->setStatusCode(201);
+    }
+
+    public function storeBatchForEndpoint(StoreBatchFieldRequest $request, string $endpoint): JsonResponse
+    {
+        $dtos = array_map(
+            fn (array $row) => FieldDTO::fromArray($row),
+            $request->validated('fields')
+        );
+
+        $fields = $this->fieldService->createBatchForEndpoint($request->user(), $endpoint, $dtos);
+
+        return FieldResource::collection($fields)->response()->setStatusCode(201);
+    }
+
     public function storeForDTO(StoreFieldRequest $request, string $dto): JsonResponse
     {
         $field = $this->fieldService->createForDTO(

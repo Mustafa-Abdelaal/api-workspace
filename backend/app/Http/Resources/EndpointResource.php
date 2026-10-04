@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\ResponseShape;
 use App\Models\Endpoint;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -12,6 +13,8 @@ class EndpointResource extends JsonResource
     {
         /** @var Endpoint $endpoint */
         $endpoint = $this->resource;
+        /** @var ResponseShape $shape the model's enum cast */
+        $shape = $endpoint->getAttribute('response_shape');
 
         return [
             'id' => $this->id,
@@ -19,6 +22,9 @@ class EndpointResource extends JsonResource
             'folder_id' => $this->folder_id,
             'order' => $this->order,
             'resource_id' => $this->resource_id,
+            // ADR 030 §1: how `resource_id` is returned (single|list|paginated, under `data` or not).
+            'response_shape' => $shape->value,
+            'response_wrapped' => $endpoint->response_wrapped,
             'request_schema_id' => $this->request_schema_id,
             'method' => $this->method->value,
             'path' => $this->path,

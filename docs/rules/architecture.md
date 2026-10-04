@@ -8,13 +8,14 @@ User
       ├── ProjectMember (pivot — user_id, role: owner|backend|frontend|qa)
       ├── ProjectDefaultHeader (ordered key-value rows; seeded with Content-Type + Accept on create)
       ├── Resource (Owned by Project — supports self-referential single inheritance)
-      │    └── Field (polymorphic — fieldable_type = Resource)
+      │    └── Field (polymorphic — fieldable_type = Resource | RequestDTO | Endpoint)
       ├── Folder (Owned by Project — max 20 levels deep, cycles rejected server-side)
       │    └── Folder (Sub-folder — parent_id points to parent Folder)
       └── Endpoint (Owned by Project — optional folder_id)
            ├── RequestDTO (1:1 with Endpoint)
            │    └── Field (polymorphic — fieldable_type = RequestDTO)
-           ├── ResponseResource Reference (soft-linked via resource_id → Project Resource)
+           ├── ResponseResource Reference (soft-linked via resource_id → Project Resource; response_shape/response_wrapped say how it is returned, ADR 030)
+           ├── Response extra fields (Field, fieldable_type = Endpoint — keys returned beside the resource)
            └── EndpointExample (multiple per Endpoint — named request/response snapshots)
 ```
 
