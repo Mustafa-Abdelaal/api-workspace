@@ -155,7 +155,9 @@ class OpenApiImportService
             $planned[$endpoint->key] = true;
             /** @var Endpoint|null $row */
             $row = $existing->get($endpoint->key);
-            if ($row !== null && $row->source_hash === $endpoint->hash && $row->source_removed_at === null) {
+            // An endpoint at the root that the document files in a folder is `changed`: the folder it was
+            // in was deleted (which re-homes its endpoints to the root), so it is put back.
+            if ($row !== null && $row->source_hash === $endpoint->hash && $row->source_removed_at === null && ! $this->isMisplaced($row, $endpoint)) {
                 $summary['unchanged']++;
 
                 continue;
@@ -242,6 +244,13 @@ class OpenApiImportService
         Collection $sourcedResources,
         array &$folderIds,
     ): void {
+        if ($row !== null && $row->source_hash === $planned->hash && $row->source_removed_at === null) {
+            // Only the folder is out of place; the contract is current and the rest belongs to people.
+            $this->endpointService->placeInFolderForImport($project, $row, $this->folder($project, $planned->folderPath, $folderIds));
+
+            return;
+        }
+
         $resourceId = null;
         if ($planned->inlineResponse !== null) {
             $inline = $this->resource($project, $planned->inlineResponse, $sourcedResources);
@@ -283,6 +292,9 @@ class OpenApiImportService
             ]), $planned->key, $planned->hash);
         } else {
             $endpoint = $this->endpointService->updateContractForImport($project, $row, EndpointDTO::fromArray($contract), $planned->hash);
+            if ($this->isMisplaced($row, $planned)) {
+                $this->endpointService->placeInFolderForImport($project, $endpoint, $this->folder($project, $planned->folderPath, $folderIds));
+            }
         }
 
         $requestDTO = $planned->requestFields === []
@@ -291,6 +303,13 @@ class OpenApiImportService
         if ($requestDTO !== null) {
             $this->fieldService->syncForImport($project, $requestDTO, $this->fieldDTOs($planned->requestFields, $resourceIds));
         }
+    }
+
+    /** At the project root although the document files it in a folder. A person who moves it to the
+     *  root on purpose gets it put back by the next import (ADR 029). */
+    private function isMisplaced(Endpoint $row, PlannedEndpoint $planned): bool
+    {
+        return $row->folder_id === null && $planned->folderPath !== [];
     }
 
     /** The rows to write, or null when the endpoint already has every documented key. @return list<array>|null */
@@ -321,7 +340,7 @@ class OpenApiImportService
     }
 
     /**
-     * Finds or creates each folder of `tags[0]` under its parent; null for the project root.
+     * Finds or creates each folder of the path (scope, then `tags[0]`) under its parent; null for the project root.
      *
      * @param  list<string>  $path
      * @param  array<string, string>  $folderIds  cache for this import, keyed by the path so far

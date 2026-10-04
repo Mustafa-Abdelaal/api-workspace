@@ -145,10 +145,12 @@ class IntegrationSyncControllerTest extends TestCase
             ->assertJsonPath('data.status', 'applied')
             ->assertJsonPath('data.environment', null)
             ->assertJsonPath('data.summary', ['added' => 3, 'changed' => 0, 'removed' => 0, 'unchanged' => 0])
-            ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'added', 'name' => 'Customers show'])
+            ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'added', 'name' => 'Show customer'])
             ->assertJsonPath('data.warnings', []);
 
-        $pos = Folder::where('project_id', $this->project->id)->where('name', 'Pos')->whereNull('parent_id')->firstOrFail();
+        $tenant = Folder::where('project_id', $this->project->id)->where('name', 'Tenant')->whereNull('parent_id')->firstOrFail();
+        $v1 = Folder::where('parent_id', $tenant->id)->where('name', 'V1')->firstOrFail();
+        $pos = Folder::where('parent_id', $v1->id)->where('name', 'Pos')->firstOrFail();
         $customers = Folder::where('parent_id', $pos->id)->where('name', 'Customers')->firstOrFail();
 
         $show = $this->endpoint('GET /{}/api/v1/customers/{}');
@@ -161,7 +163,7 @@ class IntegrationSyncControllerTest extends TestCase
 
         // An inline response object becomes a generated Resource whose `data` links the component.
         $inline = $this->resource('response:GET /{}/api/v1/customers/{}');
-        $this->assertSame('Customers show Response', $inline->name);
+        $this->assertSame('Show customer Response', $inline->name);
         $this->assertSame($inline->id, $show->resource_id);
         $customerResource = $this->resource('schema:CustomerResource');
         $this->assertSame($customerResource->id, $this->fieldOf($inline, 'data')->resource_id);
@@ -224,10 +226,11 @@ class IntegrationSyncControllerTest extends TestCase
     public function test_a_changed_contract_is_rewritten_and_what_people_own_is_kept(): void
     {
         $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $mine = Folder::factory()->create(['project_id' => $this->project->id, 'name' => 'Mine']);
         $show = $this->endpoint('GET /{}/api/v1/customers/{}');
         $show->update([
             'name' => 'My customer lookup',
-            'folder_id' => null,
+            'folder_id' => $mine->id,
             'body' => '{"mine":true}',
             'path_params' => ['customer' => '42'],
             'query_params' => [['key' => 'include', 'value' => 'orders', 'enabled' => true], ['key' => 'debug', 'value' => '1', 'enabled' => true]],
@@ -250,7 +253,7 @@ class IntegrationSyncControllerTest extends TestCase
             ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'changed', 'name' => 'My customer lookup']);
 
         $show->refresh();
-        $this->assertSame(['My customer lookup', null, '{"mine":true}'], [$show->name, $show->folder_id, $show->body]);
+        $this->assertSame(['My customer lookup', $mine->id, '{"mine":true}'], [$show->name, $show->folder_id, $show->body]);
         $this->assertSame(['customer' => '42'], $show->path_params);
         $this->assertSame([
             ['key' => 'include', 'value' => 'orders', 'enabled' => true],
@@ -264,6 +267,65 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertSame($nameFieldId, $this->fieldOf($customerResource, 'name')->id, 'a matched field keeps its id');
         $this->assertSame('format: email', $this->fieldOf($customerResource, 'email')->description);
         $this->assertFalse($customerResource->fields()->where('name', 'born_on')->exists());
+    }
+
+    public function test_an_endpoint_whose_folder_was_deleted_goes_back_into_its_folder(): void
+    {
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $show = $this->endpoint('GET /{}/api/v1/customers/{}');
+        $store = $this->endpoint('POST /{}/api/v1/customers');
+        $show->update(['name' => 'My lookup', 'body' => '{"mine":true}']);
+        // Deleting a folder re-homes its endpoints to the project root (docs/handbook folders).
+        Folder::where('project_id', $this->project->id)->where('name', 'Tenant')->firstOrFail()->delete();
+        $this->assertNull($show->fresh()->folder_id);
+
+        $this->push(['spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied')
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 0, 'unchanged' => 1])
+            ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'changed', 'name' => 'My lookup']);
+
+        $customers = Folder::where('project_id', $this->project->id)->where('name', 'Customers')->firstOrFail();
+        $this->assertSame($customers->id, $show->fresh()->folder_id);
+        $this->assertSame($customers->id, $store->fresh()->folder_id);
+        $this->assertSame(['Tenant', 'V1', 'Pos', 'Customers'], $this->folderChain($customers));
+        // Only the folder comes back; what people typed stays, and the siblings keep a clean order.
+        $this->assertSame(['My lookup', '{"mine":true}'], [$show->fresh()->name, $show->fresh()->body]);
+        $this->assertSame([0, 1], [$show->fresh()->order, $store->fresh()->order]);
+
+        // Placed again, the next push has nothing to do.
+        $this->push(['spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
+    }
+
+    public function test_an_endpoint_a_person_moved_into_another_folder_stays_there(): void
+    {
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $mine = Folder::factory()->create(['project_id' => $this->project->id, 'name' => 'Mine']);
+        $this->endpoint('GET /{}/api/v1/customers/{}')->update(['folder_id' => $mine->id]);
+
+        $this->push(['spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
+
+        $this->assertSame($mine->id, $this->endpoint('GET /{}/api/v1/customers/{}')->folder_id);
+    }
+
+    public function test_an_endpoint_the_document_gives_no_folder_stays_at_the_root(): void
+    {
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+
+        $this->push(['spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
+
+        $this->assertNull($this->endpoint('GET /api/health')->folder_id);
+    }
+
+    /** @return list<string> folder names from the root down */
+    private function folderChain(Folder $folder): array
+    {
+        $names = [];
+        for ($current = $folder; $current !== null; $current = $current->parent_id !== null ? Folder::find($current->parent_id) : null) {
+            array_unshift($names, $current->name);
+        }
+
+        return $names;
     }
 
     public function test_removed_operations_are_marked_once_and_cleared_when_they_return(): void

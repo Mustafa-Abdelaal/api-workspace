@@ -102,7 +102,7 @@ Accept: application/json
 
 ### Operation fields Postboy reads (standard OpenAPI)
 
-Postboy maps only standard OpenAPI (ADR 028 §4): `tags[0]` is the folder (`/` separates nested folders), `summary` then `operationId` is the endpoint name, and it also reads `description`, `security` (`[]` means no auth), `parameters` (`in: path` and `in: query`), `requestBody` and the first 2xx response. Header parameters and 4xx/5xx responses are ignored.
+Postboy maps only standard OpenAPI (ADR 028 §4): the folder is the path's scope (server variables, then a version such as `v1`; a literal `api` is dropped) followed by `tags[0]` (`/` separates nested folders), the endpoint name comes from the method and path alone (ADR 029; `summary` and `operationId` are not read), and it also reads `description`, `security` (`[]` means no auth), `parameters` (`in: path` and `in: query`), `requestBody` and the first 2xx response. Header parameters and 4xx/5xx responses are ignored.
 
 ### The `x-postboy` extensions (optional; Postboy ignores them)
 

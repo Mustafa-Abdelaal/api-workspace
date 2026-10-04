@@ -5,12 +5,13 @@ namespace App\Services\SourceSync;
 use App\DataTransferObjects\FieldDTO;
 use App\Enums\FieldType;
 use App\Enums\HttpMethod;
+use Illuminate\Support\Str;
 use stdClass;
 
 /**
  * Maps an OpenAPI 3.x document onto Postboy's contract model (ADR 028 §2–§4) without touching the
  * database: endpoint keys and contract hashes, the Resources reachable from 2xx responses, request
- * DTO fields, folders from `tags[0]`, and server seeding. Only standard OpenAPI is read; `x-postboy`
+ * DTO fields, names from method and path, folders from the path's scope plus `tags[0]`, and server seeding. Only standard OpenAPI is read; `x-postboy`
  * is ignored.
  */
 final class OpenApiMapper
@@ -28,6 +29,19 @@ final class OpenApiMapper
 
     private const MAX_RESOLVE_STEPS = 64;
 
+    /** First words that make a path segment an action ("run-payout-activation") rather than a noun. */
+    private const ACTION_VERBS = [
+        'activate', 'add', 'apply', 'approve', 'assign', 'attach', 'calculate', 'cancel', 'change', 'check', 'clear',
+        'close', 'collect', 'complete', 'confirm', 'create', 'deactivate', 'delete', 'detach', 'disable', 'download',
+        'enable', 'end', 'export', 'find', 'finish', 'generate', 'get', 'import', 'list', 'lock', 'login', 'logout',
+        'mark', 'open', 'pause', 'print', 'process', 'publish', 'punch', 'read', 'refresh', 'register', 'reject',
+        'remove', 'replace', 'reset', 'resend', 'retry', 'revoke', 'run', 'search', 'send', 'set', 'simulate', 'start',
+        'store', 'submit', 'sync', 'toggle', 'unlock', 'update', 'upload', 'verify',
+    ];
+
+    /** Nouns that read the same in the singular and the plural, so "Create media" not "Create medium". */
+    private const UNCOUNTABLE = ['media', 'data', 'info', 'news', 'metadata'];
+
     private SpecResolver $resolver;
 
     /** @var array<string, array> component name => its resolved schema, in discovery order */
@@ -35,6 +49,9 @@ final class OpenApiMapper
 
     /** @var array<string, string> */
     private array $serverVariables = [];
+
+    /** @var array<string, true> every endpoint key of the document */
+    private array $keys = [];
 
     public function map(array $spec): ImportPlan
     {
@@ -44,6 +61,7 @@ final class OpenApiMapper
         $server = is_array($spec['servers'][0] ?? null) ? $spec['servers'][0] : [];
         $this->serverVariables = $this->readServerVariables($server);
         $operations = $this->operations($spec);
+        $this->keys = array_fill_keys(array_column($operations, 'key'), true);
 
         // Pass 1: the components 2xx responses reach are the ones that become Resources, and the
         // only ones a request field may link to.
@@ -125,7 +143,7 @@ final class OpenApiMapper
     private function endpoint(array $operation): PlannedEndpoint
     {
         $spec = $operation['operation'];
-        $name = $this->endpointName($spec, $operation['method'], $operation['path']);
+        $name = $this->endpointName($operation['method'], $operation['path'], $operation['key']);
 
         $pathParamKeys = [];
         $path = preg_replace_callback('/\{([^{}\/]+?)\??\}/', function (array $match) use (&$pathParamKeys): string {
@@ -180,12 +198,11 @@ final class OpenApiMapper
         }
 
         $tag = $this->list($spec['tags'] ?? null)[0] ?? null;
-        $folderPath = is_string($tag)
-            ? array_values(array_filter(array_map(
-                fn (string $segment) => $this->limit($this->humanizeTag($segment)),
-                explode('/', $tag),
-            ), fn (string $segment) => $segment !== ''))
-            : [];
+        [$scope] = $this->splitScope($operation['path']);
+        $folderPath = array_values(array_filter(array_map(
+            fn (string $segment) => $this->limit($this->humanizeTag($segment)),
+            [...$scope, ...(is_string($tag) ? explode('/', $tag) : [])],
+        ), fn (string $segment) => $segment !== ''));
 
         $security = array_key_exists('security', $spec) ? $spec['security'] : null;
 
@@ -676,21 +693,114 @@ final class OpenApiMapper
         };
     }
 
-    /** `summary` → humanized `operationId` → `METHOD path`. */
-    private function endpointName(array $operation, string $method, string $path): string
+    /**
+     * The name comes from the method and the path alone, so it reads the same however the sender
+     * documents its routes (Scramble's `summary` is often the controller's boilerplate or a copy of
+     * the route). The scope prefix (`splitScope`) is the folder's job, so it isn't repeated:
+     *
+     * - a path ending in a parameter is one item: `GET /customers/{id}` → "Show customer"
+     * - a plural last segment is a collection: `GET /customers` → "List customers", `POST` → "Create customer"
+     * - any other last segment is named as written, led by its parent when it is a single word:
+     *   `POST /trips/{trip}/start` → "Trip start", `POST /not-production/update-statement` → "Update statement"
+     *
+     * A PATCH next to a PUT on the same path gets " (partial)" so the two stay apart.
+     */
+    private function endpointName(string $method, string $path, string $key): string
     {
-        if (is_string($operation['summary'] ?? null) && trim($operation['summary']) !== '') {
-            return $this->limit(trim($operation['summary']));
-        }
-        if (is_string($operation['operationId'] ?? null) && trim($operation['operationId']) !== '') {
-            // cashRegisterActivity.startShift → "Cash register activity start shift"
-            $words = preg_replace('/(?<=[a-z0-9])(?=[A-Z])/', ' ', $operation['operationId']);
-            $words = strtolower(trim((string) preg_replace('/[._\-\s]+/', ' ', (string) $words)));
-
-            return $this->limit(ucfirst($words));
+        [, $rest] = $this->splitScope($path);
+        $tailIsParam = $rest !== [] && str_contains((string) end($rest), '{');
+        // A segment with no ASCII letter or digit (`-`, `الدفع`) has no words to name an endpoint from.
+        $literals = array_values(array_filter($rest, fn (string $segment) => ! str_contains($segment, '{') && $this->words($segment) !== []));
+        if ($literals === []) {
+            return $this->limit($method.' '.$path);
         }
 
-        return $this->limit($method.' '.$path);
+        $words = $this->words($literals[count($literals) - 1]);
+        $last = $words[count($words) - 1];
+        $verb = match ($method) {
+            'GET' => 'Show',
+            'PUT', 'PATCH' => 'Update',
+            'DELETE' => 'Delete',
+            default => 'Create',
+        };
+        $context = count($literals) > 1 ? $this->words($literals[count($literals) - 2]) : [];
+        // A single word (or "…-all") says nothing alone, so its parent leads: "Trip start".
+        $ledByContext = $context !== [] && (count($words) === 1 || in_array($last, ['all', 'now'], true));
+        $asWritten = implode(' ', $ledByContext ? [...$this->singularized($context), ...$words] : $words);
+
+        if ($tailIsParam && $method !== 'POST') {
+            $name = $verb.' '.implode(' ', $this->singularized($words));
+        } elseif (in_array($words[0], self::ACTION_VERBS, true)) {
+            $name = $asWritten;
+        } elseif ($this->isPlural($last) && ! $tailIsParam) {
+            $name = $method === 'GET' ? 'List '.implode(' ', $words) : $verb.' '.implode(' ', $this->singularized($words));
+        } elseif ($ledByContext || $method === 'GET') {
+            $name = $asWritten;
+        } else {
+            $name = $verb.' '.implode(' ', $this->singularized($words));
+        }
+
+        if ($method === 'PATCH' && isset($this->keys['PUT '.substr($key, 6)])) {
+            $name .= ' (partial)';
+        }
+
+        return $this->limit(ucfirst($name));
+    }
+
+    /**
+     * Splits a path into its scope (the folder prefix) and the segments after it. The scope is the
+     * leading server variables (`{tenant}` → "tenant"), a literal `api` (dropped) and a version
+     * (`v1`), so a tenant API and a landlord API of one controller land in different folders. It ends
+     * at the first other segment, and a path parameter that isn't a server variable ends it too.
+     *
+     * @return array{0: list<string>, 1: list<string>} scope names, the remaining segments
+     */
+    private function splitScope(string $path): array
+    {
+        $segments = array_values(array_filter(explode('/', $path), fn (string $segment) => $segment !== ''));
+        $scope = [];
+        foreach ($segments as $i => $segment) {
+            if (preg_match('/^\{([^{}\/]+?)\??\}$/', $segment, $match) === 1 && array_key_exists($match[1], $this->serverVariables)) {
+                $scope[] = $match[1];
+            } elseif (preg_match('/^v\d+$/i', $segment) === 1) {
+                $scope[] = strtolower($segment);
+            } elseif (strtolower($segment) !== 'api') {
+                return [$scope, array_slice($segments, $i)];
+            }
+        }
+
+        return [$scope, []];
+    }
+
+    /** `invoice-returns` / `cashRegister` → ["invoice", "returns"] / ["cash", "register"]. @return list<string> */
+    private function words(string $segment): array
+    {
+        $spaced = (string) preg_replace('/(?<=[a-z0-9])(?=[A-Z])/', ' ', $segment);
+
+        return array_values(array_filter(
+            preg_split('/[^a-z0-9]+/', strtolower($spaced)) ?: [],
+            fn (string $word) => $word !== '',
+        ));
+    }
+
+    private function isPlural(string $word): bool
+    {
+        if (in_array($word, self::UNCOUNTABLE, true)) {
+            return true;
+        }
+        $singular = Str::singular($word);
+
+        return $singular !== $word && Str::plural($singular) === $word;
+    }
+
+    /** Singularizes the last word. @param list<string> $words @return list<string> */
+    private function singularized(array $words): array
+    {
+        $last = array_pop($words);
+        // Three letters or fewer ("pos", "bus") are abbreviations or irregulars, not plurals to cut.
+        $words[] = in_array($last, self::UNCOUNTABLE, true) || strlen($last) <= 3 ? $last : Str::singular($last);
+
+        return $words;
     }
 
     /** PosCart → "Pos Cart", NotProduction → "Not Production". */

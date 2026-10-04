@@ -83,7 +83,7 @@ class OpenApiImportControllerTest extends TestCase
             ->assertJsonPath('data.status', 'applied')
             ->assertJsonPath('data.project_id', $this->project->id)
             ->assertJsonPath('data.summary', ['added' => 2, 'changed' => 0, 'removed' => 0, 'unchanged' => 0])
-            ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers', 'change' => 'added', 'name' => 'Customers index'])
+            ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers', 'change' => 'added', 'name' => 'List customers'])
             ->assertJsonPath('data.warnings', []);
 
         $this->assertSame(['GET /api/health', 'GET /{}/api/v1/customers'], $this->sourcedEndpoints($this->project->id));

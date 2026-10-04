@@ -31,8 +31,9 @@ export function EndpointSourceBadges({ source }: { source: EndpointSource | null
             <span className="font-mono text-[11px] text-muted-foreground break-all">{source.key}</span>
             <p className="text-muted-foreground leading-relaxed">
               The next import that changes this endpoint&rsquo;s contract rewrites its method, path,
-              path parameters, request schema and response Resource. Its name, folder, auth, body,
-              headers and examples stay as you left them.
+              path parameters, request schema and response Resource. Its name, auth, body, headers
+              and examples stay as you left them, and so does its folder, unless the endpoint is at
+              the project root: an import files it back into its folder.
             </p>
           </div>
         </PopoverContent>

@@ -1,0 +1,57 @@
+# ADR 029 — Source Sync: Folders From the Path Scope, Names From Method and Path, Root Endpoints Re-homed
+
+**Status:** Accepted. Amends ADR 028 §3 (folder is no longer "on create only" for an endpoint at the root) and §4 (*Name*, *Folder*).
+**Date:** 2026-10-04
+**Phase:** 8 (Track F)
+
+---
+
+## Context
+
+The first real PMS pushes showed three problems with ADR 028's placement and naming:
+
+1. **A deleted folder never comes back.** Deleting a folder re-homes its endpoints to the project root. Placement is create-only, so a later push found those endpoints `unchanged` and left them at the root.
+2. **Tenant and landlord APIs share folders.** PMS serves two APIs from one controller set, the tenant API under `/{tenant}/api/v1/...` and the landlord API under `/api/v1/...`. `tags[0]` is the controller, so `/{tenant}/api/v1/not-production/update-barcode` and `/api/v1/not-production/update-statement` landed in one **Not Production** folder.
+3. **Names depend on how the sender documents routes.** `summary` is Scramble's phpdoc first line, so the same kind of endpoint is "Display the specified resource", "POST /run-payout-activation" or a humanized `operationId` (`Not production update statement`, `V1 customers update 32`) depending on the controller's comments.
+
+## Decision
+
+The user asked for each of these on 2026-10-04.
+
+### 1. Folder = path scope, then `tags[0]`
+
+The folder path is the **scope** of the path followed by `tags[0]` (split on `/`, as before). The scope is the leading segments of the path that are:
+
+- a **server variable** (`{tenant}` when `servers[0].variables` declares `tenant`), contributing its name;
+- a **version** (`v1`, `v2`, matching `^v\d+$`), contributing it lower-cased;
+- a literal **`api`**, contributing nothing.
+
+The scope ends at the first other segment; a path parameter that is not a server variable ends it too. Every scope name and tag segment is humanized, so `/{tenant}/api/v1/media/{media_id}` tagged `Media` goes to **Tenant / V1 / Media**, and `/api/v1/not-production/update-statement` tagged `NotProduction` to **V1 / Not Production**. A path with a scope but no tag is filed in the scope's folder; neither means the project root.
+
+### 2. Name = method and path only
+
+`summary`, `operationId` and `description` no longer feed the name (`description` still fills the endpoint's description). The name is derived from the path after the scope (which the folder already says):
+
+| Shape | Name |
+| :--- | :--- |
+| ends in a parameter (not POST) | `GET` Show · `PUT`/`PATCH` Update · `DELETE` Delete, plus the singular last literal: `GET /customers/{id}` → "Show customer" |
+| last segment is plural | `GET` → "List customers"; other methods → verb plus the singular: `POST /customers` → "Create customer" |
+| last segment starts with an action verb (a fixed list: run, update, assign, search, start, …) | as written: `run-payout-activation` → "Run payout activation"; a single verb, or `…-all`, is led by its parent: `/trips/{trip}/start` → "Trip start", `/notifications/read-all` → "Notification read all" |
+| any other last segment | a single word is led by its parent; otherwise `GET` as written ("Payout activation status"), other methods verb plus the phrase ("Create pharmacy") |
+| nothing literal left | `METHOD path` |
+
+A `PATCH` whose path also has a `PUT` in the document gets " (partial)" so the pair stays apart. `media`, `data`, `info`, `news` and `metadata` are never singularized, and words of three letters or fewer (`pos`) are left alone. Names remain set on create only (ADR 028 §3).
+
+### 3. An endpoint at the root is re-homed
+
+An import treats an endpoint as **`changed`** when it sits at the project root (`folder_id` null) although the document files it in a folder. It is put into that folder, last among its siblings. Nothing else about it is rewritten when its contract hash is current: name, description, body and headers stay the user's. An endpoint the user moved into **another folder** is left there, and one the document gives no folder stays at the root.
+
+The cost: an endpoint the user deliberately keeps at the root of a synced project is filed back by the next push or file import. Without a stored source folder there is no way to tell that from a deleted folder, and ADR 028 dropped that column. If this proves annoying, the answer is a `source_folder_id` column that records where an import put the endpoint (an additive change and its own decision), not a flag.
+
+Existing endpoints are not moved when the scope changes how new ones are placed; only a root endpoint is.
+
+## Consequences
+
+- ADR 028 §4's *Name* and *Folder* bullets are replaced by §1 and §2 above; its "folder … on create only" row in §3 holds except for §3 here.
+- The first push into a project built under ADR 028 files only *new* endpoints by the new rules; an existing project is best re-imported into a fresh one, as ADR 028 already advises for the first push.
+- The wire contract (`docs/source-sync.md` §4) stays the same: the sender sends standard OpenAPI, and the operation fields Postboy reads shrink (`summary` and `operationId` are no longer read).

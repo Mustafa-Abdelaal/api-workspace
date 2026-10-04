@@ -90,29 +90,117 @@ class OpenApiMapperTest extends TestCase
         ]);
 
         $this->assertSame(['GET /items/{}', 'POST /items/{}'], array_map(fn (PlannedEndpoint $e) => $e->key, $plan->endpoints));
-        $this->assertSame('First', $plan->endpoints[0]->name);
+        $this->assertSame('Show item', $plan->endpoints[0]->name);
     }
 
-    public function test_names_come_from_summary_then_operation_id_then_method_and_path(): void
+    public function test_names_come_from_the_method_and_path_never_from_summary_or_operation_id(): void
     {
         $plan = $this->map([
-            '/a' => ['get' => ['summary' => '  Show A  ', 'operationId' => 'a.show', 'responses' => []]],
-            '/b' => ['get' => ['operationId' => 'cashRegisterActivity.startShift', 'responses' => []]],
-            '/c' => ['get' => ['responses' => []]],
-        ]);
+            '/api/v1/customers' => [
+                'get' => ['summary' => 'Display a listing of the resource', 'operationId' => 'customers.index', 'responses' => []],
+                'post' => ['summary' => 'Store a newly created resource in storage', 'responses' => []],
+            ],
+            '/api/v1/customers/{customer}' => [
+                'get' => ['summary' => 'Display the specified resource', 'responses' => []],
+                'put' => ['operationId' => 'v1.customers.update_32', 'responses' => []],
+                'patch' => ['operationId' => 'v1.customers.update_33', 'responses' => []],
+                'delete' => ['responses' => []],
+            ],
+            '/api/v1/customers/{customer}/addresses/{address}' => ['get' => ['responses' => []]],
+            '/api/v1/media' => ['post' => ['responses' => []]],
+            '/api/v1/not-production/update-statement' => ['post' => ['summary' => 'Not production update statement', 'responses' => []]],
+            '/api/v1/not-production/run-payout-activation' => ['post' => ['summary' => 'POST /run-payout-activation', 'responses' => []]],
+            '/api/v1/not-production/payout-activation-status' => ['get' => ['responses' => []]],
+            '/api/v1/trips/{trip}/start' => ['post' => ['responses' => []]],
+            '/api/v1/trips/{trip}/tasks/{task}/start' => ['post' => ['responses' => []]],
+            '/api/v1/users/search' => ['get' => ['responses' => []]],
+            '/api/v1/notifications/read-all' => ['post' => ['responses' => []]],
+            '/api/v1/pos/invoice-returns' => ['get' => ['responses' => []]],
+            '/api/user' => ['get' => ['responses' => []]],
+            '/api/v1/pharmacy' => ['get' => ['responses' => []], 'post' => ['responses' => []]],
+            '/api/v1/pos/invoices/{invoice}/assign-media' => ['post' => ['responses' => []]],
+            '/api/v1/not-production/create-opening-stock-items' => ['post' => ['responses' => []]],
+            '/api/v1/sync/purchase/{id}/status/{status}' => ['post' => ['responses' => []]],
+            '/{tenant}/api/v1/pos/cart/{cart}/items' => ['post' => ['responses' => []]],
+            '/{id}' => ['get' => ['responses' => []]],
+        ], extra: ['servers' => [['url' => '/', 'variables' => ['tenant' => ['default' => '']]]]]);
 
-        $this->assertSame(['Show A', 'Cash register activity start shift', 'GET /c'], array_map(fn (PlannedEndpoint $e) => $e->name, $plan->endpoints));
+        $this->assertSame([
+            'GET /api/v1/customers' => 'List customers',
+            'POST /api/v1/customers' => 'Create customer',
+            'GET /api/v1/customers/{}' => 'Show customer',
+            'PUT /api/v1/customers/{}' => 'Update customer',
+            'PATCH /api/v1/customers/{}' => 'Update customer (partial)',
+            'DELETE /api/v1/customers/{}' => 'Delete customer',
+            'GET /api/v1/customers/{}/addresses/{}' => 'Show address',
+            'POST /api/v1/media' => 'Create media',
+            'POST /api/v1/not-production/update-statement' => 'Update statement',
+            'POST /api/v1/not-production/run-payout-activation' => 'Run payout activation',
+            'GET /api/v1/not-production/payout-activation-status' => 'Payout activation status',
+            'POST /api/v1/trips/{}/start' => 'Trip start',
+            'POST /api/v1/trips/{}/tasks/{}/start' => 'Task start',
+            'GET /api/v1/users/search' => 'User search',
+            'POST /api/v1/notifications/read-all' => 'Notification read all',
+            'GET /api/v1/pos/invoice-returns' => 'List invoice returns',
+            'GET /api/user' => 'User',
+            'GET /api/v1/pharmacy' => 'Pharmacy',
+            'POST /api/v1/pharmacy' => 'Create pharmacy',
+            'POST /api/v1/pos/invoices/{}/assign-media' => 'Assign media',
+            'POST /api/v1/not-production/create-opening-stock-items' => 'Create opening stock items',
+            'POST /api/v1/sync/purchase/{}/status/{}' => 'Purchase status',
+            'POST /{}/api/v1/pos/cart/{}/items' => 'Create item',
+            'GET /{}' => 'GET /{id}',
+        ], array_column(array_map(fn (PlannedEndpoint $e) => [$e->key, $e->name], $plan->endpoints), 1, 0));
     }
 
-    public function test_folders_come_from_the_first_tag_split_on_slashes_and_humanized(): void
+    public function test_a_path_with_no_word_characters_falls_back_to_the_method_and_path(): void
+    {
+        $plan = $this->map([
+            '/api/v1/-' => ['get' => ['responses' => []]],
+            '/api/v1/الدفع' => ['post' => ['responses' => []]],
+            '/api/v1/orders/الدفع' => ['post' => ['responses' => []]],
+        ]);
+
+        $this->assertSame(['GET /api/v1/-', 'POST /api/v1/الدفع', 'Create order'], array_map(fn (PlannedEndpoint $e) => $e->name, $plan->endpoints));
+    }
+
+    public function test_a_patch_without_a_put_sibling_keeps_the_plain_update_name(): void
+    {
+        $plan = $this->map(['/api/v1/items/{item}' => ['patch' => ['responses' => []]]]);
+
+        $this->assertSame('Update item', $plan->endpoints[0]->name);
+    }
+
+    public function test_folders_come_from_the_scope_prefix_then_the_first_tag_split_on_slashes_and_humanized(): void
     {
         $plan = $this->map([
             '/a' => ['get' => ['tags' => ['Pos/CartItem', 'Other'], 'responses' => []]],
             '/b' => ['get' => ['tags' => ['NotProduction'], 'responses' => []]],
             '/c' => ['get' => ['responses' => []]],
-        ]);
+            // The landlord and tenant APIs of one controller land in different folders.
+            '/{tenant}/api/v1/not-production/update-barcode' => ['post' => ['tags' => ['NotProduction'], 'responses' => []]],
+            '/api/v1/not-production/update-statement' => ['post' => ['tags' => ['NotProduction'], 'responses' => []]],
+            '/{tenant}/api/v1/media/{media_id}' => ['delete' => ['tags' => ['Media'], 'responses' => []]],
+            // A prefix alone is still a folder; a path without prefix words stays at the root.
+            '/{tenant}/api/user' => ['get' => ['responses' => []]],
+            '/api/health' => ['get' => ['responses' => []]],
+            // The prefix stops at the first other segment, and a path parameter is not a server variable.
+            '/{tenant}/api/admin/v2/reports' => ['get' => ['tags' => ['Reports'], 'responses' => []]],
+            '/{org}/api/v1/teams' => ['get' => ['tags' => ['Teams'], 'responses' => []]],
+        ], extra: ['servers' => [['url' => '/', 'variables' => ['tenant' => ['default' => '']]]]]);
 
-        $this->assertSame([['Pos', 'Cart Item'], ['Not Production'], []], array_map(fn (PlannedEndpoint $e) => $e->folderPath, $plan->endpoints));
+        $this->assertSame([
+            ['Pos', 'Cart Item'],
+            ['Not Production'],
+            [],
+            ['Tenant', 'V1', 'Not Production'],
+            ['V1', 'Not Production'],
+            ['Tenant', 'V1', 'Media'],
+            ['Tenant'],
+            [],
+            ['Tenant', 'Reports'],
+            ['Teams'],
+        ], array_map(fn (PlannedEndpoint $e) => $e->folderPath, $plan->endpoints));
     }
 
     public function test_an_empty_security_list_means_no_auth(): void
@@ -277,7 +365,7 @@ class OpenApiMapperTest extends TestCase
         $inline = $plan->endpoints[0]->inlineResponse;
         $this->assertNotNull($inline);
         $this->assertSame('response:GET /cart', $inline->sourceKey);
-        $this->assertSame('Show cart Response', $inline->name);
+        $this->assertSame('Cart Response', $inline->name);
         $this->assertSame('schema:Cart', $this->field($inline->fields, 'data')->resourceKey);
         $meta = $this->field($inline->fields, 'meta');
         $this->assertSame('schema:Meta', $meta->resourceKey);

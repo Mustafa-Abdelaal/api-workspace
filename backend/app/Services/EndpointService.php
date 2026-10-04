@@ -153,6 +153,15 @@ class EndpointService extends BaseService
         return $endpoint;
     }
 
+    /** Import path: files an endpoint that sits at the root into its folder, last among its siblings. */
+    public function placeInFolderForImport(Project $project, Endpoint $endpoint, ?string $folderId): void
+    {
+        if ($endpoint->project_id !== $project->id) {
+            throw new ModelNotFoundException;
+        }
+        $endpoint->update(['folder_id' => $folderId, 'order' => $this->nextOrder($project, $folderId)]);
+    }
+
     /** Import path: marks endpoints whose key the pushed document no longer has; never deletes them.
      *  @param  list<string>  $endpointIds */
     public function markRemovedForImport(Project $project, array $endpointIds): void

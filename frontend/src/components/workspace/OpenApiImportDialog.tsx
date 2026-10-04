@@ -223,7 +223,8 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
             <p className="text-[10px] text-muted-foreground leading-snug">
               Endpoints are matched by method and path, so importing this file again updates them
               instead of adding duplicates. An update rewrites the parameters, request DTO and
-              response Resource from the file; names, folders, auth and bodies you've edited are kept.
+              response Resource from the file; names, auth and bodies you've edited are kept, and so are folders you moved
+              endpoints into (one left at the project root is filed back).
               A file import never removes endpoints.
             </p>
           </div>
