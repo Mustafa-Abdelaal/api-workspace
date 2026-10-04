@@ -2,14 +2,17 @@
 
 namespace App\DataTransferObjects;
 
-/** The import body shared by the push and the file import (ADR 027 §5, ADR 028 §1). `environment`
- *  isn't carried: Phase 1 only accepts `null` (ADR 027 §1). */
+use Illuminate\Contracts\Validation\ValidationRule;
+
+/** The import body shared by the push and the file import (ADR 027 §5, ADR 028 §1). Only the push
+ *  accepts an `environment` (ADR 031 §1); the file import's rules prohibit it. */
 final class OpenApiImportDTO extends BaseDTO
 {
     public function __construct(
         public readonly bool $dryRun = false,
         public readonly ?array $source = null,
         public readonly array $spec = [],
+        public readonly ?string $environment = null,
         private readonly array $provided = [],
     ) {}
 
@@ -19,6 +22,7 @@ final class OpenApiImportDTO extends BaseDTO
             dryRun: (bool) ($data['dry_run'] ?? false),
             source: $data['source'] ?? null,
             spec: $data['spec'] ?? [],
+            environment: $data['environment'] ?? null,
             provided: array_keys($data),
         );
     }
@@ -29,9 +33,31 @@ final class OpenApiImportDTO extends BaseDTO
             'dry_run' => $this->dryRun,
             'source' => $this->source,
             'spec' => $this->spec,
+            'environment' => $this->environment,
         ], array_flip($this->provided));
     }
 
+    /** The push's rules: `environment` names an environment exactly, so surrounding whitespace is
+     *  rejected rather than trimmed (the sync route skips TrimStrings). The rule is implicit, so an
+     *  empty string is checked too instead of being skipped as "not present". */
+    public static function pushRules(): array
+    {
+        $environmentName = new class implements ValidationRule
+        {
+            public bool $implicit = true;
+
+            public function validate(string $attribute, mixed $value, \Closure $fail): void
+            {
+                if ($value !== null && (! is_string($value) || mb_strlen($value) > 255 || preg_match('/\A\S(.*\S)?\z/su', $value) !== 1)) {
+                    $fail('The environment must be an environment name of 1–255 characters, with no leading or trailing whitespace.');
+                }
+            }
+        };
+
+        return [...self::rules(), 'environment' => [$environmentName]];
+    }
+
+    /** The file import's rules; `environment` is the push's alone (ADR 031 §1). */
     public static function rules(): array
     {
         $object = function (string $attribute, mixed $value, \Closure $fail): void {

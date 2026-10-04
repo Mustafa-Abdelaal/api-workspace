@@ -22,7 +22,7 @@ class ImportOpenApiRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'environment.prohibited' => 'Per-environment sync is not available yet.',
+            'environment.prohibited' => 'Only the integration push takes an environment.',
         ];
     }
 }

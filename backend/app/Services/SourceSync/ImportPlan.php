@@ -15,4 +15,89 @@ final class ImportPlan
         /** @var array<string, string> server variable name => default */
         public readonly array $serverVariables,
     ) {}
+
+    /**
+     * The plan as a push source stores it (ADR 031 §2): per endpoint key its contract parts, its
+     * `source_hash` and a comparison hash over only what the Contract view compares; per Resource key
+     * (inline responses included) its fields and their hash. Name, folder, auth and body are left out.
+     *
+     * @return array{endpoints: array<string, array<string, mixed>>, resources: array<string, array{hash: string, fields: list<array<string, mixed>>}>}
+     */
+    public function contract(): array
+    {
+        $resources = [];
+        foreach ([...$this->resources, ...array_filter(array_map(fn (PlannedEndpoint $endpoint) => $endpoint->inlineResponse, $this->endpoints))] as $resource) {
+            $fields = array_map(self::field(...), $resource->fields);
+            $resources[$resource->sourceKey] = ['hash' => hash('sha256', (string) json_encode($fields)), 'fields' => $fields];
+        }
+
+        $endpoints = [];
+        foreach ($this->endpoints as $endpoint) {
+            $resourceKey = $endpoint->inlineResponse->sourceKey ?? $endpoint->responseResourceKey;
+            $stored = [
+                'method' => $endpoint->method,
+                'path' => $endpoint->path,
+                'path_params' => $endpoint->pathParamKeys,
+                'query_params' => array_map(fn (array $param) => ['key' => $param['key'], 'required' => $param['enabled']], $endpoint->queryParams),
+                'request_fields' => array_map(self::field(...), $endpoint->requestFields),
+                'response' => [
+                    'resource' => $resourceKey,
+                    'shape' => $endpoint->responseShape,
+                    'wrapped' => $endpoint->responseWrapped,
+                    'fields' => array_map(self::field(...), $endpoint->responseFields),
+                ],
+            ];
+            $endpoints[$endpoint->key] = [
+                'hash' => $endpoint->hash,
+                'compare_hash' => self::compareHash($stored, $resourceKey === null ? [] : ($resources[$resourceKey]['fields'] ?? [])),
+                ...$stored,
+            ];
+        }
+
+        return ['endpoints' => $endpoints, 'resources' => $resources];
+    }
+
+    /** @return array<string, mixed> */
+    private static function field(PlannedField $field): array
+    {
+        return [
+            'name' => $field->name,
+            'type' => $field->type,
+            'required' => $field->required,
+            'nullable' => $field->nullable,
+            'default_value' => $field->defaultValue,
+            'example' => $field->example,
+            'enum_values' => $field->enumValues,
+            'resource' => $field->resourceKey,
+            'description' => $field->description,
+        ];
+    }
+
+    /**
+     * Exactly the facts the Contract view compares across environments (ADR 031 §2, §7): query-param
+     * keys and `required`; request, extra response and response-Resource fields by name, type,
+     * required and nullable; the response shape, under-`data` flag and Resource key. Descriptions,
+     * examples and nested Resources are left out, so a "differs" badge always has a visible cause.
+     *
+     * @param  array<string, mixed>  $stored
+     * @param  list<array<string, mixed>>  $resourceFields
+     */
+    private static function compareHash(array $stored, array $resourceFields): string
+    {
+        $facts = function (array $fields): array {
+            $rows = array_map(fn (array $field) => [$field['name'], $field['type'], $field['required'], $field['nullable']], $fields);
+            sort($rows);
+
+            return $rows;
+        };
+        $query = array_map(fn (array $param) => [$param['key'], $param['required']], $stored['query_params']);
+        sort($query);
+
+        return hash('sha256', (string) json_encode([
+            'query' => $query,
+            'request' => $facts($stored['request_fields']),
+            'response' => [$stored['response']['resource'], $stored['response']['shape'], $stored['response']['wrapped'], $facts($stored['response']['fields'])],
+            'resource' => $facts($resourceFields),
+        ]));
+    }
 }

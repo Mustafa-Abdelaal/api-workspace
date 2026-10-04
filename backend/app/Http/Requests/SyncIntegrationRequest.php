@@ -16,13 +16,6 @@ class SyncIntegrationRequest extends FormRequest
 
     public function rules(): array
     {
-        return OpenApiImportDTO::rules();
-    }
-
-    public function messages(): array
-    {
-        return [
-            'environment.prohibited' => 'Per-environment sync is not available yet.',
-        ];
+        return OpenApiImportDTO::pushRules();
     }
 }

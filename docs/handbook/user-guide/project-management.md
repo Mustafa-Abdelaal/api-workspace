@@ -288,7 +288,15 @@ Members who aren't the owner see the same list, read-only.
 - updates an endpoint it already created when that endpoint's contract changed: method, path, path and query parameter names, request schema and response resource. Everything else stays yours once the endpoint exists — its name, description, auth, body, headers, examples and the values you typed, and its folder too, as long as it is in a folder: an endpoint sitting at the project root that the contract files in a folder (for instance because you deleted that folder, which moves its endpoints to the root) is put back into it on the next push or file import, so keep an imported endpoint in a folder of your own, not at the root, if you want it to stay where you put it. New query parameters are added; ones you added or no longer need are left for you to delete;
 - marks an endpoint whose operation is no longer in the contract as removed, without deleting it.
 
-The resources a push creates follow the contract too: on every push that changes anything, their fields are made to match it again, so a field you add to one is removed. Keep extra fields on a resource you made yourself. Pushing the same contract again changes nothing. Endpoints and resources you made by hand are never touched, even if one has the same name as something in the contract. Each push answers with what was added, changed or removed; the row shows when the last push arrived and how it went.
+The resources a push creates follow the contract too: whenever a resource changes in the pushed contract, its fields are made to match it again, so a field you add to one is removed. Keep extra fields on a resource you made yourself. Pushing the same contract again changes nothing. Endpoints and resources you made by hand are never touched, even if one has the same name as something in the contract. Each push answers with what was added, changed or removed; the row shows when the last push arrived and how it went.
+
+**One push per environment.** A backend that deploys several environments can push from each deploy and name the environment, such as `development` or `production`. The name has to match one of the project's environments exactly, capitals included; if none does, Postboy creates it, with the same variable names as your other environments and empty values. A push that names no environment counts as one more source, the *manual push*. Postboy keeps each environment's contract separately:
+
+- each push's added/changed/removed counts are against that environment's previous push (an environment's first push is compared with the project as it is);
+- the endpoints hold every environment's operations, and when two environments describe one differently, the endpoint keeps the version from the last push that changed it, so production's deploy doesn't undo development's on every release;
+- an endpoint is marked removed only when no environment's contract has it any more. When development drops an endpoint production still has, development's push reports it removed but it isn't marked.
+
+The project keeps one Base URL; an environment's push doesn't set a separate address for it.
 
 ### Importing an OpenAPI file
 

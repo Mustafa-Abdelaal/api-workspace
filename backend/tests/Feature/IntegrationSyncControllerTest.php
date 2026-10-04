@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Endpoint;
+use App\Models\Environment;
+use App\Models\EnvironmentVariable;
 use App\Models\Field;
 use App\Models\Folder;
+use App\Models\IntegrationContract;
 use App\Models\Project;
 use App\Models\ProjectIntegration;
 use App\Models\ProjectVariable;
@@ -12,6 +15,7 @@ use App\Models\RequestDTO;
 use App\Models\Resource;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -538,6 +542,219 @@ class IntegrationSyncControllerTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // Environments (ADR 031)
+    // -------------------------------------------------------------------------
+
+    /** @return Collection<int, Environment> environments named exactly `$name` (the collation ignores case) */
+    private function environmentsNamed(string $name): Collection
+    {
+        return Environment::where('project_id', $this->project->id)->get()->filter(fn (Environment $environment) => $environment->name === $name)->values();
+    }
+
+    private function contractOf(?string $environmentName): IntegrationContract
+    {
+        $environmentId = $environmentName === null ? null : $this->environmentsNamed($environmentName)->firstOrFail()->id;
+
+        return IntegrationContract::where('project_integration_id', $this->integration->id)->where('environment_id', $environmentId)->firstOrFail();
+    }
+
+    /** The default paths without `GET /api/health`. */
+    private function pathsWithoutHealth(): array
+    {
+        $paths = $this->paths();
+        unset($paths['/api/health']);
+
+        return $paths;
+    }
+
+    public function test_a_push_names_an_environment_exactly_and_creates_a_missing_one_with_its_siblings_keys(): void
+    {
+        $capitalized = Environment::factory()->create(['project_id' => $this->project->id, 'name' => 'Production']);
+        EnvironmentVariable::create(['environment_id' => $capitalized->id, 'key' => 'token', 'value' => 'secret']);
+
+        $this->push(['environment' => 'production', 'source' => ['sha' => 'abc123', 'app_url' => 'https://rx.example.com'], 'spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.environment', 'production')
+            ->assertJsonPath('data.summary.added', 3);
+
+        $created = $this->environmentsNamed('production')->sole();
+        $this->assertFalse($created->is_active);
+        $this->assertSame([['token', null]], $created->variables()->get()->map(fn ($variable) => [$variable->key, $variable->value])->all());
+        $this->assertSame(1, $this->environmentsNamed('Production')->count(), 'Production is a different environment');
+
+        $contract = $this->contractOf('production');
+        $this->assertSame(['sha' => 'abc123', 'app_url' => 'https://rx.example.com'], $contract->source);
+        $this->assertEqualsCanonicalizing(['GET /{}/api/v1/customers/{}', 'POST /{}/api/v1/customers', 'GET /api/health'], array_keys($contract->contract['endpoints']));
+        $this->assertSame(['customer'], $contract->contract['endpoints']['GET /{}/api/v1/customers/{}']['path_params']);
+        $this->assertSame([['key' => 'include', 'required' => false]], $contract->contract['endpoints']['GET /{}/api/v1/customers/{}']['query_params']);
+        $this->assertSame('schema:CustomerResource', $contract->contract['endpoints']['GET /{}/api/v1/customers/{}']['response']['resource']);
+        $this->assertArrayHasKey('schema:CustomerResource', $contract->contract['resources']);
+
+        $this->push(['environment' => 'production', 'spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'unchanged');
+        $this->assertSame(1, $this->environmentsNamed('production')->count(), 'the second push finds it');
+        $this->assertSame(1, IntegrationContract::count());
+        $this->assertNull($this->contractOf('production')->source, 'the contract keeps the last push\'s source');
+    }
+
+    public function test_a_dry_run_keeps_neither_a_new_environment_nor_a_contract(): void
+    {
+        $this->push(['dry_run' => true, 'environment' => 'staging', 'spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'dry_run')
+            ->assertJsonPath('data.environment', 'staging');
+
+        $this->assertSame(0, Environment::count());
+        $this->assertSame(0, IntegrationContract::count());
+    }
+
+    public function test_each_environment_compares_with_its_own_contract_and_removal_needs_every_source(): void
+    {
+        $this->push(['environment' => 'production', 'spec' => $this->spec($this->pathsWithoutHealth())])
+            ->assertJsonPath('data.summary', ['added' => 2, 'changed' => 0, 'removed' => 0, 'unchanged' => 0]);
+
+        // Development's first push compares with the rows, so only health is new.
+        $this->push(['environment' => 'development', 'spec' => $this->spec()])
+            ->assertJsonPath('data.summary', ['added' => 1, 'changed' => 0, 'removed' => 0, 'unchanged' => 2]);
+
+        // Production still lacks health; development has it, so it isn't removed.
+        $this->push(['environment' => 'production', 'spec' => $this->spec($this->pathsWithoutHealth())])
+            ->assertJsonPath('data.status', 'unchanged');
+        $this->assertNull($this->endpoint('GET /api/health')->source_removed_at);
+
+        // Development drops the show endpoint production still has: reported, not marked.
+        $paths = $this->paths();
+        unset($paths['/{tenant}/api/v1/customers/{customer}']);
+        $this->push(['environment' => 'development', 'spec' => $this->spec($paths)])
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 1, 'unchanged' => 2])
+            ->assertJsonPath('data.changes', [['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'removed', 'name' => 'Show customer']]);
+        $this->assertNull($this->endpoint('GET /{}/api/v1/customers/{}')->source_removed_at);
+
+        // Development drops health, which no other source has: reported and marked.
+        $this->push(['environment' => 'development', 'spec' => $this->spec($this->pathsWithoutHealth())])
+            ->assertJsonPath('data.changes', [
+                ['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'added', 'name' => 'Show customer'],
+                ['key' => 'GET /api/health', 'change' => 'removed', 'name' => 'Health'],
+            ]);
+        $this->assertNotNull($this->endpoint('GET /api/health')->source_removed_at);
+
+        // A key that comes back is `changed` and loses its mark.
+        $this->push(['environment' => 'production', 'spec' => $this->spec()])
+            ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'changed', 'name' => 'Health']]);
+        $this->assertNull($this->endpoint('GET /api/health')->source_removed_at);
+    }
+
+    public function test_the_manual_push_is_a_source_and_a_first_push_reports_only_what_it_marks(): void
+    {
+        $this->push(['spec' => $this->spec()])->assertJsonPath('data.summary.added', 3);
+
+        $this->push(['environment' => 'development', 'spec' => $this->spec($this->pathsWithoutHealth())])
+            ->assertJsonPath('data.status', 'unchanged')
+            ->assertJsonPath('data.summary.removed', 0);
+        $this->assertNull($this->endpoint('GET /api/health')->source_removed_at, 'the Manual push still has it');
+        $this->assertSame(2, IntegrationContract::count());
+    }
+
+    public function test_environments_that_disagree_do_not_rewrite_each_other(): void
+    {
+        $this->push(['environment' => 'production', 'spec' => $this->spec()])->assertStatus(200);
+        $withWallet = $this->schemas();
+        $withWallet['CustomerResource']['properties']['wallet'] = ['type' => 'number'];
+
+        $this->push(['environment' => 'development', 'spec' => $this->spec(schemas: $withWallet)])
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 0, 'unchanged' => 1]);
+        $developmentHash = $this->endpoint('GET /{}/api/v1/customers/{}')->source_hash;
+        $this->fieldOf($this->resource('schema:CustomerResource'), 'wallet');
+
+        // Production's contract hasn't changed: nothing is reported and nothing is rewritten back.
+        $this->push(['environment' => 'production', 'spec' => $this->spec()])
+            ->assertJsonPath('data.status', 'unchanged');
+        $this->assertSame($developmentHash, $this->endpoint('GET /{}/api/v1/customers/{}')->source_hash);
+        $this->fieldOf($this->resource('schema:CustomerResource'), 'wallet');
+
+        // The comparison hash sees the extra field; a changed description alone it doesn't.
+        $show = 'GET /{}/api/v1/customers/{}';
+        $this->assertNotSame(
+            $this->contractOf('production')->contract['endpoints'][$show]['compare_hash'],
+            $this->contractOf('development')->contract['endpoints'][$show]['compare_hash'],
+        );
+        $reworded = $this->schemas();
+        $reworded['CustomerResource']['properties']['name']['description'] = 'The full legal name';
+        $this->push(['environment' => 'development', 'spec' => $this->spec(schemas: $reworded)])->assertStatus(200);
+        $this->assertSame(
+            $this->contractOf('production')->contract['endpoints'][$show]['compare_hash'],
+            $this->contractOf('development')->contract['endpoints'][$show]['compare_hash'],
+        );
+        $this->assertNotSame(
+            $this->contractOf('production')->contract['endpoints'][$show]['hash'],
+            $this->contractOf('development')->contract['endpoints'][$show]['hash'],
+        );
+    }
+
+    public function test_a_resource_is_rewritten_only_when_it_changed_in_the_sources_contract(): void
+    {
+        $this->push(['environment' => 'production', 'spec' => $this->spec()])->assertStatus(200);
+        $this->resource('schema:CustomerResource')->fields()->create(['name' => 'note', 'type' => 'string', 'required' => false, 'nullable' => false]);
+
+        // Only health changes: CustomerResource is the same in production's contract, so it is left alone.
+        $paths = $this->paths();
+        $paths['/api/health']['get']['parameters'] = [['name' => 'verbose', 'in' => 'query', 'schema' => ['type' => 'boolean']]];
+        $this->push(['environment' => 'production', 'spec' => $this->spec($paths)])
+            ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'changed', 'name' => 'Health']]);
+        $this->fieldOf($this->resource('schema:CustomerResource'), 'note');
+
+        // CustomerResource changes: its fields follow the contract again.
+        $schemas = $this->schemas();
+        $schemas['CustomerResource']['properties']['wallet'] = ['type' => 'number'];
+        $this->push(['environment' => 'production', 'spec' => $this->spec($paths, $schemas)])->assertStatus(200);
+        $this->fieldOf($this->resource('schema:CustomerResource'), 'wallet');
+        $this->assertFalse($this->resource('schema:CustomerResource')->fields()->where('name', 'note')->exists());
+    }
+
+    public function test_an_endpoint_new_to_a_source_but_current_on_its_row_keeps_what_people_changed(): void
+    {
+        $paths = $this->paths();
+        unset($paths['/{tenant}/api/v1/customers']);
+        $this->push(['environment' => 'production', 'spec' => $this->spec($paths)])->assertJsonPath('data.summary.added', 2);
+        $this->push(['environment' => 'development', 'spec' => $this->spec()])->assertJsonPath('data.summary.added', 1);
+        $age = $this->fieldOf($this->endpoint('POST /{}/api/v1/customers')->requestDTO, 'age');
+        $age->update(['description' => 'Mine']);
+
+        // New to production, but development already wrote this very contract: only reported.
+        $this->push(['environment' => 'production', 'spec' => $this->spec()])
+            ->assertJsonPath('data.changes', [['key' => 'POST /{}/api/v1/customers', 'change' => 'added', 'name' => 'Create customer']]);
+        $this->assertSame('Mine', $age->fresh()->description);
+    }
+
+    public function test_a_returning_key_whose_row_is_current_only_loses_its_mark(): void
+    {
+        $this->push(['environment' => 'development', 'spec' => $this->spec()])->assertStatus(200);
+        $paths = $this->paths();
+        unset($paths['/{tenant}/api/v1/customers']);
+        $this->push(['environment' => 'development', 'spec' => $this->spec($paths)])->assertJsonPath('data.summary.removed', 1);
+        $endpoint = $this->endpoint('POST /{}/api/v1/customers');
+        $this->assertNotNull($endpoint->source_removed_at);
+        $age = $this->fieldOf($endpoint->requestDTO, 'age');
+        $age->update(['description' => 'Mine']);
+
+        $this->push(['environment' => 'development', 'spec' => $this->spec()])
+            ->assertJsonPath('data.changes', [['key' => 'POST /{}/api/v1/customers', 'change' => 'changed', 'name' => 'Create customer']]);
+        $this->assertNull($endpoint->fresh()->source_removed_at);
+        $this->assertSame('Mine', $age->fresh()->description);
+    }
+
+    public function test_an_endpoint_a_person_deleted_is_added_again(): void
+    {
+        $this->push(['environment' => 'production', 'spec' => $this->spec()])->assertStatus(200);
+        $this->endpoint('GET /api/health')->delete();
+
+        $this->push(['environment' => 'production', 'spec' => $this->spec()])
+            ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'added', 'name' => 'Health']]);
+        $this->endpoint('GET /api/health');
+    }
+
+    // -------------------------------------------------------------------------
     // 401 — unauthenticated, and the cross-tenant tier
     // -------------------------------------------------------------------------
 
@@ -598,9 +815,12 @@ class IntegrationSyncControllerTest extends TestCase
         $this->push(['spec' => $this->spec(extra: ['x-postboy' => ['schema_version' => 2]])])
             ->assertStatus(422)
             ->assertJsonPath('errors.spec.0', 'Unsupported x-postboy.schema_version; only 1 is supported.');
-        $this->push(['environment' => 'production', 'spec' => $this->spec()])
-            ->assertStatus(422)
-            ->assertJsonPath('errors.environment.0', 'Per-environment sync is not available yet.');
+        foreach (['', ' production', "production\n", str_repeat('e', 256), ['production']] as $environment) {
+            $this->push(['environment' => $environment, 'spec' => $this->spec()])
+                ->assertStatus(422)
+                ->assertJsonPath('errors.environment.0', 'The environment must be an environment name of 1–255 characters, with no leading or trailing whitespace.');
+        }
+        $this->assertSame(0, Environment::count(), 'a rejected environment is not created');
         $this->push(['dry_run' => 'maybe', 'spec' => $this->spec()])->assertStatus(422)->assertJsonValidationErrors(['dry_run']);
         $this->push(['source' => ['abc123'], 'spec' => $this->spec()])->assertStatus(422)->assertJsonValidationErrors(['source']);
         $this->push(['source' => ['sha' => ['nested']], 'spec' => $this->spec()])->assertStatus(422)->assertJsonValidationErrors(['source.sha']);

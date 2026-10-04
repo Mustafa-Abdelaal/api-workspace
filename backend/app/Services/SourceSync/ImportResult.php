@@ -21,15 +21,22 @@ final class ImportResult
         public readonly array $changes,
         /** The project imported into; the file import reports it, the push doesn't. */
         public readonly ?string $projectId = null,
+        /** The environment the push named (ADR 031 §1); null for the Manual push and the file import. */
+        public readonly ?string $environment = null,
     ) {}
 
     public function asDryRun(): self
     {
-        return new self(self::STATUS_DRY_RUN, $this->summary, $this->changes, $this->projectId);
+        return new self(self::STATUS_DRY_RUN, $this->summary, $this->changes, $this->projectId, $this->environment);
     }
 
     public function forProject(?string $projectId): self
     {
-        return new self($this->status, $this->summary, $this->changes, $projectId);
+        return new self($this->status, $this->summary, $this->changes, $projectId, $this->environment);
+    }
+
+    public function forEnvironment(?string $environment): self
+    {
+        return new self($this->status, $this->summary, $this->changes, $this->projectId, $environment);
     }
 }

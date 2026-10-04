@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Endpoint;
+use App\Models\IntegrationContract;
 use App\Models\Project;
 use App\Models\ProjectIntegration;
 use App\Models\ProjectMember;
@@ -148,6 +149,8 @@ class OpenApiImportControllerTest extends TestCase
             ->assertJsonPath('data.changes.0', ['key' => 'GET /api/health', 'change' => 'changed', 'name' => 'Health']);
 
         $this->assertSame($ids, Endpoint::where('project_id', $this->project->id)->orderBy('source_key')->pluck('id')->all());
+        $manualPush = IntegrationContract::sole();
+        $this->assertArrayNotHasKey('verbose', array_flip(array_column($manualPush->contract['endpoints']['GET /api/health']['query_params'], 'key')), 'a file import stores no contract (ADR 031 §1)');
     }
 
     public function test_a_dry_run_into_an_existing_project_reports_the_changes_and_keeps_nothing(): void
@@ -269,7 +272,7 @@ class OpenApiImportControllerTest extends TestCase
             ->assertJsonValidationErrors(['spec' => 'The spec must be an OpenAPI 3.x document.']);
         $this->postJson($url, ['environment' => 'staging', 'spec' => $this->spec()])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['environment' => 'Per-environment sync is not available yet.']);
+            ->assertJsonValidationErrors(['environment' => 'Only the integration push takes an environment.']);
         $this->postJson('/api/openapi-import', ['spec' => $this->spec()])->assertStatus(422)->assertJsonValidationErrors('name');
 
         $this->assertSame(0, Endpoint::count());

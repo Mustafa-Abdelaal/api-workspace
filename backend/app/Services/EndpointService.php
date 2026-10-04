@@ -171,6 +171,16 @@ class EndpointService extends BaseService
         $endpoint->update(['folder_id' => $folderId, 'order' => $this->nextOrder($project, $folderId)]);
     }
 
+    /** Import path: clears the removal mark of an endpoint whose key is back with the contract its row
+     *  already has, without rewriting anything else (ADR 031 §4). */
+    public function clearRemovedForImport(Project $project, Endpoint $endpoint): void
+    {
+        if ($endpoint->project_id !== $project->id) {
+            throw new ModelNotFoundException;
+        }
+        $endpoint->update(['source_removed_at' => null]);
+    }
+
     /** Import path: marks endpoints whose key the pushed document no longer has; never deletes them.
      *  @param  list<string>  $endpointIds */
     public function markRemovedForImport(Project $project, array $endpointIds): void

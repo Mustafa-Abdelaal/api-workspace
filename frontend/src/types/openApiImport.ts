@@ -1,5 +1,6 @@
 /** The OpenAPI import reply (`docs/source-sync.md` §4, ADR 028 §5), shared by the push and the
- *  file import. `project_id` is only on the file import's reply. */
+ *  file import. `project_id` is only on the file import's reply; `environment` is the push's
+ *  (ADR 031 §1) and always `null` on the file import's. */
 export type OpenApiImportStatus = 'applied' | 'unchanged' | 'dry_run'
 
 export type OpenApiImportChangeKind = 'added' | 'changed' | 'removed'
@@ -13,7 +14,7 @@ export interface OpenApiImportChange {
 
 export interface OpenApiImportResult {
   status: OpenApiImportStatus
-  environment: null
+  environment: string | null
   summary: { added: number; changed: number; removed: number; unchanged: number }
   changes: OpenApiImportChange[]
   warnings: string[]

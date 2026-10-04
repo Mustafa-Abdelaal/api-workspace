@@ -77,8 +77,8 @@ The push compares against **its own source's** previous contract (an environment
 
 For each operation in the document:
 
-- **added:** the source's previous contract doesn't have the key (on a first push: no row has it), or no row has it (a person deleted it).
-- **changed:** the key's `source_hash` differs from the source's previous contract (on a first push: from the row), or the row is marked removed, or the row is misplaced (ADR 029 §3).
+- **added:** no row has the key (on a first push, or because a person deleted the endpoint), or the row isn't marked removed and the source's previous contract doesn't have the key (another source or a file import made the row).
+- **changed:** the row is marked removed (this wins over `added`, so a key that returns reads as `changed`, as in Phase 1), or the key's `source_hash` differs from the source's previous contract (on a first push: from the row), or the row is misplaced (ADR 029 §3).
 - **unchanged:** neither.
 
 **Rows** (endpoints, request DTOs, endpoint fields) keep the union of all sources. An `added` or `changed` endpoint's contract parts are rewritten only when its row's `source_hash` differs from the pushed one. The row therefore holds the definition from the most recent push that **changed** it. This refines `docs/source-sync.md` §10.3 ("the most recently synced snapshot"): alternating pushes from two environments that disagree don't rewrite each other's rows on every deploy.
@@ -94,7 +94,7 @@ For each operation in the document:
 
 **Status** is `unchanged` when nothing is added, changed or reported removed.
 
-A project that never sends `environment` keeps Phase 1's behavior for endpoints, removals and the reply, with the Resource difference above.
+A project that never sends `environment` keeps Phase 1's behavior for endpoints, removals and the reply, with the Resource difference above and two more. A file-imported endpoint that a later push first contains is `added` to the push's source, where Phase 1 compared it with the row. A pushed endpoint that a later file import changed is not restored by the next push of the same contract: the baseline is the source's stored contract, so it reads `unchanged` until that operation changes in the push. A returning key whose row already has the pushed contract only loses its mark; Phase 1 rewrote it.
 
 **Transient on rollout:** in the first deploy round after a project starts sending `environment`, an endpoint that only a not-yet-pushed environment has can be marked removed by the first environment to push. It clears when the other environment pushes. Phase 1 behaves the same way.
 

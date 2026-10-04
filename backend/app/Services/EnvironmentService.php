@@ -90,6 +90,27 @@ class EnvironmentService extends BaseService
         ]);
     }
 
+    /** Import path (ADR 031 §1): the environment the push names, matched by exact, case-sensitive
+     *  name in PHP (the collation would match `Production` to `production`), the oldest first. A
+     *  missing one is created inactive with its siblings' variable keys, like one a person creates. */
+    public function findOrCreateForImport(Project $project, string $name): Environment
+    {
+        $environment = $project->environments()
+            ->where('name', $name)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->first(fn (Environment $candidate) => $candidate->name === $name);
+        if ($environment !== null) {
+            return $environment;
+        }
+
+        $environment = $project->environments()->create(['name' => $name, 'is_active' => false]);
+        $this->seedVariableKeysFromSiblings($project, $environment);
+
+        return $environment;
+    }
+
     public function activate(Environment $environment): Environment
     {
         DB::transaction(function () use ($environment) {

@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\ProjectIntegrationFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ProjectIntegration extends BaseULIDModel
 {
@@ -51,5 +52,11 @@ class ProjectIntegration extends BaseULIDModel
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** Each push source's current contract (ADR 031 §2). @return HasMany<IntegrationContract, $this> */
+    public function contracts(): HasMany
+    {
+        return $this->hasMany(IntegrationContract::class);
     }
 }

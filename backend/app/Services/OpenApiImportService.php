@@ -29,7 +29,8 @@ use Throwable;
  * `SourceSync\OpenApiMapper`, then writes each row through its owning service. Endpoints are
  * updated by `source_key` instead of being duplicated, and only `added`/`changed` ones are
  * written; an import where nothing was added, changed or removed writes nothing but the missing
- * server seeds.
+ * server seeds. A push also stores its source's contract (an environment, or the Manual push)
+ * and detects changes against it (ADR 031).
  */
 class OpenApiImportService
 {
@@ -37,6 +38,8 @@ class OpenApiImportService
         private readonly OpenApiMapper $openApiMapper,
         private readonly ProjectService $projectService,
         private readonly ProjectIntegrationService $projectIntegrationService,
+        private readonly IntegrationContractService $integrationContractService,
+        private readonly EnvironmentService $environmentService,
         private readonly ProjectVariableService $projectVariableService,
         private readonly FolderService $folderService,
         private readonly EndpointService $endpointService,
@@ -47,8 +50,9 @@ class OpenApiImportService
 
     /**
      * The push (`PUT /api/integrations/{key}/sync`): acts as the integration (ADR 027 §3) and is the
-     * only way in that marks removals, since a push is the whole contract. A failure outside a dry run
-     * is also recorded on the integration, outside the rolled-back transaction.
+     * only way in that marks removals, since a push is the whole contract of its source (ADR 031 §4).
+     * A failure outside a dry run is also recorded on the integration, outside the rolled-back
+     * transaction.
      */
     public function importForIntegration(ProjectIntegration $integration, OpenApiImportDTO $dto): ImportResult
     {
@@ -56,11 +60,11 @@ class OpenApiImportService
             return $this->run(
                 $dto,
                 fn () => $this->projectService->lockForIntegration($integration),
-                markRemovals: true,
+                $integration,
                 afterApply: function (ImportResult $result) use ($integration, $dto): void {
                     $this->projectIntegrationService->recordPush($integration, $result->status, $result->summary, $dto->source, null);
                 },
-            );
+            )->forEnvironment($dto->environment);
         } catch (HttpException $e) {
             if (! $dto->dryRun && $e->getPrevious() !== null) {
                 $this->projectIntegrationService->recordPush(
@@ -81,7 +85,7 @@ class OpenApiImportService
      *  file may be one service among several in the project (ADR 028 §1). */
     public function importForUser(Project $project, User $user, OpenApiImportDTO $dto): ImportResult
     {
-        return $this->run($dto, fn () => $this->projectService->lockForUser($project, $user), markRemovals: false);
+        return $this->run($dto, fn () => $this->projectService->lockForUser($project, $user), null);
     }
 
     /** The file import into a new project (`POST /api/openapi-import`): the project is created in the
@@ -92,7 +96,7 @@ class OpenApiImportService
         $result = $this->run(
             $dto,
             fn () => $this->projectService->lockForUser($this->projectService->create($user, $projectDTO), $user),
-            markRemovals: false,
+            null,
         );
 
         // A dry run's project was rolled back with everything else.
@@ -106,9 +110,10 @@ class OpenApiImportService
      * a 500 whose previous exception is the cause.
      *
      * @param  \Closure(): Project  $lock
+     * @param  ProjectIntegration|null  $integration  the push's integration; null for the file import
      * @param  (\Closure(ImportResult): void)|null  $afterApply  runs inside the transaction, never on a dry run
      */
-    private function run(OpenApiImportDTO $dto, \Closure $lock, bool $markRemovals, ?\Closure $afterApply = null): ImportResult
+    private function run(OpenApiImportDTO $dto, \Closure $lock, ?ProjectIntegration $integration, ?\Closure $afterApply = null): ImportResult
     {
         DB::beginTransaction();
         try {
@@ -120,7 +125,7 @@ class OpenApiImportService
         }
 
         try {
-            $result = $this->apply($project, $this->openApiMapper->map($dto->spec), $markRemovals)
+            $result = $this->apply($project, $this->openApiMapper->map($dto->spec), $integration, $dto)
                 ->forProject($project->id);
 
             if ($dto->dryRun) {
@@ -143,8 +148,22 @@ class OpenApiImportService
         }
     }
 
-    private function apply(Project $project, ImportPlan $plan, bool $markRemovals): ImportResult
+    /**
+     * Change detection runs against the source's previous contract, or against the rows on its first
+     * push and for the file import (ADR 031 §4). Rows keep the union of all sources: an `added` or
+     * `changed` endpoint is rewritten only when its row is out of date, so two environments that
+     * disagree don't rewrite each other on every push.
+     */
+    private function apply(Project $project, ImportPlan $plan, ?ProjectIntegration $integration, OpenApiImportDTO $dto): ImportResult
     {
+        $environmentId = $integration !== null && $dto->environment !== null
+            ? $this->environmentService->findOrCreateForImport($project, $dto->environment)->id
+            : null;
+        $stored = $integration === null ? null : $this->integrationContractService->findForImport($integration, $environmentId);
+        /** @var array<string, array<string, mixed>>|null $previous null: compare against the rows */
+        $previous = $stored?->contract['endpoints'] ?? null;
+        $contract = $plan->contract();
+
         $existing = $this->endpointService->listSourcedForImport($project)->keyBy('source_key');
         $summary = ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 0];
         $changes = [];
@@ -155,47 +174,77 @@ class OpenApiImportService
             $planned[$endpoint->key] = true;
             /** @var Endpoint|null $row */
             $row = $existing->get($endpoint->key);
-            // An endpoint at the root that the document files in a folder is `changed`: the folder it was
-            // in was deleted (which re-homes its endpoints to the root), so it is put back.
-            if ($row !== null && $row->source_hash === $endpoint->hash && $row->source_removed_at === null && ! $this->isMisplaced($row, $endpoint)) {
+            if ($row === null) {
+                $change = 'added';
+            } elseif ($row->source_removed_at !== null) {
+                // A key that comes back after a removal is `changed`, and its removal mark is cleared.
+                $change = 'changed';
+            } elseif ($previous !== null && ! isset($previous[$endpoint->key])) {
+                // New to this source, though another source (or a file import) already made the row.
+                $change = 'added';
+            } else {
+                $baseline = $previous !== null ? $previous[$endpoint->key]['hash'] : $row->source_hash;
+                // An endpoint at the root that the document files in a folder is `changed` too: the folder
+                // it was in was deleted (which re-homes its endpoints to the root), so it is put back.
+                $change = $baseline !== $endpoint->hash || $this->isMisplaced($row, $endpoint) ? 'changed' : null;
+            }
+            if ($change === null) {
                 $summary['unchanged']++;
 
                 continue;
             }
-            // A key that comes back after a removal is `changed`, and its removal mark is cleared.
-            $change = $row === null ? 'added' : 'changed';
             $summary[$change]++;
             $changes[] = ['key' => $endpoint->key, 'change' => $change, 'name' => $row->name ?? $endpoint->name];
             $writes[] = [$endpoint, $row];
         }
 
-        // Removed (push only): gone from the document and not already marked, so a removal is
-        // reported once.
-        $removed = $markRemovals
-            ? $existing->filter(fn (Endpoint $row) => ! isset($planned[$row->source_key]) && $row->source_removed_at === null)->values()
-            : new Collection;
-        foreach ($removed as $row) {
+        // Removed (push only): a row is marked when no source's contract has its key any more; the
+        // reply also lists keys this source's previous contract had, so a removal from one
+        // environment is reported though another still has it. Nothing is marked without being
+        // reported, and a removal is marked once.
+        $removed = new Collection;
+        $reported = [];
+        if ($integration !== null) {
+            $elsewhere = $this->integrationContractService->otherEndpointKeysForImport($integration, $stored);
+            $removed = $existing->filter(fn (Endpoint $row) => ! isset($planned[$row->source_key]) && $row->source_removed_at === null && ! isset($elsewhere[$row->source_key]))->values();
+            foreach ($removed as $row) {
+                $reported[$row->source_key] = $row->name ?? $row->source_key;
+            }
+            foreach (array_keys($previous ?? []) as $key) {
+                if (! isset($planned[$key]) && ! isset($reported[$key])) {
+                    $reported[$key] = $existing->get($key)->name ?? $key;
+                }
+            }
+        }
+        foreach ($reported as $key => $name) {
             $summary['removed']++;
-            $changes[] = ['key' => $row->source_key, 'change' => 'removed', 'name' => $row->name ?? $row->source_key];
+            $changes[] = ['key' => (string) $key, 'change' => 'removed', 'name' => $name];
         }
 
         $this->seedServers($project, $plan);
 
-        if ($writes === [] && $removed->isEmpty()) {
-            return new ImportResult(ImportResult::STATUS_UNCHANGED, $summary, []);
+        if ($writes === [] && $reported === []) {
+            $result = new ImportResult(ImportResult::STATUS_UNCHANGED, $summary, []);
+        } else {
+            $sourcedResources = $this->resourceService->listSourcedForImport($project);
+            $resourceIds = $this->writeResources($project, $plan->resources, $sourcedResources, $contract['resources'], $stored?->contract['resources'] ?? null);
+            $folderIds = [];
+            foreach ($writes as [$endpoint, $row]) {
+                $this->writeEndpoint($project, $endpoint, $row, $resourceIds, $sourcedResources, $folderIds);
+            }
+            if ($removed->isNotEmpty()) {
+                $this->endpointService->markRemovedForImport($project, $removed->pluck('id')->all());
+            }
+            $result = new ImportResult(ImportResult::STATUS_APPLIED, $summary, $changes);
         }
 
-        $sourcedResources = $this->resourceService->listSourcedForImport($project);
-        $resourceIds = $this->writeResources($project, $plan->resources, $sourcedResources);
-        $folderIds = [];
-        foreach ($writes as [$endpoint, $row]) {
-            $this->writeEndpoint($project, $endpoint, $row, $resourceIds, $sourcedResources, $folderIds);
-        }
-        if ($removed->isNotEmpty()) {
-            $this->endpointService->markRemovedForImport($project, $removed->pluck('id')->all());
+        // Every push stores its source's contract, whatever its status (ADR 031 §2); a dry run's
+        // write is rolled back with the rest.
+        if ($integration !== null) {
+            $this->integrationContractService->saveForImport($integration, $stored, $environmentId, $contract, $dto->source, $summary);
         }
 
-        return new ImportResult(ImportResult::STATUS_APPLIED, $summary, $changes);
+        return $result;
     }
 
     /** An absolute server URL seeds an empty base URL; server variables become project variables.
@@ -212,21 +261,29 @@ class OpenApiImportService
 
     /**
      * Every reachable component's Resource is found or created first, so fields can link to any of
-     * them, then each one's fields are rewritten.
+     * them. Then the fields are rewritten of each one the source's contract changed (all of them on
+     * its first push and for the file import) and of each one just created (ADR 031 §4).
      *
      * @param  list<PlannedResource>  $resources
+     * @param  array<string, array{hash: string}>  $planned  the pushed contract's Resources
+     * @param  array<string, array{hash: string}>|null  $previous  the source's previous contract's Resources
      * @return array<string, string> source key => Resource id
      */
-    private function writeResources(Project $project, array $resources, Collection $sourcedResources): array
+    private function writeResources(Project $project, array $resources, Collection $sourcedResources, array $planned, ?array $previous): array
     {
         $models = [];
-        foreach ($resources as $planned) {
-            $models[$planned->sourceKey] = $this->resource($project, $planned, $sourcedResources);
+        $rewrite = [];
+        foreach ($resources as $resource) {
+            $key = $resource->sourceKey;
+            $rewrite[$key] = ! $sourcedResources->has($key) || $previous === null || ($previous[$key]['hash'] ?? null) !== $planned[$key]['hash'];
+            $models[$key] = $this->resource($project, $resource, $sourcedResources);
         }
         $ids = array_map(fn (Resource $resource) => $resource->id, $models);
 
-        foreach ($resources as $planned) {
-            $this->fieldService->syncForImport($project, $models[$planned->sourceKey], $this->fieldDTOs($planned->fields, $ids));
+        foreach ($resources as $resource) {
+            if ($rewrite[$resource->sourceKey]) {
+                $this->fieldService->syncForImport($project, $models[$resource->sourceKey], $this->fieldDTOs($resource->fields, $ids));
+            }
         }
 
         return $ids;
@@ -244,9 +301,15 @@ class OpenApiImportService
         Collection $sourcedResources,
         array &$folderIds,
     ): void {
-        if ($row !== null && $row->source_hash === $planned->hash && $row->source_removed_at === null) {
-            // Only the folder is out of place; the contract is current and the rest belongs to people.
-            $this->endpointService->placeInFolderForImport($project, $row, $this->folder($project, $planned->folderPath, $folderIds));
+        if ($row !== null && $row->source_hash === $planned->hash) {
+            // The row is current (another source may have written it already): at most its removal mark
+            // goes and its folder is out of place; the rest belongs to people (ADR 031 §4).
+            if ($row->source_removed_at !== null) {
+                $this->endpointService->clearRemovedForImport($project, $row);
+            }
+            if ($this->isMisplaced($row, $planned)) {
+                $this->endpointService->placeInFolderForImport($project, $row, $this->folder($project, $planned->folderPath, $folderIds));
+            }
 
             return;
         }
