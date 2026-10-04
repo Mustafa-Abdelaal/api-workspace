@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -6,6 +6,8 @@ import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useUIStore } from '@/lib/store'
 import type { Resource } from '@/types/resource'
 import type { Field, FieldType } from '@/types/field'
+import { AlsoOnEnvironments, FieldEnvironmentNoteChips } from '@/features/fields/components/FieldEnvironmentNotes'
+import { compareFields, type FieldComparison, type FieldEnvironmentNote } from '@/lib/sourceFieldDiff'
 
 const TYPE_COLORS: Record<FieldType, string> = {
   string:  'text-blue-700 dark:text-blue-400',
@@ -25,10 +27,14 @@ interface ResourceLevelProps {
   depth: number
   allResources: Resource[]
   visitedIds: Set<string>
+  /** The Resource's own fields as each Source Sync environment has them (ADR 031 §7). Only the
+   *  linked Resource's own level gets it: nested and inherited Resources are not compared. */
+  environments?: FieldComparison | null
 }
 
-function ResourceLevel({ resource, label, depth, allResources, visitedIds }: ResourceLevelProps) {
+function ResourceLevel({ resource, label, depth, allResources, visitedIds, environments }: ResourceLevelProps) {
   const { data: fields, isLoading } = useFieldListForResource(resource.id)
+  const comparison = useMemo(() => compareFields(fields ?? [], environments ?? null), [fields, environments])
 
   return (
     <div className={cn(depth > 0 && 'ml-4 border-l border-border/50 pl-3')}>
@@ -59,10 +65,13 @@ function ResourceLevel({ resource, label, depth, allResources, visitedIds }: Res
               depth={depth}
               allResources={allResources}
               visitedIds={visitedIds}
+              environmentNote={comparison.notes.get(field.name)}
             />
           ))}
         </div>
       )}
+
+      {!isLoading && <AlsoOnEnvironments groups={comparison.alsoOn} />}
     </div>
   )
 }
@@ -74,9 +83,10 @@ interface FieldRowProps {
   depth: number
   allResources: Resource[]
   visitedIds: Set<string>
+  environmentNote?: FieldEnvironmentNote
 }
 
-function FieldRow({ field, depth, allResources, visitedIds }: FieldRowProps) {
+function FieldRow({ field, depth, allResources, visitedIds, environmentNote }: FieldRowProps) {
   const [expanded, setExpanded] = useState(false)
   const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
 
@@ -92,20 +102,32 @@ function FieldRow({ field, depth, allResources, visitedIds }: FieldRowProps) {
   return (
     <div className="flex flex-col group">
       <div className="flex items-center gap-2 py-0.5 text-[11px] text-muted-foreground">
-        <span className="font-mono text-foreground/80 w-28 shrink-0 truncate">{field.name}</span>
+        <span
+          className={cn(
+            'font-mono w-28 shrink-0 truncate',
+            environmentNote?.greyed ? 'text-muted-foreground' : 'text-foreground/80',
+          )}
+        >
+          {field.name}
+        </span>
         {nestedResource ? (
           <button
             type="button"
             onClick={() => setExpanded((e) => !e)}
             aria-expanded={expanded}
             aria-label={`Toggle ${nestedResource.name} shape`}
-            className="flex items-center gap-1 font-mono text-purple-700 dark:text-purple-400 hover:underline underline-offset-2"
+            className={cn(
+              'flex items-center gap-1 font-mono hover:underline underline-offset-2',
+              environmentNote?.greyed ? 'text-muted-foreground' : 'text-purple-700 dark:text-purple-400',
+            )}
           >
             {expanded ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
             <span>{nestedResource.name}{field.type === 'array' ? '[]' : ''}</span>
           </button>
         ) : (
-          <span className={cn('font-mono w-14 shrink-0', TYPE_COLORS[field.type])}>{field.type}</span>
+          <span className={cn('font-mono w-14 shrink-0', environmentNote?.greyed ? 'text-muted-foreground' : TYPE_COLORS[field.type])}>
+            {field.type}
+          </span>
         )}
         {nestedResource && (
           <button
@@ -136,6 +158,7 @@ function FieldRow({ field, depth, allResources, visitedIds }: FieldRowProps) {
             />
           )}
         </span>
+        {environmentNote && <FieldEnvironmentNoteChips note={environmentNote} />}
       </div>
       {nestedResource && expanded && (
         <ResourceLevel
@@ -155,9 +178,11 @@ function FieldRow({ field, depth, allResources, visitedIds }: FieldRowProps) {
 interface ResourceContractTreeProps {
   resourceId: string
   allResources: Resource[]
+  /** The Resource's own fields as each Source Sync environment has them (ADR 031 §7). */
+  environments?: FieldComparison | null
 }
 
-export function ResourceContractTree({ resourceId, allResources }: ResourceContractTreeProps) {
+export function ResourceContractTree({ resourceId, allResources, environments }: ResourceContractTreeProps) {
   const resource = allResources.find((r) => r.id === resourceId)
   if (!resource) return null
 
@@ -182,6 +207,7 @@ export function ResourceContractTree({ resourceId, allResources }: ResourceContr
           depth={i}
           allResources={allResources}
           visitedIds={new Set([r.id])}
+          environments={i === 0 ? environments : null}
         />
       ))}
     </div>

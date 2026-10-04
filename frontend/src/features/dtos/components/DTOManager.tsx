@@ -29,6 +29,7 @@ import {
   useDeleteField,
 } from '@/features/fields/queries/useFieldMutations'
 import type { DTOConsumerEndpoint } from '@/types/dto'
+import type { FieldComparison } from '@/lib/sourceFieldDiff'
 
 interface DTOManagerProps {
   endpointId: string
@@ -37,9 +38,11 @@ interface DTOManagerProps {
   /** Suppresses this component's own empty state — used when ContractView already
    *  shows a combined guided empty state covering both DTO and Resource. */
   hideEmptyState?: boolean
+  /** Request fields as each Source Sync environment has them (ADR 031 §7). */
+  environments?: FieldComparison | null
 }
 
-export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState }: DTOManagerProps) {
+export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState, environments }: DTOManagerProps) {
   const { data: dto, isLoading } = useDTOQuery(endpointId)
   const body = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
 
@@ -130,6 +133,7 @@ export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState }: DTOMa
       canEdit={canEdit}
       usedByCount={dto.used_by_count}
       usedBy={dto.used_by}
+      environments={environments}
     />
   )
 }
@@ -145,9 +149,10 @@ interface DTOEditorProps {
   canEdit: boolean
   usedByCount: number | null
   usedBy: DTOConsumerEndpoint[] | null
+  environments?: FieldComparison | null
 }
 
-function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedByCount, usedBy }: DTOEditorProps) {
+function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedByCount, usedBy, environments }: DTOEditorProps) {
   const [descInput, setDescInput] = useState(description ?? '')
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [generateOpen, setGenerateOpen] = useState(false)
@@ -316,6 +321,7 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedBy
           onDelete={(id, onSuccess) => confirmIfShared(() => deleteField.mutate(id, { onSuccess }))}
           isCreating={createBatchFields.isPending}
           isPending={updateField.isPending || deleteField.isPending}
+          environments={environments}
         />
       </div>
     </div>

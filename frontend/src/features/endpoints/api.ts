@@ -1,6 +1,7 @@
 import { apiFetch } from '@/lib/api'
 import type { Endpoint, EndpointAuthType, CreateEndpointPayload, UpdateEndpointPayload } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
+import type { EndpointSourceContract } from '@/types/sourceEnvironments'
 
 interface EndpointResponse {
   data: Endpoint
@@ -54,5 +55,12 @@ export async function bulkUpdateEndpointAuth(
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
+  return res.data
+}
+
+/** The endpoint as each stored Source Sync contract that has its key holds it (ADR 031 §6), most
+ *  recently synced first. */
+export async function getEndpointSourceEnvironments(id: string): Promise<EndpointSourceContract[]> {
+  const res = await apiFetch<{ data: EndpointSourceContract[] }>(`/endpoints/${id}/source-environments`)
   return res.data
 }

@@ -128,6 +128,8 @@ A push with an environment seeds what Phase 1 seeds (ADR 028 §4: an empty proje
 
 **Fields of nested Resources** (a field's linked Resource, at any depth) are not compared.
 
+*Refinement (F13, 2026-10-04):* presence (greyed, "on:", "not on:") is judged against that reference environment, but a type, required or nullable difference is judged against the row as the table shows it. The row holds whichever environment's push last changed it (§4), so this names every environment whose contract disagrees with what the user reads, including the reference itself. Query parameters have no row table in the Contract view, so their `required` differences are judged against the reference. The Resource's own fields are compared only across environments whose response names the linked Resource.
+
 **Integrations tab.** A list of the stored contracts, each with its environment (or "Manual push"), outcome counts, sha, branch, app URL and synced time, readable per Rule 13. The owner can remove one (confirm dialog that says what it marks).
 
 ## Consequences

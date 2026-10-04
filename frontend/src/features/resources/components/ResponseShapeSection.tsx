@@ -9,6 +9,8 @@ import { useCreateBatchFieldsForEndpoint, useDeleteField, useUpdateField } from 
 import { describeResponseShape, isUnderData } from '@/lib/responseContract'
 import type { Endpoint, ResponseShape } from '@/types/endpoint'
 import type { Resource } from '@/types/resource'
+import type { FieldComparison } from '@/lib/sourceFieldDiff'
+import type { TaggedEnvironment } from '@/lib/sourcePresence'
 
 const SHAPES: { value: ResponseShape; label: string }[] = [
   { value: 'single', label: 'Single object' },
@@ -21,6 +23,10 @@ interface ResponseShapeSectionProps {
   /** The linked Resource, named in the outline. */
   resource: Resource
   canEdit: boolean
+  /** Extra response fields as each Source Sync environment has them (ADR 031 §7). */
+  environments?: FieldComparison | null
+  /** Environments that return the response differently from what is set here. */
+  shapeDifferences?: { env: TaggedEnvironment; text: string }[]
 }
 
 /**
@@ -28,7 +34,7 @@ interface ResponseShapeSectionProps {
  * response, whether it sits under `data`, and the keys the endpoint returns beside it. The outline
  * shows the root of the response in plain rows, so the shape never has to be read as JSON.
  */
-export function ResponseShapeSection({ endpoint, resource, canEdit }: ResponseShapeSectionProps) {
+export function ResponseShapeSection({ endpoint, resource, canEdit, environments, shapeDifferences = [] }: ResponseShapeSectionProps) {
   const updateShape = useUpdateResponseShape(endpoint.project_id)
   const { data: extras, isLoading } = useFieldListForEndpoint(endpoint.id)
   const createBatch = useCreateBatchFieldsForEndpoint(endpoint.id)
@@ -134,6 +140,8 @@ export function ResponseShapeSection({ endpoint, resource, canEdit }: ResponseSh
         ))}
       </div>
 
+      <ResponseShapeDifferences differences={shapeDifferences} />
+
       <div className="flex flex-col gap-1">
         <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
           Additional response fields
@@ -152,9 +160,26 @@ export function ResponseShapeSection({ endpoint, resource, canEdit }: ResponseSh
           onDelete={(id, onSuccess) => deleteField.mutate(id, { onSuccess })}
           isCreating={createBatch.isPending}
           isPending={updateField.isPending || deleteField.isPending}
+          environments={environments}
         />
       </div>
     </div>
+  )
+}
+
+/** Environments that return the response another way than the row: "production: Paginated list under
+ *  data" (ADR 031 §7). Also rendered by the Contract view when no Resource is linked. */
+export function ResponseShapeDifferences({ differences }: { differences: { env: TaggedEnvironment; text: string }[] }) {
+  if (differences.length === 0) return null
+
+  return (
+    <ul className="flex flex-col gap-0.5" aria-label="Response shape on other environments">
+      {differences.map(({ env, text }) => (
+        <li key={env.id} className="text-[11px] text-yellow-700 dark:text-yellow-400">
+          <span className="font-medium">{env.name}:</span> {text}
+        </li>
+      ))}
+    </ul>
   )
 }
 

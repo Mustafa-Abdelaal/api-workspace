@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FieldRow } from './FieldRow'
 import { NewFieldRow } from './NewFieldRow'
+import { AlsoOnEnvironments } from './FieldEnvironmentNotes'
+import { compareFields, type FieldComparison } from '@/lib/sourceFieldDiff'
 import { defaultForm, type FieldForm } from './fieldFormUtils'
 import type { Field, CreateFieldPayload, UpdateFieldPayload } from '@/types/field'
 
@@ -34,6 +36,9 @@ interface FieldTableProps {
   /** Field name to scroll to and highlight, set when arriving from a response field's
    *  "View in contract" action (2026-08-20 UX audit §19/§20). */
   highlightFieldName?: string | null
+  /** The same field list as each Source Sync environment has it (ADR 031 §7): rows get per-field
+   *  notes and fields only other environments have are listed under the table. */
+  environments?: FieldComparison | null
 }
 
 function toCreatePayload(form: FieldForm): CreateFieldPayload {
@@ -62,6 +67,7 @@ export function FieldTable({
   isPending,
   shadowedNames,
   highlightFieldName,
+  environments,
 }: FieldTableProps) {
   // Every pending row stays visible and independently editable until "Save Fields"
   // submits all of them together — replaces the old one-row-at-a-time flow where
@@ -80,6 +86,8 @@ export function FieldTable({
   function removePendingRow(id: string) {
     setPendingRows((rows) => rows.filter((r) => r.id !== id))
   }
+
+  const comparison = useMemo(() => compareFields(fields ?? [], environments ?? null), [fields, environments])
 
   const validPendingCount = pendingRows.filter((r) => r.form.name.trim()).length
 
@@ -156,8 +164,11 @@ export function FieldTable({
             isPending={isPending}
             isShadowing={shadowedNames?.has(field.name) ?? false}
             isHighlighted={!!highlightFieldName && field.name === highlightFieldName}
+            environmentNote={comparison.notes.get(field.name)}
           />
         ))}
+
+      {!isLoading && <AlsoOnEnvironments groups={comparison.alsoOn} />}
 
       {/* Pending new-field rows — as many as the user has added, all still editable */}
       {canEdit && pendingRows.map((row, index) => (

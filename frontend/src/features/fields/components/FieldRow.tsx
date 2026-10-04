@@ -25,7 +25,9 @@ import {
 } from '@/components/ui/alert-dialog'
 import { FIELD_TYPES, NESTED_FIELD_TYPES } from '@/lib/constants'
 import type { Field, FieldType, UpdateFieldPayload } from '@/types/field'
+import type { FieldEnvironmentNote } from '@/lib/sourceFieldDiff'
 import { FIELD_DESCRIPTION_MAX, TYPE_COLORS, defaultForm, type FieldForm } from './fieldFormUtils'
+import { FieldEnvironmentNoteChips } from './FieldEnvironmentNotes'
 
 // ── Existing field row (view + edit) ─────────────────────────────────────────
 
@@ -42,9 +44,12 @@ interface FieldRowProps {
   /** Arrived here via a response field's "View in contract" action — scroll into view
    *  and highlight so the target row is findable in a long field list. */
   isHighlighted?: boolean
+  /** How Source Sync environments differ on this field (ADR 031 §7); greyed when the reference
+   *  environment doesn't have it. */
+  environmentNote?: FieldEnvironmentNote
 }
 
-export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShadowing, isHighlighted }: FieldRowProps) {
+export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShadowing, isHighlighted, environmentNote }: FieldRowProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [form, setForm] = useState<FieldForm>(() => defaultForm(field))
@@ -92,7 +97,12 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
         )}
         data-testid={`field-row-${field.id}`}
       >
-        <span className="font-mono text-foreground w-32 shrink-0 flex items-center gap-1 min-w-0">
+        <span
+          className={cn(
+            'font-mono w-32 shrink-0 flex items-center gap-1 min-w-0',
+            environmentNote?.greyed ? 'text-muted-foreground' : 'text-foreground',
+          )}
+        >
           <span className="truncate">{field.name}</span>
           {field.required && (
             <span
@@ -111,7 +121,9 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
             </span>
           )}
         </span>
-        <span className={cn('font-mono w-16 shrink-0', TYPE_COLORS[field.type])}>{field.type}</span>
+        <span className={cn('font-mono w-16 shrink-0', environmentNote?.greyed ? 'text-muted-foreground' : TYPE_COLORS[field.type])}>
+          {field.type}
+        </span>
         <span className={cn('w-8 text-center shrink-0', field.required ? 'text-foreground' : 'text-muted-foreground')}>
           {field.required ? 'req' : '—'}
         </span>
@@ -122,6 +134,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
         <span className="font-mono text-muted-foreground text-[10px] truncate w-24 shrink-0" title={field.default_value ?? undefined}>
           {field.default_value}
         </span>
+        {environmentNote && <FieldEnvironmentNoteChips note={environmentNote} />}
         {field.description ? (
           <span className="flex-1 min-w-0 truncate text-muted-foreground" title={field.description}>
             {field.description}

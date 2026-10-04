@@ -5,15 +5,17 @@ import { Button } from '@/components/ui/button'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import { DTOManager } from './DTOManager'
 import { GenerateDTODialog } from './GenerateDTODialog'
+import { QueryParamEnvironments } from './QueryParamEnvironments'
 import { ResourceContractTree } from '@/features/resources/components/ResourceContractTree'
 import { ResourceLinker } from '@/features/resources/components/ResourceLinker'
-import { ResponseShapeSection } from '@/features/resources/components/ResponseShapeSection'
+import { ResponseShapeDifferences, ResponseShapeSection } from '@/features/resources/components/ResponseShapeSection'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
+import { useEndpointFieldComparison } from '@/hooks/useEndpointFieldComparison'
 import type { Endpoint } from '@/types/endpoint'
 
 interface ContractViewProps {
@@ -28,6 +30,8 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
   const linkedResource = endpoint.resource_id
     ? (resources.find((r) => r.id === endpoint.resource_id) ?? null)
     : null
+  // Field-level differences across Source Sync environments (ADR 031 §7); null unless two or more have it.
+  const environments = useEndpointFieldComparison(endpoint, linkedResource)
 
   const body = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
   const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
@@ -154,13 +158,35 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
         </div>
       )}
 
-      <DTOManager endpointId={endpoint.id} tabId={tabId} canEdit={canEdit} hideEmptyState={showGuidedEmptyState} />
+      <DTOManager
+        endpointId={endpoint.id}
+        tabId={tabId}
+        canEdit={canEdit}
+        hideEmptyState={showGuidedEmptyState}
+        environments={environments?.request}
+      />
+
+      {environments && <QueryParamEnvironments params={environments.queryParams} reference={environments.reference} />}
 
       <div className="p-4 flex flex-col gap-2">
         <ResourceLinker endpoint={endpoint} resources={resources} canEdit={canEdit} />
-        {linkedResource && <ResponseShapeSection endpoint={endpoint} resource={linkedResource} canEdit={canEdit} />}
+        {/* Without a linked Resource the shape section is hidden, but an environment that returns one still differs. */}
+        {!linkedResource && environments && <ResponseShapeDifferences differences={environments.shapeDifferences} />}
         {linkedResource && (
-          <ResourceContractTree resourceId={linkedResource.id} allResources={resources} />
+          <ResponseShapeSection
+            endpoint={endpoint}
+            resource={linkedResource}
+            canEdit={canEdit}
+            environments={environments?.response}
+            shapeDifferences={environments?.shapeDifferences}
+          />
+        )}
+        {linkedResource && (
+          <ResourceContractTree
+            resourceId={linkedResource.id}
+            allResources={resources}
+            environments={environments?.resource}
+          />
         )}
       </div>
 
