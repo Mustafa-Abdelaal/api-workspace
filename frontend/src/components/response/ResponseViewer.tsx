@@ -10,12 +10,15 @@ import { ContractChecklist } from './ContractChecklist'
 import { ResponseBodyView } from './ResponseBodyView'
 import { ResponseHeadersView } from './ResponseHeadersView'
 import type { BodyMode } from './ResponseBodyView'
+import { contractFieldMaxDepth } from '@/lib/responseContract'
+import type { Endpoint } from '@/types/endpoint'
 
 type ViewTab = 'body' | 'headers' | 'validation'
 
 interface ResponseViewerProps {
   tabId: string
-  resourceId?: string | null
+  /** The endpoint under test: its linked Resource and response shape drive the drift check. */
+  endpoint?: Endpoint | null
   /** Owning project, forwarded (with its governing environment) to the response tree's
    * "Use as variable" action — `null`/omitted for a scratchpad tab with no fixed project. */
   projectId?: string | null
@@ -58,9 +61,10 @@ function formatBodySize(body: string): string {
   return `${(bytes / 1024).toFixed(1)} KB`
 }
 
-export function ResponseViewer({ tabId, resourceId, projectId = null, onNavigateToContractField }: ResponseViewerProps) {
+export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNavigateToContractField }: ResponseViewerProps) {
+  const resourceId = endpoint?.resource_id ?? null
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
-  const { violations, checklist, requestFailed } = useDriftValidation(tabId, resourceId)
+  const { violations, checklist, requestFailed, contractUnavailable } = useDriftValidation(tabId, endpoint)
   const { environmentId } = useGoverningEnvironment(projectId)
   // Shares useDriftValidation's own query key/cache for this resource's root fields —
   // no extra request. Only the root resource's fields are matched (see JsonTreeNode's
@@ -232,6 +236,8 @@ export function ResponseViewer({ tabId, resourceId, projectId = null, onNavigate
               Validation
               {requestFailed ? (
                 <ShieldOff size={11} className="text-muted-foreground" aria-label="Contract not evaluated — request failed" />
+              ) : contractUnavailable ? (
+                <ShieldOff size={11} className="text-muted-foreground" aria-label="Contract not loaded — response not checked" />
               ) : violations.length > 0 ? (
                 <span className="px-1 rounded text-[10px] bg-yellow-500/20 text-yellow-700 dark:text-yellow-400" aria-label={`${violations.length} drift violations`}>
                   {violations.length}
@@ -275,6 +281,7 @@ export function ResponseViewer({ tabId, resourceId, projectId = null, onNavigate
           environmentId={environmentId}
           resourceId={resourceId}
           resourceFieldNames={resourceFieldNames}
+          contractMaxDepth={endpoint ? contractFieldMaxDepth(endpoint) : undefined}
           onNavigateToContractField={onNavigateToContractField}
         />
       )}
@@ -288,6 +295,11 @@ export function ResponseViewer({ tabId, resourceId, projectId = null, onNavigate
                 Request failed ({response.status === 0 ? 'network error' : response.status}) — contract not
                 evaluated.
               </span>
+            </div>
+          ) : contractUnavailable ? (
+            <div className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground">
+              <ShieldOff size={14} />
+              <span>Contract not loaded — the response was not checked against it.</span>
             </div>
           ) : violations.length > 0 ? (
             <DriftReport violations={violations} />

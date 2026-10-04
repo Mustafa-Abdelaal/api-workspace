@@ -5,7 +5,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockResources, mockUser } from '@/test/handlers'
+import { mockEndpoints, mockResources, mockUser } from '@/test/handlers'
 import { ScriptsEditor } from './ScriptsEditor'
 import type { ChainRule } from '@/types/chain'
 
@@ -16,7 +16,8 @@ function seedRules(rules: ChainRule[]) {
 }
 
 function render(resourceId: string | null = null) {
-  return renderWithProviders(<ScriptsEditor tabId={TAB_ID} resourceId={resourceId} />)
+  const endpoint = { ...mockEndpoints[0], resource_id: resourceId, response_wrapped: false }
+  return renderWithProviders(<ScriptsEditor tabId={TAB_ID} endpoint={endpoint} />)
 }
 
 function seedResponse(body: string) {

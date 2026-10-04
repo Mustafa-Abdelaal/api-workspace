@@ -4,7 +4,9 @@ import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
-import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
+import { useFieldListForEndpoint, useFieldListForResource } from '@/features/fields/queries/useFieldList'
+import { isUnderData, rootPathPrefix } from '@/lib/responseContract'
+import type { Endpoint } from '@/types/endpoint'
 import type { Resource } from '@/types/resource'
 import type { Field, FieldType } from '@/types/field'
 
@@ -20,8 +22,8 @@ const TYPE_COLORS: Record<FieldType, string> = {
 
 interface TokenPathPickerProps {
   projectId: string
-  /** Response resource of the selected login endpoint, if any. */
-  resourceId: string | null
+  /** The selected login endpoint: its Resource, shape and extra fields make the tree. */
+  endpoint: Endpoint | null
   value: string
   onChange: (path: string) => void
   disabled?: boolean
@@ -33,8 +35,18 @@ interface TokenPathPickerProps {
  * keeping a manual-entry fallback available — not every login endpoint has a
  * linked resource.
  */
-export function TokenPathPicker({ projectId, resourceId, value, onChange, disabled }: TokenPathPickerProps) {
+export function TokenPathPicker({ projectId, endpoint, value, onChange, disabled }: TokenPathPickerProps) {
   const { data: resources } = useResourceList(projectId)
+  const { data: extraFields } = useFieldListForEndpoint(endpoint?.resource_id ? endpoint.id : null)
+  const resourceId = endpoint?.resource_id ?? null
+  // A list's first item is the one a token path can address (`data.0.token`, or `0.token` for a bare list).
+  const prefix = !endpoint
+    ? ''
+    : isUnderData(endpoint)
+      ? endpoint.response_shape === 'single' ? 'data' : 'data.0'
+      : rootPathPrefix(endpoint)
+  // A bare list is an array at the root: there is nowhere for extra keys to sit.
+  const showExtras = !!endpoint && (isUnderData(endpoint) || endpoint.response_shape === 'single')
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -42,11 +54,21 @@ export function TokenPathPicker({ projectId, resourceId, value, onChange, disabl
         <div className="border border-input rounded-md max-h-40 overflow-y-auto px-2 py-1.5">
           <PathLevel
             resourceId={resourceId}
-            prefix=""
+            prefix={prefix}
             allResources={resources ?? []}
             visitedIds={new Set([resourceId])}
             onSelect={onChange}
           />
+          {showExtras && extraFields?.map((field) => (
+            <PathFieldRow
+              key={field.id}
+              field={field}
+              prefix=""
+              allResources={resources ?? []}
+              visitedIds={new Set([resourceId])}
+              onSelect={onChange}
+            />
+          ))}
         </div>
       )}
       <Input

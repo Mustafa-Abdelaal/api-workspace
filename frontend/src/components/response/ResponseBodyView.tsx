@@ -19,6 +19,7 @@ interface ResponseBodyViewProps {
    * JsonTreeNodeProps for semantics. */
   resourceId?: string | null
   resourceFieldNames?: Set<string>
+  contractMaxDepth?: number
   onNavigateToContractField?: (resourceId: string, fieldName: string) => void
 }
 
@@ -51,6 +52,7 @@ export function ResponseBodyView({
   environmentId,
   resourceId,
   resourceFieldNames,
+  contractMaxDepth,
   onNavigateToContractField,
 }: ResponseBodyViewProps) {
   const [forceRenderLarge, setForceRenderLarge] = useState(false)
@@ -133,6 +135,7 @@ export function ResponseBodyView({
                 filterQuery={trimmedQuery || undefined}
                 resourceId={resourceId}
                 resourceFieldNames={resourceFieldNames}
+                contractMaxDepth={contractMaxDepth}
                 onNavigateToContractField={onNavigateToContractField}
               />
             </div>

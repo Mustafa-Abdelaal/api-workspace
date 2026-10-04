@@ -6,12 +6,15 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockResources } from '@/test/handlers'
+import { mockUser, mockResources, mockEndpoints } from '@/test/handlers'
 import { ResponseViewer } from './ResponseViewer'
 import type { ExecutionResponse } from '@/types/execution'
+import type { Endpoint } from '@/types/endpoint'
 
 const API = 'http://localhost:8000/api'
 const RESOURCE_ID = mockResources[0].id
+// A bare Resource at the response root — what a linked `resource_id` always meant before ADR 030.
+const ENDPOINT: Endpoint = { ...mockEndpoints[0], resource_id: RESOURCE_ID, response_wrapped: false }
 
 const TAB_ID = 'rv-test-tab'
 
@@ -259,7 +262,7 @@ describe('ResponseViewer', () => {
   it('shows no drift badge when response matches the schema', async () => {
     // mockResourceFields: id (string, required), name (string, required)
     seedResponse(ok({ body: '{"id":"abc","name":"Alice"}' }))
-    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
 
     await waitFor(() =>
       expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument(),
@@ -268,7 +271,7 @@ describe('ResponseViewer', () => {
 
   it('shows a drift count badge in the Body tab when violations exist', async () => {
     seedResponse(ok({ body: '{"id":"abc"}' })) // missing required "name"
-    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
 
     await waitFor(() =>
       expect(screen.getByLabelText('1 drift violations')).toBeInTheDocument(),
@@ -278,7 +281,7 @@ describe('ResponseViewer', () => {
   it('shows the DriftReport in the Validation tab when violations exist', async () => {
     const user = userEvent.setup()
     seedResponse(ok({ body: '{"id":"abc"}' }))
-    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
 
     // Wait for drift badge to confirm violations are detected, then open Validation tab
     await waitFor(() => expect(screen.getByLabelText('1 drift violations')).toBeInTheDocument())
@@ -290,7 +293,7 @@ describe('ResponseViewer', () => {
 
   it('hides the DriftReport when a schema-matching response replaces a violating one', async () => {
     seedResponse(ok({ body: '{"id":"abc"}' }))
-    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
 
     await waitFor(() =>
       expect(screen.getByLabelText('1 drift violations')).toBeInTheDocument(),
@@ -309,7 +312,7 @@ describe('ResponseViewer', () => {
 
   it('shows a "contract not evaluated" indicator, not a drift count, in the tab label for a 401 response', async () => {
     seedResponse(ok({ status: 401, statusText: 'Unauthorized', body: '{"message":"Unauthenticated."}' }))
-    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
 
     await waitFor(() =>
       expect(screen.getByLabelText('Contract not evaluated — request failed')).toBeInTheDocument(),
@@ -320,7 +323,7 @@ describe('ResponseViewer', () => {
   it('shows a "Request failed" message, not DriftReport, in the Validation tab for a 401 response', async () => {
     const user = userEvent.setup()
     seedResponse(ok({ status: 401, statusText: 'Unauthorized', body: '{"message":"Unauthenticated."}' }))
-    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
 
     await waitFor(() =>
       expect(screen.getByLabelText('Contract not evaluated — request failed')).toBeInTheDocument(),
@@ -338,7 +341,7 @@ describe('ResponseViewer', () => {
     // useExecuteRequest.ts routes a dispatch-level failure (status:0) to setError, never
     // setSuccess — response stays null and the component takes its early-return path.
     useExecutionStore.getState().setError(TAB_ID, 'Failed to fetch')
-    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
 
     expect(await screen.findByText('Request Failed')).toBeInTheDocument()
     expect(screen.getByText('Contract not evaluated')).toBeInTheDocument()
@@ -356,7 +359,7 @@ describe('ResponseViewer', () => {
     const user = userEvent.setup()
     // mockResourceFields: id (string, required), name (string, required) — response omits "name"
     seedResponse(ok({ body: '{"id":"abc"}' }))
-    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
 
     await waitFor(() => expect(screen.getByLabelText('1 drift violations')).toBeInTheDocument())
     await user.click(screen.getByRole('tab', { name: /^Validation/ }))
@@ -371,7 +374,7 @@ describe('ResponseViewer', () => {
   it('still shows the checklist in the Validation tab when there are no violations', async () => {
     const user = userEvent.setup()
     seedResponse(ok({ body: '{"id":"abc","name":"Alice"}' }))
-    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
 
     await waitFor(() =>
       expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument(),
@@ -389,7 +392,7 @@ describe('ResponseViewer', () => {
       ),
     )
     seedResponse(ok({ body: '{}' }))
-    renderWithProviders(<ResponseViewer tabId={TAB_ID} resourceId={RESOURCE_ID} />)
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
 
     await waitFor(() =>
       expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument(),

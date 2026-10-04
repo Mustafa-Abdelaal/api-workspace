@@ -154,7 +154,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
         <Label className="text-xs text-muted-foreground">Response Token Path</Label>
         <TokenPathPicker
           projectId={project.id}
-          resourceId={selectedEndpoint?.resource_id ?? null}
+          endpoint={selectedEndpoint ?? null}
           value={form.token_path}
           onChange={(path) => patch({ token_path: path })}
           disabled={updateConfig.isPending}

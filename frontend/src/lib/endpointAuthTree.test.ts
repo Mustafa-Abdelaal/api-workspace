@@ -13,6 +13,7 @@ function folder(overrides: Partial<Folder>): Folder {
 function endpoint(overrides: Partial<Endpoint>): Endpoint {
   return {
     id: 'e1', project_id: 'p1', folder_id: null, order: 0, resource_id: null,
+    response_shape: 'single', response_wrapped: true,
     request_schema_id: null, method: 'GET', path: '/x', name: null, description: null,
     auth_type: 'bearer', auth_config: null, query_params: null, headers: null,
     body: null, body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',

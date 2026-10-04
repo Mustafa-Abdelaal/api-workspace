@@ -1435,7 +1435,7 @@ describe('executeImport', () => {
       order: 0, created_at: '', updated_at: '',
     })
     vi.mocked(createEndpoint).mockResolvedValue({
-      id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: null, request_schema_id: null,
+      id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: null, response_shape: 'single' as const, response_wrapped: false, request_schema_id: null,
       order: 0, method: 'GET', path: '/users', name: 'Get Users', description: null,
       auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',
     })
@@ -1458,7 +1458,7 @@ describe('executeImport', () => {
       example: null, description: null, enum_values: null, resource_id: null, created_at: '', updated_at: '',
     }])
     vi.mocked(updateEndpoint).mockResolvedValue({
-      id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: RESOURCE_ID, request_schema_id: null,
+      id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: RESOURCE_ID, response_shape: 'single' as const, response_wrapped: false, request_schema_id: null,
       order: 0, method: 'GET', path: '/users', name: 'Get Users', description: null,
       auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',
     })
@@ -1563,7 +1563,7 @@ describe('executeImport', () => {
     }
     function existingEndpoint(id: string, name: string | null, folderId: string | null) {
       return {
-        id, project_id: 'existing-proj', folder_id: folderId, resource_id: null, request_schema_id: null,
+        id, project_id: 'existing-proj', folder_id: folderId, resource_id: null, response_shape: 'single' as const, response_wrapped: false, request_schema_id: null,
         order: 0, method: 'GET' as const, path: '/x', name, description: null,
         auth_type: 'none' as const, auth_config: null, query_params: null, headers: null, body: null,
         body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',
@@ -2051,7 +2051,7 @@ describe('executeImport', () => {
       { name: 'id', type: 'integer', required: false },
       { name: 'name', type: 'string', required: false },
     ])
-    expect(updateEndpoint).toHaveBeenCalledWith(EP_ID, { resource_id: RESOURCE_ID })
+    expect(updateEndpoint).toHaveBeenCalledWith(EP_ID, { resource_id: RESOURCE_ID, response_wrapped: false })
   })
 
   it('creates project variables from collection variables', async () => {

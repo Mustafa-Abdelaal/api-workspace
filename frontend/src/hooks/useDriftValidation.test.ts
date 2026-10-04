@@ -6,14 +6,28 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { useAuthStore } from '@/lib/authStore'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockResources } from '@/test/handlers'
+import { mockUser, mockResources, mockEndpoints } from '@/test/handlers'
 import { useDriftValidation } from './useDriftValidation'
 import type { ExecutionResponse } from '@/types/execution'
+import type { Endpoint } from '@/types/endpoint'
 import type { Field } from '@/types/field'
 
 const API = 'http://localhost:8000/api'
 const TAB_ID = 'drift-hook-tab'
 const RESOURCE_ID = mockResources[0].id
+
+// A bare Resource at the response root — what a linked `resource_id` always meant before ADR 030.
+// One object per resource id, so the hook sees a stable endpoint across renders.
+const endpoints = new Map<string, Endpoint>()
+function endpointFor(resourceId: string, overrides: Partial<Endpoint> = {}): Endpoint {
+  const key = resourceId + JSON.stringify(overrides)
+  let endpoint = endpoints.get(key)
+  if (!endpoint) {
+    endpoint = { ...mockEndpoints[0], resource_id: resourceId, response_wrapped: false, ...overrides }
+    endpoints.set(key, endpoint)
+  }
+  return endpoint
+}
 
 function makeWrapper() {
   const queryClient = new QueryClient({
@@ -43,10 +57,10 @@ describe('useDriftValidation', () => {
   // ── No violations/checklist when inputs are absent ───────────────────────────
 
   it('returns empty violations and checklist when there is no response yet', async () => {
-    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
-    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false }))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false }))
   })
 
   it('returns empty violations and checklist when resourceId is null', async () => {
@@ -54,7 +68,7 @@ describe('useDriftValidation', () => {
     const { result } = renderHook(() => useDriftValidation(TAB_ID, null), {
       wrapper: makeWrapper(),
     })
-    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false })
+    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false })
   })
 
   it('returns empty violations and checklist when resourceId is undefined', async () => {
@@ -62,7 +76,7 @@ describe('useDriftValidation', () => {
     const { result } = renderHook(() => useDriftValidation(TAB_ID, undefined), {
       wrapper: makeWrapper(),
     })
-    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false })
+    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false })
   })
 
   // ── Clean pass ───────────────────────────────────────────────────────────────
@@ -71,7 +85,7 @@ describe('useDriftValidation', () => {
     // mockResourceFields has: id (string, required), name (string, required)
     useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc","name":"Alice"}'))
 
-    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
 
@@ -93,7 +107,7 @@ describe('useDriftValidation', () => {
   it('reports requestFailed with no violations/checklist for a 401 response, even though the body is empty', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('{"message":"Unauthenticated."}', 401))
 
-    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
 
@@ -105,21 +119,21 @@ describe('useDriftValidation', () => {
   it('reports requestFailed for a 500 response', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('{"message":"Server Error"}', 500))
 
-    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true }))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true, contractUnavailable: false }))
   })
 
   it('reports requestFailed for a network-error response (status 0)', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('', 0))
 
-    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true }))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true, contractUnavailable: false }))
   })
 
   it('reports requestFailed when the tab execution errored before any response was produced', async () => {
@@ -127,11 +141,11 @@ describe('useDriftValidation', () => {
     // status:0 dispatch() result to setError (response stays null), never setSuccess.
     useExecutionStore.getState().setError(TAB_ID, 'Failed to fetch')
 
-    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true }))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true, contractUnavailable: false }))
   })
 
   it('does not report requestFailed for an errored tab execution when no resourceId is provided', () => {
@@ -141,13 +155,13 @@ describe('useDriftValidation', () => {
       wrapper: makeWrapper(),
     })
 
-    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false })
+    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false })
   })
 
   it('does not set requestFailed for a genuine 2xx shape mismatch', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc"}', 200))
 
-    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
 
@@ -160,7 +174,7 @@ describe('useDriftValidation', () => {
   it('reports missing_required violation and checklist status when a required field is absent', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc"}'))
 
-    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
 
@@ -177,7 +191,7 @@ describe('useDriftValidation', () => {
       .getState()
       .setSuccess(TAB_ID, response('{"id":123,"name":"Alice"}'))
 
-    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
 
@@ -193,7 +207,7 @@ describe('useDriftValidation', () => {
   it('lists an absent optional field as missing_optional in the checklist without a violation', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc","name":"Alice"}'))
 
-    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
 
@@ -208,11 +222,11 @@ describe('useDriftValidation', () => {
   it('returns empty violations and checklist when the response body is not valid JSON', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('not json'))
 
-    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false }))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false }))
   })
 
   // ── Reactivity ────────────────────────────────────────────────────────────────
@@ -220,7 +234,7 @@ describe('useDriftValidation', () => {
   it('recomputes both violations and checklist when the response changes', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc"}'))
 
-    const { result } = renderHook(() => useDriftValidation(TAB_ID, RESOURCE_ID), {
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
 
@@ -282,7 +296,7 @@ describe('useDriftValidation', () => {
       mockFieldsByResource({ [LOGIN_RESOURCE_ID]: loginFields, [USER_RESOURCE_ID]: userFields })
       useExecutionStore.getState().setSuccess(TAB_ID, response('{"token":"abc","user":{"id":"u1"}}'))
 
-      const { result } = renderHook(() => useDriftValidation(TAB_ID, LOGIN_RESOURCE_ID), {
+      const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(LOGIN_RESOURCE_ID)), {
         wrapper: makeWrapper(),
       })
 
@@ -299,7 +313,7 @@ describe('useDriftValidation', () => {
         .getState()
         .setSuccess(TAB_ID, response('{"token":"abc","user":{"id":"u1","email":"a@b.com"}}'))
 
-      const { result } = renderHook(() => useDriftValidation(TAB_ID, LOGIN_RESOURCE_ID), {
+      const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(LOGIN_RESOURCE_ID)), {
         wrapper: makeWrapper(),
       })
 
@@ -309,6 +323,39 @@ describe('useDriftValidation', () => {
         ),
       )
       expect(result.current.violations).toEqual([])
+    })
+  })
+  // ── Contract not loaded (ADR 030 §4) ─────────────────────────────────────────
+
+  describe('when the contract cannot be loaded', () => {
+    it('reports contractUnavailable, not a clean result, when the extra-fields request fails', async () => {
+      server.use(http.get(`${API}/endpoints/:endpointId/response-fields`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })))
+      useExecutionStore.getState().setSuccess(TAB_ID, response('{"wrong":"shape"}'))
+
+      const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), { wrapper: makeWrapper() })
+
+      await waitFor(() => expect(result.current.contractUnavailable).toBe(true))
+      expect(result.current.violations).toEqual([])
+    })
+
+    it('does not call a failed request a contract problem, and evaluates once the contract loads', async () => {
+      useExecutionStore.getState().setSuccess(TAB_ID, response('{"id":"abc","name":"Alice"}'))
+
+      const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), { wrapper: makeWrapper() })
+
+      await waitFor(() => expect(result.current.contractUnavailable).toBe(false))
+      expect(result.current.violations).toEqual([])
+      expect(result.current.checklist.length).toBeGreaterThan(0)
+    })
+
+    it('still reports a failed request as a failed request while the contract is unavailable', async () => {
+      server.use(http.get(`${API}/endpoints/:endpointId/response-fields`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })))
+      useExecutionStore.getState().setSuccess(TAB_ID, response('{"message":"Unauthenticated."}', 401))
+
+      const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), { wrapper: makeWrapper() })
+
+      await waitFor(() => expect(result.current.requestFailed).toBe(true))
+      expect(result.current.contractUnavailable).toBe(false)
     })
   })
 })

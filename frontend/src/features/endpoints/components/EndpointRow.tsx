@@ -102,6 +102,8 @@ export function EndpointRow({
       auth_type: endpoint.auth_type,
       auth_config: endpoint.auth_config,
       resource_id: endpoint.resource_id,
+      response_shape: endpoint.response_shape,
+      response_wrapped: endpoint.response_wrapped,
       request_schema_id: endpoint.request_schema_id,
       folder_id: endpoint.folder_id,
       query_params: endpoint.query_params,

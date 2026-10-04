@@ -112,6 +112,8 @@ export function flattenResourceFieldPaths(
   fields: Field[],
   fieldsByResourceId: FieldsByResourceId,
   maxPaths = 200,
+  /** Prepended to every path, e.g. `0` when the response root is an array of the fields' object. */
+  rootPrefix = '',
 ): ResourceFieldPath[] {
   const results: ResourceFieldPath[] = []
 
@@ -133,6 +135,6 @@ export function flattenResourceFieldPaths(
     }
   }
 
-  walk(fields, '', new Set())
+  walk(fields, rootPrefix, new Set())
   return results
 }

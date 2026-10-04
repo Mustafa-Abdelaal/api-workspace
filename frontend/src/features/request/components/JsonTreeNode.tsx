@@ -48,6 +48,8 @@ interface JsonTreeNodeProps {
    * `CONTRACT_FIELD_MAX_DEPTH`). Omitted/empty disables the action entirely. */
   resourceId?: string | null
   resourceFieldNames?: Set<string>
+  /** Overrides `CONTRACT_FIELD_MAX_DEPTH`: a response under `data` has one more level before the fields. */
+  contractMaxDepth?: number
   onNavigateToContractField?: (resourceId: string, fieldName: string) => void
 }
 
@@ -127,6 +129,7 @@ export function JsonTreeNode({
   filterQuery,
   resourceId,
   resourceFieldNames,
+  contractMaxDepth = CONTRACT_FIELD_MAX_DEPTH,
   onNavigateToContractField,
 }: JsonTreeNodeProps) {
   const trimmedFilter = (filterQuery ?? '').trim().toLowerCase()
@@ -170,7 +173,7 @@ export function JsonTreeNode({
               className="w-4 h-4"
             />
             {resourceId && onNavigateToContractField && keyName !== undefined &&
-              depth <= CONTRACT_FIELD_MAX_DEPTH && resourceFieldNames?.has(keyName) && (
+              depth <= contractMaxDepth && resourceFieldNames?.has(keyName) && (
               <button
                 type="button"
                 className="shrink-0 w-4 h-4 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground transition-colors rounded-sm"
@@ -250,6 +253,7 @@ export function JsonTreeNode({
               filterQuery={childFilter || undefined}
               resourceId={resourceId}
               resourceFieldNames={resourceFieldNames}
+              contractMaxDepth={contractMaxDepth}
               onNavigateToContractField={onNavigateToContractField}
             />
           ))}

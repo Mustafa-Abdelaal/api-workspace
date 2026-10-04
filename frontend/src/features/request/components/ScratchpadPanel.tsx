@@ -197,7 +197,7 @@ export function ScratchpadPanel() {
           </span>
         </div>
         <div className="flex-1 overflow-auto">
-          <ResponseViewer tabId={TAB_ID} resourceId={null} />
+          <ResponseViewer tabId={TAB_ID} />
         </div>
         {/* No endpointId — the client-only local journal (Phase 6.2 P1-9), the only
             place ad-hoc requests get recorded since there's no server-side scope to

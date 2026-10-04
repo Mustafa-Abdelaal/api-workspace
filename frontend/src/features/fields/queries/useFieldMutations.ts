@@ -4,13 +4,14 @@ import {
   createFieldForDTO,
   createFieldForResource,
   createBatchFieldsForDTO,
+  createBatchFieldsForEndpoint,
   createBatchFieldsForResource,
   updateField,
   deleteField,
 } from '@/features/fields/api'
 import { toastApiError } from '@/lib/toastError'
 import type { CreateFieldPayload, UpdateFieldPayload } from '@/types/field'
-import { fieldListForDTOQueryKey, fieldListForResourceQueryKey } from './useFieldList'
+import { fieldListForDTOQueryKey, fieldListForEndpointQueryKey, fieldListForResourceQueryKey } from './useFieldList'
 
 export function useCreateFieldForDTO(dtoId: string) {
   const queryClient = useQueryClient()
@@ -54,6 +55,19 @@ export function useCreateBatchFieldsForResource(resourceId: string) {
     mutationFn: (fields: CreateFieldPayload[]) => createBatchFieldsForResource(resourceId, fields),
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: fieldListForResourceQueryKey(resourceId) })
+      toast.success(created.length === 1 ? 'Field added' : `${created.length} fields added`)
+    },
+    onError: (error) => { toastApiError(error) },
+  })
+}
+
+/** The keys an endpoint returns beside its Resource (ADR 030 §2). */
+export function useCreateBatchFieldsForEndpoint(endpointId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (fields: CreateFieldPayload[]) => createBatchFieldsForEndpoint(endpointId, fields),
+    onSuccess: (created) => {
+      void queryClient.invalidateQueries({ queryKey: fieldListForEndpointQueryKey(endpointId) })
       toast.success(created.length === 1 ? 'Field added' : `${created.length} fields added`)
     },
     onError: (error) => { toastApiError(error) },

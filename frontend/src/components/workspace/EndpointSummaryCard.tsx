@@ -6,6 +6,7 @@ import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
 import { useExecutionStore } from '@/stores/executionStore'
+import { describeResponseShape } from '@/lib/responseContract'
 import type { Endpoint } from '@/types/endpoint'
 
 /** Target-aware: `undefined` just switches the workspace to the Contract tab;
@@ -70,15 +71,14 @@ function DTOSummary({
 // ── ResourceSummary ────────────────────────────────────────────────────────────
 
 function ResourceSummary({
-  resourceId,
-  projectId,
+  endpoint,
   onNavigateToContract,
 }: {
-  resourceId: string | null
-  projectId: string
+  endpoint: Endpoint
   onNavigateToContract: (target?: ContractNavigateTarget) => void
 }) {
-  const { data: resources = [] } = useResourceList(projectId)
+  const resourceId = endpoint.resource_id
+  const { data: resources = [] } = useResourceList(endpoint.project_id)
   const { data: fields } = useFieldListForResource(resourceId)
 
   const resource = resourceId ? resources.find((r) => r.id === resourceId) : null
@@ -103,6 +103,9 @@ function ResourceSummary({
             <span className="text-muted-foreground font-sans ml-1">
               · {fields?.length ?? 0} fields
             </span>
+          </span>
+          <span className="block max-w-full truncate text-[10px] text-muted-foreground">
+            {describeResponseShape(endpoint)}
           </span>
           {parent && (
             <span className="block max-w-full truncate text-[10px] text-muted-foreground">
@@ -158,16 +161,11 @@ function AuthSummary({ authType, onNavigateToAuth }: { authType: string; onNavig
 
 // ── ContractHealthBadge ────────────────────────────────────────────────────────
 
-function ContractHealthBadge({
-  tabId,
-  resourceId,
-}: {
-  tabId: string
-  resourceId: string | null
-}) {
+function ContractHealthBadge({ tabId, endpoint }: { tabId: string; endpoint: Endpoint }) {
+  const resourceId = endpoint.resource_id
   const tabExecutionStatus = useExecutionStore((s) => s.tabs[tabId]?.status)
   const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
-  const { violations, requestFailed } = useDriftValidation(tabId, resourceId)
+  const { violations, requestFailed, contractUnavailable } = useDriftValidation(tabId, endpoint)
 
   if (!resourceId) return null
 
@@ -187,6 +185,11 @@ function ContractHealthBadge({
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <ShieldOff size={12} />
           <span>Request failed ({failureLabel}) — contract not evaluated</span>
+        </div>
+      ) : contractUnavailable ? (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <ShieldOff size={12} />
+          <span>Contract not loaded — response not checked</span>
         </div>
       ) : violations.length === 0 ? (
         <div className="flex items-center gap-1.5 text-xs text-green-700 dark:text-green-400">
@@ -227,11 +230,7 @@ export function EndpointSummaryCard({
         </div>
         <div className="w-px self-stretch bg-border/30 shrink-0" />
         <div className="min-w-0 flex-1 basis-40">
-          <ResourceSummary
-            resourceId={endpoint.resource_id}
-            projectId={endpoint.project_id}
-            onNavigateToContract={onNavigateToContract}
-          />
+          <ResourceSummary endpoint={endpoint} onNavigateToContract={onNavigateToContract} />
         </div>
         <div className="w-px self-stretch bg-border/30 shrink-0" />
         <div className="min-w-0 flex-1 basis-40">
@@ -240,7 +239,7 @@ export function EndpointSummaryCard({
       </div>
 
       {/* Contract health strip — renders nothing when no resource or no response yet */}
-      <ContractHealthBadge tabId={tabId} resourceId={endpoint.resource_id} />
+      <ContractHealthBadge tabId={tabId} endpoint={endpoint} />
     </div>
   )
 }

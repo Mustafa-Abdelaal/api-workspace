@@ -10,7 +10,7 @@ export type FieldType =
 export interface Field {
   id: string
   fieldable_id: string
-  fieldable_type: 'dto' | 'resource'
+  fieldable_type: 'dto' | 'resource' | 'endpoint'
   name: string
   type: FieldType
   required: boolean

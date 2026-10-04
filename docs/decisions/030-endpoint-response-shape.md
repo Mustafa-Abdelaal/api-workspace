@@ -55,7 +55,7 @@ Shape, wrapped flag and extra fields are contract: rewritten whenever the endpoi
 
 ### 4. Everything that reads the response contract reads the derived body
 
-The client builds one "effective response contract" per endpoint (root fields, built-in paginator fields, extras merged into the resource's fields) and gives it to the drift validator, the contract view, the contract health badge, the summary card, the token-path picker and the scenario step card, instead of each reading `resource_id` and assuming the root is the resource. The contract view shows the shape and a readable tree (Rule 13).
+The client builds one "effective response contract" per endpoint (root fields, built-in paginator fields, extras merged into the resource's fields) and gives it to the drift validator, the contract view, the contract health badge, the summary card, the token-path picker and the scenario step card, instead of each reading `resource_id` and assuming the root is the resource. The contract view shows the shape and a readable outline (Rule 13). The scenario `schema` assertion and the project Contract Health rows still read the bare Resource (deferred; the step card tells the user to assert `data.…` fields instead).
 
 ## Slices
 

@@ -22,6 +22,8 @@ function manyEndpoints(count: number): Endpoint[] {
     folder_id: null,
     resource_id: null,
     request_schema_id: null,
+    response_shape: 'single',
+    response_wrapped: true,
     order: i,
     method: 'GET',
     path: `/bulk-${i}`,

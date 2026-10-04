@@ -19,6 +19,8 @@ const loginEndpoint: Endpoint = {
   order: 0,
   resource_id: null,
   request_schema_id: null,
+  response_shape: 'single',
+  response_wrapped: true,
   method: 'POST',
   path: LOGIN_URL,
   name: 'Login',

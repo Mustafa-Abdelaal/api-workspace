@@ -73,6 +73,8 @@ function endpoint(id: string, overrides: Partial<Endpoint> = {}): Endpoint {
     order: 0,
     resource_id: null,
     request_schema_id: null,
+    response_shape: 'single',
+    response_wrapped: true,
     method: 'GET',
     path: `/${id}`,
     name: id,

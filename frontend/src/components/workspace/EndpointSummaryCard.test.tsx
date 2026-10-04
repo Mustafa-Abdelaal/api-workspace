@@ -1,20 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockEndpoints, mockResources, mockDTO } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockResources, mockResourceFields, mockDTO } from '@/test/handlers'
 import { EndpointSummaryCard } from './EndpointSummaryCard'
 import type { Endpoint } from '@/types/endpoint'
 import type { ExecutionResponse } from '@/types/execution'
 
 const resource = mockResources[0] // has 2 required string fields: id + name (via mockResourceFields)
 const TAB_ID = 'summary-card-tab'
+const API = 'http://localhost:8000/api'
 
 // ep1 (GET /users) has resource_id: null by default
 const epNoResource: Endpoint = { ...mockEndpoints[0], resource_id: null }
-const epWithResource: Endpoint = { ...mockEndpoints[0], resource_id: resource.id }
+// A bare Resource at the response root.
+const epWithResource: Endpoint = { ...mockEndpoints[0], resource_id: resource.id, response_wrapped: false }
 // mockEndpoints[1]'s id matches mockDTO.endpoint_id — the fixture with a defined, populated DTO.
 const epWithDTO: Endpoint = { ...mockEndpoints[1], resource_id: null }
 
@@ -110,6 +114,61 @@ describe('EndpointSummaryCard – ContractHealthBadge', () => {
     await waitFor(() =>
       expect(screen.getByText(/drift detected: 1 field$/i)).toBeInTheDocument(),
     )
+  })
+
+  // ── Response shape (ADR 030) ───────────────────────────────────────────────
+
+  it('names how the Resource is returned', async () => {
+    renderCard({ ...epWithResource, response_shape: 'paginated' })
+
+    expect(await screen.findByText('Paginated list under data')).toBeInTheDocument()
+  })
+
+  it('checks a wrapped response under data, and flags a bare one as drift', async () => {
+    renderCard({ ...epWithResource, response_wrapped: true })
+
+    useExecutionStore.getState().setSuccess(TAB_ID, mockSuccessResponse({ data: { id: 'abc', name: 'Alice' } }))
+    await waitFor(() => expect(screen.getByText('Response matches contract')).toBeInTheDocument())
+
+    act(() => useExecutionStore.getState().setSuccess(TAB_ID, mockSuccessResponse({ id: 'abc', name: 'Alice' })))
+    await waitFor(() => expect(screen.getByText(/drift detected: 1 field$/i)).toBeInTheDocument())
+  })
+
+  it('checks a paginator response including its links and meta', async () => {
+    renderCard({ ...epWithResource, response_shape: 'paginated' })
+    const meta = { current_page: 1, from: 1, last_page: 1, links: [], path: '/users', per_page: 15, to: 1, total: 1 }
+    const links = { first: 'a', last: 'a', prev: null, next: null }
+
+    useExecutionStore.getState().setSuccess(TAB_ID, mockSuccessResponse({ data: [{ id: 'abc', name: 'Alice' }], links, meta }))
+    await waitFor(() => expect(screen.getByText('Response matches contract')).toBeInTheDocument())
+
+    act(() => useExecutionStore.getState().setSuccess(TAB_ID, mockSuccessResponse({ data: [{ id: 'abc', name: 'Alice' }] })))
+    await waitFor(() => expect(screen.getByText(/drift detected: 2 fields/i)).toBeInTheDocument())
+  })
+
+  it('says the contract was not checked, instead of matching, when its field requests fail', async () => {
+    server.use(http.get(`${API}/endpoints/${epWithResource.id}/response-fields`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })))
+    renderCard({ ...epWithResource, response_wrapped: true })
+
+    useExecutionStore.getState().setSuccess(TAB_ID, mockSuccessResponse({ wrong: 'shape' }))
+
+    await waitFor(() => expect(screen.getByText(/contract not loaded/i)).toBeInTheDocument())
+    expect(screen.queryByText('Response matches contract')).not.toBeInTheDocument()
+  })
+
+  it('expects the endpoint’s extra fields beside the Resource', async () => {
+    server.use(
+      http.get(`${API}/endpoints/${epWithResource.id}/response-fields`, () =>
+        HttpResponse.json({ data: [{ ...mockResourceFields[0], id: 'x1', fieldable_id: epWithResource.id, fieldable_type: 'endpoint', name: 'token' }] }),
+      ),
+    )
+    renderCard({ ...epWithResource, response_wrapped: true })
+
+    useExecutionStore.getState().setSuccess(TAB_ID, mockSuccessResponse({ data: { id: 'abc', name: 'Alice' } }))
+    await waitFor(() => expect(screen.getByText(/drift detected: 1 field$/i)).toBeInTheDocument())
+
+    act(() => useExecutionStore.getState().setSuccess(TAB_ID, mockSuccessResponse({ data: { id: 'abc', name: 'Alice' }, token: 't' })))
+    await waitFor(() => expect(screen.getByText('Response matches contract')).toBeInTheDocument())
   })
 
   // ── Post-response: request-level failure (P1-4) ────────────────────────────

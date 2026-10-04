@@ -416,7 +416,8 @@ describe('ScenarioStepCard — non-blocking step flag (Phase 6.2 P1-11)', () => 
 })
 
 describe('ScenarioStepCard — Matches-schema assertion nudge (Phase 6.2 P2-9)', () => {
-  const resourceLinkedEndpoint = { ...mockEndpoints[0], resource_id: mockResources[0].id }
+  // A bare Resource at the response root, which Matches-schema checks as is.
+  const resourceLinkedEndpoint = { ...mockEndpoints[0], resource_id: mockResources[0].id, response_wrapped: false }
 
   it('shows a nudge naming the linked Resource when the bound endpoint has one', async () => {
     server.use(
@@ -427,6 +428,16 @@ describe('ScenarioStepCard — Matches-schema assertion nudge (Phase 6.2 P2-9)',
       await screen.findByText(/This endpoint has a linked/),
     ).toBeInTheDocument()
     expect(screen.getByText(mockResources[0].name)).toBeInTheDocument()
+  })
+
+  it('tells the user to assert data.* fields instead when the Resource is returned under data', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [{ ...resourceLinkedEndpoint, response_wrapped: true }] })),
+    )
+    renderCard({ step: { mode: 'endpoint', endpointId: resourceLinkedEndpoint.id } })
+
+    expect(await screen.findByText(/Matches-schema checks the Resource at the root of the body/)).toBeInTheDocument()
+    expect(screen.queryByText(/This endpoint has a linked/)).not.toBeInTheDocument()
   })
 
   it('shows no nudge when the bound endpoint has no linked Resource', async () => {

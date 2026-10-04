@@ -167,6 +167,14 @@ export function buildFieldChecklist(
   fieldsByResourceId?: FieldsByResourceId,
   path = '',
 ): FieldChecklistEntry[] {
+  // A JSON array root is checked item by item, as `validateDrift` does, instead of reading the
+  // array as an object with none of the fields.
+  if (Array.isArray(body)) {
+    return body.flatMap((item, index) =>
+      buildFieldChecklist(fields, item, fieldsByResourceId, `${path || '(root)'}[${index}]`),
+    )
+  }
+
   const record =
     typeof body === 'object' && body !== null && !Array.isArray(body)
       ? (body as Record<string, unknown>)

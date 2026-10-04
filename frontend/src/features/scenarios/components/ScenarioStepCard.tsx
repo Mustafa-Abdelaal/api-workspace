@@ -3,6 +3,7 @@ import { AlertTriangle, ChevronDown, ChevronRight, GripVertical, Loader2, Send, 
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
+import { isUnderData } from '@/lib/responseContract'
 import { MethodBadge } from '@/components/MethodBadge'
 import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
 import { StepHeaderRows } from '@/features/scenarios/components/StepHeaderRows'
@@ -524,8 +525,18 @@ export function ScenarioStepCard({
           <div className="flex flex-col gap-1">
             {linkedSchemaResource && (
               <p className="text-[10px] text-muted-foreground leading-tight">
-                This endpoint has a linked <span className="font-mono">{linkedSchemaResource.name}</span> Resource
-                — add a Matches-schema assertion to validate the shape automatically.
+                {boundEndpoint && isUnderData(boundEndpoint) ? (
+                  <>
+                    This endpoint returns its <span className="font-mono">{linkedSchemaResource.name}</span> Resource under{' '}
+                    <span className="font-mono">data</span>. Matches-schema checks the Resource at the root of the body, so assert
+                    fields such as <span className="font-mono">data.id</span> instead.
+                  </>
+                ) : (
+                  <>
+                    This endpoint has a linked <span className="font-mono">{linkedSchemaResource.name}</span> Resource
+                    — add a Matches-schema assertion to validate the shape automatically.
+                  </>
+                )}
               </p>
             )}
             <div className="flex items-center justify-between">

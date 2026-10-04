@@ -240,6 +240,9 @@ export const mockDTOFields: Field[] = [
   },
 ]
 
+/** Keys endpoints return beside their Resource (ADR 030 §2); empty unless a test fills it. */
+export const mockEndpointResponseFields: Field[] = []
+
 export const mockResourceFields: Field[] = [
   {
     id: '01JRTEST000000FILD0000003',
@@ -282,6 +285,8 @@ export const mockEndpoints: Endpoint[] = [
     folder_id: null,
     resource_id: null,
     request_schema_id: null,
+    response_shape: 'single',
+    response_wrapped: true,
     order: 0,
     method: 'GET',
     path: '/users',
@@ -304,6 +309,8 @@ export const mockEndpoints: Endpoint[] = [
     folder_id: null,
     resource_id: null,
     request_schema_id: null,
+    response_shape: 'single',
+    response_wrapped: true,
     order: 1,
     method: 'POST',
     path: '/users',
@@ -529,6 +536,8 @@ export const handlers = [
       auth_type?: Endpoint['auth_type']
       auth_config?: Endpoint['auth_config']
       resource_id?: string | null
+      response_shape?: Endpoint['response_shape']
+      response_wrapped?: boolean
       request_schema_id?: string | null
       folder_id?: string | null
     }
@@ -544,6 +553,8 @@ export const handlers = [
       folder_id: body.folder_id ?? null,
       resource_id: body.resource_id ?? null,
       request_schema_id: body.request_schema_id ?? null,
+      response_shape: body.response_shape ?? 'single',
+      response_wrapped: body.response_wrapped ?? true,
       order: 0,
       method: (body.method as Endpoint['method']) ?? 'GET',
       path: body.path,
@@ -920,6 +931,14 @@ export const handlers = [
       updated_at: '2026-05-27T00:00:00.000000Z',
     }
     return HttpResponse.json({ data: created }, { status: 201 })
+  }),
+
+  http.get(`${API}/endpoints/:endpointId/response-fields`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: mockEndpointResponseFields.filter((f) => f.fieldable_id === params.endpointId) })
   }),
 
   http.get(`${API}/resources/:resourceId/fields`, ({ params, request }) => {

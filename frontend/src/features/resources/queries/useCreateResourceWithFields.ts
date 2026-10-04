@@ -29,7 +29,8 @@ export function useCreateResourceWithFields(projectId: string) {
         await createBatchFieldsForResource(created.id, fields)
       }
 
-      await updateEndpoint(endpointId, { resource_id: created.id })
+      // Built from an actual response body, so it describes the whole body, not what is under `data` (ADR 030).
+      await updateEndpoint(endpointId, { resource_id: created.id, response_wrapped: false })
 
       return created
     },

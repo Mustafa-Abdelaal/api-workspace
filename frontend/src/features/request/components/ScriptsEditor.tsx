@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useExtractionPathSuggestions } from '@/hooks/useExtractionPathSuggestions'
+import type { Endpoint } from '@/types/endpoint'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import { JsonPathInput } from './JsonPathInput'
 
@@ -24,7 +25,8 @@ const EMPTY_RULES: ChainRule[] = []
 interface ScriptsEditorProps {
   tabId: string
   /** The endpoint's linked Resource — its contract paths are suggested until a response exists. */
-  resourceId?: string | null
+  /** The endpoint whose response contract suggests extraction paths. */
+  endpoint?: Endpoint | null
 }
 
 const SCOPE_LABELS: Record<ChainRuleScope, string> = {
@@ -33,8 +35,8 @@ const SCOPE_LABELS: Record<ChainRuleScope, string> = {
   global: 'Global',
 }
 
-export function ScriptsEditor({ tabId, resourceId }: ScriptsEditorProps) {
-  const pathSuggestions = useExtractionPathSuggestions(tabId, resourceId)
+export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
+  const pathSuggestions = useExtractionPathSuggestions(tabId, endpoint)
   const rules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_RULES)
   const addChainRule = useUIStore((s) => s.addChainRule)
   const addChainRuleFromTemplate = useUIStore((s) => s.addChainRuleFromTemplate)

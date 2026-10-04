@@ -18,6 +18,8 @@ const baseEndpoint: Endpoint = {
   folder_id: null,
   resource_id: null,
   request_schema_id: null,
+  response_shape: 'single',
+  response_wrapped: true,
   order: 0,
   method: 'GET',
   path: '/users',

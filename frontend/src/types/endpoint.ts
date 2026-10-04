@@ -26,12 +26,19 @@ export interface EndpointSource {
   removed_at: string | null
 }
 
+/** How an endpoint returns its Resource (ADR 030): one object, a list, or a Laravel paginator response. */
+export type ResponseShape = 'single' | 'list' | 'paginated'
+
 export interface Endpoint {
   id: string
   project_id: string
   folder_id: string | null
   order: number
   resource_id: string | null
+  /** How `resource_id` is returned. Always under `data` when `paginated`. */
+  response_shape: ResponseShape
+  /** Whether the Resource (or list) sits under a `data` key (Laravel's default). */
+  response_wrapped: boolean
   request_schema_id: string | null
   method: HttpMethod
   path: string
@@ -59,6 +66,8 @@ export interface CreateEndpointPayload {
   auth_type?: EndpointAuthType
   auth_config?: AuthConfig | null
   resource_id?: string | null
+  response_shape?: ResponseShape
+  response_wrapped?: boolean
   request_schema_id?: string | null
   folder_id?: string | null
   query_params?: QueryParamRow[] | null
@@ -76,6 +85,8 @@ export interface UpdateEndpointPayload {
   auth_type?: EndpointAuthType
   auth_config?: AuthConfig | null
   resource_id?: string | null
+  response_shape?: ResponseShape
+  response_wrapped?: boolean
   request_schema_id?: string | null
   folder_id?: string | null
   order?: number

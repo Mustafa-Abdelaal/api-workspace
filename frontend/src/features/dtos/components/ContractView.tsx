@@ -7,6 +7,7 @@ import { DTOManager } from './DTOManager'
 import { GenerateDTODialog } from './GenerateDTODialog'
 import { ResourceContractTree } from '@/features/resources/components/ResourceContractTree'
 import { ResourceLinker } from '@/features/resources/components/ResourceLinker'
+import { ResponseShapeSection } from '@/features/resources/components/ResponseShapeSection'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
@@ -157,6 +158,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
 
       <div className="p-4 flex flex-col gap-2">
         <ResourceLinker endpoint={endpoint} resources={resources} canEdit={canEdit} />
+        {linkedResource && <ResponseShapeSection endpoint={endpoint} resource={linkedResource} canEdit={canEdit} />}
         {linkedResource && (
           <ResourceContractTree resourceId={linkedResource.id} allResources={resources} />
         )}

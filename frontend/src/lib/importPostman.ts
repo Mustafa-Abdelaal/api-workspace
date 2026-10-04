@@ -1264,7 +1264,8 @@ export async function executeImport(
           required: false,
         })),
       )
-      await updateEndpoint(created.id, { resource_id: resource.id })
+      // Inferred from an example response body, so it describes the whole body (ADR 030).
+      await updateEndpoint(created.id, { resource_id: resource.id, response_wrapped: false })
       result.resourceCount++
       step(`Created resource for "${ep.name}"`)
     }

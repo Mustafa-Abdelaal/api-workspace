@@ -23,6 +23,33 @@ export async function listFieldsForResource(resourceId: string): Promise<Field[]
   return res.data
 }
 
+export async function listFieldsForEndpoint(endpointId: string): Promise<Field[]> {
+  const res = await apiFetch<FieldListResponse>(`/endpoints/${endpointId}/response-fields`)
+  return res.data
+}
+
+export async function createFieldForEndpoint(
+  endpointId: string,
+  payload: CreateFieldPayload,
+): Promise<Field> {
+  const res = await apiFetch<FieldResponse>(`/endpoints/${endpointId}/response-fields`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function createBatchFieldsForEndpoint(
+  endpointId: string,
+  fields: CreateFieldPayload[],
+): Promise<Field[]> {
+  const res = await apiFetch<BatchFieldListResponse>(`/endpoints/${endpointId}/response-fields/batch`, {
+    method: 'POST',
+    body: JSON.stringify({ fields }),
+  })
+  return res.data
+}
+
 export async function createFieldForDTO(
   dtoId: string,
   payload: CreateFieldPayload,

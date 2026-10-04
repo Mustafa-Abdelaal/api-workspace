@@ -94,6 +94,16 @@ Two related but separate things live under the endpoint's **Contract** tab:
 
 Link a Resource to an endpoint's response from the Contract tab's Resource Linker — that same screen also shows how many Workflows currently use this endpoint, with a shortcut to add it to a new one.
 
+#### How the endpoint returns its Resource
+
+A Resource describes one thing your backend returns (a `UserResource`), not every envelope it travels in. Under the linked Resource, the Contract tab's **Response shape** section says how *this endpoint* returns it, so one Resource serves every endpoint that returns it:
+
+- **Single object**, **List** or **Paginated list** — a paginated list is Laravel's paginator response: `data` plus `links` (`first`, `last`, `prev`, `next`) and `meta` (`current_page`, `per_page`, `total` and the rest), which Postboy knows, so you don't model them.
+- **Returned under a `data` key** — on by default, since that is what Laravel does. Turn it off when your backend calls `withoutWrapping()` (or sets `$wrap = null` on the resource), so the Resource's fields sit at the root of the response. A paginated list is always under `data`, so the box is fixed on for it.
+- **Additional response fields** — keys the endpoint returns *next to* the Resource, such as a status or a total (`->additional([...])` in Laravel), or merged into the root of an unwrapped Resource. They belong to the endpoint, not to the shared Resource, and you add, edit and delete them with the same field table as any other contract. A list that isn't under `data` is a bare array, so extra keys have nowhere to go there.
+
+**The response is** shows the root of the response as plain rows, so you never have to read JSON to see it. Drift checks, the validation checklist, the response tree's **View in contract** shortcut and the extraction path suggestions all follow the shape: a response that is `{ "data": … }` checks the Resource under `data`, and a paginated one also checks `links` and `meta`. A Resource you create from an actual response body (**Extract Resource**, **Create from body**, a Postman import) describes the whole body, so those endpoints are saved as *not under `data`*. An OpenAPI import sets the shape for you from the contract (see [Project Management](project-management.md)).
+
 ### Checking for drift
 
 Once you've defined a contract, Postboy checks your *actual* responses against it every time you send a request. On the endpoint summary card and the Response panel's **Validation** tab, you'll see one of:

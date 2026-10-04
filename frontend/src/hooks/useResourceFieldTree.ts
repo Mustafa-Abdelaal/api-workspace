@@ -50,7 +50,11 @@ function useResourceFieldsWave(ids: string[], enabled: boolean) {
  * — a contract nested deeper than that is not a case this hook needs to chase, and an
  * unbounded fetch loop would be unnecessary complexity for it.
  */
-export function useResourceFieldTree(resourceId: string | null | undefined): ResourceFieldTree {
+export function useResourceFieldTree(
+  resourceId: string | null | undefined,
+  /** Fields whose nested resources are chased too, e.g. an endpoint's extra response fields. */
+  extraRootFields?: Field[],
+): ResourceFieldTree {
   const token = useAuthStore((s) => s.token)
   const hasHydrated = useHasHydrated()
   const enabled = hasHydrated && !!token
@@ -62,7 +66,10 @@ export function useResourceFieldTree(resourceId: string | null | undefined): Res
     return map
   }, [resourceId, rootFields])
 
-  const wave1Ids = useMemo(() => referencedResourceIds([rootFields], known0), [rootFields, known0])
+  const wave1Ids = useMemo(
+    () => referencedResourceIds([rootFields, extraRootFields], known0),
+    [rootFields, extraRootFields, known0],
+  )
   const wave1 = useResourceFieldsWave(wave1Ids, enabled)
   const known1: FieldsByResourceId = useMemo(() => {
     const map = new Map(known0)
