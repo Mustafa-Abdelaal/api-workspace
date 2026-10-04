@@ -79,7 +79,7 @@ describe('StepExtractRows', () => {
       />,
     )
     await user.click(screen.getByRole('combobox', { name: 'Extract scope' }))
-    await user.click(screen.getByRole('option', { name: 'project' }))
+    await user.click(await screen.findByRole('option', { name: 'project' }))
     expect(onChange).toHaveBeenCalledWith([
       { id: '1', jsonPath: 'data.token', variableKey: 'authToken', scope: 'project' },
     ])

@@ -371,7 +371,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
     await user.click(screen.getByRole('combobox', { name: 'Extract scope' }))
-    await user.click(screen.getByRole('option', { name: 'project' }))
+    await user.click(await screen.findByRole('option', { name: 'project' }))
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
