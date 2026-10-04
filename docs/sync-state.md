@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: ba368ca969519b4c46f9ab6020c4203e7e4fa473
+last_synced_commit: 3435302f0bbf8f6bc506f0750a7e73c156925241
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).
@@ -54,3 +54,6 @@ last_synced_commit: ba368ca969519b4c46f9ab6020c4203e7e4fa473
      "push history" wording was fixed in efee4a9. The F4 push slice after efee4a9 carries its own README/handbook edits. -->
 <!-- 2026-09-30 (Phase 8 F5): advanced efee4a9..3a100a8 — 3a100a8 (F4) carries its own README/handbook edits. The F5 commit after it carries its own README/handbook/ADR edits. -->
 <!-- 2026-09-30 (Phase 8 F6): advanced 3a100a8..ba368ca — ba368ca (F5) carries its own README/handbook/ADR edits. The F6 slices after it carry their own. -->
+<!-- 2026-10-04 (Phase 8 F14): advanced ba368ca..3435302 — every commit in the range (7bd291b, 251a968, 2457630, a3f0758,
+     9f4f9d2, 66c23d1, 4c422dd, b972f07, e6dd35f, 6b93ef1, 2a951ab, 0dcd5d8, aa8351e, 3435302) carries its own Docs: line.
+     The F14 commit after 3435302 carries the final Source Sync README/handbook pass. -->

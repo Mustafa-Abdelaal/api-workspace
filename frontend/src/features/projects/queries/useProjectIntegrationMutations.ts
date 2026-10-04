@@ -3,7 +3,9 @@ import {
   createProjectIntegration,
   rotateProjectIntegrationToken,
   deleteProjectIntegration,
+  deleteIntegrationContract,
 } from '@/features/projects/api'
+import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { projectIntegrationsQueryKey } from './useProjectIntegrations'
 
 export function useCreateProjectIntegration(projectId: string) {
@@ -22,6 +24,19 @@ export function useRotateProjectIntegrationToken(projectId: string) {
     mutationFn: (integrationId: string) => rotateProjectIntegrationToken(integrationId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: projectIntegrationsQueryKey(projectId) })
+    },
+  })
+}
+
+/** Removing a source's contract can mark endpoints removed (ADR 031 §6), so the project's endpoints are
+ *  refetched — and with them presence and every endpoint's per-environment contracts, nested under them. */
+export function useDeleteIntegrationContract(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ integrationId, contractId }: { integrationId: string; contractId: string }) =>
+      deleteIntegrationContract(integrationId, contractId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
     },
   })
 }

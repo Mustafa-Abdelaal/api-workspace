@@ -167,6 +167,10 @@ export async function getSourceEnvironments(projectId: string): Promise<SourceEn
   return res.data
 }
 
+export async function deleteIntegrationContract(integrationId: string, contractId: string): Promise<void> {
+  await apiFetch<void>(`/integrations/${integrationId}/contracts/${contractId}`, { method: 'DELETE' })
+}
+
 // ── Members ───────────────────────────────────────────────────────────────────
 
 export async function listProjectMembers(projectId: string): Promise<ProjectMember[]> {

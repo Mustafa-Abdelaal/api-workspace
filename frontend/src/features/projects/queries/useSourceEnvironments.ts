@@ -7,8 +7,9 @@ import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointLi
 export const sourceEnvironmentsQueryKey = (projectId: string) =>
   [...endpointListQueryKey(projectId), 'source-environments'] as const
 
-/** A project's stored Source Sync contracts and per-key presence. `null` disables it — callers pass
- *  `null` for a hand-made endpoint, so a project with no imported endpoints never fetches. Always
+/** A project's stored Source Sync contracts and per-key presence. `null` disables it — sidebar rows pass
+ *  `null` for a hand-made endpoint, so they never fetch it for a project with no imported endpoints (the
+ *  Integrations tab does, whenever the project has an integration). Always
  *  stale like the endpoint list, so it refetches on mount and focus; rows mounting together share
  *  one deduped request. */
 export function useSourceEnvironments(projectId: string | null) {

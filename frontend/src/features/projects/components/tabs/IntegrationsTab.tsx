@@ -18,13 +18,18 @@ import {
 import { useProjectIntegrations } from '@/features/projects/queries/useProjectIntegrations'
 import {
   useCreateProjectIntegration,
+  useDeleteIntegrationContract,
   useDeleteProjectIntegration,
   useRotateProjectIntegrationToken,
 } from '@/features/projects/queries/useProjectIntegrationMutations'
+import { useSourceEnvironments } from '@/features/projects/queries/useSourceEnvironments'
+import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { ApiError, BASE_URL } from '@/lib/api'
 import { toastApiError } from '@/lib/toastError'
 import { cn } from '@/lib/utils'
 import type { IntegrationPushStatus, Project, ProjectIntegration } from '@/types/project'
+import type { IntegrationContract, SourceEnvironments } from '@/types/sourceEnvironments'
+import type { Endpoint } from '@/types/endpoint'
 
 /** The URL a backend pushes its contract to (wire contract: `PUT /api/integrations/{key}/sync`). */
 function syncUrl(key: string): string {
@@ -77,6 +82,155 @@ function LastPush({ integration }: { integration: ProjectIntegration }) {
       {integration.last_error && (
         <p className="font-mono text-red-700 dark:text-red-400 break-words">{integration.last_error}</p>
       )}
+    </div>
+  )
+}
+
+/** The `source` pairs a stored contract shows (ADR 031 §7), in this order. */
+const CONTRACT_SOURCE_FIELDS: { key: string; label: string }[] = [
+  { key: 'sha', label: 'sha' },
+  { key: 'branch', label: 'branch' },
+  { key: 'app_url', label: 'app URL' },
+]
+
+function contractLabel(contract: IntegrationContract): string {
+  return contract.environment?.name ?? 'Manual push'
+}
+
+/** What removing a contract marks (ADR 031 §6): the live, unmarked endpoints whose key only it has, and
+ *  nothing when it is the last. `endpoints` is the project's endpoint list, when loaded. */
+function removeContractDescription(
+  contract: IntegrationContract,
+  sources: SourceEnvironments,
+  endpoints: Endpoint[] | undefined,
+): string {
+  const pushOf = contract.environment ? `${contract.environment.name}'s push` : 'the manual push'
+  const forgets = `Postboy forgets the contract ${pushOf} stored.`
+  const next = contract.environment
+    ? `The ${contract.environment.name} environment and its variables stay; its next push stores a new contract.`
+    : 'A push without an environment stores a new one.'
+  if (sources.contracts.length === 1) {
+    return `${forgets} It is the only one stored, so no endpoint is marked removed. ${next}`
+  }
+  const onlyHere = new Set(
+    sources.endpoints.filter((e) => e.contracts.length === 1 && e.contracts[0].id === contract.id).map((e) => e.key),
+  )
+  if (!endpoints) {
+    return `${forgets} Endpoints only it has are marked Removed from source; nothing is deleted. ${next}`
+  }
+  const marked = endpoints.filter((e) => e.source && !e.source.removed_at && onlyHere.has(e.source.key)).length
+  const marks =
+    marked === 0
+      ? 'No endpoint is only in this push, so none is marked removed.'
+      : `${marked} ${marked === 1 ? 'endpoint only it has is' : 'endpoints only it has are'} marked Removed from source; nothing is deleted.`
+  return `${forgets} ${marks} ${next}`
+}
+
+interface SourceContractsProps {
+  integration: ProjectIntegration
+  projectId: string
+  isOwner: boolean
+}
+
+/** Each environment's stored contract (ADR 031 §2, §7), most recently pushed first, as text (Rule 13).
+ *  The owner can remove one; presence and differences in the workspace come from these. */
+function SourceContracts({ integration, projectId, isOwner }: SourceContractsProps) {
+  const { data: sources, isLoading, isError } = useSourceEnvironments(projectId)
+  const { data: endpoints } = useEndpointList(projectId)
+  const deleteContract = useDeleteIntegrationContract(projectId)
+  // Kept after the dialog closes, so its text doesn't blank out during the close animation.
+  const [removing, setRemoving] = useState<IntegrationContract | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const headingId = `contracts-${integration.id}`
+
+  if (isLoading) return <Skeleton className="mt-1 h-8 w-full" />
+  if (isError) return <p className="mt-1 text-[11px] text-destructive">Couldn&apos;t load the pushes by environment.</p>
+  if (!sources || sources.contracts.length === 0) return null
+
+  return (
+    <div className="mt-1 flex flex-col gap-1">
+      <p id={headingId} className="text-[11px] font-medium text-muted-foreground">Pushes by environment</p>
+      <ul aria-labelledby={headingId} className="flex flex-col gap-1">
+        {sources.contracts.map((contract) => {
+          const label = contractLabel(contract)
+          const summary = contract.summary
+          const source = CONTRACT_SOURCE_FIELDS.flatMap(({ key, label: name }) => {
+            const value = contract.source?.[key]
+            return typeof value === 'string' && value !== '' ? [{ name, value }] : []
+          })
+          return (
+            <li
+              key={contract.id}
+              className="flex items-start gap-2 rounded-md border border-border/60 bg-muted/20 px-2 py-1.5 text-[11px]"
+            >
+              <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                <p className="flex items-center gap-1.5 flex-wrap">
+                  <span className={cn('font-medium', !contract.environment && 'italic')}>{label}</span>
+                  {contract.synced_at && (
+                    <span className="text-muted-foreground">· {new Date(contract.synced_at).toLocaleString()}</span>
+                  )}
+                </p>
+                {summary && (
+                  <p className="text-muted-foreground">
+                    {summary.added} added · {summary.changed} changed · {summary.removed} removed · {summary.unchanged} unchanged
+                  </p>
+                )}
+                {source.length > 0 && (
+                  <dl aria-label={`${label} pushed from`} className="flex flex-wrap gap-x-3 gap-y-0.5 min-w-0 text-muted-foreground">
+                    {source.map(({ name, value }) => (
+                      <div key={name} className="flex gap-1 min-w-0">
+                        <dt>{name}</dt>
+                        <dd className="font-mono text-foreground truncate max-w-60" title={value}>{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </div>
+              {isOwner && (
+                <button
+                  type="button"
+                  className="w-6 h-6 shrink-0 flex items-center justify-center text-muted-foreground hover:text-destructive rounded-sm"
+                  onClick={() => { setRemoving(contract); setConfirming(true) }}
+                  aria-label={`Remove the ${label} contract`}
+                >
+                  <Trash2 size={12} />
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-sm">
+              Remove the {removing ? contractLabel(removing) : ''} contract?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs">
+              {removing && removeContractDescription(removing, sources, endpoints)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-8 text-xs" onClick={() => setConfirming(false)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="h-8 text-xs bg-destructive text-destructive-foreground"
+              disabled={deleteContract.isPending}
+              onClick={() =>
+                removing &&
+                deleteContract.mutate(
+                  { integrationId: integration.id, contractId: removing.id },
+                  {
+                    onError: (error) => toastApiError(error),
+                    onSettled: () => setConfirming(false),
+                  },
+                )
+              }
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
@@ -157,6 +311,7 @@ function IntegrationRow({ integration, projectId, isOwner, onTokenIssued, onDele
             <CopyValueButton value={url} label={`push URL for ${integration.key}`} className="opacity-100" />
           </div>
           <LastPush integration={integration} />
+          <SourceContracts integration={integration} projectId={projectId} isOwner={isOwner} />
         </div>
         {isOwner && (
           <div className="flex items-center gap-1 shrink-0">

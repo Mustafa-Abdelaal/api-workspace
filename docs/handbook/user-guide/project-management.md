@@ -298,6 +298,17 @@ The resources a push creates follow the contract too: whenever a resource change
 
 The project keeps one Base URL; an environment's push doesn't set a separate address for it.
 
+**Pushes by environment.** Once a push has arrived, the integration's row lists what Postboy keeps for each source, most recently pushed first: the environment's name (or *Manual push*), when it last pushed, how many endpoints that push added, changed, reported removed and left unchanged, and the **sha**, **branch** and **app URL** it sent. Every member sees the list.
+
+The project owner can remove one with its bin button, for example when an environment is retired, or when CI now pushes every environment and the manual push is out of date. The confirmation says what will happen before anything changes:
+
+- Postboy forgets that source's contract, so it stops counting in the environments badges, the sidebar chips and the Contract view's differences;
+- endpoints that only it had are marked **Removed from source** (the dialog says how many); nothing is deleted, and an endpoint another environment still has stays as it is;
+- if it is the only one stored, no endpoint is marked, since no other source says anything is gone;
+- the environment itself and its variables stay. Its next push stores a new contract, compared with the project as it is, like a first push.
+
+Deleting an environment from the Variables panel also drops its contract, but marks nothing; the next push marks what its contract lacks.
+
 ### Importing an OpenAPI file
 
 You can also import an OpenAPI contract by hand: top bar → **Import** → **Import Postman / OpenAPI**, then drop an OpenAPI 3.x `.json` file. Both a plain OpenAPI document and the file `php artisan postboy:sync --output` writes are accepted. It goes through the same importer as a push, so everything under *What a push does* applies, with two differences: it acts as you, so you need edit rights on the project, and it never marks endpoints removed, because a file may hold only one of several services in the project.
