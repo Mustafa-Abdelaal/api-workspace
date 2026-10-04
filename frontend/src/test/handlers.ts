@@ -1248,6 +1248,16 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 })
   }),
 
+  // ── Source Sync presence (fallback — no stored contracts) ─────────────────────
+
+  http.get(`${API}/projects/:projectId/source-environments`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: { contracts: [], endpoints: [] } })
+  }),
+
   // ── Environments (fallback — returns empty list) ──────────────────────────────
 
   http.get(`${API}/projects/:projectId/environments`, ({ request }) => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within, fireEvent } from '@testing-library/react'
+import { act, screen, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
@@ -8,6 +8,8 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
 import { mockUser, mockEndpoints, mockDuplicatedEndpointId } from '@/test/handlers'
+import { sourceEnvironmentsQueryKey } from '@/features/projects/queries/useSourceEnvironments'
+import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { EndpointRow } from './EndpointRow'
 
 const API = 'http://localhost:8000/api'
@@ -89,6 +91,144 @@ describe('EndpointRow', () => {
       />,
     )
     expect(getOpenButton()).toBeInTheDocument()
+  })
+
+  // ── Source Sync presence (ADR 031 §7) ──────────────────────────────────────
+
+  /** development's last push has GET /users; production's doesn't. Both environments exist. */
+  function usePresenceFixture() {
+    const env = (id: string, name: string) => ({
+      id,
+      project_id: endpoint.project_id,
+      name,
+      is_active: false,
+      created_at: '2026-10-04T00:00:00.000000Z',
+      updated_at: '2026-10-04T00:00:00.000000Z',
+    })
+    const contract = (id: string, envId: string, name: string) => ({
+      id,
+      environment: { id: envId, name },
+      source: null,
+      summary: null,
+      synced_at: '2026-10-04T10:00:00.000000Z',
+    })
+    server.use(
+      http.get(`${API}/projects/:projectId/environments`, () =>
+        HttpResponse.json({ data: [env('env-dev', 'development'), env('env-prod', 'production')] }),
+      ),
+      http.get(`${API}/projects/:projectId/source-environments`, () =>
+        HttpResponse.json({
+          data: {
+            contracts: [contract('c-dev', 'env-dev', 'development'), contract('c-prod', 'env-prod', 'production')],
+            endpoints: [{ key: 'GET /users', contracts: [{ id: 'c-dev', compare_hash: 'h' }] }],
+          },
+        }),
+      ),
+    )
+  }
+
+  function renderImportedRow() {
+    return renderWithProviders(
+      <EndpointRow
+        endpoint={{ ...endpoint, source: { key: 'GET /users', removed_at: null } }}
+        isActive={false}
+        canEdit
+        onOpen={vi.fn()}
+        onEdit={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    )
+  }
+
+  it('greys an endpoint the active environment\'s contract lacks and chips where it exists, still openable', async () => {
+    usePresenceFixture()
+    useUIStore.setState({ activeEnvironmentId: 'env-prod' })
+    const onOpen = vi.fn()
+    renderWithProviders(
+      <EndpointRow
+        endpoint={{ ...endpoint, name: 'List users', source: { key: 'GET /users', removed_at: null } }}
+        isActive={false}
+        canEdit
+        onOpen={onOpen}
+        onEdit={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    )
+
+    const open = await screen.findByRole('button', { name: 'Open GET /users (not on production; only on development)' })
+    expect(screen.getByText('List users')).toHaveClass('text-muted-foreground')
+    // Greyed by token, never faded with opacity (A11Y-02).
+    expect(screen.getByText('GET')).toHaveClass('text-muted-foreground', 'dark:text-muted-foreground')
+    expect(screen.getByText('GET')).not.toHaveClass('opacity-50', 'text-blue-700')
+    expect(screen.getByText('only on development', { selector: 'span' })).toBeInTheDocument()
+    expect(screen.getByText('only on development', { selector: 'title' })).toBeInTheDocument()
+    await userEvent.click(open)
+    expect(onOpen).toHaveBeenCalled()
+  })
+
+  it('without an active environment that has a contract, chips the endpoint but doesn\'t grey it', async () => {
+    usePresenceFixture()
+    useUIStore.setState({ activeEnvironmentId: null })
+    renderImportedRow()
+
+    expect(await screen.findByText('only on development', { selector: 'span' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open GET /users (only on development)' })).toBeInTheDocument()
+    expect(screen.getByText('GET')).toHaveClass('text-blue-700')
+    expect(screen.getByText('GET')).not.toHaveClass('text-muted-foreground')
+  })
+
+  it('shows nothing for an endpoint in the active environment, or for a hand-made one', async () => {
+    usePresenceFixture()
+    useUIStore.setState({ activeEnvironmentId: 'env-dev' })
+    const { unmount, queryClient } = renderImportedRow()
+    await waitFor(() => {
+      expect(queryClient.getQueryData(sourceEnvironmentsQueryKey(endpoint.project_id))).toBeDefined()
+      expect(queryClient.getQueryData(environmentListQueryKey(endpoint.project_id))).toBeDefined()
+    })
+    await act(() => new Promise((r) => setTimeout(r, 10)))
+    expect(screen.getByRole('button', { name: 'Open GET /users' })).toBeInTheDocument()
+    expect(screen.queryByText(/only on/)).not.toBeInTheDocument()
+    unmount()
+
+    // A hand-made row never asks for presence at all.
+    const requested: string[] = []
+    const onRequest = ({ request }: { request: Request }) => {
+      if (request.url.includes('/source-environments')) requested.push(request.url)
+    }
+    server.events.on('request:start', onRequest)
+    useUIStore.setState({ activeEnvironmentId: 'env-prod' })
+    const second = renderRow()
+    await waitFor(() => expect(second.queryClient.getQueryData(environmentListQueryKey(endpoint.project_id))).toBeUndefined())
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    server.events.removeListener('request:start', onRequest)
+    expect(requested).toEqual([])
+    expect(getOpenButton()).toBeInTheDocument()
+    expect(screen.queryByText(/only on/)).not.toBeInTheDocument()
+  })
+
+  it('shows no presence and stays openable when presence fails to load', async () => {
+    usePresenceFixture()
+    server.use(
+      http.get(`${API}/projects/:projectId/source-environments`, () => HttpResponse.json({ message: 'Server Error' }, { status: 500 })),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-prod' })
+    const onOpen = vi.fn()
+    const { queryClient } = renderWithProviders(
+      <EndpointRow
+        endpoint={{ ...endpoint, source: { key: 'GET /users', removed_at: null } }}
+        isActive={false}
+        canEdit
+        onOpen={onOpen}
+        onEdit={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    )
+    await waitFor(() => expect(queryClient.getQueryState(sourceEnvironmentsQueryKey(endpoint.project_id))?.status).toBe('error'))
+
+    expect(screen.queryByText(/only on/)).not.toBeInTheDocument()
+    expect(screen.getByText('GET')).toHaveClass('text-blue-700')
+    await userEvent.click(screen.getByRole('button', { name: 'Open GET /users' }))
+    expect(onOpen).toHaveBeenCalled()
   })
 
   it('applies active highlight class when isActive is true', () => {

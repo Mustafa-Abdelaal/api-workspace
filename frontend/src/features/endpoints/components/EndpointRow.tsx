@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, GripVertical, Link, MoreHorizontal, Pencil, Star, StarOff, Trash2, Unlink } from 'lucide-react'
+import { Copy, GripVertical, Layers, Link, MoreHorizontal, Pencil, Star, StarOff, Trash2, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useUIStore } from '@/lib/store'
+import { useEndpointPresence } from '@/hooks/useEndpointPresence'
+import { presenceChipLabel } from '@/lib/sourcePresence'
 import { useCreateEndpoint, useDeleteEndpoint, useDuplicateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import {
   AlertDialog,
@@ -81,6 +83,15 @@ export function EndpointRow({
   }
 
   const isRemovedFromSource = !!endpoint.source?.removed_at
+  // Source Sync presence (ADR 031 §7): greyed when the governing environment has a contract that
+  // lacks this endpoint, with a chip naming where it does exist. Untagged rows get neither.
+  const presence = useEndpointPresence(endpoint)
+  const presenceChip = presence.chips.length > 0 ? presenceChipLabel(presence.chips) : null
+  const openLabelNotes = [
+    isRemovedFromSource && 'removed from source',
+    presence.greyed && presence.activeTagged && `not on ${presence.activeTagged.name}`,
+    presenceChip,
+  ].filter(Boolean)
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: endpoint.id,
@@ -170,7 +181,12 @@ export function EndpointRow({
       {/* Sized to its content rather than a fixed w-14 — DELETE/PATCH badges no longer
           reserve 56px for every method, freeing width for the name button below
           (2026-08-20 UX audit P1-4; matches TabBar's existing `w-auto` override). */}
-      <MethodBadge method={endpoint.method} className="w-auto" />
+      {/* Greyed by token, not opacity (A11Y-02): the row is still an active control. Both the
+          light and `dark:` method colors are overridden. */}
+      <MethodBadge
+        method={endpoint.method}
+        className={cn('w-auto', presence.greyed && 'text-muted-foreground dark:text-muted-foreground')}
+      />
       {/* Persistent, not hover-gated — reserves no width for a non-favorited row (only
           renders when true), matching the P1-4 "don't reserve space you don't need"
           principle. The toggle affordance itself lives in the hover cluster below. */}
@@ -202,12 +218,29 @@ export function EndpointRow({
           : {})}
         className="flex-1 min-w-14 flex items-center text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => onOpen(endpoint)}
-        aria-label={`Open ${endpoint.method} ${endpoint.path}${isRemovedFromSource ? ' (removed from source)' : ''}`}
+        aria-label={`Open ${endpoint.method} ${endpoint.path}${openLabelNotes.length > 0 ? ` (${openLabelNotes.join('; ')})` : ''}`}
       >
         {endpoint.name ? (
-          <span className="flex-1 min-w-14 truncate text-xs" title={endpoint.name}>{endpoint.name}</span>
+          <span className={cn('flex-1 min-w-14 truncate text-xs', presence.greyed && 'text-muted-foreground')} title={endpoint.name}>{endpoint.name}</span>
         ) : (
           <span className="flex-1 min-w-14 truncate font-mono text-xs text-muted-foreground" title={endpoint.path}>{endpoint.path}</span>
+        )}
+        {/* A text chip from a 220px row; narrower (the default sidebar width at folder depth),
+            an icon with the same tooltip, so the name stays legible. Both are decorative: the
+            Open button's accessible name carries the text. */}
+        {presenceChip && (
+          <>
+            <span
+              className="hidden @min-[220px]:inline-block shrink-0 max-w-[55%] truncate ml-1 px-1 h-4 leading-4 rounded-sm border border-border text-[10px] text-muted-foreground"
+              title={presenceChip}
+              aria-hidden="true"
+            >
+              {presenceChip}
+            </span>
+            <Layers size={10} className="@min-[220px]:hidden shrink-0 ml-1 text-muted-foreground" aria-hidden="true">
+              <title>{presenceChip}</title>
+            </Layers>
+          </>
         )}
       </button>
       {/* A real flex sibling with an animated width, not an absolute overlay — the `flex-1`

@@ -315,3 +315,11 @@ An endpoint that a push or an OpenAPI file created shows a **From OpenAPI** badg
 
 When a push no longer includes an endpoint, it also shows **Removed from source**, which tells you when that push arrived, and a small broken-link icon in front of its name in the sidebar. Nothing is deleted: delete the endpoint yourself if the route is gone for good. If a later import includes it again, the mark goes away.
 
+**Which environments have an endpoint.** Once pushes name their environment, an imported endpoint also shows where it exists. Only environments that have pushed count; an environment that never pushed (say, a personal `Local`) isn't missing anything, and the manual push isn't an environment.
+
+- In the endpoint view, an **environments** badge names the environments whose last push included the endpoint, such as **development and production**. Click it to see which environments' pushes left it out.
+- When those environments describe the endpoint differently, a **Contract differs on production** badge appears. Postboy compares query parameters, request fields, response fields and the response shape. It doesn't compare descriptions, examples or formats. The comparison is against the active environment, or against the environment that pushed most recently when the active one has no push or doesn't have the endpoint. The Contract view doesn't show the field-by-field differences yet.
+- In the sidebar, when the active environment (the top bar's selector) has pushed but its push didn't include an endpoint, that endpoint is greyed. It still opens normally. A chip next to its name says where it does exist, such as **only on development**. In a narrow sidebar the chip becomes a small stack icon; hover it for the same text. With no active environment that has pushed, nothing is greyed, and an endpoint that some environments lack shows the chip naming the ones that have it.
+
+Endpoints you made by hand, and endpoints only a file import or the manual push brought in, never show any of this.
+

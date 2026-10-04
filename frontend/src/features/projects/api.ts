@@ -2,6 +2,7 @@ import { apiFetch } from '@/lib/api'
 import type { Project, ProjectDefaultHeader, ProjectIntegration, ProjectMember } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { OpenApiImportResult } from '@/types/openApiImport'
+import type { SourceEnvironments } from '@/types/sourceEnvironments'
 import type { OpenApiImportBody } from '@/lib/importOpenApi'
 
 interface ProjectListResponse {
@@ -159,6 +160,11 @@ export async function rotateProjectIntegrationToken(integrationId: string): Prom
 
 export async function deleteProjectIntegration(integrationId: string): Promise<void> {
   await apiFetch<void>(`/integrations/${integrationId}`, { method: 'DELETE' })
+}
+
+export async function getSourceEnvironments(projectId: string): Promise<SourceEnvironments> {
+  const res = await apiFetch<{ data: SourceEnvironments }>(`/projects/${projectId}/source-environments`)
+  return res.data
 }
 
 // ── Members ───────────────────────────────────────────────────────────────────

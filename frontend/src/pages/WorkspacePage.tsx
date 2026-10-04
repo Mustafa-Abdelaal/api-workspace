@@ -32,6 +32,7 @@ import { GlobalVariablesPanel } from '@/features/variables/components/GlobalVari
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
 import { SaveStatusIndicator } from '@/features/request/components/SaveStatusIndicator'
 import { EndpointSourceBadges } from '@/features/endpoints/components/EndpointSourceBadges'
+import { EndpointEnvironmentBadges } from '@/features/endpoints/components/EndpointEnvironmentBadges'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useUIStore, useActiveTab, type RecentEndpoint, type FavoriteEndpoint } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
@@ -947,10 +948,12 @@ export function WorkspacePage() {
                   </div>
 
                   {/* Imported-endpoint badges (ADR 028 §6) — every view mode, since Contract is
-                      where a person edits the parts the next import may rewrite. */}
+                      where a person edits the parts the next import may rewrite — then where
+                      the endpoint exists across pushing environments (ADR 031 §7). */}
                   {activeEndpoint?.source && (
-                    <div className="pl-1.5 @min-[720px]:pl-3 shrink-0">
+                    <div className="pl-1.5 @min-[720px]:pl-3 shrink-0 flex items-center gap-0.5 @min-[720px]:gap-1">
                       <EndpointSourceBadges source={activeEndpoint.source} />
+                      <EndpointEnvironmentBadges endpoint={activeEndpoint} />
                     </div>
                   )}
 

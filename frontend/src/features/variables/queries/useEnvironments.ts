@@ -16,6 +16,7 @@ import {
 } from '@/features/variables/api'
 import { updateProject } from '@/features/projects/api'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
+import { sourceEnvironmentsQueryKey } from '@/features/projects/queries/useSourceEnvironments'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import { findCachedOverride, upsertVariableOverride } from '@/features/variables/queries/usePersonalVariables'
 import type { Environment, EnvironmentVariable } from '@/types/variable'
@@ -61,6 +62,8 @@ export function useRenameEnvironment(projectId: string) {
     mutationFn: ({ id, name }: { id: string; name: string }) => updateEnvironment(id, { name }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(projectId) })
+      // Source Sync presence names environments (ADR 031 §7).
+      void queryClient.invalidateQueries({ queryKey: sourceEnvironmentsQueryKey(projectId) })
       toast.success('Environment renamed')
     },
     onError: (error) => { toastApiError(error) },
@@ -73,6 +76,8 @@ export function useDeleteEnvironment(projectId: string) {
     mutationFn: (id: string) => deleteEnvironment(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(projectId) })
+      // Deleting an environment drops its Source Sync contract (ADR 031 §6).
+      void queryClient.invalidateQueries({ queryKey: sourceEnvironmentsQueryKey(projectId) })
       toast.success('Environment deleted')
     },
     onError: (error) => { toastApiError(error) },
