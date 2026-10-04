@@ -12,6 +12,8 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 **Full design:** `docs/source-sync.md` §10 (and D9–D13). ADR 028 (2026-09-30) dropped the Phase 1 snapshots and the environment columns that design built on, so promoting Phase 2 needs a new design first.
 
+**Promoted:** to Phase 8 Track F (F9–F14), 2026-10-04, with the new design in `docs/decisions/031-source-sync-per-environment.md`. This entry is removed in the commit that ships F14.
+
 ---
 
 ## Postman Two-Way Sync

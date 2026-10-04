@@ -1,6 +1,6 @@
 # Source Sync — Laravel Projects Push Their API Contracts Into Postboy
 
-**Status:** Design agreed with the user on 2026-09-28. **Phase 1 promoted to Phase 8 Track F** the same day (`docs/phase-8.md`); the choices this doc left to "the ADR" are settled in `docs/decisions/027-source-sync-phase-1.md`, which wins where the two differ (e.g. constraints go into the new `fields.description`, adoption applies on any push). Phase 2 is not promoted.
+**Status:** Design agreed with the user on 2026-09-28. **Phase 1 promoted to Phase 8 Track F** the same day (`docs/phase-8.md`); the choices this doc left to "the ADR" are settled in `docs/decisions/027-source-sync-phase-1.md`, which wins where the two differ (e.g. constraints go into the new `fields.description`, adoption applies on any push). **Phase 2 promoted 2026-10-04** as Track F9–F14 with its own design, `docs/decisions/031-source-sync-per-environment.md`, which replaces §10 below (it stores each environment's mapped contract instead of a raw-spec snapshot, and drops §10.4's per-environment base URL).
 **Simplified 2026-09-30:** `docs/decisions/028-source-sync-simplified.md` replaces the snapshot, differ, run-history, adoption, read-only-guard and folder-algorithm parts with one OpenAPI importer shared by the push and a manual file import. It is the source of truth for everything outside §4, and it narrows §1 and the §3 diagram (no snapshot, normalized hash, placement algorithm or sync-run record). Superseded here: §5.1–§5.4, §6.1, §6.2, §6.4, §7, the Resource rule in §8, §9, all of §10, §12's Phase 1 criteria about history and folder layout, D8 and D13; §6.3 still holds. §4 below is amended to match. The PMS copy of §4 still has to take the same amendment; until it does, the two copies differ.
 **Companion doc:** `pharmacy-management-system/docs/feature/postboy-source-sync.md` covers the sending side (the PMS artisan command). The **Wire Contract** section is word-for-word the same in both docs. If you change it in one, change it in the other.
 **Audience:** the agent that turns this into a phase doc, ADRs and slices. This doc records *what* was decided and *why*. The implementation plan (file lists, migrations, slice order) is that agent's job, and it follows this repo's usual workflow (`feature-development` skill, ADRs in `docs/decisions/`).
@@ -96,8 +96,8 @@ Accept: application/json
 | Field | Required | Meaning |
 |---|---|---|
 | `dry_run` | no (default `false`) | Run the import and roll it back: the reply is what an apply would report, and nothing is kept, not even the integration's last-push fields. |
-| `environment` | no (default `null`) | **Phase 1: always omitted/`null`.** Phase 2: the exact name of a Postboy Environment in the integration's project. If none exists, Postboy creates it (names match exactly; there's no mapping). |
-| `source` | no | Metadata stored as the integration's last push (`last_source`) and shown on the Integrations tab. Every key is optional. `app_url` is unused in Phase 1. |
+| `environment` | no (default `null`) | The exact (case-sensitive) name of a Postboy Environment in the integration's project, 1–255 characters, no leading or trailing whitespace. If none exists, Postboy creates it (no name mapping). `null` or omitted is the **Manual push** source (ADR 031). Each environment's contract is kept separately. Postboy marks an endpoint removed only when no environment's contract has it; the reply's `removed` also lists keys this environment's previous contract had that the document drops. The manual OpenAPI file import still rejects it. |
+| `source` | no | Metadata stored as the integration's last push (`last_source`) and with the environment's contract, and shown on the Integrations tab. Every key is optional. `app_url` is shown only. It doesn't seed a base URL (ADR 031 §5). |
 | `spec` | **yes** | The complete OpenAPI 3.x document for this API, never a partial one. Postboy computes the diff itself. |
 
 ### Operation fields Postboy reads (standard OpenAPI)
@@ -174,7 +174,7 @@ Postboy    → path /{{tenant}}/api/v1/customers/:customer, path_params { "custo
 }
 ```
 
-`status` is one of `applied` · `unchanged` (every endpoint's contract hash matches and nothing was removed, so nothing was written) · `dry_run` (the import ran and was rolled back). `changes[].change` is one of `added` · `changed` · `removed`. `unchanged` endpoints are only counted in `summary`, never listed. There are no field-level `details`, no `run_id` and no `adopted` change, and `warnings` is always `[]`: a sender prints its own diagnostics.
+`environment` echoes the request's (`null` for the Manual push). Counts and changes are relative to that environment's previous contract, or to the project's endpoints on its first push (ADR 031 §4). `status` is one of `applied` · `unchanged` (every endpoint's contract hash matches and nothing was removed, so no endpoint or Resource was written) · `dry_run` (the import ran and was rolled back). `changes[].change` is one of `added` · `changed` · `removed`. `unchanged` endpoints are only counted in `summary`, never listed. There are no field-level `details`, no `run_id` and no `adopted` change, and `warnings` is always `[]`: a sender prints its own diagnostics.
 
 **Errors** — all of them `{ "message": "…", "errors"?: {…} }`:
 
@@ -182,7 +182,7 @@ Postboy    → path /{{tenant}}/api/v1/customers/:customer, path_params { "custo
 |---|---|
 | **401** | Unknown key **or** a wrong/missing token. Both get the same message (`Unknown integration or invalid token.`) so keys can't be probed. The sender prints it and exits non-zero. |
 | **413** | Payload over the size cap (10 MB). |
-| **422** | The body fails validation: `spec` missing, not OpenAPI `3.x`, no `paths`, an `environment` that isn't `null` (Phase 1), or an unsupported `x-postboy.schema_version`. |
+| **422** | The body fails validation: `spec` missing, not OpenAPI `3.x`, no `paths`, an `environment` that isn't a 1–255 character string without surrounding whitespace, or an unsupported `x-postboy.schema_version`. |
 | **429** | Throttled (30 pushes/minute per integration key and client IP). |
 
 Pushes to the same integration are **serialized**: a second push waits on a row lock instead of failing with 409.
@@ -408,6 +408,8 @@ Cash Register Activity   ← single controller in namespace (same for Invoice Re
 
 ## 10. Phase 2 — CI/CD Per Environment
 
+> **Superseded by ADR 031 (2026-10-04).** This section stays as the original intent. ADR 031 stores each environment's *mapped* contract instead of a raw-spec snapshot (§10.3), drops the per-environment base URL (§10.4) and the run-history filter (§10.5, since there is no history since ADR 028), and defines the routes and UI.
+
 ### 10.1 Scope
 
 - `environment` in the push becomes meaningful. Each deploy pipeline (dev/staging/prod) runs the command with `--environment=<name>` after deploying.
@@ -469,7 +471,7 @@ The sender includes `source.app_url` (and `spec.servers[0].url` with server vari
 
 **Phase 1:** a project owner creates the `pms` integration and copies its token. Running `php artisan postboy:sync` in PMS fills the Postboy project with folders, endpoints, request DTOs and response Resources laid out per §7. Running it again with no code changes reports `unchanged`. Adding, changing or removing an endpoint in PMS and pushing again reports exactly that change. A manually moved or renamed endpoint stays where and how the person left it. An unknown key or a wrong token gets a 401 and the command exits non-zero. History shows every run in readable form. User docs are updated.
 
-**Phase 2:** the PMS dev and prod deploy pipelines push with `--environment=development` / `production`. An endpoint merged to dev but not yet released shows as "only on development" when production is active. An endpoint with an extra parameter on dev shows that parameter as "on: development" under production and as a normal field under development. A new environment name creates the environment with a base URL. A Postboy outage doesn't fail a deploy.
+**Phase 2** (as amended by ADR 031: no base URL per environment, so the sentence about one below no longer holds): the PMS dev and prod deploy pipelines push with `--environment=development` / `production`. An endpoint merged to dev but not yet released shows as "only on development" when production is active. An endpoint with an extra parameter on dev shows that parameter as "on: development" under production and as a normal field under development. A new environment name creates the environment with a base URL. A Postboy outage doesn't fail a deploy.
 
 ---
 
