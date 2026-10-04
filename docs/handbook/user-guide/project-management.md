@@ -243,9 +243,9 @@ Each row shows:
 |---|---|
 | **Endpoint** | Method + path (or name, if the endpoint has one). |
 | **Request Schema** | Whether a Request DTO exists, and how many fields it has. |
-| **Response Resource** | Whether a Resource is linked, its name, and its field count. |
-| **Examples** | How many saved examples exist, and — if any — how many are **stale** (their captured contract snapshot no longer matches the endpoint's current DTO/Resource fields, the same staleness check the Examples tab already flags one endpoint at a time). |
-| **Last Modified** | The most recent update timestamp across the endpoint itself, its linked Request DTO/Response Resource, and their fields — a quick "what changed recently" signal. This is not a full change history (it doesn't show *what* changed, just *when* something last did). A small blue dot next to the timestamp means it's newer than the last time *you* opened this project's Contract Health tab — remembered per project, per user. A project you're opening for the first time never shows any dots, since there's nothing to compare against yet. |
+| **Response Resource** | Whether a Resource is linked, its name, and its field count — plus `+ N extra` when the endpoint returns additional response fields beside the Resource (see [Endpoints](endpoints.md)). Hover the cell to see how the endpoint returns it, e.g. "Paginated list under data". |
+| **Examples** | How many saved examples exist, and — if any — how many are **stale** (their captured contract snapshot no longer matches the endpoint's current DTO/Resource fields, response shape or additional response fields, the same staleness check the Examples tab already flags one endpoint at a time). |
+| **Last Modified** | The most recent update timestamp across the endpoint itself, its linked Request DTO/Response Resource, their fields and the endpoint's additional response fields — a quick "what changed recently" signal. This is not a full change history (it doesn't show *what* changed, just *when* something last did). A small blue dot next to the timestamp means it's newer than the last time *you* opened this project's Contract Health tab — remembered per project, per user. A project you're opening for the first time never shows any dots, since there's nothing to compare against yet. |
 
 Click any row to open that endpoint. Click a column header to sort by it (click again to reverse the order).
 

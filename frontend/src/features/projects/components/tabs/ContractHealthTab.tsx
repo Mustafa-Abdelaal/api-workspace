@@ -176,7 +176,7 @@ export function ContractHealthTab({ project }: ContractHealthTabProps) {
           active={sort.key === 'resource'}
           dir={sort.dir}
           onClick={() => toggleSort('resource')}
-          className="w-40 shrink-0"
+          className="w-52 shrink-0"
         />
         <SortHeader
           label="Examples"
@@ -202,7 +202,8 @@ export function ContractHealthTab({ project }: ContractHealthTabProps) {
             type="button"
             className="flex items-center gap-2 px-2 h-8 rounded border border-transparent hover:border-border hover:bg-muted/30 transition-colors text-left"
             onClick={() => handleOpen(row)}
-            aria-label={`Open ${row.name ?? row.path}`}
+            // The response shape is otherwise only in the cell's hover title, so it rides in the row's name.
+            aria-label={`Open ${row.name ?? row.path}${row.resourceLinked ? ` — returns ${row.resourceName}, ${row.responseShape}` : ''}`}
           >
             <span className="flex-1 min-w-0 flex items-center gap-2">
               <span className={cn('shrink-0 font-mono text-[10px] font-medium', methodColorClass(row.method))}>
@@ -226,12 +227,18 @@ export function ContractHealthTab({ project }: ContractHealthTabProps) {
               )}
             </span>
 
-            <span className="w-40 shrink-0 flex items-center gap-1 min-w-0 text-xs">
+            <span
+              className="w-52 shrink-0 flex items-center gap-1 min-w-0 text-xs"
+              title={row.resourceLinked ? [row.resourceName, row.responseShape].filter(Boolean).join(' — ') : undefined}
+            >
               {row.resourceLinked ? (
                 <>
                   <Layers size={11} className="shrink-0 text-muted-foreground" />
-                  <span className="truncate text-foreground" title={row.resourceName ?? undefined}>
-                    {row.resourceName} <span className="text-muted-foreground">· {row.resourceFieldCount}</span>
+                  <span className="truncate text-foreground">{row.resourceName}</span>
+                  {/* The counts stay visible; only the name truncates. */}
+                  <span className="shrink-0 text-muted-foreground">
+                    · {row.resourceFieldCount}
+                    {row.extraFieldCount > 0 && ` + ${row.extraFieldCount} extra`}
                   </span>
                 </>
               ) : (

@@ -6,8 +6,12 @@ import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { dtoQueryKey } from '@/features/dtos/queries/useDTOQuery'
 import { getDTOForEndpoint } from '@/features/dtos/api'
-import { fieldListForDTOQueryKey, fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
-import { listFieldsForDTO, listFieldsForResource } from '@/features/fields/api'
+import {
+  fieldListForDTOQueryKey,
+  fieldListForEndpointQueryKey,
+  fieldListForResourceQueryKey,
+} from '@/features/fields/queries/useFieldList'
+import { listFieldsForDTO, listFieldsForEndpoint, listFieldsForResource } from '@/features/fields/api'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
 import { listExamples } from '@/features/examples/api'
 import { computeContractHealthRows, type ContractHealthRow } from '@/lib/contractHealth'
@@ -26,7 +30,7 @@ interface UseContractHealthResult {
  * and `ExampleManager` already warm one endpoint at a time, across every endpoint in
  * a project at once — for the Contract Health view. Reuses their exact query keys
  * (`dtoQueryKey`, `fieldListForDTOQueryKey`, `fieldListForResourceQueryKey`,
- * `exampleListQueryKey`) so an already-open endpoint tab's cache is shared rather
+ * `fieldListForEndpointQueryKey`, `exampleListQueryKey`) so an already-open endpoint tab's cache is shared rather
  * than refetched.
  */
 export function useContractHealth(projectId: string): UseContractHealthResult {
@@ -93,6 +97,22 @@ export function useContractHealth(projectId: string): UseContractHealthResult {
     resourceFieldsByResourceId[id] = resourceFieldsQueries[i]?.data
   })
 
+  // The keys each endpoint returns beside its Resource (ADR 030 §2) — only an endpoint with a
+  // linked Resource can have any.
+  const endpointsWithResource = endpoints.filter((e) => !!e.resource_id)
+  const extraFieldsQueries = useQueries({
+    queries: endpointsWithResource.map((endpoint) => ({
+      queryKey: fieldListForEndpointQueryKey(endpoint.id),
+      queryFn: () => listFieldsForEndpoint(endpoint.id),
+      enabled: authReady,
+      staleTime: FIELD_STALE_TIME_MS,
+    })),
+  })
+  const extraFieldsByEndpointId: Record<string, Field[] | undefined> = {}
+  endpointsWithResource.forEach((endpoint, i) => {
+    extraFieldsByEndpointId[endpoint.id] = extraFieldsQueries[i]?.data
+  })
+
   const exampleQueries = useQueries({
     queries: endpoints.map((endpoint) => ({
       queryKey: exampleListQueryKey(endpoint.id),
@@ -112,6 +132,7 @@ export function useContractHealth(projectId: string): UseContractHealthResult {
     dtoFieldsByDtoId,
     resourceFieldsByResourceId,
     examplesByEndpointId,
+    extraFieldsByEndpointId,
   )
 
   const isLoading =

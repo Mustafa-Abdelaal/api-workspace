@@ -3,7 +3,8 @@ import type { Resource } from '@/types/resource'
 import type { RequestDTO } from '@/types/dto'
 import type { Field } from '@/types/field'
 import type { EndpointExample } from '@/types/example'
-import { computeExampleContractDrift } from '@/lib/exampleContractDrift'
+import { computeExampleContractDrift, responseSnapshotOf } from '@/lib/exampleContractDrift'
+import { describeResponseShape } from '@/lib/responseContract'
 
 export interface ContractHealthRow {
   endpointId: string
@@ -15,6 +16,10 @@ export interface ContractHealthRow {
   resourceLinked: boolean
   resourceName: string | null
   resourceFieldCount: number
+  /** Keys the endpoint returns beside its Resource (ADR 030 §2); 0 without a linked Resource. */
+  extraFieldCount: number
+  /** e.g. "Paginated list under data"; null without a linked Resource. */
+  responseShape: string | null
   exampleCount: number
   staleExampleCount: number
   lastModifiedAt: string | null
@@ -35,6 +40,7 @@ export function computeContractHealthRows(
   dtoFieldsByDtoId: Record<string, Field[] | undefined>,
   resourceFieldsByResourceId: Record<string, Field[] | undefined>,
   examplesByEndpointId: Record<string, EndpointExample[] | undefined>,
+  extraFieldsByEndpointId: Record<string, Field[] | undefined>,
 ): ContractHealthRow[] {
   return endpoints.map((endpoint) => {
     const dto = dtoByEndpointId[endpoint.id] ?? null
@@ -43,16 +49,18 @@ export function computeContractHealthRows(
       ? resources.find((r) => r.id === endpoint.resource_id) ?? null
       : null
     const resourceFields = resource ? resourceFieldsByResourceId[resource.id] ?? [] : []
+    const extraFields = resource ? extraFieldsByEndpointId[endpoint.id] ?? [] : []
     const examples = examplesByEndpointId[endpoint.id] ?? []
 
     const currentDtoFields = dto ? dtoFields.map((f) => ({ name: f.name, type: f.type })) : null
     const currentResourceFields = resource
       ? resourceFields.map((f) => ({ name: f.name, type: f.type }))
       : null
+    const currentResponse = resource ? responseSnapshotOf(endpoint, extraFields) : null
 
     const staleExampleCount = examples.filter(
       (example) =>
-        computeExampleContractDrift(example.contract_snapshot, currentDtoFields, currentResourceFields)
+        computeExampleContractDrift(example.contract_snapshot, currentDtoFields, currentResourceFields, currentResponse)
           .stale,
     ).length
 
@@ -62,6 +70,7 @@ export function computeContractHealthRows(
       resource?.updated_at,
       ...dtoFields.map((f) => f.updated_at),
       ...resourceFields.map((f) => f.updated_at),
+      ...extraFields.map((f) => f.updated_at),
     ])
 
     return {
@@ -74,6 +83,8 @@ export function computeContractHealthRows(
       resourceLinked: !!resource,
       resourceName: resource?.name ?? null,
       resourceFieldCount: resourceFields.length,
+      extraFieldCount: extraFields.length,
+      responseShape: resource ? describeResponseShape(endpoint) : null,
       exampleCount: examples.length,
       staleExampleCount,
       lastModifiedAt,

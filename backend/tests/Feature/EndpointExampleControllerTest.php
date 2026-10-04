@@ -209,6 +209,120 @@ class EndpointExampleControllerTest extends TestCase
         $this->assertDatabaseHas('endpoint_examples', ['endpoint_id' => $endpoint->id, 'name' => 'With Snapshot']);
     }
 
+    public function test_store_persists_the_response_half_of_the_contract_snapshot(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $snapshot = [
+            'dto' => null,
+            'resource' => [['name' => 'id', 'type' => 'string']],
+            'response' => [
+                'shape' => 'paginated',
+                'wrapped' => true,
+                'extra' => [['name' => 'message', 'type' => 'string']],
+            ],
+        ];
+
+        $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'Paginated Snapshot',
+            'contract_snapshot' => $snapshot,
+        ])->assertStatus(201);
+
+        // The JSON column hands keys back in its own order, so compare by value, not key order.
+        $this->assertEquals($snapshot, $response->json('data.contract_snapshot'));
+
+        $stored = EndpointExample::query()->where('endpoint_id', $endpoint->id)->firstOrFail();
+        $this->assertEquals($snapshot, $stored->contract_snapshot);
+    }
+
+    public function test_store_accepts_a_response_half_with_no_extra_fields(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $snapshot = ['dto' => null, 'resource' => [], 'response' => ['shape' => 'single', 'wrapped' => false, 'extra' => []]];
+
+        $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'No Extras',
+            'contract_snapshot' => $snapshot,
+        ])->assertStatus(201)
+            ->assertJsonPath('data.contract_snapshot.response.extra', []);
+    }
+
+    public function test_store_rejects_an_invalid_response_half_of_the_contract_snapshot(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'Bad Snapshot',
+            'contract_snapshot' => [
+                'resource' => [],
+                'response' => ['shape' => 'cursor', 'wrapped' => 'yes', 'extra' => [['type' => 'string']]],
+            ],
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors([
+                'contract_snapshot.response.shape',
+                'contract_snapshot.response.wrapped',
+                'contract_snapshot.response.extra.0.name',
+            ]);
+
+        $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'Partial Snapshot',
+            'contract_snapshot' => ['resource' => [], 'response' => ['shape' => 'single', 'wrapped' => true]],
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['contract_snapshot.response']);
+
+        $this->assertDatabaseMissing('endpoint_examples', ['endpoint_id' => $endpoint->id]);
+    }
+
+    public function test_store_accepts_a_null_response_half_when_no_resource_is_linked(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'No Resource',
+            'contract_snapshot' => ['dto' => [['name' => 'email', 'type' => 'string']], 'resource' => null, 'response' => null],
+        ])->assertStatus(201)
+            ->assertJsonPath('data.contract_snapshot.response', null);
+    }
+
+    public function test_update_accepts_a_null_response_half_when_no_resource_is_linked(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $this->actingAs($user)->putJson("/api/examples/{$example->id}", [
+            'contract_snapshot' => ['dto' => null, 'resource' => null, 'response' => null],
+        ])->assertOk()
+            ->assertJsonPath('data.contract_snapshot.response', null);
+    }
+
+    public function test_update_persists_the_response_half_of_the_contract_snapshot(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $snapshot = ['dto' => null, 'resource' => [], 'response' => ['shape' => 'list', 'wrapped' => true, 'extra' => []]];
+
+        $this->actingAs($user)->putJson("/api/examples/{$example->id}", [
+            'contract_snapshot' => $snapshot,
+        ])->assertOk()
+            ->assertJsonPath('data.contract_snapshot.response.shape', 'list');
+
+        $this->assertEquals($snapshot, $example->fresh()?->contract_snapshot);
+    }
+
     public function test_store_allows_null_contract_snapshot(): void
     {
         $user = User::factory()->create();

@@ -116,6 +116,7 @@ describe('computeContractHealthRows', () => {
       { [dto.id]: fields },
       {},
       {},
+      {},
     )
 
     expect(row.dtoLinked).toBe(true)
@@ -133,6 +134,7 @@ describe('computeContractHealthRows', () => {
       {},
       {},
       { [resource.id]: fields },
+      {},
       {},
     )
 
@@ -158,10 +160,70 @@ describe('computeContractHealthRows', () => {
       { [dto.id]: currentFields },
       {},
       { [endpoint.id]: [freshExample, staleExample] },
+      {},
     )
 
     expect(row.exampleCount).toBe(2)
     expect(row.staleExampleCount).toBe(1)
+  })
+
+  it("counts the endpoint's extra response fields and names its response shape (ADR 030)", () => {
+    const resource = makeResource()
+    const endpoint = makeEndpoint({ resource_id: resource.id, response_shape: 'paginated' })
+    const extra = [
+      makeField({ id: 'x-1', fieldable_type: 'endpoint', fieldable_id: endpoint.id, name: 'message' }),
+      makeField({ id: 'x-2', fieldable_type: 'endpoint', fieldable_id: endpoint.id, name: 'status' }),
+    ]
+
+    const [row] = computeContractHealthRows([endpoint], [resource], {}, {}, { [resource.id]: [] }, {}, { [endpoint.id]: extra })
+
+    expect(row.extraFieldCount).toBe(2)
+    expect(row.responseShape).toBe('Paginated list under data')
+  })
+
+  it('reports no extra fields or shape without a linked Resource', () => {
+    const endpoint = makeEndpoint()
+    const [row] = computeContractHealthRows([endpoint], [], {}, {}, {}, {}, { [endpoint.id]: [makeField()] })
+
+    expect(row.extraFieldCount).toBe(0)
+    expect(row.responseShape).toBeNull()
+  })
+
+  it('flags an example whose response shape or extra fields have changed since capture', () => {
+    const resource = makeResource()
+    const endpoint = makeEndpoint({ resource_id: resource.id, response_shape: 'list' })
+    const resourceFields = [makeField({ fieldable_type: 'resource', fieldable_id: resource.id, name: 'id' })]
+    const snapshotResource = [{ name: 'id', type: 'string' }]
+    const sameShape = makeExample({
+      id: 'ex-same',
+      contract_snapshot: { dto: null, resource: snapshotResource, response: { shape: 'list', wrapped: true, extra: [] } },
+    })
+    const oldShape = makeExample({
+      id: 'ex-old-shape',
+      contract_snapshot: { dto: null, resource: snapshotResource, response: { shape: 'single', wrapped: true, extra: [] } },
+    })
+
+    const [row] = computeContractHealthRows(
+      [endpoint],
+      [resource],
+      {},
+      {},
+      { [resource.id]: resourceFields },
+      { [endpoint.id]: [sameShape, oldShape] },
+      { [endpoint.id]: [] },
+    )
+
+    expect(row.staleExampleCount).toBe(1)
+  })
+
+  it("counts an extra field's edit time in lastModifiedAt", () => {
+    const resource = makeResource()
+    const endpoint = makeEndpoint({ resource_id: resource.id })
+    const extra = [makeField({ fieldable_type: 'endpoint', fieldable_id: endpoint.id, updated_at: '2026-05-01T00:00:00.000000Z' })]
+
+    const [row] = computeContractHealthRows([endpoint], [resource], {}, {}, { [resource.id]: [] }, {}, { [endpoint.id]: extra })
+
+    expect(row.lastModifiedAt).toBe('2026-05-01T00:00:00.000000Z')
   })
 
   // ── Empty / boundary states ─────────────────────────────────────────────────
@@ -169,7 +231,7 @@ describe('computeContractHealthRows', () => {
   it('reports no DTO/resource/examples when nothing is linked or saved', () => {
     const endpoint = makeEndpoint()
 
-    const [row] = computeContractHealthRows([endpoint], [], {}, {}, {}, {})
+    const [row] = computeContractHealthRows([endpoint], [], {}, {}, {}, {}, {})
 
     expect(row.dtoLinked).toBe(false)
     expect(row.dtoFieldCount).toBe(0)
@@ -183,7 +245,7 @@ describe('computeContractHealthRows', () => {
   it('does not crash when an endpoint references a resource_id absent from the resources list', () => {
     const endpoint = makeEndpoint({ resource_id: 'missing-resource' })
 
-    const [row] = computeContractHealthRows([endpoint], [], {}, {}, {}, {})
+    const [row] = computeContractHealthRows([endpoint], [], {}, {}, {}, {}, {})
 
     expect(row.resourceLinked).toBe(false)
   })
@@ -200,6 +262,7 @@ describe('computeContractHealthRows', () => {
       { [dtoA.id]: [makeField()] },
       {},
       {},
+      {},
     )
 
     expect(rows).toHaveLength(2)
@@ -214,7 +277,7 @@ describe('computeContractHealthRows', () => {
   it('reports the endpoint\'s own updated_at as lastModifiedAt when nothing else is linked', () => {
     const endpoint = makeEndpoint({ updated_at: '2026-03-01T00:00:00.000000Z' })
 
-    const [row] = computeContractHealthRows([endpoint], [], {}, {}, {}, {})
+    const [row] = computeContractHealthRows([endpoint], [], {}, {}, {}, {}, {})
 
     expect(row.lastModifiedAt).toBe('2026-03-01T00:00:00.000000Z')
   })
@@ -237,6 +300,7 @@ describe('computeContractHealthRows', () => {
       { [endpoint.id]: dto },
       { [dto.id]: [dtoField] },
       { [resource.id]: [resourceField] },
+      {},
       {},
     )
 

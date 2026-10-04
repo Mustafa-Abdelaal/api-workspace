@@ -89,6 +89,40 @@ describe('ContractHealthTab', () => {
     await waitFor(() => expect(screen.getByText(mockResources[0].name)).toBeInTheDocument())
   })
 
+  it("adds the endpoint's extra response fields to the count and names the shape in the tooltip (ADR 030)", async () => {
+    const endpoint = { ...mockEndpoints[0], resource_id: mockResources[0].id, response_shape: 'paginated' as const }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [endpoint] })),
+      http.get(`${API}/endpoints/:endpointId/response-fields`, ({ params }) =>
+        HttpResponse.json({
+          data: ['message', 'status'].map((name) => ({
+            id: `extra-${name}`,
+            fieldable_id: params.endpointId,
+            fieldable_type: 'endpoint',
+            name,
+            type: 'string',
+            required: true,
+            nullable: false,
+            default_value: null,
+            example: null,
+            description: null,
+            enum_values: null,
+            resource_id: null,
+            created_at: '2026-01-01T00:00:00.000000Z',
+            updated_at: '2026-01-01T00:00:00.000000Z',
+          })),
+        }),
+      ),
+    )
+    renderTab()
+
+    expect(await screen.findByText(/\+ 2 extra/)).toBeInTheDocument()
+    expect(screen.getByTitle(`${mockResources[0].name} — Paginated list under data`)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: `Open ${endpoint.path} — returns ${mockResources[0].name}, Paginated list under data` }),
+    ).toBeInTheDocument()
+  })
+
   // ── Interaction ──────────────────────────────────────────────────────────────
 
   it('opens the endpoint tab when a row is clicked', async () => {

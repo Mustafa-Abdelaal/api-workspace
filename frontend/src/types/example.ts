@@ -1,3 +1,5 @@
+import type { ResponseShape } from '@/types/endpoint'
+
 /** One field's name+type, as it existed on the linked DTO/Resource at Example-capture
  * time (Phase 6.2 P2-7) — a lightweight field-set snapshot, not a full JSON-shape diff. */
 export interface ExampleContractSnapshotField {
@@ -5,11 +7,21 @@ export interface ExampleContractSnapshotField {
   type: string
 }
 
+/** How the endpoint returned its Resource at capture time (ADR 030): its shape, whether it was
+ *  under `data`, and the extra fields the endpoint returns beside it. */
+export interface ExampleContractSnapshotResponse {
+  shape: ResponseShape
+  wrapped: boolean
+  extra: ExampleContractSnapshotField[]
+}
+
 /** `dto`/`resource` are independently nullable — an Example captured against an endpoint
- * with no linked DTO (or no linked Resource) simply has `null` for that half. */
+ * with no linked DTO (or no linked Resource) simply has `null` for that half. `response` is
+ * `null` without a linked Resource and absent on Examples captured before ADR 030. */
 export interface ExampleContractSnapshot {
   dto: ExampleContractSnapshotField[] | null
   resource: ExampleContractSnapshotField[] | null
+  response?: ExampleContractSnapshotResponse | null
 }
 
 export interface EndpointExample {

@@ -7,7 +7,8 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockEndpoints, mockProjects, mockExamples, setMockGlobalVariables } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockProjects, mockExamples, mockResources, setMockGlobalVariables } from '@/test/handlers'
+import { fieldListForEndpointQueryKey } from '@/features/fields/queries/useFieldList'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { RequestPanel } from './RequestPanel'
@@ -152,6 +153,62 @@ describe('RequestPanel', () => {
     await waitFor(() => expect(capturedBody).not.toBeNull())
     expect(capturedBody).toMatchObject({ request_headers: { 'X-Key': '[redacted]' } })
     expect(JSON.stringify(capturedBody)).not.toContain('real-key')
+  })
+
+  describe("captures the endpoint's response shape in a saved Example's contract snapshot (ADR 030)", () => {
+    async function saveExample(endpoint: typeof ep1): Promise<Record<string, unknown>> {
+      const user = userEvent.setup()
+      let capturedBody: Record<string, unknown> | null = null
+      server.use(
+        http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [endpoint, ...mockEndpoints.slice(1)] })),
+        http.get(`${API}/endpoints/:endpointId/response-fields`, ({ params }) =>
+          HttpResponse.json({
+            data: [{
+              id: 'extra-message', fieldable_id: params.endpointId, fieldable_type: 'endpoint', name: 'message', type: 'string',
+              required: true, nullable: false, default_value: null, example: null, description: null, enum_values: null,
+              resource_id: null, created_at: '', updated_at: '',
+            }],
+          }),
+        ),
+        http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+          capturedBody = (await request.json()) as Record<string, unknown>
+          return HttpResponse.json({ data: { ...mockExamples[0], id: '01NEWEXAMPLE0000000000000B' } }, { status: 201 })
+        }),
+      )
+      useExecutionStore.setState({
+        tabs: {
+          [ep1.id]: {
+            status: 'success',
+            response: { status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 5 },
+            error: null,
+            lastExecutedRequest: { method: 'GET', url: 'https://api.example.com/users', headers: {}, body: null },
+          },
+        },
+      })
+      const { queryClient } = renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      if (endpoint.resource_id) {
+        await waitFor(() => expect(queryClient.getQueryData(fieldListForEndpointQueryKey(ep1.id))).toBeDefined())
+      }
+
+      await user.click(screen.getByRole('button', { name: 'Save as example' }))
+      await user.type(screen.getByLabelText('Example name'), 'Shaped')
+      await user.click(screen.getByRole('button', { name: 'Save example' }))
+      await waitFor(() => expect(capturedBody).not.toBeNull())
+      return capturedBody!
+    }
+
+    it('records the shape, the under-data flag and the extra fields when a Resource is linked', async () => {
+      const body = await saveExample({ ...ep1, resource_id: mockResources[0].id, response_shape: 'list', response_wrapped: false })
+      expect(body).toMatchObject({
+        contract_snapshot: { response: { shape: 'list', wrapped: false, extra: [{ name: 'message', type: 'string' }] } },
+      })
+    })
+
+    it('sends a null response half when no Resource is linked', async () => {
+      const body = await saveExample({ ...ep1, resource_id: null })
+      expect(body).toMatchObject({ contract_snapshot: { resource: null, response: null } })
+    })
   })
 
   it('offers Get new token next to a 401 for an Authorization Code endpoint, which signs you in again', async () => {

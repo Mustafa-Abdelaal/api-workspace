@@ -7,7 +7,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
-import { mockUser, mockExamples, mockEndpoints } from '@/test/handlers'
+import { mockUser, mockExamples, mockEndpoints, mockResources } from '@/test/handlers'
 import { ExampleManager } from './ExampleManager'
 
 const API = 'http://localhost:8000/api'
@@ -105,6 +105,28 @@ describe('ExampleManager', () => {
     await waitFor(() => expect(screen.getByText('Stale Example')).toBeInTheDocument())
     expect(screen.getByTitle(/Contract has changed since this was captured/)).toBeInTheDocument()
     expect(screen.getByTitle(/dto\.email \(removed\)/)).toBeInTheDocument()
+  })
+
+  it("shows a drift indicator when the endpoint's response shape has changed since capture (ADR 030)", async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...mockEndpoints[0], resource_id: mockResources[0].id, response_shape: 'list' }] }),
+      ),
+      http.get(`${API}/resources/:resourceId/fields`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/endpoints/:endpointId/response-fields`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/endpoints/:endpointId/examples`, () =>
+        HttpResponse.json({
+          data: [{
+            ...mockExamples[0],
+            name: 'Single Example',
+            contract_snapshot: { dto: null, resource: [], response: { shape: 'single', wrapped: true, extra: [] } },
+          }],
+        }),
+      ),
+    )
+    renderManager()
+
+    expect(await screen.findByTitle(/response shape \(Single object under data -> List under data\)/)).toBeInTheDocument()
   })
 
   // ── Empty state ──────────────────────────────────────────────────────────────

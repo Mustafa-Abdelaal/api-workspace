@@ -10,7 +10,7 @@ import { buildExampleDraftSeed } from '@/lib/exampleDraftSeed'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
-import { useFieldListForDTO, useFieldListForResource } from '@/features/fields/queries/useFieldList'
+import { useFieldListForDTO, useFieldListForEndpoint, useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
@@ -37,6 +37,7 @@ import type { ParsedCurl } from '@/lib/parseCurl'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { ExecutionRequest } from '@/types/execution'
+import { responseSnapshotOf } from '@/lib/exampleContractDrift'
 import type { ExampleContractSnapshot } from '@/types/example'
 import type { BaseUrlSource } from '@/lib/interpolation'
 
@@ -121,9 +122,11 @@ export function RequestPanel({
   const { data: resources } = useResourceList(tab.projectId)
   const linkedResource = resources?.find((r) => r.id === endpoint?.resource_id)
   const { data: resourceFields } = useFieldListForResource(linkedResource?.id)
+  const { data: extraFields } = useFieldListForEndpoint(linkedResource ? endpoint?.id : null)
   const contractSnapshot: ExampleContractSnapshot = {
     dto: dto ? (dtoFields ?? []).map((f) => ({ name: f.name, type: f.type })) : null,
     resource: linkedResource ? (resourceFields ?? []).map((f) => ({ name: f.name, type: f.type })) : null,
+    response: linkedResource ? responseSnapshotOf(endpoint, extraFields) : null,
   }
 
   // Draft-vs-saved diff — the single source of truth for the unsaved-changes dot

@@ -10,8 +10,8 @@ import { useCreateExample, useDeleteExample } from '@/features/examples/queries/
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
-import { useFieldListForDTO, useFieldListForResource } from '@/features/fields/queries/useFieldList'
-import { computeExampleContractDrift } from '@/lib/exampleContractDrift'
+import { useFieldListForDTO, useFieldListForEndpoint, useFieldListForResource } from '@/features/fields/queries/useFieldList'
+import { computeExampleContractDrift, responseSnapshotOf } from '@/lib/exampleContractDrift'
 import { exampleTabId } from '@/lib/exampleDraftSeed'
 import { methodColorClass, formatTimestamp } from '@/components/journal/journalUtils'
 import { JsonBlock } from '@/components/ReadableJson'
@@ -52,6 +52,8 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
   const currentResourceFields = linkedResource
     ? (resourceFields ?? []).map((f) => ({ name: f.name, type: f.type }))
     : null
+  const { data: extraFields } = useFieldListForEndpoint(linkedResource ? endpoint?.id : null)
+  const currentResponse = linkedResource ? responseSnapshotOf(endpoint, extraFields) : null
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingExample, setEditingExample] = useState<EndpointExample | undefined>(undefined)
@@ -64,7 +66,7 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
   // Derive from live cache so edits to an example immediately reflect in the preview.
   const selectedExample = sorted.find((e) => e.id === selectedExampleId) ?? null
   const selectedExampleDrift = selectedExample
-    ? computeExampleContractDrift(selectedExample.contract_snapshot, currentDtoFields, currentResourceFields)
+    ? computeExampleContractDrift(selectedExample.contract_snapshot, currentDtoFields, currentResourceFields, currentResponse)
     : null
 
   // Opens the example in its own tab (like Postman) instead of overwriting this endpoint
@@ -175,7 +177,7 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
           !isError &&
           sorted.map((example) => {
             const method = example.request_method ?? endpoint?.method
-            const drift = computeExampleContractDrift(example.contract_snapshot, currentDtoFields, currentResourceFields)
+            const drift = computeExampleContractDrift(example.contract_snapshot, currentDtoFields, currentResourceFields, currentResponse)
             return (
             <div
               key={example.id}
