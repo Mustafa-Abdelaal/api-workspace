@@ -624,7 +624,7 @@ export function RequestPanel({
                 {responseResult.status >= 200 && responseResult.status < 300 && (
                   <button
                     className={cn(
-                      'h-7 px-2 text-xs rounded-sm transition-colors',
+                      'h-7 px-2 text-xs rounded-sm transition-colors inline-flex items-center gap-1.5',
                       // No linked Resource yet — this is the entry point to the product's
                       // signature response-to-contract loop, so it gets real presence instead
                       // of competing on equal footing with "Save as Example" (2026-08-21 UX
