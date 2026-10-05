@@ -29,7 +29,7 @@ use Throwable;
  * `SourceSync\OpenApiMapper`, then writes each row through its owning service. Endpoints are
  * updated by `source_key` instead of being duplicated, and only `added`/`changed` ones are
  * written; an import where nothing was added, changed or removed writes nothing but the missing
- * server seeds. A push also stores its source's contract (an environment, or the Manual push)
+ * server and variable seeds. A push also stores its source's contract (an environment, or the Manual push)
  * and detects changes against it (ADR 031).
  */
 class OpenApiImportService
@@ -41,6 +41,7 @@ class OpenApiImportService
         private readonly IntegrationContractService $integrationContractService,
         private readonly EnvironmentService $environmentService,
         private readonly ProjectVariableService $projectVariableService,
+        private readonly EnvironmentVariableService $environmentVariableService,
         private readonly FolderService $folderService,
         private readonly EndpointService $endpointService,
         private readonly ResourceService $resourceService,
@@ -247,15 +248,23 @@ class OpenApiImportService
         return $result;
     }
 
-    /** An absolute server URL seeds an empty base URL; server variables become project variables.
-     *  Neither is ever overwritten, so this runs even when nothing else changed. */
+    /** An absolute server URL seeds an empty base URL; every `{{name}}` the plan writes becomes an
+     *  environment variable in every environment, from its server variable's default (ADR 032). A
+     *  name the project already has as a project variable is left alone, since an empty environment
+     *  value would shadow it, and a project without environments gets a project variable instead.
+     *  Nothing is ever overwritten, so this runs even when nothing else changed. */
     private function seedServers(Project $project, ImportPlan $plan): void
     {
         if ($plan->baseUrl !== null) {
             $this->projectService->seedBaseUrlForImport($project, $plan->baseUrl);
         }
-        foreach ($plan->serverVariables as $name => $default) {
-            $this->projectVariableService->createIfMissingForImport($project, $name, $default);
+        foreach ($plan->variables() as $name => $default) {
+            if ($this->projectVariableService->existsForImport($project, $name)) {
+                continue;
+            }
+            if (! $this->environmentVariableService->createInEveryEnvironmentForImport($project, $name, $default)) {
+                $this->projectVariableService->createIfMissingForImport($project, $name, $default);
+            }
         }
     }
 

@@ -59,12 +59,18 @@ class ProjectVariableService extends BaseService
         $projectVariable->delete();
     }
 
-    /** Import path (ADR 028 §1): a server variable becomes a project variable from its
-     *  default, only if the project has none with that key yet (ADR 028 §4). */
-    public function createIfMissingForImport(Project $project, string $key, string $value): void
+    /** Import path (ADR 032): whether the project already defines `$key` (case-insensitively, per
+     *  the collation), in which case the import adds no environment variable that would shadow it. */
+    public function existsForImport(Project $project, string $key): bool
     {
-        $exists = $this->getQuery()->where('project_id', $project->id)->where('key', $key)->exists();
-        if (! $exists) {
+        return $this->getQuery()->where('project_id', $project->id)->where('key', $key)->exists();
+    }
+
+    /** Import path (ADR 032): a `{{name}}` becomes a project variable only when the project has no
+     *  environment to mirror it into, and only if the project has none with that key yet. */
+    public function createIfMissingForImport(Project $project, string $key, ?string $value): void
+    {
+        if (! $this->existsForImport($project, $key)) {
             $this->getQuery()->create(['project_id' => $project->id, 'key' => $key, 'value' => $value]);
         }
     }

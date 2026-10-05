@@ -60,7 +60,7 @@ class OpenApiMapperTest extends TestCase
         $this->fail("No field {$name}");
     }
 
-    public function test_keys_normalize_parameters_and_server_variables_become_project_variables(): void
+    public function test_keys_normalize_parameters_and_server_variables_become_variables(): void
     {
         $plan = $this->map(
             ['/{tenant}/api/v1/customers/{customer}/notes/{note?}' => ['get' => ['responses' => []]]],
@@ -73,6 +73,28 @@ class OpenApiMapperTest extends TestCase
         $this->assertSame(['customer', 'note'], $endpoint->pathParamKeys);
         $this->assertSame(['tenant' => 'acme'], $plan->serverVariables);
         $this->assertNull($plan->baseUrl, 'a relative server URL seeds nothing');
+    }
+
+    public function test_every_placeholder_the_plan_writes_is_a_variable(): void
+    {
+        $long = str_repeat('x', 256);
+        $plan = $this->map([
+            '/{tenant}/api/v1/customers' => [
+                'get' => ['parameters' => [
+                    ['name' => 'token', 'in' => 'query', 'example' => '{{ token }}'],
+                    ['name' => 'long', 'in' => 'query', 'example' => '{{'.$long.'}}'],
+                    ['name' => 'blank', 'in' => 'query', 'example' => "{{ }} {{\t}}"],
+                ], 'responses' => []],
+                'post' => ['requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'object', 'properties' => [
+                    'api_key' => ['type' => 'string', 'example' => 'Key {{api_key}}'],
+                    'base' => ['type' => 'string', 'example' => '{{baseUrl}}'],
+                ]]]]], 'responses' => []],
+            ],
+        ], extra: ['servers' => [['url' => 'https://{host}/api', 'variables' => ['host' => ['default' => 'rx.test'], 'tenant' => ['default' => 'acme']]]]]);
+
+        // Server variables first, with their defaults; then each other name once, empty. `baseUrl` is reserved;
+        // a blank or over-long name is no variable.
+        $this->assertSame(['host' => 'rx.test', 'tenant' => 'acme', 'token' => null, 'api_key' => null], $plan->variables());
     }
 
     public function test_an_absolute_server_url_becomes_the_base_url(): void

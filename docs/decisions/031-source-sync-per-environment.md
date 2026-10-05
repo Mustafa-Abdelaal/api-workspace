@@ -102,7 +102,7 @@ A project that never sends `environment` keeps Phase 1's behavior for endpoints,
 
 `docs/source-sync.md` §10.4 planned to seed a base URL per environment from `source.app_url`. That plan is dropped. Since 2026-09-12, a project has exactly one Base URL. A Project- or Environment-scope `baseUrl` variable is reserved and hidden, and a different host per environment is deliberately not supported (`isReservedBaseUrlKey`, the `BaseUrlSource` comment in `frontend/src/lib/interpolation.ts`, `docs/handbook/user-guide/project-management.md`). Seeding a per-environment base URL would reverse a product decision, so it needs the user first.
 
-A push with an environment seeds what Phase 1 seeds (ADR 028 §4: an empty project Base URL from an absolute `servers[0].url`, and project variables from server variables), and nothing per environment. `source.app_url` is stored with the contract's `source` and shown on the Integrations tab.
+A push with an environment seeds what Phase 1 seeds (ADR 028 §4: an empty project Base URL from an absolute `servers[0].url`, and project variables from server variables), and nothing per environment. *(Amended by ADR 032: every `{{name}}` the import writes, server variables included, becomes an environment variable in every environment.)* `source.app_url` is stored with the contract's `source` and shown on the Integrations tab.
 
 ### 6. Reading it, and removing a source
 

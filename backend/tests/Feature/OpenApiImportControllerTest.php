@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Endpoint;
+use App\Models\Environment;
+use App\Models\EnvironmentVariable;
 use App\Models\IntegrationContract;
 use App\Models\Project;
 use App\Models\ProjectIntegration;
@@ -92,6 +94,53 @@ class OpenApiImportControllerTest extends TestCase
         $this->assertSame('/{{tenant}}/api/v1/customers', $index->path);
         $this->assertSame(Resource::where('source_key', 'schema:CustomerResource')->value('id'), $index->resource_id);
         $this->assertSame('acme', ProjectVariable::where('project_id', $this->project->id)->where('key', 'tenant')->value('value'));
+    }
+
+    public function test_every_placeholder_becomes_a_variable_in_every_environment(): void
+    {
+        $development = Environment::factory()->create(['project_id' => $this->project->id, 'name' => 'development']);
+        $production = Environment::factory()->create(['project_id' => $this->project->id, 'name' => 'production']);
+        EnvironmentVariable::factory()->create(['environment_id' => $development->id, 'key' => 'token', 'value' => 'mine']);
+        ProjectVariable::factory()->create(['project_id' => $this->project->id, 'key' => 'region', 'value' => 'eu']);
+
+        $paths = $this->spec()['paths'];
+        $paths['/{tenant}/api/v1/customers']['get']['parameters'] = [
+            ['name' => 'token', 'in' => 'query', 'example' => '{{Token}}'],
+            ['name' => 'region', 'in' => 'query', 'example' => '{{ region }}'],
+            ['name' => 'base', 'in' => 'query', 'example' => '{{baseUrl}}'],
+        ];
+        $paths['/{tenant}/api/v1/customers']['post'] = [
+            'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'object', 'properties' => [
+                'api_key' => ['type' => 'string', 'example' => '{{api_key}}'],
+                'token' => ['type' => 'string', 'example' => '{{token}}'],
+            ]]]]],
+            'responses' => ['204' => ['description' => '']],
+        ];
+
+        $this->actingAs($this->owner)
+            ->postJson("/api/projects/{$this->project->id}/openapi-import", ['spec' => $this->spec($paths)])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied');
+
+        $variables = fn (Environment $environment) => EnvironmentVariable::where('environment_id', $environment->id)->orderBy('key')->pluck('value', 'key')->all();
+        // A server variable gets its default; any other placeholder an empty value. `{{Token}}` is the
+        // `token` the development environment already has (the key collation is case-insensitive), and
+        // its value stays. `region` is a project variable already and `baseUrl` is reserved.
+        $this->assertSame(['api_key' => null, 'tenant' => 'acme', 'token' => 'mine'], $variables($development));
+        $this->assertSame(['api_key' => null, 'tenant' => 'acme', 'token' => null], $variables($production), 'added as the `token` development has');
+        $this->assertSame(['region' => 'eu'], ProjectVariable::where('project_id', $this->project->id)->pluck('value', 'key')->all());
+    }
+
+    public function test_a_project_without_environments_gets_project_variables_instead(): void
+    {
+        $paths = $this->spec()['paths'];
+        $paths['/api/health']['get']['parameters'] = [['name' => 'token', 'in' => 'query', 'example' => '{{token}}']];
+
+        $this->actingAs($this->owner)
+            ->postJson("/api/projects/{$this->project->id}/openapi-import", ['spec' => $this->spec($paths)])
+            ->assertStatus(200);
+
+        $this->assertSame(['tenant' => 'acme', 'token' => null], ProjectVariable::where('project_id', $this->project->id)->orderBy('key')->pluck('value', 'key')->all());
     }
 
     public function test_a_member_who_may_edit_can_import(): void

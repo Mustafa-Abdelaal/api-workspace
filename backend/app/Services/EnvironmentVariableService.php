@@ -5,6 +5,7 @@ namespace App\Services;
 use App\DataTransferObjects\EnvironmentVariableDTO;
 use App\Models\Environment;
 use App\Models\EnvironmentVariable;
+use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -72,6 +73,27 @@ class EnvironmentVariableService extends BaseService
         $environmentVariable->delete();
 
         $this->deleteKeyOnSiblings($environment, $key);
+    }
+
+    /** Import path (ADR 032): adds `$key` with `$value` to every environment of the project that
+     *  doesn't have it yet, so the key set stays mirrored; an existing value is never overwritten.
+     *  The lookup follows the case-insensitive collation, and a key some environment already has
+     *  in another casing is added in that casing, since `{{…}}` resolves case-sensitively. False
+     *  when the project has no environment to add it to. */
+    public function createInEveryEnvironmentForImport(Project $project, string $key, ?string $value): bool
+    {
+        $environmentIds = $project->environments()->pluck('id');
+        if ($environmentIds->isEmpty()) {
+            return false;
+        }
+
+        $existing = $this->getQuery()->whereIn('environment_id', $environmentIds)->where('key', $key)->get(['environment_id', 'key']);
+        $spelling = $existing->contains('key', $key) ? $key : ($existing->first()->key ?? $key);
+        foreach ($environmentIds->diff($existing->pluck('environment_id')) as $environmentId) {
+            $this->getQuery()->create(['environment_id' => $environmentId, 'key' => $spelling, 'value' => $value]);
+        }
+
+        return true;
     }
 
     /** Keeps every environment in the project holding the same set of variable keys

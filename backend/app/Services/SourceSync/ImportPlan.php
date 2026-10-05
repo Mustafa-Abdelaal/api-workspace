@@ -5,6 +5,9 @@ namespace App\Services\SourceSync;
 /** Everything an OpenAPI document asks of a project, built without touching the database. */
 final class ImportPlan
 {
+    /** The `key` column's length. */
+    private const MAX_VARIABLE_LENGTH = 255;
+
     public function __construct(
         /** @var list<PlannedEndpoint> in document order, duplicate keys dropped */
         public readonly array $endpoints,
@@ -15,6 +18,36 @@ final class ImportPlan
         /** @var array<string, string> server variable name => default */
         public readonly array $serverVariables,
     ) {}
+
+    /**
+     * Every `{{name}}` in the plan (ADR 032): in the base URL and every endpoint's path, query-param
+     * values and body, whether or not this import writes them, plus every server variable. Each maps to its server
+     * variable's default, or null. `baseUrl` is reserved for the Base URL, so it is left out.
+     *
+     * @return array<string, ?string>
+     */
+    public function variables(): array
+    {
+        $texts = [$this->baseUrl ?? ''];
+        foreach ($this->endpoints as $endpoint) {
+            $texts[] = $endpoint->path;
+            $texts[] = $endpoint->body ?? '';
+            foreach ($endpoint->queryParams as $param) {
+                $texts[] = $param['value'];
+            }
+        }
+
+        $variables = $this->serverVariables;
+        preg_match_all('/\{\{\s*([^{}\s][^{}\r\n]*?)\s*}}/', implode("\n", $texts), $matches);
+        foreach ($matches[1] as $name) {
+            if (mb_strlen($name) <= self::MAX_VARIABLE_LENGTH) {
+                $variables[$name] ??= null;
+            }
+        }
+        unset($variables['baseUrl']);
+
+        return $variables;
+    }
 
     /**
      * The plan as a push source stores it (ADR 031 §2): per endpoint key its contract parts, its

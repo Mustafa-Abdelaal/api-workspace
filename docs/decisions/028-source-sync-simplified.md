@@ -95,7 +95,7 @@ Postboy reads **no** `x-postboy` field. A root `x-postboy.schema_version`, if pr
 - **Servers and paths:**
   - An **absolute** `servers[0].url` seeds the project's `base_url` if it is empty, and is never overwritten.
   - A **relative** one (`/`) seeds nothing.
-  - A path segment `{name}` declared under `servers[0].variables` becomes `{{name}}`, with no `path_params` key. A project variable `name` is created from its `default` if it doesn't exist yet.
+  - A path segment `{name}` declared under `servers[0].variables` becomes `{{name}}`, with no `path_params` key. A project variable `name` is created from its `default` if it doesn't exist yet. *(Amended by ADR 032: it, and every other `{{name}}` the import writes, becomes an environment variable in every environment.)*
   - Any other `{x}` / `{x?}` becomes `:x` and a `path_params` key.
 - **Request DTO:** from `requestBody` (JSON or multipart). A root `$ref` is resolved inline into the DTO's fields. It doesn't become a Resource.
 - **Schema resolution, at every level** (response root, fields and request bodies alike):

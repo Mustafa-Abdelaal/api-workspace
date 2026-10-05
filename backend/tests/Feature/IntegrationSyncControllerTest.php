@@ -579,7 +579,9 @@ class IntegrationSyncControllerTest extends TestCase
 
         $created = $this->environmentsNamed('production')->sole();
         $this->assertFalse($created->is_active);
-        $this->assertSame([['token', null]], $created->variables()->get()->map(fn ($variable) => [$variable->key, $variable->value])->all());
+        // Its siblings' `token`, empty; then the server variable `tenant`, mirrored into every environment (ADR 032).
+        $this->assertSame([['tenant', 'acme'], ['token', null]], $created->variables()->orderBy('key')->get()->map(fn ($variable) => [$variable->key, $variable->value])->all());
+        $this->assertSame([['tenant', 'acme'], ['token', 'secret']], $capitalized->variables()->orderBy('key')->get()->map(fn ($variable) => [$variable->key, $variable->value])->all());
         $this->assertSame(1, $this->environmentsNamed('Production')->count(), 'Production is a different environment');
 
         $contract = $this->contractOf('production');

@@ -146,12 +146,12 @@ A sender whose API lives under more than one base path (RX: the tenant API under
 
 A relative `servers[0].url` (`/`) means the sender leaves the base URL to the Postboy user: Postboy seeds no base URL from it, and requests go to the project's own base URL.
 
-A path segment `{name}` whose `name` is declared under `servers[0].variables` is a **server variable, not a path parameter**. The sender declares no `in: path` parameter for it. Postboy writes the segment as `{{name}}` (a project variable, created from the server variable's `default` if it doesn't exist yet, never overwritten) instead of `:name`, and adds no `path_params` key for it.
+A path segment `{name}` whose `name` is declared under `servers[0].variables` is a **server variable, not a path parameter**. The sender declares no `in: path` parameter for it. Postboy writes the segment as `{{name}}` (a variable in every environment, created from the server variable's `default` if it doesn't exist yet, never overwritten — ADR 032) instead of `:name`, and adds no `path_params` key for it.
 
 ```
 servers[0] = { "url": "/", "variables": { "tenant": { "default": "" } } }
 path       = /{tenant}/api/v1/customers/{customer}
-Postboy    → path /{{tenant}}/api/v1/customers/:customer, path_params { "customer": "" }, project variable "tenant"
+Postboy    → path /{{tenant}}/api/v1/customers/:customer, path_params { "customer": "" }, variable "tenant" in every environment
 ```
 
 ### Responses
@@ -295,7 +295,7 @@ Token format proposal: `pbi_` + 40 random characters. The token is shown **once*
 | `auth_type` | on create only: `security: []` on the operation → `none`, otherwise `inherit` (project Default Auth) | user-owned after create |
 | `headers` | not mapped. Header parameters are ignored in Phase 1. | user-owned |
 
-**Servers.** If the project's `base_url` is empty, set it from `servers[0].url`, converting each server variable `{name}` to Postboy's `{{name}}`. For each server variable, create a **project variable** with its `default` value **if it doesn't exist yet**. Never overwrite either. (For PMS: `https://host/{tenant}/api` → `https://host/{{tenant}}/api` + project variable `tenant`.) Phase 2 changes this (§10.4).
+**Servers.** If the project's `base_url` is empty, set it from `servers[0].url`, converting each server variable `{name}` to Postboy's `{{name}}`. For each server variable, create a **project variable** with its `default` value **if it doesn't exist yet**. Never overwrite either. (For PMS: `https://host/{tenant}/api` → `https://host/{{tenant}}/api` + project variable `tenant`.) Phase 2 changes this (§10.4). *(Superseded by ADR 032: every `{{name}}` the import writes becomes an environment variable in every environment.)*
 
 **Adoption on the first sync.** If an existing **manual** endpoint in the project has the same method and normalized path as an incoming operation, link it instead of creating a duplicate. The contract gets overwritten, and everything user-owned plus its current folder is kept (it counts as a person's placement). The response lists these as `"change": "adopted"`, so a dry run previews them.
 
