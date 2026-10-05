@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,8 @@ import { FieldRow } from './FieldRow'
 import { NewFieldRow } from './NewFieldRow'
 import { AlsoOnEnvironments } from './FieldEnvironmentNotes'
 import { compareFields, type FieldComparison } from '@/lib/sourceFieldDiff'
-import { FIELD_ROW_GRID, defaultForm, type FieldForm } from './fieldFormUtils'
+import { FIELD_DETAILS_HEADER, FIELD_ROW_GRID, defaultForm, type FieldForm } from './fieldFormUtils'
+import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import type { FieldSide } from './FieldFlags'
 import { cn } from '@/lib/utils'
 import type { Field, CreateFieldPayload, UpdateFieldPayload } from '@/types/field'
@@ -88,6 +89,9 @@ export function FieldTable({
   // "Add field" collapsed after each field, forcing a full network round trip and a
   // re-click on a relocated "Add field" button before the next one could be typed.
   const [pendingRows, setPendingRows] = useState<PendingRow[]>([])
+  // Escape or Cancel removes the last pending row and its focused input with it; focus goes back to Add.
+  const addButtonRef = useRef<HTMLButtonElement>(null)
+  useFocusOnClose(pendingRows.length > 0, addButtonRef)
 
   function addPendingRow() {
     setPendingRows((rows) => [...rows, { id: crypto.randomUUID(), form: defaultForm() }])
@@ -142,7 +146,7 @@ export function FieldTable({
   }
 
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="@container flex flex-col gap-0.5">
       {/* Loading */}
       {isLoading && (
         <div className="flex flex-col gap-1 px-2 py-1">
@@ -167,7 +171,7 @@ export function FieldTable({
             <span role="columnheader">Field</span>
             <span role="columnheader">Type</span>
             <span role="columnheader"><span className="sr-only">Presence</span></span>
-            <span role="columnheader">Details</span>
+            <span role="columnheader" className={FIELD_DETAILS_HEADER}>Details</span>
             <span role="columnheader"><span className="sr-only">Actions</span></span>
           </div>
           {fields!.map((field) => (
@@ -197,6 +201,7 @@ export function FieldTable({
           form={row.form}
           onChange={(patch) => updatePendingRow(row.id, patch)}
           onRemove={() => removePendingRow(row.id)}
+          onSubmit={handleSaveAll}
           isPending={isCreating}
           autoFocus={index === pendingRows.length - 1}
         />
@@ -206,11 +211,13 @@ export function FieldTable({
       {canEdit && (
         <div className="pt-1 flex items-center gap-2">
           <Button
+            ref={addButtonRef}
             variant="ghost"
             size="sm"
             className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
             onClick={addPendingRow}
             disabled={isLoading || isPending || isCreating}
+            focusableWhenDisabled
           >
             <Plus size={12} />
             {addLabel}

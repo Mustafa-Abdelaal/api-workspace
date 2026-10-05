@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { formatExactTime } from '@/lib/formatTime'
 import { EndpointSourceBadges } from './EndpointSourceBadges'
 
 describe('EndpointSourceBadges', () => {
@@ -29,6 +30,6 @@ describe('EndpointSourceBadges', () => {
     await userEvent.keyboard('{Enter}')
 
     expect(await screen.findByText(/no longer\s+included this endpoint/)).toBeInTheDocument()
-    expect(screen.getByText(new RegExp(new Date('2026-09-30T12:00:00.000000Z').toLocaleString().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(formatExactTime('2026-09-30T12:00:00.000000Z')))).toBeInTheDocument()
   })
 })

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { formatExactTime } from '@/lib/formatTime'
 import { IntegrationsTab } from './IntegrationsTab'
 import { server } from '@/test/server'
 import { mockEndpoints, mockToken } from '@/test/handlers'
@@ -126,6 +127,17 @@ describe('IntegrationsTab', () => {
     ).toBeInTheDocument()
     expect(screen.getByText(`PUT ${API}/integrations/pms/sync`)).toBeInTheDocument()
     expect(screen.queryByText(/^pbi_/)).not.toBeInTheDocument()
+  })
+
+  it('shows when the last push arrived as relative text, with the exact time on hover', async () => {
+    const iso = new Date(Date.now() - 5 * 60 * 1000).toISOString()
+    mockList([{ ...pms, last_synced_at: iso }])
+    renderTab()
+
+    const time = await screen.findByText('5 minutes ago')
+    expect(time.tagName).toBe('TIME')
+    expect(time).toHaveAttribute('datetime', iso)
+    expect(time).toHaveAttribute('title', formatExactTime(iso))
   })
 
   it('shows the last push readably: outcome, counts and the source it came from', async () => {

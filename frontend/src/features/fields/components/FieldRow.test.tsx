@@ -73,7 +73,7 @@ describe('FieldRow — view mode', () => {
     const enumField: Field = { ...mockField, type: 'enum', default_value: 'user', enum_values: ['admin', 'user'], example: 'admin' }
     render(<FieldRow side="request" field={enumField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
     expect(screen.getByTitle('Default: user')).toBeInTheDocument()
-    expect(screen.getByTitle('One of: admin | user')).toBeInTheDocument()
+    expect(screen.getByText('admin | user')).toBeInTheDocument()
     expect(screen.getByTitle('Example: admin')).toBeInTheDocument()
   })
 
@@ -99,6 +99,46 @@ describe('FieldRow — edit mode', () => {
     expect(screen.getByRole('textbox', { name: 'Field name' })).toHaveFocus()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('button', { name: 'Edit field email' })).toHaveFocus()
+  })
+
+  it('Enter in an input saves, and Escape cancels back to the Edit button', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Edit field email' }))
+    await user.type(screen.getByRole('textbox', { name: 'Field name' }), '_address{Enter}')
+    expect(onUpdate).toHaveBeenCalledWith('field-1', expect.objectContaining({ name: 'email_address' }))
+
+    await user.click(screen.getByRole('button', { name: 'Edit field email' }))
+    await user.type(screen.getByRole('textbox', { name: 'Field name' }), 'x{Escape}')
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Edit field email' })).toHaveFocus()
+  })
+
+  it('keeps Enter for newlines in the description and saves it with Ctrl+Enter', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Edit field email' }))
+    await user.type(screen.getByRole('textbox', { name: 'Description' }), 'line one{Enter}line two')
+    expect(onUpdate).not.toHaveBeenCalled()
+
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(onUpdate).toHaveBeenCalledWith('field-1', expect.objectContaining({ description: 'line one\nline two' }))
+  })
+
+  it('does not save on Enter while the name is empty', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    render(<FieldRow side="request" field={mockField} canEdit onUpdate={onUpdate} onDelete={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Edit field email' }))
+    await user.clear(screen.getByRole('textbox', { name: 'Field name' }))
+    await user.keyboard('{Enter}')
+
+    expect(onUpdate).not.toHaveBeenCalled()
   })
 
   it('switches to edit mode on Edit button click', async () => {

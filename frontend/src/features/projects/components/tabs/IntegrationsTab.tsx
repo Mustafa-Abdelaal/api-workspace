@@ -26,6 +26,7 @@ import { useSourceEnvironments } from '@/features/projects/queries/useSourceEnvi
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { ApiError, BASE_URL } from '@/lib/api'
 import { toastApiError } from '@/lib/toastError'
+import { formatExactTime, formatRelativeTime } from '@/lib/formatTime'
 import { cn } from '@/lib/utils'
 import type { IntegrationPushStatus, Project, ProjectIntegration } from '@/types/project'
 import type { IntegrationContract, SourceEnvironments } from '@/types/sourceEnvironments'
@@ -34,6 +35,16 @@ import type { Endpoint } from '@/types/endpoint'
 /** The URL a backend pushes its contract to (wire contract: `PUT /api/integrations/{key}/sync`). */
 function syncUrl(key: string): string {
   return new URL(`${BASE_URL}/integrations/${key}/sync`, window.location.origin).toString()
+}
+
+/** A timestamp as relative text with the exact moment on hover, in a real `<time>`. */
+function Time({ iso }: { iso: string }) {
+  return <time dateTime={iso} title={formatExactTime(iso)}>{formatRelativeTime(iso)}</time>
+}
+
+/** Push `source` keys are the sender's snake_case; show the ones people read as words. */
+function sourceLabel(name: string): string {
+  return name === 'app_url' ? 'app URL' : name
 }
 
 const PUSH_STATUS: Record<IntegrationPushStatus, { label: string; Icon: typeof CheckCircle2; className: string }> = {
@@ -72,7 +83,7 @@ function LastPush({ integration }: { integration: ProjectIntegration }) {
           <dl role="group" aria-labelledby={`pushed-from-${integration.id}`} className="flex flex-wrap gap-x-3 gap-y-0.5 min-w-0">
             {source.map(([name, value]) => (
               <div key={name} className="flex gap-1 min-w-0">
-                <dt>{name}</dt>
+                <dt>{sourceLabel(name)}</dt>
                 <dd className="font-mono text-foreground truncate max-w-60" title={value}>{value}</dd>
               </div>
             ))}
@@ -167,7 +178,7 @@ function SourceContracts({ integration, projectId, isOwner }: SourceContractsPro
                 <p className="flex items-center gap-1.5 flex-wrap">
                   <span className={cn('font-medium', !contract.environment && 'italic')}>{label}</span>
                   {contract.synced_at && (
-                    <span className="text-muted-foreground">· {new Date(contract.synced_at).toLocaleString()}</span>
+                    <span className="text-muted-foreground">· <Time iso={contract.synced_at} /></span>
                   )}
                 </p>
                 {summary && (
@@ -187,14 +198,16 @@ function SourceContracts({ integration, projectId, isOwner }: SourceContractsPro
                 )}
               </div>
               {isOwner && (
-                <button
-                  type="button"
-                  className="w-6 h-6 shrink-0 flex items-center justify-center text-muted-foreground hover:text-destructive rounded-sm"
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="shrink-0 text-muted-foreground hover:text-destructive"
                   onClick={() => { setRemoving(contract); setConfirming(true) }}
                   aria-label={`Remove the ${label} contract`}
+                  title="Remove contract"
                 >
                   <Trash2 size={12} />
-                </button>
+                </Button>
               )}
             </li>
           )
@@ -258,14 +271,15 @@ function IssuedToken({ integrationKey, token, onDone }: IssuedTokenProps) {
         <code className="flex-1 min-w-0 font-mono text-[11px] break-all bg-background border border-border/50 rounded px-1.5 py-1">
           {revealed ? token : `pbi_${'•'.repeat(12)}${token.slice(-4)}`}
         </code>
-        <button
-          type="button"
-          className="w-6 h-6 shrink-0 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="shrink-0 text-muted-foreground hover:text-foreground"
           onClick={() => setRevealed((v) => !v)}
           aria-label={revealed ? 'Hide token' : 'Show token'}
         >
           {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
-        </button>
+        </Button>
         <CopyValueButton value={token} label="token" className="opacity-100" />
       </div>
       <div className="flex justify-end">
@@ -296,13 +310,11 @@ function IntegrationRow({ integration, projectId, isOwner, onTokenIssued, onDele
       <div className="flex items-start gap-3 py-2">
         <KeyRound size={14} className="shrink-0 mt-0.5 text-muted-foreground" />
         <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-          <p className="text-xs font-mono font-medium truncate" title={integration.key}>{integration.key}</p>
+          <p className="text-sm font-mono font-semibold truncate" title={integration.key}>{integration.key}</p>
           <p className="text-[11px] text-muted-foreground">
             Token ending in <span className="font-mono">{integration.token_last_four}</span>
             {' · '}
-            {integration.last_synced_at
-              ? `Last push ${new Date(integration.last_synced_at).toLocaleString()}`
-              : 'No pushes yet'}
+            {integration.last_synced_at ? <>Last push <Time iso={integration.last_synced_at} /></> : 'No pushes yet'}
           </p>
           <div className="flex items-center gap-1 min-w-0">
             <p className="text-[11px] text-muted-foreground font-mono truncate" title={url}>
@@ -315,22 +327,26 @@ function IntegrationRow({ integration, projectId, isOwner, onTokenIssued, onDele
         </div>
         {isOwner && (
           <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-muted-foreground hover:text-foreground"
               onClick={() => setConfirming('rotate')}
               aria-label={`Rotate token for ${integration.key}`}
+              title="Rotate token"
             >
               <RefreshCw size={12} />
-            </button>
-            <button
-              type="button"
-              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-destructive rounded-sm"
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-muted-foreground hover:text-destructive"
               onClick={() => setConfirming('delete')}
               aria-label={`Delete integration ${integration.key}`}
+              title="Delete integration"
             >
               <Trash2 size={12} />
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -483,7 +499,7 @@ export function IntegrationsTab({ project }: IntegrationsTabProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[11px] text-muted-foreground leading-relaxed">
+      <p className="max-w-prose text-[11px] text-muted-foreground leading-relaxed">
         A backend can push its OpenAPI contract to this project. Postboy then creates and updates the
         project&apos;s endpoints, request schemas and resources from it. Each integration has a key that
         identifies the project and a secret token that authorizes the push.

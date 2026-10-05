@@ -47,6 +47,21 @@ describe('DTOManager — no DTO (empty state)', () => {
     expect(screen.getByRole('button', { name: /generate from body/i })).toBeInTheDocument()
   })
 
+  it('says a GET has no body instead of offering a Generate button that can never run', async () => {
+    renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} canEdit method="GET" />)
+
+    expect(await screen.findByText(/GET requests don’t carry a body/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /generate from body/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^add one anyway$/i })).toBeInTheDocument()
+  })
+
+  it('keeps the Generate action on a POST with no schema yet', async () => {
+    renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} canEdit method="POST" />)
+
+    expect(await screen.findByRole('button', { name: /generate from body/i })).toBeInTheDocument()
+    expect(screen.queryByText(/don’t carry a body/i)).not.toBeInTheDocument()
+  })
+
   it('renders the empty state without logging any console errors', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {

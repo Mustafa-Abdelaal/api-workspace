@@ -1,4 +1,5 @@
 import { Import, Unlink } from 'lucide-react'
+import { formatExactTime } from '@/lib/formatTime'
 import { cn } from '@/lib/utils'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import type { EndpointSource } from '@/types/endpoint'
@@ -55,7 +56,7 @@ export function EndpointSourceBadges({ source }: { source: EndpointSource | null
             <div className="flex flex-col gap-1.5 text-xs">
               <span className="font-medium text-foreground">Removed from source</span>
               <p className="text-muted-foreground leading-relaxed">
-                A Source Sync push on {new Date(source.removed_at).toLocaleString()} no longer
+                A Source Sync push on {formatExactTime(source.removed_at)} no longer
                 included this endpoint. It&rsquo;s kept, with everything saved on it. Delete it if the
                 route is gone for good; an import that includes it again clears this mark.
               </p>

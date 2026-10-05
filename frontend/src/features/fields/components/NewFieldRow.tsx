@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FIELD_TYPES, NESTED_FIELD_TYPES } from '@/lib/constants'
-import { FIELD_DESCRIPTION_MAX, type FieldForm } from './fieldFormUtils'
+import { FIELD_DESCRIPTION_MAX, fieldEditorKeys, type FieldForm } from './fieldFormUtils'
 import type { FieldType } from '@/types/field'
 
 interface NewFieldRowProps {
@@ -24,11 +24,14 @@ interface NewFieldRowProps {
    *  the actual list and submits every pending row together via one "Save Fields"
    *  action, so a single row never has its own individual save/cancel anymore. */
   onRemove: () => void
+  /** Saves every pending row — Enter in a text input, ⌘/Ctrl+Enter in the description. */
+  onSubmit: () => void
   isPending?: boolean
   autoFocus?: boolean
 }
 
-export function NewFieldRow({ rowId, form, onChange, onRemove, isPending, autoFocus }: NewFieldRowProps) {
+export function NewFieldRow({ rowId, form, onChange, onRemove, onSubmit, isPending, autoFocus }: NewFieldRowProps) {
+  const editorKeys = fieldEditorKeys(() => { if (form.name.trim() && !isPending) onSubmit() }, onRemove)
   const reqLabelId = `new-field-req-label-${rowId}`
   const nullLabelId = `new-field-null-label-${rowId}`
 
@@ -44,6 +47,7 @@ export function NewFieldRow({ rowId, form, onChange, onRemove, isPending, autoFo
           onChange={(e) => onChange({ name: e.target.value })}
           placeholder="field_name"
           aria-label="New field name"
+          onKeyDown={editorKeys}
           disabled={isPending}
           autoFocus={autoFocus}
         />
@@ -114,6 +118,7 @@ export function NewFieldRow({ rowId, form, onChange, onRemove, isPending, autoFo
           onChange={(e) => onChange({ default_value: e.target.value })}
           placeholder="default"
           aria-label="New field default value"
+          onKeyDown={editorKeys}
           disabled={isPending}
         />
         <Input
@@ -122,6 +127,7 @@ export function NewFieldRow({ rowId, form, onChange, onRemove, isPending, autoFo
           onChange={(e) => onChange({ example: e.target.value })}
           placeholder="example"
           aria-label="New field example"
+          onKeyDown={editorKeys}
           disabled={isPending}
         />
         {form.type === 'enum' && (
@@ -131,6 +137,7 @@ export function NewFieldRow({ rowId, form, onChange, onRemove, isPending, autoFo
             onChange={(e) => onChange({ enum_values_text: e.target.value })}
             placeholder="admin, user, moderator"
             aria-label="New field enum values (comma-separated)"
+            onKeyDown={editorKeys}
             disabled={isPending}
           />
         )}
@@ -141,6 +148,7 @@ export function NewFieldRow({ rowId, form, onChange, onRemove, isPending, autoFo
           onChange={(e) => onChange({ description: e.target.value })}
           placeholder="description"
           aria-label="New field description"
+          onKeyDown={editorKeys}
           maxLength={FIELD_DESCRIPTION_MAX}
           disabled={isPending}
         />

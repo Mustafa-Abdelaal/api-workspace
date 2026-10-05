@@ -264,7 +264,7 @@ An **integration** lets one of your own backends (for example a Laravel app) sen
 
 **One per project.** A push always carries the backend's whole contract, so a project holds only one integration: once it has one, **Add integration** disappears. To use a different key, delete the integration and add a new one.
 
-**Each row shows** the key, the last four characters of its current token, when the last push arrived (or "No pushes yet"), and the **push URL** the backend sends to, with a copy button. Once a push has arrived, a box under it shows how that push went:
+**Each row shows** the key, the last four characters of its current token, how long ago the last push arrived (hover for the exact time; "No pushes yet" before the first), and the **push URL** the backend sends to, with a copy button. Once a push has arrived, a box under it shows how that push went:
 
 - **Applied**, **No changes** or **Failed**;
 - for one that didn't fail, how many endpoints it added, changed, marked removed and left unchanged;
@@ -298,7 +298,7 @@ The resources a push creates follow the contract too: whenever a resource change
 
 The project keeps one Base URL; an environment's push doesn't set a separate address for it.
 
-**Pushes by environment.** Once a push has arrived, the integration's row lists what Postboy keeps for each source, most recently pushed first: the environment's name (or *Manual push*), when it last pushed, how many endpoints that push added, changed, reported removed and left unchanged, and the **sha**, **branch** and **app URL** it sent. Every member sees the list.
+**Pushes by environment.** Once a push has arrived, the integration's row lists what Postboy keeps for each source, most recently pushed first: the environment's name (or *Manual push*), how long ago it last pushed (hover for the exact time), how many endpoints that push added, changed, reported removed and left unchanged, and the **sha**, **branch** and **app URL** it sent. Every member sees the list.
 
 The project owner can remove one with its bin button, for example when an environment is retired, or when CI now pushes every environment and the manual push is out of date. The confirmation says what will happen before anything changes:
 

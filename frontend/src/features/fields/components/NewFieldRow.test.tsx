@@ -7,7 +7,7 @@ import { defaultForm } from './fieldFormUtils'
 describe('NewFieldRow — array/object not yet implemented', () => {
   it('does not list array or object as selectable types', async () => {
     const user = userEvent.setup()
-    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} />)
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} onSubmit={vi.fn()} />)
 
     await user.click(screen.getByRole('combobox', { name: 'New field type' }))
 
@@ -17,7 +17,7 @@ describe('NewFieldRow — array/object not yet implemented', () => {
 
   it('never renders internal roadmap labels like "Phase 3" in the type dropdown', async () => {
     const user = userEvent.setup()
-    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} />)
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} onSubmit={vi.fn()} />)
 
     await user.click(screen.getByRole('combobox', { name: 'New field type' }))
 
@@ -29,7 +29,7 @@ describe('NewFieldRow — required/nullable checkboxes', () => {
   it('reports a "required" toggle via a direct click on the checkbox itself (not just the label)', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
-    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={onChange} onRemove={vi.fn()} />)
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={onChange} onRemove={vi.fn()} onSubmit={vi.fn()} />)
 
     await user.click(screen.getByRole('checkbox', { name: 'Required' }))
 
@@ -39,7 +39,7 @@ describe('NewFieldRow — required/nullable checkboxes', () => {
   it('reports a "nullable" toggle via a direct click on the checkbox itself', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
-    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={onChange} onRemove={vi.fn()} />)
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={onChange} onRemove={vi.fn()} onSubmit={vi.fn()} />)
 
     await user.click(screen.getByRole('checkbox', { name: 'Nullable' }))
 
@@ -49,7 +49,7 @@ describe('NewFieldRow — required/nullable checkboxes', () => {
   it('reports a "required" toggle via a click on its text label (existing UX preserved)', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
-    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={onChange} onRemove={vi.fn()} />)
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={onChange} onRemove={vi.fn()} onSubmit={vi.fn()} />)
 
     await user.click(screen.getByText('Required'))
 
@@ -59,8 +59,8 @@ describe('NewFieldRow — required/nullable checkboxes', () => {
   it('gives each row a unique Required/Nullable label id, scoped by rowId', () => {
     render(
       <>
-        <NewFieldRow rowId="row-a" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} />
-        <NewFieldRow rowId="row-b" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} />
+        <NewFieldRow rowId="row-a" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} onSubmit={vi.fn()} />
+        <NewFieldRow rowId="row-b" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} onSubmit={vi.fn()} />
       </>,
     )
 
@@ -73,7 +73,7 @@ describe('NewFieldRow — reports field edits via onChange', () => {
   it('reports the typed name', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
-    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={onChange} onRemove={vi.fn()} />)
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={onChange} onRemove={vi.fn()} onSubmit={vi.fn()} />)
 
     await user.type(screen.getByLabelText('New field name'), 'p')
 
@@ -82,12 +82,12 @@ describe('NewFieldRow — reports field edits via onChange', () => {
 
   it('shows the enum values input only once type is set to enum', () => {
     const { rerender } = render(
-      <NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} />,
+      <NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} onSubmit={vi.fn()} />,
     )
     expect(screen.queryByLabelText('New field enum values (comma-separated)')).not.toBeInTheDocument()
 
     rerender(
-      <NewFieldRow rowId="r1" form={{ ...defaultForm(), type: 'enum' }} onChange={vi.fn()} onRemove={vi.fn()} />,
+      <NewFieldRow rowId="r1" form={{ ...defaultForm(), type: 'enum' }} onChange={vi.fn()} onRemove={vi.fn()} onSubmit={vi.fn()} />,
     )
     expect(screen.getByLabelText('New field enum values (comma-separated)')).toBeInTheDocument()
   })
@@ -97,10 +97,35 @@ describe('NewFieldRow — remove', () => {
   it('calls onRemove when the row\'s remove button is clicked', async () => {
     const user = userEvent.setup()
     const onRemove = vi.fn()
-    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={onRemove} />)
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={onRemove} onSubmit={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: 'Remove this pending field' }))
 
     expect(onRemove).toHaveBeenCalled()
+  })
+})
+
+describe('NewFieldRow — keyboard', () => {
+  it('Enter in a text input submits the pending rows once it has a name', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+    const { rerender } = render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} onSubmit={onSubmit} />)
+
+    await user.type(screen.getByLabelText('New field name'), '{Enter}')
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    rerender(<NewFieldRow rowId="r1" form={{ ...defaultForm(), name: 'door' }} onChange={vi.fn()} onRemove={vi.fn()} onSubmit={onSubmit} />)
+    await user.type(screen.getByLabelText('New field example'), '{Enter}')
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it('Escape removes the row', async () => {
+    const user = userEvent.setup()
+    const onRemove = vi.fn()
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={onRemove} onSubmit={vi.fn()} />)
+
+    await user.type(screen.getByLabelText('New field name'), '{Escape}')
+
+    expect(onRemove).toHaveBeenCalledTimes(1)
   })
 })

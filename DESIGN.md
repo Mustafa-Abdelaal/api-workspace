@@ -179,7 +179,7 @@ Corners follow the shadcn radius scale rooted at `--radius: 0.625rem` (10px): `s
 - **Metadata strips** (e.g. the Request Schema/Response Resource/Authentication row): quiet by default — soft dividers (`bg-border/30`, not `/60`), tight padding — since their job is always-visible context, not competing for attention with the composer below them.
 
 ### Field Rows (contract)
-- One row and one column grid for every field list — request body, extra response keys, the Resource tree, inherited fields: mono name, quiet mono type, presence word tags, a details cell (default · allowed values · example · description), hover/focus row actions as `h-6` icon buttons. Rows are `min-h-7`; nesting indents inside the name cell with hairline guides so columns never drift.
+- One row and one column grid for every field list — request body, extra response keys, the Resource tree, inherited fields: mono name, quiet mono type, presence word tags, a details cell (default · allowed values · example · description), hover/focus row actions as `h-6` icon buttons. Rows are `min-h-7`; nesting indents inside the name cell with hairline guides so columns never drift. The grid answers to its table's own `@container`, not the window: below 48rem the details cell drops to a second line under its row (indented under the name) rather than collapsing to a sliver — contract content wraps or stacks, it is never silently clipped. Enter saves and Escape cancels any field editor.
 - Presence is words (`required` / `optional` / `nullable`) in a neutral bordered tag — not a colored dot. Hue in a field list belongs to states only (drift, environment differences), per the Rarity Rule.
 
 ### Empty States

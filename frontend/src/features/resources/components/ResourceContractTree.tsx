@@ -9,7 +9,13 @@ import type { Field } from '@/types/field'
 import { AlsoOnEnvironments } from '@/features/fields/components/FieldEnvironmentNotes'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import { FieldDetails } from '@/features/fields/components/FieldRow'
-import { FIELD_ROW_GRID } from '@/features/fields/components/fieldFormUtils'
+import {
+  FIELD_ACTIONS_CELL,
+  FIELD_DETAILS_CELL,
+  FIELD_DETAILS_HEADER,
+  FIELD_ROW_GRID,
+  stackedDetailsIndent,
+} from '@/features/fields/components/fieldFormUtils'
 import { compareFields, type FieldComparison, type FieldEnvironmentNote } from '@/lib/sourceFieldDiff'
 
 /** Indent guides for one row: a 16px step per nesting level, each with a hairline guide. The indent
@@ -151,8 +157,8 @@ function TreeFieldRow({ field, depth, allResources, visitedIds, environmentNote 
         <span role="cell" className="min-w-0">
           <FieldFlags required={field.required} nullable={field.nullable} side="response" />
         </span>
-        <FieldDetails field={field} environmentNote={environmentNote} />
-        <span role="cell" className="flex items-center justify-end">
+        <FieldDetails field={field} environmentNote={environmentNote} className={stackedDetailsIndent(depth + 1)} />
+        <span role="cell" className={cn('flex items-center justify-end', FIELD_ACTIONS_CELL)}>
           {nestedResource && (
             <button
               type="button"
@@ -193,7 +199,7 @@ function TableHeader() {
       <span role="columnheader">Field</span>
       <span role="columnheader">Type</span>
       <span role="columnheader"><span className="sr-only">Presence</span></span>
-      <span role="columnheader">Details</span>
+      <span role="columnheader" className={FIELD_DETAILS_HEADER}>Details</span>
       <span role="columnheader"><span className="sr-only">Actions</span></span>
     </div>
   )
@@ -209,8 +215,8 @@ function EnvelopeKeyRow({ name, details }: { name: string; details: string }) {
       </span>
       <span role="cell" className="font-mono text-muted-foreground">object</span>
       <span role="cell" />
-      <span role="cell" className="truncate text-muted-foreground">{details}</span>
-      <span role="cell" />
+      <span role="cell" className={cn(FIELD_DETAILS_CELL, stackedDetailsIndent(1), 'py-1 text-muted-foreground')}>{details}</span>
+      <span role="cell" className={FIELD_ACTIONS_CELL} />
     </div>
   )
 }
@@ -272,8 +278,8 @@ function EnvelopeDataRow({ resource, isList, children }: { resource: Resource; i
           <span className="truncate">{label}</span>
         </span>
         <span role="cell" />
-        <span role="cell" className="truncate text-muted-foreground">{isList ? 'A list of the shared Resource' : 'The shared Resource'}</span>
-        <span role="cell" />
+        <span role="cell" className={cn(FIELD_DETAILS_CELL, stackedDetailsIndent(1), 'text-muted-foreground')}>{isList ? 'A list of the shared Resource' : 'The shared Resource'}</span>
+        <span role="cell" className={FIELD_ACTIONS_CELL} />
       </div>
       {expanded && children}
     </>
@@ -308,7 +314,7 @@ export function ResourceContractTree({ resourceId, allResources, environments, e
   }
 
   return (
-    <div role="table" aria-label={`${resource.name} contract`} className="flex flex-col gap-px">
+    <div role="table" aria-label={`${resource.name} contract`} className="@container flex flex-col gap-px">
       <TableHeader />
       {envelope?.underData ? (
         <>

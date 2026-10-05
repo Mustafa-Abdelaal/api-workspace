@@ -38,6 +38,10 @@ import {
 import type { DTOConsumerEndpoint } from '@/types/dto'
 import type { FieldComparison } from '@/lib/sourceFieldDiff'
 
+/** Methods whose requests don't carry a body. A schema for one is possible but rare, so its absence
+ *  is stated instead of drawn as a to-do with a button that can never run. */
+const BODYLESS_METHODS = new Set(['GET', 'HEAD', 'DELETE'])
+
 const REQUEST_INFO = 'What your API expects in the request body. Postboy checks a request against it before sending, so a bad request is caught on your side.'
 
 interface DTOManagerProps {
@@ -49,9 +53,11 @@ interface DTOManagerProps {
   hideEmptyState?: boolean
   /** Request fields as each Source Sync environment has them (ADR 031 §7). */
   environments?: FieldComparison | null
+  /** The endpoint's HTTP method — decides how the empty state reads. */
+  method?: string
 }
 
-export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState, environments }: DTOManagerProps) {
+export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState, environments, method }: DTOManagerProps) {
   const { data: dto, isLoading } = useDTOQuery(endpointId)
   const body = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
 
@@ -71,11 +77,40 @@ export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState, environ
   if (!dto) {
     if (hideEmptyState) return null
 
+    const bodyless = !!method && BODYLESS_METHODS.has(method.toUpperCase()) && !body.trim()
+
     if (!canEdit) {
       return (
         <section aria-labelledby="contract-request-heading" className="flex flex-col gap-1">
           <ContractSectionHeader id="contract-request-heading" title="Request body" info={REQUEST_INFO} />
-          <p className="text-xs text-muted-foreground">No request schema defined yet.</p>
+          <p className="text-xs text-muted-foreground">
+            {bodyless ? `${method} requests don’t carry a body.` : 'No request schema defined yet.'}
+          </p>
+        </section>
+      )
+    }
+
+    if (bodyless) {
+      return (
+        <section aria-labelledby="contract-request-heading" className="flex flex-col gap-1">
+          <ContractSectionHeader id="contract-request-heading" title="Request body" info={REQUEST_INFO} />
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="text-xs text-muted-foreground">
+              {method} requests don’t carry a body, so there’s no request schema to define.
+            </p>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => createDTO.mutate({})}
+              disabled={createDTO.isPending}
+            >
+              {createDTO.isPending ? 'Creating…' : 'Add one anyway'}
+            </Button>
+          </div>
+          {createDTO.isError && (
+            <p className="text-xs text-destructive" role="alert">Couldn’t create the schema. Check your connection and try again.</p>
+          )}
         </section>
       )
     }

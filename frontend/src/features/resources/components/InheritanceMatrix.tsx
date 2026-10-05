@@ -4,7 +4,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import type { Resource } from '@/types/resource'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
-import { FIELD_ROW_GRID } from '@/features/fields/components/fieldFormUtils'
+import {
+  FIELD_ACTIONS_CELL,
+  FIELD_DETAILS_CELL,
+  FIELD_DETAILS_HEADER,
+  FIELD_ROW_GRID,
+} from '@/features/fields/components/fieldFormUtils'
 
 interface InheritanceMatrixProps {
   /** The resource being edited. If `parent_id` is null, this component renders nothing. */
@@ -44,12 +49,12 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
       )}
 
       {!isLoading && inheritedFields && inheritedFields.length > 0 && (
-        <div role="table" aria-label={`Fields inherited from ${parentResource?.name ?? 'the parent resource'}`} className="flex flex-col gap-px">
+        <div role="table" aria-label={`Fields inherited from ${parentResource?.name ?? 'the parent resource'}`} className="@container flex flex-col gap-px">
           <div role="row" className={cn(FIELD_ROW_GRID, 'h-6 px-2 text-[11px] font-medium text-muted-foreground border-b border-border/50 mb-0.5')}>
             <span role="columnheader">Field</span>
             <span role="columnheader">Type</span>
             <span role="columnheader"><span className="sr-only">Presence</span></span>
-            <span role="columnheader">Default</span>
+            <span role="columnheader" className={FIELD_DETAILS_HEADER}>Default</span>
             <span role="columnheader" />
           </div>
           {inheritedFields.map((field) => {
@@ -77,10 +82,11 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
                 <span role="cell" className="min-w-0">
                   <FieldFlags required={field.required} nullable={field.nullable} side="response" />
                 </span>
-                <span role="cell" className="font-mono text-muted-foreground truncate" title={field.default_value ?? undefined}>
+                <span role="cell" className={cn(FIELD_DETAILS_CELL, 'font-mono text-muted-foreground truncate')} title={field.default_value ?? undefined}>
+                  {field.default_value && <span className="hidden font-sans @max-[48rem]:inline">default </span>}
                   {field.default_value}
                 </span>
-                <span role="cell" />
+                <span role="cell" className={FIELD_ACTIONS_CELL} />
               </div>
             )
           })}

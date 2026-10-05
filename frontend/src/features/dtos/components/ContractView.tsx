@@ -125,6 +125,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
           canEdit={canEdit}
           hideEmptyState={showGuidedEmptyState}
           environments={environments?.request}
+          method={endpoint.method}
         />
 
         {environments && <QueryParamEnvironments params={environments.queryParams} reference={environments.reference} />}

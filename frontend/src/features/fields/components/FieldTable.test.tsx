@@ -24,6 +24,26 @@ const makeField = (id: string, name: string): Field => ({
 
 const fields: Field[] = [makeField('f1', 'email'), makeField('f2', 'role')]
 
+describe('FieldTable — keyboard', () => {
+  it('Escape in a pending row discards it and returns focus to Add field; Enter saves the batch', async () => {
+    const user = userEvent.setup()
+    const onCreateBatch = vi.fn()
+    render(
+      <FieldTable side="request" label="Fields" fields={fields} isLoading={false} canEdit
+        onCreateBatch={onCreateBatch} onUpdate={vi.fn()} onDelete={vi.fn()} />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Add field' }))
+    await user.type(screen.getByLabelText('New field name'), 'door{Escape}')
+    expect(screen.queryByLabelText('New field name')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add field' })).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Add field' }))
+    await user.type(screen.getByLabelText('New field name'), 'door{Enter}')
+    expect(onCreateBatch).toHaveBeenCalledWith([expect.objectContaining({ name: 'door' })])
+  })
+})
+
 describe('FieldTable', () => {
   it('renders loading skeletons, without a column header, when isLoading is true', () => {
     render(

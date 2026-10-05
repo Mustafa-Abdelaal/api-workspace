@@ -27,7 +27,15 @@ import {
 import { FIELD_TYPES, NESTED_FIELD_TYPES } from '@/lib/constants'
 import type { Field, FieldType, UpdateFieldPayload } from '@/types/field'
 import type { FieldEnvironmentNote } from '@/lib/sourceFieldDiff'
-import { FIELD_DESCRIPTION_MAX, FIELD_ROW_GRID, defaultForm, type FieldForm } from './fieldFormUtils'
+import {
+  FIELD_ACTIONS_CELL,
+  FIELD_DESCRIPTION_MAX,
+  FIELD_DETAILS_CELL,
+  FIELD_ROW_GRID,
+  defaultForm,
+  fieldEditorKeys,
+  type FieldForm,
+} from './fieldFormUtils'
 import { FieldEnvironmentNoteChips } from './FieldEnvironmentNotes'
 import { FieldFlags, type FieldSide } from './FieldFlags'
 
@@ -124,14 +132,14 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
             </span>
           )}
         </span>
-        <span role="cell" className="font-mono text-muted-foreground truncate">
+        <span role="cell" className="font-mono text-muted-foreground truncate" title={field.type}>
           {field.type}
         </span>
         <span role="cell" className="min-w-0">
           <FieldFlags required={field.required} nullable={field.nullable} side={side} />
         </span>
         <FieldDetails field={field} environmentNote={environmentNote} />
-        <span role="cell" className="flex items-center justify-end gap-0.5">
+        <span role="cell" className={cn('flex items-center justify-end gap-0.5', FIELD_ACTIONS_CELL)}>
           {canEdit && (
             <span className="flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">
               <Button
@@ -192,6 +200,8 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
   }
 
   // ── Edit mode ───────────────────────────────────────────────────────────────
+  const editorKeys = fieldEditorKeys(() => { if (form.name.trim() && !isPending) handleSave() }, handleCancel)
+
   return (
     <div role="row" data-testid={`field-row-edit-${field.id}`}>
     <div
@@ -206,6 +216,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
           onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
           placeholder="field_name"
           aria-label="Field name"
+          onKeyDown={editorKeys}
           disabled={isPending}
           autoFocus
         />
@@ -259,10 +270,10 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
           </Label>
         </div>
         <span className="flex-1" />
-        <Button size="sm" className="h-7 px-3 text-xs" onClick={handleSave} disabled={isPending || !form.name.trim()}>
+        <Button size="sm" className="h-7 px-3 text-xs" onClick={handleSave} disabled={isPending || !form.name.trim()} title="Save (Enter)">
           Save
         </Button>
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={handleCancel} disabled={isPending}>
+        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={handleCancel} disabled={isPending} title="Cancel (Esc)">
           Cancel
         </Button>
       </div>
@@ -275,6 +286,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
           onChange={(e) => setForm((s) => ({ ...s, default_value: e.target.value }))}
           placeholder="default"
           aria-label="Default value"
+          onKeyDown={editorKeys}
           disabled={isPending}
         />
         <Input
@@ -283,6 +295,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
           onChange={(e) => setForm((s) => ({ ...s, example: e.target.value }))}
           placeholder="example"
           aria-label="Example value"
+          onKeyDown={editorKeys}
           disabled={isPending}
         />
         {form.type === 'enum' && (
@@ -292,6 +305,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
             onChange={(e) => setForm((s) => ({ ...s, enum_values_text: e.target.value }))}
             placeholder="admin, user, moderator"
             aria-label="Enum values (comma-separated)"
+            onKeyDown={editorKeys}
             disabled={isPending}
           />
         )}
@@ -304,6 +318,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
           onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))}
           placeholder="description"
           aria-label="Description"
+          onKeyDown={editorKeys}
           maxLength={FIELD_DESCRIPTION_MAX}
           disabled={isPending}
         />
@@ -316,20 +331,22 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
 
 // ── Details cell ─────────────────────────────────────────────────────────────
 
-/** Everything a reader needs beyond name/type/presence, in one truncating cell: default, allowed
- *  values, example, environment differences and the description. Empty values render nothing. */
-export function FieldDetails({ field, environmentNote }: { field: Field; environmentNote?: FieldEnvironmentNote }) {
+/** Everything a reader needs beyond name/type/presence, in one cell: default, allowed values,
+ *  example, environment differences and the description. It wraps (the description clamps at two
+ *  lines) and moves under the row in a narrow table. Empty values render nothing. */
+export function FieldDetails({ field, environmentNote, className }: { field: Field; environmentNote?: FieldEnvironmentNote; className?: string }) {
   const enumValues = field.type === 'enum' && field.enum_values?.length ? field.enum_values.join(' | ') : null
 
   return (
-    <span role="cell" className="flex items-center gap-2 min-w-0 overflow-hidden text-muted-foreground">
+    <span role="cell" className={cn(FIELD_DETAILS_CELL, 'flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1 text-muted-foreground', className)}>
       {field.default_value && (
         <span className="min-w-0 max-w-40 truncate" title={`Default: ${field.default_value}`}>
           default <span className="font-mono text-foreground">{field.default_value}</span>
         </span>
       )}
       {enumValues && (
-        <span className="min-w-0 max-w-56 truncate" title={`One of: ${enumValues}`}>
+        // Allowed values are contract content, so they wrap instead of ending in an ellipsis.
+        <span className="min-w-0 break-words">
           one of <span className="font-mono text-foreground">{enumValues}</span>
         </span>
       )}
@@ -340,7 +357,7 @@ export function FieldDetails({ field, environmentNote }: { field: Field; environ
       )}
       {environmentNote && <FieldEnvironmentNoteChips note={environmentNote} />}
       {field.description && (
-        <span className="min-w-0 truncate" title={field.description}>
+        <span className="min-w-0 line-clamp-2 break-words" title={field.description}>
           {field.description}
         </span>
       )}
