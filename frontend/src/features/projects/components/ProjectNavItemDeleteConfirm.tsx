@@ -17,14 +17,16 @@ export function ProjectNavItemDeleteConfirm({
     <div
       className={cn(
         'h-7 px-2 flex items-center gap-1.5 rounded-sm text-xs',
-        'bg-red-950/40 border border-red-800/50',
+        // Light gets the shared destructive tint (error banners, ScenarioSuiteDeleteConfirm); the red-950 tint and
+        // red-300 text are dark-only (in Wanderer they measured 1.62:1 on the sidebar).
+        'border bg-destructive/10 border-destructive/40 dark:bg-red-950/40 dark:border-red-800/50',
       )}
     >
-      <span className="flex-1 truncate text-red-300 font-mono">
+      <span className="flex-1 truncate text-red-800 dark:text-red-300 font-mono">
         Delete "{projectName}"?
       </span>
       <button
-        className="shrink-0 text-red-700 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 font-medium"
+        className="shrink-0 text-red-800 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300 font-medium"
         onClick={onConfirm}
         disabled={isPending}
         aria-label="Confirm delete"
