@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Braces, ChevronDown, Keyboard, Moon, RefreshCw, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
+import { Braces, ChevronDown, Keyboard, Moon, Plus, RefreshCw, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
 import { BoltDartIcon } from '@/components/auth/BoltDartIcon'
 import {
   DropdownMenu,
@@ -238,7 +238,8 @@ export function TopBar() {
               <>
                 <SelectSeparator />
                 <SelectItem value={NEW_ENV_VALUE} className="text-xs font-mono text-muted-foreground">
-                  + New environment…
+                  <Plus className="size-3" />
+                  New environment…
                 </SelectItem>
               </>
             )}
@@ -286,7 +287,8 @@ export function TopBar() {
           <Button variant="ghost" size="sm"
             className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
             onClick={toggleTheme}
-            aria-label="Toggle theme">
+            aria-label="Toggle theme"
+            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
             {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
           </Button>
 
@@ -302,12 +304,12 @@ export function TopBar() {
             title={
               unresolvedVariables.length > 0
                 ? `Unresolved: ${unresolvedVariables.join(', ')}`
-                : undefined
+                : 'Variables — global, project and environment values'
             }>
             <Braces size={14} />
             {unresolvedVariables.length > 0 && (
               <span
-                className="absolute -top-1 -right-1 flex items-center justify-center min-w-3.5 h-3.5 px-0.5 rounded-full bg-amber-500 text-white text-[9px] font-medium leading-none"
+                className="absolute -top-1 -right-1 flex items-center justify-center min-w-3.5 h-3.5 px-0.5 rounded-full bg-amber-700 text-white text-[10px] font-medium leading-none"
                 aria-hidden
               >
                 {unresolvedVariables.length}

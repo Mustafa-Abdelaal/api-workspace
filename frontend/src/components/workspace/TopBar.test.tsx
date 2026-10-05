@@ -53,6 +53,23 @@ describe('TopBar', () => {
     expect(screen.getByRole('button', { name: 'Toggle theme' })).toBeInTheDocument()
   })
 
+  // Icon-only buttons say what they do on hover — a first-time user can't read `{ }` or a sun.
+  it('tells the user what the theme and variables icon buttons do', () => {
+    useUIStore.setState({ theme: 'dark' })
+    renderTopBar()
+    expect(screen.getByRole('button', { name: 'Toggle theme' })).toHaveAttribute('title', 'Switch to light theme')
+    expect(screen.getByRole('button', { name: 'Toggle variables panel' })).toHaveAttribute(
+      'title',
+      'Variables — global, project and environment values',
+    )
+  })
+
+  it('offers the dark theme from the light theme', () => {
+    useUIStore.setState({ theme: 'light' })
+    renderTopBar()
+    expect(screen.getByRole('button', { name: 'Toggle theme' })).toHaveAttribute('title', 'Switch to dark theme')
+  })
+
   // ── Global search "Open shortcuts" Action wiring (2026-08-21 UX audit follow-up) ──
 
   it('opens the ShortcutsDialog when shortcutsDialogTrigger is bumped externally', async () => {
