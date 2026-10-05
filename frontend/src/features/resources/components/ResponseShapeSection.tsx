@@ -1,7 +1,7 @@
-import { Braces } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
+import type { ReactNode } from 'react'
 import { FieldTable } from '@/features/fields/components/FieldTable'
 import { useUpdateResponseShape } from '@/features/endpoints/queries/useUpdateResponseShape'
 import { fieldListForEndpointQueryKey, useFieldListForEndpoint } from '@/features/fields/queries/useFieldList'
@@ -13,9 +13,9 @@ import type { FieldComparison } from '@/lib/sourceFieldDiff'
 import type { TaggedEnvironment } from '@/lib/sourcePresence'
 
 const SHAPES: { value: ResponseShape; label: string }[] = [
-  { value: 'single', label: 'Single object' },
+  { value: 'single', label: 'Object' },
   { value: 'list', label: 'List' },
-  { value: 'paginated', label: 'Paginated list' },
+  { value: 'paginated', label: 'Paginated' },
 ]
 
 interface ResponseShapeSectionProps {
@@ -27,14 +27,18 @@ interface ResponseShapeSectionProps {
   environments?: FieldComparison | null
   /** Environments that return the response differently from what is set here. */
   shapeDifferences?: { env: TaggedEnvironment; text: string }[]
+  /** The response tree, rendered between the shape controls and the endpoint's extra keys. */
+  children?: ReactNode
 }
 
 /**
  * How the endpoint returns its Resource (ADR 030): one object, a list or a Laravel paginator
- * response, whether it sits under `data`, and the keys the endpoint returns beside it. The outline
- * shows the root of the response in plain rows, so the shape never has to be read as JSON.
+ * response, whether it sits under `data`, and the keys the endpoint returns beside it. The response
+ * tree passed as `children` draws the envelope itself (`data`, `links`, `meta`) in plain rows, so the
+ * shape never has to be read as JSON — a separate outline above it used to repeat, and could
+ * contradict, what the tree showed.
  */
-export function ResponseShapeSection({ endpoint, resource, canEdit, environments, shapeDifferences = [] }: ResponseShapeSectionProps) {
+export function ResponseShapeSection({ endpoint, resource, canEdit, environments, shapeDifferences = [], children }: ResponseShapeSectionProps) {
   const updateShape = useUpdateResponseShape(endpoint.project_id)
   const { data: extras, isLoading } = useFieldListForEndpoint(endpoint.id)
   const createBatch = useCreateBatchFieldsForEndpoint(endpoint.id)
@@ -44,27 +48,18 @@ export function ResponseShapeSection({ endpoint, resource, canEdit, environments
   const isPaginated = endpoint.response_shape === 'paginated'
   const isList = endpoint.response_shape !== 'single'
   const underData = isUnderData(endpoint)
-  const resourceLabel = `${resource.name}${isList ? '[]' : ''}`
   const extrasCanLive = underData || !isList
+  const hasExtras = (extras?.length ?? 0) > 0
+  const wrapHint = isPaginated
+    ? 'A paginated response always has data, links and meta.'
+    : 'Laravel’s default. Turn off when the backend calls withoutWrapping().'
 
   return (
-    <div className="flex flex-col gap-2 pt-2 border-t border-border/50">
-      <div className="flex flex-col gap-0.5">
-        <div className="flex items-center gap-1.5">
-          <Braces size={12} className="text-muted-foreground" />
-          <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-            Response shape
-          </span>
-        </div>
-        <p className="text-[11px] text-muted-foreground">
-          How the endpoint returns the Resource, so one Resource can serve every endpoint that returns it.
-        </p>
-      </div>
-
+    <div className="flex flex-col gap-2">
       {canEdit ? (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center" role="group" aria-label="Response shape">
-            {SHAPES.map(({ value, label }, i) => (
+        <div className="flex items-center gap-x-4 gap-y-2 flex-wrap">
+          <div className="inline-flex p-0.5 gap-0.5 rounded-lg bg-muted/70" role="group" aria-label="Response shape">
+            {SHAPES.map(({ value, label }) => (
               <button
                 key={value}
                 type="button"
@@ -77,20 +72,20 @@ export function ResponseShapeSection({ endpoint, resource, canEdit, environments
                   }
                 }}
                 className={cn(
-                  'h-6 px-3 text-xs font-medium border border-border transition-colors aria-disabled:opacity-60',
-                  i === 0 && 'rounded-l',
-                  i === SHAPES.length - 1 && 'rounded-r',
-                  i > 0 && 'border-l-0',
+                  'h-6 px-2.5 rounded-md text-xs transition-colors aria-disabled:opacity-60',
                   endpoint.response_shape === value
-                    ? 'bg-muted/60 text-foreground'
-                    : 'bg-transparent text-muted-foreground hover:text-foreground',
+                    ? 'bg-background text-foreground font-medium shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 {label}
               </button>
             ))}
           </div>
-          <div className="flex items-start gap-2">
+          <div className="flex items-center gap-2" title={wrapHint}>
+            {/* The reason the box is locked (paginated) or when to untick it — announced with it,
+                since a title alone never reaches keyboard or screen-reader users. */}
+            <span id={`under-data-hint-${endpoint.id}`} className="sr-only">{wrapHint}</span>
             <Checkbox
               id={`under-data-${endpoint.id}`}
               checked={underData}
@@ -99,72 +94,66 @@ export function ResponseShapeSection({ endpoint, resource, canEdit, environments
                 if (!updateShape.isPending) updateShape.mutate({ endpointId: endpoint.id, response_wrapped: checked === true })
               }}
               aria-labelledby={`under-data-label-${endpoint.id}`}
+              aria-describedby={`under-data-hint-${endpoint.id}`}
             />
-            <div className="flex flex-col gap-0">
-              <Label
-                id={`under-data-label-${endpoint.id}`}
-                className="text-xs"
-                onClick={() => {
-                  if (!isPaginated && !updateShape.isPending) {
-                    updateShape.mutate({ endpointId: endpoint.id, response_wrapped: !endpoint.response_wrapped })
-                  }
-                }}
-              >
-                Returned under a <span className="font-mono">data</span> key
-              </Label>
-              <span className="text-[10px] text-muted-foreground">
-                {isPaginated
-                  ? 'A paginated response always has data, links and meta.'
-                  : 'Laravel’s default. Turn off when the backend calls withoutWrapping().'}
-              </span>
-            </div>
+            <Label
+              id={`under-data-label-${endpoint.id}`}
+              className="text-xs"
+              onClick={() => {
+                if (!isPaginated && !updateShape.isPending) {
+                  updateShape.mutate({ endpointId: endpoint.id, response_wrapped: !endpoint.response_wrapped })
+                }
+              }}
+            >
+              Wrapped in <code className="font-mono px-1 rounded-sm bg-muted">data</code>
+            </Label>
           </div>
         </div>
       ) : (
-        <span className="text-xs text-foreground">{describeResponseShape(endpoint)}</span>
+        <span className="text-xs text-muted-foreground">{describeResponseShape(endpoint)}</span>
       )}
-
-      <div className="flex flex-col gap-0.5" aria-label="Response outline">
-        <span className="text-[10px] text-muted-foreground uppercase tracking-wide">The response is</span>
-        {underData ? (
-          <>
-            <OutlineRow name="data" detail={resourceLabel} />
-            {isPaginated && <OutlineRow name="links" detail="first, last, prev, next" note="paginator" />}
-            {isPaginated && <OutlineRow name="meta" detail="current_page, per_page, total, …" note="paginator" />}
-          </>
-        ) : (
-          <OutlineRow name={isList ? '[ ]' : '{ }'} detail={isList ? `a list of ${resource.name}` : `${resource.name}, fields at the root`} />
-        )}
-        {extrasCanLive && (extras ?? []).map((field) => (
-          <OutlineRow key={field.id} name={field.name} detail={field.type} note="additional" />
-        ))}
-      </div>
 
       <ResponseShapeDifferences differences={shapeDifferences} />
 
-      <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-          Additional response fields
-        </span>
-        <p className="text-[11px] text-muted-foreground">
-          {extrasCanLive
-            ? 'Keys this endpoint returns next to the Resource, such as a status or a total. They belong to the endpoint, not the shared Resource.'
-            : 'A list that is not under data is a bare array, so there is nowhere for extra keys to go.'}
+      {!underData && isList && (
+        <p className="text-xs text-muted-foreground">
+          The body is a bare list; each item is a <span className="font-mono text-foreground">{resource.name}</span>.
         </p>
-        <FieldTable
-          fields={extras}
-          isLoading={isLoading}
-          canEdit={canEdit}
-          onCreateBatch={(payloads) => createBatch.mutate(payloads)}
-          onUpdate={(id, payload) => updateField.mutate({ id, payload })}
-          onDelete={(id, onSuccess) => deleteField.mutate(id, { onSuccess })}
-          isCreating={createBatch.isPending}
-          isPending={updateField.isPending || deleteField.isPending}
-          environments={environments}
-          side="response"
-          label="Additional response fields"
-        />
-      </div>
+      )}
+
+      {children}
+
+      {/* Keys the endpoint returns beside the Resource — they belong to this endpoint, not the shared
+          Resource, so they keep their own editable table under the tree. */}
+      {(extrasCanLive || hasExtras) && (
+        <div className="flex flex-col gap-1">
+          {!extrasCanLive && (
+            <p className="text-xs text-muted-foreground">
+              A bare list has nowhere to put extra keys. Wrap it in <span className="font-mono">data</span> to use the ones below.
+            </p>
+          )}
+          {hasExtras && (
+            <span className="px-2 pt-1 text-[11px] text-muted-foreground">
+              {underData ? <>Beside <span className="font-mono">data</span>, on this endpoint only</> : 'Beside the Resource fields, on this endpoint only'}
+            </span>
+          )}
+          <FieldTable
+            fields={extras}
+            isLoading={isLoading}
+            canEdit={canEdit}
+            onCreateBatch={(payloads) => createBatch.mutate(payloads)}
+            onUpdate={(id, payload) => updateField.mutate({ id, payload })}
+            onDelete={(id, onSuccess) => deleteField.mutate(id, { onSuccess })}
+            isCreating={createBatch.isPending}
+            isPending={updateField.isPending || deleteField.isPending}
+            environments={environments}
+            side="response"
+            label="Additional response fields"
+            addLabel={underData ? 'Add a key beside data' : 'Add a key beside the Resource fields'}
+            showEmptyText={false}
+          />
+        </div>
+      )}
     </div>
   )
 }
@@ -182,15 +171,5 @@ export function ResponseShapeDifferences({ differences }: { differences: { env: 
         </li>
       ))}
     </ul>
-  )
-}
-
-function OutlineRow({ name, detail, note }: { name: string; detail: string; note?: string }) {
-  return (
-    <div className="flex items-center gap-2 text-[11px]">
-      <span className="font-mono text-foreground/80 w-28 shrink-0 truncate">{name}</span>
-      <span className="font-mono text-purple-700 dark:text-purple-400 truncate">{detail}</span>
-      {note && <span className="text-[10px] text-muted-foreground">{note}</span>}
-    </div>
   )
 }

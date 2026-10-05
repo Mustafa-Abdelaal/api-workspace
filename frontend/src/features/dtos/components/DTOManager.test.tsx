@@ -17,6 +17,14 @@ const endpointWithoutDTO = mockEndpoints[0]
 
 const TAB_ID = 'tab-1'
 
+/** Opens the inline description editor, replaces its text and commits with Enter. */
+async function editDescription(user: ReturnType<typeof userEvent.setup>, value: string) {
+  await user.click(await screen.findByRole('button', { name: /description/i }))
+  const input = screen.getByRole('textbox', { name: 'Request body description' })
+  await user.clear(input)
+  await user.type(input, `${value}{Enter}`)
+}
+
 describe('DTOManager — no DTO (empty state)', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
@@ -33,7 +41,7 @@ describe('DTOManager — no DTO (empty state)', () => {
   it('shows the guided empty state with a plain-language subtitle and actions', async () => {
     renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} canEdit />)
     await waitFor(() =>
-      expect(screen.getByText(/what your api expects in the body/i)).toBeInTheDocument(),
+      expect(screen.getByText(/no request schema yet/i)).toBeInTheDocument(),
     )
     expect(screen.getByRole('button', { name: /^start blank$/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /generate from body/i })).toBeInTheDocument()
@@ -44,7 +52,7 @@ describe('DTOManager — no DTO (empty state)', () => {
     try {
       renderWithProviders(<DTOManager endpointId={endpointWithoutDTO.id} tabId={TAB_ID} canEdit />)
       await waitFor(() =>
-        expect(screen.getByText(/what your api expects in the body/i)).toBeInTheDocument(),
+        expect(screen.getByText(/no request schema yet/i)).toBeInTheDocument(),
       )
       expect(errorSpy).not.toHaveBeenCalled()
     } finally {
@@ -74,7 +82,7 @@ describe('DTOManager — no DTO (empty state)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
 
     await waitFor(() =>
-      expect(screen.getByText(/request schema \(dto\)/i)).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'Request body actions' })).toBeInTheDocument(),
     )
   })
 
@@ -92,12 +100,13 @@ describe('DTOManager — DTO exists', () => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
   })
 
-  it('shows DTO description and field table', async () => {
+  it('shows the description as inline text and the field table', async () => {
     renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
-    await waitFor(() =>
-      expect(screen.getByText(/request schema \(dto\)/i)).toBeInTheDocument(),
-    )
-    expect(screen.getByLabelText('DTO description')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Request body' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /description/i })).toBeInTheDocument()
+    // The description is text until clicked — no always-visible input with its own Save button.
+    expect(screen.queryByRole('textbox', { name: 'Request body description' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^save$/i })).not.toBeInTheDocument()
   })
 
   it('loads and renders DTO fields', async () => {
@@ -108,47 +117,84 @@ describe('DTOManager — DTO exists', () => {
     })
   })
 
-  it('Delete Schema triggers confirm UI', async () => {
+  it('Delete schema in the actions menu triggers confirm UI', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
-    await waitFor(() => screen.getByText(/request schema \(dto\)/i))
 
-    fireEvent.click(screen.getByRole('button', { name: /delete schema/i }))
-    expect(screen.getByRole('button', { name: /^delete$/i })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Request body actions' }))
+    await user.click(await screen.findByRole('menuitem', { name: /delete schema/i }))
+    expect(await screen.findByRole('button', { name: /^delete$/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /cancel/i })).toBeInTheDocument()
   })
 
   it('Cancel in delete confirm restores normal view', async () => {
     const user = userEvent.setup()
     renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
-    await waitFor(() => screen.getByText(/request schema \(dto\)/i))
 
-    await user.click(screen.getByRole('button', { name: /delete schema/i }))
-    await user.click(screen.getByRole('button', { name: /cancel/i }))
+    await user.click(await screen.findByRole('button', { name: 'Request body actions' }))
+    await user.click(await screen.findByRole('menuitem', { name: /delete schema/i }))
+    await user.click(await screen.findByRole('button', { name: /cancel/i }))
 
-    expect(screen.getByText(/request schema \(dto\)/i)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Request body' })).toBeInTheDocument()
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
     )
   })
 
-  it('Save description button is disabled when the description has not changed', async () => {
+  it('does not save when the description is opened and left unchanged', async () => {
+    let callCount = 0
+    server.use(http.put(`${API}/dtos/:dtoId`, () => { callCount++; return HttpResponse.json({ data: mockDTO }) }))
+    const user = userEvent.setup()
     renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
-    await waitFor(() => screen.getByLabelText('DTO description'))
-    // descInput initialises to mockDTO.description — no change → disabled
-    expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled()
+
+    await user.click(await screen.findByRole('button', { name: /description/i }))
+    await user.keyboard('{Enter}')
+
+    expect(callCount).toBe(0)
   })
 
-  it('Save description button enables after editing the description', async () => {
+  it('Escape cancels a description edit and returns focus to the description', async () => {
+    let callCount = 0
+    server.use(http.put(`${API}/dtos/:dtoId`, () => { callCount++; return HttpResponse.json({ data: mockDTO }) }))
+    const user = userEvent.setup()
     renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
-    await waitFor(() => screen.getByLabelText('DTO description'))
 
-    fireEvent.change(screen.getByLabelText('DTO description'), {
-      target: { value: 'Updated payload description' },
-    })
-    expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled()
+    await user.click(await screen.findByRole('button', { name: /description/i }))
+    await user.keyboard('changed{Escape}')
+
+    expect(callCount).toBe(0)
+    expect(screen.getByRole('button', { name: /description/i })).toHaveFocus()
   })
 
-  it('clicking Save description fires PUT /dtos/:id with the new description', async () => {
+  it('clicking away from the description saves it', async () => {
+    let capturedBody: unknown
+    server.use(http.put(`${API}/dtos/:dtoId`, async ({ request }) => { capturedBody = await request.json(); return HttpResponse.json({ data: mockDTO }) }))
+    const user = userEvent.setup()
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
+
+    await user.click(await screen.findByRole('button', { name: /description/i }))
+    const input = screen.getByRole('textbox', { name: 'Request body description' })
+    await user.clear(input)
+    await user.type(input, 'Saved on blur')
+    await user.click(screen.getByRole('heading', { name: 'Request body' }))
+
+    await waitFor(() => expect(capturedBody).toMatchObject({ description: 'Saved on blur' }))
+  })
+
+  it('clearing the description saves it as null', async () => {
+    let capturedBody: unknown
+    server.use(http.put(`${API}/dtos/:dtoId`, async ({ request }) => { capturedBody = await request.json(); return HttpResponse.json({ data: { ...mockDTO, description: null } }) }))
+    const user = userEvent.setup()
+    renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
+
+    await user.click(await screen.findByRole('button', { name: /description/i }))
+    await user.clear(screen.getByRole('textbox', { name: 'Request body description' }))
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => expect(capturedBody).toEqual({ description: null }))
+  })
+
+  it('pressing Enter in the description fires PUT /dtos/:id with the new description', async () => {
     let callCount = 0
     let capturedBody: unknown
     server.use(
@@ -158,14 +204,10 @@ describe('DTOManager — DTO exists', () => {
         return HttpResponse.json({ data: { ...mockDTO, description: 'Updated payload description' } })
       }),
     )
-
+    const user = userEvent.setup()
     renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
-    await waitFor(() => screen.getByLabelText('DTO description'))
 
-    fireEvent.change(screen.getByLabelText('DTO description'), {
-      target: { value: 'Updated payload description' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await editDescription(user, 'Updated payload description')
 
     await waitFor(() => expect(callCount).toBe(1))
     expect(capturedBody).toMatchObject({ description: 'Updated payload description' })
@@ -190,7 +232,7 @@ describe('DTOManager — DTO exists', () => {
     fireEvent.click(screen.getByRole('button', { name: /^start blank$/i }))
 
     await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent(/failed to create schema/i),
+      expect(screen.getByRole('alert')).toHaveTextContent(/couldn’t create the schema/i),
     )
   })
 
@@ -198,7 +240,7 @@ describe('DTOManager — DTO exists', () => {
     const { queryClient } = renderWithProviders(
       <DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />,
     )
-    await waitFor(() => screen.getByText(/request schema \(dto\)/i))
+    await screen.findByRole('heading', { name: 'Request body' })
 
     const dtoFieldsKey = ['fields', 'dto', mockDTO.id]
     queryClient.setQueryData(dtoFieldsKey, [
@@ -254,13 +296,9 @@ describe('DTOManager — shared-edit confirmation', () => {
       }),
     )
 
+    const user = userEvent.setup()
     renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
-    await waitFor(() => screen.getByLabelText('DTO description'))
-
-    fireEvent.change(screen.getByLabelText('DTO description'), {
-      target: { value: 'Updated payload description' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await editDescription(user, 'Updated payload description')
 
     expect(await screen.findByText(/this schema is used elsewhere/i)).toBeInTheDocument()
     expect(screen.getByText(/post \/users/i)).toBeInTheDocument()
@@ -277,13 +315,9 @@ describe('DTOManager — shared-edit confirmation', () => {
       }),
     )
 
+    const user = userEvent.setup()
     renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
-    await waitFor(() => screen.getByLabelText('DTO description'))
-
-    fireEvent.change(screen.getByLabelText('DTO description'), {
-      target: { value: 'Updated payload description' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await editDescription(user, 'Updated payload description')
     await waitFor(() => screen.getByText(/this schema is used elsewhere/i))
 
     fireEvent.click(screen.getByRole('button', { name: /save anyway/i }))
@@ -300,13 +334,9 @@ describe('DTOManager — shared-edit confirmation', () => {
       }),
     )
 
+    const user = userEvent.setup()
     renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
-    await waitFor(() => screen.getByLabelText('DTO description'))
-
-    fireEvent.change(screen.getByLabelText('DTO description'), {
-      target: { value: 'Updated payload description' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await editDescription(user, 'Updated payload description')
     await waitFor(() => screen.getByText(/this schema is used elsewhere/i))
 
     fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
@@ -329,7 +359,7 @@ describe('DTOManager — loading state', () => {
     )
     renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit />)
     // DTOManager renders Skeleton while fetching — expect the content to not be there yet
-    expect(screen.queryByText(/request schema \(dto\)/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Request body' })).not.toBeInTheDocument()
   })
 })
 
@@ -353,11 +383,11 @@ describe('DTOManager — role gating', () => {
     expect(screen.queryByRole('button', { name: /generate from body/i })).not.toBeInTheDocument()
   })
 
-  it('existing DTO hides Delete Schema and Save, shows read-only description when canEdit is false', async () => {
+  it('existing DTO hides the actions menu and description editing when canEdit is false', async () => {
     renderWithProviders(<DTOManager endpointId={endpointWithDTO.id} tabId={TAB_ID} canEdit={false} />)
-    await waitFor(() => screen.getByText(/request schema \(dto\)/i))
-    expect(screen.queryByRole('button', { name: /delete schema/i })).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('DTO description')).not.toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'Request body' })
+    expect(screen.queryByRole('button', { name: 'Request body actions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /description/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /add field/i })).not.toBeInTheDocument()
   })
 })

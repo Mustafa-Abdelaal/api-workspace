@@ -3,6 +3,7 @@ import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { mockUser, mockEndpoints, mockResources } from '@/test/handlers'
+import { useUIStore } from '@/lib/store'
 import { ResourceLinker } from './ResourceLinker'
 import type { Endpoint } from '@/types/endpoint'
 
@@ -34,7 +35,7 @@ describe('ResourceLinker', () => {
     await waitFor(() => {
       expect(screen.getByText('UserResource')).toBeInTheDocument()
       expect(screen.getByText('AdminResource')).toBeInTheDocument()
-      expect(screen.getByText('+ Create new…')).toBeInTheDocument()
+      expect(screen.getByText('Create new…')).toBeInTheDocument()
     })
   })
 
@@ -63,15 +64,16 @@ describe('ResourceLinker', () => {
     })
   })
 
-  it('renders the Response Resource header label', () => {
-    renderLinker(endpointNoResource)
-    expect(screen.getByText('Response Resource')).toBeInTheDocument()
+  it('opens the linked Resource in the field manager from its edit button', () => {
+    renderLinker(endpointWithResource)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit UserResource' }))
+    expect(useUIStore.getState().fieldManagerResourceId).toBe(endpointWithResource.resource_id)
   })
 
-  it('shows "Not set" instead of the Select when canEdit is false and no resource is linked', () => {
+  it('says no Resource is linked, instead of the Select, when canEdit is false and none is', () => {
     renderLinker(endpointNoResource, false)
     expect(screen.queryByRole('combobox', { name: /select or create resource/i })).not.toBeInTheDocument()
-    expect(screen.getByText('Not set')).toBeInTheDocument()
+    expect(screen.getByText('No Resource linked')).toBeInTheDocument()
   })
 
   it('hides the Unlink button when canEdit is false and a resource is linked', () => {

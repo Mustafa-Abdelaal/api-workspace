@@ -205,6 +205,53 @@ describe('ResourceContractTree', () => {
     expect(screen.getByText('email')).toBeInTheDocument()
   })
 
+  // ── Response envelope (Contract view) ─────────────────────────────────────────
+
+  it('draws a wrapped response as a data row holding the Resource, expanded by default', async () => {
+    mockNestedFieldEndpoints({ [loginResource.id]: loginFields, [userResource.id]: userFields })
+    renderWithProviders(
+      <ResourceContractTree
+        resourceId={loginResource.id}
+        allResources={allResources}
+        envelope={{ underData: true, isList: false, isPaginated: false }}
+      />,
+    )
+
+    const dataToggle = await screen.findByRole('button', { name: 'data: toggle LoginResource shape' })
+    expect(dataToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(await screen.findByText('token')).toBeInTheDocument()
+    expect(screen.queryByText('links')).not.toBeInTheDocument()
+  })
+
+  it('draws a paginated response as data holding a list, plus the paginator\'s links and meta', async () => {
+    mockNestedFieldEndpoints({ [loginResource.id]: loginFields })
+    renderWithProviders(
+      <ResourceContractTree
+        resourceId={loginResource.id}
+        allResources={allResources}
+        envelope={{ underData: true, isList: true, isPaginated: true }}
+      />,
+    )
+
+    expect(await screen.findByText('LoginResource[]')).toBeInTheDocument()
+    expect(screen.getByText('links')).toBeInTheDocument()
+    expect(screen.getByText('meta')).toBeInTheDocument()
+  })
+
+  it('puts the Resource fields at the root when the response is not wrapped', async () => {
+    mockNestedFieldEndpoints({ [loginResource.id]: loginFields })
+    renderWithProviders(
+      <ResourceContractTree
+        resourceId={loginResource.id}
+        allResources={allResources}
+        envelope={{ underData: false, isList: false, isPaginated: false }}
+      />,
+    )
+
+    expect(await screen.findByText('token')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^data:/ })).not.toBeInTheDocument()
+  })
+
   // ── Cycle guard ────────────────────────────────────────────────────────────────
 
   it('falls back to a plain type badge instead of rendering an infinite link when resource_id references the current resource itself', async () => {

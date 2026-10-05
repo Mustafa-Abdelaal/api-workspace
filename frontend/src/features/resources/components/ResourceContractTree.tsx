@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Box, ChevronDown, ChevronRight, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -178,6 +178,108 @@ function TreeFieldRow({ field, depth, allResources, visitedIds, environmentNote 
   )
 }
 
+// ── Envelope ───────────────────────────────────────────────────────────────────
+
+/** How the endpoint wraps the Resource (ADR 030): drawn as the tree's own root rows. */
+export interface ResponseEnvelope {
+  underData: boolean
+  isList: boolean
+  isPaginated: boolean
+}
+
+function TableHeader() {
+  return (
+    <div role="row" className={cn(FIELD_ROW_GRID, 'h-6 px-2 text-[11px] font-medium text-muted-foreground border-b border-border/50 mb-0.5')}>
+      <span role="columnheader">Field</span>
+      <span role="columnheader">Type</span>
+      <span role="columnheader"><span className="sr-only">Presence</span></span>
+      <span role="columnheader">Details</span>
+      <span role="columnheader"><span className="sr-only">Actions</span></span>
+    </div>
+  )
+}
+
+/** A root key the envelope adds — `links`/`meta` on a paginator — that isn't part of the Resource. */
+function EnvelopeKeyRow({ name, details }: { name: string; details: string }) {
+  return (
+    <div role="row" className={cn(FIELD_ROW_GRID, 'min-h-7 px-2 rounded-md text-xs')}>
+      <span role="cell" className="flex items-center min-w-0 font-mono text-foreground">
+        <span className="w-4 shrink-0" aria-hidden="true" />
+        <span className="truncate">{name}</span>
+      </span>
+      <span role="cell" className="font-mono text-muted-foreground">object</span>
+      <span role="cell" />
+      <span role="cell" className="truncate text-muted-foreground">{details}</span>
+      <span role="cell" />
+    </div>
+  )
+}
+
+interface ResourceChainProps {
+  chain: Resource[]
+  depth: number
+  allResources: Resource[]
+  environments?: FieldComparison | null
+}
+
+/** The Resource's own fields, then each ancestor's under an "Inherited from" row. */
+function ResourceChain({ chain, depth, allResources, environments }: ResourceChainProps) {
+  return chain.map((r, i) => (
+    <div key={r.id} className="flex flex-col gap-px">
+      {i > 0 && (
+        <div role="row" className="flex items-stretch px-2 pt-2 pb-0.5">
+          <span role="cell" className="flex items-center text-[11px] text-muted-foreground">
+            <NameIndent depth={depth} />
+            Inherited from <span className="ml-1 font-mono text-foreground">{r.name}</span>
+          </span>
+        </div>
+      )}
+      <ResourceLevel
+        resource={r}
+        depth={depth}
+        allResources={allResources}
+        visitedIds={new Set([r.id])}
+        environments={i === 0 ? environments : null}
+      />
+    </div>
+  ))
+}
+
+/** `data` as the root row of a wrapped response, expanded by default. */
+function EnvelopeDataRow({ resource, isList, children }: { resource: Resource; isList: boolean; children: ReactNode }) {
+  const [expanded, setExpanded] = useState(true)
+  const label = `${resource.name}${isList ? '[]' : ''}`
+
+  return (
+    <>
+      <div role="row" className={cn(FIELD_ROW_GRID, 'min-h-7 px-2 rounded-md text-xs hover:bg-muted/40 focus-within:bg-muted/40')}>
+        <span role="cell" className="flex items-center self-stretch min-w-0 font-mono text-foreground">
+          <button
+            type="button"
+            onClick={() => setExpanded((e) => !e)}
+            aria-expanded={expanded}
+            aria-label={`data: toggle ${resource.name} shape`}
+            className="flex items-center min-w-0 h-6 pr-1 rounded-sm"
+          >
+            <span className="w-4 shrink-0 flex items-center justify-center text-muted-foreground">
+              {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            </span>
+            <span className="truncate">data</span>
+          </button>
+        </span>
+        <span role="cell" className="flex items-center gap-1 min-w-0 font-mono text-foreground" title={label}>
+          <Box size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="truncate">{label}</span>
+        </span>
+        <span role="cell" />
+        <span role="cell" className="truncate text-muted-foreground">{isList ? 'A list of the shared Resource' : 'The shared Resource'}</span>
+        <span role="cell" />
+      </div>
+      {expanded && children}
+    </>
+  )
+}
+
 // ── ResourceContractTree ───────────────────────────────────────────────────────
 
 interface ResourceContractTreeProps {
@@ -185,9 +287,12 @@ interface ResourceContractTreeProps {
   allResources: Resource[]
   /** The Resource's own fields as each Source Sync environment has them (ADR 031 §7). */
   environments?: FieldComparison | null
+  /** Draw the endpoint's envelope (`data`, paginator keys) as the root rows — the Contract view's
+   *  response tree. Omitted: the Resource's fields alone, as in the Resource manager. */
+  envelope?: ResponseEnvelope
 }
 
-export function ResourceContractTree({ resourceId, allResources, environments }: ResourceContractTreeProps) {
+export function ResourceContractTree({ resourceId, allResources, environments, envelope }: ResourceContractTreeProps) {
   const resource = allResources.find((r) => r.id === resourceId)
   if (!resource) return null
 
@@ -204,31 +309,22 @@ export function ResourceContractTree({ resourceId, allResources, environments }:
 
   return (
     <div role="table" aria-label={`${resource.name} contract`} className="flex flex-col gap-px">
-      <div role="row" className={cn(FIELD_ROW_GRID, 'h-6 px-2 text-[11px] font-medium text-muted-foreground border-b border-border/50 mb-0.5')}>
-        <span role="columnheader">Field</span>
-        <span role="columnheader">Type</span>
-        <span role="columnheader"><span className="sr-only">Presence</span></span>
-        <span role="columnheader">Details</span>
-        <span role="columnheader"><span className="sr-only">Actions</span></span>
-      </div>
-      {chain.map((r, i) => (
-        <div key={r.id} className="flex flex-col gap-px">
-          {i > 0 && (
-            <div role="row" className="px-2 pt-2 pb-0.5">
-              <span role="cell" className="text-[11px] text-muted-foreground">
-                Inherited from <span className="font-mono text-foreground">{r.name}</span>
-              </span>
-            </div>
+      <TableHeader />
+      {envelope?.underData ? (
+        <>
+          <EnvelopeDataRow resource={resource} isList={envelope.isList}>
+            <ResourceChain chain={chain} depth={1} allResources={allResources} environments={environments} />
+          </EnvelopeDataRow>
+          {envelope.isPaginated && (
+            <>
+              <EnvelopeKeyRow name="links" details="first, last, prev, next — added by Laravel’s paginator" />
+              <EnvelopeKeyRow name="meta" details="current_page, per_page, total, … — added by Laravel’s paginator" />
+            </>
           )}
-          <ResourceLevel
-            resource={r}
-            depth={0}
-            allResources={allResources}
-            visitedIds={new Set([r.id])}
-            environments={i === 0 ? environments : null}
-          />
-        </div>
-      ))}
+        </>
+      ) : (
+        <ResourceChain chain={chain} depth={0} allResources={allResources} environments={environments} />
+      )}
     </div>
   )
 }

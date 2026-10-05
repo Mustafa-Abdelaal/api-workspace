@@ -24,6 +24,7 @@ import { ScenarioTabView } from '@/features/scenarios/components/ScenarioTabView
 import { RequestPanel } from '@/features/request/components/RequestPanel'
 import { ScratchpadPanel } from '@/features/request/components/ScratchpadPanel'
 import { ContractView } from '@/features/dtos/components/ContractView'
+import { ContractWorkflowUsage } from '@/features/dtos/components/ContractWorkflowUsage'
 import { ExampleManager } from '@/features/examples/components/ExampleManager'
 import { ExampleTabHeader } from '@/features/examples/components/ExampleTabHeader'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
@@ -978,6 +979,9 @@ export function WorkspacePage() {
                         </button>
                       )}
                     </div>
+                  )}
+                  {viewMode === 'contract' && activeEndpoint && (
+                    <ContractWorkflowUsage endpoint={activeEndpoint} canEdit={canEditActiveProject} />
                   )}
                 </div>
 

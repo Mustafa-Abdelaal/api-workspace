@@ -42,39 +42,46 @@ describe('ResponseShapeSection', () => {
 
   // ── Reading the shape ──────────────────────────────────────────────────────
 
-  it('outlines a wrapped single object as data holding the Resource', () => {
-    renderSection()
-
-    const outline = screen.getByLabelText('Response outline')
-    expect(outline).toHaveTextContent('data')
-    expect(outline).toHaveTextContent('UserResource')
-    expect(outline).not.toHaveTextContent('links')
+  // The envelope itself (data / links / meta) is drawn by the tree passed as children — see
+  // ResourceContractTree.test.tsx — so this section only renders what sits around it.
+  it('renders its children (the response tree) between the controls and the extra keys', () => {
+    renderWithProviders(
+      <ResponseShapeSection endpoint={base} resource={resource} canEdit>
+        <div>response tree</div>
+      </ResponseShapeSection>,
+    )
+    expect(screen.getByText('response tree')).toBeInTheDocument()
   })
 
-  it('outlines a paginated response with its links and meta, always under data', () => {
+  it('keeps a paginated response under data and says why the box is locked', () => {
     renderSection({ ...base, response_shape: 'paginated', response_wrapped: false })
 
-    const outline = screen.getByLabelText('Response outline')
-    expect(outline).toHaveTextContent('UserResource[]')
-    expect(outline).toHaveTextContent('links')
-    expect(outline).toHaveTextContent('meta')
-    expect(screen.getByRole('checkbox', { name: /under a data key/i })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: /under a data key/i })).toHaveAttribute('aria-disabled', 'true')
+    const box = screen.getByRole('checkbox', { name: /wrapped in data/i })
+    expect(box).toBeChecked()
+    expect(box).toHaveAttribute('aria-disabled', 'true')
+    expect(box).toHaveAccessibleDescription('A paginated response always has data, links and meta.')
   })
 
-  it('outlines a bare list and says extra keys have nowhere to go', () => {
+  it('names a bare list\'s item Resource and offers no place for extra keys', async () => {
     renderSection({ ...base, response_shape: 'list', response_wrapped: false })
 
-    expect(screen.getByLabelText('Response outline')).toHaveTextContent('a list of UserResource')
-    expect(screen.getByText(/nowhere for extra keys to go/i)).toBeInTheDocument()
+    expect(screen.getByText(/the body is a bare list/i)).toHaveTextContent('UserResource')
+    await waitFor(() => expect(screen.queryByRole('button', { name: /add a key/i })).not.toBeInTheDocument())
   })
 
-  it('lists the extra fields beside the Resource', async () => {
+  it('lists the extra keys beside data, as this endpoint\'s own', async () => {
     mockExtras([{ ...mockResourceFields[0], id: 'x1', fieldable_id: base.id, fieldable_type: 'endpoint', name: 'cashier_total_sales', type: 'number' }])
     renderSection()
 
-    await waitFor(() => expect(screen.getByLabelText('Response outline')).toHaveTextContent('cashier_total_sales'))
-    expect(screen.getByLabelText('Response outline')).toHaveTextContent('additional')
+    const table = await screen.findByRole('table', { name: 'Additional response fields' })
+    expect(table).toHaveTextContent('cashier_total_sales')
+    expect(screen.getByText(/on this endpoint only/i)).toHaveTextContent('Beside data')
+  })
+
+  it('shows no "No fields defined yet." line when the endpoint has no extra keys', async () => {
+    renderSection()
+    await screen.findByRole('button', { name: /add a key beside data/i })
+    expect(screen.queryByText('No fields defined yet.')).not.toBeInTheDocument()
   })
 
   // ── Changing the shape ─────────────────────────────────────────────────────
@@ -83,7 +90,7 @@ describe('ResponseShapeSection', () => {
     const bodies = captureUpdate()
     renderSection()
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Paginated list' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Paginated' }))
 
     await waitFor(() => expect(bodies).toEqual([{ response_shape: 'paginated' }]))
   })
@@ -92,14 +99,14 @@ describe('ResponseShapeSection', () => {
     renderSection({ ...base, response_shape: 'list' })
 
     expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Single object' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Object' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('does not send anything when the current shape is clicked again', async () => {
     const bodies = captureUpdate()
     renderSection()
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Single object' }))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Object' }))
 
     expect(bodies).toEqual([])
   })
@@ -108,7 +115,7 @@ describe('ResponseShapeSection', () => {
     const bodies = captureUpdate()
     renderSection()
 
-    await userEvent.setup().click(screen.getByRole('checkbox', { name: /under a data key/i }))
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: /wrapped in data/i }))
 
     await waitFor(() => expect(bodies).toEqual([{ response_wrapped: false }]))
   })
@@ -124,7 +131,7 @@ describe('ResponseShapeSection', () => {
     const user = userEvent.setup()
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: /add field/i }))
+    await user.click(await screen.findByRole('button', { name: /add a key beside data/i }))
     await user.type(screen.getByPlaceholderText('field_name'), 'status')
     await user.click(screen.getByRole('button', { name: /^save/i }))
 
@@ -139,6 +146,6 @@ describe('ResponseShapeSection', () => {
     expect(screen.getByText('Paginated list under data')).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Response shape' })).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /add field/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /add a key/i })).not.toBeInTheDocument()
   })
 })

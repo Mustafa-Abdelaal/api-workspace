@@ -45,6 +45,10 @@ interface FieldTableProps {
   side: FieldSide
   /** Accessible name of the field table, e.g. "Request body fields". */
   label: string
+  /** Text of the add button. */
+  addLabel?: string
+  /** False drops the "No fields defined yet." line — for a list that is optional by nature. */
+  showEmptyText?: boolean
 }
 
 function toCreatePayload(form: FieldForm): CreateFieldPayload {
@@ -76,6 +80,8 @@ export function FieldTable({
   environments,
   side,
   label,
+  addLabel = 'Add field',
+  showEmptyText = true,
 }: FieldTableProps) {
   // Every pending row stays visible and independently editable until "Save Fields"
   // submits all of them together — replaces the old one-row-at-a-time flow where
@@ -147,7 +153,7 @@ export function FieldTable({
       )}
 
       {/* Empty state — one muted line, no column header over nothing. */}
-      {!isLoading && !hasFields && pendingRows.length === 0 && (
+      {!isLoading && !hasFields && pendingRows.length === 0 && showEmptyText && (
         <p className="px-2 py-1.5 text-xs text-muted-foreground">No fields defined yet.</p>
       )}
 
@@ -207,7 +213,7 @@ export function FieldTable({
             disabled={isLoading || isPending || isCreating}
           >
             <Plus size={12} />
-            Add field
+            {addLabel}
           </Button>
           {pendingRows.length > 0 && (
             <>

@@ -1,9 +1,16 @@
-import { useState, useEffect } from 'react'
-import { FileCode2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { FileCode2, MoreHorizontal, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useFocusOnClose } from '@/hooks/useFocusOnClose'
+import { ContractSectionHeader } from './ContractSectionHeader'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,6 +38,8 @@ import {
 import type { DTOConsumerEndpoint } from '@/types/dto'
 import type { FieldComparison } from '@/lib/sourceFieldDiff'
 
+const REQUEST_INFO = 'What your API expects in the request body. Postboy checks a request against it before sending, so a bad request is caught on your side.'
+
 interface DTOManagerProps {
   endpointId: string
   tabId: string
@@ -51,7 +60,7 @@ export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState, environ
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-3 p-4">
+      <div className="flex flex-col gap-3">
         <Skeleton className="h-5 w-40" />
         <Skeleton className="h-7 w-full" />
         <Skeleton className="h-24 w-full" />
@@ -64,27 +73,17 @@ export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState, environ
 
     if (!canEdit) {
       return (
-        <div className="flex flex-col items-start gap-2 p-4">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1">
-            <FileCode2 size={10} />
-            Request Schema
-          </span>
-          <p className="text-[11px] text-muted-foreground/80 leading-relaxed -mt-1">
-            No request schema defined yet.
-          </p>
-        </div>
+        <section aria-labelledby="contract-request-heading" className="flex flex-col gap-1">
+          <ContractSectionHeader id="contract-request-heading" title="Request body" info={REQUEST_INFO} />
+          <p className="text-xs text-muted-foreground">No request schema defined yet.</p>
+        </section>
       )
     }
 
     return (
-      <div className="flex flex-col items-start gap-2 p-4">
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1">
-          <FileCode2 size={10} />
-          Request Schema
-        </span>
-        <p className="text-[11px] text-muted-foreground/80 leading-relaxed -mt-1">
-          What your API expects in the body — used to catch bad requests before you send them.
-        </p>
+      <section aria-labelledby="contract-request-heading" className="flex flex-col items-start gap-2">
+        <ContractSectionHeader id="contract-request-heading" title="Request body" info={REQUEST_INFO} />
+        <p className="text-xs text-muted-foreground">No request schema yet. Generate one from the body you send, or start with an empty one.</p>
         <div className="flex items-center gap-2">
           <Button
             size="sm"
@@ -92,6 +91,7 @@ export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState, environ
             onClick={() => setGenerateOpen(true)}
             disabled={!body.trim()}
           >
+            <FileCode2 size={12} />
             Generate from body
           </Button>
           <Button
@@ -105,12 +105,12 @@ export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState, environ
           </Button>
         </div>
         {!body.trim() && (
-          <p className="text-[10px] text-muted-foreground">
+          <p className="text-[11px] text-muted-foreground">
             Add a request body in the Run tab to generate from it.
           </p>
         )}
         {createDTO.isError && (
-          <p className="text-xs text-red-600 dark:text-red-400" role="alert">Failed to create schema.</p>
+          <p className="text-xs text-destructive" role="alert">Couldn’t create the schema. Check your connection and try again.</p>
         )}
 
         <GenerateDTODialog
@@ -119,7 +119,7 @@ export function DTOManager({ endpointId, tabId, canEdit, hideEmptyState, environ
           endpointId={endpointId}
           bodySource={body}
         />
-      </div>
+      </section>
     )
   }
 
@@ -153,7 +153,6 @@ interface DTOEditorProps {
 }
 
 function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedByCount, usedBy, environments }: DTOEditorProps) {
-  const [descInput, setDescInput] = useState(description ?? '')
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [generateOpen, setGenerateOpen] = useState(false)
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null)
@@ -167,12 +166,6 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedBy
     }
   }
 
-  // Keep input in sync if the parent re-renders with fresh data (e.g., after cache invalidation)
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDescInput(description ?? '')
-  }, [description])
-
   const updateDTO = useUpdateDTO(endpointId, dtoId)
   const deleteDTO = useDeleteDTO(endpointId, dtoId)
 
@@ -183,6 +176,7 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedBy
   const deleteField = useDeleteField(invalidateKey)
 
   const hasNoFields = !fieldsLoading && (!fields || fields.length === 0)
+  const requiredCount = fields?.filter((f) => f.required).length ?? 0
 
   return (
     <>
@@ -238,95 +232,74 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedBy
       </AlertDialogContent>
     </AlertDialog>
 
-    <div className="flex flex-col gap-4 p-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-            Request Schema (DTO)
-          </span>
-          <span className="text-[11px] text-muted-foreground">
-            What your API expects in the body — used to catch bad requests before you send them.
-          </span>
-        </div>
-        {canEdit && (
+    <section aria-labelledby="contract-request-heading" className="flex flex-col gap-2">
+      <ContractSectionHeader
+        id="contract-request-heading"
+        title="Request body"
+        info={REQUEST_INFO}
+        meta={
+          !fieldsLoading && (
+            <span className="text-xs text-muted-foreground">
+              {hasNoFields
+                ? 'No fields yet'
+                : `${fields!.length} field${fields!.length === 1 ? '' : 's'} · ${requiredCount === fields!.length ? 'all required' : `${requiredCount} required`}`}
+            </span>
+          )
+        }
+      >
+        {canEdit && hasNoFields && bodySource.trim() && (
           <Button
             variant="ghost"
             size="sm"
-            className="h-6 px-2 text-[10px] text-muted-foreground hover:text-red-700 dark:hover:text-red-400"
-            onClick={() => setDeleteDialogOpen(true)}
+            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => setGenerateOpen(true)}
           >
-            Delete Schema
+            <FileCode2 size={12} />
+            Generate from body
           </Button>
         )}
-      </div>
-
-      {/* Description */}
-      <div className="flex items-center gap-2">
-        <Label htmlFor="dto-description" className="text-xs text-muted-foreground shrink-0">
-          Description
-        </Label>
-        {canEdit ? (
-          <>
-            <Input
-              id="dto-description"
-              className="h-7 text-xs flex-1"
-              value={descInput}
-              onChange={(e) => setDescInput(e.target.value)}
-              placeholder="Describe the request payload…"
-              disabled={updateDTO.isPending}
-              aria-label="DTO description"
-            />
-            <Button
-              size="sm"
-              className="h-7 px-3 text-xs shrink-0"
-              onClick={() =>
-                confirmIfShared(() => updateDTO.mutate({ description: descInput.trim() || null }))
-              }
-              disabled={updateDTO.isPending || descInput === (description ?? '')}
+        {canEdit && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="h-7 w-7 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/60"
+              aria-label="Request body actions"
             >
-              {updateDTO.isPending ? 'Saving…' : 'Save'}
-            </Button>
-          </>
-        ) : (
-          <span className="text-xs text-muted-foreground flex-1 truncate">
-            {description || 'No description'}
-          </span>
+              <MoreHorizontal size={14} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-[160px]">
+              <DropdownMenuItem
+                onClick={() => setDeleteDialogOpen(true)}
+                className="text-xs gap-2 text-destructive"
+              >
+                <Trash2 size={12} />
+                Delete schema
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
-      </div>
+      </ContractSectionHeader>
 
-      {/* Fields */}
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-            Fields{hasNoFields ? ' — started, no fields yet' : ''}
-          </span>
-          {canEdit && hasNoFields && bodySource.trim() && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
-              onClick={() => setGenerateOpen(true)}
-            >
-              Generate from body
-            </Button>
-          )}
-        </div>
-        <FieldTable
-          fields={fields}
-          isLoading={fieldsLoading}
-          canEdit={canEdit}
-          onCreateBatch={(payloads) => confirmIfShared(() => createBatchFields.mutate(payloads))}
-          onUpdate={(id, payload) => confirmIfShared(() => updateField.mutate({ id, payload }))}
-          onDelete={(id, onSuccess) => confirmIfShared(() => deleteField.mutate(id, { onSuccess }))}
-          isCreating={createBatchFields.isPending}
-          isPending={updateField.isPending || deleteField.isPending}
-          environments={environments}
-          side="request"
-          label="Request body fields"
-        />
-      </div>
-    </div>
+      <InlineDescription
+        value={description}
+        canEdit={canEdit}
+        isPending={updateDTO.isPending}
+        onSave={(next) => confirmIfShared(() => updateDTO.mutate({ description: next }))}
+      />
+
+      <FieldTable
+        fields={fields}
+        isLoading={fieldsLoading}
+        canEdit={canEdit}
+        onCreateBatch={(payloads) => confirmIfShared(() => createBatchFields.mutate(payloads))}
+        onUpdate={(id, payload) => confirmIfShared(() => updateField.mutate({ id, payload }))}
+        onDelete={(id, onSuccess) => confirmIfShared(() => deleteField.mutate(id, { onSuccess }))}
+        isCreating={createBatchFields.isPending}
+        isPending={updateField.isPending || deleteField.isPending}
+        environments={environments}
+        side="request"
+        label="Request body fields"
+      />
+    </section>
 
     <GenerateDTODialog
       open={generateOpen}
@@ -336,5 +309,68 @@ function DTOEditor({ endpointId, dtoId, description, bodySource, canEdit, usedBy
       bodySource={bodySource}
     />
     </>
+  )
+}
+
+// ── InlineDescription ─────────────────────────────────────────────────────────
+
+interface InlineDescriptionProps {
+  value: string | null
+  canEdit: boolean
+  isPending: boolean
+  onSave: (next: string | null) => void
+}
+
+/** The schema's description as text that turns into an input on click — Enter or blur saves,
+ *  Escape cancels. Replaces an always-visible input with its own always-visible primary Save. */
+function InlineDescription({ value, canEdit, isPending, onSave }: InlineDescriptionProps) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  useFocusOnClose(editing, buttonRef)
+
+  if (!canEdit) {
+    return value ? <p className="text-xs text-muted-foreground">{value}</p> : null
+  }
+
+  function commit() {
+    const next = draft.trim()
+    setEditing(false)
+    if (next !== (value ?? '')) onSave(next || null)
+  }
+
+  if (editing) {
+    return (
+      <Input
+        autoFocus
+        className="h-7 text-xs max-w-xl"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit()
+          if (e.key === 'Escape') setEditing(false)
+        }}
+        placeholder="Describe the request payload…"
+        aria-label="Request body description"
+        disabled={isPending}
+      />
+    )
+  }
+
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      onClick={() => {
+        setDraft(value ?? '')
+        setEditing(true)
+      }}
+      className="self-start max-w-xl -ml-1.5 px-1.5 min-h-6 rounded-md text-left text-xs text-muted-foreground hover:bg-muted/50 hover:text-foreground truncate"
+      aria-label={value ? `Edit description: ${value}` : 'Add a description'}
+      title={value ?? undefined}
+    >
+      {value || 'Add a description'}
+    </button>
   )
 }

@@ -17,10 +17,10 @@ export function QueryParamEnvironments({ params, reference }: QueryParamEnvironm
   if (!params.some((p) => p.note)) return null
 
   return (
-    <div className="p-4 flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5">
       <div className="flex flex-col gap-0.5">
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1">
-          <SlidersHorizontal size={12} />
+        <span className="text-xs font-medium text-foreground flex items-center gap-1.5">
+          <SlidersHorizontal size={12} className="text-muted-foreground" aria-hidden="true" />
           Query parameters by environment
         </span>
         <p className="text-[11px] text-muted-foreground">
