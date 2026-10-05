@@ -26,7 +26,7 @@ import { useProjectMembers } from '@/features/projects/queries/useProjectMembers
 import { useAddProjectMember, useUpdateProjectMember, useRemoveProjectMember } from '@/features/projects/queries/useProjectMemberMutations'
 import { searchUsers } from '@/features/projects/api'
 import { toastApiError } from '@/lib/toastError'
-import { ASSIGNABLE_ROLES, ROLE_COLORS, ROLE_LABELS } from '@/features/projects/constants'
+import { ASSIGNABLE_ROLES, ROLE_AVATAR_COLORS, ROLE_COLORS, ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/features/projects/constants'
 import type { Project, ProjectMember, ProjectRole } from '@/types/project'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -90,7 +90,7 @@ function MemberRow({ member, projectId, isOwner, canEdit }: MemberRowProps) {
   return (
     <>
       <div className="flex items-center gap-3 py-2">
-        <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium bg-muted ${ROLE_COLORS[member.role]}`}>
+        <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium bg-muted ${ROLE_AVATAR_COLORS[member.role]}`}>
           {initial}
         </div>
         <div className="flex-1 min-w-0">
@@ -398,10 +398,19 @@ export function MembersTab({ project }: MembersTabProps) {
 
   return (
     <div className="flex flex-col">
-      <p className="text-[10px] uppercase tracking-wide text-muted-foreground pb-2">
-        Roles apply to this project only. Owner and Backend can edit by default; the owner can grant or revoke
-        edit per member. Site-wide access is managed separately.
-      </p>
+      <div className="flex flex-col gap-1 pb-3 text-xs text-muted-foreground">
+        <p>
+          Roles apply to this project only. The owner can grant or revoke edit for any member with{' '}
+          <span className="font-medium text-foreground">Can edit</span>. Site-wide access is managed separately.
+        </p>
+        <ul aria-label="What each role can do" className="flex flex-col gap-0.5">
+          {(['owner', ...ASSIGNABLE_ROLES] as const).map((role) => (
+            <li key={role}>
+              <span className="font-medium text-foreground">{ROLE_LABELS[role]}</span> {ROLE_DESCRIPTIONS[role]}
+            </li>
+          ))}
+        </ul>
+      </div>
       <div className="divide-y divide-border">
         {ownerMember && (
           <MemberRow

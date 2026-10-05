@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
@@ -82,6 +82,24 @@ describe('MembersTab', () => {
     expect(screen.getByText('Pending — not yet signed in')).toBeInTheDocument()
     expect(screen.getByText(/Jordan Q/)).toBeInTheDocument()
     expect(screen.getByText('jordan.q@example.test')).toBeInTheDocument()
+  })
+
+  it('explains roles in readable prose, one line per role, with darker light-theme initials', async () => {
+    server.use(
+      http.get(`${API}/projects/${project.id}/members`, () => HttpResponse.json({ data: [ownerMember] })),
+    )
+    renderMembersTab()
+
+    await waitFor(() => expect(screen.getByText('Owner User')).toBeInTheDocument())
+    expect(screen.getByText(/Roles apply to this project only/)).not.toHaveClass('uppercase')
+    const roles = within(screen.getByRole('list', { name: 'What each role can do' })).getAllByRole('listitem')
+    expect(roles.map((li) => li.textContent)).toEqual([
+      'Owner manages members and always edits.',
+      'Backend edits endpoints, contracts and variables by default.',
+      'Frontend views everything, sends requests and runs workflows; read-only by default.',
+      'QA views everything, sends requests and runs workflows; read-only by default.',
+    ])
+    expect(screen.getByText('O', { selector: 'div' })).toHaveClass('text-yellow-800')
   })
 
   it('reveals the temporary password only after clicking show', async () => {

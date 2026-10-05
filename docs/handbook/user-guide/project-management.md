@@ -174,6 +174,8 @@ If you cancel a pending invite before they've ever logged in, the whole placehol
 | **Frontend** | Purple | No edit rights by default: can view everything, and freely use Workflows and save Examples, but can't create or edit Endpoints, Folders, Resources, Environments, or project settings. |
 | **QA** | Green | Same access as Frontend. |
 
+The Members tab repeats this in one line per role above the member list.
+
 ### Granting or revoking edit rights
 
 The role sets a member's *default*; the Owner can change it per member with the **Can edit** checkbox on each row of the Members tab — tick it to let a QA or Frontend member edit, or untick it to make a Backend member read-only. A member whose edit right differs from their role's default is marked **custom**. Edit rights cover exactly the Backend column above; they never let a member manage members, rename the project or delete it. The Owner's own row is always checked and can't be changed, and only the Owner sees the checkboxes as editable — everyone else sees who can edit, read-only.

@@ -446,7 +446,7 @@ function AddIntegrationRow({ projectId, onTokenIssued }: AddIntegrationRowProps)
         <Input
           id="integration-key"
           className="h-8 text-xs font-mono"
-          placeholder="pms"
+          placeholder="e.g. billing-service"
           value={key}
           onChange={(e) => { setKey(e.target.value); setError(null) }}
           onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
