@@ -162,6 +162,17 @@ describe('ResponseViewer', () => {
     expect(screen.getByText('not json at all')).toBeInTheDocument()
   })
 
+  it('labels a non-JSON body by its Content-Type header, matched case-insensitively', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ status: 405, statusText: 'Method Not Allowed', headers: { 'Content-Type': 'text/html' }, body: '<h1>405</h1>' }))
+    render()
+
+    await user.click(screen.getByRole('tab', { name: 'pretty' }))
+
+    expect(screen.getByText('HTML response · text/html')).toBeInTheDocument()
+    expect(screen.queryByText('Could not parse response as JSON')).not.toBeInTheDocument()
+  })
+
   // ── Expand all / Collapse all ──────────────────────────────────────────────
 
   it('shows Expand all / Collapse all only in Body tab + Pretty mode', async () => {

@@ -21,10 +21,31 @@ describe('ResponseBodyView', () => {
     expect(screen.getByLabelText('Response tree')).toBeInTheDocument()
   })
 
-  it('falls back to a plain error block in Pretty mode when the body is not valid JSON', () => {
-    renderWithProviders(<ResponseBodyView body="not json" bodyMode="pretty" />)
-    expect(screen.getByText('Could not parse response as JSON')).toBeInTheDocument()
+  it('warns in Pretty mode when the server claims JSON but the body does not parse', () => {
+    renderWithProviders(
+      <ResponseBodyView body="not json" bodyMode="pretty" contentType="application/json; charset=utf-8" />,
+    )
+    expect(screen.getByText('Could not parse response as JSON')).toHaveClass('text-yellow-700')
     expect(screen.getByText('not json')).toBeInTheDocument()
+  })
+
+  it('labels an HTML body by its Content-Type instead of warning about JSON', () => {
+    renderWithProviders(
+      <ResponseBodyView body="<html>Method Not Allowed</html>" bodyMode="pretty" contentType="text/html; charset=UTF-8" />,
+    )
+    expect(screen.getByText('HTML response · text/html')).toHaveClass('text-muted-foreground')
+    expect(screen.queryByText('Could not parse response as JSON')).not.toBeInTheDocument()
+    expect(screen.getByText('<html>Method Not Allowed</html>')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['text/plain', 'Plain text response · text/plain'],
+    ['application/xml', 'XML response · application/xml'],
+    ['application/octet-stream', 'Not a JSON response · application/octet-stream'],
+    [null, 'Not a JSON response · no Content-Type header'],
+  ])('labels a non-JSON body with Content-Type %s without a warning', (contentType, label) => {
+    renderWithProviders(<ResponseBodyView body="plain words" bodyMode="pretty" contentType={contentType} />)
+    expect(screen.getByText(label)).toHaveClass('text-muted-foreground')
   })
 
   // ── Raw mode syntax coloring (this change) ────────────────────────────────

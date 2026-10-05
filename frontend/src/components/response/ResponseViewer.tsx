@@ -133,6 +133,8 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   }
 
   const headerCount = Object.keys(response.headers).length
+  const contentType =
+    Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? null
   const hasResource = !!resourceId
 
   return (
@@ -275,6 +277,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
         <ResponseBodyView
           body={response.body}
           bodyMode={bodyMode}
+          contentType={contentType}
           expandToken={expandToken}
           expandTarget={expandTarget}
           projectId={projectId}

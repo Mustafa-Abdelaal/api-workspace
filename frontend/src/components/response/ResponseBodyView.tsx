@@ -10,6 +10,9 @@ export type BodyMode = 'raw' | 'pretty'
 interface ResponseBodyViewProps {
   body: string
   bodyMode: BodyMode
+  /** The response's Content-Type header (any case-insensitive match, already looked up by
+   * the caller). Decides how a body that isn't JSON is labelled in Pretty mode. */
+  contentType?: string | null
   /** Forwarded to the root JsonTreeNode — see JsonTreeNodeProps for semantics. */
   expandToken?: number
   expandTarget?: boolean
@@ -38,6 +41,20 @@ function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
 // virtualization dependency, per the audit's own recommended fix.
 const LARGE_BODY_THRESHOLD_BYTES = 300_000
 
+// HTML and text responses are legitimate, so a body that isn't JSON is only a warning when
+// the server claimed JSON (2026-10-05 UX audit UX-response-nonjson-warning).
+function describeNonJsonBody(contentType: string | null | undefined): { warning: boolean; label: string } {
+  const mediaType = contentType?.split(';')[0].trim().toLowerCase() ?? ''
+  if (mediaType.includes('json')) return { warning: true, label: 'Could not parse response as JSON' }
+  if (!mediaType) return { warning: false, label: 'Not a JSON response · no Content-Type header' }
+  const kind =
+    mediaType === 'text/html' ? 'HTML response'
+    : mediaType.includes('xml') ? 'XML response'
+    : mediaType === 'text/plain' ? 'Plain text response'
+    : 'Not a JSON response'
+  return { warning: false, label: `${kind} · ${mediaType}` }
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   return `${(bytes / 1024).toFixed(0)} KB`
@@ -46,6 +63,7 @@ function formatBytes(bytes: number): string {
 export function ResponseBodyView({
   body,
   bodyMode,
+  contentType,
   expandToken,
   expandTarget,
   projectId,
@@ -143,12 +161,21 @@ export function ResponseBodyView({
         </div>
       ) : (
         <div className="flex flex-col gap-1">
-          <span className="text-xs text-yellow-700 dark:text-yellow-400">Could not parse response as JSON</span>
+          <NonJsonBodyLabel contentType={contentType} />
           <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto max-h-72 whitespace-pre-wrap break-words">
             {body}
           </pre>
         </div>
       )}
     </>
+  )
+}
+
+function NonJsonBodyLabel({ contentType }: { contentType: string | null | undefined }) {
+  const { warning, label } = describeNonJsonBody(contentType)
+  return (
+    <span className={warning ? 'text-xs text-yellow-700 dark:text-yellow-400' : 'text-xs text-muted-foreground'}>
+      {label}
+    </span>
   )
 }
