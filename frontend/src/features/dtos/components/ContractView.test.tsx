@@ -129,11 +129,12 @@ describe('ContractView', () => {
 
   it('hides Generate from body / Extract from last response in the guided empty state when canEdit is false', async () => {
     renderContractView(bareEndpoint, false)
+    // The guided state still teaches a read-only member, minus the "generate the contract" call
+    // to action they can't take (2026-10-05 UX audit UX-readonly-contract-ctas).
     await waitFor(() =>
-      expect(
-        screen.getByText(/generate the contract instead of typing it by hand/i),
-      ).toBeInTheDocument(),
+      expect(screen.getByText(/contracts catch bad requests and drifted responses/i)).toBeInTheDocument(),
     )
+    expect(screen.queryByText(/generate the contract instead of typing it by hand/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /generate from body/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /extract from last response/i })).not.toBeInTheDocument()
   })

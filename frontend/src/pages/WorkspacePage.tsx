@@ -998,6 +998,8 @@ export function WorkspacePage() {
                       setViewMode('run')
                       setActiveSubTab(activeTab.id, 'auth')
                     }}
+                    projectDefaultAuthType={activeProject?.default_auth_type}
+                    canEdit={canEditActiveProject}
                   />
                 )}
 

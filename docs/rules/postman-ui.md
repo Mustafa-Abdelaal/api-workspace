@@ -106,7 +106,7 @@ Small status text on light uses `-700` with a `dark:-400` pair (review rule A11Y
 
 The metadata strip in the **Run** view only (not Contract/Examples/History). In Run it is always visible — never hidden or collapsed, only visually quieted.
 
-- Three columns: **Request Schema** (DTO name · N fields, or "None defined") │ **Response Resource** (name, `↳` parent chain, N fields, or "None linked") │ **Authentication** (type label or None / Public); then a contract-health line (not yet validated / valid / drift / request failed — icons and colors above), omitted when no resource is linked.
+- Three columns: **Request Schema** (DTO name · N fields, or "None defined") │ **Response Resource** (name, `↳` parent chain, N fields, or "None linked") │ **Authentication** (type label or None / Public; an `inherit` endpoint shows the project default it resolves to as "<Type> · inherited" / "None · inherited", or a bare "Inherited" while the project loads); then a contract-health line (not yet validated / valid / drift / request failed — icons and colors above), omitted when no resource is linked.
 - Surface: `bg-muted/10`, `border-b border-border/60`, `px-3 py-1.5`.
 - Visual styling: `DESIGN.md` Components → Metadata strips. Data wiring: `docs/rules/frontend.md` EndpointSummaryCard Rules.
 

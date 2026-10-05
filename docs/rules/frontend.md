@@ -76,7 +76,7 @@ Users must never be forced to read JSON. Anywhere the UI shows JSON — a saved 
 - Rendered in `WorkspacePage` between the view mode tab strip and main content, only when `viewMode === 'run'`.
 - Data sources: `useDTOQuery`, `useFieldListForDTO`, `useResourceList` (find by `endpoint.resource_id`), `useFieldListForResource`, `useDriftValidation`.
 - All data is already cached from other consumers — no extra network requests.
-- "Define in Contract tab →" link calls `onNavigateToContract()` prop (sets viewMode to 'contract').
+- "Define in Contract tab →" link calls `onNavigateToContract()` prop (sets viewMode to 'contract'). Only for members who can edit (`canEdit`); a read-only member gets "None defined" / "None linked" as plain text.
 - No navigation links for drift violations — the Validation tab in the response section handles that.
 
 ---

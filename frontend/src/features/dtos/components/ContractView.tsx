@@ -65,8 +65,9 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
                 A <span className="font-mono text-foreground">Request Schema</span> describes what your API
                 expects in the body. A <span className="font-mono text-foreground">Response Resource</span>{' '}
                 describes what it returns, so Postboy can flag <span className="font-mono text-foreground">drift</span> — when
-                a live response stops matching what you documented. The data already exists in your last
-                request and response; generate the contract instead of typing it by hand.
+                a live response stops matching what you documented.
+                {canEdit &&
+                  ' The data already exists in your last request and response; generate the contract instead of typing it by hand.'}
               </p>
             </div>
 

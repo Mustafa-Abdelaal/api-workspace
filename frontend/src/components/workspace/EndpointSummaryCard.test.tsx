@@ -8,7 +8,7 @@ import { useAuthStore } from '@/lib/authStore'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockUser, mockEndpoints, mockResources, mockResourceFields, mockDTO } from '@/test/handlers'
 import { EndpointSummaryCard } from './EndpointSummaryCard'
-import type { Endpoint } from '@/types/endpoint'
+import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
 import type { ExecutionResponse } from '@/types/execution'
 
 const resource = mockResources[0] // has 2 required string fields: id + name (via mockResourceFields)
@@ -46,13 +46,19 @@ function renderCard(
   endpoint: Endpoint,
   onNavigateToAuth: () => void = () => {},
   onNavigateToContract: (target?: { type: 'dto' } | { type: 'resource'; resourceId: string }) => void = () => {},
+  options: { projectDefaultAuthType?: EndpointAuthType | null; canEdit?: boolean } = {},
 ) {
+  // `in`, not a destructuring default: an explicit `undefined` means "project not loaded yet".
+  const projectDefaultAuthType = 'projectDefaultAuthType' in options ? options.projectDefaultAuthType : 'none'
+  const canEdit = options.canEdit ?? true
   return renderWithProviders(
     <EndpointSummaryCard
       endpoint={endpoint}
       tabId={TAB_ID}
       onNavigateToContract={onNavigateToContract}
       onNavigateToAuth={onNavigateToAuth}
+      projectDefaultAuthType={projectDefaultAuthType}
+      canEdit={canEdit}
     />,
   )
 }
@@ -211,6 +217,32 @@ describe('EndpointSummaryCard – AuthSummary', () => {
     await userEvent.click(btn)
     expect(onNavigateToAuth).toHaveBeenCalledTimes(1)
   })
+
+  it('resolves inherited auth against a project default of None, muted and unlocked', () => {
+    renderCard({ ...epNoResource, auth_type: 'inherit' }, () => {}, () => {}, { projectDefaultAuthType: 'none' })
+    expect(screen.getByText('None · inherited')).toHaveClass('text-muted-foreground')
+    expect(screen.queryByText('Inherited')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit authentication' })).toHaveAttribute(
+      'title',
+      "Inherited from the project's default auth — click to edit",
+    )
+  })
+
+  it.each([null, 'inherit'] as const)('resolves inherited auth to None when the project default is %s', (projectDefaultAuthType) => {
+    renderCard({ ...epNoResource, auth_type: 'inherit' }, () => {}, () => {}, { projectDefaultAuthType })
+    expect(screen.getByText('None · inherited')).toHaveClass('text-muted-foreground')
+  })
+
+  it('resolves inherited auth against a protected project default, in the warning colour with a lock', () => {
+    const { container } = renderCard({ ...epNoResource, auth_type: 'inherit' }, () => {}, () => {}, { projectDefaultAuthType: 'bearer' })
+    expect(screen.getByText('Bearer Token · inherited')).toHaveClass('text-yellow-700')
+    expect(container.querySelector('svg.lucide-lock')).toBeInTheDocument()
+  })
+
+  it('falls back to a bare "Inherited" while the project default is unknown', () => {
+    renderCard({ ...epNoResource, auth_type: 'inherit' }, () => {}, () => {}, { projectDefaultAuthType: undefined })
+    expect(screen.getByText('Inherited')).toBeInTheDocument()
+  })
 })
 
 describe('EndpointSummaryCard – DTOSummary click-to-edit parity', () => {
@@ -229,6 +261,13 @@ describe('EndpointSummaryCard – DTOSummary click-to-edit parity', () => {
     const btn = await screen.findByRole('button', { name: /define request schema/i })
     await userEvent.click(btn)
     expect(onNavigateToContract).toHaveBeenCalledWith({ type: 'dto' })
+  })
+
+  it('shows a read-only member "None defined" without the define-in-Contract link', async () => {
+    renderCard(epNoResource, () => {}, () => {}, { canEdit: false })
+    expect(await screen.findByText('None defined')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /define request schema/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/define in contract/i)).not.toBeInTheDocument()
   })
 
   it('populated state (DTO already defined) is clickable and navigates with a dto target', async () => {
@@ -259,6 +298,12 @@ describe('EndpointSummaryCard – ResourceSummary click-to-edit parity', () => {
     await userEvent.click(btn)
     expect(onNavigateToContract).toHaveBeenCalledTimes(1)
     expect(onNavigateToContract).toHaveBeenCalledWith()
+  })
+
+  it('shows a read-only member "None linked" as text, not a link-resource action', () => {
+    renderCard(epNoResource, () => {}, () => {}, { canEdit: false })
+    expect(screen.getByText('None linked')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /link response resource/i })).not.toBeInTheDocument()
   })
 
   it('populated state (resource linked) is clickable and navigates straight to that resource', async () => {

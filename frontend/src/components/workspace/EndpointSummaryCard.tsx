@@ -7,7 +7,8 @@ import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
 import { useExecutionStore } from '@/stores/executionStore'
 import { describeResponseShape } from '@/lib/responseContract'
-import type { Endpoint } from '@/types/endpoint'
+import { resolveEffectiveAuthConfig } from '@/lib/authInjector'
+import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
 
 /** Target-aware: `undefined` just switches the workspace to the Contract tab;
  *  `{ type: 'resource', resourceId }` additionally opens that resource's
@@ -19,15 +20,22 @@ interface EndpointSummaryCardProps {
   tabId: string
   onNavigateToContract: (target?: ContractNavigateTarget) => void
   onNavigateToAuth: () => void
+  /** The project's default auth, which an `inherit` endpoint resolves to — `undefined` while
+   * the project isn't loaded, so the strip falls back to a bare "Inherited". */
+  projectDefaultAuthType: EndpointAuthType | null | undefined
+  /** Read-only members get "None defined"/"None linked" as plain text, not contract CTAs. */
+  canEdit: boolean
 }
 
 // ── DTOSummary ─────────────────────────────────────────────────────────────────
 
 function DTOSummary({
   endpointId,
+  canEdit,
   onNavigateToContract,
 }: {
   endpointId: string
+  canEdit: boolean
   onNavigateToContract: (target?: ContractNavigateTarget) => void
 }) {
   const { data: dto, isLoading } = useDTOQuery(endpointId)
@@ -54,7 +62,7 @@ function DTOSummary({
             {fields && fields.length > 0 ? `· ${fields.length} fields` : '· started, no fields yet'}
           </span>
         </button>
-      ) : (
+      ) : canEdit ? (
         <button
           type="button"
           className="block max-w-full truncate text-xs text-muted-foreground hover:text-foreground transition-colors text-left"
@@ -63,6 +71,8 @@ function DTOSummary({
         >
           None defined — <span className="text-primary underline underline-offset-2">define in Contract →</span>
         </button>
+      ) : (
+        <span className="block max-w-full truncate text-xs text-muted-foreground">None defined</span>
       )}
     </div>
   )
@@ -72,9 +82,11 @@ function DTOSummary({
 
 function ResourceSummary({
   endpoint,
+  canEdit,
   onNavigateToContract,
 }: {
   endpoint: Endpoint
+  canEdit: boolean
   onNavigateToContract: (target?: ContractNavigateTarget) => void
 }) {
   const resourceId = endpoint.resource_id
@@ -113,7 +125,7 @@ function ResourceSummary({
             </span>
           )}
         </button>
-      ) : (
+      ) : canEdit ? (
         <button
           type="button"
           className="block max-w-full truncate text-xs text-muted-foreground hover:text-foreground transition-colors text-left"
@@ -122,6 +134,8 @@ function ResourceSummary({
         >
           None linked
         </button>
+      ) : (
+        <span className="block max-w-full truncate text-xs text-muted-foreground">None linked</span>
       )}
     </div>
   )
@@ -138,22 +152,44 @@ const AUTH_TYPE_DISPLAY: Record<string, string> = {
   oauth2: 'OAuth 2.0',
 }
 
-function AuthSummary({ authType, onNavigateToAuth }: { authType: string; onNavigateToAuth: () => void }) {
-  const isProtected = authType !== 'none'
+function AuthSummary({
+  authType,
+  projectDefaultAuthType,
+  onNavigateToAuth,
+}: {
+  authType: string
+  projectDefaultAuthType: EndpointAuthType | null | undefined
+  onNavigateToAuth: () => void
+}) {
+  // Resolve `inherit` with the same helper a Send uses (project default only), so the strip
+  // names the auth type it picks up instead of a bare "Inherited" (2026-10-05 UX audit
+  // UX-endpoint-auth-inherited-unresolved). Unknown until the project loads.
+  const resolved = authType === 'inherit' && projectDefaultAuthType !== undefined
+  const effectiveType = resolved
+    ? (resolveEffectiveAuthConfig('inherit', null, projectDefaultAuthType, null)?.type ?? 'none')
+    : authType
+  const isProtected = effectiveType !== 'none'
+  const label = resolved
+    ? `${effectiveType === 'none' ? 'None' : (AUTH_TYPE_DISPLAY[effectiveType] ?? effectiveType)} · inherited`
+    : (AUTH_TYPE_DISPLAY[authType] ?? authType)
   return (
     <button
       type="button"
       className="flex flex-col gap-0.5 min-w-0 text-left"
       onClick={onNavigateToAuth}
       aria-label="Edit authentication"
-      title={isProtected ? 'Auth configured — click to edit' : 'Click to configure auth'}
+      title={
+        resolved
+          ? "Inherited from the project's default auth — click to edit"
+          : isProtected ? 'Auth configured — click to edit' : 'Click to configure auth'
+      }
     >
       <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1 truncate">
         {isProtected ? <Lock size={10} className="shrink-0" /> : <Unlock size={10} className="shrink-0" />}
         Authentication
       </span>
       <span className={cn('block max-w-full truncate text-xs hover:underline underline-offset-2', isProtected ? 'text-yellow-700 dark:text-yellow-400' : 'text-muted-foreground')}>
-        {AUTH_TYPE_DISPLAY[authType] ?? authType}
+        {label}
       </span>
     </button>
   )
@@ -213,6 +249,8 @@ export function EndpointSummaryCard({
   tabId,
   onNavigateToContract,
   onNavigateToAuth,
+  projectDefaultAuthType,
+  canEdit,
 }: EndpointSummaryCardProps) {
   return (
     <div className="shrink-0 border-b border-border/60 bg-muted/10 px-3 py-1.5 flex flex-col gap-1.5">
@@ -225,16 +263,21 @@ export function EndpointSummaryCard({
         <div className="min-w-0 flex-1 basis-40">
           <DTOSummary
             endpointId={endpoint.id}
+            canEdit={canEdit}
             onNavigateToContract={onNavigateToContract}
           />
         </div>
         <div className="w-px self-stretch bg-border/30 shrink-0" />
         <div className="min-w-0 flex-1 basis-40">
-          <ResourceSummary endpoint={endpoint} onNavigateToContract={onNavigateToContract} />
+          <ResourceSummary endpoint={endpoint} canEdit={canEdit} onNavigateToContract={onNavigateToContract} />
         </div>
         <div className="w-px self-stretch bg-border/30 shrink-0" />
         <div className="min-w-0 flex-1 basis-40">
-          <AuthSummary authType={endpoint.auth_type} onNavigateToAuth={onNavigateToAuth} />
+          <AuthSummary
+            authType={endpoint.auth_type}
+            projectDefaultAuthType={projectDefaultAuthType}
+            onNavigateToAuth={onNavigateToAuth}
+          />
         </div>
       </div>
 
