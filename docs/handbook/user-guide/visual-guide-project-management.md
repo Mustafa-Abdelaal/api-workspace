@@ -146,7 +146,8 @@ one from the environment dropdown in the top bar; here, **Local**). Before that,
 
 ![The Login Token Automation section reading "No Environment selected — activate an environment to configure token automation."](images/project-management/16-login-token-empty.png)
 
-Fill in the **Login Endpoint** (picked from this project's own saved endpoints — here, **Login**), a
+Fill in the **Login Endpoint** (search this project's own saved endpoints by method, path or name and
+pick one — here, **Login**), a
 **Response Token Path** (where in the JSON response the token lives), and a Username/Password — each
 with its own field-name box, since this login endpoint expects `email` rather than the `username`
 default:

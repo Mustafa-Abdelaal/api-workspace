@@ -2,13 +2,7 @@ import { useEffect, useState } from 'react'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { X } from 'lucide-react'
 import { unwrapVariableKey } from '@/lib/interpolation'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
@@ -17,9 +11,8 @@ import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { TokenPathPicker } from '@/features/variables/components/TokenPathPicker'
+import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
 import type { Project } from '@/types/project'
-
-const NONE_VALUE = '__none__'
 
 interface LoginTokenAutomationSectionProps {
   project: Project
@@ -131,23 +124,31 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
 
       <div className="flex flex-col gap-1.5">
         <Label className="text-xs text-muted-foreground">Login Endpoint</Label>
-        <Select
-          value={form.login_endpoint_id ?? NONE_VALUE}
-          onValueChange={(v) => patch({ login_endpoint_id: v === NONE_VALUE ? null : v })}
-          disabled={updateConfig.isPending || isConfigLoading}
-        >
-          <SelectTrigger className="h-8 text-xs max-w-xs" aria-label="Login Endpoint">
-            <SelectValue placeholder="None" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NONE_VALUE} className="text-xs text-muted-foreground">None</SelectItem>
-            {(endpoints ?? []).map((e) => (
-              <SelectItem key={e.id} value={e.id} className="text-xs font-mono">
-                {e.name ?? `${e.method} ${e.path}`}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex items-center gap-1.5 max-w-md">
+          <EndpointPicker
+            projectId={project.id}
+            value={form.login_endpoint_id}
+            onSelect={(endpoint) => patch({ login_endpoint_id: endpoint.id })}
+            disabled={updateConfig.isPending || isConfigLoading}
+            ariaLabel="Login Endpoint"
+            className="flex-1 min-w-0"
+            inputClassName="h-8"
+          />
+          {form.login_endpoint_id && (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8 shrink-0"
+              onClick={() => patch({ login_endpoint_id: null })}
+              disabled={updateConfig.isPending}
+              aria-label="Clear login endpoint"
+              title="Clear login endpoint"
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-col gap-1.5">

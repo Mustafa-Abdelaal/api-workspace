@@ -135,8 +135,64 @@ describe('LoginTokenAutomationSection', () => {
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
     renderSection(mockProject())
 
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toBeInTheDocument())
-    expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).not.toHaveTextContent('Login')
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toBeEnabled())
+    expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toHaveValue('')
+
+    await userEvent.setup().click(screen.getByRole('combobox', { name: 'Login Endpoint' }))
+    expect(await screen.findByRole('option', { name: /POST \/login/ })).toHaveTextContent('Login')
+  })
+
+  it('filters the Login Endpoint picker by path, so a large project stays navigable', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    server.use(
+      http.get(`${API}/projects/proj-1/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...loginEndpoint, id: 'endpoint-users', method: 'GET', path: '/users', name: 'List users' },
+            loginEndpoint,
+          ],
+        }),
+      ),
+    )
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toBeEnabled())
+    await user.type(screen.getByRole('combobox', { name: 'Login Endpoint' }), '/log')
+
+    expect(await screen.findByRole('option', { name: /POST \/login/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /GET \/users/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the saved login endpoint as method + path', async () => {
+    mockAuthConfig(makeConfig({ login_endpoint_id: loginEndpoint.id }))
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toHaveValue('POST /login'))
+  })
+
+  it('clearing the login endpoint saves it as null', async () => {
+    const user = userEvent.setup()
+    mockAuthConfig(makeConfig({ login_endpoint_id: loginEndpoint.id }))
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    let capturedBody: unknown = null
+    server.use(
+      http.put(`${API}/environments/env-1/auth-config`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: makeConfig() })
+      }),
+    )
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toHaveValue('POST /login'))
+    await user.click(screen.getByRole('button', { name: 'Clear login endpoint' }))
+
+    expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toHaveValue('')
+    expect(screen.queryByRole('button', { name: 'Clear login endpoint' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(capturedBody).toEqual(expect.objectContaining({ login_endpoint_id: null })))
   })
 
   it('selecting an endpoint, filling in the fields, and saving fires a PUT with the expected body', async () => {
@@ -159,9 +215,10 @@ describe('LoginTokenAutomationSection', () => {
 
     renderSection(mockProject())
 
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toBeInTheDocument())
-    await user.click(screen.getByRole('combobox', { name: 'Login Endpoint' }))
-    await user.click(await screen.findByRole('option', { name: 'Login' }))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toBeEnabled())
+    await user.type(screen.getByRole('combobox', { name: 'Login Endpoint' }), 'login')
+    await user.click(await screen.findByRole('option', { name: /POST \/login/ }))
+    expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toHaveValue('POST /login')
 
     await user.type(screen.getByLabelText('Token response path'), 'data.token')
     await user.type(screen.getByLabelText('Login username'), 'alice')

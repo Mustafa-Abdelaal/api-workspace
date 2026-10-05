@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import type { Endpoint } from '@/types/endpoint'
 import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 
 interface EndpointPickerProps {
   projectId: string
@@ -14,9 +15,24 @@ interface EndpointPickerProps {
    * instance instead of relying on the identical `aria-label`/`placeholder` every instance
    * shares (Phase 6.2 P2-10). */
   stepKey?: string
+  /** Accessible name of the combobox — defaults to "Search endpoints". */
+  ariaLabel?: string
+  /** Wrapper classes — defaults to the Scenario step row's `flex-[2]`. */
+  className?: string
+  /** Input classes — defaults to the Scenario step row's `h-7`. */
+  inputClassName?: string
 }
 
-export function EndpointPicker({ projectId, value, onSelect, disabled, stepKey }: EndpointPickerProps) {
+export function EndpointPicker({
+  projectId,
+  value,
+  onSelect,
+  disabled,
+  stepKey,
+  ariaLabel = 'Search endpoints',
+  className = 'flex-[2]',
+  inputClassName = 'h-7',
+}: EndpointPickerProps) {
   const { data: endpoints, isLoading } = useEndpointList(projectId)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -41,14 +57,21 @@ export function EndpointPicker({ projectId, value, onSelect, disabled, stepKey }
     setQuery('')
   }
 
+  // Keeps the keyboard-highlighted option visible — the listbox only shows ~6 rows,
+  // and the Login Endpoint picker lists every endpoint in 100–200-endpoint projects.
+  function highlight(index: number) {
+    setHighlightedIndex(index)
+    document.getElementById(optionId(index))?.scrollIntoView?.({ block: 'nearest' })
+  }
+
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (!open || filtered.length === 0) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setHighlightedIndex((i) => Math.min(i + 1, filtered.length - 1))
+      highlight(Math.min(highlightedIndex + 1, filtered.length - 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setHighlightedIndex((i) => Math.max(i - 1, 0))
+      highlight(Math.max(highlightedIndex - 1, 0))
     } else if (e.key === 'Enter' && filtered[highlightedIndex]) {
       e.preventDefault()
       selectEndpoint(filtered[highlightedIndex])
@@ -59,9 +82,9 @@ export function EndpointPicker({ projectId, value, onSelect, disabled, stepKey }
   }
 
   return (
-    <div className="relative flex-[2]">
+    <div className={cn('relative', className)}>
       <Input
-        className="h-7 text-xs font-mono"
+        className={cn('text-xs font-mono', inputClassName)}
         placeholder={isLoading ? 'Loading endpoints…' : 'Search endpoints…'}
         data-testid={stepKey ? `endpoint-picker-input-${stepKey}` : undefined}
         value={open ? query : selected ? `${selected.method} ${selected.path}` : ''}
@@ -78,7 +101,7 @@ export function EndpointPicker({ projectId, value, onSelect, disabled, stepKey }
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={handleKeyDown}
         disabled={disabled || isLoading}
-        aria-label="Search endpoints"
+        aria-label={ariaLabel}
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={open}
