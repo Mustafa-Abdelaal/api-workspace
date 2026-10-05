@@ -31,6 +31,8 @@ describe('FolderTreePanel', () => {
       requestDrafts: {},
       theme: 'dark',
       shortcutsDialogTrigger: 0,
+      sidebarSearchTrigger: 0,
+      selectedProjectId: null,
     })
   })
 
@@ -361,7 +363,36 @@ describe('FolderTreePanel', () => {
     renderPanel()
     await waitFor(() => screen.getAllByText('/users'))
     await user.click(screen.getByRole('button', { name: /search endpoints/i }))
-    expect(screen.getByRole('textbox', { name: /filter endpoints/i })).toBeInTheDocument()
+    const input = screen.getByRole('textbox', { name: /filter endpoints/i })
+    await waitFor(() => expect(input).toHaveFocus())
+  })
+
+  // The first Ctrl+K after load opened the filter but left focus on <body>: the effect
+  // focused the input in the same frame it asked to show it, before the input mounted.
+  it('focuses the filter input on the first sidebar-search trigger (Ctrl+K)', async () => {
+    useUIStore.setState({ selectedProjectId: PROJECT_ID })
+    renderPanel()
+    await waitFor(() => screen.getAllByText('/users'))
+    act(() => useUIStore.getState().triggerSidebarSearch())
+    const input = await screen.findByRole('textbox', { name: /filter endpoints/i })
+    await waitFor(() => expect(input).toHaveFocus())
+  })
+
+  // The trigger counter only grows, so a panel mounting after an earlier Ctrl+K (a project
+  // expanded later) must not replay it and pull focus away from what the user just clicked.
+  it('does not open the filter for a Ctrl+K pressed before the panel mounted', async () => {
+    useUIStore.setState({ selectedProjectId: PROJECT_ID, sidebarSearchTrigger: 1 })
+    renderPanel()
+    await waitFor(() => screen.getAllByText('/users'))
+    expect(screen.queryByRole('textbox', { name: /filter endpoints/i })).not.toBeInTheDocument()
+  })
+
+  it('ignores Ctrl+K in an expanded project that is not the selected one', async () => {
+    useUIStore.setState({ selectedProjectId: 'another-project' })
+    renderPanel()
+    await waitFor(() => screen.getAllByText('/users'))
+    act(() => useUIStore.getState().triggerSidebarSearch())
+    expect(screen.queryByRole('textbox', { name: /filter endpoints/i })).not.toBeInTheDocument()
   })
 
   it('hides the filter input when search button is clicked again', async () => {
@@ -517,6 +548,8 @@ describe('FolderTreePanel', () => {
     await user.type(input, 'xyz')
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('textbox', { name: /filter endpoints/i })).not.toBeInTheDocument()
+    // Focus returns to the search button instead of dropping to <body> (A11Y-09).
+    expect(screen.getByRole('button', { name: /search endpoints/i })).toHaveFocus()
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 

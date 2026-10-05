@@ -101,15 +101,31 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const [showSearch, setShowSearch] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const searchButtonRef = useRef<HTMLButtonElement>(null)
+  useFocusOnClose(showSearch, searchButtonRef)
 
   const sidebarSearchTrigger = useUIStore((s) => s.sidebarSearchTrigger)
+  const isSelectedProject = useUIStore((s) => s.selectedProjectId === projectId)
+  // The counter only grows, so a panel that mounts after an earlier Ctrl+K (a project expanded
+  // later, the narrow-width drawer) must not replay it — only presses made while mounted
+  // count, and only in the selected project's panel when several projects are expanded.
+  const handledSearchTriggerRef = useRef(sidebarSearchTrigger)
   useEffect(() => {
-    if (sidebarSearchTrigger === 0) return
-    requestAnimationFrame(() => {
-      setShowSearch(true)
-      searchInputRef.current?.focus()
-    })
-  }, [sidebarSearchTrigger])
+    if (sidebarSearchTrigger === handledSearchTriggerRef.current) return
+    handledSearchTriggerRef.current = sidebarSearchTrigger
+    if (!isSelectedProject) return
+    // The input only mounts once showSearch commits, so the effect below focuses it when it
+    // opens; this direct focus covers a trigger while the input is already showing. Focusing
+    // from a frame callback instead missed the first Ctrl+K after load: an update set inside
+    // an effect can commit after the next frame.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- responds to an external keyboard trigger; nothing is derived from props
+    setShowSearch(true)
+    searchInputRef.current?.focus()
+  }, [sidebarSearchTrigger, isSelectedProject])
+
+  useEffect(() => {
+    if (showSearch) searchInputRef.current?.focus()
+  }, [showSearch])
 
   const createFolder = useCreateFolder(projectId)
   const updateFolder = useUpdateFolder(projectId)
@@ -361,8 +377,6 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
       closeSearch()
     } else {
       setShowSearch(true)
-      // Focus via ref after render
-      requestAnimationFrame(() => searchInputRef.current?.focus())
     }
   }
 
@@ -608,6 +622,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
           </span>
           <span className="flex gap-0.5">
             <button
+              ref={searchButtonRef}
               className={cn(
                 'w-6 h-6 flex items-center justify-center rounded-sm',
                 showSearch ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
