@@ -1,6 +1,6 @@
 # Open Findings — UX Audit 2026-10-05
 
-Every open finding from this run, P0 → P3, in the `/ux-audit` §5 format. Fixed findings are in [`fixed.md`](fixed.md). Repro steps start logged in as an owner of a seeded project (`dana.owner@example.com`, see README "Seeded data"). Screenshots referenced as `screenshots/<name>.png` are committed; others are described inline.
+Every open finding from this run, P0 → P3, in the `/ux-audit` §5 format. Fixed findings are in [`fixed.md`](fixed.md) — including the six fixed by the same-day second `fix` run, which were removed from this file. Repro steps start logged in as an owner of a seeded project (`dana.owner@example.com`, see README "Seeded data"). Screenshots referenced as `screenshots/<name>.png` are committed; others are described inline.
 
 ---
 
@@ -82,48 +82,6 @@ Every open finding from this run, P0 → P3, in the `/ux-audit` §5 format. Fixe
 | **Size** | M (two components + tests) |
 | **Fix-now?** | No — size M. |
 
-## UX-response-nonjson-warning — Every non-JSON body is shown as a JSON parse failure
-
-| Field | Content |
-|---|---|
-| **Severity** | P2 |
-| **Persona** | Beginner |
-| **Lens** | Feedback/state · Clarity |
-| **Evidence** | `ResponseBodyView.tsx:144-150` and `ResponseDisplay.tsx:108`: yellow "Could not parse response as JSON" for any body that isn't JSON, regardless of `Content-Type`. Screenshot `05-after-send.png` (a `text/html` 405 page). |
-| **Repro** | 1. Send a request whose response is HTML or plain text (e.g. POST `/api/health` → 405 HTML). 2. Body tab shows a yellow parse warning above raw markup. |
-| **Why it matters** | HTML and text responses are legitimate; a warning makes the tool look broken at the first error a beginner hits. |
-| **Direction** | When `Content-Type` isn't JSON, show a muted label ("HTML response · text/html", "Plain text response") instead of the warning; keep the yellow warning only when the server claims JSON and parsing fails. |
-| **Size** | S |
-| **Fix-now?** | Eligible — not taken this run (5-fix cap; ranked below the two P1s and three cheaper P2s). |
-
-## UX-workflow-empty-run-copy — A 0-step workflow says "Click Run…" while Run is disabled
-
-| Field | Content |
-|---|---|
-| **Severity** | P2 |
-| **Persona** | Beginner |
-| **Lens** | Clarity · Feedback/state |
-| **Evidence** | `ScenarioRunView.tsx:186-189` shows "Click Run to fire this workflow's steps in order." whenever nothing blocks; Run is `disabled` when `suite.steps.length === 0` (`:126`). Screenshot `13-workflow.png`. UI-03. |
-| **Repro** | 1. Create a workflow, don't add steps. 2. Open it: "Click Run…" above a disabled Run button. |
-| **Why it matters** | The differentiating feature's first screen is a dead end with copy that contradicts the button. |
-| **Direction** | 0 steps → "No steps yet. Add endpoints as steps in Edit." with an Edit action for editors and "No steps yet — a project editor adds them." for read-only members. |
-| **Size** | S |
-| **Fix-now?** | Eligible — not taken this run (5-fix cap). |
-
-## UX-endpoint-auth-inherited-unresolved — "Inherited" auth is shown as protected without saying what it inherits
-
-| Field | Content |
-|---|---|
-| **Severity** | P2 |
-| **Persona** | Both |
-| **Lens** | Clarity · Recognition |
-| **Evidence** | `EndpointSummaryCard.tsx:133,142,155`: `isProtected = authType !== 'none'`, so `inherit` renders yellow with a lock even when the project default is None. Resolution is project-default only (`lib/authInjector.ts:176`). Screenshot `04-endpoint-open.png` (project has no auth, label "Inherited" in yellow). |
-| **Repro** | 1. Project with default auth None. 2. Open any endpoint with auth Inherit → "Inherited" in yellow with a lock. |
-| **Why it matters** | The strip exists so nobody has to open the Auth tab to know what an endpoint needs; "Inherited" answers nothing and the colour claims auth is required. |
-| **Direction** | Resolve against the project default: "Bearer Token · inherited" (yellow, lock) or "None · inherited" (muted, unlock). |
-| **Size** | S |
-| **Fix-now?** | Eligible — not taken this run (5-fix cap). |
-
 ## UX-tabs-unsaved-vs-4xx-dot — Unsaved and 4xx tab dots are the same colour
 
 | Field | Content |
@@ -145,7 +103,7 @@ Every open finding from this run, P0 → P3, in the `/ux-audit` §5 format. Fixe
 | **Severity** | P2 |
 | **Persona** | Beginner |
 | **Lens** | Clarity |
-| **Evidence** | `OverviewTab.tsx:119` "Displayed as a muted prefix in the URL bar" vs `URLBar.tsx:23-31` (chip shows the label only). |
+| **Evidence** | `OverviewTab.tsx:119` "Displayed as a muted prefix in the URL bar" vs `URLBar.tsx:23-31` (chip shows the label only). The handbook repeats the claim: `docs/handbook/user-guide/endpoints.md:43` "The URL bar shows your resolved Base URL as a muted prefix" (found by the second run). |
 | **Repro** | Project Settings → Overview → read the Base URL help, then look at the URL bar. |
 | **Why it matters** | Docs-in-UI that contradict the screen erode trust in every other hint. |
 | **Direction** | Rewrite to "Shown as the Base URL chip in the URL bar — hover it to see the value." (or whatever `UX-endpoint-base-url-hidden` decides). |
@@ -217,50 +175,43 @@ Every open finding from this run, P0 → P3, in the `/ux-audit` §5 format. Fixe
 | **Size** | S |
 | **Fix-now?** | No — the texture is a deliberate identity element; removing it is the user's call. |
 
-## UX-settings-members-prose — Members explanation set in 10px uppercase
-
-| Field | Content |
-|---|---|
-| **Severity** | P3 |
-| **Persona** | Beginner · Sam |
-| **Lens** | Accessibility · Clarity |
-| **Evidence** | `MembersTab.tsx:400` — two sentences in the section-label style (`text-[10px] uppercase`); screenshot `15-settings-Members.png`. Role meanings (Frontend vs QA) aren't explained anywhere on the tab. Avatar initials 3.75:1 (light). |
-| **Direction** | Sentence-case `text-xs text-muted-foreground` prose plus one line per role; `-700`/`-800` initials on the light avatar tint. |
-| **Size** | S |
-| **Fix-now?** | Eligible — not taken (cap). |
-
-## UX-readonly-contract-ctas — Read-only members are offered contract actions they can't take
-
-| Field | Content |
-|---|---|
-| **Severity** | P3 |
-| **Persona** | Beginner (QA role) |
-| **Lens** | Clarity |
-| **Evidence** | Summary strip "None defined — define in Contract →" (`EndpointSummaryCard.tsx:58-65`) and Contract intro "generate the contract instead of typing it by hand" (`ContractView.tsx:68`) shown to a `qa` member (screenshots `16-qa-endpoint.png`, `17-qa-contract.png`). The view-only banner itself is good. |
-| **Direction** | For `!canEditProject`, render "None defined" without the link and drop the generate sentence. |
-| **Size** | S |
-| **Fix-now?** | Eligible — not taken (cap). |
-
-## UX-integrations-placeholder — Integration key placeholder reads as a typed value
-
-| Field | Content |
-|---|---|
-| **Severity** | P3 |
-| **Persona** | Beginner |
-| **Lens** | Clarity |
-| **Evidence** | `IntegrationsTab.tsx:449` placeholder `pms` in mono at near-value weight (screenshot `15-settings-Integrations.png`); help repeats "e.g. pms". |
-| **Direction** | Placeholder `e.g. billing-service`, keep the help line. |
-| **Size** | S |
-| **Fix-now?** | Eligible — not taken (cap). |
-
-## UX-perf-no-route-splitting — Every route loads eagerly
+## UX-perf-no-route-splitting — The entry bundle is one 1.37 MB chunk, and route splitting barely dents it
 
 | Field | Content |
 |---|---|
 | **Severity** | P3 |
 | **Persona** | Both |
 | **Lens** | Performance |
-| **Evidence** | `App.tsx:20-36` imports admin pages and login backdrops eagerly; impeccable audit measured one ~1.2 MB entry bundle. |
-| **Direction** | `React.lazy` the Admin and Profile routes. |
+| **Evidence** | `App.tsx:6-12` imports every page eagerly; `vite build` emits one `index-*.js` of 1,365 kB (376 kB gzip). **Re-measured by the second run:** lazy-loading Profile, Admin Users and Admin Projects (the original direction) split off only 27 kB (≈4 kB gzip, 2%). By source size the bundle is dominated by `@base-ui/react` (≈560 kB source), `react-dom` (≈530 kB), `react-router` (≈360 kB) and the workspace features (`features/request` ≈230 kB, `features/scenarios` ≈170 kB, …), all needed on the first screen. |
+| **Why it matters** | First load on a slow connection; but the cheap fix isn't worth its Suspense boundary. |
+| **Direction** | **A (recommended): leave it** until a real slow-load complaint — the weight is the framework and the workspace itself. **B:** a deliberate bundle pass (vendor `manualChunks` for caching, lazy-load heavy dialogs such as Import/Extract Resource and the Contract Health tab), measured before/after. |
+| **Size** | M (B) |
+| **Fix-now?** | No — the S direction was tried and reverted in the second run (2% gain); B is M and needs measuring. |
+
+## UX-response-extract-nonjson — "Save as Resource" is offered for an HTML response
+
+| Field | Content |
+|---|---|
+| **Severity** | P3 |
+| **Persona** | Beginner |
+| **Lens** | Clarity · Error prevention |
+| **Evidence** | Found by the second run: `RequestPanel.tsx:622-624` (header "Extract as Resource") and `:654-656` (the "Save this response shape as your contract?" banner) gate only on a 2xx status and no linked Resource, never on the body being JSON. A `200 text/html` response (GET `http://localhost:5174/`) shows both CTAs above a body now labelled "HTML response · text/html". The Expand/Collapse-all buttons also show for that body. |
+| **Repro** | 1. Open any endpoint with no Resource. 2. Turn the Base URL chip off and send GET to an HTML page. 3. Both CTAs invite you to save an HTML page as a contract. |
+| **Why it matters** | A beginner is invited to "save the response shape" of something that has no shape. |
+| **Direction** | Hide both CTAs (and the expand/collapse controls) unless the body parses as JSON. Do it together with `UX-response-duplicate-extract-cta`, which already touches the same two CTAs. |
 | **Size** | S |
-| **Fix-now?** | No — performance, outside the UX easy-win scope this run. |
+| **Fix-now?** | Eligible on its own, but it edits the same two CTAs whose fate `UX-response-duplicate-extract-cta` leaves to you; fix both in one slice after that call. |
+
+## UX-workflow-shortcut-pending-trigger — An unhandled Ctrl/Cmd+Shift+R fires a workflow later, unasked
+
+| Field | Content |
+|---|---|
+| **Severity** | P2 |
+| **Persona** | Power |
+| **Lens** | Feedback/state · Error prevention |
+| **Evidence** | Found by review in the second run (pre-existing; reproduced in a test harness: 5 requests, expected 0). `WorkspacePage.tsx:687-690` bumps `runActiveScenarioSuiteTrigger` on every press. When no workflow is active (`activeScenarioSuiteId` null, or not in the selected project), no Run view handles the press, so it stays unhandled. The next Run view mounted as the active suite (e.g. opening a workflow from the sidebar) sees it as new and auto-runs (`ScenarioRunView.tsx` auto-run effect). |
+| **Repro** | 1. Open the app with no workflow tab active. 2. Press Ctrl/Cmd+Shift+R — nothing happens. 3. Open any workflow with steps from the sidebar → it runs immediately. |
+| **Why it matters** | Workflows fire concurrent request races; one firing on open, minutes after an ignored keypress, is surprising and may hit a real environment. |
+| **Direction** | Bump the trigger only when there is an active workflow, and have the panel that owns the trigger mark it handled when it can't open the suite (several project panels watch it). |
+| **Size** | M (WorkspacePage + ScenarioSuitePanel per project + tests; a small design pass on who consumes the press) |
+| **Fix-now?** | No — size M. |

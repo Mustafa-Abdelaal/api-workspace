@@ -45,3 +45,51 @@ Five S-size findings, each shipped as one commit through `feature-development` (
 **Change.** Titles "Switch to light/dark theme" and "Variables — global, project and environment values" (the "Unresolved: …" title still wins when something is unresolved); a lucide `Plus` on the option; the badge at 10px on `amber-700` (≈5:1). README's environment-picker line updated.
 
 **Verified.** Live: the option shows the icon; the badge shows for an unresolved `{{nope}}` in both themes (the test draft was discarded afterwards). Tests for both title branches. Review: approved; light-theme test and README suggestions applied; shortcut hints in the titles declined (Ctrl+Shift+T is under the ⚑ browser-reserved-shortcuts decision).
+
+---
+
+# Second fix run (same day, `/ux-audit fix all you can handle`)
+
+Six queue findings in four commits, plus one bug found by review of those commits, each through `feature-development` with the `reviewer` subagent (all approved, no Critical/Important findings). One more queue row (`UX-perf-no-route-splitting`) was attempted, measured and reverted; see `findings.md`.
+
+## UX-response-nonjson-warning — Every non-JSON body was shown as a JSON parse failure · P2 · Beginner · `84e7481`
+
+**Root cause.** `ResponseBodyView.tsx`'s Pretty mode fell through to a yellow "Could not parse response as JSON" for any body that didn't parse, without looking at the response's `Content-Type`.
+
+**Change.** `ResponseViewer` looks up `Content-Type` case-insensitively and passes it down. A non-JSON body now gets a muted label naming its type ("HTML response · text/html", "Plain text response · text/plain", "XML response · …", "Not a JSON response · …"); the yellow warning stays only when the server claimed JSON. README and the Endpoints handbook say so.
+
+**Verified.** New table-driven tests per type plus a case-insensitive header test. Live: GET `http://localhost:5174/` → "HTML response · text/html" above the raw markup.
+
+## UX-workflow-empty-run-copy — A 0-step workflow said "Click Run…" next to a disabled Run · P2 · Beginner · `b93c3ae`
+
+**Root cause.** `ScenarioRunView.tsx` showed "Click Run to fire this workflow's steps in order." whenever nothing blocked a run, including when Run was disabled for having no steps.
+
+**Change.** With no steps: "No steps yet. Add endpoints as steps in Edit." plus an **Edit steps** button for members who can edit the project, and "No steps yet — a project editor adds them." for read-only members. The edit right is threaded from WorkspacePage's `canEditActiveProject`.
+
+**Verified.** Tests for both branches. Live: the seeded empty workflow shows the hint; Edit steps switches to the Edit tab.
+
+## UX-endpoint-auth-inherited-unresolved + UX-readonly-contract-ctas — The summary strip · P2 + P3 · Both / Beginner (QA) · `e8e4f2e`
+
+**Root cause.** `EndpointSummaryCard.tsx` treated any `auth_type !== 'none'` as protected, so `inherit` rendered yellow with a lock even when the project default was None. Its empty Request Schema / Response Resource entries and the Contract tab's guided intro offered contract actions to members who can't edit.
+
+**Change.** Inherited auth is resolved with `resolveEffectiveAuthConfig` (the helper a Send uses): "None · inherited" (muted, unlocked) or "Bearer Token · inherited" (yellow, locked). The bare "Inherited" remains only while the project hasn't loaded. Read-only members get "None defined" / "None linked" as plain text and an intro without the "generate the contract" sentence. Handbook and the two rule docs that describe the strip were updated.
+
+**Verified.** Tests for None/null/'inherit'/Bearer/unknown defaults and both read-only placeholders. Live as owner ("None · inherited") and as the `qa` member.
+
+## UX-settings-members-prose + UX-integrations-placeholder — Project Settings copy · P3 · Beginner · `55d50ad`
+
+**Root cause.** The Members explanation used the 10px uppercase section-label style and never said what each role does; avatar initials used the `-700` label colours on the `bg-muted` tint (3.75:1 in Wanderer). The Integrations key placeholder `pms` read as a typed value.
+
+**Change.** Sentence-case `text-xs` prose plus one line per role (wording follows the handbook's Roles table and ADR 025); avatars use a new `ROLE_AVATAR_COLORS` (light `-800`, dark `-400`); placeholder "e.g. billing-service". Three visual-guide images showing the old caption are logged in `docs/stale-screenshots.md`.
+
+**Verified.** contrast-scan on Members: 0 failures in Wanderer and Duelist; initials 5.2 / 5.43:1 light (was 3.75:1), 9.58 / 8.48:1 dark.
+
+## UX-workflow-shortcut-empty-run — Ctrl/Cmd+Shift+R ran an empty workflow, and replayed after Run → Edit → Run · P2 · Power · `eee2b6d`
+
+**Found by** the reviewer of `b93c3ae` (empty run) and, in round 1 of this slice's own review, the replay. Neither was in the original audit.
+
+**Root cause.** Two defects in the shortcut's auto-run effect in `ScenarioRunView.tsx`. (1) It called `execute()` without the 0-step guard the Run button has, and `runSteps` has no empty guard of its own, so the shortcut started and persisted an empty run that replaced the "No steps yet" hint. (2) It remembered the last handled trigger in a component ref, but the Run view unmounts on every Run/Edit switch. A fresh mount saw the old store trigger as new and fired the workflow, a concurrency race with every thread, without a click.
+
+**Change.** The handled trigger moved into the UI store (`handledRunActiveScenarioSuiteTrigger`, not persisted), so it survives remounts; the effect marks the trigger handled first, then skips a suite with no steps.
+
+**Verified.** Two regression tests, each failing before the fix: the shortcut on an empty suite keeps the hint with no run and no `POST …/runs`, and a remount after a handled trigger sends nothing (the old code sent 5 requests). Live: Ctrl+Shift+R on the empty workflow leaves the hint and "No past runs recorded yet".

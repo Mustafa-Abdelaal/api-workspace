@@ -4,6 +4,32 @@
 **Baseline:** [2026-09-16 autonomous product refinement](../2026-09-16-autonomous-product-refinement/README.md) and [2026-08-20 product-feel audit](../2026-08-20-product-feel-ux-audit/report.md); 57 frontend commits since 2026-09-16 (Phase 7 roles, Phase 8 OAuth2, Postman export, OpenAPI import, Source Sync F5–F14, the Contract-tab redesign) were weighted up.
 **Files:** [`findings.md`](findings.md) (every open finding) · [`fixed.md`](fixed.md) (the five fixes) · [`screenshots/`](screenshots/)
 
+## Second fix run (same day)
+
+**Invoked as** `/ux-audit fix all you can handle in this session`: `fix` mode, scope all, no fix cap ("all you can handle" lifted the default 3).
+**No re-audit.** The first run finished hours earlier and no frontend commit landed in between (`abf1557` was the last commit), so the run took the open queue as its baseline instead of walking every journey cold (skill §1). Carried rows were re-checked in code, and live where a fix touched them. impeccable critique/audit were not re-run, so the scores below are carried, with deltas only where a shipped fix moves them.
+
+**Shipped** (details in [`fixed.md`](fixed.md#second-fix-run-same-day-ux-audit-fix-all-you-can-handle)): non-JSON bodies labelled by Content-Type (`84e7481`); the 0-step workflow hint (`b93c3ae`); the summary strip resolves inherited auth and stops offering read-only members contract actions (`e8e4f2e`); the Members role prose, avatar contrast and the Integrations placeholder (`55d50ad`); and Ctrl/Cmd+Shift+R no longer runs an empty workflow or replays a workflow after Run → Edit → Run (`eee2b6d`, found by review). Six queue rows closed, plus one new bug fixed.
+
+**Attempted and reverted:** `UX-perf-no-route-splitting`. Lazy-loading Admin and Profile split off 27 kB of a 1,365 kB entry chunk (2%); the weight is the UI framework and the workspace itself. The finding was rewritten with the measurements and resized to M.
+
+**Not eligible** (each needs your call first, so they stay queued): `UX-settings-base-url-copy` (follows ⚑ Base URL), `UX-tabs-unsaved-vs-4xx-dot` (ring vs italic), `UX-accent-tint-contrast` (DESIGN.md recipe), `UX-response-duplicate-extract-cta` (which CTA survives), `UX-workspace-empty-state-cards` (follows ⚑ Scenario Suite), `UX-request-default-subtab` (two plausible defaults), `UX-sidebar-lattice-texture` (identity element).
+
+**New findings:** `UX-workflow-shortcut-pending-trigger` (P2, M, queued — an ignored Ctrl/Cmd+Shift+R fires the next workflow you open); `UX-response-extract-nonjson` (P3, S, queued — fix with the duplicate-CTA call); `UX-workflow-shortcut-empty-run` (P2, fixed: the replay fired an unasked-for concurrency race). Two dead components still carry old copy and aren't findings: `features/request/components/ResponseDisplay.tsx` and `features/endpoints/components/EndpointDetailView.tsx` are imported only by their own tests.
+
+**Live walk:** Vite started on `:5174` for this run and stopped at the end; seeded users and projects reused as-is, nothing new seeded. The Health check endpoint's URL was changed for the HTML test and restored without saving.
+
+| Dimension | First run | Second run | Why |
+|---|---|---|---|
+| Beginner clarity | 2 | 3 | HTML responses no longer look like failures; inherited auth is named; the empty workflow points to Edit; roles explained |
+| Beginner discoverability | 2 | 2 | Scenario Suite placement still waits on ⚑ |
+| Power-user efficiency | 3 | 3 | — |
+| Keyboard & a11y | 3 | 3 | Members initials now pass AA; inline confirms still ignore Escape |
+| Feedback & states | 2 | 2 | Host at Send still hidden (⚑); unsaved vs 4xx dot unchanged |
+| Look & feel (Wanderer) | 3 | 3 | Accent-tint near-miss still open |
+| Look & feel (Duelist) | 4 | 4 | — |
+| Consistency | 2 | 2 | Read-only copy now consistent; "Workflow" vs "Scenario Suite" still open |
+
 ## How the run went
 
 - **Live walk:** Playwright MCP at 1280×900 against the dev stack (backend `:8010`, Vite started on `:5174` for this run and stopped at the end). Contrast measured with `contrast-scan.js` on every screen walked, in Duelist and Wanderer.
