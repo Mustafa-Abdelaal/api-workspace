@@ -401,6 +401,11 @@ interface UIState {
   /** Bumped each time Ctrl/Cmd+Shift+R is pressed — ScenarioSuitePanel watches this to open + auto-run `activeScenarioSuiteId`'s run dialog. No-op if unset or not found in the current project's suite list. */
   runActiveScenarioSuiteTrigger: number
   triggerRunActiveScenarioSuite: () => void
+  /** The last `runActiveScenarioSuiteTrigger` value a ScenarioRunView acted on (ran, or skipped
+   * for a suite with no steps). Kept here, not in a component ref, because the Run view
+   * unmounts on every Run/Edit switch and a fresh ref would replay the old trigger as a run. */
+  handledRunActiveScenarioSuiteTrigger: number
+  markRunActiveScenarioSuiteTriggerHandled: (trigger: number) => void
 
   /** Bumped when a global search result opens a Workflow from a different sidebar section — ScenarioSuitePanel watches this to open (not auto-run) `activeScenarioSuiteId`'s run/view dialog. No-op if unset or not found in the current project's suite list. */
   openScenarioSuiteTrigger: number
@@ -904,6 +909,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   runActiveScenarioSuiteTrigger: 0,
   triggerRunActiveScenarioSuite: () => set((s) => ({ runActiveScenarioSuiteTrigger: s.runActiveScenarioSuiteTrigger + 1 })),
+  handledRunActiveScenarioSuiteTrigger: 0,
+  markRunActiveScenarioSuiteTriggerHandled: (trigger) => set({ handledRunActiveScenarioSuiteTrigger: trigger }),
 
   openScenarioSuiteTrigger: 0,
   triggerOpenScenarioSuite: () => set((s) => ({ openScenarioSuiteTrigger: s.openScenarioSuiteTrigger + 1 })),
@@ -1926,6 +1933,7 @@ export function resetUIStore() {
     activeScenarioSuiteId: null,
     scenarioPanelTrigger: 0,
     runActiveScenarioSuiteTrigger: 0,
+    handledRunActiveScenarioSuiteTrigger: 0,
     openScenarioSuiteTrigger: 0,
     curlImportDialogOpen: false,
     curlImportInitialInput: null,

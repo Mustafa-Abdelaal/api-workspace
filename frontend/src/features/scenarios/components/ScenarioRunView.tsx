@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { Play, RotateCcw, AlertTriangle, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MethodBadge } from '@/components/MethodBadge'
@@ -63,11 +63,15 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
   // component that owns the trigger).
   const runActiveScenarioSuiteTrigger = useUIStore((s) => s.runActiveScenarioSuiteTrigger)
   const activeScenarioSuiteId = useUIStore((s) => s.activeScenarioSuiteId)
-  const lastAutoRunSignalRef = useRef<number | undefined>(undefined)
   useEffect(() => {
     if (activeScenarioSuiteId !== suite.id) return
-    if (runActiveScenarioSuiteTrigger === 0 || runActiveScenarioSuiteTrigger === lastAutoRunSignalRef.current) return
-    lastAutoRunSignalRef.current = runActiveScenarioSuiteTrigger
+    // The handled value lives in the store: this view unmounts on every Run/Edit switch, and
+    // a component ref would come back empty and replay the old trigger as an unasked-for run.
+    const { handledRunActiveScenarioSuiteTrigger, markRunActiveScenarioSuiteTriggerHandled } = useUIStore.getState()
+    if (runActiveScenarioSuiteTrigger === 0 || runActiveScenarioSuiteTrigger === handledRunActiveScenarioSuiteTrigger) return
+    markRunActiveScenarioSuiteTriggerHandled(runActiveScenarioSuiteTrigger)
+    // Same guard as the disabled Run button: a suite with no steps has nothing to fire.
+    if (suite.steps.length === 0) return
     void execute()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- execute intentionally excluded: only the trigger/active-suite pair should re-fire this
   }, [runActiveScenarioSuiteTrigger, activeScenarioSuiteId, suite.id])

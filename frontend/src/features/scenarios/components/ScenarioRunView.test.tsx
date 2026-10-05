@@ -289,6 +289,51 @@ describe('ScenarioRunView', () => {
     expect(screen.getByText(/click run to fire this workflow's steps in order/i)).toBeInTheDocument()
   })
 
+  it('the run shortcut does nothing for a suite with no steps, like the disabled Run button', async () => {
+    let persistedRuns = 0
+    server.use(
+      http.post(`${API}/scenario-suites/:suiteId/runs`, () => {
+        persistedRuns++
+        return HttpResponse.json({ data: {} }, { status: 201 })
+      }),
+    )
+    const suite = { ...mockScenarioSuites[0], steps: [] }
+
+    renderWithProviders(<ScenarioRunView suite={suite} canEdit />)
+    act(() => {
+      useUIStore.setState({ activeScenarioSuiteId: suite.id, runActiveScenarioSuiteTrigger: 1 })
+    })
+
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByText('No steps yet. Add endpoints as steps in Edit.')).toBeInTheDocument()
+    expect(useScenarioRunStore.getState().runs[suite.id]).toBeUndefined()
+    expect(persistedRuns).toBe(0)
+  })
+
+  it('a handled trigger does not replay when the Run view remounts, e.g. after Run → Edit → Run', async () => {
+    let callCount = 0
+    server.use(
+      http.post(STEP_URL, () => {
+        callCount++
+        return HttpResponse.json({ ok: true }, { status: 201 })
+      }),
+    )
+    const suite = mockScenarioSuites[0]
+
+    // The shortcut on an empty suite: handled, nothing fires.
+    const first = renderWithProviders(<ScenarioRunView suite={{ ...suite, steps: [] }} canEdit />)
+    act(() => {
+      useUIStore.setState({ activeScenarioSuiteId: suite.id, runActiveScenarioSuiteTrigger: 1 })
+    })
+    first.unmount()
+
+    // Steps added in Edit, then back to Run: a fresh mount must not run on the old trigger.
+    renderWithProviders(<ScenarioRunView suite={suite} canEdit />)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(callCount).toBe(0)
+    expect(screen.getByText(/click run to fire this workflow's steps in order/i)).toBeInTheDocument()
+  })
+
   it('a repeated trigger value does not re-fire, a new value does', async () => {
     let callCount = 0
     server.use(
