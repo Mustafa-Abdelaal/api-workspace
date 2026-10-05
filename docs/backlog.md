@@ -30,3 +30,92 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 - **API:** `pm.variables` (per-Send overlay), `pm.environment`, `pm.collectionVariables` and `pm.globals` (writes applied after a successful run, through the chain-rule upsert path, with edit rights per ADR 025). Pre-request scripts get `pm.request` (url, headers, raw body, all still templated; injected auth isn't visible). Post-response scripts get a read-only `pm.response`. `pm.sendRequest`, `require` and the legacy globals throw a named error.
 - **Open questions it left to the user:** QuickJS or a plain worker; `pm.test` with a small Chai-style `pm.expect` subset and a Tests view, or no tests; CodeMirror 6 (lazy-loaded) or a plain textarea; Workflow steps skipping scripts (proposed) or running them.
 - **Other proposals:** nullable `mediumText` columns `endpoints.pre_request_script`/`post_response_script` (max 100,000 characters, endpoints only, untouched by Source Sync). Order around Send: pre-request script → token pre-flights → build → dispatch → History → chain rules → post-response script. Console and Tests shown in the response pane, tab-only. Masking covers auth-injected values and variables whose names contain token/secret/password/apikey/auth (values of 6+ characters). Postman item-level `prerequest`/`test` events map to the two scripts, and folder- or collection-level events are skipped with a warning.
+
+---
+
+## ⚑ Show the host a request will hit (UX-endpoint-base-url-hidden)
+
+**Found:** 2026-10-05 by `/ux-audit` ([report](audits/2026-10-05-ux-audit/findings.md#ux-endpoint-base-url-hidden--the-host-a-request-will-hit-is-never-visible-at-send))
+
+**Problem:** The Base URL chip in the URL bar always reads "Base URL" and shows the resolved host only on hover or focus (a deliberate choice recorded in `URLBar.tsx:23-31`); its primary click turns the base URL off for that request. Staging and Production look identical in the environment picker (same green dot). Nothing on screen says which server Send will hit. Project Settings → Overview also tells users the base URL is "Displayed as a muted prefix in the URL bar", which isn't true.
+
+**Options:**
+- **A (recommended):** render the resolved host inside the chip (muted, truncated with `title`), move the on/off toggle into the chip's existing popover, and mark production-like environments in the picker.
+- **B:** keep the label-only chip; show the host in the environment trigger instead (`Staging · api.staging…`).
+Either way, correct the Overview help text.
+
+**Size:** M (URLBar chip, TopBar trigger, tests; reverses a recorded design decision).
+
+**Decision needed:** A or B — whether the destination host is always visible in the request composer.
+
+---
+
+## ⚑ Replace browser-reserved shortcuts on the web build (UX-global-browser-reserved-shortcuts)
+
+**Found:** 2026-10-05 by `/ux-audit` ([report](audits/2026-10-05-ux-audit/findings.md#ux-global-browser-reserved-shortcuts--advertised-shortcuts-the-browser-keeps-for-itself))
+
+**Problem:** The Keyboard Shortcuts dialog lists Close tab `Ctrl+W`, Toggle theme `Ctrl+Shift+T` and New project `Ctrl+Shift+N`. Chromium and Firefox never deliver these chords to a web page, so in the web build they close the browser tab, reopen a closed tab or open an incognito window (`WorkspacePage.tsx:627-640` claims `preventDefault` blocks the browser close; it doesn't). They work in the Electron app.
+
+**Options:**
+- **A (recommended):** keep the chords for Electron, add web-safe alternates (e.g. `Alt+W`, `Alt+Shift+T`, `Alt+Shift+N`), and have `ShortcutsDialog` show the binding for the platform it runs on; group the dialog's 18 rows while there.
+- **B:** keep the bindings, mark the three rows "Desktop app only" on the web build.
+
+**Size:** M.
+
+**Decision needed:** A or B, and which alternate chords if A.
+
+---
+
+## ⚑ Make the concurrency pillar findable (UX-scenario-pillar-buried)
+
+**Found:** 2026-10-05 by `/ux-audit` ([report](audits/2026-10-05-ux-audit/findings.md#ux-scenario-pillar-buried--the-concurrency-pillar-is-buried-and-mislabelled))
+
+**Problem:** Scenario Suites — one of the two reasons Postboy exists (PRODUCT.md) — appear as a "Workflows" list below the whole endpoint tree, so with a large project they're off-screen; rows read `1× · 0 steps`; the UI says "Workflow" while PRODUCT.md and the handbook say "Scenario Suite"; the workspace empty state's three cards never mention concurrency (its Examples card calls examples "replayable scenarios").
+
+**Options:**
+- **A (recommended):** one term everywhere (UI and PRODUCT.md agree), `1 thread · 0 steps` copy, Resources/Workflows pinned as collapsible sections above the scrolling tree, and a Scenario Suite card on the empty state.
+- **B:** keep the layout; rename and fix the row copy only.
+
+**Size:** L (sidebar IA + vocabulary across UI and docs).
+
+**Decision needed:** which term ("Scenario Suite" or "Workflow"), and whether the sidebar sections move.
+
+---
+
+## ⚑ Use or drop the server's active environment (UX-variables-server-active-env-ignored)
+
+**Found:** 2026-10-05 by `/ux-audit` ([report](audits/2026-10-05-ux-audit/findings.md#ux-variables-server-active-env-ignored--the-servers-active-environment-is-written-but-never-read))
+
+**Problem:** Picking an environment writes the project-wide `environments.is_active` flag "so a teammate … sees the same active environment" (`TopBar.tsx:183-191`), but the frontend never reads it back: a new browser, a cleared one or a teammate starts on "No Environment". Picking "No Environment" doesn't clear the flag either.
+
+**Options:**
+- **A (recommended):** when this browser has no stored pick for the project, adopt the server's active environment; "No Environment" clears the flag; keep a per-project "chose none" marker so it isn't re-adopted.
+- **B:** treat the flag as dead — drop the teammate promise from the comment and docs.
+
+**Size:** M.
+
+**Decision needed:** A (shared default environment) or B (per-browser only).
+
+---
+
+## UX Audit Queue
+
+Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the user runs `/ux-audit fix`. Everything else waits for explicit promotion like any backlog item.
+
+| ID | Sev | Size | Persona | Summary | Report |
+|---|---|---|---|---|---|
+| UX-response-nonjson-warning | P2 | S | Beginner | HTML/text responses shown under a yellow "Could not parse response as JSON"; label by Content-Type instead | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-response-nonjson-warning--every-non-json-body-is-shown-as-a-json-parse-failure) |
+| UX-workflow-empty-run-copy | P2 | S | Beginner | A 0-step workflow says "Click Run…" next to a disabled Run; point to Edit instead | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-workflow-empty-run-copy--a-0-step-workflow-says-click-run-while-run-is-disabled) |
+| UX-endpoint-auth-inherited-unresolved | P2 | S | Both | Summary strip says "Inherited" in the warning colour without resolving it; show "None · inherited" / "Bearer Token · inherited" | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-endpoint-auth-inherited-unresolved--inherited-auth-is-shown-as-protected-without-saying-what-it-inherits) |
+| UX-settings-base-url-copy | P2 | S | Beginner | Overview help describes a URL-bar prefix that doesn't exist; rewrite after the ⚑ Base URL decision | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-settings-base-url-copy--overview-help-text-describes-a-url-bar-prefix-that-doesnt-exist) |
+| UX-tabs-unsaved-vs-4xx-dot | P2 | S | Both | Unsaved (amber) and 4xx (yellow) tab dots look the same; needs a shape-vs-style choice | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-tabs-unsaved-vs-4xx-dot--unsaved-and-4xx-tab-dots-are-the-same-colour) |
+| UX-accent-tint-contrast | P2 | S | Both | `bg-primary/10 text-primary` (active view tab) is 4.35:1 in Wanderer; needs a DESIGN.md recipe change | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-accent-tint-contrast--accent-text-on-the-accent-tint-is-4351-in-wanderer) |
+| UX-sidebar-delete-confirm-escape | P3 | M | Power | Inline project/workflow delete confirms ignore Escape and say Yes/No; move to the shared AlertDialog | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-sidebar-delete-confirm-escape--inline-delete-confirmations-ignore-escape-and-say-yesno) |
+| UX-response-duplicate-extract-cta | P3 | S | Beginner | "Extract as Resource" button and "Save as Resource" banner are the same action under two names | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-response-duplicate-extract-cta--one-action-three-names-two-buttons) |
+| UX-workspace-empty-state-cards | P3 | S | Beginner | Generic three-card empty state with off-palette icons; follows the ⚑ Scenario Suite decision | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-workspace-empty-state-cards--the-project-empty-state-is-generic-and-off-palette) |
+| UX-request-default-subtab | P3 | S | Power | Request sub-tab opens on Headers even for a POST with a body | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-request-default-subtab--the-request-sub-tab-opens-on-headers-even-for-a-post-with-a-body) |
+| UX-sidebar-lattice-texture | P3 | S | Both | Decorative lattice texture behind the response JSON | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-sidebar-lattice-texture--decorative-lattice-texture-behind-sidebar-and-json) |
+| UX-settings-members-prose | P3 | S | Beginner | Members explanation in 10px uppercase; roles never explained; avatar initials 3.75:1 | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-settings-members-prose--members-explanation-set-in-10px-uppercase) |
+| UX-readonly-contract-ctas | P3 | S | Beginner (QA) | Read-only members see "define in Contract →" and "generate the contract" copy | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-readonly-contract-ctas--read-only-members-are-offered-contract-actions-they-cant-take) |
+| UX-integrations-placeholder | P3 | S | Beginner | Integration key placeholder `pms` reads as a typed value | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-integrations-placeholder--integration-key-placeholder-reads-as-a-typed-value) |
+| UX-perf-no-route-splitting | P3 | S | Both | Every route (Admin, login backdrops) loads eagerly in one ~1.2 MB bundle | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-perf-no-route-splitting--every-route-loads-eagerly) |
