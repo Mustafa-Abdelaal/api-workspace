@@ -96,21 +96,22 @@ trigger its keyboard shortcut headlessly, so it isn't pictured here — see
 
 ## 3. Importing a Postman collection — every option and quirk
 
-The upload icon in the top bar imports a whole Postman collection. Drop a `.json` file (or click
-**Browse files**):
+The upload icon in the top bar opens an import menu; **Import Postman / OpenAPI** imports a whole Postman
+collection (or an OpenAPI 3.x document). Drop a `.json` file (or click **Browse files**):
 
-![The import dialog (now titled "Import a Collection or OpenAPI File") showing an empty drop zone with a "Browse files" button](images/endpoints-and-contract/08-import-dropzone.png)
+![The import dialog titled "Import a Collection or OpenAPI File", explaining that Postman collections never overwrite existing endpoints while OpenAPI 3.x documents update the endpoints an earlier import created, above an empty drop zone with a "Browse files" button](images/endpoints-and-contract/08-import-dropzone.png)
 
 As soon as a file is dropped, Postboy parses it and shows a **preview before touching anything** —
 counts, a full content-selection tree, warnings, and a destination choice:
 
-![The import preview: Detected counts (3 Folders, 4 Endpoints, 1 Example, 1 Variable), a "Select content to import" tree showing the Users/Admin/Public folders and their endpoints all checked, and an amber warning about 1 request using Basic auth](images/endpoints-and-contract/09-import-preview-detected.png)
+![The import preview: Detected counts (3 Folders, 4 Endpoints, 1 Example, 1 Variable), a "Select content to import" tree with a search box, showing the Users/Admin/Public folders and their endpoints all checked, and an amber warning that 1 request used Digest auth and was imported as Inherit from Project](images/endpoints-and-contract/09-import-preview-detected.png)
 
 This preview was built from a small demo collection with a bearer token set once at the collection
-root, one request explicitly marked "No Auth," one request using Basic auth, and one saved example
+root, one request explicitly marked "No Auth," one request using Digest auth, and one saved example
 response — deliberately chosen to hit every quirk documented below.
 
-The tree mirrors the collection's own folder structure, with a checkbox per folder and endpoint —
+The tree mirrors the collection's own folder structure, with a checkbox per folder and endpoint, a
+search box that filters it by name or URL, and buttons to expand or collapse every folder —
 everything starts selected, so importing the whole collection needs no interaction here. Uncheck an
 endpoint to leave it out, or uncheck a folder to exclude everything inside it at once; a folder with
 only some of its endpoints selected shows a dash instead of a check, and the "N of M endpoints
@@ -143,14 +144,14 @@ Request DTO from the body's fields and a linked Response Resource from the examp
 "DTOs created: 1, Resources created: 1" you saw on the done screen above, already populated on the
 endpoint's Contract tab:
 
-![The Contract tab of the imported "Create User" endpoint: a Request body section with fields name/email/age/isActive, and a Response section linked to the "Create User" Resource with fields id/name/email/age/isActive/role](images/endpoints-and-contract/13-imported-dto-and-resource.png)
+![The Contract tab of the imported "Create User" endpoint: a Request body section (4 fields, 0 required) with fields name/email/age/isActive, and a Response section linked to the "Create User" Resource chip, with Object/List/Paginated and "Wrapped in data" controls above its fields id/name/email/age/isActive/role, each tagged optional](images/endpoints-and-contract/13-imported-dto-and-resource.png)
 
 Auth Postboy *can't* represent also falls back to Inherit, but with a warning naming which requests
 need attention: Digest, OAuth 1.0, an OAuth 2.0 Password or Implicit grant, an API Key typed as
 a literal instead of a `{{variable}}`, and so on. A Bearer token, Basic username/password, an API Key read
 from a variable and an OAuth 2.0 Client Credentials or Authorization Code block all import as they are;
-Authorization Code always gets PKCE. (The screenshot above
-predates Basic auth import; that request now imports as Basic, with no warning.)
+Authorization Code always gets PKCE. The Digest request in this demo is what raised the warning in
+the preview above.
 
 <details>
 <summary>⚙ Technical note</summary>
@@ -197,8 +198,8 @@ Project Settings, which is exactly what §5 below does before sending a real req
 
 ### Single-request import via cURL
 
-The terminal icon (`Cmd/Ctrl+Shift+U`) imports one request at a time from a pasted cURL command,
-instead of a whole collection:
+**Import cURL**, in the same import menu (or `Cmd/Ctrl+Shift+U`), imports one request at a time from a
+pasted cURL command, instead of a whole collection:
 
 ![The "Import from cURL" dialog with a pasted curl command and two buttons, "Run Only" and "Create Endpoint"](images/endpoints-and-contract/29-curl-import.png)
 
@@ -267,9 +268,12 @@ Resource — including nested fields like `customer.name`, checked recursively:
 Back on the Contract tab, the linked Resource's own field list renders inline, and any field linked to
 another Resource (like `customer` → Customer) expands in place to show that Resource's own shape:
 
-![The Contract tab's response field table, with the "customer" row typed as the Customer Resource and a "Toggle Customer shape" chevron before its name](images/endpoints-and-contract/20-contract-tab-linked-resource.png)
+![The Get Order endpoint's Contract tab: the Request body section noting GET requests carry no body, and the Response section linked to the "Get Order" Resource, its field table showing the "customer" row typed as the Customer Resource with a chevron before its name that toggles the Customer shape](images/endpoints-and-contract/20-contract-tab-linked-resource.png)
 
 ![The same table with the customer row expanded, showing its nested id/name/email fields indented in the name column while their types stay aligned with the rows above](images/endpoints-and-contract/21-nested-shape-expanded.png)
+
+(These two pictures were taken later in the walkthrough, so they already show the `currency` field that
+§6 adds; at this point the Resource has five fields.)
 
 Now add a field the live response doesn't actually have (`trackingNumber`, marked required) and
 re-send. Drift is caught immediately, both in the summary bar and the Validation tab:

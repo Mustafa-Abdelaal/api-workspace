@@ -54,7 +54,7 @@ delete icon:
 Click it to open **Project Settings**, which replaces the endpoint-detail view in the main panel with
 its own six-tab strip: **Overview**, **Auth**, **Headers**, **Members**, **Integrations**, **Contract Health**:
 
-![The full workspace with Project Settings open for Fleet Telemetry API: the five-tab strip (Overview, Auth, Headers, Members, Contract Health) with the Overview tab active, showing empty Name/Description/Base URL fields](images/project-management/05-settings-tabs-full.png)
+![The full workspace with Project Settings open for Fleet Telemetry API: the six-tab strip (Overview, Auth, Headers, Members, Integrations, Contract Health) with the Overview tab active, showing the Name field and empty Description/Base URL fields, with the Remove-string and Export sections below](images/project-management/05-settings-tabs-full.png)
 
 ---
 
@@ -147,12 +147,16 @@ one from the environment dropdown in the top bar; here, **Local**). Before that,
 ![The Login Token Automation section reading "No Environment selected — activate an environment to configure token automation."](images/project-management/16-login-token-empty.png)
 
 Fill in the **Login Endpoint** (search this project's own saved endpoints by method, path or name and
-pick one — here, **Login**), a
+pick one — it then shows as method and path, here **POST /auth/login**, with a **×** to clear it), a
 **Response Token Path** (where in the JSON response the token lives), and a Username/Password — each
 with its own field-name box, since this login endpoint expects `email` rather than the `username`
-default:
+default. The Password box is plain text, not masked, so reference a variable such as
+`{{dispatcher_password}}` there rather than typing the secret itself; both boxes resolve `{{variables}}`
+when the login request is sent. Define that variable in the environment ([§7](#7-environments--variables)),
+or as one of [your own overrides](#your-own-overrides) to keep the password private to you; an
+undefined variable is sent as its literal `{{…}}` text:
 
-![The Login Token Automation section filled in: Login Endpoint "Login," Response Token Path "data.access_token," Username "dispatcher@fleet-telemetry.example.com" with its field name overridden to "email," a masked Password, and Token Variable "token"](images/project-management/17-login-token-filled.png)
+![The Login Token Automation section filled in: Login Endpoint "POST /auth/login" with a clear button, Response Token Path "data.access_token," Username "dispatcher@fleet-telemetry.example.com" with its field name overridden to "email," Password "{{dispatcher_password}}" (a variable reference), and Token Variable "token"](images/project-management/17-login-token-filled.png)
 
 Click **Save**, and **Refresh Token** becomes clickable — it fires the login request, extracts the
 token, and writes it into the active environment's `token` variable, which is what Bearer auth falls
