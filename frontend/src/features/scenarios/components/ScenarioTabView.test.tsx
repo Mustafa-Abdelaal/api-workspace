@@ -16,7 +16,7 @@ describe('ScenarioTabView', () => {
 
   it('marks the active view as the selected, focusable tab and labels the panel with it', async () => {
     useUIStore.getState().setScenarioTabViewMode(suite.id, 'run')
-    renderWithProviders(<ScenarioTabView tabId={suite.id} projectId={suite.project_id} />)
+    renderWithProviders(<ScenarioTabView tabId={suite.id} projectId={suite.project_id} canEdit />)
 
     const runTab = await screen.findByRole('tab', { name: /run/i })
     await waitFor(() => expect(runTab).toBeEnabled())
@@ -29,7 +29,7 @@ describe('ScenarioTabView', () => {
 
   it('moves between Run and Edit with the arrow and Home keys, focusing the newly selected tab', async () => {
     useUIStore.getState().setScenarioTabViewMode(suite.id, 'run')
-    renderWithProviders(<ScenarioTabView tabId={suite.id} projectId={suite.project_id} />)
+    renderWithProviders(<ScenarioTabView tabId={suite.id} projectId={suite.project_id} canEdit />)
     const runTab = await screen.findByRole('tab', { name: /run/i })
     await waitFor(() => expect(runTab).toBeEnabled())
     const tablist = screen.getByRole('tablist', { name: 'Workflow view mode' })
@@ -46,7 +46,7 @@ describe('ScenarioTabView', () => {
   })
 
   it('keeps the arrow keys inert for an unsaved workflow, whose Run tab stays disabled', async () => {
-    renderWithProviders(<ScenarioTabView tabId="unsaved-workflow-tab" projectId={suite.project_id} />)
+    renderWithProviders(<ScenarioTabView tabId="unsaved-workflow-tab" projectId={suite.project_id} canEdit />)
     const editTab = await screen.findByRole('tab', { name: /edit/i })
 
     fireEvent.keyDown(screen.getByRole('tablist', { name: 'Workflow view mode' }), { key: 'ArrowLeft' })

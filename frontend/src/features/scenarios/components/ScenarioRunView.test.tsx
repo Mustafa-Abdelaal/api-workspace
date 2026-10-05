@@ -94,6 +94,25 @@ describe('ScenarioRunView', () => {
     expect(screen.getByRole('button', { name: /^run$/i })).toBeDisabled()
   })
 
+  it('points an editor at Edit, not at the disabled Run, when the suite has no steps', () => {
+    const suite = { ...mockScenarioSuites[0], steps: [] }
+    renderWithProviders(<ScenarioRunView suite={suite} canEdit />)
+
+    expect(screen.getByText('No steps yet. Add endpoints as steps in Edit.')).toBeInTheDocument()
+    expect(screen.queryByText(/click run to fire/i)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit steps' }))
+    expect(useUIStore.getState().activeScenarioTabViewMode[suite.id]).toBe('edit')
+  })
+
+  it('tells a read-only member that an editor adds the steps, without an Edit action', () => {
+    renderWithProviders(<ScenarioRunView suite={{ ...mockScenarioSuites[0], steps: [] }} />)
+
+    expect(screen.getByText('No steps yet — a project editor adds them.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit steps' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/click run to fire/i)).not.toBeInTheDocument()
+  })
+
   it('clicking Run fires one request per thread and reports success results', async () => {
     let callCount = 0
     server.use(

@@ -906,7 +906,7 @@ export function WorkspacePage() {
                   <ProjectSettingsView projectId={activeTab.projectId} />
                 </div>
               ) : activeTab.type === 'scenario' ? (
-                <ScenarioTabView tabId={activeTab.id} projectId={activeTab.projectId} />
+                <ScenarioTabView tabId={activeTab.id} projectId={activeTab.projectId} canEdit={canEditActiveProject} />
               ) : activeTab.type === 'example' ? (
                 <>
                   <ExampleTabHeader tab={activeTab} endpoint={activeEndpoint} />

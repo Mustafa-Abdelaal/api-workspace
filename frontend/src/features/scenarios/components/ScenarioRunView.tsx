@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Play, RotateCcw, AlertTriangle } from 'lucide-react'
+import { Play, RotateCcw, AlertTriangle, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
@@ -14,6 +14,9 @@ import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioRunViewProps {
   suite: ScenarioSuite
+  /** Whether the viewer may edit this suite's project — picks the 0-step hint (an Edit
+   * action vs "a project editor adds them"). Defaults closed. */
+  canEdit?: boolean
 }
 
 const OUTCOME_ANNOUNCEMENT: Record<ScenarioRunOutcome, string> = {
@@ -29,7 +32,7 @@ function formatUnresolvedKey(key: string): string {
   return key.startsWith(':') || key.startsWith('{') ? key : `{{${key}}}`
 }
 
-export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
+export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps) {
   const { execute, executeFailedSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables } =
     useRunScenarioSuite(suite)
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
@@ -183,7 +186,24 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
           </p>
         )}
 
-        {((!run && unresolvedVariables.length === 0) || (run?.status === 'blocked' && !run.blockReason && unresolvedVariables.length === 0)) && (
+        {/* Run is disabled with no steps, so the hint points at where steps come from
+            instead of at the button (2026-10-05 UX audit UX-workflow-empty-run-copy). */}
+        {!run && suite.steps.length === 0 && (
+          canEdit ? (
+            <div className="flex items-center gap-2">
+              <p className="text-xs text-muted-foreground">No steps yet. Add endpoints as steps in Edit.</p>
+              <Button variant="outline" size="xs" onClick={() => setScenarioTabViewMode(suite.id, 'edit')}>
+                <Pencil />
+                Edit steps
+              </Button>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">No steps yet — a project editor adds them.</p>
+          )
+        )}
+
+        {suite.steps.length > 0 &&
+          ((!run && unresolvedVariables.length === 0) || (run?.status === 'blocked' && !run.blockReason && unresolvedVariables.length === 0)) && (
           <p className="text-xs text-muted-foreground">
             Click Run to fire this workflow's steps in order.
           </p>

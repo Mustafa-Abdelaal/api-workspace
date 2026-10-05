@@ -11,6 +11,8 @@ import type { ScenarioSuite } from '@/types/scenario'
 interface ScenarioTabViewProps {
   tabId: string
   projectId: string
+  /** The viewer may edit this project — forwarded to the Run view's 0-step hint. */
+  canEdit: boolean
 }
 
 /** Workflow-as-a-Tab (P2-7, 2026-08-20 UX audit §21). Hosts the Edit/Run view-mode toggle
@@ -20,7 +22,7 @@ interface ScenarioTabViewProps {
  *  Create-mode seeds (an "Add to Workflow" endpoint, or a starter template) are read by
  *  `ScenarioSuiteEditView` directly from `store.ts`'s `pendingScenarioSeed`, not threaded
  *  through here — see that file. */
-export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
+export function ScenarioTabView({ tabId, projectId, canEdit }: ScenarioTabViewProps) {
   const { data: suites, isLoading } = useScenarioSuiteList(projectId)
   const suite = suites?.find((s) => s.id === tabId)
   const viewMode = useUIStore((s) => s.activeScenarioTabViewMode[tabId] ?? 'edit')
@@ -140,7 +142,7 @@ export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
         className="flex-1 min-h-0 flex flex-col overflow-hidden"
       >
         {effectiveMode === 'run' && suite ? (
-          <ScenarioRunView suite={suite} />
+          <ScenarioRunView suite={suite} canEdit={canEdit} />
         ) : (
           <ScenarioSuiteEditView
             tabId={tabId}
