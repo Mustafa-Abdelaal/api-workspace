@@ -272,22 +272,25 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
         aria-label={`Open workflow ${suite.name}`}
         title="Run or view this workflow"
       >
-        <span className="flex-1 truncate font-mono text-foreground/90">{suite.name}</span>
+        <span className="flex-1 truncate font-mono text-foreground" title={suite.name}>{suite.name}</span>
       </button>
       <span className="text-[10px] text-muted-foreground shrink-0">
         {suite.thread_count}× · {suite.steps.length} step{suite.steps.length === 1 ? '' : 's'}
       </span>
+      {/* Same tray as EndpointRow: zero width at rest instead of opacity-0, so the hidden
+          actions neither squeeze the name nor take clicks while invisible (UI-01). */}
       {canEdit && (
-        <span className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-center gap-0.5 shrink-0">
+        <span className="flex shrink-0 overflow-hidden items-center gap-0.5 pl-1 w-0 transition-[width] duration-150 group-hover:w-20 group-focus-within:w-20">
           <button
-            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             onClick={onEdit}
             aria-label={`Edit workflow ${suite.name}`}
+            title="Edit"
           >
             <Pencil size={11} />
           </button>
           <button
-            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             onClick={() => duplicateSuite.mutate(suite.id)}
             aria-label={`Duplicate workflow ${suite.name}`}
             title="Duplicate"
@@ -296,9 +299,10 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
             <Copy size={11} />
           </button>
           <button
-            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             onClick={onDelete}
             aria-label={`Delete workflow ${suite.name}`}
+            title="Delete"
           >
             <Trash2 size={11} />
           </button>

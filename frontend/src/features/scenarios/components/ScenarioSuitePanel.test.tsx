@@ -42,6 +42,12 @@ describe('ScenarioSuitePanel', () => {
     expect(screen.getByText('5× · 1 step')).toBeInTheDocument()
   })
 
+  // The name truncates in a narrow sidebar; the full name stays reachable on hover (UI-07).
+  it('gives the truncated suite name its full name as a title', async () => {
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => expect(screen.getByText('Coupon Race')).toHaveAttribute('title', 'Coupon Race'))
+  })
+
   it('shows empty state when no suites', async () => {
     server.use(
       http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [] })),
