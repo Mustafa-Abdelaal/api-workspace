@@ -16,10 +16,17 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ## Full Pre-/Post-Request Script Engine
 
-**Promoted:** to Phase 8 Track D (`docs/phase-8.md`), 2026-09-26. This entry is removed in the commit that ships it.
+**Demoted:** from Phase 8 Track D back to the backlog on 2026-10-05, at the user's request. It was promoted on 2026-09-26, but the user doesn't need it for now. It's built only if and when the user asks for it. No D1 ADR was confirmed and no script code exists.
 
 **Deferred from:** Phase 4 (user scripts beyond chain rules)
 
-**Why deferred:** Chain rules cover the primary use-case (token extraction). A full JS scripting sandbox (like Postman's `pm.` API) is Phase 5+ territory — it requires a sandboxed execution environment (Web Worker or iframe), a script editor with syntax highlighting, and a defined `pm`-equivalent API surface.
+**Why deferred:** Chain rules cover the primary use-case (token extraction). A full JS scripting sandbox (like Postman's `pm.` API) needs a sandboxed execution environment, a script editor with syntax highlighting, and a defined `pm`-equivalent API surface.
 
 **QOL that is in Phase 4 scope:** The "Extract token from response" template button in ScriptsEditor inserts a pre-built chain rule — this is not a full script engine, just a convenience wrapper over the existing ChainRule system.
+
+**If it's promoted again:** it starts with a design ADR that the user confirms before any code, covering the sandbox, the `pm` API surface, `pm.test`, storage, chain rules, Workflows, Postman `event` mapping, console secret masking, the editor dependency, and which "no scripting" statements to amend (`PRODUCT.md`, `docs/rules/postman-ui.md`, ADR 002, `docs/handbook/technical/scenario-suite.md`). A draft from 2026-10-05, never confirmed, proposed:
+
+- **Sandbox:** QuickJS compiled to WebAssembly (`quickjs-emscripten`) in one Web Worker, with a fresh context per run, a 2 s time limit and 32 MB memory. The draft argued against a plain worker with deleted globals, because dynamic `import('https://…')` still reaches the network without a per-host CSP. It argued against a sandboxed iframe, because it can navigate itself to leak data and shares the page's thread, so a time limit can't be enforced.
+- **API:** `pm.variables` (per-Send overlay), `pm.environment`, `pm.collectionVariables` and `pm.globals` (writes applied after a successful run, through the chain-rule upsert path, with edit rights per ADR 025). Pre-request scripts get `pm.request` (url, headers, raw body, all still templated; injected auth isn't visible). Post-response scripts get a read-only `pm.response`. `pm.sendRequest`, `require` and the legacy globals throw a named error.
+- **Open questions it left to the user:** QuickJS or a plain worker; `pm.test` with a small Chai-style `pm.expect` subset and a Tests view, or no tests; CodeMirror 6 (lazy-loaded) or a plain textarea; Workflow steps skipping scripts (proposed) or running them.
+- **Other proposals:** nullable `mediumText` columns `endpoints.pre_request_script`/`post_response_script` (max 100,000 characters, endpoints only, untouched by Source Sync). Order around Send: pre-request script → token pre-flights → build → dispatch → History → chain rules → post-response script. Console and Tests shown in the response pane, tab-only. Masking covers auth-injected values and variables whose names contain token/secret/password/apikey/auth (values of 6+ characters). Postman item-level `prerequest`/`test` events map to the two scripts, and folder- or collection-level events are skipped with a warning.

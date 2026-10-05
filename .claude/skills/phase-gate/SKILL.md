@@ -15,8 +15,8 @@ Before implementing any feature, introducing a new model/pattern, or when scope 
 - `docs/phase-8.md` — current DOD and deliverables
 
 ## Minimum Rules (fallback if files unavailable)
-- Current phase is Phase 8 — Auth, Interop & Scripting, see `docs/phase-8.md`. Phase 9+ entities are out of scope.
-- Hard stops for Phase 8: backlog items not yet promoted (`docs/backlog.md`), Track C (OAuth2) or Track D (scripts) implementation before its ADR (C1/D1) is confirmed by the user, permission grain finer than "may edit this project" (ADR 025), distributed cloud worker fleets/remote cluster coordination, enterprise performance benchmarking or DDoS-style volume generation, real-time multi-user collaborative execution sync loops, backend-side request orchestration (client stays the only dispatcher, OAuth2 token requests included), assertion DSLs or scripting beyond D1's confirmed ADR, plugin engines, WebSocket/realtime sync, offline-first sync, speculative abstractions (repositories, CQRS, event sourcing).
+- Current phase is Phase 8 — Auth, Interop & Source Sync, see `docs/phase-8.md`. Phase 9+ entities are out of scope.
+- Hard stops for Phase 8: backlog items not yet promoted (`docs/backlog.md`), pre-/post-request scripts (moved back to the backlog on 2026-10-05), permission grain finer than "may edit this project" (ADR 025), distributed cloud worker fleets/remote cluster coordination, enterprise performance benchmarking or DDoS-style volume generation, real-time multi-user collaborative execution sync loops, backend-side request orchestration (client stays the only dispatcher, OAuth2 token requests included), assertion DSLs or scripting environments, plugin engines, WebSocket/realtime sync, offline-first sync, speculative abstractions (repositories, CQRS, event sourcing).
 - No speculative abstractions. Implement the smallest viable slice that satisfies the DOD item.
 - Irreversible decisions (schema drops, public contract changes) are on CLAUDE.md's *Escalate Only When* list — ask for those, nothing else.
 - Do not partially implement deferred systems.

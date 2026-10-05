@@ -4,13 +4,13 @@
 
 | Key | Value |
 | :--- | :--- |
-| **Phase** | 8 — Auth, Interop & Scripting |
+| **Phase** | 8 — Auth, Interop & Source Sync |
 | **Phase DOD** | `docs/phase-8.md` |
 | **Backend** | Laravel 12 · PHP · Sanctum · MySQL (Dockerized) |
 | **Frontend** | React 18 · TypeScript · Vite · TanStack Query · Zustand · shadcn/ui · Tailwind CSS · lucide-react |
 | **Schema Alert** | `projects.created_by` — not `user_id`. Use `created_by` everywhere. |
 | **Container** | All PHP/Composer/Artisan: `docker compose exec app <command>` |
-| **Scope Boundary** | Phase 9+ entities are out of scope. Within Phase 8: no backend-side request orchestration (client stays the only dispatcher — OAuth2 token requests included), no scripting beyond the sandbox and API surface Track D's ADR defines, no programmable assertion DSLs beyond that ADR, no distributed worker fleets or load benchmarking (see `docs/phase-8.md` Guardrails). OAuth2 (Track C) and scripts (Track D) start only after their ADR is confirmed by the user. Source Sync (Track F) is `docs/source-sync.md` as ADRs 027–031 settle it: one OpenAPI importer behind the token push and a manual OpenAPI file import; the sync route is the one sanctioned write path without a user (it acts as the integration); no snapshots of the raw spec, run-history table, adoption or server-side read-only guards (ADR 028). Its Phase 2 (per-environment contracts, F9–F14) is in scope exactly as ADR 031 defines it: one stored mapped contract per environment, presence derived from them, field-level differences in the UI, and no per-environment base URL. Permission grain stays "may edit this project" (ADR 025). No realtime/WebSocket, no plugin systems, no offline-first sync. Backlog items (`docs/backlog.md`) stay out until promoted. |
+| **Scope Boundary** | Phase 9+ entities are out of scope. Within Phase 8: no backend-side request orchestration (client stays the only dispatcher — OAuth2 token requests included), no scripting environments (pre-/post-request scripts were moved back to `docs/backlog.md` on 2026-10-05), no programmable assertion DSLs, no distributed worker fleets or load benchmarking (see `docs/phase-8.md` Guardrails). OAuth2 (Track C) started only after its ADR was confirmed by the user. Source Sync (Track F) is `docs/source-sync.md` as ADRs 027–031 settle it: one OpenAPI importer behind the token push and a manual OpenAPI file import; the sync route is the one sanctioned write path without a user (it acts as the integration); no snapshots of the raw spec, run-history table, adoption or server-side read-only guards (ADR 028). Its Phase 2 (per-environment contracts, F9–F15) is in scope exactly as ADR 031 defines it: one stored mapped contract per environment, presence derived from them, field-level differences in the UI, and no per-environment base URL. Permission grain stays "may edit this project" (ADR 025). No realtime/WebSocket, no plugin systems, no offline-first sync. Backlog items (`docs/backlog.md`) stay out until promoted. |
 
 ---
 
