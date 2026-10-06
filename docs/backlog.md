@@ -130,6 +130,38 @@ Either way, correct the Overview help text.
 
 ---
 
+## ⚑ Should a Raw pick be remembered for new Workflow steps? (UX-step-remembered-raw-mode)
+
+**Found:** 2026-10-07 by `/ux-audit` ([report](audits/2026-10-07-ux-audit/README.md#open-findings))
+
+**Problem:** The Workflow editor remembers the last Form/Raw choice for the session (Finding F-04, `ScenarioSuiteEditView.tsx`), so one deliberate Raw click makes every later step in any suite open in Raw. Rule 14 says everything defaults to Form and Raw is only something the user switches to. `a93f88a` already stopped prefills from setting it; only the user's own tab click does now.
+
+**Options:**
+- **A:** keep it: it saves a click for someone who really works in JSON.
+- **B (recommended):** drop the memory so every new step opens in Form, as Rule 14 reads.
+
+**Size:** S (remove the remembered default and its F-04 tests).
+
+**Decision needed:** A or B.
+
+---
+
+## ⚑ Paginate the Admin lists? (UX-admin-lists-unpaginated)
+
+**Found:** 2026-10-07 by `/ux-audit` ([report](audits/2026-10-07-ux-audit/README.md#open-findings))
+
+**Problem:** Admin → Users and Admin → Projects return every row from the API and filter in the browser. With 1,313 users and 1,075 projects (this dev DB, from earlier test runs) each page is one enormous table, and the Add user form sits under all of it.
+
+**Options:**
+- **A:** server-side pagination and search on both admin indexes, with page controls in the UI.
+- **B (recommended unless installs grow):** leave it: the console is for a handful of site admins on small installs; fix the Add user placement (queued as `UX-admin-create-user-below-list`) only.
+
+**Size:** L (API contract change on two endpoints, so additive fields only, plus UI).
+
+**Decision needed:** A or B.
+
+---
+
 ## UX Audit Queue
 
 Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the user runs `/ux-audit fix`. Everything else waits for explicit promotion like any backlog item.
@@ -148,4 +180,14 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-sidebar-lattice-texture | P3 | S | Both | Decorative lattice texture behind the response JSON | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-sidebar-lattice-texture--decorative-lattice-texture-behind-sidebar-and-json) |
 | UX-perf-no-route-splitting | P3 | M | Both | One 1.37 MB entry chunk; lazy-loading Admin/Profile was measured at 2% and reverted — a real fix is a measured bundle pass (vendor chunks, lazy heavy dialogs), or leave it | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-perf-no-route-splitting--the-entry-bundle-is-one-137-mb-chunk-and-route-splitting-barely-dents-it) |
 | UX-form-nested-values | P3 | M | Both | A List or Object Form row (an imported nested field) is edited by typing its value as text in one box; needs a small nested editor or add/remove-item rows | [2026-10-06](audits/2026-10-06-ux-audit/README.md#new-open-findings) |
-| UX-step-rawform-reread | P3 | S | Power | The Workflow step body keeps its old rows when you edit the Raw text and switch back to Form (the main request builder re-reads since 3264f90) | [2026-10-06](audits/2026-10-06-ux-audit/README.md#new-open-findings) |
+| UX-example-form-json-default | P2 | M | Both | Add/Edit Example opens its Request and Response Body as a JSON textarea (Rule 14); needs the Form rows component split from the request tab's store | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
+| UX-workflow-draft-unguarded | P2 | M | Power, QA | A Workflow draft has no unsaved dot and a reload loses it with no prompt (endpoint tabs have both) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
+| UX-dispatch-no-cancel-timeout | P2 | M | Power, QA | A hung request can't be cancelled and never times out; Send/Run have no Stop | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
+| UX-step-concurrency-hidden | P2 | M | QA, Beginner | A step's thread count is invisible while collapsed and the override is behind a 10px link | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
+| UX-a11y-tab-roles-on-toggles | P2 | M | Both | 33 `role="tab"` toggles with no tab keyboard pattern; use `aria-pressed` groups or a shared tab primitive | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
+| UX-drift-detail-two-clicks | P3 | S | Beginner | "Drift detected: N fields" is text; make it a button that opens the Validation tab (renaming the tab waits on the ⚑ vocabulary decision) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
+| UX-session-expired-silent | P3 | S | Both | Session expiry redirects to Login with no message; toast "Your session expired" | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
+| UX-login-token-help | P3 | S | Beginner | Login Token tab doesn't say the token is under Profile → Access Token | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
+| UX-toast-success-contrast | P3 | S | Both | sonner success toast is 4.26:1 in Wanderer; override the library colour via `toastOptions.classNames` | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
+| UX-admin-create-user-below-list | P3 | S | Admin | Add user form sits under the whole users table; button + dialog (A) or move above (B) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
+| UX-a11y-weak-input-focus | P3 | S | Both | About 26 inputs replace the focus ring with a border colour change; restore the shared ring (check both themes) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
