@@ -98,6 +98,38 @@ Either way, correct the Overview help text.
 
 ---
 
+## ⚑ Convert endpoints already stored as Raw to Form? (UX-form-existing-raw-bodies)
+
+**Found:** 2026-10-06 by `/ux-audit` ([report](audits/2026-10-06-ux-audit/README.md#decisions-for-you))
+
+**Problem:** Since 3264f90 every import, sync, restore and seed opens a body in Form (Rule 14), but endpoints that an earlier import or Source Sync stored with `body_mode = 'raw'` still open on the JSON text area. A stored `raw` can't be told apart from someone who picked Raw on purpose, so nothing was migrated.
+
+**Options:**
+- **A:** a one-off command that sets `body_mode = 'form'` on endpoints whose `body` is a JSON object that Form rows hold exactly (`defaultBodyMode` rules); the body text isn't touched, so it's reversible per endpoint by switching to Raw. It would also flip deliberate Raw choices.
+- **B (recommended):** leave stored data alone; re-import or re-sync into a fresh project, or switch the few endpoints by hand.
+
+**Size:** S (command + test). Touches stored data, so it needs your go-ahead.
+
+**Decision needed:** A or B.
+
+---
+
+## ⚑ The response panel still shows a JSON-style tree (UX-response-default-json-tree)
+
+**Found:** 2026-10-06 by `/ux-audit` ([report](audits/2026-10-06-ux-audit/README.md#decisions-for-you))
+
+**Problem:** Rule 14 covers bodies you author. The response panel's default **Pretty** view is a contract-aware tree that still reads like JSON (`status:` / `"ok"` with quotes), with **Raw** as the opt-in text. History and Examples open the same response in a **Readable** view (labelled rows, `Yes`/`No`) with a Readable | JSON toggle, so the same data reads two ways.
+
+**Options:**
+- **A:** the response panel opens in Readable (as History does) with **Tree** (today's Pretty) and **JSON** as the alternatives; the tree keeps drift highlighting and "use as variable".
+- **B (recommended):** keep the tree as the default and drop the JSON quotes/braces from it, so it reads as labelled rows; Raw stays opt-in.
+
+**Size:** M (A) / S (B).
+
+**Decision needed:** A, B, or leave as is.
+
+---
+
 ## UX Audit Queue
 
 Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the user runs `/ux-audit fix`. Everything else waits for explicit promotion like any backlog item.
@@ -115,3 +147,5 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-request-default-subtab | P3 | S | Power | Request sub-tab opens on Headers even for a POST with a body | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-request-default-subtab--the-request-sub-tab-opens-on-headers-even-for-a-post-with-a-body) |
 | UX-sidebar-lattice-texture | P3 | S | Both | Decorative lattice texture behind the response JSON | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-sidebar-lattice-texture--decorative-lattice-texture-behind-sidebar-and-json) |
 | UX-perf-no-route-splitting | P3 | M | Both | One 1.37 MB entry chunk; lazy-loading Admin/Profile was measured at 2% and reverted — a real fix is a measured bundle pass (vendor chunks, lazy heavy dialogs), or leave it | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-perf-no-route-splitting--the-entry-bundle-is-one-137-mb-chunk-and-route-splitting-barely-dents-it) |
+| UX-form-nested-values | P3 | M | Both | A List or Object Form row (an imported nested field) is edited by typing its value as text in one box; needs a small nested editor or add/remove-item rows | [2026-10-06](audits/2026-10-06-ux-audit/README.md#new-open-findings) |
+| UX-step-rawform-reread | P3 | S | Power | The Workflow step body keeps its old rows when you edit the Raw text and switch back to Form (the main request builder re-reads since 3264f90) | [2026-10-06](audits/2026-10-06-ux-audit/README.md#new-open-findings) |
