@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { QueryObserver } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -11,6 +13,8 @@ import type { Environment } from '@/types/variable'
 import { TopBar } from './TopBar'
 
 const API = 'http://localhost:8000/api'
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 function makeEnv(id: string, name: string): Environment {
   return { id, project_id: 'proj-1', name, is_active: false, created_at: '', updated_at: '' }
@@ -22,6 +26,8 @@ function renderTopBar() {
 
 describe('TopBar', () => {
   beforeEach(() => {
+    vi.mocked(toast.success).mockClear()
+    vi.mocked(toast.error).mockClear()
     resetUIStore()
     useAuthStore.setState({ token: 'test-token', user: mockUser })
   })
@@ -186,6 +192,34 @@ describe('TopBar', () => {
     await user.click(screen.getByRole('button', { name: 'Refresh all data' }))
 
     await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith())
+  })
+
+  it('says the data was refreshed when every on-screen query reloaded', async () => {
+    const user = userEvent.setup()
+    renderTopBar()
+
+    await user.click(screen.getByRole('button', { name: 'Refresh all data' }))
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Workspace data refreshed'))
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('does not claim success when a query on screen failed to reload', async () => {
+    const user = userEvent.setup()
+    const { queryClient } = renderTopBar()
+    const failing = new QueryObserver(queryClient, {
+      queryKey: ['refresh-fails'],
+      queryFn: () => Promise.reject(new Error('backend down')),
+      retry: false,
+    })
+    const unsubscribe = failing.subscribe(() => {})
+    await waitFor(() => expect(failing.getCurrentResult().isError).toBe(true))
+
+    await user.click(screen.getByRole('button', { name: 'Refresh all data' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('could not be refreshed')))
+    expect(toast.success).not.toHaveBeenCalled()
+    unsubscribe()
   })
 
   it('disables the refresh button and spins its icon while refreshing', async () => {

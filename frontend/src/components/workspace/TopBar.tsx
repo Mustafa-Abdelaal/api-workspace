@@ -119,7 +119,11 @@ export function TopBar() {
     setIsRefreshing(true)
     try {
       await queryClient.invalidateQueries()
-      toast.success('Workspace data refreshed')
+      // invalidateQueries resolves even when the re-fetches fail (a backend that is down, an
+      // expired session), so look at the queries still on screen before saying it worked.
+      const failed = queryClient.getQueryCache().findAll({ type: 'active' }).some((q) => q.state.status === 'error')
+      if (failed) toast.error('Some data could not be refreshed — check your connection and try again')
+      else toast.success('Workspace data refreshed')
     } catch {
       toast.error('Refresh failed — check your connection and try again')
     } finally {

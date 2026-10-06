@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Toaster } from 'sonner'
+import { useUIStore } from '@/lib/store'
 import { GuestGuard } from '@/components/auth/GuestGuard'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { useMe } from '@/features/auth/queries/useAuthMutations'
@@ -39,6 +40,9 @@ function AppRoutes() {
 }
 
 export default function App() {
+  // Follows the app's Duelist/Wanderer toggle, not the OS setting, so a toast never lands
+  // light on the dark workspace (or the reverse).
+  const theme = useUIStore((s) => s.theme)
   return (
     <BrowserRouter>
       {/* Rendered before AppRoutes so its mount effect (subscribing to sonner's toast
@@ -48,7 +52,7 @@ export default function App() {
           dropped, since passive effects fire in tree order and AppRoutes' subtree used
           to come first. `position: fixed` means this reorder doesn't move where it
           renders on screen. */}
-      <Toaster position="bottom-right" theme="system" richColors />
+      <Toaster position="bottom-right" theme={theme} richColors />
       <AppRoutes />
     </BrowserRouter>
   )
