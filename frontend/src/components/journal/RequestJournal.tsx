@@ -45,6 +45,10 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
     }
   }
   const label = endpointId ? 'Requests' : 'All Requests'
+  // Say what goes and who loses it: an endpoint's history is shared with the whole project.
+  const clearMessage = endpointId
+    ? `Delete all ${scoped.length} recorded requests for this endpoint? Everyone on the project loses them, and this cannot be undone.`
+    : `Clear all ${scoped.length} requests from this browser's journal? This cannot be undone.`
   const emptyDescriptionStandalone = endpointId
     ? 'Send a request to this endpoint to see it recorded here.'
     : 'Send a request to see it recorded here.'
@@ -92,7 +96,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
           <AlertDialogHeader>
             <AlertDialogTitle>Clear history</AlertDialogTitle>
             <AlertDialogDescription>
-              Clear {label.toLowerCase()}? This cannot be undone.
+              {clearMessage}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -165,7 +169,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
         <AlertDialogHeader>
           <AlertDialogTitle>Clear history</AlertDialogTitle>
           <AlertDialogDescription>
-            Clear {label.toLowerCase()}? This cannot be undone.
+            {clearMessage}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

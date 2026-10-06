@@ -276,6 +276,30 @@ describe('RequestJournal — endpoint scoping', () => {
     expect(await screen.findByText('https://api.example.com/a')).toBeInTheDocument()
   })
 
+  it('names the count and says the whole project loses an endpoint\'s history when clearing it', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({ data: [makeServerEntry({ url: 'https://api.example.com/a' }), makeServerEntry({ url: 'https://api.example.com/b' })] })),
+    )
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
+    await screen.findByText('https://api.example.com/a')
+
+    await user.click(screen.getByRole('button', { name: 'Clear history' }))
+
+    expect(screen.getByText('Delete all 2 recorded requests for this endpoint? Everyone on the project loses them, and this cannot be undone.')).toBeInTheDocument()
+  })
+
+  it('says a local journal clear only affects this browser', async () => {
+    const user = userEvent.setup()
+    useJournalStore.getState().addEntry(makeEntry())
+    render(true)
+
+    await user.click(screen.getByRole('button', { name: 'Clear history' }))
+
+    expect(screen.getByText("Clear all 1 requests from this browser's journal? This cannot be undone.")).toBeInTheDocument()
+  })
+
   it('shows local journal entries (unfiltered) when no endpointId is given', () => {
     useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/a', endpointId: null }))
     useJournalStore.getState().addEntry(makeEntry({ url: 'https://api.example.com/b', endpointId: null }))
