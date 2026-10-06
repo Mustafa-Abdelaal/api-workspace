@@ -241,7 +241,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
               ) : contractUnavailable ? (
                 <ShieldOff size={11} className="text-muted-foreground" aria-label="Contract not loaded — response not checked" />
               ) : violations.length > 0 ? (
-                <span className="px-1 rounded text-[10px] bg-yellow-500/20 text-yellow-700 dark:text-yellow-400" aria-label={`${violations.length} drift violations`}>
+                <span className="px-1 rounded text-[10px] bg-yellow-500/20 text-yellow-800 dark:text-yellow-400" aria-label={`${violations.length} drift violations`}>
                   {violations.length}
                 </span>
               ) : (

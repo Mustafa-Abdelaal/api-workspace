@@ -298,6 +298,7 @@ function InviteRow({ projectId, existingMemberIds }: InviteRowProps) {
           <Input
             className="h-8 text-xs"
             placeholder="Search by name or email…"
+            aria-label="Search users to invite"
             value={selectedUser ? `${selectedUser.name} — ${selectedUser.email}` : query}
             onChange={(e) => handleQueryChange(e.target.value)}
             onFocus={() => undefined}

@@ -609,6 +609,7 @@ function TabOverflowMenu({
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter open tabs…"
+            aria-label="Filter open tabs"
             className="w-full h-7 px-2 rounded-md border border-border bg-transparent text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
           />
         </div>

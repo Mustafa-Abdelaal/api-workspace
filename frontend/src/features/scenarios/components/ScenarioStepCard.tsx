@@ -226,6 +226,7 @@ export function ScenarioStepCard({
             <Input
               className="h-7 text-xs flex-1"
               placeholder="Label"
+              aria-label={`Step ${index + 1} label`}
               value={step.label}
               onChange={(e) => onUpdate({ label: e.target.value })}
               disabled={isPending}
@@ -603,6 +604,7 @@ export function ScenarioStepCard({
                   placeholder={
                     '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }],\n  "batch": [{ "type": "statusDistribution", "rules": [\n    { "status": 201, "count": { "operator": "eq", "expected": 1 } },\n    { "status": 422, "count": { "operator": "eq", "expected": 49 } }\n  ]}] }'
                   }
+                  aria-label={`Step ${index + 1} assertions (JSON)`}
                   value={step.assertionsText}
                   onChange={(e) => onUpdate({ assertionsText: e.target.value })}
                   onBlur={() => onTouchField('assertions')}
