@@ -44,14 +44,18 @@ These are the frontend implementation rules for the React workspace. Keep this f
 
 ---
 
+## Form First, JSON Opt-In
+
+Hard rule (CLAUDE.md Rule 14, review rule `UI-12`). Every path that opens a body — a new endpoint, an OpenAPI/Source Sync import (`OpenApiMapper` emits `body_mode: form`), a Postman or cURL import, History's Load into Run, an Example's tab, a replaced draft — opens it in **Form**. Raw/JSON is the third tab of the body editor and is only ever selected by the user. The one exception is a body the rows cannot hold exactly (text, a top-level list, JSON with a bare `{{variable}}` outside a string, or a value the rows would round: a number of 16+ digits, an empty or whole-number key): `defaultBodyMode(body)` returns `'raw'` for it, because Form would drop or change it on Send. Never write `'raw'` as a default; call `defaultBodyMode()`.
+
 ## Body Input Mode
 
-The request body editor supports three modes: **Form** (JSON key-value rows), **URL-encoded** (`application/x-www-form-urlencoded` rows) and **Raw** (text area).
+The request body editor supports three modes: **Form** (key-value rows with a per-row type), **URL-encoded** (`application/x-www-form-urlencoded` rows) and **Raw** (text area).
 
 - Mode state lives in Zustand UIStore as `bodyModes: Record<tabId, 'form' | 'raw' | 'urlencoded'>` (defaults to `'form'` when absent); URL-encoded rows live in `urlencodedRows`.
-- Form row state lives in `formRows: Record<tabId, FormBodyRow[]>` — each row has `{id, key, value, enabled}`.
+- Form row state lives in `formRows: Record<tabId, FormBodyRow[]>` — each row has `{id, key, value, enabled, literal?}`. A row with `literal: true` holds a typed value (number, true/false, null, list or object) written as text and is **sent as that type**; every other row is sent as a string. The **Sent as** select on each row switches it (`retypeFormRow`), `formRowKind` reads it back, and `formRowsToObject` is the one place rows become the dispatched object (Send, Save, history restore). Reading a JSON body into rows (`parseJsonBodyToFormRows`) keeps every value's type, so Form → Send never changes what an endpoint receives. List and Object rows are edited as text in the Value box (no nested editor yet — `docs/backlog.md`).
 - Switching Form → Raw serializes enabled rows to a pretty-printed JSON string into `requestDrafts[tabId].body`.
-- Switching Raw → Form keeps existing rows (`setBodyMode` returns early when rows exist — raw edits are not re-parsed; accepted trade-off). With no rows it parses the raw body JSON best-effort; if that is non-object or invalid, seeds from DTO fields; otherwise starts empty.
+- Switching Raw → Form keeps the existing rows when the body text is still what Form → Raw wrote, and re-reads the rows from the text when the user edited it in Raw (and it is a JSON object) — Raw edits are never silently lost. With no rows it parses the raw body JSON best-effort; if that is non-object or invalid, seeds from DTO fields; otherwise starts empty.
 - Form rows seeded from DTO fields when a DTO exists and no rows are present; manual rows can always be added.
 - Selectors must use a stable empty-array constant (`EMPTY_FORM_ROWS`) instead of `?? []` to avoid infinite re-render from new reference equality.
 - PUT requests use the body as-is — no `_method` override or body spoofing. The HTTP verb is set correctly on the fetch/XMLHttpRequest.

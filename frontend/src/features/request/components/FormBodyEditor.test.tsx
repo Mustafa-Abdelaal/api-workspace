@@ -135,6 +135,31 @@ describe('FormBodyEditor', () => {
     expect(rows[1].key).toBe('other')
   })
 
+  // ── Sent as (typed values) ─────────────────────────────────────────────────
+
+  it('shows each row\'s type, with a typed row read from the stored value', () => {
+    useUIStore.setState({
+      formRows: {
+        [TAB_ID]: [
+          { id: 'row-1', key: 'name', value: 'Alice', enabled: true },
+          { id: 'row-2', key: 'age', value: '30', enabled: true, literal: true },
+        ],
+      },
+    })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    expect(screen.getByRole('combobox', { name: 'Sent as for name' })).toHaveTextContent('Text')
+    expect(screen.getByRole('combobox', { name: 'Sent as for age' })).toHaveTextContent('Number')
+  })
+
+  it('sends a row as a number once its type is changed to Number', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ formRows: { [TAB_ID]: [{ id: 'row-1', key: 'age', value: '30', enabled: true }] } })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    await user.click(screen.getByRole('combobox', { name: 'Sent as for age' }))
+    await user.click(await screen.findByRole('option', { name: 'Number' }))
+    expect(useUIStore.getState().formRows[TAB_ID][0]).toMatchObject({ value: '30', literal: true })
+  })
+
   // ── Disabled/loading state — checkbox ──────────────────────────────────────
 
   it('toggles a row to disabled when its checkbox is unchecked', async () => {

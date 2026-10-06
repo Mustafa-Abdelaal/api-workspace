@@ -5,11 +5,23 @@ import { useUIStore } from '@/lib/store'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import { CreateDTOFromBodyDialog } from '@/features/dtos/components/CreateDTOFromBodyDialog'
 import { VariableInput } from '@/features/request/components/VariableInput'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { formRowKind, retypeFormRow } from '@/lib/serializeBody'
+import type { FormRowKind } from '@/lib/serializeBody'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { Field } from '@/types/field'
 import type { FormBodyRow } from '@/types/request'
 
 const EMPTY_ROWS: FormBodyRow[] = []
+
+const KIND_LABELS: Record<FormRowKind, string> = {
+  text: 'Text',
+  number: 'Number',
+  boolean: 'True/false',
+  null: 'Empty (null)',
+  list: 'List',
+  object: 'Object',
+}
 
 interface FormBodyEditorProps {
   tabId: string
@@ -53,6 +65,11 @@ export function FormBodyEditor({
     updateFormRow(tabId, rowId, patch)
   }
 
+  function handleRetypeRow(row: FormBodyRow, kind: FormRowKind) {
+    const { value, literal } = retypeFormRow(row, kind)
+    updateFormRow(tabId, row.id, { value, literal })
+  }
+
   function handleRemoveFormRow(rowId: string) {
     removeFormRow(tabId, rowId)
   }
@@ -60,10 +77,11 @@ export function FormBodyEditor({
   return (
     <div className="flex flex-col gap-0">
       {/* Column headers */}
-      <div className="grid grid-cols-[20px_1fr_1fr_auto] items-center gap-1 px-2 pt-2 pb-1">
+      <div className="grid grid-cols-[20px_1fr_1fr_104px_28px] items-center gap-1 px-2 pt-2 pb-1">
         <span />
         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Key</span>
         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Value</span>
+        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Sent as</span>
         <span />
       </div>
 
@@ -74,7 +92,7 @@ export function FormBodyEditor({
           <div
             key={row.id}
             className={cn(
-              'grid grid-cols-[20px_1fr_1fr_auto] items-center gap-1 px-2 py-0.5',
+              'grid grid-cols-[20px_1fr_1fr_104px_28px] items-center gap-1 px-2 py-0.5',
               !row.enabled && 'opacity-50',
             )}
           >
@@ -116,6 +134,27 @@ export function FormBodyEditor({
               aria-label="Row value"
               chips
             />
+
+            {/* Sent as — Text sends the value as a string; the other types send it as that type */}
+            <Select
+              value={formRowKind(row)}
+              onValueChange={(kind) => handleRetypeRow(row, kind as FormRowKind)}
+            >
+              <SelectTrigger
+                size="sm"
+                className="h-7 w-[104px] text-xs"
+                aria-label={`Sent as for ${row.key || 'unnamed'}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(KIND_LABELS) as FormRowKind[]).map((kind) => (
+                  <SelectItem key={kind} value={kind} className="text-xs">
+                    {KIND_LABELS[kind]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
             {/* Delete */}
             <button

@@ -387,7 +387,7 @@ describe('round trip through the Postman importer', () => {
         headers: [{ key: 'X-Tenant', value: '{{tenant}}', enabled: true }, { key: 'X-Trace', value: '1', enabled: false }],
       }),
       endpoint('show', { name: 'Show user', folder_id: 'f-users', order: 1, path: '/users/:id', path_params: { id: '42' }, auth_type: 'none' }),
-      endpoint('create', { name: 'Create user', folder_id: 'f-admin', method: 'POST', path: '/users', auth_type: 'bearer', auth_config: bearer, body_mode: 'raw', body: '{"name":"Ann","tags":["a"]}' }),
+      endpoint('create', { name: 'Create user', folder_id: 'f-admin', method: 'POST', path: '/users', auth_type: 'bearer', auth_config: bearer, body_mode: 'form', body: '{\n  "name": "Ann",\n  "tags": [\n    "a"\n  ]\n}' }),
       endpoint('login', { name: 'Login', folder_id: 'f-misc', method: 'POST', path: '/login', auth_type: 'basic', auth_config: basic, body_mode: 'urlencoded', body: 'grant=password&scope=read%20write' }),
       endpoint('keyh', { name: 'Header key', folder_id: 'f-misc', order: 1, path: '/h', auth_type: 'api_key', auth_config: headerKey }),
       endpoint('keyq', { name: 'Query key', folder_id: 'f-misc', order: 2, path: '/q', auth_type: 'api_key', auth_config: queryKey }),
@@ -474,17 +474,17 @@ describe('round trip through the Postman importer', () => {
       })
     }
 
-    // Raw and URL-encoded keep their mode; Form (not used above) would come back as Raw JSON.
-    expect(byName['Create user'].body_mode).toBe('raw')
+    // A JSON object body comes back in Form; URL-encoded keeps its mode.
+    expect(byName['Create user'].body_mode).toBe('form')
     expect(byName['Login'].body_mode).toBe('urlencoded')
   })
 
-  it('brings a Form body back as the same JSON, in Raw mode', async () => {
+  it('brings a Form body back as the same JSON, in Form mode', async () => {
     const formSource = source({
       endpoints: [endpoint('form', { name: 'Form', method: 'POST', body_mode: 'form', body: '{\n  "name": "Ann"\n}' })],
     })
     const plan = buildImportPlan(JSON.parse(JSON.stringify(buildPostmanCollection(formSource, NO_VALUES))), null)
-    expect(plan.endpoints[0]).toMatchObject({ body: '{\n  "name": "Ann"\n}', bodyMode: 'raw' })
+    expect(plan.endpoints[0]).toMatchObject({ body: '{\n  "name": "Ann"\n}', bodyMode: 'form' })
   })
 
   it('recreates examples', async () => {

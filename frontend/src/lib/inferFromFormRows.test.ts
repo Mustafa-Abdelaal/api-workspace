@@ -95,4 +95,10 @@ describe('inferFromFormRows', () => {
     expect(f.nullable).toBe(false)
     expect(f.required).toBe(true)
   })
+
+  it('reads a typed row as the type it is sent as', () => {
+    const rows = [row({ key: 'price', value: '1.5', literal: true }), row({ key: 'on', value: 'false', literal: true })]
+    const types = Object.fromEntries(inferFromFormRows(rows).map((f) => [f.name, f.type]))
+    expect(types).toEqual({ price: 'number', on: 'boolean' })
+  })
 })

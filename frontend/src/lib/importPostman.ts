@@ -17,7 +17,7 @@ import type { AuthConfig } from '@/lib/authInjector'
 import { DEFAULT_OAUTH2_TOKEN_VARIABLE } from '@/lib/oauth2'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import type { FormBodyRow } from '@/types/request'
-import { serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
+import { defaultBodyMode, parseJsonBodyToFormRows, serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
 
 // ── Postman raw shapes (parsed from unknown JSON) ─────────────────────────────
 
@@ -586,7 +586,11 @@ function extractBody(body: PostmanBody | null | undefined): { body: string | nul
   }
 
   if (body.mode === 'raw' && body.raw) {
-    return { body: body.raw, bodyMode: 'raw' }
+    // A JSON object opens in Form so it's read as fields; text, a list or JSON holding a
+    // `{{variable}}` outside a string stays Raw, the only mode that sends it unchanged.
+    const formRows = defaultBodyMode(body.raw) === 'form' ? parseJsonBodyToFormRows(body.raw) : null
+    // Stored the way Form writes it (two-space JSON), so a freshly imported endpoint isn't "unsaved".
+    return formRows && formRows.length > 0 ? { body: serializeFormRowsToJson(formRows), bodyMode: 'form' } : { body: body.raw, bodyMode: 'raw' }
   }
 
   return { body: null, bodyMode: null }

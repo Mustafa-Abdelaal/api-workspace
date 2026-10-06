@@ -179,7 +179,7 @@ final class OpenApiMapper
             ];
         }
 
-        [$bodyMode, $requestSchema] = $this->requestBody($spec);
+        [$bodyMode, $requestSchema, $typedBody] = $this->requestBody($spec);
         $requestFields = [];
         if ($requestSchema !== null) {
             $resolved = $this->resolve($requestSchema);
@@ -244,7 +244,7 @@ final class OpenApiMapper
             folderPath: $folderPath,
             authNone: $security === [],
             bodyMode: $requestFields === [] ? null : $bodyMode,
-            body: $requestFields === [] ? null : $this->body($bodyMode, $requestFields),
+            body: $requestFields === [] ? null : $this->body($typedBody, $requestFields),
             requestFields: $requestFields,
             responseResourceKey: $responseResourceKey,
             inlineResponse: $inlineResponse,
@@ -749,18 +749,24 @@ final class OpenApiMapper
         return $this->mediaSchema($response['content'] ?? null, fn (string $mediaType) => $this->isJson($mediaType));
     }
 
-    /** @return array{0: ?string, 1: ?array} the body mode and the request schema */
+    /**
+     * The body mode, the request schema and whether the body keeps its field types. A JSON
+     * body opens in Form like a multipart one, so nothing is shown as JSON by default; Form
+     * rows carry the typed values (numbers, booleans, lists), while multipart rows are text.
+     *
+     * @return array{0: ?string, 1: ?array, 2: bool}
+     */
     private function requestBody(array $operation): array
     {
         $content = $this->resolver->deref($operation['requestBody'] ?? null)['content'] ?? null;
 
         $json = $this->mediaSchema($content, fn (string $mediaType) => $this->isJson($mediaType));
         if ($json !== null) {
-            return ['raw', $json];
+            return ['form', $json, true];
         }
         $form = $this->mediaSchema($content, fn (string $mediaType) => $mediaType === 'multipart/form-data');
 
-        return $form !== null ? ['form', $form] : [null, null];
+        return $form !== null ? ['form', $form, false] : [null, null, false];
     }
 
     private function mediaSchema(mixed $content, callable $accepts): ?array
@@ -782,14 +788,14 @@ final class OpenApiMapper
         return $mediaType === 'application/json' || str_ends_with($mediaType, '+json');
     }
 
-    /** A JSON skeleton for Raw, or the Form editor's `{ key: value }` rows, on create only. @param list<PlannedField> $fields */
-    private function body(?string $mode, array $fields): ?string
+    /** The Form editor's `{ key: value }` rows on create only: typed values for a JSON body, text for multipart. @param list<PlannedField> $fields */
+    private function body(bool $typed, array $fields): ?string
     {
         $values = [];
         foreach ($fields as $field) {
-            $values[$field->name] = $mode === 'form'
-                ? (self::stringify($field->sample instanceof stdClass ? null : $field->sample) ?? '')
-                : $field->sample;
+            $values[$field->name] = $typed
+                ? $field->sample
+                : (self::stringify($field->sample instanceof stdClass ? null : $field->sample) ?? '');
         }
 
         $json = json_encode($values, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);

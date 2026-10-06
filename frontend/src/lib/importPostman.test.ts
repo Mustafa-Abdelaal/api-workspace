@@ -789,6 +789,24 @@ describe('buildImportPlan', () => {
     ])
   })
 
+  it('opens a raw JSON object body in Form mode and keeps any other raw body in Raw', () => {
+    const modeOf = (raw: string) => buildImportPlan(makeCollection({
+      item: [{ name: 'Ep', request: { method: 'POST', url: { raw: '/x' }, body: { mode: 'raw', raw } } }],
+    }), null).endpoints[0].bodyMode
+    expect(modeOf('{"name":"Ann","age":30,"tags":["a"]}')).toBe('form')
+    expect(modeOf('[1,2,3]')).toBe('raw')
+    expect(modeOf('not json')).toBe('raw')
+    expect(modeOf('{"id": {{id}}}')).toBe('raw')
+    expect(modeOf('{}')).toBe('raw')
+  })
+
+  it('stores a raw JSON object body the way Form writes it, so the endpoint opens saved', () => {
+    const plan = buildImportPlan(makeCollection({
+      item: [{ name: 'Ep', request: { method: 'POST', url: { raw: '/x' }, body: { mode: 'raw', raw: '{"a":1,"b":"x"}' } } }],
+    }), null)
+    expect(plan.endpoints[0].body).toBe('{\n  "a": 1,\n  "b": "x"\n}')
+  })
+
   it('infers array type from JSON body', () => {
     const col = makeCollection({
       item: [{

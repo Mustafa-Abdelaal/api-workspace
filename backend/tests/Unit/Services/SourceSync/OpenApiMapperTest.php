@@ -571,7 +571,7 @@ class OpenApiMapperTest extends TestCase
         $this->assertSame(['integer', 'or: string'], [$this->field($fields, 'mixed')->type, $this->field($fields, 'mixed')->description]);
         $this->assertSame(['string', 'any type'], [$this->field($fields, 'anything')->type, $this->field($fields, 'anything')->description]);
 
-        $this->assertSame('raw', $plan->endpoints[0]->bodyMode);
+        $this->assertSame('form', $plan->endpoints[0]->bodyMode);
         $this->assertSame(
             ['email' => 'a@b.test', 'born_on' => '', 'role' => 'admin', 'age' => 18, 'mixed' => 0, 'anything' => ''],
             json_decode((string) $plan->endpoints[0]->body, true),

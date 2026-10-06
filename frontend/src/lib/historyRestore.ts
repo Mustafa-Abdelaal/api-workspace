@@ -1,7 +1,7 @@
 import { HTTP_METHODS } from '@/lib/constants'
 import { parseFormBody } from '@/lib/parseCurl'
 import { REDACTED_HEADER_VALUE, normalizeHeaderKey } from '@/lib/headerDedupe'
-import { serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
+import { jsonValueToFormRow, serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FormBodyRow, RequestHeader } from '@/types/request'
 import type { JournalEntry } from '@/types/execution'
@@ -144,9 +144,8 @@ function defaultContentType(bodyMode: RestoreBodyMode): string {
   return bodyMode === 'urlencoded' ? 'application/x-www-form-urlencoded' : 'application/json'
 }
 
-function isFlatStringObject(value: unknown): value is Record<string, string> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
-    Object.values(value).every((v) => typeof v === 'string')
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore {
@@ -215,11 +214,15 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
     if (bodyMode === 'form') {
       let parsed: unknown = null
       try { parsed = JSON.parse(recordedBody) } catch { /* not JSON */ }
-      if (isFlatStringObject(parsed)) {
+      if (isPlainObject(parsed)) {
         formRows = [
           ...Object.entries(parsed).map(([key, value]) => {
             const existing = current.formRows.find((r) => r.enabled && r.key === key)
-            return { id: existing?.id ?? crypto.randomUUID(), key, value: keepTemplate(existing?.value, value), enabled: true }
+            // Only text can keep the user's `{{variable}}` template; a typed value is restored as recorded.
+            const row = typeof value === 'string'
+              ? { id: crypto.randomUUID(), key, value: keepTemplate(existing?.value, value), enabled: true }
+              : jsonValueToFormRow(key, value)
+            return { ...row, id: existing?.id ?? row.id }
           }),
           ...disabledFormRows,
         ]

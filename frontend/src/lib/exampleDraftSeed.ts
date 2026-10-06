@@ -85,16 +85,14 @@ export function buildExampleDraftSeed(endpointSeed: DraftSeedDefaults, example: 
   const path = endpointSeed.url.split('?')[0]
   const capturedPathParams = examplePathParams(path, example.request_url)
   // The example body must pin a body mode that sends it unchanged. Send reads Form/
-  // urlencoded rows, which only hold flat string values — an array, a nested object or a
-  // number/boolean would be dropped or stringified there — so anything else goes out as
-  // Raw (exact JSON). An endpoint that never saved a body has no mode at all, and Send
-  // would then read empty Form rows and drop the body entirely.
+  // urlencoded rows, so a body they can't hold (a list at the top level) goes out as Raw.
+  // An endpoint that never saved a body has no mode at all, and Send would then read
+  // empty Form rows and drop the body entirely.
   const exampleBodyValue: unknown = example.request_body
-  const fitsRows = exampleBodyValue != null && typeof exampleBodyValue === 'object' && !Array.isArray(exampleBodyValue) &&
-    Object.values(exampleBodyValue).every((v) => typeof v === 'string')
+  const fitsRows = exampleBodyValue != null && typeof exampleBodyValue === 'object' && !Array.isArray(exampleBodyValue)
   const bodyMode = exampleBodyValue == null
     ? endpointSeed.bodyMode
-    : fitsRows && endpointSeed.bodyMode !== 'raw' ? (endpointSeed.bodyMode ?? 'form') : 'raw'
+    : !fitsRows ? 'raw' : endpointSeed.bodyMode === 'urlencoded' ? 'urlencoded' : 'form'
   const qs = queryParams
     .filter((p) => p.enabled && p.key.trim())
     .map((p) => `${p.key.trim()}=${p.value}`)

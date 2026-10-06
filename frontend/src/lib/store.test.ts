@@ -77,25 +77,29 @@ describe('useUIStore.loadFromHistory', () => {
     expect(headers[0].key).toBe('Content-Type')
   })
 
-  it('forces body mode to raw and clears form rows', () => {
+  it('opens a JSON object body in Form mode with its values as typed rows', () => {
     useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
     useUIStore.getState().setBodyMode('tab-1', 'form')
     useUIStore.getState().addFormRow('tab-1')
 
-    useUIStore.getState().loadFromHistory('tab-1', makeEntry())
+    useUIStore.getState().loadFromHistory('tab-1', makeEntry({ request: { method: 'POST', url: '/x', headers: {}, body: '{"name":"Alice","age":30}' } }))
 
-    expect(useUIStore.getState().bodyModes['tab-1']).toBe('raw')
-    expect(useUIStore.getState().formRows['tab-1']).toHaveLength(0)
+    expect(useUIStore.getState().bodyModes['tab-1']).toBe('form')
+    expect(useUIStore.getState().formRows['tab-1'].map((r) => [r.key, r.value, r.literal ?? false])).toEqual([
+      ['name', 'Alice', false],
+      ['age', '30', true],
+    ])
   })
 
-  it('forces body mode to raw and clears urlencoded rows', () => {
+  it('opens a body the Form rows cannot hold in Raw and clears the rows', () => {
     useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
     useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
     useUIStore.getState().addUrlencodedRow('tab-1')
 
-    useUIStore.getState().loadFromHistory('tab-1', makeEntry())
+    useUIStore.getState().loadFromHistory('tab-1', makeEntry({ request: { method: 'POST', url: '/x', headers: {}, body: 'a=1&b=2' } }))
 
     expect(useUIStore.getState().bodyModes['tab-1']).toBe('raw')
+    expect(useUIStore.getState().formRows['tab-1']).toHaveLength(0)
     expect(useUIStore.getState().urlencodedRows['tab-1']).toHaveLength(0)
   })
 
@@ -432,6 +436,55 @@ describe('useUIStore.setBodyMode — urlencoded', () => {
     ])
     // The copy is independent — editing one does not affect the other.
     expect(useUIStore.getState().urlencodedRows['tab-1'][0].id).not.toBe(formRowId)
+  })
+
+  it('quick-loads one Urlencoded row per field from an imported Form endpoint whose draft body is JSON', () => {
+    useUIStore.getState().initDraft('tab-1', {
+      method: 'POST',
+      url: '/orders',
+      body: '{\n  "customer": "Ada",\n  "quantity": 3,\n  "note": null\n}',
+      bodyMode: 'form',
+    })
+
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+
+    expect(useUIStore.getState().urlencodedRows['tab-1'].map((r) => [r.key, r.value])).toEqual([
+      ['customer', 'Ada'], ['quantity', '3'], ['note', ''],
+    ])
+  })
+
+  it('re-reads the Form rows from the body when it was edited in Raw, and keeps them when it was not', () => {
+    const store = useUIStore.getState()
+    store.initDraft('tab-1', { method: 'POST', url: '/orders', body: '{"a":"1"}', bodyMode: 'form' })
+    store.setBodyMode('tab-1', 'raw')
+    const untouchedId = useUIStore.getState().formRows['tab-1'][0].id
+    useUIStore.getState().setBodyMode('tab-1', 'form')
+    expect(useUIStore.getState().formRows['tab-1'][0].id).toBe(untouchedId)
+
+    useUIStore.getState().setBodyMode('tab-1', 'raw')
+    useUIStore.getState().setDraftBody('tab-1', '{"a":"2","b":true}')
+    useUIStore.getState().setBodyMode('tab-1', 'form')
+    expect(useUIStore.getState().formRows['tab-1'].map((r) => [r.key, r.value, r.literal ?? false])).toEqual([
+      ['a', '2', false], ['b', 'true', true],
+    ])
+
+    useUIStore.getState().setBodyMode('tab-1', 'raw')
+    useUIStore.getState().setDraftBody('tab-1', '{"a": ')
+    useUIStore.getState().setBodyMode('tab-1', 'form')
+    expect(useUIStore.getState().formRows['tab-1']).toHaveLength(2)
+  })
+
+  it('keeps Urlencoded text that starts with a template, and keeps all-disabled Form rows after a peek at Raw', () => {
+    const store = useUIStore.getState()
+    store.initDraft('tab-1', { method: 'POST', url: '/t', body: '{{k}}=v&x=1' })
+    store.setBodyMode('tab-1', 'urlencoded')
+    expect(useUIStore.getState().urlencodedRows['tab-1'].map((r) => r.value)).toEqual(['v', '1'])
+
+    store.initDraft('tab-2', { method: 'POST', url: '/t', body: '{"a":"1"}', bodyMode: 'form' })
+    useUIStore.getState().updateFormRow('tab-2', useUIStore.getState().formRows['tab-2'][0].id, { enabled: false })
+    useUIStore.getState().setBodyMode('tab-2', 'raw')
+    useUIStore.getState().setBodyMode('tab-2', 'form')
+    expect(useUIStore.getState().formRows['tab-2']).toMatchObject([{ key: 'a', enabled: false }])
   })
 
   it('falls back to DTO fields when there is no raw body and no Form rows', () => {

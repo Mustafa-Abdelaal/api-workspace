@@ -50,7 +50,7 @@ The file holds:
 
 Variables have no "secret" flag, so their values are left out (exported empty) unless you tick **Include variable values** first — it's off every time the tab opens. The Base URL is always included. A token, password or OAuth 2.0 client secret typed directly into an endpoint's or the project's auth settings, rather than referenced as a `{{variable}}`, is part of the auth config and is exported as it is — the export notice says so too. Environments and their variables are not in the file.
 
-Two things come out slightly differently from how they look in Postboy. A **Form** body is exported as a raw JSON body, because that is what Send actually sends; importing the file back therefore gives you the same JSON in **Raw** mode. A body saved on a GET or DELETE isn't exported, since Send never sends one.
+Two things come out slightly differently from how they look in Postboy. A **Form** body is exported as a raw JSON body, because that is what Send actually sends; importing the file back therefore gives you the same values in **Form** mode, each row keeping its type. A body saved on a GET or DELETE isn't exported, since Send never sends one.
 
 ---
 

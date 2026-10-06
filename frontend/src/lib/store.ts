@@ -6,7 +6,7 @@ import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import type { JournalEntry } from '@/types/execution'
 import type { FormState, DryRunResult, StepFieldTouched, ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
 import { parseFormBody } from '@/lib/parseCurl'
-import { serializeFormRowsToJson, serializeUrlencodedRowsToBody, parseJsonBodyToFormRows } from '@/lib/serializeBody'
+import { defaultBodyMode, formRowText, serializeFormRowsToJson, serializeUrlencodedRowsToBody, parseJsonBodyToFormRows } from '@/lib/serializeBody'
 import { useExecutionStore } from '@/stores/executionStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
@@ -1339,17 +1339,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     let newFormRows: FormBodyRow[] = []
     let newUrlencodedRows: FormBodyRow[] = []
     if (currentMode === 'form' && body.trim()) {
-      try {
-        const parsed: unknown = JSON.parse(body)
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          newFormRows = Object.entries(parsed as Record<string, unknown>).map(([key, val]) => ({
-            id: crypto.randomUUID(),
-            key,
-            value: val === null || val === undefined ? '' : String(val),
-            enabled: true,
-          }))
-        }
-      } catch { /* non-JSON body — leave form rows empty */ }
+      newFormRows = parseJsonBodyToFormRows(body) ?? []
     } else if (currentMode === 'urlencoded' && body.trim()) {
       // An Example's body is stored as a JSON object even for a urlencoded endpoint
       // (e.g. a Postman-imported urlencoded example) — map that object onto rows and
@@ -1372,11 +1362,17 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       }
     }
 
+    // A body the Form rows can't hold (text, a list, templated JSON) would be dropped on
+    // Send, so it opens in Raw, the only mode that sends it unchanged.
+    const nextBodyModes = currentMode === 'form' && defaultBodyMode(body) === 'raw'
+      ? { ...bodyModes, [tabId]: 'raw' as const }
+      : bodyModes
     set({
       requestDrafts: {
         ...requestDrafts,
         [tabId]: { ...existing, headers, body },
       },
+      bodyModes: nextBodyModes,
       formRows: {
         ...formRows,
         [tabId]: newFormRows,
@@ -1397,13 +1393,15 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       .filter(([k]) => !projectHeaderKeys.includes(k))
       .map(([k, v]) => ({ id: crypto.randomUUID(), key: k, value: v, enabled: true }))
 
+    const body = entry.request.body ?? ''
+    const bodyMode = defaultBodyMode(body)
     set({
       requestDrafts: {
         ...requestDrafts,
-        [tabId]: { ...existing, url: entry.request.url, body: entry.request.body ?? '', headers },
+        [tabId]: { ...existing, url: entry.request.url, body, headers },
       },
-      bodyModes: { ...bodyModes, [tabId]: 'raw' },
-      formRows: { ...formRows, [tabId]: [] },
+      bodyModes: { ...bodyModes, [tabId]: bodyMode },
+      formRows: { ...formRows, [tabId]: bodyMode === 'form' ? parseJsonBodyToFormRows(body) ?? [] : [] },
       urlencodedRows: { ...urlencodedRows, [tabId]: [] },
     })
   },
@@ -1475,25 +1473,21 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     let newFormRows: FormBodyRow[] = []
     let newUrlencodedRows: FormBodyRow[] = []
     if (currentMode === 'form' && draft.body.trim()) {
-      try {
-        const parsed: unknown = JSON.parse(draft.body)
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          newFormRows = Object.entries(parsed as Record<string, unknown>).map(([key, val]) => ({
-            id: crypto.randomUUID(),
-            key,
-            value: val === null || val === undefined ? '' : String(val),
-            enabled: true,
-          }))
-        }
-      } catch { /* non-JSON body — leave form rows empty */ }
+      newFormRows = parseJsonBodyToFormRows(draft.body) ?? []
     } else if (currentMode === 'urlencoded' && draft.body.trim()) {
       newUrlencodedRows = parseFormBody(draft.body)
         .filter((p) => p.key)
         .map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value, enabled: true }))
     }
 
+    // Same as loadExampleIntoDraft: a body the Form rows can't hold opens in Raw.
+    const nextBodyModes = currentMode === 'form' && defaultBodyMode(draft.body) === 'raw'
+      ? { ...bodyModes, [tabId]: 'raw' as const }
+      : bodyModes
+
     set((s) => ({
       requestDrafts: { ...s.requestDrafts, [tabId]: draft },
+      bodyModes: nextBodyModes,
       formRows: { ...formRows, [tabId]: newFormRows },
       urlencodedRows: { ...urlencodedRows, [tabId]: newUrlencodedRows },
     }))
@@ -1511,7 +1505,16 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
     if (mode === 'form') {
       const currentRows = formRows[tabId] ?? []
-      if (currentRows.length > 0) {
+      // Coming back from Raw, the body text wins when the user changed it there (Form → Raw
+      // wrote the rows' own JSON, so an unchanged text means the rows are still right). Text
+      // that isn't a JSON object leaves the rows alone.
+      // Rows that serialize to nothing (all disabled) wrote nothing, so Raw showed older text
+      // that isn't an edit.
+      const rowsJson = serializeFormRowsToJson(currentRows)
+      const editedInRaw = bodyModes[tabId] === 'raw' && rowsJson !== '' &&
+        draft !== undefined && parseJsonBodyToFormRows(draft.body) !== null &&
+        draft.body !== rowsJson
+      if (currentRows.length > 0 && !editedInRaw) {
         // Rows already exist — just switch mode without re-seeding
         set((s) => ({ bodyModes: { ...s.bodyModes, [tabId]: 'form' } }))
         return
@@ -1544,7 +1547,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       // Try to parse an existing raw urlencoded body first (e.g. a Raw → Urlencoded
       // round-trip, or an imported cURL's `key=value&...` body).
       let seededRows: FormBodyRow[] = []
-      if (draft?.body.trim()) {
+      // A JSON body (a Form-mode draft keeps its JSON text) isn't `a=b` pairs — parsing it would
+      // make the whole text one key, so the Form rows are the source instead.
+      if (draft?.body.trim() && parseJsonBodyToFormRows(draft.body) === null) {
         const pairs = parseFormBody(draft.body).filter((p) => p.key)
         if (pairs.length > 0) {
           seededRows = pairs.map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value, enabled: true }))
@@ -1558,7 +1563,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
           seededRows = sourceRows.map((r) => ({
             id: crypto.randomUUID(),
             key: r.key,
-            value: r.value,
+            value: formRowText(r),
             enabled: r.enabled,
           }))
         }
@@ -1673,7 +1678,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set((s) => ({
       urlencodedRows: {
         ...s.urlencodedRows,
-        [tabId]: sourceRows.map((r) => ({ id: crypto.randomUUID(), key: r.key, value: r.value, enabled: r.enabled })),
+        [tabId]: sourceRows.map((r) => ({ id: crypto.randomUUID(), key: r.key, value: formRowText(r), enabled: r.enabled })),
       },
     }))
   },

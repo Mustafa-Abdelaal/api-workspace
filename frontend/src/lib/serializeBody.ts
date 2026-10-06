@@ -1,5 +1,62 @@
 import type { FormBodyRow } from '@/types/request'
 
+export type FormRowKind = 'text' | 'number' | 'boolean' | 'null' | 'list' | 'object'
+
+/** The typed value a `literal` row holds, or `undefined` when its text isn't a valid
+ * typed value (a half-typed number, a bare `{{variable}}`) — those are sent as text. */
+function parseLiteral(value: string): unknown {
+  try {
+    return JSON.parse(value)
+  } catch {
+    return undefined
+  }
+}
+
+/** The type a Form row's value is sent as. */
+export function formRowKind(row: FormBodyRow): FormRowKind {
+  if (!row.literal) return 'text'
+  const parsed = parseLiteral(row.value)
+  if (typeof parsed === 'number') return 'number'
+  if (typeof parsed === 'boolean') return 'boolean'
+  if (parsed === null) return 'null'
+  if (Array.isArray(parsed)) return 'list'
+  if (parsed !== null && typeof parsed === 'object') return 'object'
+  return 'text'
+}
+
+/** A row's value as plain text for an editor that only holds text (Urlencoded):
+ * an empty-typed row (`null`) becomes empty, everything else keeps its text. */
+export function formRowText(row: FormBodyRow): string {
+  return row.literal && row.value.trim() === 'null' ? '' : row.value
+}
+
+/** Changes a row's type, keeping its text when it already fits the new type and
+ * falling back to a neutral value (`0`, `true`, `[]`, `{}`) when it doesn't. */
+export function retypeFormRow(row: FormBodyRow, kind: FormRowKind): FormBodyRow {
+  if (kind === 'text') return { ...row, literal: false }
+  const text = row.value.trim()
+  // A `{{variable}}` stays text: it is resolved on Send, and Text is what it is sent as.
+  if (text.includes('{{')) return { ...row, literal: false }
+  const parsed = parseLiteral(text)
+  let value: string
+  switch (kind) {
+    case 'number': value = typeof parsed === 'number' ? text : '0'; break
+    case 'boolean': value = typeof parsed === 'boolean' ? text : 'true'; break
+    case 'null': value = 'null'; break
+    case 'list': value = Array.isArray(parsed) ? text : '[]'; break
+    case 'object': value = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
+  }
+  return { ...row, value, literal: true }
+}
+
+/** One value of a JSON object body as a Form row: text stays text, every other type
+ * (number, true/false, null, list, object) becomes a typed row so it round-trips. */
+export function jsonValueToFormRow(key: string, value: unknown): FormBodyRow {
+  return typeof value === 'string'
+    ? { id: crypto.randomUUID(), key, value, enabled: true }
+    : { id: crypto.randomUUID(), key, value: JSON.stringify(value), enabled: true, literal: true }
+}
+
 /** Parses a JSON object body string into Form-mode rows, or returns `null` when the
  * body is empty, not valid JSON, or not a plain object (an array/scalar has no
  * key-value shape a Form row can represent) — callers fall back to another source
@@ -9,23 +66,70 @@ export function parseJsonBodyToFormRows(body: string): FormBodyRow[] | null {
   try {
     const parsed: unknown = JSON.parse(body)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return Object.entries(parsed as Record<string, unknown>).map(([key, val]) => ({
-        id: crypto.randomUUID(),
-        key,
-        value: val === null || val === undefined ? '' : String(val),
-        enabled: true,
-      }))
+      return Object.entries(parsed as Record<string, unknown>).map(([key, val]) => jsonValueToFormRow(key, val))
     }
   } catch { /* non-JSON body — caller falls back */ }
   return null
 }
 
+/** Whether JSON text survives being read into rows and written back with the same values.
+ * Rows are built from a parsed object, so a number with 16 or more digits (past what a
+ * JavaScript number holds exactly), an empty key and a whole-number key (reordered ahead of
+ * the others) would come back different. Expects text that parses as a JSON object. */
+function survivesRows(body: string): boolean {
+  let inString = false
+  let token = ''
+  const flush = () => {
+    const digits = token.replace(/\D/g, '')
+    token = ''
+    return digits.length >= 16
+  }
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i]
+    if (inString) {
+      if (c === '\\') i++
+      else if (c === '"') inString = false
+      continue
+    }
+    if (c === '"') {
+      inString = true
+      if (flush()) return false
+    } else if (/[\d.eE+-]/.test(c)) {
+      token += c
+    } else if (flush()) {
+      return false
+    }
+  }
+  if (flush()) return false
+  const parsed = JSON.parse(body) as Record<string, unknown>
+  return !Object.keys(parsed).some((key) => key === '' || /^\d+$/.test(key))
+}
+
+/** The body mode a body opens in: Form, unless its rows can't hold it exactly (text, a list
+ * at the top level, JSON with a bare `{{variable}}` in it, a value the rows would round),
+ * where Raw is the only way to send it unchanged. An empty body is Form. */
+export function defaultBodyMode(body: string | null | undefined): 'form' | 'raw' {
+  if (!body?.trim()) return 'form'
+  return parseJsonBodyToFormRows(body) !== null && survivesRows(body) ? 'form' : 'raw'
+}
+
+/** Enabled, keyed Form-mode rows as the object a Send dispatches: text rows as
+ * strings, typed rows as their number, true/false, null, list or object. */
+export function formRowsToObject(rows: FormBodyRow[]): Record<string, unknown> {
+  const enabled = rows.filter((r) => r.enabled && r.key.trim())
+  return Object.fromEntries(enabled.map((r) => {
+    const typed = r.literal ? parseLiteral(r.value) : undefined
+    // Text is the Text type's job: a quoted string in a typed row is sent as written.
+    return [r.key, typed === undefined || typeof typed === 'string' ? r.value : typed]
+  }))
+}
+
 /** Serializes enabled, keyed Form-mode rows into a JSON object string — the same
  * shape `setBodyMode`'s Form→Raw toggle produces, and what a Send actually dispatches. */
 export function serializeFormRowsToJson(rows: FormBodyRow[]): string {
-  const enabled = rows.filter((r) => r.enabled && r.key.trim())
-  if (enabled.length === 0) return ''
-  return JSON.stringify(Object.fromEntries(enabled.map((r) => [r.key, r.value])), null, 2)
+  const object = formRowsToObject(rows)
+  if (Object.keys(object).length === 0) return ''
+  return JSON.stringify(object, null, 2)
 }
 
 /** Serializes enabled, keyed Urlencoded-mode rows into a `key=value&...` string,

@@ -42,6 +42,9 @@ export interface FormBodyRow {
   key: string
   value: string
   enabled: boolean
+  /** Form rows only: `value` is a typed value (number, true/false, null, list or
+   * object) written as text, and is sent as that type instead of as a string. */
+  literal?: boolean
 }
 
 // ── Response Result ───────────────────────────────────────────────────────────

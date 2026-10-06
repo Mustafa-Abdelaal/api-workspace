@@ -160,15 +160,15 @@ describe('buildExampleDraftSeed', () => {
     expect(seed.body).toBe('{\n  "email": "a@b.com"\n}')
   })
 
-  it('pins Raw mode for a nested example body when the endpoint has no body mode', () => {
+  it('opens a nested example body in Form mode when the endpoint has no body mode', () => {
     const seed = buildExampleDraftSeed({ ...endpointSeed, bodyMode: undefined }, makeExample({ request_body: { items: [{ sku: 'A' }] } }))
-    expect(seed.bodyMode).toBe('raw')
+    expect(seed.bodyMode).toBe('form')
+    expect(seed.body).toBe('{\n  "items": [\n    {\n      "sku": "A"\n    }\n  ]\n}')
   })
 
-  it('sends typed, array and nested bodies as Raw so they replay exactly, even on a Form endpoint', () => {
-    const formEndpoint = { ...endpointSeed, bodyMode: 'form' as const }
-    const typed = buildExampleDraftSeed(formEndpoint, makeExample({ request_body: { qty: 2, active: true } }))
-    expect(typed.bodyMode).toBe('raw')
+  it('opens typed and nested bodies in Form mode, even on a Raw endpoint, and a list in Raw', () => {
+    const typed = buildExampleDraftSeed({ ...endpointSeed, bodyMode: 'raw' }, makeExample({ request_body: { qty: 2, active: true } }))
+    expect(typed.bodyMode).toBe('form')
     expect(typed.body).toBe('{\n  "qty": 2,\n  "active": true\n}')
     const array = buildExampleDraftSeed({ ...endpointSeed, bodyMode: undefined }, makeExample({ request_body: ['id1', 'id2'] as unknown as Record<string, unknown> }))
     expect(array.bodyMode).toBe('raw')

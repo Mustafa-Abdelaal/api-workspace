@@ -220,10 +220,19 @@ describe('buildHistoryRestore — body', () => {
     expect(restore.body).toBe('{\n  "email": "a@b.com",\n  "token": "{{token}}"\n}')
   })
 
-  it('switches a Form tab to Raw when the recorded body is not flat string JSON', () => {
-    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: '{"qty":2}' }) }, { bodyMode: 'form' }))
+  it('keeps a Form tab in Form when the recorded body has numbers, true/false or lists', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: '{"qty":2,"on":true,"tags":["a"],"note":"x"}' }) }, { bodyMode: 'form' }))
+    expect(restore.bodyMode).toBe('form')
+    expect(restore.formRows.map((r) => [r.key, r.value, r.literal ?? false])).toEqual([
+      ['qty', '2', true], ['on', 'true', true], ['tags', '["a"]', true], ['note', 'x', false],
+    ])
+    expect(restore.body).toBe('{\n  "qty": 2,\n  "on": true,\n  "tags": [\n    "a"\n  ],\n  "note": "x"\n}')
+  })
+
+  it('switches a Form tab to Raw when the recorded body is a list', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: '[1,2]' }) }, { bodyMode: 'form' }))
     expect(restore.bodyMode).toBe('raw')
-    expect(restore.body).toBe('{"qty":2}')
+    expect(restore.body).toBe('[1,2]')
   })
 
   it('keeps an Urlencoded tab in Urlencoded mode', () => {

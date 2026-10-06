@@ -176,7 +176,7 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertSame(['Create customer', 'Creates a customer.', 1], [$store->name, $store->description, $store->order]);
         $this->assertSame($customerResource->id, $store->resource_id);
         $this->assertSame(['single', false], [$store->response_shape->value, $store->response_wrapped]);
-        $this->assertSame('raw', $store->body_mode);
+        $this->assertSame('form', $store->body_mode);
         $this->assertSame(['name' => 'Jane', 'age' => 0], json_decode((string) $store->body, true));
         $dto = RequestDTO::where('endpoint_id', $store->id)->firstOrFail();
         $this->assertTrue($this->fieldOf($dto, 'name')->required);

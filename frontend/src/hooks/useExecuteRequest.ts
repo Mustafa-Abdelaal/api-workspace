@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
+import { formRowsToObject } from '@/lib/serializeBody'
 import { interpolate, buildVariableMap, buildOverrideMap, unwrapVariableKey } from '@/lib/interpolation'
 import { authInjectionKeys, resolveEffectiveAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -191,9 +192,9 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     const rawBody: string | null = (() => {
       if (!BODY_METHODS.has(draft.method)) return null
       if (bodyMode === 'form') {
-        const enabled = formRows.filter((r) => r.enabled && r.key.trim())
-        if (enabled.length === 0) return null
-        return JSON.stringify(Object.fromEntries(enabled.map((r) => [r.key, r.value])))
+        const object = formRowsToObject(formRows)
+        if (Object.keys(object).length === 0) return null
+        return JSON.stringify(object)
       }
       if (bodyMode === 'urlencoded') {
         const enabled = urlencodedRows.filter((r) => r.enabled && r.key.trim())

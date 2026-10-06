@@ -290,8 +290,8 @@ Token format proposal: `pbi_` + 40 random characters. The token is shown **once*
 | `resource_id` | the success response: the first of `200`, `201`, then any other `2xx`. `204` / no JSON content → none. A root `$ref` → that component's Resource. (Amended by ADR 030: a `{data}` / paginator envelope links the bare Resource and records the shape on the endpoint.) An inline root object → a generated Resource named `<endpoint name> Response` (`source_key = "response:<endpoint key>"`). Error responses (4xx/5xx) are **not** mapped in Phase 1. | contract: always overwritten |
 | `name` | `summary` → the humanized last segment of `route_name` (`dock-sessions.review` → "Review dock session") → `METHOD path` | soft-owned (§6.2) |
 | `description` | operation `description` | soft-owned (§6.2) |
-| `body_mode` | `multipart/form-data` → `form`; JSON → `raw` | only on create, or while `body` is still empty |
-| `body` | a JSON skeleton built from the DTO fields (examples → defaults → type placeholders) | **only on create.** User-owned after that. |
+| `body_mode` | `multipart/form-data` → `form`; JSON → `form` (nothing opens as JSON; Form rows are typed, so a number stays a number) | only on create, or while `body` is still empty |
+| `body` | the Form rows' values built from the DTO fields (examples → defaults → type placeholders) — typed for a JSON body, text for multipart | **only on create.** User-owned after that. |
 | `auth_type` | on create only: `security: []` on the operation → `none`, otherwise `inherit` (project Default Auth) | user-owned after create |
 | `headers` | not mapped. Header parameters are ignored in Phase 1. | user-owned |
 
