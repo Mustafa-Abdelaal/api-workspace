@@ -225,10 +225,13 @@ export function ScenarioSuiteEditView({
   const collapsedKeys = draft?.collapsedKeys ?? []
   const noExampleHint = draft?.noExampleHint ?? {}
 
-  function updateStep(key: string, patch: Partial<StepDraft>) {
+  function updateStep(key: string, patch: Partial<StepDraft>, rememberMode = false) {
     setForm((s) => ({ ...s, steps: s.steps.map((step) => (step.key === key ? { ...step, ...patch } : step)) }))
     // Finding F-04 — remember the user's last-chosen Form/Raw mode so the next new step
     // (in this or any other suite, same session) seeds from it instead of always 'form'.
+    // Only a choice the user made in the step card counts: an Example prefill that opens a
+    // body the rows can't hold in Raw is not a choice, and must not make every new step Raw.
+    if (!rememberMode) return
     if (patch.bodyMode) setDefaultStepBodyMode(patch.bodyMode)
     if (patch.assertionsMode) setDefaultStepAssertionsMode(patch.assertionsMode)
   }
@@ -620,7 +623,7 @@ export function ScenarioSuiteEditView({
                   suiteDelayMs={form.delay_ms}
                   effectiveBase={effectiveBase}
                   onToggleCollapse={() => toggleCollapsed(step.key)}
-                  onUpdate={(patch) => updateStep(step.key, patch)}
+                  onUpdate={(patch) => updateStep(step.key, patch, true)}
                   onRemove={() => removeStep(step.key)}
                   onToggleMode={() => toggleStepMode(step.key)}
                   onEndpointSelect={(endpoint) => void handleEndpointSelect(step.key, endpoint)}

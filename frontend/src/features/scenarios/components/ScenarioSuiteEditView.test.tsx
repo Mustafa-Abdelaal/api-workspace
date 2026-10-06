@@ -1194,6 +1194,9 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       ).toHaveAttribute('aria-selected', 'true')
     })
     expect(screen.getByDisplayValue(/"sku": "A1"/)).toBeInTheDocument()
+    // Opening in Raw because the rows can't hold the body is not the user's choice, so a new
+    // step still starts in Form.
+    expect(useUIStore.getState().defaultStepBodyMode).toBe('form')
   })
 
   it('does not prefix the project base URL onto an endpoint that already has an absolute URL', async () => {
