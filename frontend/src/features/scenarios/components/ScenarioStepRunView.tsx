@@ -30,6 +30,22 @@ function threadLabel(thread: ScenarioThreadResult): string {
   return `${thread.responseStatus ?? '—'} · ${thread.durationMs ?? '—'}ms`
 }
 
+/** A rule whose message embeds each thread's own value (an id, a timestamp) is distinct per
+ * thread, so the list is capped. */
+const MAX_FAILED_RULE_LINES = 5
+
+/** The failed per-thread rules, one line per distinct message with how many threads hit it,
+ * so the reason is on screen and not only in a hover title on the thread's ✗ icon. */
+function failedPerThreadRules(step: ScenarioStepRun): { label: string; threadCount: number }[] {
+  const counts = new Map<string, number>()
+  for (const results of step.assertionResults?.perThread ?? []) {
+    for (const result of results) {
+      if (!result.pass) counts.set(result.label, (counts.get(result.label) ?? 0) + 1)
+    }
+  }
+  return [...counts].map(([label, threadCount]) => ({ label, threadCount }))
+}
+
 function AssertionBadge({ results }: { results: AssertionResult[] }) {
   if (results.length === 0) return null
   const allPass = results.every((r) => r.pass)
@@ -55,6 +71,7 @@ interface ScenarioStepRunViewProps {
 export function ScenarioStepRunView({ step, index }: ScenarioStepRunViewProps) {
   const spread = fireSpreadMs(step.threads)
   const likelySerialized = detectLikelySerializedExecution(step.threads)
+  const failedRules = failedPerThreadRules(step)
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -94,6 +111,26 @@ export function ScenarioStepRunView({ step, index }: ScenarioStepRunViewProps) {
             Responses may be serialized — this dev server appears to be running in single-worker mode; concurrency
             results may understate real overlap.
           </span>
+        </div>
+      )}
+      {failedRules.length > 0 && (
+        <div className="flex flex-col gap-0.5 pl-0.5">
+          {failedRules.slice(0, MAX_FAILED_RULE_LINES).map(({ label, threadCount }) => (
+            <div key={label} className="flex items-start gap-1 text-[10px] font-mono text-red-700 dark:text-red-400">
+              <XCircle size={11} className="shrink-0 mt-px" />
+              <span className="min-w-0 break-words">
+                {label}
+                <span className="text-muted-foreground">
+                  {' '}· {threadCount} of {step.threads.length} threads
+                </span>
+              </span>
+            </div>
+          ))}
+          {failedRules.length > MAX_FAILED_RULE_LINES && (
+            <div className="pl-3.5 text-[10px] text-muted-foreground">
+              +{failedRules.length - MAX_FAILED_RULE_LINES} more distinct failures — hover a thread's ✗ for its own
+            </div>
+          )}
         </div>
       )}
       {step.assertionResults && step.assertionResults.batch.length > 0 && (

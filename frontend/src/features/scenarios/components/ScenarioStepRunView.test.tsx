@@ -84,6 +84,50 @@ describe('ScenarioStepRunView', () => {
     expect(screen.getByLabelText('assertions failed')).toBeInTheDocument()
   })
 
+  it('lists each failed per-thread rule once, with how many threads failed it', () => {
+    const step = makeStep({
+      assertionResults: {
+        perThread: [
+          [{ pass: false, label: 'Expected status to be 201 — got 200' }],
+          [{ pass: false, label: 'Expected status to be 201 — got 200' }],
+        ],
+        batch: [],
+      },
+    })
+    render(<ScenarioStepRunView step={step} index={0} />)
+    expect(screen.getAllByText(/^Expected status to be 201 — got 200/, { selector: 'span.break-words' })).toHaveLength(1)
+    expect(screen.getByText(/2 of 2 threads/)).toBeInTheDocument()
+  })
+
+  it('caps the failed-rule list when every thread fails with its own message', () => {
+    const threads = Array.from({ length: 8 }, (_, threadIndex) => ({
+      threadIndex,
+      status: 'success' as const,
+      responseStatus: 200,
+      durationMs: 10,
+      responseBody: null,
+      firedAtMs: 100 + threadIndex,
+    }))
+    const step = makeStep({
+      threads,
+      assertionResults: {
+        perThread: threads.map((t) => [{ pass: false, label: `Expected id to be 1 — got "id-${t.threadIndex}"` }]),
+        batch: [],
+      },
+    })
+    render(<ScenarioStepRunView step={step} index={0} />)
+    expect(screen.getAllByText(/1 of 8 threads/)).toHaveLength(5)
+    expect(screen.getByText(/\+3 more distinct failures/)).toBeInTheDocument()
+  })
+
+  it('lists no failed-rule lines when every per-thread rule passed', () => {
+    const step = makeStep({
+      assertionResults: { perThread: [[{ pass: true, label: 'status eq 201' }], []], batch: [] },
+    })
+    render(<ScenarioStepRunView step={step} index={0} />)
+    expect(screen.queryByText(/of 2 threads/)).not.toBeInTheDocument()
+  })
+
   it('renders a batch assertion summary line when batch results are present', () => {
     const stepWithBatch = makeStep({
       assertionResults: {

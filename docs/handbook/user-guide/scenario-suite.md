@@ -126,6 +126,7 @@ Steps 1–3 run once each, in order, building the exact state the race needs. St
 
 - **Concurrency timeline** — a millisecond-accurate horizontal bar per thread, positioned by exactly when it fired and sized by how long it took to respond, colored by status family (green 2xx, blue 3xx, yellow 4xx, red 5xx+). Hover any bar for the *literal wall-clock* time it fired and responded (e.g. "fired at 14:32:07.418") — not just a relative offset — so you can genuinely confirm two requests overlapped in real time, rather than just looking "close" in a list.
 - **Serialization warning** — if a step's thread durations line up suspiciously with the order threads were sent (a tell that they were actually processed one-at-a-time rather than truly in parallel), an amber notice appears under the timeline. In local development this almost always means your backend server is running in a single-worker mode — see the note at the bottom of this guide.
+- **Failed assertions** — under the timeline, each per-thread assertion that failed is listed once with its reason (for example "Expected status to be 201 — got 200 · 5 of 5 threads"), so you don't have to hover a thread's red ✗ to learn why it failed. When every thread fails with its own message (a different id each time), the first five are listed and the rest are summarised as "+N more distinct failures".
 - **Run outcome badge** — one of four states:
 
   | Badge | Meaning |
