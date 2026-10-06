@@ -170,7 +170,7 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       {logoutDialog}
 
-      <div className="max-w-2xl mx-auto py-8 px-4 flex flex-col gap-5">
+      <div className="max-w-4xl mx-auto py-8 px-4 flex flex-col gap-5">
         {/* Users table */}
         <section className="rounded-lg border border-border bg-muted/10 overflow-hidden">
           <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">

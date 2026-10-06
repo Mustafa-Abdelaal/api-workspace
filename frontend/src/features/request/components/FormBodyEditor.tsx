@@ -75,9 +75,9 @@ export function FormBodyEditor({
   }
 
   return (
-    <div className="flex flex-col gap-0">
+    <div className="@container flex flex-col gap-0">
       {/* Column headers */}
-      <div className="grid grid-cols-[20px_1fr_1fr_104px_28px] items-center gap-1 px-2 pt-2 pb-1">
+      <div className="grid grid-cols-[20px_minmax(140px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 pt-2 pb-1">
         <span />
         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Key</span>
         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Value</span>
@@ -92,7 +92,7 @@ export function FormBodyEditor({
           <div
             key={row.id}
             className={cn(
-              'grid grid-cols-[20px_1fr_1fr_104px_28px] items-center gap-1 px-2 py-0.5',
+              'grid grid-cols-[20px_minmax(140px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
               !row.enabled && 'opacity-50',
             )}
           >
@@ -117,7 +117,7 @@ export function FormBodyEditor({
                 chips
               />
               {meta && (
-                <span className="text-[11px] font-mono shrink-0 text-muted-foreground">
+                <span className="hidden @min-[520px]:inline text-[11px] font-mono shrink-0 text-muted-foreground">
                   {meta.type}
                 </span>
               )}
