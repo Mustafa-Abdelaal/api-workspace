@@ -193,11 +193,34 @@ describe('ScenarioStepCard — Body Form/Raw toggle (Form-First Input Principle)
       step: {
         bodyMode: 'raw',
         bodyRows: [{ id: 'r1', key: 'code', value: 'SAVE10', enabled: true }],
-        bodyText: '{"code":"SAVE10"}',
+        bodyText: JSON.stringify({ code: 'SAVE10' }, null, 2),
       },
     })
     await user.click(bodyModeTab('Form'))
-    expect(onUpdate).toHaveBeenCalledWith({ bodyMode: 'form' })
+    expect(onUpdate).toHaveBeenCalledWith({
+      bodyMode: 'form',
+      bodyRows: [{ id: 'r1', key: 'code', value: 'SAVE10', enabled: true }],
+    })
+  })
+
+  it('switching back to Form re-reads text that was edited in Raw (UX-step-rawform-reread)', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    renderCard({
+      onUpdate,
+      step: {
+        bodyMode: 'raw',
+        bodyRows: [{ id: 'r1', key: 'code', value: 'SAVE10', enabled: true }],
+        bodyText: '{"code":"SAVE20","qty":3}',
+      },
+    })
+    await user.click(bodyModeTab('Form'))
+    const patch = onUpdate.mock.calls[0][0]
+    expect(patch.bodyMode).toBe('form')
+    expect(patch.bodyRows).toMatchObject([
+      { key: 'code', value: 'SAVE20' },
+      { key: 'qty', value: '3', literal: true },
+    ])
   })
 })
 

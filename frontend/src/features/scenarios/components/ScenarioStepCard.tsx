@@ -37,8 +37,8 @@ import {
   BODY_ERROR_MESSAGE,
   assertionRowsToText,
   assertionsTextToRows,
+  bodyRowsForForm,
   bodyRowsToText,
-  bodyTextToRows,
   extractSuggestions,
   insertExtractRuleRow,
   parseAssertionsField,
@@ -464,13 +464,10 @@ export function ScenarioStepCard({
                     type="button"
                     role="tab"
                     aria-selected={step.bodyMode === 'form'}
-                    onClick={() => {
-                      if (step.bodyRows.length > 0) {
-                        onUpdate({ bodyMode: 'form' })
-                      } else {
-                        onUpdate({ bodyMode: 'form', bodyRows: bodyTextToRows(step.bodyText) })
-                      }
-                    }}
+                    onClick={() => onUpdate({
+                      bodyMode: 'form',
+                      bodyRows: bodyRowsForForm(step.bodyMode, step.bodyText, step.bodyRows),
+                    })}
                     className={cn(
                       'h-5 px-2 text-[10px] font-medium rounded-l border border-border transition-colors',
                       step.bodyMode === 'form'

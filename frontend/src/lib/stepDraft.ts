@@ -237,6 +237,21 @@ export function bodyRowsToText(rows: StepBodyRowDraft[]): string {
   return serializeFormRowsToJson(rows)
 }
 
+/** The rows a step body shows when its Form tab is selected. Coming back from Raw, the text
+ * wins when it was edited there (Form → Raw wrote the rows' own JSON, so unchanged text means
+ * the rows are still right); text that isn't a JSON object, or rows that serialized to nothing,
+ * leave the rows alone. Mirrors `setBodyMode` in the request builder. */
+export function bodyRowsForForm(
+  bodyMode: 'form' | 'raw',
+  bodyText: string,
+  rows: StepBodyRowDraft[],
+): StepBodyRowDraft[] {
+  if (rows.length === 0) return bodyTextToRows(bodyText)
+  const rowsJson = bodyRowsToText(rows)
+  const editedInRaw = bodyMode === 'raw' && rowsJson !== '' && bodyText !== rowsJson
+  return editedInRaw ? (parseJsonBodyToFormRows(bodyText) ?? rows) : rows
+}
+
 /** Accepts a JSON object *or* a JSON array (2026-08-17 audit F-O4 — a bulk endpoint's body is
  * legitimately `[{…},{…}]`, and there was previously no way to author that as a Workflow step).
  * The Form rows hold an object's keys, typed values included (`bodyTextToRows` returns `[]` for

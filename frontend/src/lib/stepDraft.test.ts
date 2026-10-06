@@ -5,6 +5,7 @@ import {
   assertionRowsToText,
   assertionsConfigToRows,
   assertionsTextToRows,
+  bodyRowsForForm,
   bodyRowsToText,
   bodyTextToRows,
   defaultForm,
@@ -95,6 +96,37 @@ describe('bodyTextToRows', () => {
 
   it('returns an empty array for a non-object JSON value (e.g. an array)', () => {
     expect(bodyTextToRows('[1,2,3]')).toEqual([])
+  })
+})
+
+describe('bodyRowsForForm', () => {
+  const rows = [{ id: 'r1', key: 'code', value: 'SAVE10', enabled: true }]
+  const rowsText = bodyRowsToText(rows)
+
+  it('seeds rows from the text when there are none', () => {
+    expect(bodyRowsForForm('raw', '{"a":1}', [])).toMatchObject([{ key: 'a', value: '1', literal: true }])
+  })
+
+  it('keeps the rows when the text is what they serialize to', () => {
+    expect(bodyRowsForForm('raw', rowsText, rows)).toBe(rows)
+  })
+
+  it('re-reads the rows when the text was edited in Raw', () => {
+    expect(bodyRowsForForm('raw', '{"code":"X"}', rows)).toMatchObject([{ key: 'code', value: 'X' }])
+  })
+
+  it('keeps the rows when the edited text is not a JSON object', () => {
+    expect(bodyRowsForForm('raw', '[1,2]', rows)).toBe(rows)
+    expect(bodyRowsForForm('raw', '{broken', rows)).toBe(rows)
+  })
+
+  it('keeps the rows when they serialize to nothing (all disabled)', () => {
+    const disabled = [{ ...rows[0], enabled: false }]
+    expect(bodyRowsForForm('raw', '{"old":1}', disabled)).toBe(disabled)
+  })
+
+  it('keeps the rows when already in Form mode', () => {
+    expect(bodyRowsForForm('form', '{"other":1}', rows)).toBe(rows)
   })
 })
 
