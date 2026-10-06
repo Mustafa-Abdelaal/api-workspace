@@ -169,6 +169,13 @@ describe('defaultForm — array step body forces raw mode (2026-08-17 audit F-O4
     const form = defaultForm(suiteWithBody({ code: 'SAVE10' }))
     expect(form.steps[0].bodyMode).toBe('form')
   })
+
+  it('opens a step body with numbers, true/false, lists and nested objects in Form and keeps their types', () => {
+    const body = { code: 'SAVE10', qty: 2, vip: true, tags: ['a'], address: { city: 'Cairo' } }
+    const step = defaultForm(suiteWithBody(body)).steps[0]
+    expect(step.bodyMode).toBe('form')
+    expect(JSON.parse(bodyRowsToText(step.bodyRows))).toEqual(body)
+  })
 })
 
 describe('bodyRowsToText', () => {
@@ -187,6 +194,14 @@ describe('bodyRowsToText', () => {
       { id: '2', key: 'stale', value: 'ignored', enabled: false },
     ])
     expect(text).toBe(JSON.stringify({ code: 'SAVE10' }, null, 2))
+  })
+
+  it('sends a typed row as its type and a text row as text', () => {
+    const text = bodyRowsToText([
+      { id: '1', key: 'qty', value: '2', enabled: true, literal: true },
+      { id: '2', key: 'zip', value: '2', enabled: true },
+    ])
+    expect(JSON.parse(text)).toEqual({ qty: 2, zip: '2' })
   })
 
   it('round-trips through bodyTextToRows', () => {

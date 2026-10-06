@@ -28,6 +28,38 @@ describe('StepBodyRows', () => {
     expect(screen.getByDisplayValue('SAVE10')).toBeInTheDocument()
   })
 
+  it('shows each row\'s type and retypes a row to Number', async () => {
+    const user = userEvent.setup()
+    const rows: StepBodyRowDraft[] = [
+      { id: '1', key: 'amount', value: '10', enabled: true },
+      { id: '2', key: 'vip', value: 'true', enabled: true, literal: true },
+    ]
+    const { onChange } = renderRows(rows)
+    expect(screen.getByRole('combobox', { name: 'Sent as for amount' })).toHaveTextContent('Text')
+    expect(screen.getByRole('combobox', { name: 'Sent as for vip' })).toHaveTextContent('True/false')
+    await user.click(screen.getByRole('combobox', { name: 'Sent as for amount' }))
+    await user.click(await screen.findByRole('option', { name: 'Number' }))
+    expect(onChange).toHaveBeenCalledWith([
+      expect.objectContaining({ key: 'amount', value: '10', literal: true }),
+      expect.objectContaining({ key: 'vip' }),
+    ])
+  })
+
+  it('keeps a typed row typed while its value is edited, and disables the type select with the editor', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const { rerender } = renderWithProviders(
+      <StepBodyRows rows={[{ id: '1', key: 'qty', value: '2', enabled: true, literal: true }]} onChange={onChange} suggestions={[]} />,
+    )
+    await user.type(screen.getByLabelText('Body row value'), '5')
+    expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ key: 'qty', value: '25', literal: true })])
+
+    rerender(
+      <StepBodyRows rows={[{ id: '1', key: 'qty', value: '2', enabled: true, literal: true }]} onChange={onChange} suggestions={[]} disabled />,
+    )
+    expect(screen.getByRole('combobox', { name: 'Sent as for qty' })).toBeDisabled()
+  })
+
   it('clicking Add Row appends a new blank row', async () => {
     const user = userEvent.setup()
     const { onChange } = renderRows([])

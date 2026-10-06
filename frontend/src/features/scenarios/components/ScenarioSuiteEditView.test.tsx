@@ -1139,6 +1139,63 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     })
   })
 
+  async function pickEndpointWithExampleBody(exampleBody: unknown) {
+    const user = userEvent.setup()
+    const endpoint = mockEndpoints[1]
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, ({ params }) => {
+        if (params.endpointId !== endpoint.id) return HttpResponse.json({ data: [] })
+        return HttpResponse.json({
+          data: [
+            {
+              id: 'ex-1',
+              endpoint_id: endpoint.id,
+              name: 'Happy Path',
+              request_method: null,
+              request_url: null,
+              request_headers: null,
+              request_query_params: null,
+              request_body: exampleBody,
+              response_status_code: 201,
+              response_body: null,
+              order: 0,
+              created_at: '2026-01-01T00:00:00.000000Z',
+              updated_at: '2026-01-01T00:00:00.000000Z',
+            },
+          ],
+        })
+      }),
+    )
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    await user.click(screen.getByLabelText('Search endpoints'))
+    await user.click(await screen.findByRole('option', { name: `${endpoint.method} ${endpoint.path}` }))
+  }
+
+  it('prefills a typed Example body into Form rows that keep their types', async () => {
+    await pickEndpointWithExampleBody({ qty: 2, vip: true, tags: ['a'] })
+
+    expect(await screen.findByRole('combobox', { name: 'Sent as for qty' })).toHaveTextContent('Number')
+    expect(screen.getByRole('combobox', { name: 'Sent as for vip' })).toHaveTextContent('True/false')
+    expect(screen.getByRole('combobox', { name: 'Sent as for tags' })).toHaveTextContent('List')
+    expect(
+      within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Form' }),
+    ).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('opens an Example body the rows cannot hold, a list, in Raw with its text intact', async () => {
+    await pickEndpointWithExampleBody([{ sku: 'A1' }])
+
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Raw' }),
+      ).toHaveAttribute('aria-selected', 'true')
+    })
+    expect(screen.getByDisplayValue(/"sku": "A1"/)).toBeInTheDocument()
+  })
+
   it('does not prefix the project base URL onto an endpoint that already has an absolute URL', async () => {
     const user = userEvent.setup()
     let capturedBody: Record<string, unknown> | null = null

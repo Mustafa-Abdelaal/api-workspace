@@ -38,6 +38,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { BODY_METHODS } from '@/lib/constants'
+import { defaultBodyMode } from '@/lib/serializeBody'
 import {
   useCreateScenarioSuite,
   useUpdateScenarioSuite,
@@ -304,7 +305,7 @@ export function ScenarioSuiteEditView({
         updateStep(key, {
           headers: recordToHeaderRows(exampleHeaders),
           ...(defaultExample.request_body
-            ? { bodyMode: 'form', bodyRows: bodyTextToRows(bodyText), bodyText }
+            ? { bodyMode: defaultBodyMode(bodyText), bodyRows: bodyTextToRows(bodyText), bodyText }
             : {}),
         })
       }

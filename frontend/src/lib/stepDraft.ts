@@ -2,6 +2,7 @@ import { arrayMove } from '@dnd-kit/sortable'
 import { flattenJsonPaths, type FlattenedJsonPath } from '@/lib/jsonPath'
 import { combineBaseAndPath } from '@/lib/urlUtils'
 import { pickPathParams } from '@/lib/urlTokens'
+import { defaultBodyMode, parseJsonBodyToFormRows, serializeFormRowsToJson } from '@/lib/serializeBody'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { Endpoint, EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import type {
@@ -15,6 +16,7 @@ import type {
   VariableExtractionScope,
 } from '@/types/scenario'
 import type { HeaderRowDraft } from '@/features/scenarios/components/StepHeaderRows'
+import type { FormBodyRow } from '@/types/request'
 
 const PER_THREAD_ASSERTION_TYPES = new Set(['status', 'field', 'arrayLength', 'schema'])
 const COUNT_OPERATORS = new Set(['eq', 'lte', 'gte'])
@@ -219,46 +221,26 @@ export function assertionRowsToText(perThreadRows: PerThreadRowDraft[], batchRow
 // See docs/rules/postman-ui.md "Form-First Input Principle": no authoring surface
 // in this app requires hand-typed JSON by default, scenario steps included.
 
-export interface StepBodyRowDraft {
-  id: string
-  key: string
-  value: string
-  enabled: boolean
-}
+/** The same row the request builder's Form editor uses, so a typed value (number, true/false,
+ * list, object) is kept — see `FormBodyRow.literal`. */
+export type StepBodyRowDraft = FormBodyRow
 
-/** Raw JSON body text → row drafts, best-effort (flat object keys only — mirrors
- * the main request builder's FormBodyEditor/`setBodyMode` seeding behavior). */
+/** Raw JSON body text → row drafts, best-effort (an object's keys only — mirrors the main
+ * request builder's FormBodyEditor/`setBodyMode` seeding behavior). */
 export function bodyTextToRows(bodyText: string): StepBodyRowDraft[] {
-  if (!bodyText.trim()) return []
-  try {
-    const parsed: unknown = JSON.parse(bodyText)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return Object.entries(parsed as Record<string, unknown>).map(([key, val]) => ({
-        id: crypto.randomUUID(),
-        key,
-        value: val === null || val === undefined ? '' : String(val),
-        enabled: true,
-      }))
-    }
-  } catch {
-    // non-JSON body — caller falls back to an empty row list
-  }
-  return []
+  return parseJsonBodyToFormRows(bodyText) ?? []
 }
 
 /** Row drafts → pretty-printed JSON body text. Disabled/blank-key rows are dropped,
  * mirroring `headerRowsToRecord`. Empty when there's nothing enabled to serialize. */
 export function bodyRowsToText(rows: StepBodyRowDraft[]): string {
-  const enabled = rows.filter((r) => r.enabled && r.key.trim())
-  return enabled.length > 0
-    ? JSON.stringify(Object.fromEntries(enabled.map((r) => [r.key, r.value])), null, 2)
-    : ''
+  return serializeFormRowsToJson(rows)
 }
 
 /** Accepts a JSON object *or* a JSON array (2026-08-17 audit F-O4 — a bulk endpoint's body is
  * legitimately `[{…},{…}]`, and there was previously no way to author that as a Workflow step).
- * The Form row-editor only ever represents a flat object (`bodyTextToRows` returns `[]` for an
- * array body) — an array body is authored in Raw mode only. */
+ * The Form rows hold an object's keys, typed values included (`bodyTextToRows` returns `[]` for
+ * an array body) — an array body is authored in Raw mode only. */
 export function parseJsonField(text: string, label: string): ScenarioStepBody | null | undefined {
   if (!text.trim()) return null
   try {
@@ -484,9 +466,9 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       url: step.url,
       headers: recordToHeaderRows(step.headers),
       pathParams: pickPathParams(step.url, step.path_params) ?? {},
-      // An array body can't round-trip through the flat-object Form row editor (`bodyTextToRows`
-      // returns `[]` for it) — loading it into Form mode would silently drop it on the next save.
-      bodyMode: Array.isArray(step.body) ? 'raw' : 'form',
+      // A body the Form rows can't hold (an array, a value they'd round) would be dropped or
+      // changed on the next save in Form mode, so it opens in Raw; everything else opens in Form.
+      bodyMode: defaultBodyMode(step.body ? JSON.stringify(step.body) : ''),
       bodyRows: bodyTextToRows(step.body ? JSON.stringify(step.body) : ''),
       bodyText: step.body ? JSON.stringify(step.body, null, 2) : '',
       assertionsMode: 'form',

@@ -3,7 +3,19 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { formRowKind, retypeFormRow } from '@/lib/serializeBody'
+import type { FormRowKind } from '@/lib/serializeBody'
 import type { StepBodyRowDraft } from '@/lib/stepDraft'
+
+const KIND_LABELS: Record<FormRowKind, string> = {
+  text: 'Text',
+  number: 'Number',
+  boolean: 'True/false',
+  null: 'Empty (null)',
+  list: 'List',
+  object: 'Object',
+}
 
 interface StepBodyRowsProps {
   rows: StepBodyRowDraft[]
@@ -17,7 +29,7 @@ interface StepBodyRowsProps {
  * authoring surface for the step body (Raw/JSON stays available as the
  * explicit secondary mode, see docs/rules/postman-ui.md "Form-First Input
  * Principle"). Mirrors `StepHeaderRows`'s local-state pattern plus an
- * enabled toggle, matching `FormBodyEditor`'s row shape.
+ * enabled toggle and the same per-row "Sent as" type, matching `FormBodyEditor`'s row shape.
  */
 export function StepBodyRows({ rows, onChange, suggestions, disabled }: StepBodyRowsProps) {
   function updateRow(id: string, patch: Partial<StepBodyRowDraft>) {
@@ -63,6 +75,29 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled }: StepBody
               chips
             />
           </div>
+          <Select
+            value={formRowKind(row)}
+            onValueChange={(kind) => {
+              const { value, literal } = retypeFormRow(row, kind as FormRowKind)
+              updateRow(row.id, { value, literal })
+            }}
+            disabled={disabled}
+          >
+            <SelectTrigger
+              size="sm"
+              className="h-6 w-[88px] shrink-0 px-1.5 text-[10px]"
+              aria-label={`Sent as for ${row.key || 'unnamed'}`}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(KIND_LABELS) as FormRowKind[]).map((kind) => (
+                <SelectItem key={kind} value={kind} className="text-xs">
+                  {KIND_LABELS[kind]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Button
             type="button"
             variant="ghost"
