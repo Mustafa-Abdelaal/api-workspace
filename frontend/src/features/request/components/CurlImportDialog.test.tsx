@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -297,6 +297,36 @@ describe('CurlImportDialog', () => {
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
     expect(postFieldCalls).toHaveLength(0)
+  })
+
+  // Rule 13/14: the preview must not show the pasted body as JSON only — it opens readable,
+  // with the exact JSON one switch away.
+  it('previews a JSON body as readable rows, with the JSON one switch away', async () => {
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: MIXED_TYPE_BODY_CURL },
+    })
+
+    const toggle = await screen.findByRole('tablist', { name: 'Request body view' })
+    expect(within(toggle).getByRole('tab', { name: 'Readable' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText('Name')).toBeInTheDocument()
+    expect(screen.getByText('Yes')).toBeInTheDocument()
+    expect(screen.queryByText('{"name":"Alice","age":30,"active":true}')).not.toBeInTheDocument()
+
+    fireEvent.click(within(toggle).getByRole('tab', { name: 'JSON' }))
+    expect(screen.getByText('{"name":"Alice","age":30,"active":true}')).toBeInTheDocument()
+  })
+
+  it('previews a form-encoded body verbatim, with no JSON toggle', async () => {
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: FORM_BODY_CURL },
+    })
+
+    await waitFor(() => expect(screen.getByText('name=Alice&age=30')).toBeInTheDocument())
+    expect(screen.queryByRole('tablist', { name: 'Request body view' })).not.toBeInTheDocument()
   })
 
   // ── Host-mismatch warning + Request Schema preview (Phase 6.2 impeccable critique) ──

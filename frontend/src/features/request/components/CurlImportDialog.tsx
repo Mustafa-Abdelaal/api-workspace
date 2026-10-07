@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { JsonBlock } from '@/components/ReadableJson'
 import { parseCurl, parseFormBody } from '@/lib/parseCurl'
 import type { ParsedCurl } from '@/lib/parseCurl'
 import { inferJsonTypes } from '@/lib/inferJsonTypes'
@@ -369,9 +370,11 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
               )}
 
               {parsed.body && (
-                <pre className="text-[10px] font-mono bg-muted/20 rounded p-1.5 overflow-auto max-h-20 max-w-full min-w-0 whitespace-pre-wrap break-all text-foreground/80">
-                  {parsed.body}
-                </pre>
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <span className="text-[10px] text-muted-foreground uppercase tracking-wide">Body</span>
+                  {/* Readable first, exact JSON one switch away (Rules 13/14); non-JSON renders verbatim. */}
+                  <JsonBlock text={parsed.body} label="Request body" />
+                </div>
               )}
 
               {dtoFieldsPreview.length > 0 && (
