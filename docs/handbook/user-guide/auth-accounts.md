@@ -23,9 +23,9 @@ The login screen normally asks for your **email and password**. But there's a se
 | **Email + password** | The usual — your account email and password. |
 | **Access token** | A personal access token string, pasted directly into a token field, with no password needed at all. |
 
-The access-token method is mainly a convenience for development and testing — for example, a teammate or a script hands you a token string directly and you paste it in to log in as that account, without ever needing to know (or reset) its password. If you're a regular user, you'll almost always use email + password; the token option exists for people who specifically have a token in hand.
+The access-token method is mainly a convenience for development and testing — for example, a teammate or a script hands you a token string directly and you paste it in to log in as that account, without ever needing to know (or reset) its password. If you're a regular user, you'll almost always use email + password; the token option exists for people who specifically have a token in hand. The Token tab says where one comes from: **Profile → Access Token**, or whoever gave you access.
 
-Either way, logging in gives your browser/desktop app a fresh session that stays valid for a long time (about a year by default) — you won't be asked to log in again every day.
+Either way, logging in gives your browser/desktop app a fresh session that stays valid for a long time (about a year by default) — you won't be asked to log in again every day. If a session does end (its token was regenerated or revoked, it expired, or the same account signed in from another browser or the desktop app, which replaces it), the next time the app checks it you're taken back to the login screen with a **"Your session expired. Sign in again."** notice, so it's clear why.
 
 ---
 
@@ -42,7 +42,7 @@ Click your email in the top-right corner of the workspace header to open your **
 
 ## Logging out
 
-**Log out** is in the top-right of the workspace header, and also in the header of the standalone **Profile** and **Admin Users** pages — so you're never stuck needing to navigate back to the workspace just to sign out. It only ends *this* session — if you're logged in elsewhere (another browser, another device), those stay active. Logging out hides your open tabs, active environment, and cached data from this browser, so the next person to log in on this machine never sees anything left over from your session — but your own tabs aren't discarded: log back in on the same machine and your working set comes right back. Your device preferences (theme, panel widths) were never session data and are unaffected by logging out either way.
+**Log out** is in the top-right of the workspace header, and also in the header of the standalone **Profile** and **Admin Users** pages — so you're never stuck needing to navigate back to the workspace just to sign out. It only ends *this* session. (An account has one browser/desktop session at a time: signing in somewhere else already replaced any other one.) Logging out hides your open tabs, active environment, and cached data from this browser, so the next person to log in on this machine never sees anything left over from your session — but your own tabs aren't discarded: log back in on the same machine and your working set comes right back. Your device preferences (theme, panel widths) were never session data and are unaffected by logging out either way.
 
 Logging out does **not** invalidate your access token — it stays usable with the raw-token login method above even after you've logged out. If you want to actually invalidate it (e.g., you think it leaked), use **Regenerate your API token** in your Profile instead.
 

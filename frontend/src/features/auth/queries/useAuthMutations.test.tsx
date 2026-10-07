@@ -1,12 +1,34 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
+import { server } from '@/test/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { useUIStore, resetUIStore, loadUIStoreForUser } from '@/lib/store'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { useAuthStore } from '@/lib/authStore'
 import { mockUser, mockToken, mockAccessToken } from '@/test/handlers'
-import { useLogout } from './useAuthMutations'
+import { useLogout, useMe } from './useAuthMutations'
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}))
+
+const API = 'http://localhost:8000/api'
+
+function renderUseMe() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
+  })
+  return renderHook(() => useMe(), {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>{children}</MemoryRouter>
+      </QueryClientProvider>
+    ),
+  })
+}
 
 function renderUseLogout() {
   const queryClient = new QueryClient({
@@ -136,5 +158,34 @@ describe('useLogout', () => {
     loadUIStoreForUser(mockUser.id)
     expect(useUIStore.getState().favoriteEndpoints).toHaveLength(1)
     expect(useUIStore.getState().favoriteEndpoints[0].endpointId).toBe('ep-1')
+  })
+})
+
+describe('useMe', () => {
+  beforeEach(() => {
+    vi.mocked(toast.info).mockClear()
+    useAuthStore.getState().clearAuth()
+  })
+
+  it('signs out and says the session expired when the stored token is rejected', async () => {
+    server.use(http.get(`${API}/auth/me`, () => HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })))
+    useAuthStore.getState().setAuth(mockToken, mockAccessToken, mockUser)
+
+    renderUseMe()
+
+    await waitFor(() => expect(useAuthStore.getState().token).toBeNull())
+    expect(toast.info).toHaveBeenCalledTimes(1)
+    expect(toast.info).toHaveBeenCalledWith('Your session expired. Sign in again.', { id: 'session-expired' })
+  })
+
+  it('keeps the session and says nothing when the server errors for another reason', async () => {
+    server.use(http.get(`${API}/auth/me`, () => HttpResponse.json({ message: 'Server Error' }, { status: 500 })))
+    useAuthStore.getState().setAuth(mockToken, mockAccessToken, mockUser)
+
+    const { result } = renderUseMe()
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(useAuthStore.getState().token).toBe(mockToken)
+    expect(toast.info).not.toHaveBeenCalled()
   })
 })

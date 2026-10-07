@@ -76,9 +76,10 @@ export function useLogout() {
 // ─── Session Query ────────────────────────────────────────────────────────────
 
 /**
- * Silently validates the stored token on cold start.
+ * Validates the stored token on cold start.
  * Mount this once at the app root (inside <BrowserRouter> and <QueryClientProvider>).
- * On 401 it calls clearAuth() so the ProtectedRoute redirects to /login.
+ * On 401 it calls clearAuth() so the ProtectedRoute redirects to /login, and shows a
+ * "session expired" toast so the redirect isn't silent.
  * On success it refreshes the stored user object with the latest server data.
  */
 export function useMe() {
@@ -103,10 +104,12 @@ export function useMe() {
     }
   }, [query.data, setUser])
 
-  // Clear auth on 401 so ProtectedRoute can redirect to /login.
+  // Clear auth on 401 so ProtectedRoute can redirect to /login, and say why — otherwise the
+  // Login screen just appears. The fixed id keeps a second 401 from stacking another toast.
   useEffect(() => {
     if (query.isError && query.error instanceof ApiError && query.error.status === 401) {
       clearAuth()
+      toast.info('Your session expired. Sign in again.', { id: 'session-expired' })
     }
   }, [query.isError, query.error, clearAuth])
 

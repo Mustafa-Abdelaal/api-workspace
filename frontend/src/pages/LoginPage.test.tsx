@@ -207,6 +207,15 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Access Token')).toBeInTheDocument()
   })
 
+  it('says where to find an access token', async () => {
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.click(screen.getByRole('button', { name: 'Token' }))
+    expect(screen.getByLabelText('Access Token')).toHaveAccessibleDescription(
+      'Copy it from Profile → Access Token, or ask whoever gave you access.',
+    )
+  })
+
   it('navigates to /workspace after a valid token is entered', async () => {
     const user = userEvent.setup()
     renderLoginPage()
