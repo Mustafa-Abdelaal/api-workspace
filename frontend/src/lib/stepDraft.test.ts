@@ -191,6 +191,12 @@ describe('defaultForm — array step body forces raw mode (2026-08-17 audit F-O4
     expect(form.steps[0].bodyText).toBe(JSON.stringify([{ sku: 'A1' }, { sku: 'B2' }], null, 2))
   })
 
+  it('seeds bodyMode as raw when the loaded step body is an empty object, so a re-save keeps it', () => {
+    const form = defaultForm(suiteWithBody({}))
+    expect(form.steps[0].bodyMode).toBe('raw')
+    expect(form.steps[0].bodyText).toBe('{}')
+  })
+
   it('still seeds bodyMode as form when the loaded step body is a flat object', () => {
     const form = defaultForm(suiteWithBody({ code: 'SAVE10' }))
     expect(form.steps[0].bodyMode).toBe('form')

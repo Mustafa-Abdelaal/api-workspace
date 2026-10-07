@@ -103,6 +103,15 @@ describe('useUIStore.loadFromHistory', () => {
     expect(useUIStore.getState().urlencodedRows['tab-1']).toHaveLength(0)
   })
 
+  it('opens an empty-object body in Raw, so the {} is sent again instead of no body', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+
+    useUIStore.getState().loadFromHistory('tab-1', makeEntry({ request: { method: 'POST', url: '/x', headers: {}, body: '{}' } }))
+
+    expect(useUIStore.getState().bodyModes['tab-1']).toBe('raw')
+    expect(useUIStore.getState().requestDrafts['tab-1'].body).toBe('{}')
+  })
+
   it('treats null request body as empty string', () => {
     useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
     const entry = makeEntry({ request: { method: 'GET', url: '/x', headers: {}, body: null } })
@@ -143,6 +152,15 @@ describe('useUIStore.loadExampleIntoDraft', () => {
     useUIStore.getState().loadExampleIntoDraft('tab-1', [], 'email=a%40b.com')
 
     expect(useUIStore.getState().urlencodedRows['tab-1'].map((r) => [r.key, r.value])).toEqual([['email', 'a@b.com']])
+  })
+
+  it('switches a Form tab to Raw for an empty-object body (a cURL -d \'{}\'), keeping the {}', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'POST', url: '/login' })
+    useUIStore.getState().replaceDraft('tab-1', { method: 'POST', url: '/login', headers: [], body: '{}' })
+    useUIStore.getState().loadExampleIntoDraft('tab-1', [], '{}')
+
+    expect(useUIStore.getState().bodyModes['tab-1']).toBe('raw')
+    expect(useUIStore.getState().requestDrafts['tab-1'].body).toBe('{}')
   })
 })
 

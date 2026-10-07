@@ -235,6 +235,12 @@ describe('buildHistoryRestore — body', () => {
     expect(restore.body).toBe('[1,2]')
   })
 
+  it('switches a Form tab to Raw when the recorded body is an empty object, so it is sent again', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: '{}' }) }, { bodyMode: 'form' }))
+    expect(restore.bodyMode).toBe('raw')
+    expect(restore.body).toBe('{}')
+  })
+
   it('keeps an Urlencoded tab in Urlencoded mode', () => {
     const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: 'email=a%40b.com&note=' }) }, { bodyMode: 'urlencoded' }))
     expect(restore.bodyMode).toBe('urlencoded')

@@ -15,7 +15,7 @@ import { JsonViewModeToggle, ReadableJson } from '@/components/ReadableJson'
 import { parseJsonContainer } from '@/lib/readableJson'
 import { bodyRowsForForm, bodyRowsToText, bodyTextToRows, headerRowsToRecord } from '@/lib/stepDraft'
 import type { StepBodyRowDraft } from '@/lib/stepDraft'
-import { defaultBodyMode, parseJsonBodyToFormRows } from '@/lib/serializeBody'
+import { defaultBodyMode } from '@/lib/serializeBody'
 import { cn } from '@/lib/utils'
 import { StepBodyRows } from '@/features/scenarios/components/StepBodyRows'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
@@ -164,19 +164,12 @@ interface BodyFieldProps {
   placeholder: string
 }
 
-/** The mode a stored body opens in: Form whenever the rows can hold it (CLAUDE.md Rule 14), Raw
- *  only for a body they can't — including a saved `{}`, which no rows would save as nothing. */
-function initialBodyMode(value: string): 'form' | 'raw' {
-  if (value.trim() && parseJsonBodyToFormRows(value)?.length === 0) return 'raw'
-  return defaultBodyMode(value)
-}
-
 /** A body typed as Form rows (each with its Sent-as type), with Raw JSON one switch away for a
  *  body the rows can't hold. Raw keeps the Readable preview (docs/rules/frontend.md "JSON Is
  *  Never the Only View"). The JSON text stays the field's value either way. */
 function BodyField({ id, label, value, onChange, placeholder }: BodyFieldProps) {
   const labelId = useId()
-  const [mode, setMode] = useState<'form' | 'raw'>(() => initialBodyMode(value))
+  const [mode, setMode] = useState<'form' | 'raw'>(() => defaultBodyMode(value))
   const [rows, setRows] = useState<StepBodyRowDraft[]>(() => bodyTextToRows(value))
   // The Raw text, kept while Form shows the rows: going back to Raw without editing a row
   // restores it, so text the rows can't hold (a list, invalid JSON) is never lost on a switch.

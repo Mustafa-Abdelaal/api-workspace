@@ -103,6 +103,11 @@ describe('defaultBodyMode', () => {
     expect(defaultBodyMode('{"id": {{id}}}')).toBe('raw')
   })
 
+  it('opens an empty object in Raw, since no rows send no body at all', () => {
+    expect(defaultBodyMode('{}')).toBe('raw')
+    expect(defaultBodyMode(' { } ')).toBe('raw')
+  })
+
   it('opens JSON the rows would round or reorder in Raw, and keeps long digits inside text in Form', () => {
     expect(defaultBodyMode('{"id": 9007199254740993}')).toBe('raw')
     expect(defaultBodyMode('{"price": 0.12345678901234567}')).toBe('raw')

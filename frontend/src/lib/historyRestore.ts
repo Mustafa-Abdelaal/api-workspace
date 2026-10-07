@@ -214,7 +214,8 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
     if (bodyMode === 'form') {
       let parsed: unknown = null
       try { parsed = JSON.parse(recordedBody) } catch { /* not JSON */ }
-      if (isPlainObject(parsed)) {
+      // `{}` stays Raw: no rows would send no body at all, not the recorded empty object.
+      if (isPlainObject(parsed) && Object.keys(parsed).length > 0) {
         formRows = [
           ...Object.entries(parsed).map(([key, value]) => {
             const existing = current.formRows.find((r) => r.enabled && r.key === key)

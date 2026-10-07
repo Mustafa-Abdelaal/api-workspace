@@ -107,20 +107,21 @@ function survivesRows(body: string): boolean {
 }
 
 /** The body mode a body opens in: Form, unless its rows can't hold it exactly (text, a list
- * at the top level, JSON with a bare `{{variable}}` in it, a value the rows would round),
- * where Raw is the only way to send it unchanged. An empty body is Form. */
+ * at the top level, JSON with a bare `{{variable}}` in it, a value the rows would round, or
+ * `{}` — no rows send no body at all, not an empty object), where Raw is the only way to send
+ * it unchanged. An empty body is Form. */
 export function defaultBodyMode(body: string | null | undefined): 'form' | 'raw' {
   if (!body?.trim()) return 'form'
-  return parseJsonBodyToFormRows(body) !== null && survivesRows(body) ? 'form' : 'raw'
+  const rows = parseJsonBodyToFormRows(body)
+  return rows !== null && rows.length > 0 && survivesRows(body) ? 'form' : 'raw'
 }
 
 /** The body mode a saved body opens in. A body saved as Raw opens in Form whenever the rows
  * can hold it (`defaultBodyMode`) — Raw is the user's switch to make, not a stored default, and
  * imports and syncs before Form became the default stored JSON bodies as Raw. A saved `{}` stays
- * Raw: no rows send no body at all, not an empty object (the Postman importer keeps it Raw too). */
+ * Raw (`defaultBodyMode`): no rows send no body at all, not an empty object. */
 export function openingBodyMode(stored: EndpointBodyMode | null | undefined, body: string | null | undefined): EndpointBodyMode | null {
   if (stored !== 'raw') return stored ?? null
-  if (body?.trim() && parseJsonBodyToFormRows(body)?.length === 0) return 'raw'
   return defaultBodyMode(body)
 }
 
