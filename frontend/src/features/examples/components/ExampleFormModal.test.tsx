@@ -77,10 +77,11 @@ describe('ExampleFormModal', () => {
     renderModal()
 
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Test')
+    await user.click(within(screen.getByRole('tablist', { name: 'Request Body input mode' })).getByRole('tab', { name: 'Raw' }))
     await user.type(screen.getByRole('textbox', { name: /request body/i }), 'not-valid-json')
     await user.click(screen.getByRole('button', { name: 'Create Example' }))
 
-    expect(screen.getByText('One or more JSON fields contain invalid JSON.')).toBeInTheDocument()
+    expect(screen.getByText('A Raw body isn’t valid JSON — fix it before saving.')).toBeInTheDocument()
   })
 
   // ── Request Headers / Query Params as key-value rows ─────────────────────────
@@ -184,6 +185,7 @@ describe('ExampleFormModal', () => {
     const user = userEvent.setup()
     renderModal()
 
+    await user.click(within(screen.getByRole('tablist', { name: 'Request Body input mode' })).getByRole('tab', { name: 'Raw' }))
     const textarea = screen.getByRole('textbox', { name: /request body/i })
     await user.click(textarea)
     await user.paste('{"first_name":"Ada","is_admin":true}')
@@ -202,10 +204,84 @@ describe('ExampleFormModal', () => {
     const user = userEvent.setup()
     renderModal()
 
+    await user.click(within(screen.getByRole('tablist', { name: 'Response Body input mode' })).getByRole('tab', { name: 'Raw' }))
     await user.type(screen.getByRole('textbox', { name: /response body/i }), 'nope')
     await user.click(within(screen.getByRole('tablist', { name: 'Response Body view' })).getByRole('tab', { name: 'Readable' }))
 
     expect(screen.getByText(/isn’t valid JSON yet/)).toBeInTheDocument()
+  })
+
+  // ── Bodies open in Form (Rule 14) ────────────────────────────────────────────
+
+  it('opens both bodies in Form and saves typed rows as the request body', async () => {
+    let posted: Record<string, unknown> | null = null
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        posted = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockExamples[0], ...posted } }, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderModal()
+
+    for (const label of ['Request Body', 'Response Body']) {
+      expect(within(screen.getByRole('tablist', { name: `${label} input mode` })).getByRole('tab', { name: 'Form' }))
+        .toHaveAttribute('aria-selected', 'true')
+    }
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Typed')
+    const requestBody = within(screen.getByRole('group', { name: /request body/i }))
+    await user.click(requestBody.getByRole('button', { name: /add row/i }))
+    await user.type(requestBody.getByRole('textbox', { name: 'Request Body: row key' }), 'email')
+    await user.type(requestBody.getByRole('textbox', { name: 'Request Body: row value' }), 'ada@example.com')
+    await user.click(screen.getByRole('button', { name: 'Create Example' }))
+
+    await waitFor(() => expect(posted).not.toBeNull())
+    expect(posted!.request_body).toEqual({ email: 'ada@example.com' })
+    expect(posted!.response_body).toBeNull()
+  })
+
+  it('opens a saved object body in typed rows and a list body in Raw', () => {
+    renderModal({ example: { ...mockExamples[0], request_body: { qty: 2, vip: true }, response_body: [{ id: 1 }] as unknown as Record<string, unknown> } })
+
+    expect(within(screen.getByRole('tablist', { name: 'Request Body input mode' })).getByRole('tab', { name: 'Form' }))
+      .toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('combobox', { name: 'Sent as for qty' })).toHaveTextContent('Number')
+    expect(screen.getByRole('combobox', { name: 'Sent as for vip' })).toHaveTextContent('True/false')
+    expect(within(screen.getByRole('tablist', { name: 'Response Body input mode' })).getByRole('tab', { name: 'Raw' }))
+      .toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('textbox', { name: /response body/i })).toHaveValue('[\n  {\n    "id": 1\n  }\n]')
+  })
+
+  it('saves an untouched object body as it was, and keeps a saved {} in Raw as {}', async () => {
+    let put: Record<string, unknown> | null = null
+    server.use(
+      http.put(`${API}/examples/:id`, async ({ request }) => {
+        put = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockExamples[0], ...put } })
+      }),
+    )
+    const user = userEvent.setup()
+    const requestBody = { name: 'Ada', tags: ['a', 'b'], address: { city: 'Cairo' }, qty: 2 }
+    renderModal({ example: { ...mockExamples[0], request_body: requestBody, response_body: {} } })
+
+    expect(within(screen.getByRole('tablist', { name: 'Response Body input mode' })).getByRole('tab', { name: 'Raw' }))
+      .toHaveAttribute('aria-selected', 'true')
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() => expect(put).not.toBeNull())
+    expect(put!.request_body).toEqual(requestBody)
+    expect(put!.response_body).toEqual({})
+  })
+
+  it('keeps a list body when switching Raw → Form → Raw', async () => {
+    const user = userEvent.setup()
+    renderModal({ example: { ...mockExamples[0], response_body: [{ id: 1 }] as unknown as Record<string, unknown> } })
+    const modes = within(screen.getByRole('tablist', { name: 'Response Body input mode' }))
+
+    await user.click(modes.getByRole('tab', { name: 'Form' }))
+    await user.click(modes.getByRole('tab', { name: 'Raw' }))
+
+    expect(screen.getByRole('textbox', { name: /response body/i })).toHaveValue('[\n  {\n    "id": 1\n  }\n]')
   })
 
   // ── API error surfacing ──────────────────────────────────────────────────────

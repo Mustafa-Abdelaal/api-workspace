@@ -13,7 +13,12 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { JsonViewModeToggle, ReadableJson } from '@/components/ReadableJson'
 import { parseJsonContainer } from '@/lib/readableJson'
-import { headerRowsToRecord } from '@/lib/stepDraft'
+import { bodyRowsForForm, bodyRowsToText, bodyTextToRows, headerRowsToRecord } from '@/lib/stepDraft'
+import type { StepBodyRowDraft } from '@/lib/stepDraft'
+import { defaultBodyMode, parseJsonBodyToFormRows } from '@/lib/serializeBody'
+import { cn } from '@/lib/utils'
+import { StepBodyRows } from '@/features/scenarios/components/StepBodyRows'
+import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import { stringifyValue } from '@/lib/exampleDraftSeed'
 import type { HeaderRowDraft } from '@/features/scenarios/components/StepHeaderRows'
 import type { JsonViewMode } from '@/components/ReadableJson'
@@ -149,46 +154,115 @@ function KeyValueField({ label, noun, rows, onChange, keyPlaceholder, valuePlace
   )
 }
 
-interface JsonFieldProps {
+const NO_SUGGESTIONS: VariableSuggestion[] = []
+
+interface BodyFieldProps {
   id: string
   label: string
-  hint: string
   value: string
   onChange: (value: string) => void
   placeholder: string
-  rows: number
 }
 
-/** A JSON textarea with a read-only Readable preview one toggle away (docs/rules/frontend.md
- *  "JSON Is Never the Only View"). Opens in JSON mode — this is where the value is typed. */
-function JsonField({ id, label, hint, value, onChange, placeholder, rows }: JsonFieldProps) {
-  const [mode, setMode] = useState<JsonViewMode>('json')
+/** The mode a stored body opens in: Form whenever the rows can hold it (CLAUDE.md Rule 14), Raw
+ *  only for a body they can't — including a saved `{}`, which no rows would save as nothing. */
+function initialBodyMode(value: string): 'form' | 'raw' {
+  if (value.trim() && parseJsonBodyToFormRows(value)?.length === 0) return 'raw'
+  return defaultBodyMode(value)
+}
+
+/** A body typed as Form rows (each with its Sent-as type), with Raw JSON one switch away for a
+ *  body the rows can't hold. Raw keeps the Readable preview (docs/rules/frontend.md "JSON Is
+ *  Never the Only View"). The JSON text stays the field's value either way. */
+function BodyField({ id, label, value, onChange, placeholder }: BodyFieldProps) {
+  const labelId = useId()
+  const [mode, setMode] = useState<'form' | 'raw'>(() => initialBodyMode(value))
+  const [rows, setRows] = useState<StepBodyRowDraft[]>(() => bodyTextToRows(value))
+  // The Raw text, kept while Form shows the rows: going back to Raw without editing a row
+  // restores it, so text the rows can't hold (a list, invalid JSON) is never lost on a switch.
+  const [rawText, setRawText] = useState(value)
+  const [rowsEdited, setRowsEdited] = useState(false)
+  const [viewMode, setViewMode] = useState<JsonViewMode>('json')
   const parsed = useMemo(() => parseJsonContainer(value), [value])
+
+  function switchTo(next: 'form' | 'raw') {
+    if (next === mode) return
+    if (next === 'form') {
+      // In Form the rows are the body.
+      const nextRows = bodyRowsForForm('raw', rawText, rows)
+      setRows(nextRows)
+      setRowsEdited(false)
+      onChange(bodyRowsToText(nextRows))
+    } else {
+      const text = rowsEdited ? bodyRowsToText(rows) || rawText : rawText
+      setRawText(text)
+      onChange(text)
+    }
+    setMode(next)
+  }
+
+  function updateRows(next: StepBodyRowDraft[]) {
+    setRows(next)
+    setRowsEdited(true)
+    onChange(bodyRowsToText(next))
+  }
+
+  function updateRawText(next: string) {
+    setRawText(next)
+    onChange(next)
+  }
+
   return (
-    <div className="flex flex-col gap-1">
+    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={id} className="text-xs text-muted-foreground">
-          {label} <span className="text-[10px]">({hint})</span>
+        <Label id={labelId} htmlFor={mode === 'raw' ? id : undefined} className="text-xs text-muted-foreground">
+          {label} <span className="text-[10px]">(optional)</span>
         </Label>
-        <JsonViewModeToggle mode={mode} onChange={setMode} label={label} />
+        <div className="flex items-center gap-2">
+          {mode === 'raw' && <JsonViewModeToggle mode={viewMode} onChange={setViewMode} label={label} />}
+          <div className="flex items-center" role="tablist" aria-label={`${label} input mode`}>
+            {(['form', 'raw'] as const).map((m, i) => (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                aria-selected={mode === m}
+                onClick={() => switchTo(m)}
+                className={cn(
+                  'h-5 px-2 text-[10px] font-medium border border-border transition-colors',
+                  i === 0 ? 'rounded-l' : 'rounded-r border-l-0',
+                  mode === m ? 'bg-muted/60 text-foreground' : 'bg-transparent text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {m === 'form' ? 'Form' : 'Raw'}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
-      {/* Kept mounted (hidden) in Readable mode so the Label still targets a real control. */}
-      <textarea
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        rows={rows}
-        hidden={mode !== 'json'}
-        className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono resize-y placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      />
-      {mode === 'readable' && (parsed.ok ? (
-        <ReadableJson value={parsed.value} className="rounded-md border border-input bg-muted/30 px-3 py-2 max-h-48 overflow-auto" />
+      {mode === 'form' ? (
+        <StepBodyRows rows={rows} onChange={updateRows} suggestions={NO_SUGGESTIONS} label={label} />
       ) : (
-        <p className="rounded-md border border-input px-3 py-2 text-xs text-muted-foreground">
-          {value.trim() ? 'This isn’t valid JSON yet — switch to JSON to fix it.' : 'Nothing entered yet.'}
-        </p>
-      ))}
+        <>
+          {/* Kept mounted (hidden) in Readable mode so the Label still targets a real control. */}
+          <textarea
+            id={id}
+            value={value}
+            onChange={(e) => updateRawText(e.target.value)}
+            placeholder={placeholder}
+            rows={4}
+            hidden={viewMode !== 'json'}
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs font-mono resize-y placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          />
+          {viewMode === 'readable' && (parsed.ok ? (
+            <ReadableJson value={parsed.value} className="rounded-md border border-input bg-muted/30 px-3 py-2 max-h-48 overflow-auto" />
+          ) : (
+            <p className="rounded-md border border-input px-3 py-2 text-xs text-muted-foreground">
+              {value.trim() ? 'This isn’t valid JSON yet — switch to JSON to fix it.' : 'Nothing entered yet.'}
+            </p>
+          ))}
+        </>
+      )}
     </div>
   )
 }
@@ -244,7 +318,7 @@ export function ExampleFormModal({
     })()
 
     if (!parsed) {
-      setFieldError('One or more JSON fields contain invalid JSON.')
+      setFieldError('A Raw body isn’t valid JSON — fix it before saving.')
       return
     }
 
@@ -325,14 +399,12 @@ export function ExampleFormModal({
             valuePlaceholder="1"
           />
 
-          <JsonField
+          <BodyField
             id="example-req-body"
             label="Request Body"
-            hint="JSON"
             value={form.request_body}
             onChange={(v) => patch('request_body', v)}
             placeholder={'{\n  "email": "user@example.com"\n}'}
-            rows={4}
           />
 
           <div className="flex flex-col gap-1">
@@ -349,14 +421,12 @@ export function ExampleFormModal({
             />
           </div>
 
-          <JsonField
+          <BodyField
             id="example-res-body"
             label="Response Body"
-            hint="JSON"
             value={form.response_body}
             onChange={(v) => patch('response_body', v)}
             placeholder={'{\n  "id": "01J..."\n}'}
-            rows={4}
           />
 
           {fieldError && (

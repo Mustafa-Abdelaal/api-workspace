@@ -22,6 +22,9 @@ interface StepBodyRowsProps {
   onChange: (rows: StepBodyRowDraft[]) => void
   suggestions: VariableSuggestion[]
   disabled?: boolean
+  /** Prefixes each row's input names (e.g. "Request Body: row key") where more than one body
+   *  editor shares a screen; without it the rows read "Body row key". */
+  label?: string
 }
 
 /**
@@ -31,7 +34,7 @@ interface StepBodyRowsProps {
  * Principle"). Mirrors `StepHeaderRows`'s local-state pattern plus an
  * enabled toggle and the same per-row "Sent as" type, matching `FormBodyEditor`'s row shape.
  */
-export function StepBodyRows({ rows, onChange, suggestions, disabled }: StepBodyRowsProps) {
+export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: StepBodyRowsProps) {
   function updateRow(id: string, patch: Partial<StepBodyRowDraft>) {
     onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)))
   }
@@ -59,7 +62,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled }: StepBody
               onChange={(key) => updateRow(row.id, { key })}
               suggestions={suggestions}
               placeholder="key"
-              aria-label="Body row key"
+              aria-label={label ? `${label}: row key` : 'Body row key'}
               className="h-6 text-[11px]"
               chips
             />
@@ -70,7 +73,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled }: StepBody
               onChange={(value) => updateRow(row.id, { value })}
               suggestions={suggestions}
               placeholder="value"
-              aria-label="Body row value"
+              aria-label={label ? `${label}: row value` : 'Body row value'}
               className="h-6 text-[11px]"
               chips
             />
@@ -104,7 +107,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled }: StepBody
             size="sm"
             className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive shrink-0"
             onClick={() => removeRow(row.id)}
-            aria-label="Remove body row"
+            aria-label={label ? `Remove ${label} row` : 'Remove body row'}
             disabled={disabled}
           >
             <X size={11} />
