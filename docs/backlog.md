@@ -130,6 +130,38 @@ Either way, correct the Overview help text.
 
 ---
 
+## ⚑ One session per account: signing in anywhere signs out every other browser (UX-auth-one-session-per-account)
+
+**Found:** 2026-10-08 by `/ux-audit` ([report](audits/2026-10-08-ux-audit-run2/README.md#ux-auth-one-session-per-account--signing-in-anywhere-signs-out-every-other-browser--))
+
+**Problem:** Every web and desktop login sends `device_name: 'Web Browser'`, and `AuthService::login` deletes the account's tokens with that name before it issues a new one. So signing in on a second browser, or in the desktop app, ends the first one's session, which then shows "Your session expired". Copying Profile → Access Token to sign in elsewhere signs out the browser it came from. Until 2026-10-08 the handbook said other browsers stay signed in.
+
+**Options:**
+- **A (recommended):** a per-client device name (e.g. `Web Browser · <random id>` kept in local storage), so sessions coexist and a login replaces only its own client's earlier token.
+- **B:** keep one session per account (the current Sanctum device-isolation design) and say so on the Login screen.
+
+**Size:** M (A: auth/session semantics, login test) / S (B).
+
+**Decision needed:** A or B.
+
+---
+
+## ⚑ A saved `{}` Example or Workflow step body comes back as `[]` (UX-saved-empty-object-becomes-list)
+
+**Found:** 2026-10-08 by `/ux-audit` ([report](audits/2026-10-08-ux-audit-run2/README.md#ux-saved-empty-object-becomes-list--a-saved--example-or-step-body-comes-back-as---))
+
+**Problem:** `EndpointExample.request_body` / `response_body` and `ScenarioStep.body` use Laravel's `array` cast. PHP decodes a JSON `{}` to `[]`, so a saved `{}` comes back as `[]` and a Workflow run then sends `[]`. The frontend keeps `{}` intact until it is saved (`314056f`).
+
+**Options:**
+- **A (recommended):** keep JSON objects as objects in those three columns (a cast that decodes without `JSON_OBJECT_AS_ARRAY`, or store the body text as sent). The Resource output for this one case changes from `[]` to `{}`, a type change on a public field (Rule 10).
+- **B:** leave it; `{}` bodies are rare.
+
+**Size:** L (backend cast + public Resource output).
+
+**Decision needed:** A or B.
+
+---
+
 ## UX Audit Queue
 
 Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the user runs `/ux-audit fix`. Everything else waits for explicit promotion like any backlog item.
@@ -138,6 +170,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 |---|---|---|---|---|---|
 | UX-settings-base-url-copy | P2 | S | Beginner | Overview help and handbook `endpoints.md:43` describe a URL-bar prefix that doesn't exist; rewrite after the ⚑ Base URL decision | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-settings-base-url-copy--overview-help-text-describes-a-url-bar-prefix-that-doesnt-exist) |
 | UX-workflow-shortcut-pending-trigger | P2 | M | Power | Ctrl/Cmd+Shift+R with no active workflow stays pending and auto-runs the next workflow you open | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-workflow-shortcut-pending-trigger--an-unhandled-ctrlcmdshiftr-fires-a-workflow-later-unasked) |
+| UX-curl-run-only-replaces-tab | P2 | S | Both | Import cURL → Run Only rewrites the open endpoint tab (and its unsaved edits) instead of a scratch request; A: always Scratchpad (recommended), B: "Run in this tab" + confirm when dirty | [2026-10-08](audits/2026-10-08-ux-audit-run2/README.md#ux-curl-run-only-replaces-tab--run-only-overwrites-the-open-endpoint-tab-without-a-word) |
 | UX-tabs-unsaved-vs-4xx-dot | P2 | S | Both | Unsaved (amber) and 4xx (yellow) tab dots look the same; needs a shape-vs-style choice | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-tabs-unsaved-vs-4xx-dot--unsaved-and-4xx-tab-dots-are-the-same-colour) |
 | UX-accent-tint-contrast | P2 | S | Both | `bg-primary/10 text-primary` (active view tab) is 4.35:1 in Wanderer; needs a DESIGN.md recipe change | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-accent-tint-contrast--accent-text-on-the-accent-tint-is-4351-in-wanderer) |
 | UX-sidebar-delete-confirm-escape | P3 | M | Power | Inline project/workflow delete confirms ignore Escape and say Yes/No; move to the shared AlertDialog | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-sidebar-delete-confirm-escape--inline-delete-confirmations-ignore-escape-and-say-yesno) |
@@ -147,15 +180,14 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-request-default-subtab | P3 | S | Power | Request sub-tab opens on Headers even for a POST with a body | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-request-default-subtab--the-request-sub-tab-opens-on-headers-even-for-a-post-with-a-body) |
 | UX-sidebar-lattice-texture | P3 | S | Both | Decorative lattice texture behind the response JSON | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-sidebar-lattice-texture--decorative-lattice-texture-behind-sidebar-and-json) |
 | UX-perf-no-route-splitting | P3 | M | Both | One 1.37 MB entry chunk; lazy-loading Admin/Profile was measured at 2% and reverted — a real fix is a measured bundle pass (vendor chunks, lazy heavy dialogs), or leave it | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-perf-no-route-splitting--the-entry-bundle-is-one-137-mb-chunk-and-route-splitting-barely-dents-it) |
-| UX-form-empty-object-body | P3 | S | Both | `defaultBodyMode('{}')` opens a `{}` body in Form, where no rows send no body; History restore and Workflow steps lack the guard `openingBodyMode()`/Postman import/Example dialog have — move it into `defaultBodyMode()` | [2026-10-08](audits/2026-10-08-ux-audit/README.md#known-debt-notes-not-findings) |
 | UX-form-nested-values | P3 | M | Both | A List or Object Form row (an imported nested field) is edited by typing its value as text in one box; needs a small nested editor or add/remove-item rows | [2026-10-06](audits/2026-10-06-ux-audit/README.md#new-open-findings) |
 | UX-workflow-draft-unguarded | P2 | M | Power, QA | A Workflow draft has no unsaved dot and a reload loses it with no prompt (endpoint tabs have both) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-dispatch-no-cancel-timeout | P2 | M | Power, QA | A hung request can't be cancelled and never times out; Send/Run have no Stop | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-step-concurrency-hidden | P2 | M | QA, Beginner | A step's thread count is invisible while collapsed and the override is behind a 10px link | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-a11y-tab-roles-on-toggles | P2 | M | Both | 33 `role="tab"` toggles with no tab keyboard pattern; use `aria-pressed` groups or a shared tab primitive | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-drift-detail-two-clicks | P3 | S | Beginner | "Drift detected: N fields" is text; make it a button that opens the Validation tab (renaming the tab waits on the ⚑ vocabulary decision) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
-| UX-session-expired-silent | P3 | S | Both | Session expiry redirects to Login with no message; toast "Your session expired" | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
-| UX-login-token-help | P3 | S | Beginner | Login Token tab doesn't say the token is under Profile → Access Token | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-toast-success-contrast | P3 | S | Both | sonner success toast is 4.26:1 in Wanderer; override the library colour via `toastOptions.classNames` | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-admin-create-user-below-list | P3 | S | Admin | Add user form sits under the whole users table; button + dialog (A) or move above (B) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-a11y-weak-input-focus | P3 | S | Both | About 26 inputs replace the focus ring with a border colour change; restore the shared ring (check both themes) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
+| UX-step-dry-run-json-preview | P3 | S | Beginner, QA | A Workflow step's Send result line shows the raw JSON text; follows the ⚑ response-view decision | [2026-10-08](audits/2026-10-08-ux-audit-run2/README.md#ux-step-dry-run-json-preview--a-steps-send-result-shows-the-response-as-a-line-of-json) |
+| UX-login-token-enter | P3 | S | Power | Enter in the Login Token field adds a newline instead of signing in; make it a one-line input | [2026-10-08](audits/2026-10-08-ux-audit-run2/README.md#ux-login-token-enter--enter-in-the-token-field-adds-a-newline-instead-of-signing-in) |
