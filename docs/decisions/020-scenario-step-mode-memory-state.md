@@ -1,6 +1,6 @@
 # ADR 020 — Scenario Step Body/Assertions Mode Memory State Ownership
 
-**Status:** Accepted
+**Status:** Superseded (2026-10-07) — the remembered mode was removed: every new Workflow step starts in Form, and a Raw pick stays on the step it was made on (CLAUDE.md Rule 14, the user's 2026-10-07 direction; audit finding `UX-step-remembered-raw-mode`). `defaultStepBodyMode`/`defaultStepAssertionsMode` and their setters no longer exist. Kept as the record of why they were added.
 **Date:** 2026-08-10
 
 ## Context

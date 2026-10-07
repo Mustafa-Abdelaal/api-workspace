@@ -433,14 +433,9 @@ export function headerRowsToRecord(rows: HeaderRowDraft[]): Record<string, strin
   return record
 }
 
-/** `initialBodyMode`/`initialAssertionsMode` seed a brand-new step's Form/Raw toggle —
- * callers pass the store's remembered `defaultStepBodyMode`/`defaultStepAssertionsMode`
- * (Finding F-04) so a new step doesn't always revert to Form. Default `'form'` preserves
- * the prior behavior for callers that don't care (e.g. tests). */
-export function newStepDraft(
-  initialBodyMode: 'form' | 'raw' = 'form',
-  initialAssertionsMode: 'form' | 'raw' = 'form',
-): StepDraft {
+/** A brand-new step. Its Body and Assertions start in Form (CLAUDE.md Rule 14); Raw is the
+ * user's switch to make on that step. */
+export function newStepDraft(): StepDraft {
   return {
     key: crypto.randomUUID(),
     mode: 'endpoint',
@@ -450,10 +445,10 @@ export function newStepDraft(
     url: '',
     headers: [],
     pathParams: {},
-    bodyMode: initialBodyMode,
+    bodyMode: 'form',
     bodyRows: [],
     bodyText: '',
-    assertionsMode: initialAssertionsMode,
+    assertionsMode: 'form',
     perThreadRows: [],
     batchRows: [],
     assertionsText: '',
@@ -541,19 +536,17 @@ export const SCENARIO_SUITE_TEMPLATES: ScenarioSuiteTemplate[] = [
 export function applyScenarioSuiteTemplate(
   form: FormState,
   templateKey: ScenarioSuiteTemplateKey,
-  initialBodyMode: 'form' | 'raw' = 'form',
-  initialAssertionsMode: 'form' | 'raw' = 'form',
 ): FormState {
   if (templateKey === 'race-single-endpoint') {
-    const raceStep = newStepDraft(initialBodyMode, initialAssertionsMode)
+    const raceStep = newStepDraft()
     raceStep.label = 'Race target'
     return { ...form, name: form.name || 'Race a single endpoint', thread_count: '20', steps: [raceStep] }
   }
 
-  const setupStep = newStepDraft(initialBodyMode, initialAssertionsMode)
+  const setupStep = newStepDraft()
   setupStep.label = 'Setup: Login'
   setupStep.threadCountOverride = '1'
-  const raceStep = newStepDraft(initialBodyMode, initialAssertionsMode)
+  const raceStep = newStepDraft()
   raceStep.label = 'Race: target endpoint'
   raceStep.threadCountOverride = '20'
   return { ...form, name: form.name || 'Login → setup → race', thread_count: '1', steps: [setupStep, raceStep] }

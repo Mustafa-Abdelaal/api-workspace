@@ -93,10 +93,6 @@ export function ScenarioSuiteEditView({
   )
   const clearPendingScenarioSeed = useUIStore((s) => s.clearPendingScenarioSeed)
   const draft = useUIStore((s) => s.scenarioDrafts[tabId])
-  const defaultStepBodyMode = useUIStore((s) => s.defaultStepBodyMode)
-  const defaultStepAssertionsMode = useUIStore((s) => s.defaultStepAssertionsMode)
-  const setDefaultStepBodyMode = useUIStore((s) => s.setDefaultStepBodyMode)
-  const setDefaultStepAssertionsMode = useUIStore((s) => s.setDefaultStepAssertionsMode)
 
   const [stepParseError, setStepParseError] = useState<string | null>(null)
 
@@ -180,10 +176,10 @@ export function ScenarioSuiteEditView({
   const [initialForm] = useState<FormState>(() => {
     if (isEditMode) return defaultForm(suite)
     if (initialTemplate) {
-      return applyScenarioSuiteTemplate(defaultForm(undefined), initialTemplate, defaultStepBodyMode, defaultStepAssertionsMode)
+      return applyScenarioSuiteTemplate(defaultForm(undefined), initialTemplate)
     }
     if (initialEndpoint) {
-      return { ...defaultForm(undefined), steps: [newStepDraft(defaultStepBodyMode, defaultStepAssertionsMode)] }
+      return { ...defaultForm(undefined), steps: [newStepDraft()] }
     }
     return defaultForm(undefined)
   })
@@ -225,19 +221,13 @@ export function ScenarioSuiteEditView({
   const collapsedKeys = draft?.collapsedKeys ?? []
   const noExampleHint = draft?.noExampleHint ?? {}
 
-  function updateStep(key: string, patch: Partial<StepDraft>, rememberMode = false) {
+  // A Raw pick stays on its own step: every new step starts in Form (CLAUDE.md Rule 14).
+  function updateStep(key: string, patch: Partial<StepDraft>) {
     setForm((s) => ({ ...s, steps: s.steps.map((step) => (step.key === key ? { ...step, ...patch } : step)) }))
-    // Finding F-04 — remember the user's last-chosen Form/Raw mode so the next new step
-    // (in this or any other suite, same session) seeds from it instead of always 'form'.
-    // Only a choice the user made in the step card counts: an Example prefill that opens a
-    // body the rows can't hold in Raw is not a choice, and must not make every new step Raw.
-    if (!rememberMode) return
-    if (patch.bodyMode) setDefaultStepBodyMode(patch.bodyMode)
-    if (patch.assertionsMode) setDefaultStepAssertionsMode(patch.assertionsMode)
   }
 
   function addStep() {
-    setForm((s) => ({ ...s, steps: [...s.steps, newStepDraft(defaultStepBodyMode, defaultStepAssertionsMode)] }))
+    setForm((s) => ({ ...s, steps: [...s.steps, newStepDraft()] }))
   }
 
   function removeStep(key: string) {
@@ -623,7 +613,7 @@ export function ScenarioSuiteEditView({
                   suiteDelayMs={form.delay_ms}
                   effectiveBase={effectiveBase}
                   onToggleCollapse={() => toggleCollapsed(step.key)}
-                  onUpdate={(patch) => updateStep(step.key, patch, true)}
+                  onUpdate={(patch) => updateStep(step.key, patch)}
                   onRemove={() => removeStep(step.key)}
                   onToggleMode={() => toggleStepMode(step.key)}
                   onEndpointSelect={(endpoint) => void handleEndpointSelect(step.key, endpoint)}

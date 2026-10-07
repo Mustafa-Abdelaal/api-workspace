@@ -130,22 +130,6 @@ Either way, correct the Overview help text.
 
 ---
 
-## ⚑ Should a Raw pick be remembered for new Workflow steps? (UX-step-remembered-raw-mode)
-
-**Found:** 2026-10-07 by `/ux-audit` ([report](audits/2026-10-07-ux-audit/README.md#open-findings))
-
-**Problem:** The Workflow editor remembers the last Form/Raw choice for the session (Finding F-04, `ScenarioSuiteEditView.tsx`), so one deliberate Raw click makes every later step in any suite open in Raw. Rule 14 says everything defaults to Form and Raw is only something the user switches to. `a93f88a` already stopped prefills from setting it; only the user's own tab click does now.
-
-**Options:**
-- **A:** keep it: it saves a click for someone who really works in JSON.
-- **B (recommended):** drop the memory so every new step opens in Form, as Rule 14 reads.
-
-**Size:** S (remove the remembered default and its F-04 tests).
-
-**Decision needed:** A or B.
-
----
-
 ## ⚑ Paginate the Admin lists? (UX-admin-lists-unpaginated)
 
 **Found:** 2026-10-07 by `/ux-audit` ([report](audits/2026-10-07-ux-audit/README.md#open-findings))

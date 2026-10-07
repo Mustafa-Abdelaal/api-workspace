@@ -59,16 +59,10 @@ function draftWithKey(key: string): StepDraft {
 }
 
 describe('newStepDraft', () => {
-  it('defaults bodyMode/assertionsMode to form when called with no arguments', () => {
+  it('starts Body and Assertions in Form', () => {
     const draft = newStepDraft()
     expect(draft.bodyMode).toBe('form')
     expect(draft.assertionsMode).toBe('form')
-  })
-
-  it('seeds bodyMode/assertionsMode from the given initial modes (Finding F-04)', () => {
-    const draft = newStepDraft('raw', 'raw')
-    expect(draft.bodyMode).toBe('raw')
-    expect(draft.assertionsMode).toBe('raw')
   })
 
   it('defaults blocking to true (Phase 6.2 P1-11)', () => {
@@ -623,8 +617,8 @@ describe('applyScenarioSuiteTemplate', () => {
     expect(form.name).toBe('My Custom Name')
   })
 
-  it('passes through the remembered Body/Assertions mode to seeded steps', () => {
-    const form = applyScenarioSuiteTemplate(defaultForm(), 'login-setup-race', 'raw', 'raw')
-    expect(form.steps.every((s) => s.bodyMode === 'raw' && s.assertionsMode === 'raw')).toBe(true)
+  it('starts every template step in Form', () => {
+    const form = applyScenarioSuiteTemplate(defaultForm(), 'login-setup-race')
+    expect(form.steps.every((s) => s.bodyMode === 'form' && s.assertionsMode === 'form')).toBe(true)
   })
 })

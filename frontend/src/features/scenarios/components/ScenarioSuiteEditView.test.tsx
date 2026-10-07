@@ -39,8 +39,7 @@ function clickAssertionsRawTab() {
 describe('ScenarioSuiteEditView — create mode', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
-    // reset per test so one test's Raw-tab click doesn't leak into a later test's new step.
+    // useUIStore is module-scoped — reset per test so one test's state doesn't leak into the next.
     resetUIStore()
   })
 
@@ -530,7 +529,7 @@ function addCustomStep(label: string, url: string) {
   fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), { target: { value: url } })
 }
 
-describe('ScenarioSuiteEditView — remembered Body/Assertions mode (Finding F-04)', () => {
+describe('ScenarioSuiteEditView — new steps start in Form (Rule 14)', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     resetUIStore()
@@ -548,38 +547,30 @@ describe('ScenarioSuiteEditView — remembered Body/Assertions mode (Finding F-0
     ).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('remembers a Raw Body choice for the next new step, in this and a later suite', () => {
+  it('keeps a Raw Body and Assertions pick on its own step: the next new step starts in Form', () => {
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step 1', 'https://api.example.com/one')
     clickBodyRawTab()
+    clickAssertionsRawTab()
     // Step 2 is left unlabeled/URL-less — only its Body/Assertions tab state is under test,
     // and setting its Label would collide with Step 1's still-visible "Label" placeholder.
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
-    const step2Body = within(screen.getAllByRole('tablist', { name: 'Body input mode' })[1])
-    expect(step2Body.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
 
-    // A remembered preference survives across suites within the same app session —
-    // it lives in useUIStore, not the per-suite draft.
-    expect(useUIStore.getState().defaultStepBodyMode).toBe('raw')
-  })
-
-  it('remembers a Raw Assertions choice independently of Body', () => {
-    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
-    addCustomStep('Step 1', 'https://api.example.com/one')
-    clickAssertionsRawTab()
-    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
-    const step2Assertions = within(screen.getAllByRole('tablist', { name: 'Assertions input mode' })[1])
-    expect(step2Assertions.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
+    const step1Body = within(screen.getAllByRole('tablist', { name: 'Body input mode' })[0])
+    expect(step1Body.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
+    const step1Assertions = within(screen.getAllByRole('tablist', { name: 'Assertions input mode' })[0])
+    expect(step1Assertions.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
     const step2Body = within(screen.getAllByRole('tablist', { name: 'Body input mode' })[1])
     expect(step2Body.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
+    const step2Assertions = within(screen.getAllByRole('tablist', { name: 'Assertions input mode' })[1])
+    expect(step2Assertions.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
   })
 })
 
 describe('ScenarioSuiteEditView — step dry run', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
-    // reset per test so one test's Raw-tab click doesn't leak into a later test's new step.
+    // useUIStore is module-scoped — reset per test so one test's state doesn't leak into the next.
     resetUIStore()
   })
 
@@ -904,8 +895,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
 describe('ScenarioSuiteEditView — endpoint picker', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
-    // reset per test so one test's Raw-tab click doesn't leak into a later test's new step.
+    // useUIStore is module-scoped — reset per test so one test's state doesn't leak into the next.
     resetUIStore()
   })
 
@@ -1194,9 +1184,6 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       ).toHaveAttribute('aria-selected', 'true')
     })
     expect(screen.getByDisplayValue(/"sku": "A1"/)).toBeInTheDocument()
-    // Opening in Raw because the rows can't hold the body is not the user's choice, so a new
-    // step still starts in Form.
-    expect(useUIStore.getState().defaultStepBodyMode).toBe('form')
   })
 
   it('does not prefix the project base URL onto an endpoint that already has an absolute URL', async () => {
@@ -1377,8 +1364,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
 describe('ScenarioSuiteEditView — step auth (Finding 11)', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
-    // reset per test so one test's Raw-tab click doesn't leak into a later test's new step.
+    // useUIStore is module-scoped — reset per test so one test's state doesn't leak into the next.
     resetUIStore()
   })
 
@@ -1470,8 +1456,7 @@ describe('ScenarioSuiteEditView — non-blocking step flag (Phase 6.2 P1-11)', (
 describe('ScenarioSuiteEditView — reorder & collapse', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
-    // reset per test so one test's Raw-tab click doesn't leak into a later test's new step.
+    // useUIStore is module-scoped — reset per test so one test's state doesn't leak into the next.
     resetUIStore()
   })
 
@@ -1528,8 +1513,7 @@ describe('ScenarioSuiteEditView — reorder & collapse', () => {
 describe('ScenarioSuiteEditView — edit mode', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    // Finding F-04's remembered Body/Assertions mode lives in useUIStore, module-scoped —
-    // reset per test so one test's Raw-tab click doesn't leak into a later test's new step.
+    // useUIStore is module-scoped — reset per test so one test's state doesn't leak into the next.
     resetUIStore()
   })
 

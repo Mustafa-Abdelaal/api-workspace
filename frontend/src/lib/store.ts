@@ -411,14 +411,6 @@ interface UIState {
   openScenarioSuiteTrigger: number
   triggerOpenScenarioSuite: () => void
 
-  /** Mode a brand-new Scenario Suite step's Body/Assertions editor seeds from — mirrors the
-   * last mode the user actually chose on any step this session (Finding F-04). In-memory
-   * only, not persisted to localStorage — "session" memory, not cross-restart memory. */
-  defaultStepBodyMode: 'form' | 'raw'
-  setDefaultStepBodyMode: (mode: 'form' | 'raw') => void
-  defaultStepAssertionsMode: 'form' | 'raw'
-  setDefaultStepAssertionsMode: (mode: 'form' | 'raw') => void
-
   /** Controls the cURL Import dialog globally so both TopBar and URLBar can open it. */
   curlImportDialogOpen: boolean
   setCurlImportDialogOpen: (open: boolean) => void
@@ -914,11 +906,6 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   openScenarioSuiteTrigger: 0,
   triggerOpenScenarioSuite: () => set((s) => ({ openScenarioSuiteTrigger: s.openScenarioSuiteTrigger + 1 })),
-
-  defaultStepBodyMode: 'form',
-  setDefaultStepBodyMode: (mode) => set({ defaultStepBodyMode: mode }),
-  defaultStepAssertionsMode: 'form',
-  setDefaultStepAssertionsMode: (mode) => set({ defaultStepAssertionsMode: mode }),
 
   curlImportDialogOpen: false,
   setCurlImportDialogOpen: (open) => set({ curlImportDialogOpen: open }),
@@ -1968,8 +1955,6 @@ export function resetUIStore() {
     variablesPanelWidth: 340,
     sidebarWidth: 256,
     requestResponseSplit: 400,
-    defaultStepBodyMode: 'form',
-    defaultStepAssertionsMode: 'form',
     recentEndpoints: [],
     favoriteEndpoints: [],
     recentSearchQueries: [],
