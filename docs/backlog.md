@@ -98,22 +98,6 @@ Either way, correct the Overview help text.
 
 ---
 
-## ⚑ Convert endpoints already stored as Raw to Form? (UX-form-existing-raw-bodies)
-
-**Found:** 2026-10-06 by `/ux-audit` ([report](audits/2026-10-06-ux-audit/README.md#decisions-for-you))
-
-**Problem:** Since 3264f90 every import, sync, restore and seed opens a body in Form (Rule 14), but endpoints that an earlier import or Source Sync stored with `body_mode = 'raw'` still open on the JSON text area. A stored `raw` can't be told apart from someone who picked Raw on purpose, so nothing was migrated.
-
-**Options:**
-- **A:** a one-off command that sets `body_mode = 'form'` on endpoints whose `body` is a JSON object that Form rows hold exactly (`defaultBodyMode` rules); the body text isn't touched, so it's reversible per endpoint by switching to Raw. It would also flip deliberate Raw choices.
-- **B (recommended):** leave stored data alone; re-import or re-sync into a fresh project, or switch the few endpoints by hand.
-
-**Size:** S (command + test). Touches stored data, so it needs your go-ahead.
-
-**Decision needed:** A or B.
-
----
-
 ## ⚑ The response panel still shows a JSON-style tree (UX-response-default-json-tree)
 
 **Found:** 2026-10-06 by `/ux-audit` ([report](audits/2026-10-06-ux-audit/README.md#decisions-for-you))
@@ -163,6 +147,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-request-default-subtab | P3 | S | Power | Request sub-tab opens on Headers even for a POST with a body | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-request-default-subtab--the-request-sub-tab-opens-on-headers-even-for-a-post-with-a-body) |
 | UX-sidebar-lattice-texture | P3 | S | Both | Decorative lattice texture behind the response JSON | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-sidebar-lattice-texture--decorative-lattice-texture-behind-sidebar-and-json) |
 | UX-perf-no-route-splitting | P3 | M | Both | One 1.37 MB entry chunk; lazy-loading Admin/Profile was measured at 2% and reverted — a real fix is a measured bundle pass (vendor chunks, lazy heavy dialogs), or leave it | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-perf-no-route-splitting--the-entry-bundle-is-one-137-mb-chunk-and-route-splitting-barely-dents-it) |
+| UX-form-empty-object-body | P3 | S | Both | `defaultBodyMode('{}')` opens a `{}` body in Form, where no rows send no body; History restore and Workflow steps lack the guard `openingBodyMode()`/Postman import/Example dialog have — move it into `defaultBodyMode()` | [2026-10-08](audits/2026-10-08-ux-audit/README.md#known-debt-notes-not-findings) |
 | UX-form-nested-values | P3 | M | Both | A List or Object Form row (an imported nested field) is edited by typing its value as text in one box; needs a small nested editor or add/remove-item rows | [2026-10-06](audits/2026-10-06-ux-audit/README.md#new-open-findings) |
 | UX-workflow-draft-unguarded | P2 | M | Power, QA | A Workflow draft has no unsaved dot and a reload loses it with no prompt (endpoint tabs have both) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-dispatch-no-cancel-timeout | P2 | M | Power, QA | A hung request can't be cancelled and never times out; Send/Run have no Stop | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
