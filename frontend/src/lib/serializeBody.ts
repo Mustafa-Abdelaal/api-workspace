@@ -1,3 +1,4 @@
+import type { EndpointBodyMode } from '@/types/endpoint'
 import type { FormBodyRow } from '@/types/request'
 
 export type FormRowKind = 'text' | 'number' | 'boolean' | 'null' | 'list' | 'object'
@@ -111,6 +112,24 @@ function survivesRows(body: string): boolean {
 export function defaultBodyMode(body: string | null | undefined): 'form' | 'raw' {
   if (!body?.trim()) return 'form'
   return parseJsonBodyToFormRows(body) !== null && survivesRows(body) ? 'form' : 'raw'
+}
+
+/** The body mode a saved body opens in. A body saved as Raw opens in Form whenever the rows
+ * can hold it (`defaultBodyMode`) — Raw is the user's switch to make, not a stored default, and
+ * imports and syncs before Form became the default stored JSON bodies as Raw. A saved `{}` stays
+ * Raw: no rows send no body at all, not an empty object (the Postman importer keeps it Raw too). */
+export function openingBodyMode(stored: EndpointBodyMode | null | undefined, body: string | null | undefined): EndpointBodyMode | null {
+  if (stored !== 'raw') return stored ?? null
+  if (body?.trim() && parseJsonBodyToFormRows(body)?.length === 0) return 'raw'
+  return defaultBodyMode(body)
+}
+
+/** A saved body as it reads once opened: a Raw body that opens in Form is re-written the way
+ * its rows send it, so opening it doesn't count as an unsaved change. */
+export function openingBody(stored: EndpointBodyMode | null | undefined, body: string | null | undefined): string {
+  return stored === 'raw' && openingBodyMode(stored, body) === 'form'
+    ? serializeFormRowsToJson(parseJsonBodyToFormRows(body ?? '') ?? [])
+    : body ?? ''
 }
 
 /** Enabled, keyed Form-mode rows as the object a Send dispatches: text rows as

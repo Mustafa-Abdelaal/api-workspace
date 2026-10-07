@@ -51,6 +51,31 @@ describe('endpointDraftDiff', () => {
     expect(diffEndpointFormState(current, saved)).toEqual([])
   })
 
+  it('shows no diff for a body saved as Raw that opens in Form', () => {
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: '{"email":"a@b.co","age":31}', body_mode: 'raw' })
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: endpoint.body ?? '' },
+      bodyMode: 'form',
+      formRows: [
+        { id: '1', key: 'email', value: 'a@b.co', enabled: true },
+        { id: '2', key: 'age', value: '31', enabled: true, literal: true },
+      ],
+    })
+
+    expect(savedFormStateFromEndpoint(endpoint).bodyMode).toBe('form')
+    expect(diffEndpointFormState(current, savedFormStateFromEndpoint(endpoint, 'form'))).toEqual([])
+  })
+
+  it('shows no diff for a JSON body the user saved from Raw', () => {
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: '{"email":"a@b.co"}', body_mode: 'raw' })
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '{"email":"a@b.co"}' },
+      bodyMode: 'raw',
+    })
+
+    expect(diffEndpointFormState(current, savedFormStateFromEndpoint(endpoint, 'raw'))).toEqual([])
+  })
+
   it('shows no diff when nothing at all has been drafted yet (pure fallback to the endpoint)', () => {
     const endpoint = makeEndpoint({ method: 'POST', path: '/orders', auth_type: 'none' })
     const current = buildCurrentFormState(endpoint, {})

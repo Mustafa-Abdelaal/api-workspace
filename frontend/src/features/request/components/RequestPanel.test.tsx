@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -657,6 +657,53 @@ describe('RequestPanel', () => {
     expect(screen.getByDisplayValue('Ada')).toBeInTheDocument()
     expect(screen.getByDisplayValue('role')).toBeInTheDocument()
     expect(screen.getByDisplayValue('admin')).toBeInTheDocument()
+  })
+
+  it('opens a JSON body saved as Raw (an older import or sync) in Form, without marking the tab unsaved', async () => {
+    // Four-space indentation, as PHP's JSON_PRETTY_PRINT stored it — Form re-writes it with two.
+    const endpointWithBody = { ...ep2, body: '{\n    "email": "dispatcher@example.com",\n    "password": ""\n}', body_mode: 'raw' as const }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [endpointWithBody] })),
+    )
+
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('tab', { name: 'Body' }))
+
+    expect(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByDisplayValue('email')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('dispatcher@example.com')).toBeInTheDocument()
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('saved'))
+  })
+
+  it('keeps a tab switched to Raw saved once it is saved from Raw', async () => {
+    // Compact JSON: switching to Raw writes the rows back pretty-printed, a real change to save.
+    const endpointWithBody = { ...ep2, body: '{"email":"dispatcher@example.com"}', body_mode: 'raw' as const }
+    let currentEndpoint = endpointWithBody
+    let patchedBody: Record<string, unknown> | null = null
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [currentEndpoint] })),
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        patchedBody = (await request.json()) as Record<string, unknown>
+        currentEndpoint = { ...endpointWithBody, ...patchedBody, updated_at: '2026-10-07T00:00:00.000000Z' } as typeof endpointWithBody
+        return HttpResponse.json({ data: currentEndpoint })
+      }),
+    )
+
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+    await user.click(screen.getByRole('tab', { name: 'Body' }))
+    await user.click(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Raw' }))
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('unsaved'))
+
+    await user.keyboard('{Control>}s{/Control}')
+
+    await waitFor(() => expect(patchedBody).not.toBeNull())
+    expect(patchedBody!.body_mode).toBe('raw')
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('saved'))
   })
 
   it('does not wipe an existing persisted body when saving from another sub-tab', async () => {

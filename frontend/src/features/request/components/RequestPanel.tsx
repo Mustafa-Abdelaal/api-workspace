@@ -21,6 +21,7 @@ import { BodyEditor } from './BodyEditor'
 import { ScriptsEditor } from './ScriptsEditor'
 import { ParamsEditor } from './ParamsEditor'
 import { pickPathParams } from '@/lib/urlTokens'
+import { openingBodyMode } from '@/lib/serializeBody'
 import { buildCurrentFormState, savedFormStateFromEndpoint, diffEndpointFormState } from '@/lib/endpointDraftDiff'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import { AuthPanel } from './AuthPanel'
@@ -147,7 +148,7 @@ export function RequestPanel({
         formRows: formRowsDraft,
         urlencodedRows: urlencodedRowsDraft,
       }),
-      savedFormStateFromEndpoint(endpoint),
+      savedFormStateFromEndpoint(endpoint, bodyModeDraft),
     )
   }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft])
 
@@ -306,7 +307,7 @@ export function RequestPanel({
       authType: endpoint.auth_type,
       authConfig: endpoint.auth_config,
       body: endpoint.body ?? '',
-      bodyMode: endpoint.body_mode ?? undefined,
+      bodyMode: openingBodyMode(endpoint.body_mode, endpoint.body) ?? undefined,
     }
     if (isExampleTab) {
       // Waits for the example itself, and syncs against the example's version (not the

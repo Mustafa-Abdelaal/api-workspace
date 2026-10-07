@@ -1,4 +1,4 @@
-import { serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
+import { openingBody, openingBodyMode, serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
 import { getParamsBasePath } from '@/lib/urlUtils'
 import { pickPathParams } from '@/lib/urlTokens'
 import type {
@@ -67,7 +67,7 @@ export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftP
   const authType = authDraft?.authType ?? endpoint.auth_type
   const authConfig = normalizeAuthConfig(authType, authDraft?.config ?? endpoint.auth_config)
 
-  const effectiveMode: EndpointBodyMode = bodyMode ?? endpoint.body_mode ?? 'form'
+  const effectiveMode: EndpointBodyMode = bodyMode ?? openingBodyMode(endpoint.body_mode, endpoint.body) ?? 'form'
   const body = effectiveMode === 'urlencoded'
     ? serializeUrlencodedRowsToBody(urlencodedRows ?? [])
     : effectiveMode === 'form'
@@ -90,10 +90,14 @@ export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftP
 }
 
 /** "What's currently persisted on the server," read directly off the endpoint —
- *  the reference/baseline side of the dirty diff. Deliberately does *not* pass
- *  through any row serialization; it reflects the endpoint's own columns verbatim. */
-export function savedFormStateFromEndpoint(endpoint: Endpoint): EndpointFormState {
+ *  the reference/baseline side of the dirty diff. It reflects the endpoint's own
+ *  columns verbatim, except a body saved as Raw that the tab opened in Form
+ *  (`openingBodyMode`): that baseline is the body as Form writes it, so opening it isn't
+ *  an unsaved change — while a tab the user switched back to Raw compares verbatim, so
+ *  saving from Raw isn't one either. */
+export function savedFormStateFromEndpoint(endpoint: Endpoint, currentBodyMode?: EndpointBodyMode): EndpointFormState {
   const authConfig = normalizeAuthConfig(endpoint.auth_type, endpoint.auth_config)
+  const opened = currentBodyMode !== 'raw'
   return {
     method: endpoint.method,
     path: endpoint.path,
@@ -102,8 +106,8 @@ export function savedFormStateFromEndpoint(endpoint: Endpoint): EndpointFormStat
     headers: (endpoint.headers ?? []).map(({ key, value, enabled }) => ({ key: key ?? '', value: value ?? '', enabled: enabled ?? true })),
     authType: endpoint.auth_type,
     authConfig,
-    body: endpoint.body ?? '',
-    bodyMode: endpoint.body_mode ?? 'form',
+    body: opened ? openingBody(endpoint.body_mode, endpoint.body) : endpoint.body ?? '',
+    bodyMode: (opened ? openingBodyMode(endpoint.body_mode, endpoint.body) : endpoint.body_mode) ?? 'form',
   }
 }
 

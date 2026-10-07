@@ -3,6 +3,8 @@ import {
   defaultBodyMode,
   formRowKind,
   formRowText,
+  openingBody,
+  openingBodyMode,
   parseJsonBodyToFormRows,
   retypeFormRow,
   serializeFormRowsToJson,
@@ -107,6 +109,27 @@ describe('defaultBodyMode', () => {
     expect(defaultBodyMode('{"": 1}')).toBe('raw')
     expect(defaultBodyMode('{"2": "b", "1": "a"}')).toBe('raw')
     expect(defaultBodyMode('{"card": "4242424242424242", "qty": 12345, "note": "a \\" 99999999999999999"}')).toBe('form')
+  })
+})
+
+describe('openingBodyMode', () => {
+  it('opens a JSON object saved as Raw (an older import or sync) in Form, written as its rows send it', () => {
+    const saved = '{"email":"a@b.co","age":31,"active":true}'
+    expect(openingBodyMode('raw', saved)).toBe('form')
+    expect(openingBody('raw', saved)).toBe('{\n  "email": "a@b.co",\n  "age": 31,\n  "active": true\n}')
+    expect(openingBodyMode('raw', '')).toBe('form')
+  })
+
+  it('keeps Raw only for what the rows cannot hold, and leaves other modes alone', () => {
+    expect(openingBodyMode('raw', '[1,2]')).toBe('raw')
+    expect(openingBody('raw', '[1,2]')).toBe('[1,2]')
+    expect(openingBodyMode('raw', '{}')).toBe('raw')
+    expect(openingBody('raw', '{}')).toBe('{}')
+    expect(openingBody('raw', '')).toBe('')
+    expect(openingBody('form', '{"a":1}')).toBe('{"a":1}')
+    expect(openingBodyMode('urlencoded', 'a=1')).toBe('urlencoded')
+    expect(openingBodyMode('form', '{"a":1}')).toBe('form')
+    expect(openingBodyMode(null, '{"a":1}')).toBeNull()
   })
 })
 
