@@ -502,7 +502,9 @@ export function IntegrationsTab({ project }: IntegrationsTabProps) {
       <p className="max-w-prose text-[11px] text-muted-foreground leading-relaxed">
         A backend can push its OpenAPI contract to this project. Postboy then creates and updates the
         project&apos;s endpoints, request schemas and resources from it. Each integration has a key that
-        identifies the project and a secret token that authorizes the push.
+        identifies the project and a secret token that authorizes the push. By default a push resets every
+        endpoint it has to the contract, discarding edits made here; a push that sends{' '}
+        <code className="font-mono">&quot;override&quot;: false</code> keeps them.
       </p>
       {!isOwner && (
         <div className="flex items-start gap-2 px-3 py-2 rounded border border-border/60 bg-muted/20 text-[11px] text-muted-foreground leading-relaxed">

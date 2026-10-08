@@ -158,7 +158,7 @@ class OpenApiImportControllerTest extends TestCase
         $url = "/api/projects/{$this->project->id}/openapi-import";
         $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])->assertStatus(200);
 
-        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])
+        $this->actingAs($this->owner)->postJson($url, ['override' => false, 'spec' => $this->spec()])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'unchanged')
             ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 2])
@@ -169,7 +169,7 @@ class OpenApiImportControllerTest extends TestCase
         $paths = $this->spec()['paths'];
         unset($paths['/api/health']);
         $paths['/{tenant}/api/v1/customers']['get']['parameters'] = [['name' => 'page', 'in' => 'query', 'schema' => ['type' => 'integer']]];
-        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec($paths)])
+        $this->actingAs($this->owner)->postJson($url, ['override' => false, 'spec' => $this->spec($paths)])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
             ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 1, 'removed' => 0, 'unchanged' => 0]);
@@ -177,6 +177,26 @@ class OpenApiImportControllerTest extends TestCase
         $this->assertSame(2, Endpoint::where('project_id', $this->project->id)->count());
         $this->assertNull(Endpoint::where('source_key', 'GET /api/health')->value('source_removed_at'));
         $this->assertSame('page', Endpoint::where('source_key', 'GET /{}/api/v1/customers')->firstOrFail()->query_params[0]['key']);
+    }
+
+    public function test_a_file_import_resets_edits_unless_override_is_off(): void
+    {
+        $url = "/api/projects/{$this->project->id}/openapi-import";
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])->assertStatus(200);
+        $health = Endpoint::where('source_key', 'GET /api/health')->firstOrFail();
+
+        $health->update(['name' => 'My health check', 'headers' => [['key' => 'X-Mine', 'value' => '1', 'enabled' => true]]]);
+        $this->actingAs($this->owner)->postJson($url, ['override' => false, 'spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'unchanged');
+        $this->assertSame('My health check', $health->fresh()->name);
+
+        // Override is the default: the same file puts the endpoint back the way it imported it.
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied')
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 2]);
+        $this->assertSame(['Health', null], [$health->fresh()->name, $health->fresh()->headers]);
     }
 
     public function test_a_file_import_updates_the_endpoints_a_push_created(): void
@@ -322,6 +342,7 @@ class OpenApiImportControllerTest extends TestCase
         $this->postJson($url, ['environment' => 'staging', 'spec' => $this->spec()])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['environment' => 'Only the integration push takes an environment.']);
+        $this->postJson($url, ['override' => 'maybe', 'spec' => $this->spec()])->assertStatus(422)->assertJsonValidationErrors('override');
         $this->postJson('/api/openapi-import', ['spec' => $this->spec()])->assertStatus(422)->assertJsonValidationErrors('name');
 
         $this->assertSame(0, Endpoint::count());

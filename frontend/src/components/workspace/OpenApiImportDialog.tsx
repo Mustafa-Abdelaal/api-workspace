@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
   SelectContent,
@@ -59,7 +60,8 @@ function errorMessage(error: unknown): string {
 /**
  * Imports an OpenAPI 3.x file through the backend importer that Source Sync's push uses (ADR 028
  * §1): a dry run previews what the import would add or update, then the import runs as the
- * signed-in user. Endpoints are matched by method and path, so importing again updates them.
+ * signed-in user. Endpoints are matched by method and path, so importing again updates them; with
+ * Override on (the default, ADR 033) it also resets them to the file, discarding edits.
  */
 export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportDialogProps) {
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
@@ -72,6 +74,7 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
   const [destinationMode, setDestinationMode] = useState<'new' | 'existing'>('new')
   const [projectName, setProjectName] = useState(document.title ?? '')
   const [existingProjectId, setExistingProjectId] = useState('')
+  const [override, setOverride] = useState(true)
   const [result, setResult] = useState<OpenApiImportResult | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
 
@@ -79,7 +82,9 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
     destinationMode === 'existing'
       ? existingProjectId ? { mode: 'existing', projectId: existingProjectId } : null
       : { mode: 'new', name: projectName.trim() || document.title || 'OpenAPI import' }
-  const preview = useOpenApiImportPreview(file.key, file.body, target)
+  // A new project has nothing to override, so the choice is only offered for an existing one.
+  const resetsEdits = destinationMode === 'existing' && override
+  const preview = useOpenApiImportPreview(file.key, file.body, target, override)
   const importMutation = useOpenApiImport()
 
   function handleClose() {
@@ -92,7 +97,7 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
     setPhase('progress')
     setImportError(null)
     try {
-      const imported = await importMutation.mutateAsync({ target, body: file.body })
+      const imported = await importMutation.mutateAsync({ target, body: file.body, override })
       if (imported.project_id) setSelectedProject(imported.project_id)
       setResult(imported)
       setPhase('done')
@@ -100,11 +105,14 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
         ? target.name
         : (projects.find((p) => p.id === existingProjectId)?.name ?? 'project')
       const { added, changed } = imported.summary
+      const reset = resetsEdits ? imported.summary.unchanged : 0
       const parts = [added > 0 && `${added} new`, changed > 0 && `${changed} updated`].filter(Boolean).join(' and ')
       toast.success(
         imported.status === 'unchanged'
           ? `"${projectDisplayName}" already matches this file`
-          : `Imported ${parts} endpoint${added + changed === 1 ? '' : 's'} into "${projectDisplayName}"`,
+          : added + changed === 0
+            ? `Reset ${resetCount(reset)} in "${projectDisplayName}" to this file`
+            : `Imported ${parts} endpoint${added + changed === 1 ? '' : 's'} into "${projectDisplayName}"${reset > 0 ? ` and reset ${resetCount(reset)}` : ''}`,
       )
     } catch (err) {
       setImportError(errorMessage(err))
@@ -189,6 +197,28 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
                     ))}
                   </SelectContent>
                 </Select>
+                <div className="mt-1 flex items-start gap-2">
+                  <Checkbox
+                    aria-labelledby="openapi-import-override-label"
+                    aria-describedby="openapi-import-override-hint"
+                    checked={override}
+                    onCheckedChange={(checked) => setOverride(checked === true)}
+                    className="mt-0.5"
+                  />
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <Label
+                      id="openapi-import-override-label"
+                      className="text-xs text-foreground cursor-pointer"
+                      onClick={() => setOverride(!override)}
+                    >
+                      Override my edits
+                    </Label>
+                    <p id="openapi-import-override-hint" className="text-[10px] text-muted-foreground leading-snug">
+                      Resets every endpoint in this file to it — names, folders, auth, bodies, headers, parameters,
+                      request DTOs and Resources — even ones the file didn&apos;t change. Turn off to keep your edits.
+                    </p>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -217,15 +247,18 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
                   </Button>
                 </>
               )}
-              {target && preview.data && <ChangeSummary result={preview.data} fill />}
+              {target && preview.data && <ChangeSummary result={preview.data} resetsEdits={resetsEdits} fill />}
             </div>
 
             <p className="text-[10px] text-muted-foreground leading-snug">
               Endpoints are matched by method and path, so importing this file again updates them
-              instead of adding duplicates. An update rewrites the parameters, request DTO and
-              response Resource from the file; names, auth and bodies you've edited are kept, and so are folders you moved
-              endpoints into (one left at the project root is filed back).
-              A file import never removes endpoints.
+              instead of adding duplicates.{' '}
+              {resetsEdits
+                ? 'Override puts every one of them back the way the file describes it.'
+                : <>An update rewrites the parameters, request DTO and response Resource from the file; names,
+                  auth and bodies you&apos;ve edited are kept, and so are folders you moved endpoints into (one
+                  left at the project root is filed back).</>}{' '}
+              Endpoints you made by hand are never touched, and a file import never removes endpoints.
             </p>
           </div>
         )}
@@ -245,7 +278,7 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
                 {result.status === 'unchanged' ? 'Already up to date' : 'Import complete'}
               </span>
             </div>
-            <ChangeSummary result={result} />
+            <ChangeSummary result={result} resetsEdits={resetsEdits} />
             <p className="text-xs text-muted-foreground">The project has been selected in the sidebar.</p>
           </div>
         )}
@@ -302,9 +335,11 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
   )
 }
 
-/** The import's counts and its changed endpoints grouped by change (Rule 13: never raw JSON). */
-function ChangeSummary({ result, fill = false }: { result: OpenApiImportResult; fill?: boolean }) {
+/** The import's counts and its changed endpoints grouped by change (Rule 13: never raw JSON). With
+ *  Override on, the endpoints the file didn't change are reset too, and that is said up front. */
+function ChangeSummary({ result, resetsEdits, fill = false }: { result: OpenApiImportResult; resetsEdits: boolean; fill?: boolean }) {
   const { summary } = result
+  const reset = resetsEdits ? summary.unchanged : 0
   const groups = CHANGE_GROUPS
     .map((group) => ({ ...group, changes: result.changes.filter((c) => c.change === group.change) }))
     .filter((group) => group.changes.length > 0)
@@ -314,12 +349,27 @@ function ChangeSummary({ result, fill = false }: { result: OpenApiImportResult; 
       <div className="grid grid-cols-3 gap-2">
         <CountChip label="New" value={summary.added} />
         <CountChip label="Updated" value={summary.changed} />
-        <CountChip label="Unchanged" value={summary.unchanged} />
+        <CountChip label={reset > 0 ? 'Reset' : 'Unchanged'} value={summary.unchanged} />
       </div>
-      {groups.length === 0 ? (
+      {reset > 0 && (result.status === 'dry_run' ? (
+        <div className="flex gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3">
+          <AlertTriangle size={14} className="text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+          <p className="text-xs text-amber-700 dark:text-amber-400 leading-snug">
+            Override is on: {resetCount(reset)} the file didn&apos;t change will be reset to it too, discarding any
+            edits made in Postboy.
+          </p>
+        </div>
+      ) : (
         <p className="text-xs text-muted-foreground">
-          Nothing to change: every endpoint in this file already matches the project.
+          {resetCount(reset)} the file didn&apos;t change {reset === 1 ? 'was' : 'were'} reset to it too.
         </p>
+      ))}
+      {groups.length === 0 ? (
+        reset === 0 && (
+          <p className="text-xs text-muted-foreground">
+            Nothing to change: every endpoint in this file already matches the project.
+          </p>
+        )
       ) : (
         <div className={`${fill ? 'flex-auto min-h-40' : 'max-h-80'} overflow-y-auto rounded-md border border-border`}>
           {groups.map((group) => (
@@ -338,6 +388,10 @@ function ChangeSummary({ result, fill = false }: { result: OpenApiImportResult; 
       )}
     </div>
   )
+}
+
+function resetCount(count: number): string {
+  return count === 1 ? '1 endpoint' : `${count} endpoints`
 }
 
 function ChangeRow({ change }: { change: OpenApiImportChange }) {

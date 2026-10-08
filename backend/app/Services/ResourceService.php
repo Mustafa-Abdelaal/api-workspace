@@ -11,6 +11,7 @@ use App\Models\Resource;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -141,6 +142,17 @@ class ResourceService extends BaseService
             'project_id' => $project->id,
             'source_key' => $sourceKey,
         ]);
+    }
+
+    /** Import path, override (ADR 033): puts an imported Resource's name back the way
+     *  `createForImport` would name it, and drops a parent or description people gave it. */
+    public function resetForImport(Project $project, Resource $resource, string $name, string $fallbackName): void
+    {
+        if ($resource->project_id !== $project->id) {
+            throw new ModelNotFoundException;
+        }
+        $taken = $this->getQuery()->where('project_id', $project->id)->where('name', $name)->whereKeyNot($resource->id)->exists();
+        $resource->update(['name' => $taken ? $fallbackName : $name, 'description' => null, 'parent_id' => null]);
     }
 
     protected function validateBeforeCreate(Project $project, ResourceDTO $dto): void

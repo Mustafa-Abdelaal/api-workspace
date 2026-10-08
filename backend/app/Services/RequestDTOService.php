@@ -102,6 +102,15 @@ class RequestDTOService extends BaseService
             ?? $this->getQuery()->create(['endpoint_id' => $endpoint->id]);
     }
 
+    /** Import path, override (ADR 033): drops the description people gave an imported request DTO. */
+    public function resetForImport(Project $project, RequestDTO $requestDTO): void
+    {
+        if ($requestDTO->endpoint->project_id !== $project->id) {
+            throw new ModelNotFoundException;
+        }
+        $requestDTO->update(['description' => null]);
+    }
+
     protected function validateBeforeCreate(Endpoint $endpoint): void
     {
         if ($endpoint->requestDTO()->exists()) {

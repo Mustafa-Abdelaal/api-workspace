@@ -5,7 +5,8 @@ namespace App\DataTransferObjects;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /** The import body shared by the push and the file import (ADR 027 §5, ADR 028 §1). Only the push
- *  accepts an `environment` (ADR 031 §1); the file import's rules prohibit it. */
+ *  accepts an `environment` (ADR 031 §1); the file import's rules prohibit it. `override` defaults
+ *  to true: every imported endpoint is reset to the document, discarding edits (ADR 033). */
 final class OpenApiImportDTO extends BaseDTO
 {
     public function __construct(
@@ -13,6 +14,7 @@ final class OpenApiImportDTO extends BaseDTO
         public readonly ?array $source = null,
         public readonly array $spec = [],
         public readonly ?string $environment = null,
+        public readonly bool $override = true,
         private readonly array $provided = [],
     ) {}
 
@@ -23,6 +25,7 @@ final class OpenApiImportDTO extends BaseDTO
             source: $data['source'] ?? null,
             spec: $data['spec'] ?? [],
             environment: $data['environment'] ?? null,
+            override: (bool) ($data['override'] ?? true),
             provided: array_keys($data),
         );
     }
@@ -34,6 +37,7 @@ final class OpenApiImportDTO extends BaseDTO
             'source' => $this->source,
             'spec' => $this->spec,
             'environment' => $this->environment,
+            'override' => $this->override,
         ], array_flip($this->provided));
     }
 
@@ -85,6 +89,7 @@ final class OpenApiImportDTO extends BaseDTO
 
         return [
             'dry_run' => ['sometimes', 'boolean'],
+            'override' => ['sometimes', 'boolean'],
             'environment' => ['nullable', 'prohibited'],
             'source' => ['sometimes', 'nullable', 'array', $object],
             'source.*' => ['nullable', 'string', 'max:1000'],

@@ -72,9 +72,10 @@ beforeEach(() => {
     http.post(`${API}/projects/:projectId/openapi-import`, async ({ request, params }) => {
       const body = (await request.json()) as Record<string, unknown>
       requests.push({ url: request.url, body })
+      // Override resets the three endpoints the project already has, so the import applies.
       return HttpResponse.json({
         data: result({
-          status: body.dry_run ? 'dry_run' : 'unchanged',
+          status: body.dry_run ? 'dry_run' : body.override ? 'applied' : 'unchanged',
           summary: { added: 0, changed: 0, removed: 0, unchanged: 3 },
           changes: [],
           project_id: params.projectId as string,
@@ -170,7 +171,7 @@ describe('OpenAPI file import', () => {
     expect(within(added).getAllByText('/{}/api/v1/customers')).toHaveLength(2)
     const updated = screen.getByRole('region', { name: 'Updated endpoints' })
     expect(within(updated).getByText('Health')).toBeInTheDocument()
-    expect(requests[0].body).toEqual({ spec: SPEC, dry_run: true, name: 'ISupply RX' })
+    expect(requests[0].body).toEqual({ spec: SPEC, dry_run: true, override: true, name: 'ISupply RX' })
   })
 
   it('imports into a new project and selects it', async () => {
@@ -183,7 +184,8 @@ describe('OpenAPI file import', () => {
     await user.click(screen.getByRole('button', { name: 'Import' }))
 
     expect(await screen.findByText('Import complete')).toBeInTheDocument()
-    expect(requests.at(-1)?.body).toEqual({ spec: SPEC, dry_run: false, name: 'RX' })
+    expect(requests.at(-1)?.body).toEqual({ spec: SPEC, dry_run: false, override: true, name: 'RX' })
+    expect(screen.queryByRole('checkbox', { name: 'Override my edits' })).not.toBeInTheDocument()
     expect(useUIStore.getState().selectedProjectId).toBe(NEW_PROJECT_ID)
     // The project name isn't part of the preview's key, so typing didn't re-run the dry run.
     expect(requests.filter((r) => r.body.dry_run === true)).toHaveLength(1)
@@ -203,12 +205,41 @@ describe('OpenAPI file import', () => {
     expect(screen.queryByRole('option', { name: 'Read-only API' })).not.toBeInTheDocument()
     await user.click(await screen.findByRole('option', { name: mockProjects[0].name }))
 
-    expect(await screen.findByText('Nothing to change: every endpoint in this file already matches the project.')).toBeInTheDocument()
+    // Override is on by default: the endpoints the file didn't change are reset too.
+    expect(screen.getByRole('checkbox', { name: 'Override my edits' })).toBeChecked()
+    expect(
+      await screen.findByText("Override is on: 3 endpoints the file didn't change will be reset to it too, discarding any edits made in Postboy."),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Nothing to change: every endpoint in this file already matches the project.')).not.toBeInTheDocument()
     expect(requests.at(-1)?.url).toBe(`${API}/projects/${mockProjects[0].id}/openapi-import`)
-    expect(requests.at(-1)?.body).toEqual({ spec: SPEC, dry_run: true })
+    expect(requests.at(-1)?.body).toEqual({ spec: SPEC, dry_run: true, override: true })
+
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+    expect(await screen.findByText('Import complete')).toBeInTheDocument()
+    expect(screen.getByText("3 endpoints the file didn't change were reset to it too.")).toBeInTheDocument()
+    expect(requests.at(-1)?.body).toEqual({ spec: SPEC, dry_run: false, override: true })
+  })
+
+  it('keeps edits when Override is turned off', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    await screen.findByText('Import OpenAPI Document')
+    await user.click(screen.getByRole('combobox', { name: 'Destination' }))
+    await user.click(await screen.findByRole('option', { name: 'Import into existing project' }))
+    await user.click(screen.getByRole('combobox', { name: 'Existing project' }))
+    await user.click(await screen.findByRole('option', { name: mockProjects[0].name }))
+    await screen.findByText(/Override is on/)
+
+    await user.click(screen.getByRole('checkbox', { name: 'Override my edits' }))
+
+    expect(await screen.findByText('Nothing to change: every endpoint in this file already matches the project.')).toBeInTheDocument()
+    expect(screen.queryByText(/Override is on/)).not.toBeInTheDocument()
+    expect(requests.at(-1)?.body).toEqual({ spec: SPEC, dry_run: true, override: false })
 
     await user.click(screen.getByRole('button', { name: 'Import' }))
     expect(await screen.findByText('Already up to date')).toBeInTheDocument()
+    expect(requests.at(-1)?.body).toEqual({ spec: SPEC, dry_run: false, override: false })
   })
 
   it('shows why a file cannot be imported when the dry run is rejected', async () => {

@@ -3,7 +3,7 @@
 **Status:** Accepted (see *Confirmation*). Partly supersedes ADR 027 (see *What ADR 027 keeps and loses*) and supersedes the parts of `docs/source-sync.md` listed under *What ADR 027 keeps and loses*.
 **Date:** 2026-09-30
 **Phase:** 8 (Track F)
-**Amended by ADR 029 (2026-10-04):** folder placement (path scope + tag), names (method and path) and re-homing of root endpoints. **Amended by ADR 030 (2026-10-04):** the *Response* and *Resources* rules (envelopes link the bare Resource and record the shape; extra keys become endpoint fields).
+**Amended by ADR 029 (2026-10-04):** folder placement (path scope + tag), names (method and path) and re-homing of root endpoints. **Amended by ADR 030 (2026-10-04):** the *Response* and *Resources* rules (envelopes link the bare Resource and record the shape; extra keys become endpoint fields). **Amended by ADR 033 (2026-10-08):** an import resets every endpoint the document has by default (`override`, §2–§3); `override: false` keeps the rules below.
 
 ---
 

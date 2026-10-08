@@ -2,6 +2,7 @@
 
 **Status:** Design agreed with the user on 2026-09-28. **Phase 1 promoted to Phase 8 Track F** the same day (`docs/phase-8.md`); the choices this doc left to "the ADR" are settled in `docs/decisions/027-source-sync-phase-1.md`, which wins where the two differ (e.g. constraints go into the new `fields.description`, adoption applies on any push). **Phase 2 promoted 2026-10-04** as Track F9–F14 with its own design, `docs/decisions/031-source-sync-per-environment.md`, which replaces §10 below (it stores each environment's mapped contract instead of a raw-spec snapshot, and drops §10.4's per-environment base URL).
 **Simplified 2026-09-30:** `docs/decisions/028-source-sync-simplified.md` replaces the snapshot, differ, run-history, adoption, read-only-guard and folder-algorithm parts with one OpenAPI importer shared by the push and a manual file import. It is the source of truth for everything outside §4, and it narrows §1 and the §3 diagram (no snapshot, normalized hash, placement algorithm or sync-run record). Superseded here: §5.1–§5.4, §6.1, §6.2, §6.4, §7, the Resource rule in §8, §9, all of §10, §12's Phase 1 criteria about history and folder layout, D8 and D13; §6.3 still holds. §4 below is amended to match. The PMS copy of §4 still has to take the same amendment; until it does, the two copies differ.
+**Override 2026-10-08:** `docs/decisions/033-source-sync-override.md` makes every import reset the endpoints its document has by default (`override`, see §4), so people keep their edits to imported endpoints only on an import that sends `"override": false`; D7's "people own everything else" holds only then.
 **Companion doc:** `pharmacy-management-system/docs/feature/postboy-source-sync.md` covers the sending side (the PMS artisan command). The **Wire Contract** section is word-for-word the same in both docs. If you change it in one, change it in the other.
 **Audience:** the agent that turns this into a phase doc, ADRs and slices. This doc records *what* was decided and *why*. The implementation plan (file lists, migrations, slice order) is that agent's job, and it follows this repo's usual workflow (`feature-development` skill, ADRs in `docs/decisions/`).
 
@@ -80,6 +81,7 @@ Accept: application/json
 ```json
 {
   "dry_run": false,
+  "override": true,
   "environment": null,
   "source": {
     "sha": "4f1c2e9…",
@@ -96,6 +98,7 @@ Accept: application/json
 | Field | Required | Meaning |
 |---|---|---|
 | `dry_run` | no (default `false`) | Run the import and roll it back: the reply is what an apply would report, and nothing is kept, not even the integration's last-push fields. |
+| `override` | no (default `true`) | Reset every endpoint the document has to it — name, description, folder, auth, body, headers, path and query params, request DTO and response Resource fields — discarding edits made in Postboy, whether or not its contract changed (ADR 033). `false` keeps them and rewrites only changed contract parts (ADR 028 §3). The manual OpenAPI file import takes it too. |
 | `environment` | no (default `null`) | The exact (case-sensitive) name of a Postboy Environment in the integration's project, 1–255 characters, no leading or trailing whitespace. If none exists, Postboy creates it (no name mapping). `null` or omitted is the **Manual push** source (ADR 031). Each environment's contract is kept separately. Postboy marks an endpoint removed only when no environment's contract has it; the reply's `removed` also lists keys this environment's previous contract had that the document drops. The manual OpenAPI file import still rejects it. |
 | `source` | no | Metadata stored as the integration's last push (`last_source`) and with the environment's contract, and shown on the Integrations tab. Every key is optional. `app_url` is shown only. It doesn't seed a base URL (ADR 031 §5). |
 | `spec` | **yes** | The complete OpenAPI 3.x document for this API, never a partial one. Postboy computes the diff itself. |
@@ -174,7 +177,7 @@ Postboy    → path /{{tenant}}/api/v1/customers/:customer, path_params { "custo
 }
 ```
 
-`environment` echoes the request's (`null` for the Manual push). Counts and changes are relative to that environment's previous contract, or to the project's endpoints on its first push (ADR 031 §4). `status` is one of `applied` · `unchanged` (every endpoint's contract hash matches and nothing was removed, so no endpoint or Resource was written) · `dry_run` (the import ran and was rolled back). `changes[].change` is one of `added` · `changed` · `removed`. `unchanged` endpoints are only counted in `summary`, never listed. There are no field-level `details`, no `run_id` and no `adopted` change, and `warnings` is always `[]`: a sender prints its own diagnostics.
+`environment` echoes the request's (`null` for the Manual push). Counts and changes are relative to that environment's previous contract, or to the project's endpoints on its first push (ADR 031 §4). `status` is one of `applied` · `unchanged` (every endpoint's contract hash matches and nothing was removed, so no endpoint or Resource was written; with `override` on, only when the project has none of the document's endpoints to reset, ADR 033) · `dry_run` (the import ran and was rolled back). `changes[].change` is one of `added` · `changed` · `removed`. `unchanged` endpoints are only counted in `summary`, never listed. There are no field-level `details`, no `run_id` and no `adopted` change, and `warnings` is always `[]`: a sender prints its own diagnostics.
 
 **Errors** — all of them `{ "message": "…", "errors"?: {…} }`:
 

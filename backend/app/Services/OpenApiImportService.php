@@ -30,7 +30,8 @@ use Throwable;
  * updated by `source_key` instead of being duplicated, and only `added`/`changed` ones are
  * written; an import where nothing was added, changed or removed writes nothing but the missing
  * server and variable seeds. A push also stores its source's contract (an environment, or the Manual push)
- * and detects changes against it (ADR 031).
+ * and detects changes against it (ADR 031). With `override` (the default, ADR 033) every endpoint
+ * and Resource the document has is also reset to it, so edits people made to them are discarded.
  */
 class OpenApiImportService
 {
@@ -153,7 +154,9 @@ class OpenApiImportService
      * Change detection runs against the source's previous contract, or against the rows on its first
      * push and for the file import (ADR 031 §4). Rows keep the union of all sources: an `added` or
      * `changed` endpoint is rewritten only when its row is out of date, so two environments that
-     * disagree don't rewrite each other on every push.
+     * disagree don't rewrite each other on every push. An override also resets every `unchanged`
+     * endpoint, which makes the import `applied` whenever the document has an endpoint the project
+     * already has (ADR 033); the summary still counts changes against the document.
      */
     private function apply(Project $project, ImportPlan $plan, ?ProjectIntegration $integration, OpenApiImportDTO $dto): ImportResult
     {
@@ -191,6 +194,9 @@ class OpenApiImportService
             }
             if ($change === null) {
                 $summary['unchanged']++;
+                if ($dto->override) {
+                    $writes[] = [$endpoint, $row];
+                }
 
                 continue;
             }
@@ -228,10 +234,10 @@ class OpenApiImportService
             $result = new ImportResult(ImportResult::STATUS_UNCHANGED, $summary, []);
         } else {
             $sourcedResources = $this->resourceService->listSourcedForImport($project);
-            $resourceIds = $this->writeResources($project, $plan->resources, $sourcedResources, $contract['resources'], $stored?->contract['resources'] ?? null);
+            $resourceIds = $this->writeResources($project, $plan->resources, $sourcedResources, $contract['resources'], $stored?->contract['resources'] ?? null, $dto->override);
             $folderIds = [];
             foreach ($writes as [$endpoint, $row]) {
-                $this->writeEndpoint($project, $endpoint, $row, $resourceIds, $sourcedResources, $folderIds);
+                $this->writeEndpoint($project, $endpoint, $row, $resourceIds, $sourcedResources, $folderIds, $dto->override);
             }
             if ($removed->isNotEmpty()) {
                 $this->endpointService->markRemovedForImport($project, $removed->pluck('id')->all());
@@ -271,21 +277,21 @@ class OpenApiImportService
     /**
      * Every reachable component's Resource is found or created first, so fields can link to any of
      * them. Then the fields are rewritten of each one the source's contract changed (all of them on
-     * its first push and for the file import) and of each one just created (ADR 031 §4).
+     * its first push, for the file import and on an override) and of each one just created (ADR 031 §4).
      *
      * @param  list<PlannedResource>  $resources
      * @param  array<string, array{hash: string}>  $planned  the pushed contract's Resources
      * @param  array<string, array{hash: string}>|null  $previous  the source's previous contract's Resources
      * @return array<string, string> source key => Resource id
      */
-    private function writeResources(Project $project, array $resources, Collection $sourcedResources, array $planned, ?array $previous): array
+    private function writeResources(Project $project, array $resources, Collection $sourcedResources, array $planned, ?array $previous, bool $override): array
     {
         $models = [];
         $rewrite = [];
         foreach ($resources as $resource) {
             $key = $resource->sourceKey;
-            $rewrite[$key] = ! $sourcedResources->has($key) || $previous === null || ($previous[$key]['hash'] ?? null) !== $planned[$key]['hash'];
-            $models[$key] = $this->resource($project, $resource, $sourcedResources);
+            $rewrite[$key] = $override || ! $sourcedResources->has($key) || $previous === null || ($previous[$key]['hash'] ?? null) !== $planned[$key]['hash'];
+            $models[$key] = $this->resource($project, $resource, $sourcedResources, $override);
         }
         $ids = array_map(fn (Resource $resource) => $resource->id, $models);
 
@@ -309,8 +315,9 @@ class OpenApiImportService
         array $resourceIds,
         Collection $sourcedResources,
         array &$folderIds,
+        bool $override,
     ): void {
-        if ($row !== null && $row->source_hash === $planned->hash) {
+        if (! $override && $row !== null && $row->source_hash === $planned->hash) {
             // The row is current (another source may have written it already): at most its removal mark
             // goes and its folder is out of place; the rest belongs to people (ADR 031 §4).
             if ($row->source_removed_at !== null) {
@@ -325,7 +332,7 @@ class OpenApiImportService
 
         $resourceId = null;
         if ($planned->inlineResponse !== null) {
-            $inline = $this->resource($project, $planned->inlineResponse, $sourcedResources);
+            $inline = $this->resource($project, $planned->inlineResponse, $sourcedResources, $override);
             $this->fieldService->syncForImport($project, $inline, $this->fieldDTOs($planned->inlineResponse->fields, $resourceIds));
             $resourceId = $inline->id;
         } elseif ($planned->responseResourceKey !== null) {
@@ -333,8 +340,8 @@ class OpenApiImportService
         }
 
         // Contract parts (ADR 028 §3). Path-param values the user typed are kept; query params only
-        // gain the keys they don't have yet.
-        $currentPathParams = $row?->getAttribute('path_params');
+        // gain the keys they don't have yet. An override keeps neither (ADR 033).
+        $currentPathParams = $override ? null : $row?->getAttribute('path_params');
         $currentPathParams = is_array($currentPathParams) ? $currentPathParams : [];
         $pathParams = [];
         foreach ($planned->pathParamKeys as $key) {
@@ -349,9 +356,22 @@ class OpenApiImportService
             'response_wrapped' => $planned->responseWrapped,
             'request_schema_id' => null,
         ];
-        $queryParams = $this->queryParams($row, $planned);
-        if ($queryParams !== null) {
+        $queryParams = $this->queryParams($override ? null : $row, $planned);
+        if ($queryParams !== null || ($override && $row !== null)) {
             $contract['query_params'] = $queryParams;
+        }
+        if ($override && $row !== null) {
+            // Everything else a new endpoint gets from the document, and nothing people added.
+            $contract = [
+                ...$contract,
+                'name' => $planned->name,
+                'description' => $planned->description,
+                'auth_type' => $planned->authNone ? AuthType::None->value : AuthType::Inherit->value,
+                'auth_config' => null,
+                'headers' => null,
+                'body' => $planned->body,
+                'body_mode' => $planned->bodyMode,
+            ];
         }
 
         if ($row === null) {
@@ -366,7 +386,14 @@ class OpenApiImportService
             ]), $planned->key, $planned->hash);
         } else {
             $endpoint = $this->endpointService->updateContractForImport($project, $row, EndpointDTO::fromArray($contract), $planned->hash);
-            if ($this->isMisplaced($row, $planned)) {
+            if ($override) {
+                // Back into the document's folder wherever people moved it; its place among its
+                // siblings is kept while it stays in that folder.
+                $folderId = $this->folder($project, $planned->folderPath, $folderIds);
+                if ($endpoint->folder_id !== $folderId) {
+                    $this->endpointService->placeInFolderForImport($project, $endpoint, $folderId);
+                }
+            } elseif ($this->isMisplaced($row, $planned)) {
                 $this->endpointService->placeInFolderForImport($project, $endpoint, $this->folder($project, $planned->folderPath, $folderIds));
             }
         }
@@ -380,6 +407,9 @@ class OpenApiImportService
             ? $this->requestDTOService->findOwnedForImport($project, $endpoint)
             : $this->requestDTOService->findOrCreateOwnedForImport($project, $endpoint);
         if ($requestDTO !== null) {
+            if ($override) {
+                $this->requestDTOService->resetForImport($project, $requestDTO);
+            }
             $this->fieldService->syncForImport($project, $requestDTO, $this->fieldDTOs($planned->requestFields, $resourceIds));
         }
     }
@@ -406,13 +436,16 @@ class OpenApiImportService
         return $added === [] ? null : [...$rows, ...$added];
     }
 
-    private function resource(Project $project, PlannedResource $planned, Collection $sourcedResources): Resource
+    /** Finds or creates the planned Resource; an override also resets the name of one that exists. */
+    private function resource(Project $project, PlannedResource $planned, Collection $sourcedResources, bool $override): Resource
     {
         /** @var \App\Models\Resource|null $resource */
         $resource = $sourcedResources->get($planned->sourceKey);
         if ($resource === null) {
             $resource = $this->resourceService->createForImport($project, $planned->sourceKey, $planned->name, $planned->fallbackName);
             $sourcedResources->put($planned->sourceKey, $resource);
+        } elseif ($override) {
+            $this->resourceService->resetForImport($project, $resource, $planned->name, $planned->fallbackName);
         }
 
         return $resource;

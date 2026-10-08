@@ -31,10 +31,10 @@ export function EndpointSourceBadges({ source }: { source: EndpointSource | null
             <span className="font-medium text-foreground">Imported from an OpenAPI contract</span>
             <span className="font-mono text-[11px] text-muted-foreground break-all">{source.key}</span>
             <p className="text-muted-foreground leading-relaxed">
-              The next import that changes this endpoint&rsquo;s contract rewrites its method, path,
-              path parameters, request schema and response Resource. Its name, auth, body, headers
-              and examples stay as you left them, and so does its folder, unless the endpoint is at
-              the project root: an import files it back into its folder.
+              By default the next import resets this endpoint to the contract — name, folder, auth,
+              body, headers, parameters, request schema and response Resource — discarding your edits;
+              its examples and history stay. An import with Override turned off only rewrites the
+              method, path, parameters, request schema and response Resource when the contract changed.
             </p>
           </div>
         </PopoverContent>

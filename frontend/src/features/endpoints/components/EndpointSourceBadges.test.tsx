@@ -18,7 +18,7 @@ describe('EndpointSourceBadges', () => {
 
     expect(await screen.findByText('Imported from an OpenAPI contract')).toBeInTheDocument()
     expect(screen.getByText('GET /users/{}')).toBeInTheDocument()
-    expect(screen.getByText(/rewrites its method, path, path parameters, request schema and response Resource/)).toBeInTheDocument()
+    expect(screen.getByText(/By default the next import resets this endpoint to the contract/)).toBeInTheDocument()
   })
 
   it('adds "Removed from source" for an endpoint the last push no longer included, reachable by keyboard', async () => {

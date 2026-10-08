@@ -3,6 +3,7 @@
 **Status:** Accepted (see *Confirmation*). Replaces `docs/source-sync.md` §10 (Phase 2), which assumed the Phase 1 snapshots that ADR 028 removed. Amends ADR 028 §2 (change detection and removals for a push with an `environment`) and ADR 027 §1 (`environment` is no longer a 422 on the push).
 **Date:** 2026-10-04
 **Phase:** 8 (Track F)
+**Amended by ADR 033 (2026-10-08):** by default (`override`) a push resets every endpoint its document has, so the last environment to push wins; §4's "don't rewrite each other" holds for `override: false`.
 
 ---
 

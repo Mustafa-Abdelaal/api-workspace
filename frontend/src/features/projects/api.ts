@@ -216,11 +216,13 @@ export async function searchUsers(q: string): Promise<{ id: string; name: string
 export type OpenApiImportTarget = { mode: 'existing'; projectId: string } | { mode: 'new'; name: string }
 
 /** Runs the OpenAPI importer as the signed-in user (ADR 028 §1). A dry run is the real import rolled
- *  back; a new project is created in the same transaction as the import. */
+ *  back; a new project is created in the same transaction as the import. `override` resets every
+ *  endpoint the file has to it, discarding edits (ADR 033). */
 export async function importOpenApi(
   target: OpenApiImportTarget,
   body: OpenApiImportBody,
   dryRun: boolean,
+  override: boolean,
 ): Promise<OpenApiImportResult> {
   const res = await apiFetch<{ data: OpenApiImportResult }>(
     target.mode === 'existing' ? `/projects/${target.projectId}/openapi-import` : '/openapi-import',
@@ -229,6 +231,7 @@ export async function importOpenApi(
       body: JSON.stringify({
         ...body,
         dry_run: dryRun,
+        override,
         ...(target.mode === 'new' && { name: target.name }),
       }),
     },

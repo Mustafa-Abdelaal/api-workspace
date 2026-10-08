@@ -211,12 +211,12 @@ class IntegrationSyncControllerTest extends TestCase
 
     public function test_pushing_the_same_document_again_is_unchanged_and_writes_nothing(): void
     {
-        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200);
         $before = $this->endpoint('POST /{}/api/v1/customers')->updated_at;
         $fieldIds = Field::orderBy('id')->pluck('id')->all();
 
         $this->travel(5)->minutes();
-        $this->push(['spec' => $this->spec(extra: ['info' => ['title' => 'RX', 'version' => '9.9.9']])])
+        $this->push(['override' => false, 'spec' => $this->spec(extra: ['info' => ['title' => 'RX', 'version' => '9.9.9']])])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'unchanged')
             ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 3])
@@ -230,7 +230,7 @@ class IntegrationSyncControllerTest extends TestCase
 
     public function test_a_changed_contract_is_rewritten_and_what_people_own_is_kept(): void
     {
-        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200);
         $mine = Folder::factory()->create(['project_id' => $this->project->id, 'name' => 'Mine']);
         $show = $this->endpoint('GET /{}/api/v1/customers/{}');
         $show->update([
@@ -250,7 +250,7 @@ class IntegrationSyncControllerTest extends TestCase
         $schemas['CustomerResource']['properties']['email'] = ['type' => 'string', 'format' => 'email'];
         unset($schemas['CustomerResource']['properties']['born_on']);
 
-        $this->push(['spec' => $this->spec($paths, $schemas)])
+        $this->push(['override' => false, 'spec' => $this->spec($paths, $schemas)])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
             // Both customer endpoints use the changed component; the health check doesn't.
@@ -274,9 +274,57 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertFalse($customerResource->fields()->where('name', 'born_on')->exists());
     }
 
-    public function test_an_endpoint_whose_folder_was_deleted_goes_back_into_its_folder(): void
+    public function test_by_default_a_push_resets_every_imported_endpoint_and_resource_to_the_document(): void
     {
         $this->push(['spec' => $this->spec()])->assertStatus(200);
+        // Not `order`: an endpoint filed back into its folder goes last among its siblings.
+        $columns = ['name', 'description', 'folder_id', 'auth_type', 'auth_config', 'body', 'body_mode', 'path_params', 'query_params', 'headers', 'request_schema_id'];
+        $show = $this->endpoint('GET /{}/api/v1/customers/{}');
+        $store = $this->endpoint('POST /{}/api/v1/customers');
+        $imported = [$show->only($columns), $store->only($columns)];
+        $resourceName = $this->resource('schema:CustomerResource')->name;
+
+        $mine = Folder::factory()->create(['project_id' => $this->project->id, 'name' => 'Mine']);
+        $show->update([
+            'name' => 'My customer lookup',
+            'description' => 'Mine',
+            'folder_id' => $mine->id,
+            'auth_type' => 'bearer',
+            'auth_config' => ['token' => '{{token}}'],
+            'path_params' => ['customer' => '42'],
+            'query_params' => [['key' => 'debug', 'value' => '1', 'enabled' => true]],
+            'headers' => [['key' => 'X-Mine', 'value' => '1', 'enabled' => true]],
+            'request_schema_id' => RequestDTO::where('endpoint_id', $store->id)->value('id'),
+        ]);
+        $store->update(['body' => '{"mine":true}', 'body_mode' => 'raw']);
+        $store->requestDTO->update(['description' => 'Mine']);
+        $this->fieldOf($store->requestDTO, 'age')->update(['description' => 'Mine']);
+        $store->requestDTO->fields()->create(['name' => 'mine', 'type' => 'string', 'required' => false, 'nullable' => false]);
+        $this->resource('schema:CustomerResource')->update(['name' => 'My customers', 'description' => 'Mine']);
+        $this->resource('schema:CustomerResource')->fields()->create(['name' => 'note', 'type' => 'string', 'required' => false, 'nullable' => false]);
+        $handMade = Endpoint::factory()->create(['project_id' => $this->project->id, 'name' => 'Hand made']);
+
+        // The same document: nothing changed in it, but every endpoint it has is reset.
+        $this->push(['spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied')
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 3])
+            ->assertJsonPath('data.changes', []);
+
+        $this->assertSame($imported, [$show->fresh()->only($columns), $store->fresh()->only($columns)]);
+        $this->assertNull($store->fresh()->requestDTO->description);
+        $this->assertNull($this->fieldOf($store->fresh()->requestDTO, 'age')->description);
+        $this->assertFalse($store->fresh()->requestDTO->fields()->where('name', 'mine')->exists());
+        $customerResource = $this->resource('schema:CustomerResource');
+        $this->assertSame([$resourceName, null], [$customerResource->name, $customerResource->description]);
+        $this->assertFalse($customerResource->fields()->where('name', 'note')->exists());
+        $this->assertSame('Hand made', $handMade->fresh()->name, 'an endpoint the import did not make is left alone');
+        $this->assertSame('applied', $this->integration->fresh()->last_status);
+    }
+
+    public function test_an_endpoint_whose_folder_was_deleted_goes_back_into_its_folder(): void
+    {
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200);
         $show = $this->endpoint('GET /{}/api/v1/customers/{}');
         $store = $this->endpoint('POST /{}/api/v1/customers');
         $show->update(['name' => 'My lookup', 'body' => '{"mine":true}']);
@@ -284,7 +332,7 @@ class IntegrationSyncControllerTest extends TestCase
         Folder::where('project_id', $this->project->id)->where('name', 'Tenant')->firstOrFail()->delete();
         $this->assertNull($show->fresh()->folder_id);
 
-        $this->push(['spec' => $this->spec()])
+        $this->push(['override' => false, 'spec' => $this->spec()])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
             ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 0, 'unchanged' => 1])
@@ -299,25 +347,25 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertSame([0, 1], [$show->fresh()->order, $store->fresh()->order]);
 
         // Placed again, the next push has nothing to do.
-        $this->push(['spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
     }
 
     public function test_an_endpoint_a_person_moved_into_another_folder_stays_there(): void
     {
-        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200);
         $mine = Folder::factory()->create(['project_id' => $this->project->id, 'name' => 'Mine']);
         $this->endpoint('GET /{}/api/v1/customers/{}')->update(['folder_id' => $mine->id]);
 
-        $this->push(['spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
 
         $this->assertSame($mine->id, $this->endpoint('GET /{}/api/v1/customers/{}')->folder_id);
     }
 
     public function test_an_endpoint_the_document_gives_no_folder_stays_at_the_root(): void
     {
-        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200);
 
-        $this->push(['spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
 
         $this->assertNull($this->endpoint('GET /api/health')->folder_id);
     }
@@ -369,22 +417,22 @@ class IntegrationSyncControllerTest extends TestCase
 
     public function test_removed_operations_are_marked_once_and_cleared_when_they_return(): void
     {
-        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200);
         $paths = $this->paths();
         unset($paths['/api/health']);
 
-        $this->push(['spec' => $this->spec($paths)])
+        $this->push(['override' => false, 'spec' => $this->spec($paths)])
             ->assertStatus(200)
             ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 1, 'unchanged' => 2])
             ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'removed', 'name' => 'Health']]);
         $this->assertNotNull($this->endpoint('GET /api/health')->source_removed_at, 'marked, never deleted');
 
-        $this->push(['spec' => $this->spec($paths)])
+        $this->push(['override' => false, 'spec' => $this->spec($paths)])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'unchanged')
             ->assertJsonPath('data.summary.removed', 0);
 
-        $this->push(['spec' => $this->spec()])
+        $this->push(['override' => false, 'spec' => $this->spec()])
             ->assertStatus(200)
             ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'changed', 'name' => 'Health']]);
         $this->assertNull($this->endpoint('GET /api/health')->source_removed_at);
@@ -572,7 +620,7 @@ class IntegrationSyncControllerTest extends TestCase
         $capitalized = Environment::factory()->create(['project_id' => $this->project->id, 'name' => 'Production']);
         EnvironmentVariable::create(['environment_id' => $capitalized->id, 'key' => 'token', 'value' => 'secret']);
 
-        $this->push(['environment' => 'production', 'source' => ['sha' => 'abc123', 'app_url' => 'https://rx.example.com'], 'spec' => $this->spec()])
+        $this->push(['override' => false, 'environment' => 'production', 'source' => ['sha' => 'abc123', 'app_url' => 'https://rx.example.com'], 'spec' => $this->spec()])
             ->assertStatus(200)
             ->assertJsonPath('data.environment', 'production')
             ->assertJsonPath('data.summary.added', 3);
@@ -592,7 +640,7 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertSame('schema:CustomerResource', $contract->contract['endpoints']['GET /{}/api/v1/customers/{}']['response']['resource']);
         $this->assertArrayHasKey('schema:CustomerResource', $contract->contract['resources']);
 
-        $this->push(['environment' => 'production', 'spec' => $this->spec()])
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec()])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'unchanged');
         $this->assertSame(1, $this->environmentsNamed('production')->count(), 'the second push finds it');
@@ -613,28 +661,28 @@ class IntegrationSyncControllerTest extends TestCase
 
     public function test_each_environment_compares_with_its_own_contract_and_removal_needs_every_source(): void
     {
-        $this->push(['environment' => 'production', 'spec' => $this->spec($this->pathsWithoutHealth())])
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec($this->pathsWithoutHealth())])
             ->assertJsonPath('data.summary', ['added' => 2, 'changed' => 0, 'removed' => 0, 'unchanged' => 0]);
 
         // Development's first push compares with the rows, so only health is new.
-        $this->push(['environment' => 'development', 'spec' => $this->spec()])
+        $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec()])
             ->assertJsonPath('data.summary', ['added' => 1, 'changed' => 0, 'removed' => 0, 'unchanged' => 2]);
 
         // Production still lacks health; development has it, so it isn't removed.
-        $this->push(['environment' => 'production', 'spec' => $this->spec($this->pathsWithoutHealth())])
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec($this->pathsWithoutHealth())])
             ->assertJsonPath('data.status', 'unchanged');
         $this->assertNull($this->endpoint('GET /api/health')->source_removed_at);
 
         // Development drops the show endpoint production still has: reported, not marked.
         $paths = $this->paths();
         unset($paths['/{tenant}/api/v1/customers/{customer}']);
-        $this->push(['environment' => 'development', 'spec' => $this->spec($paths)])
+        $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec($paths)])
             ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 1, 'unchanged' => 2])
             ->assertJsonPath('data.changes', [['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'removed', 'name' => 'Show customer']]);
         $this->assertNull($this->endpoint('GET /{}/api/v1/customers/{}')->source_removed_at);
 
         // Development drops health, which no other source has: reported and marked.
-        $this->push(['environment' => 'development', 'spec' => $this->spec($this->pathsWithoutHealth())])
+        $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec($this->pathsWithoutHealth())])
             ->assertJsonPath('data.changes', [
                 ['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'added', 'name' => 'Show customer'],
                 ['key' => 'GET /api/health', 'change' => 'removed', 'name' => 'Health'],
@@ -642,16 +690,16 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertNotNull($this->endpoint('GET /api/health')->source_removed_at);
 
         // A key that comes back is `changed` and loses its mark.
-        $this->push(['environment' => 'production', 'spec' => $this->spec()])
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec()])
             ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'changed', 'name' => 'Health']]);
         $this->assertNull($this->endpoint('GET /api/health')->source_removed_at);
     }
 
     public function test_the_manual_push_is_a_source_and_a_first_push_reports_only_what_it_marks(): void
     {
-        $this->push(['spec' => $this->spec()])->assertJsonPath('data.summary.added', 3);
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertJsonPath('data.summary.added', 3);
 
-        $this->push(['environment' => 'development', 'spec' => $this->spec($this->pathsWithoutHealth())])
+        $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec($this->pathsWithoutHealth())])
             ->assertJsonPath('data.status', 'unchanged')
             ->assertJsonPath('data.summary.removed', 0);
         $this->assertNull($this->endpoint('GET /api/health')->source_removed_at, 'the Manual push still has it');
@@ -660,17 +708,17 @@ class IntegrationSyncControllerTest extends TestCase
 
     public function test_environments_that_disagree_do_not_rewrite_each_other(): void
     {
-        $this->push(['environment' => 'production', 'spec' => $this->spec()])->assertStatus(200);
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec()])->assertStatus(200);
         $withWallet = $this->schemas();
         $withWallet['CustomerResource']['properties']['wallet'] = ['type' => 'number'];
 
-        $this->push(['environment' => 'development', 'spec' => $this->spec(schemas: $withWallet)])
+        $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec(schemas: $withWallet)])
             ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 0, 'unchanged' => 1]);
         $developmentHash = $this->endpoint('GET /{}/api/v1/customers/{}')->source_hash;
         $this->fieldOf($this->resource('schema:CustomerResource'), 'wallet');
 
         // Production's contract hasn't changed: nothing is reported and nothing is rewritten back.
-        $this->push(['environment' => 'production', 'spec' => $this->spec()])
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec()])
             ->assertJsonPath('data.status', 'unchanged');
         $this->assertSame($developmentHash, $this->endpoint('GET /{}/api/v1/customers/{}')->source_hash);
         $this->fieldOf($this->resource('schema:CustomerResource'), 'wallet');
@@ -683,7 +731,7 @@ class IntegrationSyncControllerTest extends TestCase
         );
         $reworded = $this->schemas();
         $reworded['CustomerResource']['properties']['name']['description'] = 'The full legal name';
-        $this->push(['environment' => 'development', 'spec' => $this->spec(schemas: $reworded)])->assertStatus(200);
+        $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec(schemas: $reworded)])->assertStatus(200);
         $this->assertSame(
             $this->contractOf('production')->contract['endpoints'][$show]['compare_hash'],
             $this->contractOf('development')->contract['endpoints'][$show]['compare_hash'],
@@ -696,20 +744,20 @@ class IntegrationSyncControllerTest extends TestCase
 
     public function test_a_resource_is_rewritten_only_when_it_changed_in_the_sources_contract(): void
     {
-        $this->push(['environment' => 'production', 'spec' => $this->spec()])->assertStatus(200);
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec()])->assertStatus(200);
         $this->resource('schema:CustomerResource')->fields()->create(['name' => 'note', 'type' => 'string', 'required' => false, 'nullable' => false]);
 
         // Only health changes: CustomerResource is the same in production's contract, so it is left alone.
         $paths = $this->paths();
         $paths['/api/health']['get']['parameters'] = [['name' => 'verbose', 'in' => 'query', 'schema' => ['type' => 'boolean']]];
-        $this->push(['environment' => 'production', 'spec' => $this->spec($paths)])
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec($paths)])
             ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'changed', 'name' => 'Health']]);
         $this->fieldOf($this->resource('schema:CustomerResource'), 'note');
 
         // CustomerResource changes: its fields follow the contract again.
         $schemas = $this->schemas();
         $schemas['CustomerResource']['properties']['wallet'] = ['type' => 'number'];
-        $this->push(['environment' => 'production', 'spec' => $this->spec($paths, $schemas)])->assertStatus(200);
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec($paths, $schemas)])->assertStatus(200);
         $this->fieldOf($this->resource('schema:CustomerResource'), 'wallet');
         $this->assertFalse($this->resource('schema:CustomerResource')->fields()->where('name', 'note')->exists());
     }
@@ -718,29 +766,29 @@ class IntegrationSyncControllerTest extends TestCase
     {
         $paths = $this->paths();
         unset($paths['/{tenant}/api/v1/customers']);
-        $this->push(['environment' => 'production', 'spec' => $this->spec($paths)])->assertJsonPath('data.summary.added', 2);
-        $this->push(['environment' => 'development', 'spec' => $this->spec()])->assertJsonPath('data.summary.added', 1);
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec($paths)])->assertJsonPath('data.summary.added', 2);
+        $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec()])->assertJsonPath('data.summary.added', 1);
         $age = $this->fieldOf($this->endpoint('POST /{}/api/v1/customers')->requestDTO, 'age');
         $age->update(['description' => 'Mine']);
 
         // New to production, but development already wrote this very contract: only reported.
-        $this->push(['environment' => 'production', 'spec' => $this->spec()])
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec()])
             ->assertJsonPath('data.changes', [['key' => 'POST /{}/api/v1/customers', 'change' => 'added', 'name' => 'Create customer']]);
         $this->assertSame('Mine', $age->fresh()->description);
     }
 
     public function test_a_returning_key_whose_row_is_current_only_loses_its_mark(): void
     {
-        $this->push(['environment' => 'development', 'spec' => $this->spec()])->assertStatus(200);
+        $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec()])->assertStatus(200);
         $paths = $this->paths();
         unset($paths['/{tenant}/api/v1/customers']);
-        $this->push(['environment' => 'development', 'spec' => $this->spec($paths)])->assertJsonPath('data.summary.removed', 1);
+        $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec($paths)])->assertJsonPath('data.summary.removed', 1);
         $endpoint = $this->endpoint('POST /{}/api/v1/customers');
         $this->assertNotNull($endpoint->source_removed_at);
         $age = $this->fieldOf($endpoint->requestDTO, 'age');
         $age->update(['description' => 'Mine']);
 
-        $this->push(['environment' => 'development', 'spec' => $this->spec()])
+        $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec()])
             ->assertJsonPath('data.changes', [['key' => 'POST /{}/api/v1/customers', 'change' => 'changed', 'name' => 'Create customer']]);
         $this->assertNull($endpoint->fresh()->source_removed_at);
         $this->assertSame('Mine', $age->fresh()->description);
@@ -824,6 +872,7 @@ class IntegrationSyncControllerTest extends TestCase
         }
         $this->assertSame(0, Environment::count(), 'a rejected environment is not created');
         $this->push(['dry_run' => 'maybe', 'spec' => $this->spec()])->assertStatus(422)->assertJsonValidationErrors(['dry_run']);
+        $this->push(['override' => 'maybe', 'spec' => $this->spec()])->assertStatus(422)->assertJsonValidationErrors(['override']);
         $this->push(['source' => ['abc123'], 'spec' => $this->spec()])->assertStatus(422)->assertJsonValidationErrors(['source']);
         $this->push(['source' => ['sha' => ['nested']], 'spec' => $this->spec()])->assertStatus(422)->assertJsonValidationErrors(['source.sha']);
         $this->push(['spec' => ['openapi' => '3.1.0', 'paths' => ['/a']]])
