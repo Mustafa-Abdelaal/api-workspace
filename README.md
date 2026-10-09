@@ -330,7 +330,7 @@ Open an endpoint tab, then use the sub-tabs in the request panel:
 
 ## Workflows & Concurrency Testing
 
-**Workflows** (called "Scenario Suites" in the API/database — the UI copy was renamed to "Workflow" as it better describes what the feature actually does) are the platform's tool for two related jobs: chaining several requests together into a repeatable sequence (e.g. register → log in → create a resource), and **firing the same request from many simultaneous threads to hunt for race conditions** — duplicate-prevention bugs, lock contention, and transaction leakage that a single request can never expose.
+**Workflows** are the platform's tool for two related jobs: chaining several requests together into a repeatable sequence (e.g. register → log in → create a resource), and **firing the same request from many simultaneous threads to hunt for race conditions** — duplicate-prevention bugs, lock contention, and transaction leakage that a single request can never expose.
 
 ### The mental model
 

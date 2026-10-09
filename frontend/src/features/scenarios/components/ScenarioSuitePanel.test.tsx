@@ -39,7 +39,7 @@ describe('ScenarioSuitePanel', () => {
   it('renders suite list after fetch, with thread/step summary', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => expect(screen.getByText('Coupon Race')).toBeInTheDocument())
-    expect(screen.getByText('5× · 1 step')).toBeInTheDocument()
+    expect(screen.getByText('5 threads · 1 step')).toBeInTheDocument()
   })
 
   // The name truncates in a narrow sidebar; the full name stays reachable on hover (UI-07).

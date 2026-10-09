@@ -676,14 +676,14 @@ export function WorkspacePage() {
         return
       }
 
-      // Ctrl+Shift+S — scroll the sidebar to the Scenario Suites section
+      // Ctrl+Shift+S — scroll the sidebar to the Workflows section
       if (e.shiftKey && e.key === 'S') {
         e.preventDefault()
         triggerScenarioPanel()
         return
       }
 
-      // Ctrl+Shift+R — open + run the active scenario suite
+      // Ctrl+Shift+R — open + run the active workflow
       if (e.shiftKey && e.key === 'R') {
         e.preventDefault()
         triggerRunActiveScenarioSuite()

@@ -275,7 +275,7 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
         <span className="flex-1 truncate font-mono text-foreground" title={suite.name}>{suite.name}</span>
       </button>
       <span className="text-[10px] text-muted-foreground shrink-0">
-        {suite.thread_count}× · {suite.steps.length} step{suite.steps.length === 1 ? '' : 's'}
+        {suite.thread_count} thread{suite.thread_count === 1 ? '' : 's'} · {suite.steps.length} step{suite.steps.length === 1 ? '' : 's'}
       </span>
       {/* Same tray as EndpointRow: zero width at rest instead of opacity-0, so the hidden
           actions neither squeeze the name nor take clicks while invisible (UI-01). */}

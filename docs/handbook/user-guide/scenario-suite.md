@@ -1,8 +1,8 @@
-# Workflows (Scenario Suites) — User Guide
+# Workflows — User Guide
 
 > Prefer pictures? [Workflows & the Concurrency Fixture — A Visual Walkthrough](visual-guide-workflows.md) builds one of these end to end with real screenshots, including what genuine multi-worker parallelism catches that a single-worker dev server can't.
 
-> The app calls this feature **Workflow** everywhere in its interface. The database and API call it a **Scenario Suite** — same feature, and you'll see that name if you ever go looking at raw history data or exports. This guide uses "Workflow" throughout.
+> The feature is called **Workflow** everywhere in the app. Only its API routes and database tables still use the older name `scenario-suites`, which you'd see in raw API responses.
 
 A Workflow does two related jobs:
 

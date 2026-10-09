@@ -66,22 +66,6 @@ Either way, correct the Overview help text.
 
 ---
 
-## ⚑ Make the concurrency pillar findable (UX-scenario-pillar-buried)
-
-**Found:** 2026-10-05 by `/ux-audit` ([report](audits/2026-10-05-ux-audit/findings.md#ux-scenario-pillar-buried--the-concurrency-pillar-is-buried-and-mislabelled))
-
-**Problem:** Scenario Suites — one of the two reasons Postboy exists (PRODUCT.md) — appear as a "Workflows" list below the whole endpoint tree, so with a large project they're off-screen; rows read `1× · 0 steps`; the UI says "Workflow" while PRODUCT.md and the handbook say "Scenario Suite"; the workspace empty state's three cards never mention concurrency (its Examples card calls examples "replayable scenarios").
-
-**Options:**
-- **A (recommended):** one term everywhere (UI and PRODUCT.md agree), `1 thread · 0 steps` copy, Resources/Workflows pinned as collapsible sections above the scrolling tree, and a Scenario Suite card on the empty state.
-- **B:** keep the layout; rename and fix the row copy only.
-
-**Size:** L (sidebar IA + vocabulary across UI and docs).
-
-**Decision needed:** which term ("Scenario Suite" or "Workflow"), and whether the sidebar sections move.
-
----
-
 ## ⚑ Use or drop the server's active environment (UX-variables-server-active-env-ignored)
 
 **Found:** 2026-10-05 by `/ux-audit` ([report](audits/2026-10-05-ux-audit/findings.md#ux-variables-server-active-env-ignored--the-servers-active-environment-is-written-but-never-read))
@@ -176,7 +160,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-sidebar-delete-confirm-escape | P3 | M | Power | Inline project/workflow delete confirms ignore Escape and say Yes/No; move to the shared AlertDialog | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-sidebar-delete-confirm-escape--inline-delete-confirmations-ignore-escape-and-say-yesno) |
 | UX-response-duplicate-extract-cta | P3 | S | Beginner | "Extract as Resource" button and "Save as Resource" banner are the same action under two names | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-response-duplicate-extract-cta--one-action-three-names-two-buttons) |
 | UX-response-extract-nonjson | P3 | S | Beginner | "Extract as Resource" and the "Save as Resource" banner are offered for an HTML 2xx response; gate on a JSON body, together with the duplicate-CTA call | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-response-extract-nonjson--save-as-resource-is-offered-for-an-html-response) |
-| UX-workspace-empty-state-cards | P3 | S | Beginner | Generic three-card empty state with off-palette icons; follows the ⚑ Scenario Suite decision | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-workspace-empty-state-cards--the-project-empty-state-is-generic-and-off-palette) |
+| UX-workspace-empty-state-cards | P3 | S | Beginner | Generic three-card empty state with off-palette icons (the Workflow rename is done; the sidebar placement was not asked for) | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-workspace-empty-state-cards--the-project-empty-state-is-generic-and-off-palette) |
 | UX-request-default-subtab | P3 | S | Power | Request sub-tab opens on Headers even for a POST with a body | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-request-default-subtab--the-request-sub-tab-opens-on-headers-even-for-a-post-with-a-body) |
 | UX-sidebar-lattice-texture | P3 | S | Both | Decorative lattice texture behind the response JSON | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-sidebar-lattice-texture--decorative-lattice-texture-behind-sidebar-and-json) |
 | UX-perf-no-route-splitting | P3 | M | Both | One 1.37 MB entry chunk; lazy-loading Admin/Profile was measured at 2% and reverted — a real fix is a measured bundle pass (vendor chunks, lazy heavy dialogs), or leave it | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-perf-no-route-splitting--the-entry-bundle-is-one-137-mb-chunk-and-route-splitting-barely-dents-it) |

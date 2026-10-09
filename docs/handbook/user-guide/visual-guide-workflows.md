@@ -153,7 +153,7 @@ one `201` and exactly forty-nine `409`s across all 50 threads:
 
 ![The bottom of step 3: Batch — status distribution section with two rules — "Status 201 count = 1" and "Status 409 count = 49" — plus the Per-thread rules and Extract Variables sections, both empty](images/workflows/07-step-race-assertions.png)
 
-Save the Workflow (**Create**). It's now listed in the sidebar as `1× · 3 steps` — the workflow-level
+Save the Workflow (**Create**). It's now listed in the sidebar as `1 thread · 3 steps` — the workflow-level
 thread count stays `1`; only step 3's own override is `50`.
 
 ---
