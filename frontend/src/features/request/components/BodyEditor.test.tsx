@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -37,6 +37,28 @@ function renderEditor(method: HttpMethod = 'POST') {
 describe('BodyEditor', () => {
   beforeEach(() => {
     resetUIStore()
+  })
+
+  // ── Keyboard navigation of the Form / Urlencoded / Raw strip ───────────────
+
+  it('arrow keys move focus along the body-mode tabs without switching mode; Enter opens the focused one', async () => {
+    const user = userEvent.setup()
+    seedDraftJson('{"a":1}')
+    useUIStore.setState({ bodyModes: { [TAB_ID]: 'form' } })
+    renderEditor('POST')
+    const strip = within(screen.getByRole('tablist', { name: 'Body input mode' }))
+    strip.getByRole('tab', { name: 'Form' }).focus()
+
+    await user.keyboard('{ArrowRight}')
+    expect(strip.getByRole('tab', { name: 'Urlencoded' })).toHaveFocus()
+    // Passing over Urlencoded must not rewrite the Content-Type header or change the mode.
+    expect(useUIStore.getState().bodyModes[TAB_ID]).toBe('form')
+    expect(useUIStore.getState().requestDrafts[TAB_ID].headers[0].value).toBe('application/json')
+
+    await user.keyboard('{ArrowRight}')
+    expect(strip.getByRole('tab', { name: 'Raw' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(useUIStore.getState().bodyModes[TAB_ID]).toBe('raw')
   })
 
   // ── Visibility by method ───────────────────────────────────────────────────

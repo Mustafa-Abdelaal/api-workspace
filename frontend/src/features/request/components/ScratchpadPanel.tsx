@@ -12,6 +12,7 @@ import { ParamsEditor } from './ParamsEditor'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import type { JournalEntry } from '@/types/execution'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 const TAB_ID = 'scratchpad'
 const MIN_REQUEST_HEIGHT = 100
@@ -140,7 +141,7 @@ export function ScratchpadPanel() {
         {/* ── Sub-tab strip ───────────────────────────────────────────────── */}
         <div
           className="flex items-center h-8 border-b border-border px-3 gap-0.5 shrink-0"
-          role="tablist"
+          role="tablist" onKeyDown={handleTablistKeyDown}
           aria-label="Request sections"
         >
           {(['params', 'headers', 'body'] as SubTab[]).map((t) => (

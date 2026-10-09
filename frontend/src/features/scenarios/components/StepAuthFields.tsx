@@ -114,7 +114,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
           <div className="flex flex-col gap-1">
             <Label className="text-[10px] text-muted-foreground">Token</Label>
             <VariableInput
-              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
               placeholder="{{access_token}} or paste literal token"
               value={authConfig?.token ?? ''}
               onChange={(v) => patchConfig({ token: v || undefined })}
@@ -141,7 +141,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
           <div className="flex flex-col gap-1">
             <Label className="text-[10px] text-muted-foreground">Username</Label>
             <VariableInput
-              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
               placeholder="{{username}} or literal value"
               value={authConfig?.username ?? ''}
               onChange={(v) => patchConfig({ username: v || undefined })}
@@ -152,7 +152,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
           <div className="flex flex-col gap-1">
             <Label className="text-[10px] text-muted-foreground">Password</Label>
             <VariableInput
-              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
               placeholder="{{password}} or literal value"
               value={authConfig?.password ?? ''}
               onChange={(v) => patchConfig({ password: v || undefined })}
@@ -168,7 +168,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
           <div className="flex flex-col gap-1">
             <Label className="text-[10px] text-muted-foreground">Key Variable</Label>
             <VariableInput
-              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
               placeholder="api_key"
               value={authConfig?.keyVariable ?? ''}
               onChange={(v) => patchConfig({ keyVariable: v || undefined })}
@@ -201,7 +201,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
             <div className="flex flex-col gap-1">
               <Label className="text-[10px] text-muted-foreground">Header Name</Label>
               <VariableInput
-                className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+                className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
                 placeholder="X-API-Key"
                 value={authConfig?.keyHeader ?? ''}
                 onChange={(v) => patchConfig({ keyHeader: v || undefined })}
@@ -213,7 +213,7 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
             <div className="flex flex-col gap-1">
               <Label className="text-[10px] text-muted-foreground">Query Param Name</Label>
               <VariableInput
-                className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+                className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
                 placeholder="api_key"
                 value={authConfig?.keyParamName ?? ''}
                 onChange={(v) => patchConfig({ keyParamName: v || undefined })}

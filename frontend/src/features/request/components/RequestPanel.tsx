@@ -41,6 +41,7 @@ import type { ExecutionRequest } from '@/types/execution'
 import { responseSnapshotOf } from '@/lib/exampleContractDrift'
 import type { ExampleContractSnapshot } from '@/types/example'
 import type { BaseUrlSource } from '@/lib/interpolation'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 interface RequestPanelProps {
   tab: WorkspaceTab
@@ -499,7 +500,7 @@ export function RequestPanel({
         {/* ── Sub-tab strip ───────────────────────────────────────────────── */}
         {!curlEditMode && <div
           className="flex items-center h-8 border-b border-border px-3 gap-0.5 shrink-0"
-          role="tablist"
+          role="tablist" onKeyDown={handleTablistKeyDown}
           aria-label="Request sections"
         >
           <button

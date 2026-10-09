@@ -49,6 +49,7 @@ import { canEditProject } from '@/lib/permissions'
 import { ApiError } from '@/lib/api'
 import type { Project } from '@/types/project'
 import type { Endpoint } from '@/types/endpoint'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 type ViewMode = 'run' | 'contract' | 'examples' | 'history'
 
@@ -936,7 +937,7 @@ export function WorkspacePage() {
                 <div className="@container h-8 shrink-0 flex items-center gap-0.5 px-3 border-b border-border bg-background">
                   {/* Only the four tabs are the tablist — the source badges and the save cluster
                       beside them aren't tabs (A11Y-06). */}
-                  <div role="tablist" aria-label="Endpoint view mode" className="shrink-0 flex items-center gap-0.5">
+                  <div role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Endpoint view mode" className="shrink-0 flex items-center gap-0.5">
                   {VIEW_TABS.map(({ id, label, Icon }) => (
                     <button
                       key={id}

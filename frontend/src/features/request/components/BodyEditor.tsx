@@ -11,6 +11,7 @@ import { UrlencodedBodyEditor } from './UrlencodedBodyEditor'
 import { JsonBodyEditor } from './JsonBodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestHeader } from '@/types/request'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 const EMPTY_HEADERS: RequestHeader[] = []
 
@@ -117,7 +118,7 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
       {/* Mode toggle strip */}
       <div
         className="flex items-center gap-0 px-2 pt-2 pb-1"
-        role="tablist"
+        role="tablist" onKeyDown={handleTablistKeyDown}
         aria-label="Body input mode"
       >
         <button

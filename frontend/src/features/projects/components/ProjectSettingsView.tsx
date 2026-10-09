@@ -8,6 +8,7 @@ import { HeadersTab } from './tabs/HeadersTab'
 import { MembersTab } from './tabs/MembersTab'
 import { ContractHealthTab } from './tabs/ContractHealthTab'
 import { IntegrationsTab } from './tabs/IntegrationsTab'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 const SUB_TABS: { id: ProjectSettingsSubTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -61,7 +62,7 @@ export function ProjectSettingsView({ projectId }: ProjectSettingsViewProps) {
       {/* Sub-tab strip */}
       <div
         className="h-8 shrink-0 flex items-center px-6 border-b border-border bg-muted/20"
-        role="tablist"
+        role="tablist" onKeyDown={handleTablistKeyDown}
         aria-label="Project settings sections"
       >
         {SUB_TABS.map(({ id, label }) => (

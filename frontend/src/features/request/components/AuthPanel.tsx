@@ -87,7 +87,7 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false 
         <div className="flex flex-col gap-1.5">
           <Label className="text-xs text-muted-foreground">Token</Label>
           <VariableInput
-            className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+            className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
             placeholder="{{access_token}} or paste literal token"
             value={config.token ?? ''}
             onChange={(v) => patch({ token: v || undefined })}
@@ -119,7 +119,7 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false 
           <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Username</Label>
             <VariableInput
-              className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+              className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
               placeholder="{{username}} or literal value"
               value={config.username ?? ''}
               onChange={(v) => patch({ username: v || undefined })}
@@ -130,7 +130,7 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false 
           <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Password</Label>
             <VariableInput
-              className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+              className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
               placeholder="{{password}} or literal value"
               value={config.password ?? ''}
               onChange={(v) => patch({ password: v || undefined })}
@@ -150,7 +150,7 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false 
           <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Key Variable</Label>
             <VariableInput
-              className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+              className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
               placeholder="api_key"
               value={config.keyVariable ?? ''}
               onChange={(v) => patch({ keyVariable: v || undefined })}
@@ -181,7 +181,7 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false 
             <div className="flex flex-col gap-1.5">
               <Label className="text-xs text-muted-foreground">Header Name</Label>
               <VariableInput
-                className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+                className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
                 placeholder="X-API-Key"
                 value={config.keyHeader ?? ''}
                 onChange={(v) => patch({ keyHeader: v || undefined })}
@@ -193,7 +193,7 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false 
             <div className="flex flex-col gap-1.5">
               <Label className="text-xs text-muted-foreground">Query Param Name</Label>
               <VariableInput
-                className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0"
+                className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
                 placeholder="api_key"
                 value={config.keyParamName ?? ''}
                 onChange={(v) => patch({ keyParamName: v || undefined })}

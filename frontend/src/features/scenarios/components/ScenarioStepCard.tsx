@@ -52,6 +52,7 @@ import {
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import type { Endpoint, HttpMethod } from '@/types/endpoint'
 import type { ProjectDefaultHeader } from '@/types/project'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 interface ScenarioStepCardProps {
   step: StepDraft
@@ -487,7 +488,7 @@ export function ScenarioStepCard({
                 <Label className="text-[10px] text-muted-foreground">Body (optional)</Label>
                 {/* Form-first: JSON is the explicit secondary mode for power users —
                     see docs/rules/postman-ui.md "Form-First Input Principle". */}
-                <div className="flex items-center gap-0" role="tablist" aria-label="Body input mode">
+                <div className="flex items-center gap-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Body input mode">
                   <button
                     type="button"
                     role="tab"
@@ -565,7 +566,7 @@ export function ScenarioStepCard({
               <Label className="text-[10px] text-muted-foreground">Assertions (optional)</Label>
               {/* Form-first: JSON is the explicit secondary mode for power users —
                   see docs/rules/postman-ui.md "Form-First Input Principle". */}
-              <div className="flex items-center gap-0" role="tablist" aria-label="Assertions input mode">
+              <div className="flex items-center gap-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Assertions input mode">
                 <button
                   type="button"
                   role="tab"

@@ -408,7 +408,7 @@ docker compose run -d --rm -p 8001:8001 \
 
 ### Keyboard Shortcuts
 
-The full reference is always available in-app via `?` or the keyboard icon in the top bar.
+The full reference is always available in-app via `?` or the keyboard icon in the top bar. In any row of tabs or view toggles (Run/Contract/Examples/History, Form/Raw, Pretty/Raw and so on), focus a tab and use `←` `→` to move to the neighbouring one (`Home`/`End` for the first and last), then `Enter` or `Space` to open it.
 
 | Action | Mac | Windows/Linux |
 |---|---|---|

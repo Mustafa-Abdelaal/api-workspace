@@ -9,6 +9,7 @@ import { parseBulkKeyValue, serializeBulkKeyValue } from '@/lib/bulkKeyValue'
 import { VariableInput } from './VariableInput'
 import { PathParamRows } from './PathParamRows'
 import type { Endpoint, QueryParamRow } from '@/types/endpoint'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 interface ParamsEditorRow extends QueryParamRow {
   id: string
@@ -176,7 +177,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
       )}
       <div
         className="flex items-center gap-0 px-3 pt-2"
-        role="tablist"
+        role="tablist" onKeyDown={handleTablistKeyDown}
         aria-label="Parameter input mode"
       >
         <button
@@ -215,7 +216,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
             placeholder={'status: open\nlimit: 10\n// debug: 1'}
             aria-label="Bulk edit parameters"
             spellCheck={false}
-            className="min-h-[140px] w-full resize-y rounded border border-input bg-input/30 px-2 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:border-ring/60 transition-colors"
+            className="min-h-[140px] w-full resize-y rounded border border-input bg-input/30 px-2 py-1.5 text-xs font-mono text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring transition-colors"
           />
           <p className="text-[10px] text-muted-foreground">
             One <span className="font-mono">key: value</span> pair per line. Prefix a line with{' '}
@@ -245,7 +246,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
                 />
                 <input
                   className={cn(
-                    'flex-1 h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 focus:outline-none focus:border-ring/60 transition-colors',
+                    'flex-1 h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring transition-colors',
                     !row.enabled && 'opacity-50',
                   )}
                   placeholder="key"
@@ -255,7 +256,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
                 />
                 <VariableInput
                   className={cn(
-                    'flex-1 h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0',
+                    'flex-1 h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 transition-colors shadow-none',
                     !row.enabled && 'opacity-50',
                   )}
                   placeholder="value"

@@ -47,6 +47,7 @@ import {
   useUpdateVariableOverride,
   useDeleteVariableOverride,
 } from '@/features/variables/queries/usePersonalVariables'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 type PanelTab = 'global' | 'project'
 
@@ -1031,7 +1032,7 @@ export function GlobalVariablesPanel() {
           <X className="w-3 h-3" />
         </button>
       </div>
-      <div className="flex h-8 shrink-0 border-b border-border" role="tablist" aria-label="Variable scope">
+      <div className="flex h-8 shrink-0 border-b border-border" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Variable scope">
         {TABS.map((tab) => (
           <button key={tab.id} role="tab" aria-selected={activeTab === tab.id}
             className={`flex-1 text-[11px] font-medium border-b-2 transition-colors ${activeTab === tab.id ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}

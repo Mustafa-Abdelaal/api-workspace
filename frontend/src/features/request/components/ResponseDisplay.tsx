@@ -3,6 +3,7 @@ import { SendHorizonal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { JsonTreeNode } from './JsonTreeNode'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 type ViewMode = 'raw' | 'pretty'
 
@@ -70,7 +71,7 @@ export function ResponseDisplay({ tabId }: ResponseDisplayProps) {
       {/* Mode toggle strip */}
       <div
         className="flex items-stretch h-8 border-b border-border gap-0"
-        role="tablist"
+        role="tablist" onKeyDown={handleTablistKeyDown}
         aria-label="Response view mode"
       >
         {(['raw', 'pretty'] as ViewMode[]).map((m) => (

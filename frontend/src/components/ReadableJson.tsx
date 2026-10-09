@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { humanizeKey, isJsonContainer, LARGE_JSON_THRESHOLD_BYTES, parseJsonContainer } from '@/lib/readableJson'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 /**
  * Human-readable rendering of JSON (docs/rules/frontend.md "JSON Is Never the Only View").
@@ -100,7 +101,7 @@ interface JsonViewModeToggleProps {
 export function JsonViewModeToggle({ mode, onChange, label }: JsonViewModeToggleProps) {
   // Same strip as the Form | Raw toggles (docs/rules/postman-ui.md "Form-First Input Principle").
   return (
-    <div role="tablist" aria-label={`${label} view`} className="flex items-stretch shrink-0">
+    <div role="tablist" onKeyDown={handleTablistKeyDown} aria-label={`${label} view`} className="flex items-stretch shrink-0">
       {(['readable', 'json'] as const).map((m, i) => (
         <button
           key={m}

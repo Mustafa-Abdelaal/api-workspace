@@ -15,6 +15,7 @@ import type { ProjectDefaultHeader } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
 import { oauth2TokenVariable } from '@/lib/oauth2'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 interface HeadersEditorProps {
   tabId: string
@@ -302,7 +303,7 @@ export function HeadersEditor({
 
       <div
         className="flex items-center gap-0 mb-1"
-        role="tablist"
+        role="tablist" onKeyDown={handleTablistKeyDown}
         aria-label="Header input mode"
       >
         <button
@@ -341,7 +342,7 @@ export function HeadersEditor({
             placeholder={'Content-Type: application/json\nAuthorization: Bearer {{token}}\n// X-Debug: 1'}
             aria-label="Bulk edit headers"
             spellCheck={false}
-            className="min-h-[140px] w-full resize-y rounded border border-input bg-input/30 px-2 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:border-ring/60 transition-colors"
+            className="min-h-[140px] w-full resize-y rounded border border-input bg-input/30 px-2 py-1.5 text-xs font-mono text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring transition-colors"
           />
           <p className="text-[10px] text-muted-foreground">
             One <span className="font-mono">key: value</span> pair per line. Prefix a line with{' '}

@@ -89,7 +89,7 @@ export function OAuth2AuthFields({
   const secret = config.client_secret ?? ''
   const secretIsLiteral = secret.trim() !== '' && !VARIABLE_ONLY_RE.test(secret)
   const variableInputClass = cn(
-    'text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0',
+    'text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none',
     fieldClassName,
   )
 

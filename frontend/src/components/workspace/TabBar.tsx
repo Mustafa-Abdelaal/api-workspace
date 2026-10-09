@@ -37,6 +37,7 @@ import type { Endpoint } from '@/types/endpoint'
 import type { ScenarioSuite } from '@/types/scenario'
 import type { EndpointExample } from '@/types/example'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 const METHOD_BOTTOM_BORDER: Record<HttpMethod, string> = {
   GET: 'border-b-blue-700 dark:border-b-blue-400',
@@ -797,7 +798,7 @@ export function TabBar() {
         <div
           ref={scrollRef}
           className="h-full flex items-end gap-0.5 px-1.5 overflow-x-auto overflow-y-hidden"
-          role="tablist"
+          role="tablist" onKeyDown={handleTablistKeyDown}
           aria-label="Open endpoints"
         >
           {openTabs.map((tab, index) => (

@@ -24,6 +24,7 @@ import type { HeaderRowDraft } from '@/features/scenarios/components/StepHeaderR
 import type { JsonViewMode } from '@/components/ReadableJson'
 import { useCreateExample, useUpdateExample } from '@/features/examples/queries/useExampleMutations'
 import type { EndpointExample } from '@/types/example'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 interface ExampleFormModalProps {
   endpointId: string
@@ -213,7 +214,7 @@ function BodyField({ id, label, value, onChange, placeholder }: BodyFieldProps) 
         </Label>
         <div className="flex items-center gap-2">
           {mode === 'raw' && <JsonViewModeToggle mode={viewMode} onChange={setViewMode} label={label} />}
-          <div className="flex items-center" role="tablist" aria-label={`${label} input mode`}>
+          <div className="flex items-center" role="tablist" onKeyDown={handleTablistKeyDown} aria-label={`${label} input mode`}>
             {(['form', 'raw'] as const).map((m, i) => (
               <button
                 key={m}

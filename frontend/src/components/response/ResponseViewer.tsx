@@ -12,6 +12,7 @@ import { ResponseHeadersView } from './ResponseHeadersView'
 import type { BodyMode } from './ResponseBodyView'
 import { contractFieldMaxDepth } from '@/lib/responseContract'
 import type { Endpoint } from '@/types/endpoint'
+import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 type ViewTab = 'body' | 'headers' | 'validation'
 
@@ -196,7 +197,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
       </div>
 
       <div className="flex items-stretch h-8 border-b border-border gap-0">
-        <div className="flex items-stretch gap-0" role="tablist" aria-label="Response sections">
+        <div className="flex items-stretch gap-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Response sections">
           <button
             role="tab"
             aria-selected={viewTab === 'body'}
@@ -252,7 +253,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
         </div>
 
         {viewTab === 'body' && (
-          <div className="flex items-stretch gap-0 ml-auto" role="tablist" aria-label="Body view mode">
+          <div className="flex items-stretch gap-0 ml-auto" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Body view mode">
             {(['raw', 'pretty'] as BodyMode[]).map((m) => (
               <button
                 key={m}

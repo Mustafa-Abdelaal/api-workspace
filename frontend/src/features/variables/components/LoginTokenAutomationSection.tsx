@@ -167,7 +167,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
           <Label className="text-xs text-muted-foreground">Username</Label>
           <div className="flex items-center gap-1.5 max-w-xs">
             <VariableInput
-              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 flex-1 min-w-0"
+              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none flex-1 min-w-0"
               placeholder="Independent of the login endpoint's own body/params"
               value={form.username}
               onChange={(v) => patch({ username: v })}
@@ -188,7 +188,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
           <Label className="text-xs text-muted-foreground">Password</Label>
           <div className="flex items-center gap-1.5 max-w-xs">
             <VariableInput
-              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 flex-1 min-w-0"
+              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none flex-1 min-w-0"
               placeholder="Independent of the login endpoint's own body/params"
               value={form.password}
               onChange={(v) => patch({ password: v })}
@@ -214,7 +214,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
         <div className="flex flex-col gap-1.5">
           <Label className="text-xs text-muted-foreground">Token Variable</Label>
           <VariableInput
-            className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent focus:outline-none focus:border-ring/60 transition-colors shadow-none focus-visible:ring-0 max-w-xs"
+            className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none max-w-xs"
             placeholder="token"
             value={form.token_variable_key}
             onChange={(v) => patch({ token_variable_key: v })}
