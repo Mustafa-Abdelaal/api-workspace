@@ -1,3 +1,4 @@
+import { useUIStore } from '@/lib/store'
 import { FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
@@ -202,6 +203,7 @@ function ContractHealthBadge({ tabId, endpoint }: { tabId: string; endpoint: End
   const tabExecutionStatus = useExecutionStore((s) => s.tabs[tabId]?.status)
   const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
   const { violations, requestFailed, contractUnavailable } = useDriftValidation(tabId, endpoint)
+  const requestValidationTab = useUIStore((s) => s.requestValidationTab)
 
   if (!resourceId) return null
 
@@ -233,10 +235,15 @@ function ContractHealthBadge({ tabId, endpoint }: { tabId: string; endpoint: End
           <span>Response matches contract</span>
         </div>
       ) : (
-        <div className="flex items-center gap-1.5 text-xs text-yellow-700 dark:text-yellow-400">
+        <button
+          type="button"
+          className="flex items-center gap-1.5 text-xs text-yellow-700 dark:text-yellow-400 hover:underline underline-offset-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => requestValidationTab(tabId)}
+          title="Open the Validation tab to see which fields drifted"
+        >
           <AlertTriangle size={12} />
           <span>Drift detected: {violations.length} field{violations.length === 1 ? '' : 's'}</span>
-        </div>
+        </button>
       )}
     </div>
   )

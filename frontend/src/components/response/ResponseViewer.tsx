@@ -1,3 +1,4 @@
+import { useUIStore } from '@/lib/store'
 import { useMemo, useState } from 'react'
 import { Check, Copy, FoldVertical, SendHorizonal, ShieldCheck, ShieldOff, UnfoldVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -76,6 +77,14 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     [resourceFields],
   )
   const [viewTab, setViewTab] = useState<ViewTab>('body')
+  // The summary card's drift line asks this panel to show Validation. Adjusted while rendering
+  // (not in an effect) and remembered per request number so a remount never replays an old one.
+  const validationTabRequest = useUIStore((s) => s.validationTabRequest)
+  const [handledValidationRequest, setHandledValidationRequest] = useState(validationTabRequest?.n ?? 0)
+  if (validationTabRequest && validationTabRequest.n !== handledValidationRequest) {
+    setHandledValidationRequest(validationTabRequest.n)
+    if (validationTabRequest.tabId === tabId && resourceId) setViewTab('validation')
+  }
   const [bodyMode, setBodyMode] = useState<BodyMode>('pretty')
   const [copied, setCopied] = useState(false)
   // undefined until the first Expand/Collapse-all click — JsonTreeNode falls back to its

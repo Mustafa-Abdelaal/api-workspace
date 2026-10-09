@@ -111,7 +111,7 @@ Once you've defined a contract, Postboy checks your *actual* responses against i
 | State | Meaning |
 |---|---|
 | **Matches** (green) | The response lines up with what you documented. |
-| **Drift detected** (yellow) | Something doesn't match, with a field-by-field checklist of what's off (missing, wrong type, unexpectedly null, an enum value you didn't declare). |
+| **Drift detected** (yellow) | Something doesn't match, with a field-by-field checklist of what's off (missing, wrong type, unexpectedly null, an enum value you didn't declare). The line itself is a button: click it to open the response panel's Validation tab with that checklist. |
 | **Not yet evaluated** (gray) | Linked, but you haven't sent a request yet. |
 | **Request failed** | A distinct state for a network error or non-2xx status — so a login error or a 500 never gets mistaken for your contract being wrong. |
 

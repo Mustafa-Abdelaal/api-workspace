@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockUser, mockResources, mockEndpoints } from '@/test/handlers'
 import { ResponseViewer } from './ResponseViewer'
@@ -300,6 +301,27 @@ describe('ResponseViewer', () => {
 
     expect(screen.getByLabelText('Drift violations')).toBeInTheDocument()
     expect(screen.getByText('Missing Required')).toBeInTheDocument()
+  })
+
+  it('opens the Validation tab when the summary card asks for it, for this tab only', async () => {
+    seedResponse(ok({ body: '{"id":"abc"}' }))
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
+    await waitFor(() => expect(screen.getByLabelText('1 drift violations')).toBeInTheDocument())
+
+    act(() => useUIStore.getState().requestValidationTab('some-other-tab'))
+    expect(screen.queryByLabelText('Drift violations')).not.toBeInTheDocument()
+
+    act(() => useUIStore.getState().requestValidationTab(TAB_ID))
+    expect(await screen.findByLabelText('Drift violations')).toBeInTheDocument()
+  })
+
+  it('does not replay an old Validation request when the panel remounts', async () => {
+    seedResponse(ok({ body: '{"id":"abc"}' }))
+    useUIStore.getState().requestValidationTab(TAB_ID)
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
+    await waitFor(() => expect(screen.getByLabelText('1 drift violations')).toBeInTheDocument())
+
+    expect(screen.queryByLabelText('Drift violations')).not.toBeInTheDocument()
   })
 
   it('hides the DriftReport when a schema-matching response replaces a violating one', async () => {

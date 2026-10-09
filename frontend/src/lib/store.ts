@@ -418,6 +418,11 @@ interface UIState {
   commandPaletteTrigger: number
   triggerCommandPalette: () => void
 
+  /** Asks the response panel of `tabId` to open its Validation tab (the drift line in the summary
+   *  card is a button for it). `n` makes a repeat request distinguishable from the last one. */
+  validationTabRequest: { tabId: string; n: number } | null
+  requestValidationTab: (tabId: string) => void
+
   /** Bumped each time Ctrl/Cmd+L is pressed — URLBar watches this to focus its input. */
   urlBarFocusTrigger: number
   triggerUrlBarFocus: () => void
@@ -921,6 +926,10 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   commandPaletteTrigger: 0,
   triggerCommandPalette: () => set((s) => ({ commandPaletteTrigger: s.commandPaletteTrigger + 1 })),
+
+  validationTabRequest: null,
+  requestValidationTab: (tabId) =>
+    set((s) => ({ validationTabRequest: { tabId, n: (s.validationTabRequest?.n ?? 0) + 1 } })),
 
   urlBarFocusTrigger: 0,
   triggerUrlBarFocus: () => set((s) => ({ urlBarFocusTrigger: s.urlBarFocusTrigger + 1 })),
@@ -1846,11 +1855,15 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   discardScenarioDraft: (tabId) => {
-    const { scenarioDrafts } = get()
+    const { scenarioDrafts, saveStatus } = get()
     if (!(tabId in scenarioDrafts)) return
     const next = { ...scenarioDrafts }
     delete next[tabId]
-    set({ scenarioDrafts: next })
+    // The draft's unsaved flag goes with it, or a closed-and-discarded workflow would keep
+    // warning on reload and logout.
+    const nextStatus = { ...saveStatus }
+    delete nextStatus[tabId]
+    set({ scenarioDrafts: next, saveStatus: nextStatus })
   },
 
   activeScenarioTabViewMode: {},
@@ -1956,6 +1969,7 @@ export function resetUIStore() {
     sidebarSearchTrigger: 0,
     commandPaletteTrigger: 0,
     urlBarFocusTrigger: 0,
+    validationTabRequest: null,
     activeScenarioSuiteId: null,
     scenarioPanelTrigger: 0,
     runActiveScenarioSuiteTrigger: 0,

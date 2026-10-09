@@ -5,6 +5,7 @@ import { server } from '@/test/server'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockUser, mockEndpoints, mockResources, mockResourceFields, mockDTO } from '@/test/handlers'
 import { EndpointSummaryCard } from './EndpointSummaryCard'
@@ -111,6 +112,16 @@ describe('EndpointSummaryCard – ContractHealthBadge', () => {
     await waitFor(() =>
       expect(screen.getByText(/drift detected: 2 fields/i)).toBeInTheDocument(),
     )
+  })
+
+  it('makes the drift line a button that asks the response panel for its Validation tab', async () => {
+    const user = userEvent.setup()
+    renderCard(epWithResource)
+    useExecutionStore.getState().setSuccess(TAB_ID, mockSuccessResponse({ email: 'x@example.com' }))
+
+    await user.click(await screen.findByRole('button', { name: /drift detected: 2 fields/i }))
+
+    expect(useUIStore.getState().validationTabRequest).toMatchObject({ tabId: TAB_ID })
   })
 
   it('uses singular "field" when exactly one field drifts', async () => {
