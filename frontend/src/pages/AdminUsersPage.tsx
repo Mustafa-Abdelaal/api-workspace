@@ -171,84 +171,6 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
       {logoutDialog}
 
       <div className="max-w-4xl mx-auto py-8 px-4 flex flex-col gap-5">
-        {/* Users table */}
-        <section className="rounded-lg border border-border bg-muted/10 overflow-hidden">
-          <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
-            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-              Users
-            </h2>
-            <Input
-              value={filterQuery}
-              onChange={(e) => setFilterQuery(e.target.value)}
-              placeholder="Filter by name or email…"
-              aria-label="Filter users"
-              className="h-7 w-56 text-xs"
-            />
-          </div>
-          {isLoading ? (
-            <div className="px-4 py-6 text-xs text-muted-foreground">Loading…</div>
-          ) : filteredUsers.length === 0 ? (
-            <div className="px-4 py-6 text-xs text-muted-foreground">No users found.</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-border bg-muted/20">
-                    <th className="text-left px-4 py-2 font-medium text-muted-foreground">Name</th>
-                    <th className="text-left px-4 py-2 font-medium text-muted-foreground">Email</th>
-                    <th className="text-left px-4 py-2 font-medium text-muted-foreground">Admin</th>
-                    <th className="text-left px-4 py-2 font-medium text-muted-foreground">Projects</th>
-                    <th className="text-left px-4 py-2 font-medium text-muted-foreground">Created</th>
-                    <th className="w-8" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredUsers.map((u) => (
-                    <tr key={u.id} className="border-b border-border/50 last:border-b-0 hover:bg-muted/10">
-                      <td className="px-4 py-2 font-medium">{u.name}</td>
-                      <td className="px-4 py-2 font-mono text-muted-foreground break-all">{u.email}</td>
-                      <td className="px-4 py-2">
-                        {u.is_admin && (
-                          <span className="text-[10px] font-mono text-yellow-700 dark:text-yellow-400 border border-yellow-400/30 rounded px-1">
-                            admin
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2 text-muted-foreground">
-                        {(u.projects ?? []).length === 0 ? (
-                          <span className="text-muted-foreground">No projects</span>
-                        ) : (
-                          <button
-                            className="text-blue-700 dark:text-blue-400 hover:underline"
-                            onClick={() => setProjectsTarget(u)}
-                            aria-label={`View projects for ${u.name}`}
-                          >
-                            {u.projects.length} project{u.projects.length === 1 ? '' : 's'}
-                          </button>
-                        )}
-                      </td>
-                      <td className="px-4 py-2 text-muted-foreground">
-                        {new Date(u.created_at).toLocaleDateString()}
-                      </td>
-                      <td className="px-2 py-2">
-                        {u.id !== currentUserId && (
-                          <button
-                            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm transition-colors"
-                            onClick={() => setDeleteTarget(u)}
-                            aria-label={`Delete ${u.name}`}
-                          >
-                            <Trash2 size={11} />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
         {/* Create user form */}
         <section className="rounded-lg border border-border bg-muted/10 p-4">
           <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground mb-3">
@@ -384,6 +306,84 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
               {createUser.isPending ? 'Creating…' : 'Create User'}
             </Button>
           </form>
+        </section>
+
+        {/* Users table */}
+        <section className="rounded-lg border border-border bg-muted/10 overflow-hidden">
+          <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
+            <h2 className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+              Users
+            </h2>
+            <Input
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+              placeholder="Filter by name or email…"
+              aria-label="Filter users"
+              className="h-7 w-56 text-xs"
+            />
+          </div>
+          {isLoading ? (
+            <div className="px-4 py-6 text-xs text-muted-foreground">Loading…</div>
+          ) : filteredUsers.length === 0 ? (
+            <div className="px-4 py-6 text-xs text-muted-foreground">No users found.</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-muted/20">
+                    <th className="text-left px-4 py-2 font-medium text-muted-foreground">Name</th>
+                    <th className="text-left px-4 py-2 font-medium text-muted-foreground">Email</th>
+                    <th className="text-left px-4 py-2 font-medium text-muted-foreground">Admin</th>
+                    <th className="text-left px-4 py-2 font-medium text-muted-foreground">Projects</th>
+                    <th className="text-left px-4 py-2 font-medium text-muted-foreground">Created</th>
+                    <th className="w-8" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredUsers.map((u) => (
+                    <tr key={u.id} className="border-b border-border/50 last:border-b-0 hover:bg-muted/10">
+                      <td className="px-4 py-2 font-medium">{u.name}</td>
+                      <td className="px-4 py-2 font-mono text-muted-foreground break-all">{u.email}</td>
+                      <td className="px-4 py-2">
+                        {u.is_admin && (
+                          <span className="text-[10px] font-mono text-yellow-700 dark:text-yellow-400 border border-yellow-400/30 rounded px-1">
+                            admin
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 text-muted-foreground">
+                        {(u.projects ?? []).length === 0 ? (
+                          <span className="text-muted-foreground">No projects</span>
+                        ) : (
+                          <button
+                            className="text-blue-700 dark:text-blue-400 hover:underline"
+                            onClick={() => setProjectsTarget(u)}
+                            aria-label={`View projects for ${u.name}`}
+                          >
+                            {u.projects.length} project{u.projects.length === 1 ? '' : 's'}
+                          </button>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 text-muted-foreground">
+                        {new Date(u.created_at).toLocaleDateString()}
+                      </td>
+                      <td className="px-2 py-2">
+                        {u.id !== currentUserId && (
+                          <button
+                            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm transition-colors"
+                            onClick={() => setDeleteTarget(u)}
+                            aria-label={`Delete ${u.name}`}
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       </div>
 
