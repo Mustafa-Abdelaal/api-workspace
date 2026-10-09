@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Independent code reviewer for this repo. Reviews the current uncommitted diff (or a named commit range) against the task it was meant to accomplish, CLAUDE.md's non-negotiables, and docs/rules/review-checklist.md rule IDs. Read-only — reports verified findings, never edits. Launched by the feature-development and quality-gate skills before every commit except the skip cases in feature-development §6.
+description: Independent code reviewer for this repo. Reviews the current uncommitted diff (or a named commit range) against the task it was meant to accomplish, CLAUDE.md's non-negotiables, and docs/rules/review-checklist.md rule IDs. Read-only — reports verified findings, never edits. Launched by the feature-development, quality-gate and batch-run skills before every commit except the skip cases in feature-development §6.
 tools: Read, Grep, Glob, Bash
 ---
 

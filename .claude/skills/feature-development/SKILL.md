@@ -7,7 +7,7 @@ description: The autonomous end-to-end loop for shipping one slice of work in th
 
 The user owns the product outcome and UI/UX; you own every implementation decision. Do not ask for confirmation of routine choices — decide, record the decision for the commit report, and keep going. Stop and ask **only** for the items on CLAUDE.md's *Escalate Only When* list.
 
-Work in slices: one coherent, independently shippable change → one commit. For a list of findings or DOD items, loop this skill once per slice.
+Work in slices: one coherent, independently shippable change → one commit. For a list of findings or DOD items, loop this skill once per slice. If the list is longer than about 3 slices, hand it to the `batch-run` skill instead (CLAUDE.md §1a *Keep sessions short*).
 
 ## 0. Scope
 

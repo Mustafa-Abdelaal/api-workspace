@@ -22,7 +22,7 @@ This repo runs as a mostly autonomous AI workflow. The user owns the product out
 - **Gates are enforced, not optional.** A Stop hook runs `scripts/verify.sh` on your changes before every turn ends; `.githooks/pre-commit` runs it again on every commit; `.githooks/commit-msg` requires the session report on agent commits; `.claude/hooks/guard.sh` blocks bypasses. Work *with* them — fix the cause of a failure, never route around it.
 - **Independent review before every commit that changes behavior.** The `reviewer` subagent reviews the diff; the author never self-certifies. Only docs-only, test-only and small layout/copy slices may skip it — never when they touch auth/permissions, tenancy, the proxy, credentials/masking, migrations, public contracts, accessibility-bearing markup, the workflow itself (`.claude/`, `scripts/`, `.githooks/`, CI) or a constraint document (`CLAUDE.md` files, `docs/rules/`, phase docs). Full rule: `feature-development` §6.
 - **Default loop:** the `feature-development` skill, one slice → one commit.
-- **Keep sessions short.** Context is re-read on every call, so cost grows with session length. Unless the user asked for more in this session, work one batch of related slices per session (≈2–3 commits), then end with the §4a.10 report and suggest the user start a fresh session (`/clear`). Commit reports, `docs/sync-state.md` and the phase doc carry everything the next session needs.
+- **Keep sessions short.** Context is re-read on every call, so cost grows with session length. Unless the user asked for more in this session, work one batch of related slices per session (≈2–3 commits), then end with the §4a.10 report and suggest the user start a fresh session (`/clear`). Commit reports, `docs/sync-state.md` and the phase doc carry everything the next session needs. A longer queue (a list handed over in one go counts, even "do all of these") runs through the `batch-run` skill, not inline: its coordinator only dispatches fresh worker subagents of ≤3 slices each, so it may run the whole queue in one session.
 
 ### Escalate Only When
 
@@ -71,6 +71,7 @@ Stop and ask the user **only** for these. Everything else: proceed.
 | Phase or DOD alignment | `docs/phase-8.md` |
 | Naming a class, hook, or file | `docs/rules/naming.md` |
 | Any implementation slice (feature, fix, finding) | `feature-development` skill (the default loop) |
+| A queue of more than ~3 slices | `batch-run` skill (coordinator + fresh worker per batch) |
 | Reviewing a diff / gating a change | `docs/rules/review-checklist.md` · `reviewer` subagent · `quality-gate` skill |
 
 ---
