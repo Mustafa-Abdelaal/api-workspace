@@ -22,12 +22,11 @@ export function hasUnsavedEdits(tab: WorkspaceTab, saveStatusByTab: Record<strin
 
 /**
  * Guards closing a single endpoint tab that still has unsaved edits — shared by every
- * place a tab can be closed (TabBar's own × button and overflow-menu row, WorkspacePage's
- * Ctrl+W/Cmd+W, and the Electron IPC close-tab handler) so none of them can bypass the
- * "auto-save was removed" protection by calling the store's closeTab() directly. Before
- * this, only the tab-strip's × button checked `saveStatus` first — Ctrl+W and the
- * Electron menu shortcut discarded an unsaved edit with zero warning (2026-08-30 harden
- * pass, following the manual-save rework shipped the same day).
+ * place a tab can be closed (TabBar's own × button and overflow-menu row, and WorkspacePage's
+ * Alt+W shortcut) so none of them can bypass the "auto-save was removed" protection by
+ * calling the store's closeTab() directly. Before this, only the tab-strip's × button
+ * checked `saveStatus` first — the keyboard shortcut discarded an unsaved edit with zero
+ * warning (2026-08-30 harden pass, following the manual-save rework shipped the same day).
  */
 export function useUnsavedTabCloseGuard() {
   const openTabs = useUIStore((s) => s.openTabs)

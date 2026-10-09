@@ -356,6 +356,46 @@ describe('WorkspacePage', () => {
     expect(screen.getByRole('heading', { name: 'New Endpoint' })).toBeInTheDocument()
   })
 
+  // UX-workspace-empty-state-cards: the cards are the project's real starting points, and a
+  // card is a button only when an existing trigger starts its action.
+  it('the empty-state Workflows card brings the sidebar Workflows section into view; Import is plain text', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      selectedProjectId: mockProjects[0].id,
+      openTabs: [],
+      activeTabId: null,
+    })
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Select an endpoint')).toBeInTheDocument())
+    const before = useUIStore.getState().scenarioPanelTrigger
+
+    await user.click(screen.getByRole('button', { name: 'Workflows' }))
+
+    expect(useUIStore.getState().scenarioPanelTrigger).toBe(before + 1)
+    // (The top bar's own Import menu button is labelled "Import" too, so check the card itself.)
+    expect(screen.getByText('Import').closest('button')).toBeNull()
+  })
+
+  it('a member who cannot edit sees the New Endpoint card as text, not a button', async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({
+          data: mockProjects.map((p) => ({ ...p, my_role: 'viewer', my_can_edit: false })),
+        }),
+      ),
+    )
+    useUIStore.setState({
+      selectedProjectId: mockProjects[0].id,
+      openTabs: [],
+      activeTabId: null,
+    })
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Select an endpoint')).toBeInTheDocument())
+
+    expect(screen.getByText('New Endpoint').closest('button')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Workflows' })).toBeInTheDocument()
+  })
+
   it('creating an endpoint via the empty-state modal opens it in a new tab and closes the modal', async () => {
     const user = userEvent.setup()
     useUIStore.setState({
@@ -814,18 +854,25 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     expect(useUIStore.getState().activeTabId).toBe(mockEndpoints[0].id)
   })
 
-  it('Ctrl+Shift+N opens the new-project inline form', async () => {
+  // Browsers keep Ctrl+W / Ctrl+Shift+T / Ctrl+Shift+N, so these actions have one Alt chord
+  // each, the same on the web and in the desktop app. `code` is matched because
+  // Option+letter types another character on macOS.
+  it('the browser-reserved Ctrl chords do nothing, on the web and in the desktop app alike', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    const tabsBefore = useUIStore.getState().openTabs.length
+    const themeBefore = useUIStore.getState().theme
 
+    fireEvent.keyDown(document, { key: 'w', ctrlKey: true })
+    fireEvent.keyDown(document, { key: 'w', metaKey: true })
+    fireEvent.keyDown(document, { key: 'T', ctrlKey: true, shiftKey: true })
     fireEvent.keyDown(document, { key: 'N', ctrlKey: true, shiftKey: true })
 
-    expect(useUIStore.getState().isCreatingProject).toBe(true)
+    expect(useUIStore.getState().openTabs.length).toBe(tabsBefore)
+    expect(useUIStore.getState().theme).toBe(themeBefore)
+    expect(useUIStore.getState().isCreatingProject).toBe(false)
   })
 
-  // Browsers keep Ctrl+W / Ctrl+Shift+T / Ctrl+Shift+N, so the same actions have Alt chords
-  // that work on the web as well as in the desktop app. `code` is matched because
-  // Option+letter types another character on macOS.
   it('Alt+Shift+N opens the new-project form', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())

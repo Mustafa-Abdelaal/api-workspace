@@ -608,7 +608,7 @@ export function RequestPanel({
           <div className="flex items-center gap-1">
             {responseResult?.status === 401 && getNewOAuth2Token && (
               <button
-                className="h-7 px-2 text-xs font-medium text-primary bg-primary/10 hover:bg-primary/15 rounded-sm transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="h-7 px-2 text-xs font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:bg-primary/15 rounded-sm transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
                 disabled={isLoading}
                 onClick={() => {
                   void getNewOAuth2Token().then((result) => {
@@ -633,7 +633,7 @@ export function RequestPanel({
                       // audit, Signature Experience #1: "make the offer unmissable").
                       endpoint.resource_id
                         ? 'text-muted-foreground hover:text-foreground'
-                        : 'font-medium text-primary bg-primary/10 hover:bg-primary/15',
+                        : 'font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:bg-primary/15',
                     )}
                     onClick={() => setExtractOpen(true)}
                     aria-label="Extract as resource"

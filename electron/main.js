@@ -75,9 +75,9 @@ function createWindow() {
     win.loadFile(path.join(__dirname, 'frontend/dist/index.html'))
   }
 
-  // Intercept Cmd+W (macOS) / Ctrl+W (Win/Linux) before the native "Close
-  // Window" menu item fires. Sends an IPC message to the renderer so the
-  // React layer closes the active tab instead of the window.
+  // Swallow Cmd+W (macOS) / Ctrl+W (Win/Linux) before the native "Close
+  // Window" menu item fires, so the window can't be closed by accident. It
+  // does nothing else: closing a tab is Alt+W, the same key as on the web.
   win.webContents.on('before-input-event', (event, input) => {
     if (
       input.type === 'keyDown' &&
@@ -87,7 +87,6 @@ function createWindow() {
       !input.alt
     ) {
       event.preventDefault()
-      win.webContents.send('close-active-tab')
     }
   })
 

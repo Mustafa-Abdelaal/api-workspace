@@ -40,8 +40,6 @@ beforeEach(() => {
     isDesktop: true,
     onCertificateError: () => {},
     acceptCertificate: () => {},
-    onCloseActiveTab: () => {},
-    removeCloseActiveTab: () => {},
     oauth2Authorize: async () => ({ cancelled: true as const }),
   }
 })

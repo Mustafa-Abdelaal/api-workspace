@@ -114,7 +114,7 @@ export function ScratchpadPanel() {
           <span className="text-xs text-muted-foreground italic flex-1">Scratchpad — not saved</span>
           {responseResult && (
             <button
-              className="shrink-0 h-6 px-2 text-[10px] font-medium text-primary border border-primary/40 rounded hover:bg-primary/10 transition-colors"
+              className="shrink-0 h-6 px-2 text-[10px] font-medium text-primary border border-primary/40 rounded hover:bg-primary/6 dark:hover:bg-primary/10 transition-colors"
               onClick={handleSaveAsEndpoint}
               aria-label="Save as endpoint"
             >

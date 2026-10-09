@@ -722,9 +722,9 @@ export function TabBar() {
   const [showLeftFade, setShowLeftFade] = useState(false)
   const [showRightFade, setShowRightFade] = useState(false)
 
-  // Single-tab close confirmation — shared with Ctrl+W/Cmd+W and the Electron IPC
-  // close-tab handler via the same hook (2026-08-30 harden pass), so every path that
-  // closes one tab checks `saveStatus` the same way.
+  // Single-tab close confirmation — shared with the Alt+W shortcut via the same hook
+  // (2026-08-30 harden pass), so every path that closes one tab checks `saveStatus` the
+  // same way.
   const { requestClose, dialog: singleCloseDialog } = useUnsavedTabCloseGuard()
 
   // Batch close confirmation for "Close others"/"Close all" — these used to call

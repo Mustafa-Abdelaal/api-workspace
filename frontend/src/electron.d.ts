@@ -14,8 +14,6 @@ declare global {
       isDesktop: true
       onCertificateError: (callback: (...args: unknown[]) => void) => void
       acceptCertificate: (fingerprint: string) => void
-      onCloseActiveTab: (callback: () => void) => void
-      removeCloseActiveTab: (callback: () => void) => void
       /** Opens an OAuth2 sign-in window and resolves with the redirect's query parameters,
        *  or `{ cancelled: true }` when the user closes the window (ADR 026 §5). */
       oauth2Authorize: (

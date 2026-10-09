@@ -105,7 +105,7 @@ export function ScenarioTabView({ tabId, projectId, canEdit }: ScenarioTabViewPr
             // Same accent treatment as the endpoint tab's Run/Contract/Examples/History row
             // (WorkspacePage.tsx) — DESIGN.md's top-level tab row, not a neutral gray pill.
             effectiveMode === 'run'
-              ? 'bg-primary/10 text-primary'
+              ? 'bg-primary/6 dark:bg-primary/10 text-primary'
               : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             !suite && 'opacity-40 cursor-not-allowed',
           )}
@@ -125,7 +125,7 @@ export function ScenarioTabView({ tabId, projectId, canEdit }: ScenarioTabViewPr
           className={cn(
             'flex items-center gap-1.5 px-2.5 h-6 rounded text-xs font-medium transition-colors',
             effectiveMode === 'edit'
-              ? 'bg-primary/10 text-primary'
+              ? 'bg-primary/6 dark:bg-primary/10 text-primary'
               : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
           )}
           onClick={() => setScenarioTabViewMode(tabId, 'edit')}

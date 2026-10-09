@@ -73,9 +73,6 @@ export function ShortcutsDialog({ open, onOpenChange }: ShortcutsDialogProps) {
             ))}
           </tbody>
         </table>
-        <p className="text-[11px] text-muted-foreground">
-          The desktop app also accepts ⌘/Ctrl+W, ⌘/Ctrl+Shift+T and ⌘/Ctrl+Shift+N. Browsers reserve those three for themselves.
-        </p>
       </DialogContent>
     </Dialog>
   )

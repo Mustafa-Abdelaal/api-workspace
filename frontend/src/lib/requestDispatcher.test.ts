@@ -13,8 +13,6 @@ function mockElectron(): void {
     isDesktop: true,
     onCertificateError: vi.fn(),
     acceptCertificate: vi.fn(),
-    onCloseActiveTab: vi.fn(),
-    removeCloseActiveTab: vi.fn(),
     oauth2Authorize: vi.fn(),
   }
 }

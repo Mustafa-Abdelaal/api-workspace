@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, useId } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Play, FileCode2, BookOpen, Clock, ShieldCheck, Plus, PanelLeft, Terminal } from 'lucide-react'
+import { Play, FileCode2, BookOpen, Clock, ShieldCheck, Plus, PanelLeft, Terminal, Upload, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useWindowWidth } from '@/hooks/useWindowWidth'
@@ -66,7 +66,9 @@ function EmptyState({
   hasProject,
   hasAnyProjects,
   onNewProject,
+  canEdit,
   onNewEndpoint,
+  onShowWorkflows,
   onOpenScratchpad,
   recentEndpoints,
   favoriteEndpoints,
@@ -81,7 +83,13 @@ function EmptyState({
    *  first-timer (2026-08-20 UX audit P1-1). */
   hasAnyProjects: boolean
   onNewProject: () => void
+  /** Whether the user may edit the selected project — without it the New Endpoint card is
+   *  plain text, matching the sidebar, which hides its New endpoint button. */
+  canEdit: boolean
   onNewEndpoint: () => void
+  /** Brings the sidebar's Workflows section into view (opening the sidebar drawer first
+   *  when it is collapsed) — the same trigger as Ctrl/Cmd+Shift+S. */
+  onShowWorkflows: () => void
   /** Opens the singleton, project-agnostic Scratchpad tab — previously reachable only
    *  as an incidental side effect of Import-from-cURL while no endpoint tab was active,
    *  with no direct, discoverable entry point anywhere in the UI (2026-09-16 friction
@@ -179,28 +187,29 @@ function EmptyState({
           <p className="text-sm font-medium text-foreground mb-1">Select an endpoint</p>
           <p className="text-xs text-muted-foreground">Or create one to start defining requests and contracts</p>
         </div>
+        {/* The project's three real starting points. A card is a button when an existing
+            trigger opens its action; Import stays text because the Postman/OpenAPI import
+            dialog is owned by the top bar's Import menu. */}
         <div className="relative grid grid-cols-3 gap-3 max-w-lg w-full">
           <FeatureCard
-            icon={<Plus size={16} className="text-blue-600 dark:text-blue-400" />}
-            title="Method + Path"
-            body="Each endpoint is a single method + path — the unit everything else (contract, examples, history) hangs off."
+            icon={<Plus size={16} className="text-muted-foreground" />}
+            title="New Endpoint"
+            body="Save a request — method + path — that you can send, document and validate."
+            onClick={canEdit ? onNewEndpoint : undefined}
           />
           <FeatureCard
-            icon={<FileCode2 size={16} className="text-green-600 dark:text-green-400" />}
-            title="Contracts"
-            body="Attach a Request Schema and Response Resource so Postboy can validate requests and flag drift."
+            icon={<Upload size={16} className="text-muted-foreground" />}
+            title="Import"
+            body="Bring in a Postman collection, OpenAPI file or cURL command from Import in the top bar."
           />
           <FeatureCard
-            icon={<BookOpen size={16} className="text-purple-600 dark:text-purple-400" />}
-            title="Examples"
-            body="Save request/response pairs per endpoint as documented, replayable scenarios."
+            icon={<Zap size={16} className="text-muted-foreground" />}
+            title="Workflows"
+            body="Chain endpoints into steps that run in order, or race one request from many threads."
+            onClick={onShowWorkflows}
           />
         </div>
         <div className="relative flex items-center gap-3">
-          <Button size="sm" className="h-8 px-3 text-xs" onClick={onNewEndpoint}>
-            <Plus size={12} className="mr-1.5" />
-            New Endpoint
-          </Button>
           <Button size="sm" variant="ghost" className="h-8 px-3 text-xs" onClick={onOpenScratchpad}>
             <Terminal size={12} className="mr-1.5" />
             Or send a quick request
@@ -222,17 +231,17 @@ function EmptyState({
       </div>
       <div className="relative grid grid-cols-3 gap-3 max-w-lg w-full">
         <FeatureCard
-          icon={<FileCode2 size={16} className="text-blue-600 dark:text-blue-400" />}
+          icon={<FileCode2 size={16} className="text-muted-foreground" />}
           title="Request Schemas"
           body="Define DTOs for request payloads and validate inputs before they hit your API."
         />
         <FeatureCard
-          icon={<ShieldCheck size={16} className="text-green-600 dark:text-green-400" />}
+          icon={<ShieldCheck size={16} className="text-muted-foreground" />}
           title="Drift Detection"
           body="Validate live responses against your resource contract automatically on every run."
         />
         <FeatureCard
-          icon={<BookOpen size={16} className="text-purple-600 dark:text-purple-400" />}
+          icon={<BookOpen size={16} className="text-muted-foreground" />}
           title="Examples"
           body="Save and replay documented request/response pairs for every endpoint scenario."
         />
@@ -255,13 +264,34 @@ function FeatureCard({
   icon,
   title,
   body,
+  onClick,
 }: {
   icon: React.ReactNode
   title: string
   body: string
+  /** Makes the card a button that starts this action; without it the card is plain text
+   *  and shows no hover, so it never looks clickable when it isn't. */
+  onClick?: () => void
 }) {
+  const titleId = useId()
+  const bodyId = useId()
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-labelledby={titleId}
+        aria-describedby={bodyId}
+        className="border border-border rounded p-3 flex flex-col gap-2 bg-muted/10 text-left hover:bg-muted/30 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {icon}
+        <span id={titleId} className="text-xs font-medium text-foreground">{title}</span>
+        <span id={bodyId} className="text-[11px] text-muted-foreground leading-relaxed">{body}</span>
+      </button>
+    )
+  }
   return (
-    <div className="border border-border rounded p-3 flex flex-col gap-2 bg-muted/10 hover:border-border/60 hover:bg-muted/30 transition-colors">
+    <div className="border border-border rounded p-3 flex flex-col gap-2 bg-muted/10">
       {icon}
       <p className="text-xs font-medium text-foreground">{title}</p>
       <p className="text-[11px] text-muted-foreground leading-relaxed">{body}</p>
@@ -298,9 +328,8 @@ export function WorkspacePage() {
   const [sidebarDrawerOpen, setSidebarDrawerOpen] = useState(false)
   const activeTab = useActiveTab()
   const closeTab = useUIStore((s) => s.closeTab)
-  // Ctrl+W/Cmd+W and the Electron IPC close-tab shortcut share this guard with
-  // TabBar's own × button (2026-08-30 harden pass) — same "don't discard an unsaved
-  // endpoint edit" check, previously bypassed by both of these.
+  // Alt+W shares this guard with TabBar's own × button (2026-08-30 harden pass) — same
+  // "don't discard an unsaved endpoint edit" check.
   const { requestClose, dialog: unsavedTabCloseDialog } = useUnsavedTabCloseGuard()
   const openTab = useUIStore((s) => s.openTab)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
@@ -599,6 +628,11 @@ export function WorkspacePage() {
     })
   }
 
+  function handleShowWorkflows() {
+    if (sidebarOverlay) setSidebarDrawerOpen(true)
+    triggerScenarioPanel()
+  }
+
   function handleOpenRecent(recent: RecentEndpoint) {
     setSelectedProject(recent.projectId)
     openTab({ type: 'endpoint', id: recent.endpointId, endpointId: recent.endpointId, projectId: recent.projectId })
@@ -625,15 +659,13 @@ export function WorkspacePage() {
     }
   }, [activeTab, isRequestTab, endpoints, activeEndpoint, activeEndpointExamples, closeTab])
 
-  // Close active tab (guard: no-op when only one tab open). Ctrl/Cmd+W works in the desktop
-  // app only: browsers keep Ctrl+W, Ctrl+Shift+T and Ctrl+Shift+N for themselves (close tab,
-  // reopen tab, new incognito window) and never deliver them to a page. So Alt+W,
-  // Alt+Shift+D (theme) and Alt+Shift+N (new project) work in both the web and desktop
-  // builds, and the Shortcuts dialog lists these. Matched by `code` because Option+letter
-  // types a different character on macOS. (Alt+Shift+T/B/A/I are taken by Chrome.)
-  // Electron: before-input-event in main.js intercepts the native Ctrl/Cmd+W menu shortcut
-  //           and sends IPC 'close-active-tab'; the keydown path is unreachable
-  //           on macOS Electron because the native handler fires first.
+  // Close active tab (guard: no-op when only one tab open), toggle theme and new project use
+  // Alt chords — the one binding for each, identical on the web and in the desktop app.
+  // Browsers keep Ctrl/Cmd+W, Ctrl+Shift+T and Ctrl+Shift+N for themselves (close tab, reopen
+  // tab, new incognito window) and never deliver them to a page, so no shortcut uses them.
+  // Matched by `code` because Option+letter types a different character on macOS.
+  // (Alt+Shift+T/B/A/I are taken by Chrome.) The desktop app swallows Ctrl/Cmd+W in main.js
+  // only so it cannot close the window by accident.
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.getModifierState('AltGraph')) {
@@ -651,14 +683,6 @@ export function WorkspacePage() {
       }
 
       if (!(e.metaKey || e.ctrlKey)) return
-
-      if (e.key === 'w') {
-        e.preventDefault()
-        if (activeTabId && openTabs.length > 1) {
-          requestClose(activeTabId)
-        }
-        return
-      }
 
       // Ctrl+K — focus sidebar endpoint search
       if (!e.shiftKey && e.key === 'k') {
@@ -678,20 +702,6 @@ export function WorkspacePage() {
       if (e.shiftKey && e.key === 'V') {
         e.preventDefault()
         toggleGlobalVariablesPanel()
-        return
-      }
-
-      // Ctrl+Shift+T — toggle theme
-      if (e.shiftKey && e.key === 'T') {
-        e.preventDefault()
-        toggleTheme()
-        return
-      }
-
-      // Ctrl+Shift+N — new project
-      if (e.shiftKey && e.key === 'N') {
-        e.preventDefault()
-        setIsCreatingProject(true)
         return
       }
 
@@ -770,23 +780,6 @@ export function WorkspacePage() {
     setActiveEnvironment,
     activateEnvironment,
   ])
-
-  // Electron desktop: IPC path for Cmd+W / Ctrl+W (native menu intercepted in main.js).
-  // The ref holds the latest close logic so the IPC listener is registered once
-  // with a stable function reference — no re-registration on dep changes.
-  const ipcCloseLogicRef = useRef<() => void>(() => {})
-  useEffect(() => {
-    ipcCloseLogicRef.current = () => {
-      if (activeTabId && openTabs.length > 1) requestClose(activeTabId)
-    }
-  }, [activeTabId, openTabs.length, requestClose])
-
-  useEffect(() => {
-    if (!window.electronAPI?.onCloseActiveTab) return
-    const handler = () => ipcCloseLogicRef.current()
-    window.electronAPI.onCloseActiveTab(handler)
-    return () => window.electronAPI?.removeCloseActiveTab?.(handler)
-  }, []) // register once — logic updates via ref
 
   // Shared between the inline sidebar and its overlay/drawer form (P0-1) — the
   // wrapper changes, this content never does.
@@ -956,7 +949,7 @@ export function WorkspacePage() {
                         // difference"). The accent is spent here deliberately: this is the
                         // one row-of-4 choice that reframes the whole workspace underneath it.
                         viewMode === id
-                          ? 'bg-primary/10 text-primary'
+                          ? 'bg-primary/6 dark:bg-primary/10 text-primary'
                           : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
                       )}
                       onClick={() => setViewMode(id)}
@@ -990,7 +983,7 @@ export function WorkspacePage() {
                       {activeTab && <SaveStatusIndicator tabId={activeTab.id} />}
                       {activeTabSaveStatus === 'unsaved' && (
                         <button
-                          className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/10 hover:bg-primary/15 transition-colors shrink-0"
+                          className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:bg-primary/15 transition-colors shrink-0"
                           onClick={() => saveActiveEndpointDraft()}
                           title="Save changes (Ctrl+S)"
                         >
@@ -1055,7 +1048,9 @@ export function WorkspacePage() {
                 hasProject={!!selectedProject}
                 hasAnyProjects={!!projects && projects.length > 0}
                 onNewProject={() => setIsProjectModalOpen(true)}
+                canEdit={canEditSelectedProject}
                 onNewEndpoint={() => setIsEndpointModalOpen(true)}
+                onShowWorkflows={handleShowWorkflows}
                 onOpenScratchpad={openScratchpad}
                 recentEndpoints={recentEndpoints}
                 favoriteEndpoints={favoriteEndpoints}
