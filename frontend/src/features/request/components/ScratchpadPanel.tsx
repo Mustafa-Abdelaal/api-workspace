@@ -33,7 +33,7 @@ export function ScratchpadPanel() {
 
   const responseResult = useExecutionStore((s) => s.tabs[TAB_ID]?.response ?? null)
 
-  const { execute, isLoading } = useExecuteRequest(TAB_ID, {})
+  const { execute, cancel, isLoading } = useExecuteRequest(TAB_ID, {})
 
   const [subTab, setSubTab] = useState<SubTab>('headers')
   const [draftParamCount, setDraftParamCount] = useState(0)
@@ -131,6 +131,7 @@ export function ScratchpadPanel() {
               tabId={TAB_ID}
               onSend={execute}
               isLoading={isLoading}
+              onCancel={cancel}
               inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent"
             />
           </div>

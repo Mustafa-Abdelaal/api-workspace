@@ -29,6 +29,25 @@ describe('SendButton', () => {
     expect(screen.getByRole('button', { name: 'Sending request' })).toBeDisabled()
   })
 
+  // ── Stop ──────────────────────────────────────────────────────────────────
+
+  it('turns into an enabled Stop button while loading when onCancel is given', async () => {
+    const user = userEvent.setup()
+    const onCancel = vi.fn()
+    renderWithProviders(<SendButton onSend={vi.fn()} isLoading={true} onCancel={onCancel} />)
+
+    const stop = screen.getByRole('button', { name: 'Stop request' })
+    expect(stop).not.toBeDisabled()
+    await user.click(stop)
+    expect(onCancel).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button', { name: 'Sending request' })).not.toBeInTheDocument()
+  })
+
+  it('stays a Send button when not loading, even with onCancel', () => {
+    renderWithProviders(<SendButton onSend={vi.fn()} isLoading={false} onCancel={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Send request' })).toBeInTheDocument()
+  })
+
   // ── Click behaviour ───────────────────────────────────────────────────────
 
   it('calls onSend when clicked while not loading', async () => {

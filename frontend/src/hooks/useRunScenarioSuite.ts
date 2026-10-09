@@ -151,6 +151,11 @@ function missingOAuth2Tokens(
  * `env`) via the same upsert mutations `useExecuteRequest.ts` uses, in addition to the
  * ephemeral run-local pool — a run/tab closing no longer discards the extracted value.
  */
+/** The controller of each suite's run in flight, kept outside the hook: the Run view unmounts on
+ * Run → Edit → Run while the run (and its global store state) carries on, and the remounted Stop
+ * button must still reach it. */
+const runControllers = new Map<string, AbortController>()
+
 export function useRunScenarioSuite(suite: ScenarioSuite) {
   const queryClient = useQueryClient()
   const { data: projects } = useProjectList()
@@ -293,6 +298,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       startedAt: string,
       runOriginPerfMs: number,
       runOverrideScope: Record<string, string>,
+      signal?: AbortSignal,
     ): Promise<void> => {
       const threadIndexes = Array.from(
         { length: Math.max(step.thread_count ?? suite.thread_count, 1) },
@@ -301,6 +307,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       const stepDelayMs = step.delay_ms ?? suite.delay_ms
       if (stepIndex > 0 && stepDelayMs > 0) {
         await sleep(stepDelayMs)
+        // Stop pressed during the pause: don't fire this step's threads at all.
+        if (signal?.aborted) return
       }
 
       // Shared Thread Variables pool is read fresh each step — earlier steps in
@@ -323,7 +331,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
           const firedAtMs = performance.now()
           const firedAtEpochMs = Date.parse(startedAt) + (firedAtMs - runOriginPerfMs)
           recordThreadFired(suite.id, step.id, threadIndex, firedAtMs, firedAtEpochMs)
-          const result = await dispatch(request)
+          const result = await dispatch(request, { signal })
           threadResponses[threadIndex] = { status: result.response.status, body: result.response.body }
           recordThreadResult(
             suite.id,
@@ -332,6 +340,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
             result.response.status,
             result.response.durationMs,
             result.response.body,
+            result.response.status === 0 ? result.response.statusText : undefined,
           )
         }),
       )
@@ -482,8 +491,13 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       })
       startRun(suite.id, initialSteps)
 
+      // Stop aborts the threads in flight (they come back as "Request cancelled") and the
+      // steps after them never start; the run still finishes and is recorded as a failed run.
+      const controller = new AbortController()
+      runControllers.set(suite.id, controller)
       for (const [index, step] of steps.entries()) {
-        await runOneStep(step, index, startedAt, runOriginPerfMs, runOverrideScope)
+        if (controller.signal.aborted) break
+        await runOneStep(step, index, startedAt, runOriginPerfMs, runOverrideScope, controller.signal)
       }
 
       finishRun(suite.id)
@@ -550,6 +564,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   )
 
   const reset = useCallback(() => clearRun(suite.id), [clearRun, suite.id])
+  const cancel = useCallback(() => runControllers.get(suite.id)?.abort(), [suite.id])
 
-  return { execute, executeFailedSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables }
+  return { execute, cancel, executeFailedSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables }
 }

@@ -12,6 +12,7 @@ import { mockUser, mockProjects, mockGlobalVariables, setMockGlobalVariables, mo
 import { globalVariableQueryKey, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import type { ScenarioSuite } from '@/types/scenario'
+import { computeRunOutcome } from '@/lib/scenarioRunOutcome'
 import { useRunScenarioSuite } from './useRunScenarioSuite'
 
 const API = 'http://localhost:8000/api'
@@ -360,6 +361,63 @@ describe('useRunScenarioSuite', () => {
 
     await waitFor(() => expect(stepTwoCalls).toBe(2))
     await waitFor(() => expect(result.current.run?.status).toBe('done'))
+  })
+
+  it('stops the run: step one\'s threads come back cancelled and step two never fires', async () => {
+    let stepOneStarted = 0
+    let stepTwoCalls = 0
+    server.use(
+      http.get(STEP_ONE_URL, async () => {
+        stepOneStarted++
+        await new Promise((resolve) => setTimeout(resolve, 5_000))
+        return HttpResponse.json({ ok: true })
+      }),
+      http.get(STEP_TWO_URL, () => {
+        stepTwoCalls++
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    act(() => {
+      void result.current.execute()
+    })
+    await waitFor(() => expect(stepOneStarted).toBe(2))
+
+    act(() => result.current.cancel())
+
+    await waitFor(() => expect(result.current.run?.status).toBe('done'))
+    expect(stepTwoCalls).toBe(0)
+    const stepOneThreads = result.current.run?.steps[0].threads ?? []
+    expect(stepOneThreads.map((t) => t.responseStatus)).toEqual([0, 0])
+    expect(result.current.run?.steps[1].threads.every((t) => t.status === 'pending')).toBe(true)
+    expect(result.current.isRunning).toBe(false)
+  })
+
+  it('Stop still reaches the run after the Run view remounts, and the stopped run counts as a run error', async () => {
+    let stepOneStarted = 0
+    server.use(
+      http.get(STEP_ONE_URL, async () => {
+        stepOneStarted++
+        await new Promise((resolve) => setTimeout(resolve, 5_000))
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+
+    const first = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    act(() => {
+      void first.result.current.execute()
+    })
+    await waitFor(() => expect(stepOneStarted).toBe(2))
+    first.unmount()
+
+    const second = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    expect(second.result.current.isRunning).toBe(true)
+    act(() => second.result.current.cancel())
+
+    await waitFor(() => expect(second.result.current.run?.status).toBe('done'))
+    expect(computeRunOutcome(second.result.current.run?.steps ?? [], false)).toBe('run_error')
+    expect(second.result.current.run?.steps[0].threads[0].statusText).toBe('Request cancelled')
   })
 
   it('records error status for non-2xx responses', async () => {

@@ -147,6 +147,9 @@ export interface ScenarioThreadResult {
   responseStatus: number | null
   durationMs: number | null
   responseBody: string | null
+  /** Why a status-0 thread has no response ("Request cancelled", "Timed out after 120s…"). Kept for the
+   * live run view only: the persisted history snapshot shows such a thread as a dispatch error. */
+  statusText?: string | null
   /** `performance.now()` captured the instant this thread's dispatch call fired — proves simultaneity. */
   firedAtMs: number | null
   /** Absolute wall-clock epoch ms for the same instant as `firedAtMs`, derived once at capture time

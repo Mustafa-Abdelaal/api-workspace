@@ -168,7 +168,7 @@ describe('ScenarioRunView', () => {
     await waitFor(() => expect(screen.getAllByText(/^409 ·/)).toHaveLength(5))
   })
 
-  it('Run button is disabled while a run is in flight', async () => {
+  it('offers Stop instead of Run while a run is in flight, so it cannot be started twice', async () => {
     const resolveCalls: Array<() => void> = []
     server.use(
       http.post(STEP_URL, () =>
@@ -181,7 +181,8 @@ describe('ScenarioRunView', () => {
     renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
     fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /running/i })).toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop run' })).toBeEnabled())
+    expect(screen.queryByRole('button', { name: /^run$/i })).not.toBeInTheDocument()
     await waitFor(() => expect(resolveCalls).toHaveLength(5))
 
     resolveCalls.forEach((resolve) => resolve())
@@ -287,6 +288,25 @@ describe('ScenarioRunView', () => {
 
     await new Promise((r) => setTimeout(r, 0))
     expect(screen.getByText(/click run to fire this workflow's steps in order/i)).toBeInTheDocument()
+  })
+
+  it('shows Stop while a run is in flight; clicking it ends the run and brings Run back', async () => {
+    let started = false
+    server.use(
+      http.post(STEP_URL, async () => {
+        started = true
+        await new Promise((resolve) => setTimeout(resolve, 5_000))
+        return HttpResponse.json({ ok: true }, { status: 201 })
+      }),
+    )
+    renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} canEdit />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(started).toBe(true))
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop run' }))
+
+    expect(await screen.findByRole('button', { name: 'Run' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Stop run' })).not.toBeInTheDocument()
   })
 
   it('the run shortcut does nothing for a suite with no steps, like the disabled Run button', async () => {

@@ -216,6 +216,8 @@ interface URLBarProps {
   projectId?: string
   onSend: () => void
   isLoading: boolean
+  /** Stops the request in flight; the Send button becomes Stop while one is running. */
+  onCancel?: () => void
   resolvedBaseUrl?: string
   inputClassName?: string
   onCopyCurl?: () => void
@@ -234,7 +236,7 @@ interface URLBarProps {
   onToggleBaseUrl?: () => void
 }
 
-export function URLBar({ tabId, projectId, onSend, isLoading, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, onOpenBaseUrlVariable }: URLBarProps) {
+export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, onOpenBaseUrlVariable }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
@@ -446,7 +448,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, resolvedBaseUrl = 
           }
         </button>
       ) : null}
-      <SendButton onSend={handleSend} isLoading={isLoading} />
+      <SendButton onSend={handleSend} isLoading={isLoading} onCancel={onCancel} />
     </div>
   )
 }

@@ -102,6 +102,57 @@ function describeConnectionFailure(url: string, isElectronBuild: boolean): strin
   return 'Could not connect — the server may be unreachable, or blocking cross-origin requests (CORS), a browser-only restriction Postboy\'s desktop app doesn\'t hit. Check the server\'s CORS config, or switch to the desktop app'
 }
 
+/** How long one request may take before it is given up on. Generous on purpose: race and
+ * lock-contention runs are slow by nature, but a request that never answers must not leave
+ * Send disabled until the tab is reloaded. */
+export const DISPATCH_TIMEOUT_MS = 120_000
+
+/** The status text a request the user stopped comes back with (status 0, like any failure). */
+export const DISPATCH_CANCELLED_MESSAGE = 'Request cancelled'
+
+/** True for the two status-0 reasons that are not a connection failure. */
+export function isStoppedOrTimedOut(statusText: string | null | undefined): statusText is string {
+  return statusText === DISPATCH_CANCELLED_MESSAGE || (statusText?.startsWith('Timed out after ') ?? false)
+}
+
+export interface DispatchOptions {
+  /** Abort to cancel the request: it resolves with `status: 0` and `DISPATCH_CANCELLED_MESSAGE`. */
+  signal?: AbortSignal
+}
+
+interface AbortGuard {
+  signal: AbortSignal
+  /** The reason the request ended early, when it did, else null. */
+  describe: () => string | null
+  dispose: () => void
+}
+
+/** Joins the caller's cancel signal with the timeout into one signal for `fetch`. Written
+ * out rather than `AbortSignal.any`/`timeout` so every supported runtime behaves the same. */
+function createAbortGuard(external?: AbortSignal): AbortGuard {
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, DISPATCH_TIMEOUT_MS)
+  const onExternalAbort = () => controller.abort()
+  if (external?.aborted) controller.abort()
+  else external?.addEventListener('abort', onExternalAbort, { once: true })
+  return {
+    signal: controller.signal,
+    describe: () => {
+      if (timedOut) return `Timed out after ${DISPATCH_TIMEOUT_MS / 1000}s — the server did not answer`
+      if (external?.aborted) return DISPATCH_CANCELLED_MESSAGE
+      return null
+    },
+    dispose: () => {
+      clearTimeout(timer)
+      external?.removeEventListener('abort', onExternalAbort)
+    },
+  }
+}
+
 /**
  * Dispatches a request and returns the captured request/response pair.
  * Network failures (CORS, DNS, connectivity, proxy rejection) are returned as
@@ -115,20 +166,25 @@ function describeConnectionFailure(url: string, isElectronBuild: boolean): strin
  * so only public targets route through the backend proxy (POST
  * /proxy/dispatch) to escape browser CORS.
  */
-export async function dispatch(request: ExecutionRequest): Promise<DispatchResult> {
+export async function dispatch(request: ExecutionRequest, options: DispatchOptions = {}): Promise<DispatchResult> {
   // Message-enrichment below (describeUnresolvedUrl) matches literal `{{var}}`/`{token}`
   // syntax — normalizing would percent-encode those braces away before the check ever
   // runs, so the original string is threaded through separately just for that lookup.
   const normalized: ExecutionRequest = { ...request, url: normalizeUrl(request.url) }
-  return window.electronAPI || isPrivateHost(normalized.url)
-    ? dispatchDirect(normalized, request.url)
-    : dispatchViaProxy(normalized, request.url)
+  const guard = createAbortGuard(options.signal)
+  try {
+    return window.electronAPI || isPrivateHost(normalized.url)
+      ? await dispatchDirect(normalized, request.url, guard)
+      : await dispatchViaProxy(normalized, request.url, guard)
+  } finally {
+    guard.dispose()
+  }
 }
 
-async function dispatchDirect(request: ExecutionRequest, originalUrl: string): Promise<DispatchResult> {
+async function dispatchDirect(request: ExecutionRequest, originalUrl: string, guard: AbortGuard): Promise<DispatchResult> {
   const start = performance.now()
 
-  const init: RequestInit = { method: request.method, headers: request.headers }
+  const init: RequestInit = { method: request.method, headers: request.headers, signal: guard.signal }
   if (request.body !== null) {
     init.body = request.body
   }
@@ -163,6 +219,7 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string): P
       response: {
         status: 0,
         statusText:
+          guard.describe() ??
           describeUnresolvedUrl(originalUrl) ??
           (isCorsLikely
             ? describeConnectionFailure(request.url, Boolean(window.electronAPI))
@@ -175,13 +232,14 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string): P
   }
 }
 
-async function dispatchViaProxy(request: ExecutionRequest, originalUrl: string): Promise<DispatchResult> {
+async function dispatchViaProxy(request: ExecutionRequest, originalUrl: string, guard: AbortGuard): Promise<DispatchResult> {
   const start = performance.now()
 
   try {
     const response = await apiFetch<ExecutionResponse>('/proxy/dispatch', {
       method: 'POST',
       body: JSON.stringify(request),
+      signal: guard.signal,
     })
 
     return { request, response }
@@ -193,7 +251,7 @@ async function dispatchViaProxy(request: ExecutionRequest, originalUrl: string):
       request,
       response: {
         status: 0,
-        statusText: describeUnresolvedUrl(originalUrl) ?? message,
+        statusText: guard.describe() ?? describeUnresolvedUrl(originalUrl) ?? message,
         headers: {},
         body: '',
         durationMs,

@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Zap, XCircle } from 'lucide-react'
 import { ConcurrencyTimeline } from '@/features/scenarios/components/ConcurrencyTimeline'
+import { isStoppedOrTimedOut } from '@/lib/requestDispatcher'
 import { detectLikelySerializedExecution } from '@/lib/detectSerializedExecution'
 import type { AssertionResult, ScenarioStepRun, ScenarioThreadResult } from '@/types/scenario'
 
@@ -26,7 +27,11 @@ function threadLabel(thread: ScenarioThreadResult): string {
   // failure that never reached a real HTTP response (CLAUDE.md §9) — a bare "0" reads as
   // an unexplained code, indistinguishable at a glance from a typo'd assertion (Phase 6.2
   // impeccable critique: "a failed thread shows a bare red 0 with no text").
-  if (thread.responseStatus === 0) return `network/dispatch error · ${thread.durationMs ?? '—'}ms`
+  if (thread.responseStatus === 0) {
+    // A stopped or timed-out thread says so; any other status-0 failure keeps the generic label.
+    const reason = isStoppedOrTimedOut(thread.statusText) ? thread.statusText : 'network/dispatch error'
+    return `${reason} · ${thread.durationMs ?? '—'}ms`
+  }
   return `${thread.responseStatus ?? '—'} · ${thread.durationMs ?? '—'}ms`
 }
 

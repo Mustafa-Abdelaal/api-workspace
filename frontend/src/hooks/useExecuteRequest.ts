@@ -6,7 +6,7 @@ import { formRowsToObject } from '@/lib/serializeBody'
 import { interpolate, buildVariableMap, buildOverrideMap, unwrapVariableKey } from '@/lib/interpolation'
 import { authInjectionKeys, resolveEffectiveAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
-import { dispatch } from '@/lib/requestDispatcher'
+import { dispatch, DISPATCH_CANCELLED_MESSAGE } from '@/lib/requestDispatcher'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { normalizeHeaderKey, redactSharedRequest } from '@/lib/headerDedupe'
@@ -74,6 +74,11 @@ interface UseExecuteRequestOptions {
   /** Project the open tab belongs to. Falls back to the sidebar's globally selected project (e.g. scratchpad tabs with no fixed project). */
   projectId?: string | null
 }
+
+/** The controller of each tab's Send in flight, kept outside the hook: switching tabs remounts the
+ * request panel while the Send (and its global loading state) carries on, and the remounted Stop
+ * button must still reach it. */
+const sendControllers = new Map<string, AbortController>()
 
 export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptions = {}) {
   const {
@@ -167,6 +172,9 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
   const isLoading = tabExecution?.status === 'loading' || isFetchingOAuth2Token
   const status = tabExecution?.status ?? 'idle'
+
+  // Aborts the Send in flight (the Stop button).
+  const cancel = useCallback(() => sendControllers.get(tabId)?.abort(), [tabId])
 
   // Builds the exact `ExecutionRequest` `execute()` would dispatch, without dispatching
   // it — extracted so "Copy/Preview/Edit as cURL" (`RequestPanel.tsx`'s pre-Send fallback)
@@ -285,6 +293,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
   const execute = useCallback(async () => {
     if (isLoading) return
+    const controller = new AbortController()
+    sendControllers.set(tabId, controller)
     let built = buildRequest()
     if (!built) return
 
@@ -362,7 +372,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     setLoading(tabId)
 
     setLastExecutedRequest(tabId, request)
-    let result = await dispatch(request)
+    let result = await dispatch(request, { signal: controller.signal })
 
     // A 401 might just mean the token expired since it was last fetched — refresh
     // once and retry the exact same request once before surfacing it, instead of
@@ -376,7 +386,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
           request = retryBuilt.request
           setLastExecutedRequest(tabId, request)
-          result = await dispatch(request)
+          result = await dispatch(request, { signal: controller.signal })
         }
       }
     } else if (result.response.status === 401 && hasLoginAutomation) {
@@ -386,9 +396,15 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
           request = retryBuilt.request
           setLastExecutedRequest(tabId, request)
-          result = await dispatch(request)
+          result = await dispatch(request, { signal: controller.signal })
         }
       }
+    }
+
+    // A request the user stopped is not a result: nothing goes to History or the chain rules.
+    if (result.response.status === 0 && result.response.statusText === DISPATCH_CANCELLED_MESSAGE) {
+      setError(tabId, DISPATCH_CANCELLED_MESSAGE)
+      return
     }
 
     if (result.response.status === 0) {
@@ -506,5 +522,5 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     [oauth2Config, fetchOAuth2Token],
   )
 
-  return { execute, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables, credentialKeys, getNewOAuth2Token }
+  return { execute, cancel, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables, credentialKeys, getNewOAuth2Token }
 }

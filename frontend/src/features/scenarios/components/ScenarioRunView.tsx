@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Play, RotateCcw, AlertTriangle, Pencil } from 'lucide-react'
+import { Play, RotateCcw, AlertTriangle, Pencil, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
@@ -33,7 +33,7 @@ function formatUnresolvedKey(key: string): string {
 }
 
 export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps) {
-  const { execute, executeFailedSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables } =
+  const { execute, cancel, executeFailedSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables } =
     useRunScenarioSuite(suite)
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
   const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
@@ -126,15 +126,22 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
                 Clear
               </Button>
             )}
-            <Button
-              size="sm"
-              className="h-7 px-3 text-xs"
-              onClick={() => void execute()}
-              disabled={isRunning || suite.steps.length === 0}
-            >
-              <Play size={11} className="mr-1" />
-              {isRunning ? 'Running…' : 'Run'}
-            </Button>
+            {isRunning ? (
+              <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={cancel} aria-label="Stop run">
+                <Square size={10} className="mr-1 fill-current" aria-hidden="true" />
+                Stop
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                className="h-7 px-3 text-xs"
+                onClick={() => void execute()}
+                disabled={suite.steps.length === 0}
+              >
+                <Play size={11} className="mr-1" />
+                Run
+              </Button>
+            )}
           </div>
         </div>
 

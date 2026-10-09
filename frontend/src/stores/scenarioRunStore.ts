@@ -26,6 +26,7 @@ interface ScenarioRunState {
     responseStatus: number,
     durationMs: number,
     responseBody: string,
+    statusText?: string,
   ) => void
   recordThreadFired: (
     suiteId: string,
@@ -89,7 +90,7 @@ export const useScenarioRunStore = create<ScenarioRunState>((set) => ({
       return { runs: { ...s.runs, [suiteId]: updateThread(run, stepId, threadIndex, { status }) } }
     }),
 
-  recordThreadResult: (suiteId, stepId, threadIndex, responseStatus, durationMs, responseBody) =>
+  recordThreadResult: (suiteId, stepId, threadIndex, responseStatus, durationMs, responseBody, statusText) =>
     set((s) => {
       const run = s.runs[suiteId]
       if (!run) return s
@@ -97,7 +98,7 @@ export const useScenarioRunStore = create<ScenarioRunState>((set) => ({
       return {
         runs: {
           ...s.runs,
-          [suiteId]: updateThread(run, stepId, threadIndex, { status, responseStatus, durationMs, responseBody }),
+          [suiteId]: updateThread(run, stepId, threadIndex, { status, responseStatus, durationMs, responseBody, ...(statusText ? { statusText } : {}) }),
         },
       }
     }),

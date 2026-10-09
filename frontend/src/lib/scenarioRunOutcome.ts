@@ -16,6 +16,12 @@ export type ScenarioRunOutcome = 'passed' | 'assertions_failed' | 'run_error' | 
 export function computeRunOutcome(steps: ScenarioStepRun[], blocked: boolean): ScenarioRunOutcome {
   if (blocked) return 'run_error'
 
+  // A thread still pending or running in a finished run means the run was stopped before it
+  // got there; whatever else passed, the run did not complete.
+  if (steps.some((step) => step.threads.some((t) => t.status === 'pending' || t.status === 'running'))) {
+    return 'run_error'
+  }
+
   // Non-blocking steps (Phase 6.2 P1-11) are excluded from the aggregate outcome
   // entirely — a step marked "allowed to fail" can't drag the run into run_error or
   // assertions_failed on its own.

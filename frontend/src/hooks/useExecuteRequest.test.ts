@@ -130,6 +130,50 @@ describe('useExecuteRequest', () => {
     }
   })
 
+  it('stops a request in flight: shows "Request cancelled" and records nothing in the journal', async () => {
+    server.use(
+      http.get(TEST_URL, async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5_000))
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    seedDraft()
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    act(() => { void result.current.execute() })
+    await waitFor(() => expect(result.current.isLoading).toBe(true))
+
+    act(() => result.current.cancel())
+
+    await waitFor(() => expect(result.current.status).toBe('error'))
+    expect(useExecutionStore.getState().tabs[TAB_ID].error).toBe('Request cancelled')
+    expect(useJournalStore.getState().entries).toHaveLength(0)
+    // Send is available again straight away.
+    expect(result.current.isLoading).toBe(false)
+  })
+
+  it('Stop still reaches the Send in flight after the hook remounts (a tab switch)', async () => {
+    server.use(
+      http.get(TEST_URL, async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5_000))
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    seedDraft()
+
+    const first = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    act(() => { void first.result.current.execute() })
+    await waitFor(() => expect(first.result.current.isLoading).toBe(true))
+    first.unmount()
+
+    const second = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    expect(second.result.current.isLoading).toBe(true)
+    act(() => second.result.current.cancel())
+
+    await waitFor(() => expect(second.result.current.isLoading).toBe(false))
+    expect(useExecutionStore.getState().tabs[TAB_ID].error).toBe('Request cancelled')
+  })
+
   // ── Journal writes ─────────────────────────────────────────────────────────
 
   it('adds a journal entry after a successful GET', async () => {

@@ -40,6 +40,20 @@ describe('ScenarioStepRunView', () => {
     expect(screen.queryByText(/^0 ·/)).not.toBeInTheDocument()
   })
 
+  it('says a stopped or timed-out thread was stopped or timed out, not a network error', () => {
+    const step = makeStep({
+      threads: [
+        { threadIndex: 0, status: 'error', responseStatus: 0, durationMs: 12, responseBody: null, firedAtMs: 100, statusText: 'Request cancelled' },
+        { threadIndex: 1, status: 'error', responseStatus: 0, durationMs: 9, responseBody: null, firedAtMs: 100, statusText: 'Timed out after 120s — the server did not answer' },
+        { threadIndex: 2, status: 'error', responseStatus: 0, durationMs: 9, responseBody: null, firedAtMs: 100, statusText: 'Could not connect — CORS' },
+      ],
+    })
+    render(<ScenarioStepRunView step={step} index={0} />)
+    expect(screen.getByText(/^Request cancelled ·/)).toBeInTheDocument()
+    expect(screen.getByText(/^Timed out after 120s — the server did not answer ·/)).toBeInTheDocument()
+    expect(screen.getByText(/^network\/dispatch error ·/)).toBeInTheDocument()
+  })
+
   it('shows a fire-spread badge for a multi-thread step where every thread fired', () => {
     render(<ScenarioStepRunView step={makeStep()} index={0} />)
     expect(screen.getByText(/ms spread/)).toBeInTheDocument()

@@ -32,6 +32,19 @@ describe('computeRunOutcome', () => {
     expect(computeRunOutcome(steps, false)).toBe('run_error')
   })
 
+  it('returns run_error when a thread never ran (the run was stopped), whatever else passed', () => {
+    const steps = [
+      step({ stepId: 'a' }),
+      step({ stepId: 'b', threads: [thread({ threadIndex: 0, status: 'pending', responseStatus: null })] }),
+    ]
+    expect(computeRunOutcome(steps, false)).toBe('run_error')
+  })
+
+  it('also treats a thread still running at the end as an incomplete run', () => {
+    const steps = [step({ stepId: 'a', threads: [thread({ threadIndex: 0, status: 'running', responseStatus: null })] })]
+    expect(computeRunOutcome(steps, false)).toBe('run_error')
+  })
+
   it('does not return run_error for a dispatch failure on a non-blocking step', () => {
     const steps = [
       step({

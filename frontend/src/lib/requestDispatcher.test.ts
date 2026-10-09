@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
-import { dispatch } from './requestDispatcher'
+import { dispatch, DISPATCH_CANCELLED_MESSAGE, DISPATCH_TIMEOUT_MS } from './requestDispatcher'
 
 const URL = 'https://api.example.com/dispatch-test'
 // .env.test sets VITE_API_BASE_URL=http://localhost:8000/api — must match src/test/handlers.ts.
@@ -246,6 +246,23 @@ describe('dispatch — browser (backend proxy)', () => {
     expect(result.response.durationMs).toBe(42)
   })
 
+  it('stops a request going through the proxy: status 0 and "Request cancelled"', async () => {
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5_000))
+        return HttpResponse.json({ status: 200, statusText: 'OK', headers: {}, body: '', durationMs: 1 })
+      }),
+    )
+    const controller = new AbortController()
+
+    const pending = dispatch({ method: 'GET', url: URL, headers: {}, body: null }, { signal: controller.signal })
+    setTimeout(() => controller.abort(), 20)
+    const result = await pending
+
+    expect(result.response.status).toBe(0)
+    expect(result.response.statusText).toBe(DISPATCH_CANCELLED_MESSAGE)
+  })
+
   it('never calls fetch() directly against the target URL', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     server.use(
@@ -467,5 +484,72 @@ describe('dispatch — browser, localhost/private-network target (direct fetch)'
     } finally {
       globalThis.fetch = original
     }
+  })
+})
+
+
+// ── Stop and timeout ─────────────────────────────────────────────────────────────
+
+describe('dispatch — stop and timeout', () => {
+  beforeEach(() => {
+    mockElectron()
+  })
+
+  afterEach(() => {
+    clearElectron()
+    vi.useRealTimers()
+  })
+
+  it('resolves with status 0 and "Request cancelled" when the signal is aborted mid-flight', async () => {
+    server.use(
+      http.get(URL, async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5_000))
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    const controller = new AbortController()
+
+    const pending = dispatch({ method: 'GET', url: URL, headers: {}, body: null }, { signal: controller.signal })
+    setTimeout(() => controller.abort(), 20)
+    const result = await pending
+
+    expect(result.response.status).toBe(0)
+    expect(result.response.statusText).toBe(DISPATCH_CANCELLED_MESSAGE)
+  })
+
+  it('does not send anything when the signal is already aborted', async () => {
+    let hit = false
+    server.use(http.get(URL, () => { hit = true; return HttpResponse.json({}) }))
+    const controller = new AbortController()
+    controller.abort()
+
+    const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null }, { signal: controller.signal })
+
+    expect(result.response.statusText).toBe(DISPATCH_CANCELLED_MESSAGE)
+    expect(hit).toBe(false)
+  })
+
+  it('gives up after the timeout and says how long it waited', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        }),
+    )
+
+    const pending = dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+    await vi.advanceTimersByTimeAsync(DISPATCH_TIMEOUT_MS)
+    const result = await pending
+
+    expect(result.response.status).toBe(0)
+    expect(result.response.statusText).toBe('Timed out after 120s — the server did not answer')
+    vi.restoreAllMocks()
+  })
+
+  it('a normal response is untouched by the guard', async () => {
+    server.use(http.get(URL, () => HttpResponse.json({ ok: true })))
+    const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null }, { signal: new AbortController().signal })
+    expect(result.response.status).toBe(200)
   })
 })
