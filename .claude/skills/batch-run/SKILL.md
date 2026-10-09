@@ -12,7 +12,7 @@ The user may be away for the whole run. **Never stop to ask mid-run.** Anything 
 
 Subagents cannot launch subagents, so a worker can't run its own review. That is why you run the reviewer between a worker's verify step and its commit. Workers run in the background, and you are notified when each one reports.
 
-**Precondition:** an unattended run needs a permission mode that lets workers run `git add`, `git commit` and `git stash` without a prompt (auto mode, or those commands allowed). Otherwise the first commit stalls or is denied. If a worker reports a denied command, park that item. Never route around the denial.
+**Precondition:** an unattended run needs a permission mode that lets workers run `git add`, `git commit` and `git stash` without a prompt, and lets you write under `.git/` (the ledger, and `mkdir`/`touch`/`rm` for the worker marker). Auto mode covers this; otherwise allow those commands. Otherwise the first commit stalls or is denied. If a worker reports a denied command, park that item. Never route around the denial.
 
 ## 0. Intake (once)
 
@@ -33,6 +33,16 @@ Subagents cannot launch subagents, so a worker can't run its own review. That is
 ## 1. Per batch: dispatch a worker
 
 Start one `general-purpose` agent per batch. **Only one worker runs at a time.** Workers share the working tree, the dev DB, the dev server and the git hooks. After dispatching, end your turn right away. You are re-invoked when the worker reports, so don't poll and don't start Monitors.
+
+**Worker marker.** Right before every dispatch or SendMessage to a worker, set the marker. Clear it whenever a worker ends (its report arrives, it crashes or stops without one) and before you stop the run early, always before you review or reply:
+
+```bash
+M="$(git rev-parse --git-dir)/claude-verify/batch-worker-${CLAUDE_CODE_SESSION_ID:?}"
+mkdir -p "$(dirname "$M")" && touch "$M"   # set
+rm -f "$M"                                  # clear
+```
+
+While the marker exists, `.claude/hooks/stop-verify.sh` skips this session's own stop check, so it doesn't run on the worker's half-done tree. The worker verifies its own work, and pre-commit still gates every commit. Never leave the marker set while *you* would change the tree. A marker older than 4 hours is ignored.
 
 Worker prompt (fill in the `<…>` parts):
 
@@ -57,8 +67,6 @@ each item below, one slice per commit, with these changes:
   DB. Don't commit or revert.
 - Stage only files you changed, never `git add -A` or `git add .`. Never touch untracked
   files you didn't create.
-- The coordinator's Stop hook may run Pint on the tree while you work. If an edit fails
-  because a file changed, re-read the file and redo the edit.
 - A verify.sh "verify.lock" timeout means another check is running. It is not a failure:
   wait, re-run, and never report it as FAILED.
 - Before reporting, stop every background process you started (a dev server you found
@@ -94,15 +102,15 @@ Keep only what the ledger needs: item → hash, review verdict and findings fixe
 
 - **FAILED item** (or a PARKED one with files in the tree): tell the worker to set its work aside with `git stash push -u -m "batch-run <id>: <reason>" -- <its files>`. The pathspec matters: it keeps the user's own untracked files out of the stash. Mark the item `failed`. Record the stash name, and any migration it applied to the dev DB, on *Needs you*. Never discard work.
 - **Same failure in two batches in a row** (environment, gates, a shared root cause): stop the run and report it. Don't burn the queue.
-- **Stop hook blocks you while a worker is mid-edit:** the failures are the worker's unfinished changes. Reply with one line ("worker running on <batch>") and end the turn. Never act on the output. The hook re-runs whenever the tree has changed since its last check, and gives up blocking after 5 blocks in a row.
+- **Stop hook blocks you while a worker is running:** the marker is missing or stale. Set it (§1), reply with one line ("worker running on <batch>") and end the turn. Never act on the output.
 
 ## 4. Close the run
 
 After the last batch:
 
-1. Run `scripts/verify.sh --full` once in the background (`run_in_background`, about 10 minutes) and read only its tail. While it runs, the Stop hook may block once on the verify lock. Ignore it the same way.
+1. Set the marker, run `scripts/verify.sh --full` once in the background (`run_in_background`, about 10 minutes), and clear the marker when it ends. Read only its tail.
 2. `graphify update .`
-3. Clean up: confirm no worker processes, test runs or watch loops are left (`ps`, `git status --short`). A dev server you started gets stopped.
+3. Clean up: confirm the marker is cleared and no worker processes, test runs or watch loops are left (`ps`, `git status --short`). A dev server you started gets stopped.
 4. Delete the ledger, or keep it if items are parked or failed so the next session can pick them up.
 5. Final reply, per CLAUDE.md §4a.10:
    - What shipped, per item, in user terms, with hashes.

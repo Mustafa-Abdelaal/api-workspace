@@ -8,6 +8,8 @@
 #   warned. Hard cap of 5 consecutive blocks (reset on every pass) to rule out loops.
 # - Time budget: verify.sh is killed after 540s (under the hook's 600s timeout) and that counts as a
 #   failure, so a slow run blocks once instead of silently timing out on every stop.
+# - batch-run exemption: a fresh .git/claude-verify/batch-worker-<session_id> marker skips this session's
+#   check while its background worker owns the tree (see the block below and the batch-run skill).
 
 set -uo pipefail
 
@@ -22,6 +24,19 @@ mkdir -p "$STATE_DIR"
 PASS_FILE="$STATE_DIR/last-pass"
 FAIL_FILE="$STATE_DIR/last-block-$SESSION_ID"
 COUNT_FILE="$STATE_DIR/block-count-$SESSION_ID"
+
+# batch-run coordinator: while its background worker (or the closing --full run) owns the tree, the
+# coordinator's own stops are not checked — the tree is the worker's half-done edit, and the worker
+# verifies itself and pre-commit gates every commit. Only the session that set the marker is exempt,
+# and a marker older than 4h is treated as stale (a crashed coordinator) and removed.
+WORKER_MARKER="$STATE_DIR/batch-worker-$SESSION_ID"
+if [ -n "$SESSION_ID" ] && [ "$SESSION_ID" != unknown ] && [ -f "$WORKER_MARKER" ]; then
+  if [ -n "$(find "$WORKER_MARKER" -mmin -240 2>/dev/null)" ]; then
+    jq -n '{systemMessage: "verify skipped: a batch-run worker owns the working tree"}'
+    exit 0
+  fi
+  rm -f "$WORKER_MARKER"
+fi
 
 # Same fingerprint verify.sh writes to last-pass after a green --changed run (manual runs count).
 fingerprint() { scripts/verify.sh --fingerprint; }
