@@ -401,6 +401,15 @@ describe('ScenarioStepCard — concurrency override disclosure (Finding F-03)', 
     expect(screen.getByLabelText('Delay ms (opt.)')).toHaveValue(250)
   })
 
+  it('shows how many threads the step fires in its collapsed header, marking an override', () => {
+    const { unmount } = renderCard({ isCollapsed: true })
+    expect(screen.getByTitle('Uses the workflow-wide thread count')).toHaveTextContent(/^\d+ threads?$/)
+    unmount()
+
+    renderCard({ isCollapsed: true, step: { threadCountOverride: '50' } })
+    expect(screen.getByText('50 threads')).toHaveClass('font-semibold')
+  })
+
   it('reveals the inputs on click', async () => {
     const user = userEvent.setup()
     renderCard()

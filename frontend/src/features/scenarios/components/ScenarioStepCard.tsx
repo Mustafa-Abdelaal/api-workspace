@@ -114,6 +114,13 @@ export function ScenarioStepCard({
     step.threadCountOverride !== '' || step.delayMsOverride !== '',
   )
 
+  // How many threads this step fires: its own override when valid, else the workflow's count.
+  // Shown in the header (also collapsed) so a step that races isn't invisible.
+  const overrideThreads = Number.parseInt(step.threadCountOverride, 10)
+  const hasThreadOverride = Number.isFinite(overrideThreads) && overrideThreads >= 1
+  const effectiveThreads = hasThreadOverride ? overrideThreads : Number.parseInt(suiteThreadCount, 10) || 1
+  const threadChip = `${effectiveThreads} thread${effectiveThreads === 1 ? '' : 's'}`
+
   const pathParamKeys = useMemo(() => extractPathParamKeys(step.url), [step.url])
 
   // Memoized rather than recomputed on every render: `updateStep`'s immutable-update
@@ -223,6 +230,12 @@ export function ScenarioStepCard({
                 {step.url}
               </span>
             )}
+            <span
+              className={cn('shrink-0 text-[10px]', hasThreadOverride ? 'font-semibold text-foreground' : 'text-muted-foreground')}
+              title={hasThreadOverride ? `This step overrides the workflow's ${suiteThreadCount} thread(s)` : 'Uses the workflow-wide thread count'}
+            >
+              {threadChip}
+            </span>
             {divergedFields.length > 0 && (
               <span
                 className="shrink-0 text-yellow-700 dark:text-yellow-400"
@@ -353,6 +366,9 @@ export function ScenarioStepCard({
               {concurrencyExpanded ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
               Concurrency override (opt.)
             </button>
+            <span className={cn('text-[10px] text-muted-foreground', hasThreadOverride && 'font-semibold text-foreground')}>
+              · {threadChip}
+            </span>
           </div>
           {concurrencyExpanded && (
             <div className="flex gap-2 items-center">
