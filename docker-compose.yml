@@ -20,7 +20,7 @@ services:
   mysql:
     image: mysql:8.4
     container_name: api-workspace-mysql
-    restart: unless-stopped
+    restart: "no"
     # We pass the env_file directly into the service block so it resolves these variables internally
     env_file:
       - ./backend/.env
