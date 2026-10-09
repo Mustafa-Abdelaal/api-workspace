@@ -50,7 +50,34 @@ describe('JsonTreeNode', () => {
 
     expect(screen.getByText('c:')).toBeInTheDocument()
     expect(screen.getByText((c) => c.includes('deep'))).toBeInTheDocument()
-    expect(screen.getByText('"value"')).toBeInTheDocument()
+    expect(screen.getByText('value')).toBeInTheDocument()
+  })
+
+  it('shows strings without JSON quotes and marks an empty string', () => {
+    renderWithProviders(<JsonTreeNode value={{ status: 'ok', note: '' }} path="x" />)
+
+    expect(screen.getByText('ok')).toBeInTheDocument()
+    expect(screen.queryByText('"ok"')).not.toBeInTheDocument()
+    expect(screen.getByText('(empty)')).toBeInTheDocument()
+  })
+
+  it('tells the text "null"/"true"/"42" apart from the real null, boolean and number', () => {
+    renderWithProviders(
+      <JsonTreeNode value={{ a: 'null', b: null, c: 'true', d: true, e: '42', f: 42 }} path="x" />,
+    )
+
+    const texts = screen.getAllByTitle('text').map((el) => el.textContent)
+    expect(texts).toEqual(['null', 'true', '42'])
+    expect(screen.getByTitle('null')).toHaveClass('italic', 'font-semibold')
+    expect(screen.getByTitle('true/false')).toHaveClass('font-semibold')
+    expect(screen.getByTitle('number')).toHaveClass('font-semibold')
+    screen.getAllByTitle('text').forEach((el) => expect(el).not.toHaveClass('font-semibold'))
+  })
+
+  it('still highlights a search match inside a text value', () => {
+    renderWithProviders(<JsonTreeNode value={{ status: 'okay' }} path="x" filterQuery="ok" />)
+
+    expect(document.querySelector('mark')?.textContent).toBe('ok')
   })
 
   it('collapses every node when expandTarget=false and expandToken changes', () => {
@@ -175,13 +202,13 @@ describe('JsonTreeNode', () => {
       const deep = { a: { b: { c: { needle: 'found' } } } }
       renderWithProviders(<JsonTreeNode value={deep} filterQuery="needle" />)
       // "c" is past the default auto-expand depth (2) — without forced expansion it would
-      // stay collapsed to its "{1 key}" summary and the match would be invisible.
+      // stay collapsed to its "1 key" summary and the match would be invisible.
       // The full-match key text is split across a <mark> and a plain ":" text node
       // (highlighting), so match on the element's real textContent rather than getByText's
       // default direct-text-child-only comparison — RTL's own recommended pattern for text
       // split across elements.
       expect(screen.getByText((_, el) => el?.textContent === 'needle:')).toBeInTheDocument()
-      expect(screen.getByText('"found"')).toBeInTheDocument()
+      expect(screen.getByText('found')).toBeInTheDocument()
     })
 
     it('matches on key name, not just value', () => {

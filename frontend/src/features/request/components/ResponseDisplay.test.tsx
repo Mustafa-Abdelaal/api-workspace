@@ -166,7 +166,7 @@ describe('ResponseDisplay — dual-mode viewer', () => {
 
     expect(screen.getByRole('tab', { name: 'pretty' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByLabelText('Response tree')).toBeInTheDocument()
-    expect(screen.getByText('"Alice"')).toBeInTheDocument()
+    expect(screen.getByText('Alice')).toBeInTheDocument()
     expect(screen.getByText('30')).toBeInTheDocument()
   })
 
@@ -220,18 +220,18 @@ describe('ResponseDisplay — dual-mode viewer', () => {
     await user.click(screen.getByRole('tab', { name: 'pretty' }))
 
     // The nested "user" object starts expanded (depth 1 < 2)
-    expect(screen.getByText('"Bob"')).toBeInTheDocument()
+    expect(screen.getByText('Bob')).toBeInTheDocument()
 
     // Collapse the "user" subtree — find the collapse button for the nested node
     const collapseButtons = screen.getAllByRole('button', { name: 'Collapse' })
     // The second collapse button is the "user" object node (first is the root)
     await user.click(collapseButtons[1])
 
-    expect(screen.queryByText('"Bob"')).not.toBeInTheDocument()
-    expect(screen.getByText('{2 keys}')).toBeInTheDocument()
+    expect(screen.queryByText('Bob')).not.toBeInTheDocument()
+    expect(screen.getByText('2 keys')).toBeInTheDocument()
 
     // Expand again
     await user.click(screen.getByRole('button', { name: 'Expand' }))
-    expect(screen.getByText('"Bob"')).toBeInTheDocument()
+    expect(screen.getByText('Bob')).toBeInTheDocument()
   })
 })

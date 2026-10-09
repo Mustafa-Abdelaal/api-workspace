@@ -584,7 +584,10 @@ describe('ScenarioSuiteEditView — step dry run', () => {
 
     await waitFor(() => expect(screen.getByText('201')).toBeInTheDocument())
     expect(screen.getByText(/^\d+ms$/)).toBeInTheDocument()
-    expect(screen.getByText('{"id":"abc"}')).toBeInTheDocument()
+    // A JSON body reads as a count, not as a line of JSON; expanding it shows the readable tree.
+    expect(screen.queryByText('{"id":"abc"}')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Expand response body' }))
+    expect(screen.getByText('abc')).toBeInTheDocument()
   })
 
   // P0 regression — a custom-mode step's scheme-less url must be combined with the

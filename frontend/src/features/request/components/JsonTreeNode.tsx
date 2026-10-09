@@ -75,23 +75,33 @@ function suggestedVariableKey(path: string): string {
   return lastSegment.replace(/\[\d+\]$/, '') || 'value'
 }
 
+/** Without JSON quotes, colour alone would separate the text `"null"` from a real `null`, so
+ * every non-text value is also semibold (null italic) and carries its type as a `title`. */
 function LeafValue({ value, filterQuery = '' }: { value: unknown; filterQuery?: string }) {
   if (value === null) {
-    return <span className="text-muted-foreground font-mono text-xs">{renderHighlighted('null', filterQuery)}</span>
+    return (
+      <span title="null" className="text-muted-foreground font-mono text-xs italic font-semibold">
+        {renderHighlighted('null', filterQuery)}
+      </span>
+    )
   }
   if (typeof value === 'string') {
     return (
-      <span className="text-green-700 dark:text-green-400 font-mono text-xs">
-        &quot;{renderHighlighted(value, filterQuery)}&quot;
+      <span title="text" className="text-green-700 dark:text-green-400 font-mono text-xs">
+        {value === '' ? <span className="italic text-muted-foreground">(empty)</span> : renderHighlighted(value, filterQuery)}
       </span>
     )
   }
   if (typeof value === 'number') {
-    return <span className="text-blue-700 dark:text-blue-400 font-mono text-xs">{renderHighlighted(String(value), filterQuery)}</span>
+    return (
+      <span title="number" className="text-blue-700 dark:text-blue-400 font-mono text-xs font-semibold">
+        {renderHighlighted(String(value), filterQuery)}
+      </span>
+    )
   }
   if (typeof value === 'boolean') {
     return (
-      <span className="text-yellow-700 dark:text-yellow-400 font-mono text-xs">
+      <span title="true/false" className="text-yellow-700 dark:text-yellow-400 font-mono text-xs font-semibold">
         {renderHighlighted(value ? 'true' : 'false', filterQuery)}
       </span>
     )
@@ -103,16 +113,14 @@ function CollapsedSummary({ value }: { value: Record<string, unknown> | unknown[
   if (Array.isArray(value)) {
     return (
       <span className="text-muted-foreground font-mono text-xs">
-        [{value.length} {value.length === 1 ? 'item' : 'items'}]
+        {value.length} {value.length === 1 ? 'item' : 'items'}
       </span>
     )
   }
   const count = Object.keys(value).length
   return (
     <span className="text-muted-foreground font-mono text-xs">
-      {'{'}
       {count} {count === 1 ? 'key' : 'keys'}
-      {'}'}
     </span>
   )
 }

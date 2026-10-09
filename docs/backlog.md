@@ -82,22 +82,6 @@ Either way, correct the Overview help text.
 
 ---
 
-## ⚑ The response panel still shows a JSON-style tree (UX-response-default-json-tree)
-
-**Found:** 2026-10-06 by `/ux-audit` ([report](audits/2026-10-06-ux-audit/README.md#decisions-for-you))
-
-**Problem:** Rule 14 covers bodies you author. The response panel's default **Pretty** view is a contract-aware tree that still reads like JSON (`status:` / `"ok"` with quotes), with **Raw** as the opt-in text. History and Examples open the same response in a **Readable** view (labelled rows, `Yes`/`No`) with a Readable | JSON toggle, so the same data reads two ways.
-
-**Options:**
-- **A:** the response panel opens in Readable (as History does) with **Tree** (today's Pretty) and **JSON** as the alternatives; the tree keeps drift highlighting and "use as variable".
-- **B (recommended):** keep the tree as the default and drop the JSON quotes/braces from it, so it reads as labelled rows; Raw stays opt-in.
-
-**Size:** M (A) / S (B).
-
-**Decision needed:** A, B, or leave as is.
-
----
-
 ## ⚑ Paginate the Admin lists? (UX-admin-lists-unpaginated)
 
 **Found:** 2026-10-07 by `/ux-audit` ([report](audits/2026-10-07-ux-audit/README.md#open-findings))
@@ -173,5 +157,4 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-toast-success-contrast | P3 | S | Both | sonner success toast is 4.26:1 in Wanderer; override the library colour via `toastOptions.classNames` | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-admin-create-user-below-list | P3 | S | Admin | Add user form sits under the whole users table; button + dialog (A) or move above (B) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-a11y-weak-input-focus | P3 | S | Both | About 26 inputs replace the focus ring with a border colour change; restore the shared ring (check both themes) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
-| UX-step-dry-run-json-preview | P3 | S | Beginner, QA | A Workflow step's Send result line shows the raw JSON text; follows the ⚑ response-view decision | [2026-10-08](audits/2026-10-08-ux-audit-run2/README.md#ux-step-dry-run-json-preview--a-steps-send-result-shows-the-response-as-a-line-of-json) |
 | UX-login-token-enter | P3 | S | Power | Enter in the Login Token field adds a newline instead of signing in; make it a one-line input | [2026-10-08](audits/2026-10-08-ux-audit-run2/README.md#ux-login-token-enter--enter-in-the-token-field-adds-a-newline-instead-of-signing-in) |

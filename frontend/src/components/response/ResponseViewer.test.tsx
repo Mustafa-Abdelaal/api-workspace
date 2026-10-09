@@ -148,7 +148,7 @@ describe('ResponseViewer', () => {
     await user.click(screen.getByRole('tab', { name: 'pretty' }))
 
     expect(screen.getByLabelText('Response tree')).toBeInTheDocument()
-    expect(screen.getByText('"Alice"')).toBeInTheDocument()
+    expect(screen.getByText('Alice')).toBeInTheDocument()
   })
 
   it('shows a parse-error warning in Pretty mode for non-JSON body', async () => {
@@ -202,7 +202,7 @@ describe('ResponseViewer', () => {
     await user.click(screen.getByLabelText('Expand all'))
 
     expect(screen.getByText((c) => c.includes('deep'))).toBeInTheDocument()
-    expect(screen.getByText('"value"')).toBeInTheDocument()
+    expect(screen.getByText('value')).toBeInTheDocument()
   })
 
   it('collapses every node to the root when Collapse all is clicked', async () => {

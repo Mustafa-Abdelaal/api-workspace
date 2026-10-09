@@ -141,6 +141,17 @@ export function ScenarioStepCard({
       return { ok: false as const }
     }
   }, [dryRunResponseBody])
+  // A JSON object/array response reads as "4 keys" / "3 items" (the expanded view is the
+  // readable tree); anything else keeps the truncated text preview.
+  const dryRunBodyLabel = (() => {
+    const parsed = parsedDryRunBody?.ok ? parsedDryRunBody.value : undefined
+    if (Array.isArray(parsed)) return `${parsed.length} ${parsed.length === 1 ? 'item' : 'items'}`
+    if (parsed !== null && typeof parsed === 'object') {
+      const n = Object.keys(parsed).length
+      return `${n} ${n === 1 ? 'key' : 'keys'}`
+    }
+    return dryRun?.bodyPreview
+  })()
 
   // Shared with `HeadersEditor.tsx` — dedupes duplicate project-default rows and
   // suppresses any whose key the step's own headers already override, same
@@ -659,7 +670,7 @@ export function ScenarioStepCard({
                         aria-expanded={dryRunBodyExpanded}
                         aria-label={dryRunBodyExpanded ? 'Collapse response body' : 'Expand response body'}
                       >
-                        {dryRun.bodyPreview}
+                        {dryRunBodyLabel}
                       </button>
                     ) : (
                       <span className="text-muted-foreground truncate">{dryRun.bodyPreview}</span>
