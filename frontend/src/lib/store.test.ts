@@ -5,6 +5,8 @@ import {
   readLegacyGlobalVariables,
   clearLegacyGlobalVariables,
   clearSessionOnLogout,
+  hasChosenNoEnvironment,
+  setChosenNoEnvironment,
 } from './store'
 import type { JournalEntry } from '@/types/execution'
 import type { Field } from '@/types/field'
@@ -903,6 +905,16 @@ describe('legacy global variables', () => {
     clearLegacyGlobalVariables()
 
     expect(localStorage.getItem('postboy:global-variables')).toBeNull()
+  })
+
+  it('clearSessionOnLogout forgets which projects the user switched to "No Environment"', () => {
+    setChosenNoEnvironment('proj-1', true)
+    expect(hasChosenNoEnvironment('proj-1')).toBe(true)
+
+    clearSessionOnLogout()
+
+    expect(hasChosenNoEnvironment('proj-1')).toBe(false)
+    expect(localStorage.getItem('postboy:no-environment-projects')).toBeNull()
   })
 
   it('clearSessionOnLogout still removes any not-yet-imported legacy entry', () => {

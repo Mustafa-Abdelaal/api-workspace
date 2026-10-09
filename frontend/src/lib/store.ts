@@ -121,6 +121,38 @@ const _storedRequestResponseSplit = Number(localStorage.getItem('postboy:request
 const ACTIVE_ENV_KEY = 'postboy:active-environment-id'
 const _storedActiveEnvironmentId = localStorage.getItem(ACTIVE_ENV_KEY)
 
+/** Projects where this browser's user explicitly picked "No Environment". Without it, the
+ *  top bar would re-adopt the project's shared (server-active) environment right after
+ *  that choice. Plain localStorage, not store state: it only guards the adoption effect. */
+const NO_ENV_PROJECTS_KEY = 'postboy:no-environment-projects'
+
+function readNoEnvironmentProjects(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(NO_ENV_PROJECTS_KEY) ?? '[]')
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function writeNoEnvironmentProjects(ids: string[]): void {
+  try {
+    if (ids.length === 0) localStorage.removeItem(NO_ENV_PROJECTS_KEY)
+    else localStorage.setItem(NO_ENV_PROJECTS_KEY, JSON.stringify(ids))
+  } catch {
+    // Storage blocked: the choice just doesn't outlive this page load.
+  }
+}
+
+export function hasChosenNoEnvironment(projectId: string): boolean {
+  return readNoEnvironmentProjects().includes(projectId)
+}
+
+export function setChosenNoEnvironment(projectId: string, chosen: boolean): void {
+  const ids = readNoEnvironmentProjects().filter((id) => id !== projectId)
+  writeNoEnvironmentProjects(chosen ? [...ids, projectId] : ids)
+}
+
 // ── Tab persistence helpers ───────────────────────────────────────────────────
 // Keyed per-user (2026-08-20 UX audit P1-1) — a logout used to wipe every open tab
 // and the active tab id outright (`resetUIStore()`, below), so a returning user with
@@ -1876,6 +1908,7 @@ export function loadUIStoreForUser(userId: string): void {
  *  so it's there again next time they log in, and never touches device prefs. */
 export function clearSessionOnLogout(): void {
   localStorage.removeItem(ACTIVE_ENV_KEY)
+  writeNoEnvironmentProjects([])
   localStorage.removeItem(GLOBAL_VARS_KEY)
   _activeUserId = null
   useUIStore.setState({
@@ -1896,6 +1929,7 @@ export function clearSessionOnLogout(): void {
 export function resetUIStore() {
   const _keys = _tabsStorageKeys(_activeUserId)
   localStorage.removeItem(ACTIVE_ENV_KEY)
+  writeNoEnvironmentProjects([])
   localStorage.removeItem('theme')
   localStorage.removeItem('variablesPanelWidth')
   localStorage.removeItem('sidebarWidth')

@@ -66,22 +66,6 @@ Either way, correct the Overview help text.
 
 ---
 
-## ⚑ Use or drop the server's active environment (UX-variables-server-active-env-ignored)
-
-**Found:** 2026-10-05 by `/ux-audit` ([report](audits/2026-10-05-ux-audit/findings.md#ux-variables-server-active-env-ignored--the-servers-active-environment-is-written-but-never-read))
-
-**Problem:** Picking an environment writes the project-wide `environments.is_active` flag "so a teammate … sees the same active environment" (`TopBar.tsx:183-191`), but the frontend never reads it back: a new browser, a cleared one or a teammate starts on "No Environment". Picking "No Environment" doesn't clear the flag either.
-
-**Options:**
-- **A (recommended):** when this browser has no stored pick for the project, adopt the server's active environment; "No Environment" clears the flag; keep a per-project "chose none" marker so it isn't re-adopted.
-- **B:** treat the flag as dead — drop the teammate promise from the comment and docs.
-
-**Size:** M.
-
-**Decision needed:** A (shared default environment) or B (per-browser only).
-
----
-
 ## ⚑ A saved `{}` Example or Workflow step body comes back as `[]` (UX-saved-empty-object-becomes-list)
 
 **Found:** 2026-10-08 by `/ux-audit` ([report](audits/2026-10-08-ux-audit-run2/README.md#ux-saved-empty-object-becomes-list--a-saved--example-or-step-body-comes-back-as---))

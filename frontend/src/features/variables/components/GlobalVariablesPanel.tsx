@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle, Lock, UserRoundPen } from 'lucide-react'
 import { toast } from 'sonner'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, setChosenNoEnvironment } from '@/lib/store'
 import { isBaseUrlNearMiss, isReservedBaseUrlKey, unwrapVariableKey } from '@/lib/interpolation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -810,6 +810,7 @@ function ProjectTab() {
 
   function handleActivate(id: string) {
     if (activeEnvironmentId === id) {
+      if (selectedProjectId) setChosenNoEnvironment(selectedProjectId, true)
       setActiveEnvironment(null)
     } else {
       const previous = activeEnvironmentId

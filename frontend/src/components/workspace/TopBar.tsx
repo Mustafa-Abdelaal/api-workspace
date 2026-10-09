@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/select'
 import { useAuthStore } from '@/lib/authStore'
 import { useGuardedLogout } from '@/hooks/useGuardedLogout'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, hasChosenNoEnvironment, setChosenNoEnvironment } from '@/lib/store'
 import { useUnresolvedVariablesForActiveRequest } from '@/hooks/useUnresolvedVariablesForActiveRequest'
 import { useEnvironmentList, useActivateEnvironment } from '@/features/variables/queries/useEnvironments'
 import { ImportPreviewDialog } from '@/components/workspace/ImportPreviewDialog'
@@ -169,6 +169,22 @@ export function TopBar() {
     }
   }, [activeEnvironmentId, environments, environmentsLoaded, setActiveEnvironment])
 
+  // The project's environment is shared: a browser with no pick of its own starts on the one
+  // the project has active (set by whoever picked last), unless this user chose "No
+  // Environment" here. Personal differences go through Variables → Global overrides, which
+  // sit above the environment in resolution order. Holding a pick that belongs to this
+  // project also ends an earlier "No Environment" choice.
+  useEffect(() => {
+    if (!selectedProjectId || !environmentsLoaded) return
+    if (activeEnvironmentId != null) {
+      if (environments.some((e) => e.id === activeEnvironmentId)) setChosenNoEnvironment(selectedProjectId, false)
+      return
+    }
+    if (hasChosenNoEnvironment(selectedProjectId)) return
+    const shared = environments.find((e) => e.is_active)
+    if (shared) setActiveEnvironment(shared.id)
+  }, [selectedProjectId, activeEnvironmentId, environments, environmentsLoaded, setActiveEnvironment])
+
   const activeEnvName =
     activeEnvironmentId != null
       ? (environments.find((e) => e.id === activeEnvironmentId)?.name ?? 'No Environment')
@@ -181,13 +197,14 @@ export function TopBar() {
       return
     }
     if (value == null || value === NO_ENV_VALUE) {
+      if (selectedProjectId) setChosenNoEnvironment(selectedProjectId, true)
       setActiveEnvironment(null)
       return
     }
     // Mirrors GlobalVariablesPanel.handleActivate — write the server's project-wide
     // `is_active` flag too, not just this client's localStorage copy, so a teammate
-    // (or this same browser after clearing site data) sees the same active environment
-    // instead of "No Environment" while the server still remembers one (F-V4).
+    // (or this same browser after clearing site data) starts on the same active environment
+    // (the adoption effect above reads it back).
     const previous = activeEnvironmentId
     setActiveEnvironment(value)
     // Only a server rejection undoes the local pick — a request cut off by a reload or

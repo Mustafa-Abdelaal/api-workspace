@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore, resetUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore, hasChosenNoEnvironment } from '@/lib/store'
 import {
   mockUser,
   mockGlobalVariables,
@@ -787,6 +787,23 @@ describe('GlobalVariablesPanel', () => {
 
     await waitFor(() => expect(activateCalled).toBe(true))
     await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe(expected))
+  })
+
+  it('deactivating the active environment records a "No Environment" choice for the project', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ ...makeEnv('env-1', 'Local'), is_active: true }] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await user.click(await screen.findByRole('button', { name: 'Deactivate Local' }))
+
+    expect(useUIStore.getState().activeEnvironmentId).toBeNull()
+    expect(hasChosenNoEnvironment('proj-1')).toBe(true)
   })
 
   it('Add Variable inside an environment creates a local pending row; API fires once the row is fully committed', async () => {
