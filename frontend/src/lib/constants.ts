@@ -1,13 +1,34 @@
 import type { HttpMethod } from '@/types/endpoint'
 import type { FieldType } from '@/types/field'
 
+const DEVICE_ID_KEY = 'postboy:device-id'
+
 /**
- * Sanctum device name sent with every login request.
- * Sanctum revokes the existing token for this name before issuing a new one,
- * keeping personal_access_tokens bounded to one row per user-device pair.
- * Import this constant wherever the device name is needed — never repeat the string.
+ * Sanctum device name sent with every login request: one stable name per client (this browser
+ * profile or the desktop app), e.g. `Web Browser · k3j9x2ab`. The server replaces only the token
+ * with the same name, so signing in on a second client leaves the first one signed in. The id
+ * is kept in localStorage; where storage is blocked a fresh id per login still works, it just
+ * leaves the previous token to expire on its own.
+ * Call this wherever the device name is needed — never build the string elsewhere.
  */
-export const SANCTUM_DEVICE_NAME = 'Web Browser'
+export function getSanctumDeviceName(): string {
+  let id: string | null
+  try {
+    id = localStorage.getItem(DEVICE_ID_KEY)
+  } catch {
+    id = null
+  }
+  if (!id) {
+    // getRandomValues (unlike randomUUID) also exists on a plain-http origin.
+    id = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('')
+    try {
+      localStorage.setItem(DEVICE_ID_KEY, id)
+    } catch {
+      // Storage is blocked: the id lives for this login only.
+    }
+  }
+  return `Web Browser · ${id}`
+}
 
 /**
  * HTTP methods that carry a request body.

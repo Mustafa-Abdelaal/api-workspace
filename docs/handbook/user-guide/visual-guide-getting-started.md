@@ -37,9 +37,9 @@ That's it — you'll land in your workspace.
 Both login methods below hit the same backend endpoint; which one runs is decided purely by which
 fields are present in the request. A wrong email and a wrong password both produce the exact same
 generic "credentials are incorrect" message — that's deliberate, so a failed login never confirms
-whether a given email even has an account. A successful login always includes a `device_name` (fixed
-to a constant for the web app), which is what makes the **Regenerate token** feature in your Profile
-able to invalidate "every session, everywhere" later on.
+whether a given email even has an account. A successful login always includes a `device_name`: the web
+app sends `Web Browser · <id>`, with an id it generates once and keeps in local storage, so each browser
+and the desktop app have their own session and stay signed in side by side.
 </details>
 
 ### The other tab: signing in with a token

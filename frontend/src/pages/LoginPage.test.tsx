@@ -92,8 +92,7 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() => expect(capturedBody).not.toBeNull())
     const loginBody = capturedBody as unknown as Record<string, unknown>
-    expect(typeof loginBody.device_name).toBe('string')
-    expect((loginBody.device_name as string).length).toBeGreaterThan(0)
+    expect(loginBody.device_name).toMatch(/^Web Browser · [0-9a-f]{8}$/)
   })
 
   // ── 422 field-level errors ────────────────────────────────────────────────

@@ -82,38 +82,6 @@ Either way, correct the Overview help text.
 
 ---
 
-## ⚑ Paginate the Admin lists? (UX-admin-lists-unpaginated)
-
-**Found:** 2026-10-07 by `/ux-audit` ([report](audits/2026-10-07-ux-audit/README.md#open-findings))
-
-**Problem:** Admin → Users and Admin → Projects return every row from the API and filter in the browser. With 1,313 users and 1,075 projects (this dev DB, from earlier test runs) each page is one enormous table, and the Add user form sits under all of it.
-
-**Options:**
-- **A:** server-side pagination and search on both admin indexes, with page controls in the UI.
-- **B (recommended unless installs grow):** leave it: the console is for a handful of site admins on small installs; fix the Add user placement (queued as `UX-admin-create-user-below-list`) only.
-
-**Size:** L (API contract change on two endpoints, so additive fields only, plus UI).
-
-**Decision needed:** A or B.
-
----
-
-## ⚑ One session per account: signing in anywhere signs out every other browser (UX-auth-one-session-per-account)
-
-**Found:** 2026-10-08 by `/ux-audit` ([report](audits/2026-10-08-ux-audit-run2/README.md#ux-auth-one-session-per-account--signing-in-anywhere-signs-out-every-other-browser--))
-
-**Problem:** Every web and desktop login sends `device_name: 'Web Browser'`, and `AuthService::login` deletes the account's tokens with that name before it issues a new one. So signing in on a second browser, or in the desktop app, ends the first one's session, which then shows "Your session expired". Copying Profile → Access Token to sign in elsewhere signs out the browser it came from. Until 2026-10-08 the handbook said other browsers stay signed in.
-
-**Options:**
-- **A (recommended):** a per-client device name (e.g. `Web Browser · <random id>` kept in local storage), so sessions coexist and a login replaces only its own client's earlier token.
-- **B:** keep one session per account (the current Sanctum device-isolation design) and say so on the Login screen.
-
-**Size:** M (A: auth/session semantics, login test) / S (B).
-
-**Decision needed:** A or B.
-
----
-
 ## ⚑ A saved `{}` Example or Workflow step body comes back as `[]` (UX-saved-empty-object-becomes-list)
 
 **Found:** 2026-10-08 by `/ux-audit` ([report](audits/2026-10-08-ux-audit-run2/README.md#ux-saved-empty-object-becomes-list--a-saved--example-or-step-body-comes-back-as---))
@@ -155,6 +123,5 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-a11y-tab-roles-on-toggles | P2 | M | Both | 33 `role="tab"` toggles with no tab keyboard pattern; use `aria-pressed` groups or a shared tab primitive | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-drift-detail-two-clicks | P3 | S | Beginner | "Drift detected: N fields" is text; make it a button that opens the Validation tab (renaming the tab waits on the ⚑ vocabulary decision) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-toast-success-contrast | P3 | S | Both | sonner success toast is 4.26:1 in Wanderer; override the library colour via `toastOptions.classNames` | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
-| UX-admin-create-user-below-list | P3 | S | Admin | Add user form sits under the whole users table; button + dialog (A) or move above (B) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-a11y-weak-input-focus | P3 | S | Both | About 26 inputs replace the focus ring with a border colour change; restore the shared ring (check both themes) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-login-token-enter | P3 | S | Power | Enter in the Login Token field adds a newline instead of signing in; make it a one-line input | [2026-10-08](audits/2026-10-08-ux-audit-run2/README.md#ux-login-token-enter--enter-in-the-token-field-adds-a-newline-instead-of-signing-in) |

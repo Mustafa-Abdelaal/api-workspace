@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { ApiError } from '@/lib/api'
 import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
-import { SANCTUM_DEVICE_NAME } from '@/lib/constants'
+import { getSanctumDeviceName } from '@/lib/constants'
 import { useLogin } from '@/features/auth/queries/useAuthMutations'
 import { useAppConfig } from '@/hooks/useAppConfig'
 
@@ -36,7 +36,7 @@ export function LoginPage() {
     e.preventDefault()
     setFieldErrors({})
     login.mutate(
-      { email, password, device_name: SANCTUM_DEVICE_NAME },
+      { email, password, device_name: getSanctumDeviceName() },
       {
         onError: (err) => {
           if (err instanceof ApiError && err.status === 422) {
@@ -56,7 +56,7 @@ export function LoginPage() {
     }
     setTokenFieldError(null)
     login.mutate(
-      { token: trimmed, device_name: SANCTUM_DEVICE_NAME },
+      { token: trimmed, device_name: getSanctumDeviceName() },
       {
         onError: (err) => {
           if (err instanceof ApiError && err.status === 422) {

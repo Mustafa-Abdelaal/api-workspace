@@ -24,7 +24,7 @@ Worth being precise about what this means in practice: **anyone who can read a r
 
 You don't actually need direct database access to get this value: the **Access Token** section of your own [Profile](../user-guide/auth-accounts.md#your-profile) shows it verbatim — the client is handed this exact stored value (separately from the normal bearer credential used for authenticated API calls) at register/login/regenerate time specifically so the profile page never has to show a mutated or re-derived string.
 
-Either path finishes the same way: any existing session under the same device name is deleted first (so logging in again under the same device name replaces that session rather than piling up a second one), and a fresh token is issued with a long default expiration (roughly a year, configurable).
+Either path finishes the same way: any existing session under the same device name is deleted first (so logging in again under the same device name replaces that session rather than piling up a second one). The web and desktop clients send `Web Browser · <id>`, where `<id>` is a random 8-character id each client generates once and keeps in local storage, so every browser profile and the desktop app have their own device name and stay signed in side by side; clearing site data gives that client a new id, and its old token simply expires. A fresh token is issued with a long default expiration (roughly a year, configurable).
 
 ---
 
