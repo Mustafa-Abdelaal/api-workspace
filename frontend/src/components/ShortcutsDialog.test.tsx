@@ -45,6 +45,14 @@ describe('ShortcutsDialog', () => {
     expect(screen.getByText('Cycle active environment')).toBeInTheDocument()
   })
 
+  it('lists web-safe chords for the actions browsers reserve, and says the desktop app keeps the old ones', () => {
+    renderWithProviders(<ShortcutsDialog open onOpenChange={() => {}} />)
+    expect(screen.getByText('Alt+W')).toBeInTheDocument()
+    expect(screen.getByText('Alt+Shift+D')).toBeInTheDocument()
+    expect(screen.getByText('Alt+Shift+N')).toBeInTheDocument()
+    expect(screen.getByText(/desktop app also accepts/i)).toBeInTheDocument()
+  })
+
   it('shows the Workflow shortcuts (Finding 14)', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
     expect(screen.getByText('Open Workflow panel')).toBeInTheDocument()

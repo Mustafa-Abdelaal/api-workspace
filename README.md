@@ -274,7 +274,7 @@ The desktop/web workspace (branded **Postboy**) is organized as: **Projects → 
 - **Manage projects (admin only)** — from the Admin Users page header, click **Projects** → **Admin Projects** page. Lists every project on the install with its creator, endpoint/folder/DTO/environment/member counts, and a **Verified** toggle next to the name for flagging the canonical project when duplicate-named copies exist (see `docs/handbook/user-guide/admin.md`). The verified badge also shows to regular users in the workspace sidebar and a project's Overview tab.
 
 ### Projects, Folders & Endpoints
-- **Create a project** — left sidebar → **+ New project** (inline create, or `Cmd/Ctrl+Shift+N`).
+- **Create a project** — left sidebar → **+ New project** (inline create, or `Alt+Shift+N` / `⌥⇧N`).
 - **Organize endpoints into folders** — left sidebar, drag endpoints to reorder or re-file them and drag a folder onto another folder's row to re-nest it as a child, or onto the top/bottom edge of a row to place it *beside* that folder as a sibling instead (dnd-kit powered, folders nest up to 20 levels deep), or use a folder row's hover actions or right-click context menu for rename / new sub-folder / move / delete. Moving a folder or re-filing an endpoint into a different folder shows a toast with an **Undo** button in case it lands somewhere you didn't intend.
 - **Create an endpoint** — inside a project, click **+** next to a folder (or the project root) to open the endpoint form modal (method, path, auth flag, description).
 - **Duplicate an endpoint** — from the endpoint row's context menu.
@@ -302,7 +302,7 @@ Open an endpoint tab, then use the sub-tabs in the request panel:
 - **Edit as cURL** (`Cmd/Ctrl+E`) — toggle the whole request into a raw cURL command for quick edits; **Copy as cURL** (`Cmd/Ctrl+Shift+C`) copies the equivalent command, and **Show preview** in the same menu displays it — with a JSON body also shown readably underneath.
 - A URL containing a bare `{param}` (as opposed to `{{variable}}`) is flagged inline as an unresolved path parameter, with a hint that the workspace's variable syntax is double-braced.
 - Click **Send** (or `Cmd/Ctrl+Enter`) to execute the request directly against the live API and view the response in the **Response** panel (headers, pretty/raw body). A body that isn't JSON (an HTML error page, plain text, XML) is shown as-is under a muted label naming its Content-Type, such as "HTML response · text/html"; the yellow "Could not parse response as JSON" warning appears only when the server said it was sending JSON. If the URL, body, or an enabled header still contains an unresolved `{{variable}}`, Send is blocked before anything is dispatched — a banner names every unresolved variable, each one clickable to open the Variables panel, and confirms nothing was sent (the same pre-flight check a Workflow run already does). A failed dispatch (network error, CORS, unreachable host, unresolved URL) surfaces a specific reason instead of a generic error where one can be determined. A response body over ~300KB is not rendered by default (pretty tree and syntax-highlighted raw view are both expensive on very large bodies) — a size notice offers **Show full response anyway** to render it in full. Hovering a node in the pretty tree reveals **Copy value**, **Copy JSON path** (e.g. `data.items[0].id`), and **Use as variable** (pick a scope — Environment/Project/Global — and a key, defaulting to the field's own name) actions. Picking Project or Environment scope with the key `baseUrl` is a shortcut for updating the project's own Base URL field (Overview tab) directly, not a separate or per-environment variable — `baseUrl` is reserved at both scopes for exactly this reason. A leaf whose key matches a field on the endpoint's linked Response Resource also gets a **View in contract** action, which opens the Contract tab and scrolls to/highlights that field. A search box above the pretty tree (Raw mode is unaffected) filters it down to branches whose key or value matches, force-expands any matching branch so the hit is actually visible, and highlights the matched text; an empty result shows a "No matches" message instead of a blank tree.
-- Params, Headers, Auth, and method/path don't save automatically — a single indicator next to the endpoint description shows **Unsaved** / **Saving…** / **Saved** for the tab (mirrored as a dot on the tab itself; hover or focus it for a tooltip listing exactly which fields changed and their before/after values, diffed against what Save would actually submit), and hitting the **Save** button or `Cmd/Ctrl+S` persists everything at once. Trying to close a tab with unsaved edits — its own **×**, `Cmd/Ctrl+W`, "Close others"/"Close all", or logging out — asks first (save, discard, or cancel) instead of silently discarding them.
+- Params, Headers, Auth, and method/path don't save automatically — a single indicator next to the endpoint description shows **Unsaved** / **Saving…** / **Saved** for the tab (mirrored as a dot on the tab itself; hover or focus it for a tooltip listing exactly which fields changed and their before/after values, diffed against what Save would actually submit), and hitting the **Save** button or `Cmd/Ctrl+S` persists everything at once. Trying to close a tab with unsaved edits — its own **×**, `Alt+W` (`Cmd/Ctrl+W` in the desktop app), "Close others"/"Close all", or logging out — asks first (save, discard, or cancel) instead of silently discarding them.
 
 ### Contracts (DTOs & Resources)
 - **Define the request contract** — endpoint tab → **Contract** view tab → manage the Request DTO's fields (type, required, nullable, default, example, enum values, description — a short note shown after the field, which an OpenAPI import fills with the schema's description and constraints such as `format: date · max 255`). **Add field** appends a new row that stays open instead of collapsing the form after each one, so you can queue up several fields and submit them all at once via **Save N fields** (or **Cancel all** to discard the batch) instead of one round trip per field — the same fast add flow a Resource's field table below shares. **Enter** saves a field editor and **Escape** cancels it (**Cmd/Ctrl+Enter** in the description box); in a pending row Enter saves the whole batch. A GET, HEAD or DELETE endpoint says it has no request body instead of offering **Generate from body** (**Add one anyway** still starts a schema). Deleting a field (on a DTO or a Resource) shows a toast with an **Undo** button that re-creates it with the same values.
@@ -397,11 +397,11 @@ docker compose run -d --rm -p 8001:8001 \
 ---
 
 ### Workspace Chrome
-- **Toggle light/dark theme** — sun/moon icon in the top bar, or `Cmd/Ctrl+Shift+T`.
+- **Toggle light/dark theme** — sun/moon icon in the top bar, or `Alt+Shift+D` / `⌥⇧D`.
 - **Keyboard shortcuts reference** — `?` or the keyboard icon in the top bar.
 - **Backend/DB health indicator** — colored dot in the top bar (green = healthy, amber = DB warming up, red = backend offline); click to see details or retry.
 - **Responsive collapse** — below about 900–1024px (with the Variables panel open) the sidebar automatically collapses into a slide-out drawer (reopen via the slim edge tab, or `Escape`/backdrop-click to dismiss) so the request bar and Send button always stay reachable.
-- **Close the active tab** — `Cmd/Ctrl+W`.
+- **Close the active tab** — `Alt+W` / `⌥W`. Browsers keep `Ctrl+W`, `Ctrl+Shift+T` and `Ctrl+Shift+N` for themselves and never pass them to a page, so these three actions have Alt chords that work on the web and in the desktop app; the desktop app also still accepts the Ctrl/Cmd versions.
 - **Tab overflow menu** — once open tabs no longer fit the tab strip, a chevron button showing the open-tab count appears at its right edge. It opens a filterable list of every open tab (method, name, project) that you can click to jump to, plus **Close others** and **Close all**.
 - **Recently opened endpoints** — when you have projects but haven't selected one this session, the center pane lists up to 8 recently-opened endpoints (method badge, name, owning project) instead of a blank hero; click one to jump straight to it.
 - **Favorite endpoints** — the same center pane also lists every endpoint you've starred (any project), above the Recent list, since a favorite is a deliberate choice rather than a byproduct of navigation. Unlike Recents, there's no cap on how many you can pin.
@@ -414,11 +414,11 @@ The full reference is always available in-app via `?` or the keyboard icon in th
 |---|---|---|
 | Send request | `⌘↵` | `Ctrl+↵` |
 | Save endpoint | `⌘S` | `Ctrl+S` |
-| Close active tab | `⌘W` | `Ctrl+W` |
+| Close active tab | `⌥W` | `Alt+W` |
 | Search endpoints | `⌘K` | `Ctrl+K` |
 | Command palette | `⌘⇧K` | `Ctrl+Shift+K` |
 | Focus URL bar | `⌘L` | `Ctrl+L` |
-| Toggle theme | `⌘⇧T` | `Ctrl+Shift+T` |
+| Toggle theme | `⌥⇧D` | `Alt+Shift+D` |
 | Toggle Variables panel | `⌘⇧V` | `Ctrl+Shift+V` |
 | Import from cURL | `⌘⇧U` | `Ctrl+Shift+U` |
 | Copy as cURL | `⌘⇧C` | `Ctrl+Shift+C` |
@@ -426,7 +426,7 @@ The full reference is always available in-app via `?` or the keyboard icon in th
 | Format request body | `⌘⇧F` | `Ctrl+Shift+F` |
 | Cycle active environment | `⌘⇧E` | `Ctrl+Shift+E` |
 | Switch to tab 1–9 | `⌘1`–`⌘9` | `Ctrl+1`–`Ctrl+9` |
-| New project | `⌘⇧N` | `Ctrl+Shift+N` |
+| New project | `⌥⇧N` | `Alt+Shift+N` |
 | Open Workflow panel | `⌘⇧S` | `Ctrl+Shift+S` |
 | Run active workflow | `⌘⇧R` | `Ctrl+Shift+R` |
 | Keyboard shortcuts | `?` | `?` |

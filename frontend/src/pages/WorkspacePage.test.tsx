@@ -823,6 +823,50 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     expect(useUIStore.getState().isCreatingProject).toBe(true)
   })
 
+  // Browsers keep Ctrl+W / Ctrl+Shift+T / Ctrl+Shift+N, so the same actions have Alt chords
+  // that work on the web as well as in the desktop app. `code` is matched because
+  // Option+letter types another character on macOS.
+  it('Alt+Shift+N opens the new-project form', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+
+    fireEvent.keyDown(document, { key: 'Ń', code: 'KeyN', altKey: true, shiftKey: true })
+
+    expect(useUIStore.getState().isCreatingProject).toBe(true)
+  })
+
+  it('Alt+Shift+D toggles the theme', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    const before = useUIStore.getState().theme
+
+    fireEvent.keyDown(document, { key: 'Î', code: 'KeyD', altKey: true, shiftKey: true })
+
+    expect(useUIStore.getState().theme).not.toBe(before)
+  })
+
+  it('Alt+W closes the active tab when more than one is open', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    const before = useUIStore.getState().openTabs.length
+    expect(before).toBeGreaterThan(1)
+
+    fireEvent.keyDown(document, { key: '∑', code: 'KeyW', altKey: true })
+
+    await waitFor(() => expect(useUIStore.getState().openTabs.length).toBe(before - 1))
+  })
+
+  it('AltGr characters (Ctrl+Alt) do not trigger the Alt chords', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+
+    const before = useUIStore.getState().theme
+
+    fireEvent.keyDown(document, { key: 'Ð', code: 'KeyD', altKey: true, ctrlKey: true, shiftKey: true })
+
+    expect(useUIStore.getState().theme).toBe(before)
+  })
+
   it('Ctrl+Shift+S bumps the scenario panel scroll trigger (Finding 14)', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())

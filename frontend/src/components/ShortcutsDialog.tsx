@@ -15,11 +15,11 @@ interface Shortcut {
 const SHORTCUTS: Shortcut[] = [
   { action: 'Send request',           mac: '⌘↵',   win: 'Ctrl+↵' },
   { action: 'Save endpoint',          mac: '⌘S',   win: 'Ctrl+S' },
-  { action: 'Close active tab',       mac: '⌘W',   win: 'Ctrl+W' },
+  { action: 'Close active tab',       mac: '⌥W',   win: 'Alt+W' },
   { action: 'Search endpoints',       mac: '⌘K',   win: 'Ctrl+K' },
   { action: 'Command palette',        mac: '⌘⇧K',  win: 'Ctrl+Shift+K' },
   { action: 'Focus URL bar',          mac: '⌘L',   win: 'Ctrl+L' },
-  { action: 'Toggle theme',           mac: '⌘⇧T',  win: 'Ctrl+Shift+T' },
+  { action: 'Toggle theme',           mac: '⌥⇧D',  win: 'Alt+Shift+D' },
   { action: 'Toggle Variables panel', mac: '⌘⇧V',  win: 'Ctrl+Shift+V' },
   { action: 'Import from cURL',       mac: '⌘⇧U',  win: 'Ctrl+Shift+U' },
   { action: 'Copy as cURL',           mac: '⌘⇧C',  win: 'Ctrl+Shift+C' },
@@ -27,7 +27,7 @@ const SHORTCUTS: Shortcut[] = [
   { action: 'Format request body',    mac: '⌘⇧F',  win: 'Ctrl+Shift+F' },
   { action: 'Cycle active environment', mac: '⌘⇧E', win: 'Ctrl+Shift+E' },
   { action: 'Switch to tab 1–9',      mac: '⌘1–9', win: 'Ctrl+1–9' },
-  { action: 'New project',            mac: '⌘⇧N',  win: 'Ctrl+Shift+N' },
+  { action: 'New project',            mac: '⌥⇧N',  win: 'Alt+Shift+N' },
   { action: 'Open Workflow panel',    mac: '⌘⇧S', win: 'Ctrl+Shift+S' },
   { action: 'Run active workflow',    mac: '⌘⇧R',  win: 'Ctrl+Shift+R' },
   { action: 'Keyboard shortcuts',     mac: '?',    win: '?' },
@@ -73,6 +73,9 @@ export function ShortcutsDialog({ open, onOpenChange }: ShortcutsDialogProps) {
             ))}
           </tbody>
         </table>
+        <p className="text-[11px] text-muted-foreground">
+          The desktop app also accepts ⌘/Ctrl+W, ⌘/Ctrl+Shift+T and ⌘/Ctrl+Shift+N. Browsers reserve those three for themselves.
+        </p>
       </DialogContent>
     </Dialog>
   )

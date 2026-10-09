@@ -10,7 +10,7 @@ This guide covers the six Project Settings tabs (**Overview**, **Auth**, **Heade
 
 ## 1. Creating a project
 
-From the sidebar, click **+ New project** (or `Cmd/Ctrl+Shift+N`). Give it a name — that's the only required field.
+From the sidebar, click **+ New project** (or `Alt+Shift+N` / `⌥⇧N`). Give it a name — that's the only required field.
 
 The moment a project exists, three things are already true, for free:
 

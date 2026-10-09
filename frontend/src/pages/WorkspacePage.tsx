@@ -624,13 +624,31 @@ export function WorkspacePage() {
     }
   }, [activeTab, isRequestTab, endpoints, activeEndpoint, activeEndpointExamples, closeTab])
 
-  // Ctrl+W / Cmd+W — close active tab (guard: no-op when only one tab open).
-  // Web: keydown listener (preventDefault blocks browser tab close).
-  // Electron: before-input-event in main.js intercepts the native menu shortcut
+  // Close active tab (guard: no-op when only one tab open). Ctrl/Cmd+W works in the desktop
+  // app only: browsers keep Ctrl+W, Ctrl+Shift+T and Ctrl+Shift+N for themselves (close tab,
+  // reopen tab, new incognito window) and never deliver them to a page. So Alt+W,
+  // Alt+Shift+D (theme) and Alt+Shift+N (new project) work in both the web and desktop
+  // builds, and the Shortcuts dialog lists these. Matched by `code` because Option+letter
+  // types a different character on macOS. (Alt+Shift+T/B/A/I are taken by Chrome.)
+  // Electron: before-input-event in main.js intercepts the native Ctrl/Cmd+W menu shortcut
   //           and sends IPC 'close-active-tab'; the keydown path is unreachable
   //           on macOS Electron because the native handler fires first.
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.getModifierState('AltGraph')) {
+        if (!e.shiftKey && e.code === 'KeyW') {
+          e.preventDefault()
+          if (activeTabId && openTabs.length > 1) requestClose(activeTabId)
+        } else if (e.shiftKey && e.code === 'KeyD') {
+          e.preventDefault()
+          toggleTheme()
+        } else if (e.shiftKey && e.code === 'KeyN') {
+          e.preventDefault()
+          setIsCreatingProject(true)
+        }
+        return
+      }
+
       if (!(e.metaKey || e.ctrlKey)) return
 
       if (e.key === 'w') {
